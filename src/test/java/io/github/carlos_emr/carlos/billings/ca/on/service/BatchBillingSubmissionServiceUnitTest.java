@@ -13,6 +13,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
 
@@ -118,22 +121,96 @@ class BatchBillingSubmissionServiceUnitTest {
     }
 
     @Test
-    void shouldThrowBillingValidationException_whenLockedBatchRowAlreadyBilled() {
+    void shouldThrowBillingValidationException_whenLockedBatchRowAlreadyBilledOnServiceDate() {
+        Date serviceDay = startOf(LocalDate.of(2026, 4, 29));
+        Date serviceDayAfternoon = at(LocalDate.of(2026, 4, 29), LocalTime.of(14, 30));
         BatchBilling first = new BatchBilling();
         first.setId(1);
-        first.setLastBilledDate(new Date(1_777_344_000_000L));
+        // The column is a DATE, so the stored value has no time; a submit without a
+        // chosen date bills "now". Both name the same service day.
+        first.setLastBilledDate(new java.sql.Date(serviceDay.getTime()));
         when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
 
         assertThatThrownBy(() -> service.submitAll(List.of(
                 new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998")),
-                "clinic-a", billingDate, "999998"))
+                "clinic-a", serviceDayAfternoon, "999998"))
                 .isInstanceOf(BillingValidationException.class)
-                .hasMessageContaining("already billed")
+                .hasMessageContaining("already billed on this service date")
                 .hasMessageContaining("42")
                 .hasMessageContaining("A007A");
 
         verify(headerCreationService, never()).createBill(any(), any(), any(), any(), any(), any(), any());
         verify(batchBillingDAO, never()).merge(any());
+    }
+
+    @Test
+    void shouldBillAgainAndMoveLastBilledDate_whenRowWasBilledOnEarlierServiceDate() {
+        Date lastMonth = startOf(LocalDate.of(2026, 3, 30));
+        Date serviceDay = startOf(LocalDate.of(2026, 4, 29));
+        BatchBilling first = new BatchBilling();
+        first.setId(1);
+        first.setLastBilledDate(new java.sql.Date(lastMonth.getTime()));
+        first.setBillingAmount("12.34");
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
+        when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", serviceDay, "999998"))
+                .thenReturn("13.00");
+
+        BatchBillingSubmissionService.SubmitResult result = service.submitAll(List.of(
+                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998")),
+                "clinic-a", serviceDay, "999998");
+
+        assertThat(result.submittedCount()).isEqualTo(1);
+        assertThat(result.failures()).isEmpty();
+        assertThat(first.getLastBilledDate()).isEqualTo(serviceDay);
+        assertThat(first.getBillingAmount()).isEqualTo("13.00");
+        verify(headerCreationService)
+                .createBill("999998", 42, "A007A", "250", "clinic-a", serviceDay, "999998");
+        verify(batchBillingDAO).merge(first);
+    }
+
+    @Test
+    void shouldBillRow_whenServiceDateIsBeforeLastBilledDate() {
+        // A late entry for an earlier visit is a different service date, not a repeat.
+        Date lastBilled = startOf(LocalDate.of(2026, 4, 29));
+        Date earlierVisit = startOf(LocalDate.of(2026, 4, 22));
+        BatchBilling first = new BatchBilling();
+        first.setId(1);
+        first.setLastBilledDate(new java.sql.Date(lastBilled.getTime()));
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
+        when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", earlierVisit, "999998"))
+                .thenReturn("12.34");
+
+        BatchBillingSubmissionService.SubmitResult result = service.submitAll(List.of(
+                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998")),
+                "clinic-a", earlierVisit, "999998");
+
+        assertThat(result.submittedCount()).isEqualTo(1);
+        verify(batchBillingDAO).merge(first);
+    }
+
+    @Test
+    void shouldBillRow_whenServiceDateIsMissing() {
+        BatchBilling first = new BatchBilling();
+        first.setId(1);
+        first.setLastBilledDate(startOf(LocalDate.of(2026, 4, 29)));
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
+        when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", null, "999998"))
+                .thenReturn("12.34");
+
+        BatchBillingSubmissionService.SubmitResult result = service.submitAll(List.of(
+                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998")),
+                "clinic-a", null, "999998");
+
+        assertThat(result.submittedCount()).isEqualTo(1);
+        verify(batchBillingDAO).merge(first);
+    }
+
+    private static Date startOf(LocalDate day) {
+        return Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant());
+    }
+
+    private static Date at(LocalDate day, LocalTime time) {
+        return Date.from(day.atTime(time).atZone(ZoneId.systemDefault()).toInstant());
     }
 
     @Test

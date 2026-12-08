@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +38,12 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 /**
  * Transactional write side for expanding selected batch-billing rows into
  * concrete Ontario bills.
+ *
+ * <p>A batch-billing row is a standing entry that is billed again on each
+ * visit, so a row with an earlier last-billed date is billed and its date
+ * moved forward, as OSCAR 19's batch billing did. Only a row already billed
+ * on the same service date is refused: that is the repeat a reloaded or
+ * double-clicked submit would produce, and the whole batch rolls back.</p>
  *
  * @since 2026-05-01
  */
@@ -72,10 +81,10 @@ public class BatchBillingSubmissionService {
                                 + " serviceCode=" + row.serviceCode());
             }
             BatchBilling batchBilling = batchBillingList.get(0);
-            if (batchBilling.getLastBilledDate() != null) {
+            if (isSameServiceDay(batchBilling.getLastBilledDate(), billingDate)) {
                 throw new BillingValidationException(
-                        "Batch billing row was already billed for demographicNo=" + row.demographicNo()
-                                + " serviceCode=" + row.serviceCode());
+                        "Batch billing row was already billed on this service date for demographicNo="
+                                + row.demographicNo() + " serviceCode=" + row.serviceCode());
             }
             String total = headerCreationService.createBill(row.providerNo(), row.demographicNo(),
                     row.serviceCode(), row.dxCode(), clinicView, billingDate, currentUser);
@@ -85,6 +94,23 @@ public class BatchBillingSubmissionService {
             submitted++;
         }
         return new SubmitResult(submitted, List.of());
+    }
+
+    /**
+     * Compares calendar days in the server's zone, the zone the action parsed the
+     * service date in. {@code lastbilled_date} is a DATE column, so the stored value
+     * carries no time, while a submit without a chosen date bills "now".
+     */
+    private static boolean isSameServiceDay(Date lastBilledDate, Date billingDate) {
+        if (lastBilledDate == null || billingDate == null) {
+            return false;
+        }
+        return toLocalDate(lastBilledDate).equals(toLocalDate(billingDate));
+    }
+
+    private static LocalDate toLocalDate(Date date) {
+        // java.sql.Date#toInstant throws, so go through the epoch milliseconds.
+        return Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     private List<RowFailure> validateRows(List<Row> rows) {
