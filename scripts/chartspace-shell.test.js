@@ -78,6 +78,8 @@ async function startShell(json, overrides, initOptions, windowProps, pageSetup) 
       render: real.render
     }, overrides);
     global.window.ChartSpace = { layout, blocks: { allergies: block } };
+    // Anything else a test puts on window.ChartSpace (fetchBlocks), from windowProps.chartSpace.
+    Object.assign(global.window.ChartSpace, (windowProps && windowProps.chartSpace) || {});
     require(SHELL_PATH);
     global.window.ChartSpace.init(Object.assign({ contextPath: '/carlos', demographicNo: '2', i18n: I18N,
       layout: { version: 1, top: [], left: [], right: ['allergies'], hidden: [] } }, initOptions));
@@ -557,4 +559,28 @@ test('a More boxes chip is draggable only while the layout editor is on', async 
     (doc) => { doc.body.className = 'cs-page cs-editing'; });
   assert.equal(byClass(reader.$('cs-drawer-chips'), 'cs-chip')[0].getAttribute('draggable'), null,
     'never without the right to edit');
+});
+
+test('the first load asks for a batchable block with others through fetchBlocks, not on its own', async () => {
+  const asked = [];
+  const { card } = await startShell(null, {
+    batchable: true,
+    load: () => { throw new Error('a batchable block is not loaded alone on the first load'); }
+  }, null, {
+    chartSpace: {
+      fetchBlocks: (contextPath, ids, demographicNo) => {
+        asked.push([contextPath, ids, demographicNo]);
+        return Promise.resolve({ allergies: OK_JSON });
+      }
+    }
+  });
+  assert.deepEqual(asked, [['/carlos', ['allergies'], '2']]);
+  assert.equal(card.getAttribute('data-state'), 'OK');
+});
+
+test('a block a batch answers with an error, or a batch that fails, shows its error state', async () => {
+  const { card } = await startShell(null, { batchable: true }, null, {
+    chartSpace: { fetchBlocks: () => Promise.reject(new Error('x')) }
+  });
+  assert.equal(card.getAttribute('data-state'), 'ERROR');
 });

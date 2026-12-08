@@ -139,6 +139,10 @@
   var PHONE_QUERY = '(max-width: 639.98px)';
   // Fallback row height in px when no row has been drawn yet (18px is the CSS default).
   var DEFAULT_ROW_PX = 18;
+  // The first load: these blocks take longest on the server (they read and parse the most), so each
+  // is asked for alone; the others are asked for in groups of BATCH_SIZE (loadAll).
+  var SOLO_BLOCKS = ['preventions', 'labs', 'hrm', 'forms'];
+  var BATCH_SIZE = 6;
   // Boxes side by side above the notes when the layout does not say (chartspace.css --cs-top-cols).
   var DEFAULT_TOP_COLUMNS = 2;
   // Fallback for --cs-expand-rows, and the gap an open box keeps from the window's edges.
@@ -1066,6 +1070,32 @@
     // The latest load of each block: an answer to an older one (a refresh overtook it) is dropped.
     var loads = {};
 
+    /** Draws a block's answer, unless a newer load of it has started since; never throws. */
+    function present(id, seq, json) {
+      if (loads[id] !== seq) {
+        return;
+      }
+      try {
+        var vm = blocks[id].toViewModel(json);
+        blocks[id].render(bodies[id], vm, i18n, { contextPath: options.contextPath });
+        settle(id, vm.state, vm.items.length);
+      } catch (e) {
+        failed(id, seq);
+      }
+    }
+
+    /** A failed load, view-model or render must never leave the card in LOADING. */
+    function failed(id, seq) {
+      if (loads[id] !== seq) {
+        return;
+      }
+      while (bodies[id].firstChild) {
+        bodies[id].removeChild(bodies[id].firstChild);
+      }
+      bodies[id].appendChild(el('p', 'cs-state cs-state-error', i18n.msgError || ''));
+      settle(id, 'ERROR', 0);
+    }
+
     /**
      * Loads one block and draws it. The rows already drawn stay until the answer arrives, so a
      * refresh never empties a box.
@@ -1078,28 +1108,51 @@
       return Promise.resolve().then(function () {
         return block.load(options.contextPath, options.demographicNo);
       }).then(function (json) {
-        if (loads[id] !== seq) {
-          return;
-        }
-        var vm = block.toViewModel(json);
-        block.render(bodies[id], vm, i18n, { contextPath: options.contextPath });
-        settle(id, vm.state, vm.items.length);
-      }).catch(function () {
-        if (loads[id] !== seq) {
-          return;
-        }
-        // A failed load, view-model or render must never leave the card in LOADING.
-        while (bodies[id].firstChild) {
-          bodies[id].removeChild(bodies[id].firstChild);
-        }
-        bodies[id].appendChild(el('p', 'cs-state cs-state-error', i18n.msgError || ''));
-        settle(id, 'ERROR', 0);
+        present(id, seq, json);
+      }, function () {
+        failed(id, seq);
       }).then(function () {
         return seq;
       });
     }
 
-    ids.forEach(loadBlock);
+    /** Loads several blocks in one request (chartspace-block-fetch.js fetchBlocks) and draws each. */
+    function loadBatch(group) {
+      var seqs = group.map(function (id) {
+        return (loads[id] = (loads[id] || 0) + 1);
+      });
+      return cs.fetchBlocks(options.contextPath, group, options.demographicNo).then(function (answers) {
+        group.forEach(function (id, at) {
+          present(id, seqs[at], answers[id]);
+        });
+      }, function () {
+        group.forEach(function (id, at) {
+          failed(id, seqs[at]);
+        });
+      });
+    }
+
+    /**
+     * The first load of every block, in a few requests rather than one per block: a browser opens
+     * only a few connections to one server, so 30-odd requests queued for them, and each repeated
+     * the patient checks. The blocks known to take longest go alone, first, so they never hold the
+     * quick ones back; the rest go in groups of BATCH_SIZE, in layout order (the columns before
+     * "More boxes" and off boxes). A block that loads its own way (Ocean) loads alone.
+     */
+    function loadAll(list) {
+      var batched = typeof cs.fetchBlocks === 'function';
+      var grouped = list.filter(function (id) {
+        return batched && blocks[id].batchable === true && SOLO_BLOCKS.indexOf(id) === -1;
+      });
+      list.filter(function (id) {
+        return grouped.indexOf(id) === -1;
+      }).forEach(loadBlock);
+      for (var at = 0; at < grouped.length; at += BATCH_SIZE) {
+        loadBatch(grouped.slice(at, at + BATCH_SIZE));
+      }
+    }
+
+    loadAll(ids);
 
     var refreshTimers = {};
 

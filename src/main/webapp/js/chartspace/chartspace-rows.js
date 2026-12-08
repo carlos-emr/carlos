@@ -218,6 +218,8 @@
   function rowBlock(id) {
     return {
       id: id,
+      // Loads through the shared block request, so the page may ask for it together with others.
+      batchable: true,
       toViewModel: toViewModel,
       load: function (contextPath, demographicNo, fetchImpl, options) {
         return fetchBlock(contextPath, id, demographicNo, fetchImpl, options);

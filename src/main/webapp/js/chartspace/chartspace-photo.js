@@ -262,6 +262,8 @@
 
     return {
       id: id,
+      // Loads through the shared block request, so the page may ask for it together with others.
+      batchable: true,
       toViewModel: function (json) {
         return toViewModel(json, !!options.canWrite);
       },

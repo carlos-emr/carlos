@@ -349,4 +349,86 @@ class ChartSpaceBlock2ActionUnitTest {
         assertThat(action.getAttribute("class")).isEqualTo(ChartSpaceBlock2Action.SPRING_BEAN_NAME);
         assertThat(action.getElementsByTagName("result").getLength()).isZero();
     }
+
+    @org.junit.jupiter.api.Nested
+    @org.junit.jupiter.api.DisplayName("several boxes in one request (ids=a,b,c)")
+    class Batch {
+
+        @BeforeEach
+        void asBatch() {
+            request.removeParameter("id");
+            request.setParameter("demographicNo", "2");
+        }
+
+        @Test
+        @org.junit.jupiter.api.DisplayName("should answer each known box under its id, leaving out unknown ids and repeats")
+        void shouldAnswerKnownBoxes_byId() throws Exception {
+            allowEChartRead();
+            when(loader.load(info, 2)).thenReturn(new AllergyBlockDto(BlockStatus.OK,
+                    List.of(new AllergyBlockDto.Item("FAKE pollen", "3", "", ""))));
+            request.setParameter("ids", "allergies,bogus,allergies,<x>");
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            JsonNode blocks = JSON.readTree(response.getContentAsString()).get("blocks");
+            assertThat(blocks.size()).isEqualTo(1);
+            assertThat(blocks.get("allergies").get("items").get(0).get("description").asText()).isEqualTo("FAKE pollen");
+            assertThat(response.getContentAsString()).doesNotContain("bogus").doesNotContain("<x>");
+            org.mockito.Mockito.verify(loader).load(info, 2);
+        }
+
+        @Test
+        @org.junit.jupiter.api.DisplayName("should answer a box whose load fails with ERROR, as a failed single request would")
+        void shouldAnswerError_whenOneBoxFails() throws Exception {
+            allowEChartRead();
+            when(loader.load(info, 2)).thenThrow(new IllegalStateException("FAKE failure"));
+            request.setParameter("ids", "allergies");
+
+            action.execute();
+
+            assertThat(JSON.readTree(response.getContentAsString()).get("blocks").get("allergies").get("status").asText())
+                    .isEqualTo("ERROR");
+        }
+
+        @Test
+        @org.junit.jupiter.api.DisplayName("should apply each box's navbar gate, as alone")
+        void shouldApplyGate_perBox() throws Exception {
+            allowEChartRead();
+            when(roles.hasReadAccess(anyString(), anyString())).thenReturn(false);
+            request.setParameter("ids", "allergies");
+
+            action.execute();
+
+            assertThat(JSON.readTree(response.getContentAsString()).get("blocks").get("allergies").get("status").asText())
+                    .isEqualTo("NO_ACCESS");
+            org.mockito.Mockito.verify(loader, org.mockito.Mockito.never()).load(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt());
+        }
+
+        @Test
+        @org.junit.jupiter.api.DisplayName("should refuse no ids, or more than the most a page asks for, with 400")
+        void shouldRefuse_whenIdsEmptyOrTooMany() throws Exception {
+            allowEChartRead();
+            request.setParameter("ids", ",");
+            action.execute();
+            assertThat(response.getStatus()).isEqualTo(400);
+
+            response = new MockHttpServletResponse();
+            ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+            request.setParameter("ids", String.join(",", java.util.stream.IntStream.rangeClosed(1, ChartSpaceBlock2Action.MAX_BATCH + 1)
+                    .mapToObj(n -> "w" + n).toList()));
+            action.execute();
+            assertThat(response.getStatus()).isEqualTo(400);
+        }
+
+        @Test
+        @org.junit.jupiter.api.DisplayName("should run the patient checks first, loading nothing without eChart access")
+        void shouldRefuse_withoutEChartRead() {
+            request.setParameter("ids", "allergies");
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+            org.mockito.Mockito.verify(loader, org.mockito.Mockito.never()).load(any(ChartSpaceBlockContext.class));
+        }
+    }
 }
