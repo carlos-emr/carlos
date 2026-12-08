@@ -154,6 +154,30 @@ class LogActionUnitTest {
 
     @Test
     @Tag("create")
+    void shouldRefuseWithAReasonAndWriteNothing_whenThereIsNoSignedInUser() {
+        // A caller that asks the session for its user after the session ended passes null. The
+        // entry would name nobody, so it is refused with a reason rather than on a field read.
+        OscarLogDao oscarLogDao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(oscarLogDao);
+        LogAction.setExecutorServiceForTesting(new RejectingExecutorService());
+        LoggedInInfo nobody = null;
+
+        List<org.assertj.core.api.ThrowableAssert.ThrowingCallable> audits = List.of(
+                () -> LogAction.addLogStrict(nobody, "read", "note", "501", "42", null),
+                () -> LogAction.addLog(nobody, "read", "note", "501", "42", null),
+                () -> LogAction.addLogSynchronous(nobody, "read", "note", "501", "42", null),
+                () -> LogAction.addLogSynchronousInNewTransaction(nobody, "read", "note", "501", "42", null));
+        for (org.assertj.core.api.ThrowableAssert.ThrowingCallable audit : audits) {
+            assertThatThrownBy(audit).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("An audit entry needs the signed-in user it is recorded for");
+        }
+
+        verify(oscarLogDao, never()).persist(any());
+        verify(oscarLogDao, never()).persistInNewTransaction(any());
+    }
+
+    @Test
+    @Tag("create")
     void shouldSwallowPersistenceFailure_fromBestEffortAuditFallback() {
         OscarLogDao oscarLogDao = mock(OscarLogDao.class);
         doThrow(new IllegalStateException("synthetic persistence failure")).when(oscarLogDao).persist(any());

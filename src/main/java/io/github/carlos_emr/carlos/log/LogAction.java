@@ -243,8 +243,16 @@ public class LogAction {
         getOscarLogDao().persist(buildEntry(loggedInInfo, action, content, contentId, demographicNo, data));
     }
 
+    /**
+     * @throws IllegalStateException when there is no signed-in user to record the entry for, as
+     *         when a caller asks the session for its user after the session has ended. The entry
+     *         is not written: a row that names nobody answers no audit question.
+     */
     private static OscarLog buildEntry(LoggedInInfo loggedInInfo, String action, String content, String contentId,
             String demographicNo, String data) {
+        if (loggedInInfo == null) {
+            throw new IllegalStateException("An audit entry needs the signed-in user it is recorded for");
+        }
         OscarLog entry = buildEntry(loggedInInfo.getLoggedInProvider() == null ? null : loggedInInfo.getLoggedInProviderNo(),
                 action, content, contentId, loggedInInfo.getIp(), demographicNo, data);
         if (loggedInInfo.getLoggedInSecurity() != null) entry.setSecurityId(loggedInInfo.getLoggedInSecurity().getSecurityNo());
