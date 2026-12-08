@@ -152,6 +152,22 @@ class EFormSubmittedValueSaveUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should leave another radio group alone when one group's choice is written")
+    void shouldLeaveOtherRadioGroupAlone_whenOneGroupIsSubmitted() {
+        // The second group has a radio of the submitted value; it is not part of the first group.
+        EForm form = formOf("", "<br /><input type=\"radio\" name=\"side\" value=\"left\" checked=\"checked\" />"
+                + "<input type=\"radio\" name=\"side\" value=\"right\" />"
+                + "<input type=\"radio\" name=\"hand\" value=\"right\" />"
+                + "<input type=\"radio\" name=\"hand\" value=\"left\" checked=\"checked\" />");
+
+        form.setValues(list("side"), list("right"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(saved.select("input[name=side][checked]").eachAttr("value")).containsExactly("right");
+        assertThat(saved.select("input[name=hand][checked]").eachAttr("value")).containsExactly("left");
+    }
+
+    @Test
     @DisplayName("should leave the form text as it was when no submitted name is a field of the form")
     void shouldLeaveFormUntouched_whenNoSubmittedNameIsAField() {
         EForm form = formOf("", "<br /><input type=\"text\" name=\"t\" value=\"kept\" />");

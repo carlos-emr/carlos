@@ -199,6 +199,19 @@ class HrmProviderRoutingServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should create the signed-off row when the DAO answers null for both lookups")
+    void shouldCreateSignedOffRow_whenLegacyDaoAnswersNullLists() {
+        when(routingDao.findByHrmDocumentIdAndProviderNoList(anyInt(), anyString())).thenReturn(null);
+
+        assertThat(service.setSignedOff(REPORT, "101", 1, SIGNED_AT)).isZero();
+
+        verify(routingDao).findByHrmDocumentIdAndProviderNoList(REPORT, "-1");
+        verify(routingDao).persist(argThat((HRMDocumentToProvider row) -> row.getHrmDocumentId() == REPORT
+                && "101".equals(row.getProviderNo()) && row.getSignedOff() == 1));
+        verify(routingDao, never()).merge(any());
+    }
+
+    @Test
     @DisplayName("should not count a row whose stored state is NULL: the inbox never listed it")
     void shouldNotCountRow_whenItsStoredStateIsNull() {
         HRMDocumentToProvider legacy = routing("101");

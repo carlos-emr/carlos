@@ -593,6 +593,22 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("is checked the same way by the action Struts builds, which looks its beans up")
+        void shouldRefuseUnreadablePatient_whenStrutsBuildsTheAction() throws Exception {
+            registerMock(ProviderLabRoutingFavoritesDao.class, favorites);
+            registerMock(HRMDocumentToDemographicDao.class, hrmPatientLinks);
+            when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+            filedToPatient();
+            mayReadPatient(false);
+
+            new ReportReassign2Action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            verify(hrmPatientLinks).findByHrmDocumentId(77);
+            routing.verifyNoInteractions();
+        }
+
+        @Test
         @DisplayName("asks nothing of the HRM module when the selection holds no hospital report")
         void shouldNotAskForHrmAccess_whenSelectionHoldsNoHospitalReport() throws Exception {
             request.setParameter("flaggedLabs", "{\"files\":[\"12:HL7\",\"13:DOC\"]}");

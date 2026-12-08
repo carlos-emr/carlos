@@ -183,6 +183,18 @@ class PreventionDataRetiredCodeLookupUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should list only the exact code of a type that has one, though the database matches without case")
+    void shouldListOnlyTheExactCode_whenTypeHasNoRetiredCode() {
+        Prevention childhood = prevention(41, "DTaP", 2012);
+        Prevention adult = prevention(42, "dTap", 2020);
+        // What MariaDB's case-insensitive comparison returns for "DTaP".
+        when(preventionDao.findByTypeAndDemoNo("DTaP", PATIENT)).thenReturn(List.of(childhood, adult));
+
+        assertThat(PreventionData.getPreventionData(user, "DTaP", PATIENT))
+                .extracting(row -> row.get("id")).containsExactly("41");
+    }
+
+    @Test
     @DisplayName("should still list every type when no type is asked for")
     void shouldListEveryType_whenNoTypeIsGiven() {
         Prevention flu = prevention(60, "Flu", 2020);

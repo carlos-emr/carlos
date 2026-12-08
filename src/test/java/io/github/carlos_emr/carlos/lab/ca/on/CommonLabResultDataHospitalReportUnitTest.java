@@ -238,6 +238,23 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldReportNothingFiled_whenTheTransactionCannotBegin() {
+            registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source) {
+                @Override
+                protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
+                    throw new org.springframework.transaction.CannotCreateTransactionException("No connection available");
+                }
+            });
+
+            // Nothing ran, so nothing can have been stored: the report is safe to file again.
+            assertThatThrownBy(() -> CommonLabResultData.fileLabs(selection("77:HRM"), user))
+                    .isInstanceOfSatisfying(CommonLabResultData.FilingFailure.class,
+                            failure -> assertThat(failure.accepted()).isFalse());
+
+            verifyNoInteractions(reports, hrmRouting);
+        }
+
+        @Test
         void shouldReportAnUnconfirmedOutcome_whenCommitAcknowledgementIsLost() {
             registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source) {
                 @Override

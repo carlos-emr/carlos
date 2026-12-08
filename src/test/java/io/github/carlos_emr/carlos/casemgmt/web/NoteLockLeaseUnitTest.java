@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,7 +40,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 
@@ -95,6 +98,20 @@ class NoteLockLeaseUnitTest {
         @DisplayName("should read the configured minutes within the supported range")
         void shouldReadConfiguredMinutes_withinTheSupportedRange(String configured, long minutes) {
             assertThat(NoteLockLease.parseTimeoutMillis(configured)).isEqualTo(minutes * 60_000L);
+        }
+
+        @ParameterizedTest(name = "configured \"{0}\" is {1} minutes")
+        @CsvSource(value = {"NULL,5", "12,12"}, nullValues = "NULL")
+        @DisplayName("should read the lease from carlos.properties, and use five minutes when it is not set")
+        void shouldReadTheLeaseFromTheServerSettings_whenConfiguredOrNot(String configured, long minutes) {
+            CarlosProperties properties = mock(CarlosProperties.class);
+            when(properties.hasProperty(NoteLockLease.TIMEOUT_PROPERTY)).thenReturn(configured != null);
+            when(properties.getProperty(NoteLockLease.TIMEOUT_PROPERTY)).thenReturn(configured);
+            try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+                settings.when(CarlosProperties::getInstance).thenReturn(properties);
+
+                assertThat(NoteLockLease.timeoutMillis()).isEqualTo(minutes * 60_000L);
+            }
         }
 
         @ParameterizedTest(name = "renewed {0} ms ago is idle: {1}")
@@ -311,6 +328,22 @@ class NoteLockLeaseUnitTest {
             assertThat(answer).isSameAs(open);
             assertThat(answer.isLockedBySameUser()).isTrue();
             assertThat(answer.getSessionId()).isEqualTo("my-other-session");
+            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any());
+            verify(dao, never()).persist(any());
+        }
+
+        @Test
+        @DisplayName("should ask about the first open window when two other windows of this provider are writing one")
+        void shouldAskAboutTheFirstOpenWindow_whenTwoOthersAreWritingOne() {
+            CasemgmtNoteLock first = lock(4, 0, ME, "my-second-window", 1_000L);
+            CasemgmtNoteLock second = lock(5, 0, ME, "my-third-window", 2_000L);
+            when(dao.findNewNoteLocks(7, ME)).thenReturn(List.of(first, second));
+
+            CasemgmtNoteLock answer = acquire(0);
+
+            assertThat(answer).isSameAs(first);
+            assertThat(answer.isLockedBySameUser()).isTrue();
+            assertThat(answer.getSessionId()).isEqualTo("my-second-window");
             verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any());
             verify(dao, never()).persist(any());
         }

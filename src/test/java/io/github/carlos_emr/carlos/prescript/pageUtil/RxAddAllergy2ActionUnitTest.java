@@ -463,6 +463,26 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.isIdentifiersUnresolved()).isTrue();
     }
 
+    @Test
+    @DisplayName("should still save the allergy but flag it when DrugRef answers with no product")
+    void shouldSaveAndFlagAllergy_whenDrugRefKnowsNoSuchProduct() throws Exception {
+        mockRequest.setParameter("type", "13");
+        mockRequest.setParameter("ID", "39007");
+        mockRequest.setParameter("name", "AMOXIL");
+
+        // An unstubbed client answers null: the search id is not a product DrugRef holds.
+        try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(drugData.constructed()).isNotEmpty();
+        }
+
+        org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).addAllergy(any(), saved.capture());
+        assertThat(saved.getValue().getAtc()).isNullOrEmpty();
+        assertThat(saved.getValue().getRegionalIdentifier()).isNullOrEmpty();
+        assertThat(action.isIdentifiersUnresolved()).isTrue();
+    }
+
     @ParameterizedTest(name = "ID={0}")
     @ValueSource(strings = {"", "0", "null"})
     @DisplayName("should flag a brand allergen submitted without a usable DrugRef id")

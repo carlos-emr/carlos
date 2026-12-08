@@ -35,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -256,6 +257,23 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), any(), any(), any());
     }
 
+    /**
+     * The classic chart sends no note id and has its patient's cached lock moved to this window.
+     * A cached lock that was never stored has no row to move, and none is looked up by a null id.
+     */
+    @Test
+    void shouldMoveNothing_whenTheClassicChartsCachedLockWasNeverStored() {
+        when(security.hasPrivilege(user, "_demographic", "w", null)).thenReturn(true);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        submittedLock.setId(null);
+
+        assertThat(action.updateNoteLock()).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(submittedLock.getSessionId()).isEqualTo(request.getSession().getId());
+        verifyNoInteractions(locks);
+    }
+
     @Test
     void shouldMarkConfirmedLockLoss_whenTheSelectedEditorsCachedLockNoLongerExists() {
         when(locks.find(10L)).thenReturn(null);
@@ -269,10 +287,16 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldUseTheSelectedNoteLock_whenAnotherProgramOwnsThePatientCache(boolean selectedStillOwned) {
+    @CsvSource({"false,false", "true,false", "true,true"})
+    void shouldUseTheSelectedNoteLock_whenAnotherProgramOwnsThePatientCache(boolean selectedStillOwned,
+                                                                            boolean takenOverAtRenewal) {
         var session = request.getSession();
         var selected = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock101");
+        if (takenOverAtRenewal) {
+            // The row still names this session when it is read, and is gone when its renewal runs.
+            selected.setLockAcquired(new java.util.Date(System.currentTimeMillis() - 120_000L));
+            when(locks.renewForSession(any(), any(), any(), any())).thenReturn(0);
+        }
         var selectedForm = new CaseManagementEntryFormBean();
         selectedForm.setCaseNote(note);
         session.setAttribute(ChartProgramContext.formKey(request, "101"), selectedForm);
@@ -300,7 +324,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
 
         action.autosave();
 
-        if (selectedStillOwned) {
+        if (selectedStillOwned && !takenOverAtRenewal) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
             verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");

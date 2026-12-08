@@ -216,6 +216,21 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
+        @ValueSource(strings = {"/carlos/ws/rs/notes/deleteNote", "/carlos/servlet/addReport", "/carlos/images/deleteIcon.png"})
+        @DisplayName("should pass through GET to a path Struts does not serve, whatever its last segment is called")
+        void shouldPassThrough_forGetToPathStrutsDoesNotServe(String uri) throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn(uri);
+
+            filter.doFilter(request, response, chain);
+
+            verify(chain).doFilter(request, response);
+            verify(response, never()).sendError(anyInt(), anyString());
+            // The route is not an action, so judging it reads no parameter.
+            verify(request, never()).getParameter(anyString());
+        }
+
+        @ParameterizedTest
         @NullAndEmptySource
         @ValueSource(strings = "view")
         @DisplayName("should pass through GET with no method or the view method")

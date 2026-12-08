@@ -815,6 +815,61 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldOpenTheChartOnTheRestoredDraft_whenItsNoteIsFreeOrBeingEditedElsewhere(boolean locked) throws Exception {
+        MockHttpServletRequest request = request("101");
+        ChartProgramContext.remember(request, "11");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Saved text of the note");
+        original.setHistory("Existing history");
+        // This provider closed the chart with an unsaved edit of note 501.
+        io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave draft =
+                new io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave();
+        draft.setNoteId(501);
+        draft.setNote("Unsaved edit of the note");
+        when(manager.restoreTmpSave("999998", "101", "11")).thenReturn(draft);
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        if (locked) {
+            io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock otherLock =
+                    new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+            otherLock.setId(55L);
+            otherLock.setNoteId(501L);
+            otherLock.setProviderNo("888888");
+            otherLock.setSessionId("another-session");
+            otherLock.setLockAcquired(new java.util.Date());
+            when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+        }
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        // Either way the typed text is in the editor. With the note being edited elsewhere it is
+        // carried into the new note opened in its place: a blank one would have its first
+        // autosave replace the stored draft (#6992).
+        assertThat(rendered.getCaseNote().getNote()).isEqualTo("Unsaved edit of the note");
+        assertThat(rendered.getCaseNote().getId()).isEqualTo(locked ? null : 501L);
+        assertThat(request.getAttribute("noteId")).isEqualTo(locked ? "0" : "501");
+        assertThat(original.getNote()).as("the stored note is not edited in place").isEqualTo("Saved text of the note");
+        var cached = (io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock101");
+        assertThat(cached.getNoteId()).isEqualTo(locked ? 0L : 501L);
+        assertThat(cached.getProviderNo()).isEqualTo("999998");
+        assertThat(session.getAttribute(ChartSessionKeys.noteLockedElsewhere("101")))
+                .isEqualTo(locked ? Boolean.TRUE : null);
+        verify(manager, never()).getLastSaved(any(), any(), any());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"foreign", "missing", "module", "hidden"})
     void shouldRefuseExplicitNoteBeforeInitializingItsHistory_whenItIsOutsideTheChartReadBoundary(String boundary) throws Exception {
         MockHttpServletRequest request = request("101");
