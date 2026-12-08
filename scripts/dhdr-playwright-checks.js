@@ -2029,13 +2029,21 @@ async function run(browser) {
         await consent.locator('[data-consent-decision="CONTINUE"]').click();
         state.contextReply = () => viewletReady('ovr-kept', {launchUrl: `${state.oneIdOrigin}/viewlet`,
           loadSeconds: 5, supersededNotice: label('dhdr.history.consent.msg.superseded.FAILED')});
+        // Blocked loads fail at once, and the third one's ending replaces the window's notices: every
+        // state the notice passes through is kept, so the blocked ones can be checked afterwards.
+        await consent.evaluate(() => {
+          const box = document.getElementById('dhdrViewletNotice');
+          window.viewletNotices = [];
+          new MutationObserver(() => window.viewletNotices.push(box.textContent))
+            .observe(box, {childList: true, subtree: true, characterData: true});
+        });
         await consent.locator('#dhdrConsentNotice [data-consent-action="TAKE_OVER"]').click();
-        await until(() => attempts('ovr-kept').length >= 1, 'the blocked load');
-        const notice = await consent.locator('#dhdrViewletNotice').textContent();
-        assert(notice.includes(label('dhdr.history.consent.msg.superseded.FAILED')),
-          'the blocked load\'s notice replaced what became of the other session\'s close');
-        assert(notice.includes(state.oneIdOrigin), 'the blocked load was not shown');
         await until(() => outcomes('ovr-kept').length === 1, 'the NOT_LOADED report', 15000);
+        const blockedShown = (await consent.evaluate(() => window.viewletNotices))
+          .filter((shown) => shown.includes(state.oneIdOrigin));
+        assert(blockedShown.length > 0, 'the blocked load was not shown');
+        assert(blockedShown.every((shown) => shown.includes(label('dhdr.history.consent.msg.superseded.FAILED'))),
+          'the blocked load\'s notice replaced what became of the other session\'s close');
         assert.deepEqual(outcomes('ovr-kept'), ['NOT_LOADED']);
         await consent.locator('#dhdrViewletModal').waitFor({state: 'hidden'});
         consoleWatch.assertClean([/Refused to frame/, /Content Security Policy/]);
