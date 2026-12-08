@@ -52,10 +52,13 @@ OUTPUTS = COMPARED + ("schema.sql", "preflight-source.txt",
                       "preflight-source.json", "preflight-import.json")
 
 #: beside expected/, a set --write-expected is writing is named
-#: `.expected.<random>`, and the set it replaces `<that name>.old` until the
-#: swap is done; either is left behind only by a run that was stopped
+#: `.expected.<16 hex digits>`, and the set it replaces `<that name>.old`
+#: until the swap is done; either is left behind only by a run that was
+#: stopped. Those two shapes are all the next run moves or removes, so a
+#: directory a person names `.expected.bak` is left alone.
 STAGED_PREFIX = ".expected."
 RETIRED_SUFFIX = ".old"
+STAGED_NAME_RE = re.compile(re.escape(STAGED_PREFIX) + r"[0-9a-f]{16}")
 
 #: the standalone preflight's exit codes that carry a verdict (go, go with
 #: acknowledgements, no-go; this fixture's is no-go). 3 is a tool error,
@@ -281,10 +284,55 @@ def expected_lock(exclusive):
         os.close(fd)
 
 
+@contextlib.contextmanager
+def claim_run_directory(out):
+    """Hold the run directory for this run alone, from before it removes an
+    earlier run's files until it has compared or recorded its own: an
+    exclusive advisory lock on the directory's descriptor, which the kernel
+    releases however the run ends, as with expected_lock.
+
+    A second run given the same --out stops at once, before it removes or
+    writes anything there, so neither clears the other's files, and none
+    compares or records a mix of two runs' files as its own."""
+    fd = os.open(out, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"{out} is in use by another run of this script; "
+                             "give each run its own --out (without --out, "
+                             "every run gets a new directory)") from None
+        yield
+    finally:
+        # closing the descriptor releases the lock
+        os.close(fd)
+
+
+def sets_beside():
+    """The directories beside expected/ that a stopped --write-expected
+    left: a staged set (`.expected.<16 hex digits>`) or the set it was
+    replacing (the same name with `.old`). A directory named any other way
+    is not this script's, and is never moved or removed."""
+    return sorted(p for p in HERE.iterdir()
+                  if STAGED_NAME_RE.fullmatch(p.name.removesuffix(RETIRED_SUFFIX))
+                  and p.is_dir() and not p.is_symlink())
+
+
 def left_aside():
     """The sets an interrupted --write-expected set aside (`*.old`)."""
-    return sorted(p for p in HERE.glob(STAGED_PREFIX + "*" + RETIRED_SUFFIX)
-                  if p.is_dir() and not p.is_symlink())
+    return [p for p in sets_beside() if p.name.endswith(RETIRED_SUFFIX)]
+
+
+def new_staging_directory():
+    """A new, empty, owner-only directory beside expected/, named as
+    sets_beside() recognises a staged set."""
+    while True:
+        staged = HERE / (STAGED_PREFIX + secrets.token_hex(8))
+        try:
+            staged.mkdir(mode=0o700)
+        except FileExistsError:
+            continue
+        return staged
 
 
 def recover_expected():
@@ -292,11 +340,12 @@ def recover_expected():
     lock (no other run is mid-swap), and return what was done.
 
     A run stopped between its two renames leaves expected/ missing and the
-    set it was replacing as `.expected.*.old`: that set is put back. One
-    stopped after them leaves that `.old` beside the new expected/, and
-    one stopped while staging leaves a partial `.expected.*`: both are
+    set it was replacing as `.expected.<hex>.old`: that set is put back.
+    One stopped after them leaves that `.old` beside the new expected/, and
+    one stopped while staging leaves a partial `.expected.<hex>`: both are
     removed. With expected/ missing and more than one set aside, which is
-    the right one cannot be told, so nothing is touched."""
+    the right one cannot be told, so nothing is touched. Only the names
+    sets_beside() recognises are touched at all."""
     done = []
     retired = left_aside()
     if not EXPECTED.exists() and retired:
@@ -308,11 +357,10 @@ def recover_expected():
         os.replace(retired[0], EXPECTED)
         done.append(f"put back {retired[0].name} as expected/: an interrupted "
                     "--write-expected had set it aside")
-    for path in sorted(HERE.glob(STAGED_PREFIX + "*")):
-        if path.is_dir() and not path.is_symlink():
-            shutil.rmtree(path)
-            done.append(f"removed {path.name}, left by an interrupted "
-                        "--write-expected")
+    for path in sets_beside():
+        shutil.rmtree(path)
+        done.append(f"removed {path.name}, left by an interrupted "
+                    "--write-expected")
     return done
 
 
@@ -324,7 +372,7 @@ def write_expected(out):
     with expected_lock(exclusive=True):
         for line in recover_expected():
             print(line)
-        staged = Path(tempfile.mkdtemp(prefix=STAGED_PREFIX, dir=HERE))
+        staged = new_staging_directory()
         retired = None
         try:
             for name in COMPARED:
@@ -333,7 +381,7 @@ def write_expected(out):
             text = (out / "preflight-source.txt").read_text(encoding="utf-8")
             (staged / "preflight-source.txt").write_text(
                 text.replace(str(out), "<run directory>"), encoding="utf-8")
-            # mkdtemp leaves the directory owner-only: give expected/ the
+            # the staging directory is made owner-only: give expected/ the
             # mode of the fixture directory it sits in, not one of its own
             shutil.copymode(HERE, staged)
             if EXPECTED.exists():
@@ -439,59 +487,10 @@ def run_checks(args, ctl, client, out):
         source.get("verdict"), report.get("verdict")))
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--carlos-ctl", required=True, type=Path,
-                    help="a carlos-ctl checkout at the pinned commit, or "
-                         "/usr/lib/carlos-ctl of an installed package")
-    ap.add_argument("--manifest-dir", type=Path,
-                    default=REPO / "debian/assets/o19-manifest",
-                    help="the OSCAR 19 import manifests (default: this "
-                         "repository's debian/assets/o19-manifest)")
-    ap.add_argument("--mysql-cmd", default="mariadb")
-    ap.add_argument("--socket", default="/run/mysqld/mysqld.sock")
-    ap.add_argument("--user", default="root")
-    ap.add_argument("--mysql-arg", action="append", default=[],
-                    help="another client argument (repeatable), e.g. "
-                         "--mysql-arg=--defaults-extra-file=PATH; an "
-                         "option-file argument is passed first")
-    ap.add_argument("--database",
-                    help="the scratch database to create, which must not "
-                         "exist yet (default: a new carlos_oscar15_site_* "
-                         "name for each run)")
-    ap.add_argument("--province", default="on", choices=("on", "bc"))
-    ap.add_argument("--out", type=Path,
-                    help="where to write the run (default: a new directory "
-                         "under the system temporary directory); never "
-                         "expected/ or inside it")
-    mode = ap.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true",
-                      help="compare the run with expected/; exit 1 on any "
-                           "difference")
-    mode.add_argument("--write-expected", action="store_true",
-                      help="replace expected/ with the run")
-    ap.add_argument("--keep", action="store_true",
-                    help="keep the scratch database afterwards")
-    args = ap.parse_args()
-
-    ctl = args.carlos_ctl.resolve()
-    if not (ctl / "carlos_ctl" / "o19_preflight.py").is_file():
-        ap.error(f"no carlos_ctl/o19_preflight.py under {ctl}")
-    if not (args.manifest_dir / "o19map_schema.json").is_file():
-        ap.error(f"no o19map_schema.json in {args.manifest_dir}")
-    if args.database is None:
-        args.database = "carlos_oscar15_site_" + secrets.token_hex(6)
-    elif not DATABASE_RE.fullmatch(args.database):
-        ap.error("--database takes letters, digits and underscores only")
-    refused = refused_client_arg(args.mysql_arg)
-    if refused is not None:
-        ap.error(f"--mysql-arg {refused} is refused: give the password in an "
-                 "option file, --mysql-arg=--defaults-extra-file=PATH")
-    if args.out is not None and under(args.out, EXPECTED):
-        ap.error("--out must not be expected/ or inside it: --write-expected "
-                 "is how expected/ changes")
-    out = run_directory(args.out)
-    out.mkdir(parents=True, exist_ok=True)
+def reproduce(args, ctl, out):
+    """One run into `out`, which this process holds (claim_run_directory):
+    clear an earlier run's files, load the scratch database, run the checks,
+    drop the database, then compare with or replace expected/."""
     for name in OUTPUTS:
         (out / name).unlink(missing_ok=True)
     client = client_args(args)
@@ -531,6 +530,65 @@ def main():
     elif args.check:
         return check_expected(out)
     return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--carlos-ctl", required=True, type=Path,
+                    help="a carlos-ctl checkout at the pinned commit, or "
+                         "/usr/lib/carlos-ctl of an installed package")
+    ap.add_argument("--manifest-dir", type=Path,
+                    default=REPO / "debian/assets/o19-manifest",
+                    help="the OSCAR 19 import manifests (default: this "
+                         "repository's debian/assets/o19-manifest)")
+    ap.add_argument("--mysql-cmd", default="mariadb")
+    ap.add_argument("--socket", default="/run/mysqld/mysqld.sock")
+    ap.add_argument("--user", default="root")
+    ap.add_argument("--mysql-arg", action="append", default=[],
+                    help="another client argument (repeatable), e.g. "
+                         "--mysql-arg=--defaults-extra-file=PATH; an "
+                         "option-file argument is passed first")
+    ap.add_argument("--database",
+                    help="the scratch database to create, which must not "
+                         "exist yet (default: a new carlos_oscar15_site_* "
+                         "name for each run)")
+    ap.add_argument("--province", default="on", choices=("on", "bc"))
+    ap.add_argument("--out", type=Path,
+                    help="where to write the run (default: a new directory "
+                         "under the system temporary directory); outside "
+                         "this fixture directory, and one run at a time")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true",
+                      help="compare the run with expected/; exit 1 on any "
+                           "difference")
+    mode.add_argument("--write-expected", action="store_true",
+                      help="replace expected/ with the run")
+    ap.add_argument("--keep", action="store_true",
+                    help="keep the scratch database afterwards")
+    args = ap.parse_args()
+
+    ctl = args.carlos_ctl.resolve()
+    if not (ctl / "carlos_ctl" / "o19_preflight.py").is_file():
+        ap.error(f"no carlos_ctl/o19_preflight.py under {ctl}")
+    if not (args.manifest_dir / "o19map_schema.json").is_file():
+        ap.error(f"no o19map_schema.json in {args.manifest_dir}")
+    if args.database is None:
+        args.database = "carlos_oscar15_site_" + secrets.token_hex(6)
+    elif not DATABASE_RE.fullmatch(args.database):
+        ap.error("--database takes letters, digits and underscores only")
+    refused = refused_client_arg(args.mysql_arg)
+    if refused is not None:
+        ap.error(f"--mysql-arg {refused} is refused: give the password in an "
+                 "option file, --mysql-arg=--defaults-extra-file=PATH")
+    if args.out is not None and under(args.out, HERE):
+        # expected/ and the sets --write-expected stages beside it live
+        # here, and recovery removes a stopped run's staged set by its name
+        ap.error("--out must be outside this fixture directory, which holds "
+                 "expected/ and the sets --write-expected stages beside it")
+    out = run_directory(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    with claim_run_directory(out):
+        return reproduce(args, ctl, out)
 
 
 if __name__ == "__main__":

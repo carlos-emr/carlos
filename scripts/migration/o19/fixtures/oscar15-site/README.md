@@ -118,7 +118,9 @@ stops the run before any comparison.
 
 Every run leaves its files in the run directory that it names: the DDL, both reports as JSON, and
 the source-mode report as a clinic reads it. It first removes any of those files that an earlier
-run left in the same `--out`.
+run left in the same `--out`. Before that, it takes an advisory lock (`flock`) on its run directory
+and holds it until it ends, so a second run given the same `--out` stops at once, before it removes
+or writes anything there. Without `--out`, every run gets a new directory.
 
 The client options are `--socket`, `--user` (default `root`) and `--mysql-arg`, which repeats. For
 example, `--mysql-arg=--defaults-extra-file=/path/to/client.cnf` connects with a password; an
@@ -126,7 +128,7 @@ option-file argument is passed first, where the client reads it. A password on t
 (`-pSECRET`, `--password=SECRET`) or a prompt for one (`-p`, `--password`) is refused before any
 client starts, as the standalone preflight refuses it. Other options are
 `--province on|bc` (default `on`), `--database`, which names the scratch database and must not
-exist yet, and `--out`, which must not be `expected/`. Use `--write-expected` only after a
+exist yet, and `--out`, which must be outside this directory. Use `--write-expected` only after a
 deliberate change to the manifests or to carlos-ctl. It replaces `expected/` as one set, with the
 run directory written as `<run directory>`; review that diff before you commit it.
 
@@ -135,9 +137,10 @@ While a run reads or replaces `expected/`, it holds an advisory lock (`flock`) o
 `--write-expected` holds it alone and stops at once if another run holds it in either mode. The
 lock is not a file: the kernel releases it when the run ends, however it ends, so a killed run
 leaves nothing to remove by hand. A `--write-expected` stopped part way can leave a partial staged
-set (`.expected.*`) or the set it was replacing (`.expected.*.old`) in this directory. The next
-`--write-expected` first puts that set back if `expected/` is missing, then removes the rest, and
-prints what it did. If more than one set was left aside and `expected/` is missing, it touches
+set (`.expected.` and 16 hex digits) or the set it was replacing (that name and `.old`) in this
+directory. The next `--write-expected` first puts that set back if `expected/` is missing, then
+removes the rest, and prints what it did. It moves or removes nothing else, so a copy you name
+`.expected.bak` stays. If more than one set was left aside and `expected/` is missing, it touches
 nothing and names them, for you to move the right one back. `--check` reports a missing
 `expected/` and names any set left aside.
 

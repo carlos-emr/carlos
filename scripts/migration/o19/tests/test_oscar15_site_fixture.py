@@ -26,8 +26,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SITE = Path(__file__).resolve().parents[1] / "fixtures" / "oscar15-site"
+
+#: names of the shape --write-expected gives the sets it stages
+STAGED_ONE = ".expected.0123456789abcdef"
+STAGED_TWO = ".expected.fedcba9876543210"
 
 
 def load_reproduce():
@@ -180,12 +185,13 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
         self.reproduce = load_reproduce()
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
-        self.here = Path(scratch.name) / "oscar15-site"
+        self.scratch = Path(scratch.name)
+        self.here = self.scratch / "oscar15-site"
         self.here.mkdir(mode=0o755)
         self.expected = self.here / "expected"
         self.reproduce.HERE = self.here
         self.reproduce.EXPECTED = self.expected
-        self.out = Path(scratch.name) / "run"
+        self.out = self.scratch / "run"
         self.out.mkdir()
         self.write_set(self.out, "new")
         (self.out / "preflight-source.txt").write_text(
@@ -198,12 +204,12 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
                                           encoding="utf-8")
 
     @contextlib.contextmanager
-    def held(self, mode):
-        """Another run's hold on the fixture directory for the length of
-        the with block, on a descriptor of its own: flock locks belong to
-        the open file, so two in one process exclude each other as two
-        processes would."""
-        fd = os.open(self.here, os.O_RDONLY)
+    def held(self, mode, directory=None):
+        """Another run's hold on the fixture directory (or `directory`) for
+        the length of the with block, on a descriptor of its own: flock
+        locks belong to the open file, so two in one process exclude each
+        other as two processes would."""
+        fd = os.open(directory or self.here, os.O_RDONLY)
         try:
             fcntl.flock(fd, mode)
             yield
@@ -218,6 +224,80 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as printed:
             result = function(*args)
         return result, printed.getvalue()
+
+    def main(self, *argv):
+        """reproduce.py's main() with `argv`, as far as it gets without a
+        database: a stand-in carlos-ctl checkout and manifest directory
+        pass its first checks. Returns the SystemExit it ends with and what
+        it wrote to stderr."""
+        ctl = self.scratch / "ctl"
+        (ctl / "carlos_ctl").mkdir(parents=True, exist_ok=True)
+        (ctl / "carlos_ctl" / "o19_preflight.py").touch()
+        manifests = self.scratch / "manifests"
+        manifests.mkdir(exist_ok=True)
+        (manifests / "o19map_schema.json").touch()
+        command = ["reproduce.py", "--carlos-ctl", str(ctl),
+                   "--manifest-dir", str(manifests), *argv]
+        with (mock.patch.object(sys, "argv", command),
+              contextlib.redirect_stderr(io.StringIO()) as errors,
+              self.assertRaises(SystemExit) as ended):
+            self.reproduce.main()
+        return ended.exception, errors.getvalue()
+
+    def test_an_out_in_this_directory_is_refused_before_anything_is_written(self):
+        # expected/, and the names recovery removes, live in this directory
+        for given in (self.here, self.expected, self.here / "run",
+                      self.here / ".expected.mine", self.here / STAGED_ONE):
+            with self.subTest(given=given):
+                ended, errors = self.main("--out", str(given))
+                self.assertEqual(ended.code, 2)
+                self.assertIn("--out must be outside this fixture directory",
+                              errors)
+        self.assertEqual(self.beside(), [])
+        self.assertFalse(self.expected.exists())
+
+    def test_a_second_run_into_the_same_out_stops_before_it_removes_anything(self):
+        before = {p.name: p.read_bytes() for p in self.out.iterdir()}
+        with self.held(fcntl.LOCK_EX | fcntl.LOCK_NB, self.out):
+            ended, _errors = self.main("--out", str(self.out))
+        self.assertIn(f"{self.out.resolve()} is in use by another run",
+                      str(ended.code))
+        self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()},
+                         before)
+        # the claim is the whole run's, and ends with it
+        with self.reproduce.claim_run_directory(self.out):
+            with self.assertRaises(SystemExit):
+                with self.reproduce.claim_run_directory(self.out):
+                    pass
+        with self.reproduce.claim_run_directory(self.out):
+            pass
+
+    def test_a_staged_set_is_named_as_recovery_recognises_it(self):
+        staged = self.reproduce.new_staging_directory()
+        self.assertRegex(staged.name, r"\A\.expected\.[0-9a-f]{16}\Z")
+        self.assertEqual(self.reproduce.sets_beside(), [staged])
+        self.assertEqual(staged.stat().st_mode & 0o077, 0)
+        self.assertEqual(list(staged.iterdir()), [])
+
+    def test_a_directory_it_did_not_name_is_never_moved_or_removed(self):
+        # a person's copy of expected/, and directories that only look like
+        # a set this script stages or sets aside
+        others = [".expected.bak", ".expected.mine.old",
+                  ".expected.0123456789ABCDEF", STAGED_ONE + ".old.old"]
+        for name in others:
+            self.write_set(self.here / name, "theirs")
+        (self.here / ".expected.mine.old" / "schema.sql").write_text(
+            "-- a run's DDL\n", encoding="utf-8")
+        code, printed = self.quietly(self.reproduce.check_expected, self.out)
+        self.assertEqual((code, printed), (1, "check: FAILED: expected/ is missing\n"))
+        _result, printed = self.quietly(self.reproduce.write_expected, self.out)
+        self.assertEqual(printed, "")
+        self.assertEqual(self.beside(), sorted(others))
+        for name in others:
+            self.assertEqual((self.here / name / "adaptation-ledger.txt").read_text(
+                encoding="utf-8"), "theirs adaptation-ledger.txt\n", name)
+        self.assertEqual((self.expected / "adaptation-ledger.txt").read_text(
+            encoding="utf-8"), "new adaptation-ledger.txt\n")
 
     def test_the_run_replaces_expected_as_one_set_and_leaves_nothing_beside(self):
         self.write_set(self.expected, "old")
@@ -270,18 +350,18 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
     def test_a_set_left_aside_between_the_renames_is_put_back_first(self):
         # stopped after expected/ was set aside, before the new set took
         # its place: expected/ is missing, and a partial staging is left
-        self.write_set(self.here / ".expected.abc123.old", "old")
-        self.write_set(self.here / ".expected.abc123", "partial")
+        self.write_set(self.here / (STAGED_ONE + ".old"), "old")
+        self.write_set(self.here / STAGED_ONE, "partial")
         code, printed = self.quietly(self.reproduce.check_expected, self.out)
         self.assertEqual(code, 1)
         self.assertIn("expected/ is missing", printed)
-        self.assertIn(".expected.abc123.old", printed)
+        self.assertIn(STAGED_ONE + ".old", printed)
         with self.reproduce.expected_lock(exclusive=True):
             done = self.reproduce.recover_expected()
         self.assertEqual(done, [
-            ("put back .expected.abc123.old as expected/: an interrupted "
+            (f"put back {STAGED_ONE}.old as expected/: an interrupted "
              "--write-expected had set it aside"),
-            ("removed .expected.abc123, left by an interrupted "
+            (f"removed {STAGED_ONE}, left by an interrupted "
              "--write-expected")])
         self.assertEqual((self.expected / "adaptation-ledger.txt").read_text(
             encoding="utf-8"), "old adaptation-ledger.txt\n")
@@ -291,27 +371,28 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
         # stopped after both renames (the set it replaced is still beside
         # the new one), and another stopped while staging
         self.write_set(self.expected, "current")
-        self.write_set(self.here / ".expected.zzz.old", "older")
-        self.write_set(self.here / ".expected.yyy", "partial")
+        self.write_set(self.here / (STAGED_ONE + ".old"), "older")
+        self.write_set(self.here / STAGED_TWO, "partial")
         _result, printed = self.quietly(self.reproduce.write_expected, self.out)
-        self.assertIn("removed .expected.yyy", printed)
-        self.assertIn("removed .expected.zzz.old", printed)
+        self.assertIn(f"removed {STAGED_TWO},", printed)
+        self.assertIn(f"removed {STAGED_ONE}.old,", printed)
         self.assertEqual(self.beside(), [])
         self.assertEqual((self.expected / "adaptation-ledger.txt").read_text(
             encoding="utf-8"), "new adaptation-ledger.txt\n")
 
     def test_two_sets_aside_with_none_in_place_are_left_for_a_person(self):
-        self.write_set(self.here / ".expected.a.old", "one")
-        self.write_set(self.here / ".expected.b.old", "two")
+        one, two = STAGED_ONE + ".old", STAGED_TWO + ".old"
+        self.write_set(self.here / one, "one")
+        self.write_set(self.here / two, "two")
         with self.assertRaises(SystemExit) as refused:
             self.quietly(self.reproduce.write_expected, self.out)
-        self.assertIn(".expected.a.old, .expected.b.old", str(refused.exception))
+        self.assertIn(f"{one}, {two}", str(refused.exception))
         self.assertFalse(self.expected.exists())
-        self.assertEqual(self.beside(), [".expected.a.old", ".expected.b.old"])
+        self.assertEqual(self.beside(), [one, two])
         code, printed = self.quietly(self.reproduce.check_expected, self.out)
         self.assertEqual(code, 1)
-        self.assertIn("(.expected.a.old, .expected.b.old): move the right one "
-                      "back to expected/ by hand", printed)
+        self.assertIn(f"({one}, {two}): move the right one back to expected/ "
+                      "by hand", printed)
         self.assertNotIn("puts back", printed)
 
     def test_a_check_reports_a_difference_against_the_recorded_set(self):
