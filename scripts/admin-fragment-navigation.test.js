@@ -55,6 +55,8 @@ test('the calculators drop-down sits beside Filter and exposes no patient attrib
   assert.match(menu, /onclick="return openChartCalculator\(/);
   assert.match(menu, /carlos:forJavaScriptAttribute\(calculator\.url\(/,
     'The calculator address must be JavaScript-attribute encoded');
+  assert.match(menu, /, \$\{calculator\.external\}\);"/,
+    'Each entry must tell the chart script whether it opens an outside site');
 });
 
 test('the calculators drop-down opens and closes from the chart script', () => {
@@ -98,6 +100,37 @@ test('the calculators drop-down opens and closes from the chart script', () => {
   assert.equal(popups[0][1], 'SimpleCalc');
   assert.deepEqual(registrations, ['click', 'keydown'],
     'The click-away and keyboard listeners are registered once, however often the menu opens');
+});
+
+test('an outside calculator is opened without a handle on the chart', () => {
+  // With an opener, an outside page could navigate the chart window away. CARLOS's own
+  // calculators keep theirs: "paste to note" reaches the chart through window.opener.
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+  const start = script.indexOf('function setChartCalculatorsOpen');
+  const end = script.indexOf('function clearIssueFilter');
+  assert.ok(start > 0 && end > start, 'The drop-down functions were not found');
+  const popups = [];
+  const focused = [];
+  const context = {
+    document: {getElementById: () => null, addEventListener() {}},
+    // As a browser does: a window opened with noopener is not handed back to its opener.
+    window: {open: (...args) => {
+      popups.push(args);
+      return /(^|,)noopener(,|$)/.test(args[2]) ? null : {focus() { focused.push(args[1]); }};
+    }},
+  };
+  vm.runInNewContext(script.slice(start, end) + '; this.open = openChartCalculator;', context);
+
+  assert.equal(context.open(650, 775, 'https://www.mcw.edu/calculators/body-mass-index', 'BodyMassIndex', true), false);
+  assert.equal(context.open(525, 775, '/carlos/encounter/calculators/ViewOsteoporoticFracture?sex=F&age=40',
+    'OsteoporoticFracture', false), false);
+
+  const features = (popup) => popup[2].split(',');
+  assert.ok(features(popups[0]).includes('noopener'), 'An outside site must be opened with noopener');
+  assert.ok(features(popups[0]).includes('noreferrer'), 'An outside site must not be sent the chart as referrer');
+  assert.ok(!features(popups[1]).includes('noopener') && !features(popups[1]).includes('noreferrer'),
+    'A CARLOS calculator keeps its opener, which its paste to note needs');
+  assert.deepEqual(focused, ['OsteoporoticFracture'], 'Only a window the chart still holds is focused');
 });
 
 test('the chart script touches no document while it loads', () => {

@@ -225,6 +225,8 @@ class EchartCalculatorsJspIntegrationTest {
         Element form = settings.selectFirst("form[name=echartDisplaySettingsForm]");
         assertThat(form.attr("method")).isEqualTo("post");
         assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/EchartDisplaySettings");
+        // The marker EchartDisplaySettings2Action needs before it reads unticked boxes as "off".
+        assertThat(form.select("input[type=hidden][name=calculatorSwitches]")).hasSize(1);
         Elements boxes = form.select("input[type=checkbox][name=calculator]");
         assertThat(boxes.eachAttr("value")).containsExactlyElementsOf(
                 Arrays.stream(EchartCalculator.values()).map(Enum::name).toList());
@@ -252,7 +254,9 @@ class EchartCalculatorsJspIntegrationTest {
 
     /** The handler ChartNotes.jsp prints for one drop-down entry, as the browser reads the attribute. */
     private static String opens(int height, int width, String address, String windowName) {
-        return "return openChartCalculator(%d, %d, '%s', '%s');".formatted(height, width, script(address), windowName);
+        // The last argument marks an outside site, which the chart opens without an opener.
+        return "return openChartCalculator(%d, %d, '%s', '%s', %b);".formatted(height, width, script(address),
+                windowName, address.startsWith("https://"));
     }
 
     /** The handler calculators.jsp prints for one list entry, as the browser reads the attribute. */

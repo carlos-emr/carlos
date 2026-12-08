@@ -4046,12 +4046,17 @@ function updateCPPNote() {
         return false;
     }
 
-    // Opened from the chart window itself, so a calculator's "paste to note" finds this chart
-    // through window.opener.
-    function openChartCalculator(height, width, url, windowName) {
+    // CARLOS's own calculators are opened from the chart window itself, so "paste to note" finds
+    // this chart through window.opener. An outside site has nothing to paste and gets no handle
+    // on the chart, with which its page could navigate the chart away. The application's
+    // Cross-Origin-Opener-Policy already cuts that link, but browsers honour that header only on
+    // HTTPS, so the popup is also opened with noopener (window.open then returns null).
+    function openChartCalculator(height, width, url, windowName, external) {
         setChartCalculatorsOpen(false);
-        var popup = window.open(url, windowName, 'height=' + height + ',width=' + width
-            + ',status=yes,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=100,left=100');
+        var features = 'height=' + height + ',width=' + width
+            + ',status=yes,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=100,left=100';
+        if (external) features += ',noopener,noreferrer';
+        var popup = window.open(url, windowName, features);
         if (popup) popup.focus();
         return false;
     }

@@ -339,8 +339,9 @@
         <button type="button" id="notesFilterToggle" aria-controls="filter" aria-expanded="false"
                 onclick="return showFilter();"><fmt:message key="encounter.Filter.title"/></button>
         <%-- Calculators drop-down (moved here from the chart header). Each entry opens its calculator
-             in a popup from THIS window, so a calculator's "paste to note" reaches the open note
-             through window.opener. Buttons, not links: the addresses can carry the patient's sex
+             in a popup from THIS window, so a CARLOS calculator's "paste to note" reaches the open
+             note through window.opener. The last argument marks an outside site, which is opened
+             without an opener. Buttons, not links: the addresses can carry the patient's sex
              and age, and are never exposed as a followable URL. Behaviour (open/close, Escape,
              click-away) lives in newCaseManagementView.js.jsp, because this panel is inserted by
              script and its own inline scripts would not run. Hidden entirely when the clinic has
@@ -358,7 +359,7 @@
                     <c:forEach var="calculator" items="${chartCalculators}">
                         <button type="button" role="menuitem" class="chart-calculator-item"
                                 style="display:block;width:100%;text-align:left;border:0;background:none;padding:4px 12px;white-space:nowrap;"
-                                onclick="return openChartCalculator(${calculator.popupHeight}, ${calculator.popupWidth}, '${carlos:forJavaScriptAttribute(calculator.url(pageContext.request.contextPath, chartPatientSex, chartPatientAge))}', '${carlos:forJavaScriptAttribute(calculator.windowName)}');"><fmt:message key="${calculator.labelKey}"/></button>
+                                onclick="return openChartCalculator(${calculator.popupHeight}, ${calculator.popupWidth}, '${carlos:forJavaScriptAttribute(calculator.url(pageContext.request.contextPath, chartPatientSex, chartPatientAge))}', '${carlos:forJavaScriptAttribute(calculator.windowName)}', ${calculator.external});"><fmt:message key="${calculator.labelKey}"/></button>
                     </c:forEach>
                 </span>
             </span>

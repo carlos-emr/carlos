@@ -132,6 +132,7 @@ class EchartDisplaySettings2ActionUnitTest {
     void shouldSaveEveryCalculatorSwitch_whenAuthorizedPostSaves() {
         request.setMethod("POST");
         request.setParameter("dboperation", "Save");
+        request.setParameter("calculatorSwitches", "shown");
         // A tampered value names no calculator and must neither be stored nor switch one on.
         request.setParameter("calculator", "BODY_MASS_INDEX", "SIMPLE", "echart_show_ocean");
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
@@ -148,6 +149,44 @@ class EchartDisplaySettings2ActionUnitTest {
         Map<EchartCalculator, Boolean> shown = (Map<EchartCalculator, Boolean>) request.getAttribute("calculatorAvailability");
         assertThat(shown).containsEntry(EchartCalculator.BODY_MASS_INDEX, true)
                 .containsEntry(EchartCalculator.PREGNANCY, false);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldSwitchEveryCalculatorOff_whenSavedFormHadNoBoxTicked() {
+        request.setMethod("POST");
+        request.setParameter("dboperation", "Save");
+        request.setParameter("calculatorSwitches", "shown");
+        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("1001");
+
+        assertThat(new EchartDisplaySettings2Action().execute()).isEqualTo("success");
+
+        ArgumentCaptor<Map<ECHART_CALCULATOR_KEYS, String>> saved = ArgumentCaptor.forClass(Map.class);
+        verify(preferences).upsertPreferences(saved.capture());
+        assertThat(saved.getValue()).containsOnlyKeys(ECHART_CALCULATOR_KEYS.values());
+        assertThat(saved.getValue().values()).containsOnly("false");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldLeaveCalculatorSwitchesAsStored_whenSavedFormShowedNone() {
+        // The form as it was before the switches existed: no marker and no calculator boxes.
+        request.setMethod("POST");
+        request.setParameter("dboperation", "Save");
+        request.setParameter("echart_show_ocean", "true");
+        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("1001");
+        when(preferences.findByKeysAsMap(ECHART_CALCULATOR_KEYS.class))
+                .thenReturn(Map.of("echart_calculator_simple", false));
+
+        assertThat(new EchartDisplaySettings2Action().execute()).isEqualTo("success");
+
+        verify(ocean).saveDisplayPreference(true, "1001");
+        verify(preferences, never()).upsertPreferences(any());
+        Map<EchartCalculator, Boolean> shown = (Map<EchartCalculator, Boolean>) request.getAttribute("calculatorAvailability");
+        assertThat(shown).containsEntry(EchartCalculator.SIMPLE, false)
+                .containsEntry(EchartCalculator.BODY_MASS_INDEX, true);
     }
 
     @Test

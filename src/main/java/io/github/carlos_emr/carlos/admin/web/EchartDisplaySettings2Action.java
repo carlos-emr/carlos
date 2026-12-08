@@ -55,7 +55,7 @@ import java.util.Set;
  * <p>The page also carries the clinic-wide on/off switch for each {@link EchartCalculator} in the
  * chart's Calculators menu. A save stores a value for every calculator (ticked ones {@code true},
  * the rest {@code false}) in one transaction, so the stored state always matches what the
- * administrator saw.</p>
+ * administrator saw. A save from a form that showed no switches leaves them as stored.</p>
  *
  * @since 2026-09-18
  */
@@ -63,6 +63,12 @@ public class EchartDisplaySettings2Action extends ActionSupport {
 
     /** Form field carrying the {@link EchartCalculator} name of each ticked calculator box. */
     static final String CALCULATOR_PARAMETER = "calculator";
+
+    /**
+     * Hidden field on every form that shows the calculator switches. An unticked box posts nothing,
+     * so without it a form that never showed the switches would read as "every calculator off".
+     */
+    static final String CALCULATOR_SWITCHES_PARAMETER = "calculatorSwitches";
 
     @Override
     public String execute() {
@@ -95,7 +101,9 @@ public class EchartDisplaySettings2Action extends ActionSupport {
             displayOcean = preference == null || preference.getValueAsBoolean();
         }
         Map<EchartCalculator, Boolean> calculators;
-        if (saved) {
+        // A form rendered before the switches existed (a tab left open across an upgrade) carries
+        // no marker; its save still stores the Ocean setting and leaves the switches alone.
+        if (saved && request.getParameter(CALCULATOR_SWITCHES_PARAMETER) != null) {
             calculators = submittedCalculators(request.getParameterValues(CALCULATOR_PARAMETER));
             Map<SystemPreferences.ECHART_CALCULATOR_KEYS, String> values =
                     new EnumMap<>(SystemPreferences.ECHART_CALCULATOR_KEYS.class);

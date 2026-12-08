@@ -40,6 +40,8 @@
     (encounter/ViewCalculators), from the EchartCalculator list. Every provider sees the
     same menu; a calculator with no saved value is on. Each ticked box posts its
     EchartCalculator name as a "calculator" value; unticked ones are saved as off.
+    The hidden "calculatorSwitches" field tells the action this form showed the switches:
+    an unticked box posts nothing, so a form without them must not read as "all off".
 
     Gated on the general "_admin" privilege (see EchartDisplaySettings2Action for why
     "_admin.encounter" is not used).
@@ -108,6 +110,7 @@
                 <p class="form-text text-muted">
                     <fmt:message key="admin.echartDisplaySettings.calculatorsHelp"/>
                 </p>
+                <input type="hidden" name="calculatorSwitches" value="shown">
                 <c:forEach var="entry" items="${calculatorAvailability}">
                     <div class="form-check mb-1">
                         <input class="form-check-input" type="checkbox"
