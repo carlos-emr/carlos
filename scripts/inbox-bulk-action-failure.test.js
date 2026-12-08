@@ -86,12 +86,47 @@ test('shouldWarnAgainstFilingAgain_whenTheServerMayHaveFiledPartOfTheSelection',
   assert.doesNotMatch(seen.alerts[0], /try again\.$/);
 });
 
-test('shouldAskTheUserToTryAgain_whenTheServerFailsWithoutABody', () => {
-  // An HTML error page or a dropped connection has no JSON body to read.
-  const seen = run('/carlos/oscarMDS/ReportReassign', { status: 500, body: undefined });
+test('shouldAskTheUserToTryAgain_whenTheApplicationSaysNothingWasForwarded', () => {
+  // The forward is one transaction: its own "success: false" answer means it was rolled back.
+  const seen = run('/carlos/oscarMDS/ReportReassign', { status: 500, body: { success: false } });
 
   assert.equal(seen.alerts.length, 1);
   assert.match(seen.alerts[0], /were not forwarded\. Please try again\.$/);
+});
+
+test('shouldAskTheUserToTryAgain_whenTheSelectionIsRefusedBeforeAnyWrite', () => {
+  // A 4xx is given before anything is written, with or without a JSON body.
+  for (const reply of [{ status: 400, body: { success: false } }, { status: 409, body: undefined }]) {
+    const seen = run('/carlos/oscarMDS/FileLabs', reply);
+
+    assert.equal(seen.alerts.length, 1);
+    assert.match(seen.alerts[0], /were not filed\. Please try again\.$/);
+  }
+});
+
+test('shouldSendTheUserToTheInbox_whenNoAnswerArrived', () => {
+  // A dropped connection or a timeout: the work may have been done before the answer was lost.
+  for (const url of ['/carlos/oscarMDS/FileLabs', '/carlos/oscarMDS/ReportReassign']) {
+    const seen = run(url, { status: 0, body: undefined });
+
+    assert.equal(seen.alerts.length, 1);
+    assert.match(seen.alerts[0], /could not be confirmed whether the selected items were (filed|forwarded)/);
+    assert.match(seen.alerts[0], /Refresh the inbox before trying again\.$/);
+    assert.doesNotMatch(seen.alerts[0], /were not/);
+    assert.deepEqual(seen.removed, [], 'nothing is taken off the list on an unknown outcome');
+  }
+});
+
+test('shouldSendTheUserToTheInbox_whenTheServerFailsWithoutABody', () => {
+  // An HTML error page, from the application or a proxy in front of it, has no JSON body to read
+  // and does not say whether anything was written.
+  for (const status of [500, 502, 504]) {
+    const seen = run('/carlos/oscarMDS/ReportReassign', { status, body: undefined });
+
+    assert.equal(seen.alerts.length, 1);
+    assert.match(seen.alerts[0], /could not be confirmed whether the selected items were forwarded/);
+    assert.doesNotMatch(seen.alerts[0], /were not/);
+  }
 });
 
 test('shouldSayNothing_whenTheBulkActionSucceeds', () => {

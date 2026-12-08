@@ -916,15 +916,25 @@ function bulkInboxAction(url, filelabs) {
 // What to tell the user when a bulk File or Forward was refused or failed. The filing route
 // answers "accepted" when part of the selection may already be filed; that must not be retried
 // without looking at the list again.
+//
+// "Were not filed" is only said when the application said so: in its own JSON answer, or with a
+// 4xx, which it gives before it writes anything. No answer at all (a dropped connection, a
+// timeout) and an error page from the server or something in front of it say nothing about
+// whether the work was done, so the user is sent to look at the inbox first.
 function bulkInboxFailureMessage(url, xhr) {
     const done = url.includes("FileLabs") ? "filed" : "forwarded";
-    const reply = xhr && xhr.responseJSON ? xhr.responseJSON : {};
-    if (reply.accepted === true) {
+    const reply = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+    if (reply && reply.accepted === true) {
         return "Some of the selected items may have been " + done + ". Refresh the inbox before trying again.";
     }
     if (xhr && xhr.status === 403) {
         return "The selected items were not " + done + ". Your account does not have access to one or more of them."
             + " Hospital reports need HRM write access.";
+    }
+    const refused = reply !== null || (xhr && xhr.status >= 400 && xhr.status < 500);
+    if (!refused) {
+        return "It could not be confirmed whether the selected items were " + done
+            + ". Refresh the inbox before trying again.";
     }
     return "The selected items were not " + done + ". Please try again.";
 }
