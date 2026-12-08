@@ -30,6 +30,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
@@ -603,7 +605,7 @@ class DhdrConsentOverridePersisterUnitTest {
             row.setOpenProviderNo(PROVIDER);
             row.setPatientOpenedAt(EARLIER);
 
-            Optional<DhdrConsentOverride> result = persister.supersede(OVERRIDE_ID, VERSION, PROVIDER, NOW);
+            Optional<DhdrConsentOverride> result = persister.supersede(OVERRIDE_ID, VERSION, false, PROVIDER, NOW);
 
             assertThat(result).containsSame(row);
             assertThat(row.getState()).isEqualTo("CLOSED");
@@ -615,11 +617,29 @@ class DhdrConsentOverridePersisterUnitTest {
         }
 
         @Test
+        @DisplayName("should record the close as sent and not yet answered when the caller is about to send it")
+        void shouldRecordCloseFailed_whenCloseBeingSent() {
+            DhdrConsentOverride row = stored(DhdrConsentCodes.State.VIEWLET_OPEN);
+            row.setOpenProviderNo(PROVIDER);
+            row.setPatientOpenedAt(EARLIER);
+
+            Optional<DhdrConsentOverride> result = persister.supersede(OVERRIDE_ID, VERSION, true, PROVIDER, NOW);
+
+            assertThat(result).containsSame(row);
+            assertThat(row.getFinalOutcome()).isEqualTo("SUPERSEDED");
+            assertThat(row.getPatientCloseStatus()).isEqualTo("FAILED");
+            assertThat(row.getOpenProviderNo()).isNull();
+            assertStampedAndFlushed(row);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
         @DisplayName("should close a taken-over session that never opened its patient with no close needed")
-        void shouldRecordCloseNotNeeded_whenPatientNeverOpened() {
+        void shouldRecordCloseNotNeeded_whenPatientNeverOpened(boolean closeBeingSent) {
             DhdrConsentOverride row = stored(DhdrConsentCodes.State.CONTEXT_PENDING);
 
-            Optional<DhdrConsentOverride> result = persister.supersede(OVERRIDE_ID, VERSION, PROVIDER, NOW);
+            Optional<DhdrConsentOverride> result = persister.supersede(OVERRIDE_ID, VERSION, closeBeingSent, PROVIDER,
+                    NOW);
 
             assertThat(result).containsSame(row);
             assertThat(row.getFinalOutcome()).isEqualTo("SUPERSEDED");
@@ -633,7 +653,7 @@ class DhdrConsentOverridePersisterUnitTest {
         void shouldReturnEmpty_whenAlreadyFinished() {
             DhdrConsentOverride row = storedFinished();
 
-            assertThat(persister.supersede(OVERRIDE_ID, VERSION, PROVIDER, NOW)).isEmpty();
+            assertThat(persister.supersede(OVERRIDE_ID, VERSION, false, PROVIDER, NOW)).isEmpty();
 
             assertThat(row.getFinalOutcome()).isEqualTo("OVERRIDE_REPORTED");
             assertNotWritten(row);
@@ -645,7 +665,7 @@ class DhdrConsentOverridePersisterUnitTest {
             DhdrConsentOverride row = stored(DhdrConsentCodes.State.VIEWLET_OPEN);
             row.setOpenProviderNo(PROVIDER);
 
-            assertThat(persister.supersede(OVERRIDE_ID, MOVED_ON, PROVIDER, NOW)).isEmpty();
+            assertThat(persister.supersede(OVERRIDE_ID, MOVED_ON, true, PROVIDER, NOW)).isEmpty();
 
             assertThat(row.getFinalOutcome()).isNull();
             assertThat(row.getOpenProviderNo()).isEqualTo(PROVIDER);

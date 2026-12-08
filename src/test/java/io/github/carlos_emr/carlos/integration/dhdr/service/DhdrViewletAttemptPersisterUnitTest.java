@@ -152,6 +152,58 @@ class DhdrViewletAttemptPersisterUnitTest {
     }
 
     @Nested
+    @DisplayName("blockAfterLoad")
+    class BlockAfterLoad {
+
+        private DhdrViewletAttempt attempt(int attemptNo, DhdrConsentCodes.AttemptStatus status) {
+            DhdrViewletAttempt row = new DhdrViewletAttempt();
+            row.setOverrideId(OVERRIDE_ID);
+            row.setAttemptNo(attemptNo);
+            row.setStartedAt(EARLIER);
+            row.setStatus(status.name());
+            row.setLastUpdateUser(EARLIER_WRITER);
+            row.setLastUpdateDate(EARLIER);
+            return row;
+        }
+
+        private DhdrViewletAttemptCommand blocked(int attemptNo) {
+            return new DhdrViewletAttemptCommand(DEMOGRAPHIC, OVERRIDE_ID, attemptNo,
+                    DhdrConsentCodes.AttemptStatus.BLOCKED, ENDPOINT, "https://outside.fake.example");
+        }
+
+        @Test
+        @DisplayName("should record the block and its origin on the attempt that loaded")
+        void shouldMarkLoadedAttempt_asBlocked() {
+            DhdrViewletAttempt first = attempt(1, DhdrConsentCodes.AttemptStatus.FAILED);
+            DhdrViewletAttempt loaded = attempt(2, DhdrConsentCodes.AttemptStatus.LOADED);
+            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of(first, loaded));
+
+            assertThat(persister.blockAfterLoad(blocked(2), PROVIDER, NOW)).isTrue();
+
+            assertThat(loaded.getStatus()).isEqualTo("BLOCKED");
+            assertThat(loaded.getBlockedOrigin()).isEqualTo("https://outside.fake.example");
+            assertThat(loaded.getCompletedAt()).isEqualTo(NOW);
+            assertThat(loaded.getLastUpdateUser()).isEqualTo(PROVIDER);
+            assertThat(first.getStatus()).isEqualTo("FAILED");
+            assertThat(first.getBlockedOrigin()).isNull();
+            verify(dao).flush();
+        }
+
+        @Test
+        @DisplayName("should change nothing when the attempt with that number did not load")
+        void shouldLeaveAttempt_whenItDidNotLoad() {
+            DhdrViewletAttempt failed = attempt(1, DhdrConsentCodes.AttemptStatus.FAILED);
+            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of(failed));
+
+            assertThat(persister.blockAfterLoad(blocked(1), PROVIDER, NOW)).isFalse();
+
+            assertThat(failed.getStatus()).isEqualTo("FAILED");
+            assertThat(failed.getLastUpdateDate()).isEqualTo(EARLIER);
+            verify(dao, never()).flush();
+        }
+    }
+
+    @Nested
     @DisplayName("complete")
     class CompleteAttempt {
 

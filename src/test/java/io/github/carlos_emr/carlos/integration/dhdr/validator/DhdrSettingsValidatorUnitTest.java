@@ -38,12 +38,17 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrSettingsValidator.ALL_EVENTS_FROM_DATE;
 import static io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrSettingsValidator.CMS_TOOLBAR_KEY;
@@ -386,11 +391,18 @@ class DhdrSettingsValidatorUnitTest {
         }
 
         @ParameterizedTest
-        @NullAndEmptySource
         @ValueSource(strings = {"document_bundle_2025", "DOCUMENT_BUNDLE_2099", "FAKE"})
-        @DisplayName("should refuse a query shape this release does not know, or none")
+        @DisplayName("should refuse a query shape this release does not know")
         void shouldRejectQueryProfile_whenUnknown(String value) {
             assertOnly(with(QUERY_PROFILE, value), error(QUERY_PROFILE, INVALID));
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"  "})
+        @DisplayName("should require a query shape when the page's empty choice is posted")
+        void shouldRequireQueryProfile_whenNoneChosen(String value) {
+            assertOnly(with(QUERY_PROFILE, value), error(QUERY_PROFILE, REQUIRED));
         }
     }
 
@@ -769,9 +781,34 @@ class DhdrSettingsValidatorUnitTest {
             for (String value : List.of("http://fake.example/info", "HTTPS://fake.example/info", "javascript:alert(1)",
                     "data:text/html,x", "//fake.example/info", "fake.example/info", "https://", "https:///info",
                     "https://user:secret@fake.example/info", "https://fake.example/a b", "https://fake.example/\"x",
-                    "https://fake.example/<x>", "https://fake.example/a\\b", "https://fake.\u00e9xample/info")) {
+                    "https://fake.example/<x>", "https://fake.example/a\\b", "https://fake.\u00e9xample/info",
+                    "https://fake.example/it's")) {
                 assertOnly(with(field, value), error(field, INVALID));
             }
+        }
+
+        /**
+         * The prescribing screen's script drops a link its own rule refuses, silently; every
+         * address saved here must pass that rule, or the mandated coverage link never appears.
+         * The rule is read from the script itself, so a change on either side fails this.
+         */
+        @Test
+        @DisplayName("should accept no address that the prescribing screen's script would drop")
+        void shouldAcceptOnlyAddresses_theRxScreenScriptKeeps() throws Exception {
+            String script = Files.readString(Path.of("src/main/webapp/share/javascript/dhdr/dhdr-rx-links.js"),
+                    StandardCharsets.UTF_8);
+            Matcher rule = Pattern.compile("var UNSAFE_ADDRESS = /(.+)/;").matcher(script);
+            assertThat(rule.find()).as("UNSAFE_ADDRESS in dhdr-rx-links.js").isTrue();
+            Pattern scriptRefuses = Pattern.compile(rule.group(1));
+            int accepted = 0;
+            for (char c = 0; c < 0x80; c++) {
+                String value = "https://fake.example/a" + c + "b";
+                if (DhdrSettingsValidator.isLinkAddress(value)) {
+                    accepted++;
+                    assertThat(scriptRefuses.matcher(value).find()).as("character U+%04X", (int) c).isFalse();
+                }
+            }
+            assertThat(accepted).as("characters a saved link may carry").isGreaterThan(60);
         }
     }
 

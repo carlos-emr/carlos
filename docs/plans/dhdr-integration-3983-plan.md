@@ -1024,17 +1024,25 @@ sequenceDiagram
   superseded row's close is recorded as not sent; the row's grant is the one this request
   runs under and can still be used; and the row is the user's latest session opened
   under that grant, so the topic cannot meanwhile hold a later patient. It records the
-  result on the superseded row. Otherwise it changes nothing. No search follows, and
+  result on the superseded row. Otherwise it changes nothing. A take-over in the same
+  browser sends the close itself, so its supersede write records the close as sent and not
+  yet answered (`FAILED`) and the take-over then records the result; the superseded
+  window, reporting meanwhile, therefore never sends a second close. No search follows, and
   this is the only request a superseded decision still accepts: any other is answered
   409. A window that cannot reach CARLOS stays as it is until it can.
 - **A session left open.** The page reports the close whenever it can: after the viewlet's
-  message; when the user closes the viewlet; after three failed loads; when a context
+  message; when the user closes the viewlet; after three loads that fail in a row; when a context
   sequence stops part-way and the user chooses Cancel, or starts another search, instead
   of trying again; and when the window is closed or leaves the page at any moment from
   Continue onward, whether or not the viewlet has opened. For the last, a `pagehide`
   handler sends the report as a `keepalive` request, which the browser delivers after the
   page has gone. Each report sends `Patient-close` if the session's `Patient-open` was
-  sent, acknowledged or not. What cannot be reported, after a crash, a lost connection or
+  sent, acknowledged or not. A step has one ending, the first decided, and only that one is
+  reported. A report that goes unanswered, or fails on the server, is offered again with
+  **Try again**, and is sent again by itself when the user starts another search; the prompt
+  that search brings waits for its answer, so a step is never left behind by the next. A
+  report CARLOS could not read ends the step on the page instead, since it would be read
+  the same way again, and so does a context request CARLOS could not read. What cannot be reported, after a crash, a lost connection or
   a logout, stays recorded as open, and the user meets it as the offer above at the next
   override.
   One case needs no offer: a session opened more than eight hours ago is recorded as
@@ -1118,8 +1126,9 @@ stored.
 ### 6.4 Loading the viewlet, and time limits while it is open (VF04.02, VF05.01, VF06.01)
 
 - The page waits for the frame's `load` event for the gateway timeout period. Each launch is one
-  attempt, recorded in `dhdr_viewlet_attempt` with the time, the viewlet address (origin and
-  path only), the user, the status and any return codes.
+  attempt. The first three are recorded in `dhdr_viewlet_attempt` with the time, the viewlet
+  address (origin and path only), the user, the status and any return codes; a **Reload**
+  after them is not.
 - If the frame has not loaded in that time, or the browser reports that the page's own
   enforced frame policy blocked it (section 10), the page reloads it: three attempts in
   total. A blocked origin is recorded with the attempt, in a column of its own (the
@@ -1127,8 +1136,9 @@ stored.
   to allow. A report raised under a report-only
   policy, which the packaged web server sends with every page, is not a block and is
   ignored.
-- If all three fail, the user is told the viewlet could not be opened, the operation is
-  cancelled, and `Patient-close` is sent. The decision is then finished (section 6.2): to
+- If three loads in a row fail, the user is told the viewlet could not be opened, the
+  operation is cancelled, and `Patient-close` is sent. A load that works starts the count
+  again, so a **Reload** of a viewlet that has loaded has three loads of its own. The decision is then finished (section 6.2): to
   try again the user searches again.
 - Once the frame has loaded, CARLOS does not time the viewlet and waits for its result
   (VF04.02). A cross-origin frame cannot be inspected, so "Reload" and "Close" stay

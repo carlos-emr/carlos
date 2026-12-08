@@ -450,7 +450,14 @@
             return true;
         }
 
-        function showResult(result) {
+        /**
+         * Shows one search result.
+         *
+         * @param {string} [lead] what to say before the result, for a search that follows a
+         *                        consent step: one announcement carries both, so neither
+         *                        replaces the other in the live region
+         */
+        function showResult(result, lead) {
             lastResult = result;
             showBanner('');
             if (result.connectRequired && result.connectUnasked && !reconnect.hasAutoConnectMark()) {
@@ -473,19 +480,24 @@
             doc.getElementById('dhdrSearchedAt').textContent =
                 result.searchedAt ? text('label.searchedAt', [result.searchedAt]) : '';
             var answered = result.outcome === 'RESULTS' || result.outcome === 'NO_RECORDS';
+            var said = '';
             if (answered) {
                 views.show(result);
                 results.hidden = false;
                 doc.getElementById('dhdrPrint').disabled = !result.printToken;
                 doc.getElementById('dhdrPrintForm').querySelector('input[name="printToken"]').value =
                     result.printToken || '';
-                announce(text('label.announce.results', [result.drugTotal, result.serviceTotal]));
+                said = text('label.announce.results', [result.drugTotal, result.serviceTotal]);
             } else {
                 views.clear();
                 results.hidden = true;
                 if (result.notices && result.notices.length) {
-                    announce(result.notices[0].text);
+                    said = result.notices[0].text;
                 }
+            }
+            said = [lead, said].filter(Boolean).join(' ');
+            if (said) {
+                announce(said);
             }
             if (result.consentBlocked) {
                 // The consent step (plan section 6) listens for this.
@@ -671,12 +683,14 @@
         /**
          * Shows a search that ran on the server after a consent step (DHDR11.02), as if this page
          * had asked for it, so that a block that still stands brings the prompt again.
+         *
+         * @param {string} [lead] the consent step's own outcome, said before the result
          */
-        function showConsentSearch(result, period) {
+        function showConsentSearch(result, period, lead) {
             if (period) {
                 lastPeriod = period;
             }
-            showResult(result);
+            showResult(result, lead);
         }
 
         window.CarlosDhdrHistory = {

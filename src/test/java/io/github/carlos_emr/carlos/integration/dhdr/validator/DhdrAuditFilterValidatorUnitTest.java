@@ -195,8 +195,8 @@ class DhdrAuditFilterValidatorUnitTest {
     class Dates {
 
         @ParameterizedTest
-        @ValueSource(strings = {"1900-01-01", "2026-02-28", "2024-02-29", "9999-12-31"})
-        @DisplayName("should accept a real day between 1900 and 9999")
+        @ValueSource(strings = {"1900-01-01", "2026-02-28", "2024-02-29", "9999-12-30"})
+        @DisplayName("should accept a real day from 1900 to the day before the database's last")
         void shouldAcceptDate_forRealDayInRange(String day) {
             assertThat(report(DhdrAuditFilterValidator.FROM, day).command().from()).isEqualTo(LocalDate.parse(day));
             assertThat(log(DhdrAuditFilterValidator.TO, day).command().to()).isEqualTo(LocalDate.parse(day));
@@ -204,7 +204,7 @@ class DhdrAuditFilterValidatorUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"2026-02-30", "2025-02-29", "2026-04-31", "2026-13-01", "2026-00-10", "2026-1-5",
-                "26-12-08", "2026/12/08", "2026-12-08T00:00", "1899-12-31", "0001-01-01", "10000-01-01",
+                "26-12-08", "2026/12/08", "2026-12-08T00:00", "1899-12-31", "0001-01-01", "9999-12-31", "10000-01-01",
                 "+2026-12-08", "20261208", "today"})
         @DisplayName("should refuse a day that does not exist, is out of range or is not yyyy-MM-dd")
         void shouldRefuseDate_forImpossibleOrMalformedDay(String day) {

@@ -93,6 +93,37 @@ public class DhdrViewletAttemptPersister {
     }
 
     /**
+     * Records that a viewlet which had loaded then went to an origin the page's frame policy does
+     * not allow. The page reports this with the number of the attempt that loaded, which is
+     * already recorded, so the block is written on that attempt with the origin; an attempt that
+     * did not load keeps what it recorded.
+     *
+     * @param command    DhdrViewletAttemptCommand the block, already checked
+     * @param providerNo String the signed-in user
+     * @param now        Instant the current time
+     * @return boolean whether a loaded attempt was found and marked
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean blockAfterLoad(DhdrViewletAttemptCommand command, String providerNo, Instant now) {
+        Objects.requireNonNull(command, "command");
+        Optional<DhdrViewletAttempt> loaded = attemptDao.findByOverrideId(command.overrideId()).stream()
+                .filter(row -> row.getAttemptNo() == command.attemptNo())
+                .filter(row -> DhdrConsentCodes.AttemptStatus.LOADED.name().equals(row.getStatus()))
+                .findFirst();
+        if (loaded.isEmpty()) {
+            return false;
+        }
+        DhdrViewletAttempt row = loaded.get();
+        row.setStatus(DhdrConsentCodes.AttemptStatus.BLOCKED.name());
+        row.setBlockedOrigin(command.blockedOrigin());
+        row.setCompletedAt(now);
+        row.setLastUpdateUser(providerNo);
+        row.setLastUpdateDate(now);
+        attemptDao.flush();
+        return true;
+    }
+
+    /**
      * Records on the decision's latest attempt how the viewlet ended and the codes it returned. A
      * loaded attempt becomes {@code COMPLETED}; a failed or blocked one keeps its status.
      *

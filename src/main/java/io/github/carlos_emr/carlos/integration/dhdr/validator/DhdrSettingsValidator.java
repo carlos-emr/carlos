@@ -194,7 +194,8 @@ public class DhdrSettingsValidator {
         String serviceLabel = text(posted, SERVICE_LABEL, MAX_SERVICE_LABEL_LENGTH, errors);
         DhdrQueryProfile queryProfile = DhdrQueryProfile.fromCode(posted.get(QUERY_PROFILE)).orElse(null);
         if (queryProfile == null) {
-            errors.add(error(QUERY_PROFILE, INVALID));
+            // The page offers an empty choice while no known shape is stored, so none is saved unasked.
+            errors.add(error(QUERY_PROFILE, trimmed(posted.get(QUERY_PROFILE)) == null ? REQUIRED : INVALID));
         }
         String endpointValue = endpointValue(posted.get(ENDPOINT_VALUE), enabled, errors);
         String fhirKey = toolbarKey(posted, FHIR_ISSUER_TOOLBAR_KEY, errors);
@@ -436,11 +437,16 @@ public class DhdrSettingsValidator {
         return false;
     }
 
-    /** Spaces, control characters, anything outside ASCII, and the characters that end an attribute or tag. */
+    /**
+     * Spaces, control characters, anything outside ASCII, and the characters that end an attribute
+     * or tag. The prescribing screen's {@code dhdr-rx-links.js} refuses the same printable
+     * characters ({@code UNSAFE_ADDRESS}); were this rule looser, a link saved here would be
+     * dropped there without a word, and the mandated coverage link would not appear.
+     */
     private static boolean hasUnsafeCharacter(String text) {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            if (c <= ' ' || c >= 0x7F || c == '\\' || c == '"' || c == '<' || c == '>') {
+            if (c <= ' ' || c >= 0x7F || c == '\\' || c == '"' || c == '\'' || c == '<' || c == '>') {
                 return true;
             }
         }

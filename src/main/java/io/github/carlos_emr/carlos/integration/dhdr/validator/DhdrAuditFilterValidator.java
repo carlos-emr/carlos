@@ -80,7 +80,11 @@ public class DhdrAuditFilterValidator {
     public static final int MAX_PAGE = 1_000_000;
 
     private static final LocalDate EARLIEST = LocalDate.of(1900, 1, 1);
-    private static final LocalDate LATEST = LocalDate.of(9999, 12, 31);
+    /**
+     * The last day a filter may name. The loaders read a "to" day up to the start of the next,
+     * and that start must still fit a {@code DATETIME}, whose last day is 9999-12-31.
+     */
+    private static final LocalDate LATEST = LocalDate.of(9999, 12, 30);
     private static final Pattern WHOLE_NUMBER = Pattern.compile("^[0-9]{1,9}$");
     private static final Pattern LAST_NAME_TEXT = Pattern.compile("^[\\p{L}\\p{M}][\\p{L}\\p{M} '.\\-]*$");
     private static final Pattern PROVIDER = Pattern.compile("^-?[A-Za-z0-9]{1,6}$");

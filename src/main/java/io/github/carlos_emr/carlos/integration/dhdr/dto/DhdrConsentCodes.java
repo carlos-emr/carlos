@@ -96,7 +96,11 @@ public final class DhdrConsentCodes {
         NOT_NEEDED,
         /** Sent and acknowledged. */
         ACKNOWLEDGED,
-        /** Sent and refused or not answered. */
+        /**
+         * Sent and refused or not answered. A take-over records this before it sends the close
+         * of the session it took over and replaces it with the result, so the superseded window,
+         * which sends a close only when none was sent, does not send it too.
+         */
         FAILED,
         /** Could not be sent: no usable grant, another grant, no report, or a lapse. */
         NOT_SENT

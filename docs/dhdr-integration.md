@@ -182,7 +182,7 @@ checks. `DhdrWebRepliesUnitTest` runs the real `LogoutBroadcastFilter` over a pa
 DHDR policy and checks that its inline script carries the page's nonce: without it the browser
 drops the script and the window stays open after logout.
 
-Three page rules the browser check found and now pins:
+Page rules the browser check found and now pins:
 
 - Bootstrap ignores `hide()` on a modal that is still opening and `show()` on one that is
   closing. `dhdr-consent-override.js` therefore keeps a request made during a transition and
@@ -193,6 +193,13 @@ Three page rules the browser check found and now pins:
   search that waited during the trip to ONE ID is sent on return.
 - An element the scripts hide with the `hidden` attribute must not carry a Bootstrap `d-*`
   utility: those are `!important` and win over it.
+- A consent step stays the page's until its ending is answered. A report that went
+  unanswered is sent again, by **Try again** or by itself when another search starts, and
+  the prompt that search brings waits for the answer. An answer that comes late, for a step
+  the page has moved past, changes nothing. A request CARLOS could not read (`INVALID`)
+  ends the step, since sending it again would be read the same way.
+- The consent outcome and the search that follows it are said in one announcement; said
+  apart, the second replaced the first before a screen reader read it.
 
 ## Known limits
 
@@ -213,4 +220,7 @@ Three page rules the browser check found and now pins:
 - **Authority abbreviations** other than CPSO, used to label prescribers, are best guesses
   until conformance testing.
 - **Transaction log filters**, the patient number included, travel in the page address.
+- **Viewlet reloads.** The first three loads of a viewlet are recorded as its attempts; a
+  **Reload** after them is not. Three loads that fail in a row end the session, and a load
+  that works starts the count again.
 - Everything still open with Ontario Health is in plan section 3.3; risks are in section 18.

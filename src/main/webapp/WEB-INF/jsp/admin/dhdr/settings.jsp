@@ -126,6 +126,15 @@
                             <label class="form-label small mb-1" for="dhdr-queryProfile"><fmt:message key="dhdr.settings.label.queryProfile"/></label>
                             <select id="dhdr-queryProfile" name="queryProfile"
                                     class="form-select form-select-sm${empty model.fieldErrors['queryProfile'] ? '' : ' is-invalid'}">
+                                <%-- With no known shape stored, a list without an empty choice would
+                                     show the first shape as chosen and save it unasked. --%>
+                                <c:set var="queryProfileKnown" value="${false}"/>
+                                <c:forEach var="profile" items="${model.queryProfiles}">
+                                    <c:if test="${profile eq model.values['queryProfile']}"><c:set var="queryProfileKnown" value="${true}"/></c:if>
+                                </c:forEach>
+                                <c:if test="${not queryProfileKnown}">
+                                    <option value="" selected><fmt:message key="dhdr.settings.option.chooseQueryProfile"/></option>
+                                </c:if>
                                 <c:forEach var="profile" items="${model.queryProfiles}">
                                     <option value="${carlos:forHtmlAttribute(profile)}" ${profile eq model.values['queryProfile'] ? 'selected' : ''}><carlos:encode value="${profile}"/></option>
                                 </c:forEach>

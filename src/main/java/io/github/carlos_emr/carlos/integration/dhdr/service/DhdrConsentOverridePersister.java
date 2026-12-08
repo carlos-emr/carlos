@@ -234,23 +234,29 @@ public class DhdrConsentOverridePersister {
 
     /**
      * Marks another window's session as taken over. Of two requests taking over at once only one
-     * succeeds. Its close is recorded as not sent, or as not needed when no patient was opened;
-     * the caller records the close it then manages to send.
+     * succeeds. Its close is recorded as not needed when no patient was opened. Otherwise it is
+     * recorded as not sent, or, when the caller is about to send it, as {@code FAILED}: sent and not
+     * yet answered. The superseded window sends a close only while it is recorded as not sent, so
+     * the two cannot both send it; the caller then records what became of the close it sent.
      *
-     * @param overrideId long the other session's decision
-     * @param version    long the version the caller read
-     * @param providerNo String the signed-in user
-     * @param now        Instant the current time
+     * @param overrideId     long the other session's decision
+     * @param version        long the version the caller read
+     * @param closeBeingSent boolean whether the caller sends the close once this returns
+     * @param providerNo     String the signed-in user
+     * @param now            Instant the current time
      * @return Optional&lt;DhdrConsentOverride&gt; the superseded row, or empty when another request got there first
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Optional<DhdrConsentOverride> supersede(long overrideId, long version, String providerNo, Instant now) {
+    public Optional<DhdrConsentOverride> supersede(long overrideId, long version, boolean closeBeingSent,
+            String providerNo, Instant now) {
         return current(overrideId, version)
                 .filter(row -> row.getFinalOutcome() == null)
                 .map(row -> {
+                    DhdrConsentCodes.CloseStatus needed = neededClose(row);
                     row.setState(DhdrConsentCodes.State.CLOSED.name());
                     row.setFinalOutcome(DhdrConsentCodes.FinalOutcome.SUPERSEDED.name());
-                    row.setPatientCloseStatus(neededClose(row).name());
+                    row.setPatientCloseStatus((closeBeingSent && needed == DhdrConsentCodes.CloseStatus.NOT_SENT
+                            ? DhdrConsentCodes.CloseStatus.FAILED : needed).name());
                     row.setOpenProviderNo(null);
                     row.setCompletedAt(now);
                     return save(row, providerNo, now);
