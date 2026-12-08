@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartCalculatorResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5651625dadcd91506fe3a5e1f5cb8d9bf2b87556"
+  },
+  "evidenceSha256": "8ea35698b938544b2501f8bb2afb1600b1ac6f051b6a31625027168bc27ce397"
+}
