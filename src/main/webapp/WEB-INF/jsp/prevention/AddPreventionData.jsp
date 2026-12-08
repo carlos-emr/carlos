@@ -85,6 +85,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PreventionsLotNrsDao" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionData" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig" %>
+<%@ page import="io.github.carlos_emr.carlos.prevention.PreventionTypeAliases" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionFormCodes" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
@@ -214,6 +215,10 @@
     if (prevention == null && existingPrevention != null) {
         prevention = (String) existingPrevention.get("preventionType");
     }
+    // A flowsheet or a stored record may still name a retired code ("Flu"). The form, its lot
+    // numbers and the save all belong to the code the type is recorded under now ("Inf"); without
+    // this the page answered "prevention not found" (issue #6987).
+    prevention = PreventionTypeAliases.current(prevention);
 
 
     PreventionsLotNrsDao PreventionsLotNrsDao = (PreventionsLotNrsDao) SpringUtils.getBean(PreventionsLotNrsDao.class);

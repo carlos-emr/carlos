@@ -642,6 +642,60 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should answer 400 and keep the session when the request's parameters cannot be decoded (issue #6991)")
+        void shouldAnswerBadRequestAndKeepSession_whenParametersCannotBeDecoded()
+                throws ServletException, IOException {
+            // What Tomcat 11 does for "?searchString=1% hydrocortisone": the first parameter read
+            // throws, and its message quotes what the user typed.
+            String typed = "Jane Roe 1% hydrocortisone";
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", CONTEXT_PATH + "/rx/searchAllergy") {
+                @Override
+                public String getParameter(String name) {
+                    throw new org.apache.tomcat.util.http.InvalidParameterException(
+                            "Character decoding failed. Parameter [searchString] with value [" + typed
+                                    + "] has been ignored.");
+                }
+            };
+            request.setContextPath(CONTEXT_PATH);
+            request.setRemoteAddr("203.0.113.10");
+            request.getSession(true).setAttribute("user", "999998");
+            request.getSession(false).setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, LIVE_SECURITY_CODE);
+            MockHttpSession session = (MockHttpSession) request.getSession(false);
+            Date previous = new Date(System.currentTimeMillis() - 30_000);
+            session.setAttribute("last_request_time", previous);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class);
+                 LogCapture filterLog = LogCapture.forLogger(LoginFilter.class);
+                 LogCapture refusalLog = LogCapture.forLogger(
+                         io.github.carlos_emr.carlos.app.MalformedRequestParameters.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+
+                // The request is refused; the clinician stays signed in.
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(response.getRedirectedUrl()).isNull();
+                assertThat(chain.getRequest()).isNull();
+                assertThat(session.isInvalid()).isFalse();
+                assertThat(session.getAttribute("user")).isEqualTo("999998");
+                assertThat(session.getAttribute("last_request_time")).isSameAs(previous);
+                // Not an inactivity failure, and nothing the user typed reaches the log.
+                assertThat(filterLog.events()).noneMatch(
+                        event -> event.getMessage().getFormattedMessage().contains("Failing closed"));
+                assertThat(filterLog.events()).noneMatch(event -> event.getThrown() != null);
+                assertThat(refusalLog.events()).isNotEmpty().allSatisfy(event -> {
+                    assertThat(event.getThrown()).isNull();
+                    assertThat(event.getMessage().getFormattedMessage())
+                            .doesNotContain("Jane Roe", "hydrocortisone");
+                });
+            }
+        }
+
+        @Test
         @DisplayName("should fail closed when last request time has wrong type")
         void shouldFailClosed_whenLastRequestTimeHasWrongType()
                 throws ServletException, IOException {

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e9546c5c1dfc568a6590c3c83beff4ff77ee960b",
+  "comparisonSha256": "54144d0073649554e50f76008995f55ade0fcf6f5c938a743313ef9015dfb9ea",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "ab21f5cd2792022106bed292e48d4c22dcb65b1b",
+  "baselineSourceTree": "e9546c5c1dfc568a6590c3c83beff4ff77ee960b",
+  "baselineReportSha256": "a0a9ecf01204a7a80581da6c95071f12d67e3cf6a030b4c3d6e41357e0a1d3ac",
+  "baselineLane": "PR for the fixes from the 2026.08.0 pre-release issue review (#6986 to #6997 except #6998, #6999 to #7004, #3423, #6976): focused Java run with JaCoCo for SendMostResponProv2Action, the one Java source commit ab21f5cd27 changed, run locally and not in CI. Production and test classes were compiled from that tree with javac --release 25, then: mvn -o -B -ntp jacoco:prepare-agent surefire:test for the three test classes that name the action (SendMostResponProv2ActionUnitTest, HrmInboxBulkActionIntegrationTest, MutatorActionGetRejectionContractUnitTest), OpenJDK 25.0.5 and Maven 3.9.11 on Ubuntu 24.04. Maven reported 330 tests run, 0 failures, 0 errors, 0 skipped; baselineTestCounts is the total of the run's Surefire XML reports. The row of that one source is measured from this run's jacoco.xml with the checker's own measure(). This is a focused run, not a complete release lane. No Chromium smoke lane; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 330,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "051d7db5f36fbfbbc7d850f429eb1491bdb1ac44b3b0fa2e65a410904e06ced0",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "ab21f5cd2792022106bed292e48d4c22dcb65b1b",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/SendMostResponProv2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a97afc95dfdc79ea221dd67d24c078ee89b660bb"
+    }
+  }
+}

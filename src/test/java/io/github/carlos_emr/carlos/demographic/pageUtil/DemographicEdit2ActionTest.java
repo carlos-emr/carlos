@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -526,6 +527,52 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
+        @DisplayName("should offer the assigned provider in each care-team list when that provider is no longer active (issue #7003)")
+        @SuppressWarnings("unchecked")
+        void shouldOfferAssignedProviderInEachCareTeamList_whenThatProviderIsInactive() throws Exception {
+            // A physician who left the clinic: no longer in any active list, still on the patient.
+            Provider departed = careTeamProvider("100", "Departed", "Dana", "0");
+            Provider current = careTeamProvider("200", "Current", "Casey", "1");
+            when(mockProviderDao.getActiveProvidersByRole(anyString())).thenReturn(List.of(current));
+            when(mockProviderDao.getProvider("100")).thenReturn(departed);
+            testDemographic.setProviderNo("100");
+            testDemographic.setRosterEnrolledTo("100");
+            io.github.carlos_emr.carlos.commn.model.DemographicCust cust =
+                    new io.github.carlos_emr.carlos.commn.model.DemographicCust();
+            cust.setNurse("100");
+            cust.setMidwife("100");
+            cust.setResident("100");
+            when(mockCustDao.find(12345)).thenReturn(cust);
+
+            executeAction(action);
+
+            for (String list : List.of("mrpOptions", "nurseOptions", "midwifeOptions", "residentOptions",
+                    "enrolledToOptions")) {
+                List<CareTeamProviderOptions.Option> options =
+                        (List<CareTeamProviderOptions.Option>) mockRequest.getAttribute(list);
+                assertThat(options).as(list).containsExactly(
+                        new CareTeamProviderOptions.Option("100", "Departed,Dana", true, true),
+                        new CareTeamProviderOptions.Option("200", "Current,Casey", false, false));
+            }
+        }
+
+        @Test
+        @DisplayName("should offer only the active providers when the patient has no care team (issue #7003)")
+        @SuppressWarnings("unchecked")
+        void shouldOfferOnlyActiveProviders_whenPatientHasNoCareTeam() throws Exception {
+            when(mockProviderDao.getActiveProvidersByRole(anyString()))
+                    .thenReturn(List.of(careTeamProvider("200", "Current", "Casey", "1")));
+
+            executeAction(action);
+
+            for (String list : List.of("mrpOptions", "nurseOptions", "midwifeOptions", "residentOptions",
+                    "enrolledToOptions")) {
+                assertThat((List<CareTeamProviderOptions.Option>) mockRequest.getAttribute(list)).as(list)
+                        .containsExactly(new CareTeamProviderOptions.Option("200", "Current,Casey", false, false));
+            }
+        }
+
+        @Test
         @DisplayName("should publish the waiting lists the provider may use for the Master Record (issue #4229)")
         void shouldPublishWaitingListAvailability_forMasterRecord() throws Exception {
             ProviderPreference preference = new ProviderPreference();
@@ -687,5 +734,15 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             List<?> serviceAdmissions = (List<?>) mockRequest.getAttribute("serviceAdmissions");
             assertThat(serviceAdmissions).isNotNull().isEmpty();
         }
+    }
+
+    /** A synthetic provider with the status {@code provider.status} holds ("1" is active). */
+    private static Provider careTeamProvider(String providerNo, String lastName, String firstName, String status) {
+        Provider provider = new Provider();
+        provider.setProviderNo(providerNo);
+        provider.setLastName(lastName);
+        provider.setFirstName(firstName);
+        provider.setStatus(status);
+        return provider;
     }
 }

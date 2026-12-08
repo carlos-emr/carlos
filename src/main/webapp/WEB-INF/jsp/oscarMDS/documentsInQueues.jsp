@@ -291,13 +291,17 @@
 
             var pdfContainer = document.getElementById('docDispPDF_' + docid);
             while (pdfContainer.firstChild) { pdfContainer.removeChild(pdfContainer.firstChild); }
-            var pdfObj = document.createElement('object');
-            pdfObj.setAttribute('width', width);
-            pdfObj.setAttribute('height', height);
-            pdfObj.setAttribute('type', 'application/pdf');
-            pdfObj.setAttribute('data', url);
-            pdfObj.setAttribute('id', 'docPDF_' + docid);
-            pdfContainer.appendChild(pdfObj);
+            // A frame, not an <object>: the baseline Content-Security-Policy's object-src 'none'
+            // (#6903) refuses an <object> silently and leaves the preview blank. See showPDF in
+            // share/javascript/oscarMDSIndex.js for why framing the display route is safe.
+            var pdfFrame = document.createElement('iframe');
+            pdfFrame.setAttribute('width', width);
+            pdfFrame.setAttribute('height', height);
+            pdfFrame.setAttribute('title', 'Document preview');
+            pdfFrame.style.border = '0';
+            pdfFrame.setAttribute('src', url);
+            pdfFrame.setAttribute('id', 'docPDF_' + docid);
+            pdfContainer.appendChild(pdfFrame);
         }
 
         function removeFirstPage(id) {
