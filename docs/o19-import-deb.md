@@ -847,14 +847,21 @@ These columns are logged like the rest of the import. At P2 the terminal
 shows the ledger's summary, and `report.txt` also lists the columns to be
 filled and those awaiting a ruling. Before the copy, P4's `report.txt`
 records the plan: one line for each adaptive column, to be filled or to be
-archived, with the reason, and a line for each one the target declares
-otherwise than the manifest (a development target can), since the copy
-writes what the target's declaration takes. If a table copy fails, its
-record in `import-debug.jsonl` names the adaptive columns the copy was
-filling and both sides' declared types and nullability (an ENUM or SET by
-kind only, because its members can be values). With `--debug` the trace
-also records the P2 decisions. An earlier carlos-ctl ignores the rulings
-and archives these columns.
+archived, with the reason. The copy writes what the target's declaration
+takes, so P4 also puts the target's own declaration of each column it
+fills through the same tests, and requires its text in utf8mb4. A target
+that would change a value (a narrower type, NOT NULL for a nullable
+source, a nullable date, text in another character set: a development
+target can) is refused among P4's pre-checks, before the first write, with
+both declarations. One that differs without changing a value gets a line
+of its own in `report.txt`. In `report.txt`, on the terminal, in the
+preflight report and in `adaptation-ledger.txt`, an ENUM or SET is shown
+by its kind and member count, because its members can be values;
+`adaptation-ledger.json` keeps them. If a table copy fails, its record in
+`import-debug.jsonl` names the adaptive columns the copy was filling and
+both sides' declared types and nullability (an ENUM or SET by kind only).
+With `--debug` the trace also records the P2 decisions. An earlier
+carlos-ctl ignores the rulings and archives these columns.
 
 A merge is the one place where a *live* row can be a CARLOS row rather
 than the clinic's. Merge policy is that CARLOS's seed wins on a shared

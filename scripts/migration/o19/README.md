@@ -162,11 +162,20 @@ leaves unfilled, keyed by CARLOS's spelling:
   archived as before, and the preflight asks for a ruling and gives the
   reason. `origin` is cited in the operator's ledger.
 
+  The rule decides from the ruling, so a rehearsal plans what a packaged
+  import plans. The copy writes what the target declares, so P4 also puts
+  the target's own declaration of each column it fills through the same
+  tests (`adaptive_target_refusal`) and requires its text in utf8mb4, as
+  CARLOS declares it. A target that would change a value is refused before
+  the first write.
+
   `type` and `nullable` are what a migrated CARLOS database declares, so
   `test_manifest_integrity` holds every ruling to the physical schema
-  contract (`database/mysql/schema-contract/`). A guarded migration whose
-  DDL the generator does not model, such as a widening built with CONCAT,
-  fails that test instead of shipping a stale declaration.
+  contract (`database/mysql/schema-contract/`), and every text ruling to a
+  utf8mb4 column of it. A guarded migration whose DDL the generator does
+  not model, such as a widening built with CONCAT, fails that test instead
+  of shipping a stale declaration, and a database the packaged migrations
+  built never meets P4's refusal.
 - `held`: `{column: reason}`, never filled this way. The reasons, first match
   wins: a merge table (its rows are matched against the CARLOS seed); a login
   or credential table (`ADAPTIVE_LOGIN_TABLES`, `CREDENTIAL_TABLES`); a
