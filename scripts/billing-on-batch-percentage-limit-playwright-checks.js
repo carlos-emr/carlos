@@ -10,7 +10,9 @@
  * with no limit of its own bills 0.00, even though a limit row keyed by its numeric fee-row id exists.
  * Before #5307 the fee row's percentage-limit mapping joined limits on that id, not on the code, so
  * the batch total read the decoy row and never the code's own limit. Both queue rows are stamped
- * with the billed amount.
+ * with the billed amount. Then (review of PR #7019) a late entry for a visit a week earlier is billed and
+ * leaves the later visit as each row's last billed date; generating either day again bills nothing: the page
+ * says the rows were already billed and no claim is added.
  * Fixtures: runWorkflow FAKE- patient + a second FAKE- patient, a FAKE- billable provider (with the
  * operator's site memberships), two FAKE- percentage fee rows with codes no fee schedule uses, their
  * limit rows and two batch_billing rows; all removed and re-checked in cleanup.
@@ -182,6 +184,59 @@ async function workflow(s) {
       `The unlimited percentage code billed ${total(ids.other)}; it read a limit that is not its own`);
     h.assert(queueRow(patient) === `${MINIMUM}|${billDate}` && queueRow(ids.other) === `0.00|${billDate}`,
       'The billed queue rows were not stamped with their amounts and the service date');
+  });
+
+  const claimCount = () => sql.value(`SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no IN (${patients()})`);
+  /** Back on the list for the owned provider, ticks both rows for `day` and presses Generate Batch Invoices. */
+  async function generateFor(day, settled) {
+    batch = await openAdminFrame(admin, '/billing/CA/ON/BatchBill?service_code=all', 'select[name="providers"]');
+    await frameNavigation(admin, batch, () => batch.locator('select[name="providers"]').selectOption(ids.providerNo));
+    // The field is read-only behind flatpickr's calendar: choose the day through the picker, as a click on it does.
+    await batch.locator('#BillDate').evaluate((input, value) => input._flatpickr.setDate(value, true), day);
+    h.assert(await batch.locator('#BillDate').inputValue() === day, `The service date picker did not take ${day}`);
+    for (const [demo] of rows) await batch.locator(`input[name="bill"][value*=";${demo};"]`).check();
+    const navigated = admin.waitForEvent('framenavigated', { predicate: f => f === batch, timeout: 30000 });
+    navigated.catch(() => {});
+    await batch.locator('input[type="button"].btn-primary').click();
+    await navigated;
+    await batch.waitForLoadState('domcontentloaded');
+    if (settled) await h.assertNotErrorPage(batch, 'administration frame');
+  }
+  const earlier = new Date(`${billDate}T12:00:00Z`);
+  earlier.setUTCDate(earlier.getUTCDate() - 7);
+  const lateDay = earlier.toISOString().slice(0, 10);
+
+  await s.step('A late entry for an earlier visit is billed and leaves the later visit as the last billed', async () => {
+    await generateFor(lateDay, true);
+    await expectValue(sql, `SELECT COUNT(*) FROM billing_on_item i JOIN billing_on_cheader1 h ON h.id=i.ch1_id
+      WHERE h.demographic_no IN (${patients()}) AND i.service_date=${q(lateDay)}`, '2',
+    'The late entry did not bill one claim per ticked row on its own service date');
+    h.assert(claimCount() === '4', `Expected four claims after the late entry, found ${claimCount()}`);
+    // The list's Last Bill Date stays on the later visit; it used to move back to the late entry's day.
+    h.assert(queueRow(patient).endsWith(`|${billDate}`) && queueRow(ids.other).endsWith(`|${billDate}`),
+      `A late entry moved the last-billed date back (${queueRow(patient)} / ${queueRow(ids.other)})`);
+  });
+
+  /** Generates `day` again and expects the refusal, with no claim added and the queue rows unchanged. */
+  async function expectRefused(day) {
+    const before = [queueRow(patient), queueRow(ids.other)];
+    await generateFor(day, false);
+    await batch.getByText('were already billed for this service code on this service date').waitFor({ timeout: 15000 });
+    h.assert((await batch.locator('body').innerText()).includes('Nothing in this batch was billed'),
+      'The refusal does not say that nothing in the batch was billed');
+    h.assert(claimCount() === '4', `Generating an already-billed day (${day}) created claims (${claimCount()} in all)`);
+    h.assert(queueRow(patient) === before[0] && queueRow(ids.other) === before[1], 'The refused batch changed the queue rows');
+  }
+
+  await s.step('Sending the earlier visit again after the later one bills nothing and says so', async () => {
+    // The review's case: bill a visit, bill a later one, then send the first again (Back and Generate, or a second
+    // tab). The rows' last billed date is the later visit, so only the existing claims show it is a repeat; before
+    // the fix both rows were billed a second time and their date moved back.
+    await expectRefused(lateDay);
+  });
+
+  await s.step('Generating the later visit again bills nothing and says so', async () => {
+    await expectRefused(billDate);
   });
 }
 

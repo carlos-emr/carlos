@@ -24,14 +24,18 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Date;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.BatchBillingDAO;
+import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 
@@ -41,9 +45,21 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
  *
  * <p>A batch-billing row is a standing entry that is billed again on each
  * visit, so a row with an earlier last-billed date is billed and its date
- * moved forward, as OSCAR 19's batch billing did. Only a row already billed
- * on the same service date is refused: that is the repeat a reloaded or
- * double-clicked submit would produce, and the whole batch rolls back.</p>
+ * moved forward, as OSCAR 19's batch billing did. A row is refused, and the
+ * whole batch rolls back, when it was already billed on this service date:
+ * either its last-billed date is that day (a double click or a reloaded
+ * submit), or the patient already has a bill, not deleted, carrying the row's
+ * fee code on that day (a submit for an earlier date sent again after a later
+ * one, from the browser's history or a second tab). A late entry for an
+ * earlier visit is billed, and never moves the last-billed date backwards.</p>
+ *
+ * <p>Every selected batch row is locked ({@code SELECT ... FOR UPDATE}) before
+ * this transaction reads anything else. Two submits naming the same row
+ * therefore run one after the other, and the second one's first plain read,
+ * which fixes what InnoDB's REPEATABLE READ snapshot shows it, comes after the
+ * first one committed: the existing-bill check sees the bill the first one
+ * wrote. Locks are taken in one order (patient, then fee code) so two batches
+ * that share rows cannot deadlock on them.</p>
  *
  * @since 2026-05-01
  */
@@ -55,13 +71,33 @@ public class BatchBillingSubmissionService {
     public record RowFailure(int rowIndex, Row row, String message) { }
     public record SubmitResult(int submittedCount, List<RowFailure> failures) { }
 
+    /**
+     * A selected row was already billed on the submitted service date. Nothing in the batch is billed:
+     * the exception rolls the transaction back. The message names the row by its place in the
+     * submission only, never by patient or fee code.
+     */
+    public static class AlreadyBilledException extends BillingValidationException {
+        private static final long serialVersionUID = 1L;
+
+        public AlreadyBilledException(String message) {
+            super(message);
+        }
+    }
+
+    private static final Comparator<Row> LOCK_ORDER = Comparator
+            .comparing(Row::demographicNo, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(Row::serviceCode, Comparator.nullsFirst(Comparator.naturalOrder()));
+
     private final BillingOnHeaderCreationService headerCreationService;
     private final BatchBillingDAO batchBillingDAO;
+    private final BillingONItemDao billingOnItemDao;
 
     public BatchBillingSubmissionService(BillingOnHeaderCreationService headerCreationService,
-                                         BatchBillingDAO batchBillingDAO) {
+                                         BatchBillingDAO batchBillingDAO,
+                                         BillingONItemDao billingOnItemDao) {
         this.headerCreationService = headerCreationService;
         this.batchBillingDAO = batchBillingDAO;
+        this.billingOnItemDao = billingOnItemDao;
     }
 
     public SubmitResult submitAll(List<Row> rows, String clinicView, Date billingDate, String currentUser) {
@@ -69,33 +105,36 @@ public class BatchBillingSubmissionService {
             throw new SecurityException("missing current user for batch billing submission");
         }
         if (billingDate == null) {
-            // The same-date check below could not refuse a repeat, and the bill would carry no service date.
+            // The same-date checks below could not refuse a repeat, and the bill would carry no service date.
             // BatchBill2Action always supplies one (today when the request has none).
             throw new BillingValidationException("missing service date for batch billing submission");
         }
+        // The messages name a row by its place in the submission, not by patient and fee code: the action
+        // logs them with their stack trace, and that pair joins a patient to a billed service in the log.
+        Map<Row, BatchBilling> locked = lockSelectedRows(rows);
         List<RowFailure> failures = validateRows(rows);
         if (!failures.isEmpty()) {
             return new SubmitResult(0, failures);
         }
+        LocalDate serviceDay = toLocalDate(billingDate);
         int submitted = 0;
         for (int index = 0; index < rows.size(); index++) {
             Row row = rows.get(index);
-            // The messages name the row by its place in the submission, not by patient and fee code: the action
-            // logs them with their stack trace, and that pair joins a patient to a billed service in the log.
-            List<BatchBilling> batchBillingList = batchBillingDAO.findForUpdate(row.demographicNo(), row.serviceCode());
-            if (batchBillingList.isEmpty()) {
-                throw new BillingValidationException(
-                        "Batch billing row " + (index + 1) + " of " + rows.size() + " disappeared after validation");
-            }
-            BatchBilling batchBilling = batchBillingList.get(0);
-            if (isSameServiceDay(batchBilling.getLastBilledDate(), billingDate)) {
-                throw new BillingValidationException("Batch billing row " + (index + 1) + " of " + rows.size()
+            BatchBilling batchBilling = locked.get(row);
+            if (isSameServiceDay(batchBilling.getLastBilledDate(), serviceDay)
+                    || billingOnItemDao.hasActiveBillForServiceDate(row.demographicNo(), row.serviceCode(), serviceDay)) {
+                throw new AlreadyBilledException("Batch billing row " + (index + 1) + " of " + rows.size()
                         + " was already billed on this service date");
             }
             String total = headerCreationService.createBill(row.providerNo(), row.demographicNo(),
                     row.serviceCode(), row.dxCode(), clinicView, billingDate, currentUser);
             batchBilling.setBillingAmount(total);
-            batchBilling.setLastBilledDate(billingDate);
+            // A late entry for an earlier visit leaves the later date in place: the list shows the most recent
+            // visit billed, and the same-day check keeps refusing a repeat of that visit.
+            if (batchBilling.getLastBilledDate() == null
+                    || !toLocalDate(batchBilling.getLastBilledDate()).isAfter(serviceDay)) {
+                batchBilling.setLastBilledDate(billingDate);
+            }
             batchBillingDAO.merge(batchBilling);
             submitted++;
         }
@@ -103,15 +142,38 @@ public class BatchBillingSubmissionService {
     }
 
     /**
+     * Locks every selected batch row, in patient-then-fee-code order, before anything else is read.
+     * A row selected twice in one submission is locked once and maps to the same entity, so its second
+     * appearance is refused by the same-day check after the first is billed.
+     */
+    private Map<Row, BatchBilling> lockSelectedRows(List<Row> rows) {
+        List<Row> ordered = new ArrayList<>(rows);
+        ordered.sort(LOCK_ORDER);
+        Map<Row, BatchBilling> locked = new HashMap<>();
+        for (Row row : ordered) {
+            if (locked.containsKey(row)) {
+                continue;
+            }
+            List<BatchBilling> batchBillingList = batchBillingDAO.findForUpdate(row.demographicNo(), row.serviceCode());
+            if (batchBillingList.isEmpty()) {
+                throw new BillingValidationException("Batch billing row " + (rows.indexOf(row) + 1) + " of "
+                        + rows.size() + " is no longer in the batch");
+            }
+            locked.put(row, batchBillingList.get(0));
+        }
+        return locked;
+    }
+
+    /**
      * Compares calendar days in the server's zone, the zone the action parsed the
      * service date in. {@code lastbilled_date} is a DATE column, so the stored value
      * carries no time, while a submit without a chosen date bills "now".
      */
-    private static boolean isSameServiceDay(Date lastBilledDate, Date billingDate) {
+    private static boolean isSameServiceDay(Date lastBilledDate, LocalDate serviceDay) {
         if (lastBilledDate == null) {
             return false;
         }
-        return toLocalDate(lastBilledDate).equals(toLocalDate(billingDate));
+        return toLocalDate(lastBilledDate).equals(serviceDay);
     }
 
     private static LocalDate toLocalDate(Date date) {

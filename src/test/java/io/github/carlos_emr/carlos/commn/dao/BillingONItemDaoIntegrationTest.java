@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 
@@ -332,6 +333,63 @@ public class BillingONItemDaoIntegrationTest extends CarlosTestBase {
             for (int i = 0; i < expectedResult.size(); i++) {
                 assertThat(result.get(i)).isEqualTo(expectedResult.get(i));
             }
+        }
+    }
+    @Nested
+    @DisplayName("Existing bill for a service date")
+    class ExistingBillForServiceDate {
+
+        private static final int PATIENT = 7101;
+        private static final LocalDate SERVICE_DAY = LocalDate.of(2026, 12, 1);
+
+        private BillingONCHeader1 bill(int patient, String headerStatus) throws Exception {
+            BillingONCHeader1 header = new BillingONCHeader1();
+            EntityDataGenerator.generateTestDataForModelClass(header);
+            header.setDemographicNo(patient);
+            header.setStatus(headerStatus);
+            bONCH1Dao.persist(header);
+            entityManager.flush();
+            return header;
+        }
+
+        private void item(BillingONCHeader1 header, String code, LocalDate day, String status) throws Exception {
+            BillingONItem item = new BillingONItem();
+            EntityDataGenerator.generateTestDataForModelClass(item);
+            item.setCh1Id(header.getId());
+            item.setServiceCode(code);
+            // An afternoon time on the day: the column is a DATE, so only the day may decide.
+            item.setServiceDate(java.util.Date.from(day.atTime(14, 30).atZone(java.time.ZoneId.systemDefault()).toInstant()));
+            item.setStatus(status);
+            dao.persist(item);
+            entityManager.flush();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should find a bill carrying the fee code on that day")
+        void shouldReportBill_whenPatientHasActiveItemForCodeOnServiceDay() throws Exception {
+            item(bill(PATIENT, "O"), "Q040A", SERVICE_DAY, "O");
+            entityManager.clear();
+
+            assertThat(dao.hasActiveBillForServiceDate(PATIENT, "Q040A", SERVICE_DAY)).isTrue();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should ignore another day, another code, another patient and deleted bills")
+        void shouldReportNoBill_forOtherDaysCodesPatientsOrDeletedRows() throws Exception {
+            item(bill(PATIENT, "O"), "Q040A", SERVICE_DAY.minusDays(1), "O");
+            item(bill(PATIENT, "O"), "K005A", SERVICE_DAY, "O");
+            item(bill(PATIENT + 1, "O"), "Q040A", SERVICE_DAY, "O");
+            item(bill(PATIENT, "O"), "Q040A", SERVICE_DAY, "D");
+            item(bill(PATIENT, "D"), "Q040A", SERVICE_DAY, "O");
+            entityManager.clear();
+
+            assertThat(dao.hasActiveBillForServiceDate(PATIENT, "Q040A", SERVICE_DAY)).isFalse();
+            assertThat(dao.hasActiveBillForServiceDate(PATIENT, "Q040A", SERVICE_DAY.minusDays(1))).isTrue();
+            assertThat(dao.hasActiveBillForServiceDate(null, "Q040A", SERVICE_DAY)).isFalse();
+            assertThat(dao.hasActiveBillForServiceDate(PATIENT, null, SERVICE_DAY)).isFalse();
+            assertThat(dao.hasActiveBillForServiceDate(PATIENT, "Q040A", null)).isFalse();
         }
     }
 }

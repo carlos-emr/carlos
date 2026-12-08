@@ -6,6 +6,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.commn.dao.BatchBillingDAO;
+import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +38,7 @@ class BatchBillingSubmissionServiceUnitTest {
 
     private BillingOnHeaderCreationService headerCreationService;
     private BatchBillingDAO batchBillingDAO;
+    private BillingONItemDao billingOnItemDao;
     private BatchBillingSubmissionService service;
     private Date billingDate;
 
@@ -44,7 +46,8 @@ class BatchBillingSubmissionServiceUnitTest {
     void setUp() {
         headerCreationService = mock(BillingOnHeaderCreationService.class);
         batchBillingDAO = mock(BatchBillingDAO.class);
-        service = new BatchBillingSubmissionService(headerCreationService, batchBillingDAO);
+        billingOnItemDao = mock(BillingONItemDao.class);
+        service = new BatchBillingSubmissionService(headerCreationService, batchBillingDAO, billingOnItemDao);
         billingDate = new Date(1_777_430_400_000L);
     }
 
@@ -82,10 +85,13 @@ class BatchBillingSubmissionServiceUnitTest {
         first.setId(1);
         BatchBilling second = new BatchBilling();
         second.setId(2);
+        BatchBilling third = new BatchBilling();
+        third.setId(3);
         when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", billingDate, "999998"))
                 .thenReturn("12.34");
         when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
         when(batchBillingDAO.findForUpdate(43, "K005A")).thenReturn(List.of(second));
+        when(batchBillingDAO.findForUpdate(44, "G489A")).thenReturn(List.of(third));
         when(headerCreationService.createBill("999999", 43, "K005A", "401", "clinic-a", billingDate, "999998"))
                 .thenThrow(new IllegalStateException("simulated create failure"));
 
@@ -98,16 +104,15 @@ class BatchBillingSubmissionServiceUnitTest {
                 .hasMessageContaining("simulated create failure");
 
         verify(batchBillingDAO).merge(first);
-        verify(batchBillingDAO).findForUpdate(43, "K005A");
-        verify(batchBillingDAO, never()).findForUpdate(44, "G489A");
+        // Every row is locked before the first bill; the rows after the failure are never billed.
+        verify(batchBillingDAO).findForUpdate(44, "G489A");
         verify(headerCreationService, never())
                 .createBill(eq("999997"), eq(44), eq("G489A"), eq("272"), any(), any(), any());
+        verify(batchBillingDAO, never()).merge(third);
     }
 
     @Test
-    void shouldThrowBillingValidationException_whenBatchRowDisappearsAfterValidation() {
-        when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", billingDate, "999998"))
-                .thenReturn("12.34");
+    void shouldThrowBillingValidationException_whenBatchRowIsNoLongerInTheBatch() {
         when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.submitAll(List.of(
@@ -115,8 +120,10 @@ class BatchBillingSubmissionServiceUnitTest {
                 "clinic-a", billingDate, "999998"))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("row 1 of 1")
+                .hasMessageContaining("no longer in the batch")
                 .satisfies(refused -> assertThat(refused.getMessage()).doesNotContain("42").doesNotContain("A007A"));
 
+        verify(headerCreationService, never()).createBill(any(), any(), any(), any(), any(), any(), any());
         verify(batchBillingDAO, never()).merge(any());
     }
 
@@ -134,7 +141,7 @@ class BatchBillingSubmissionServiceUnitTest {
         assertThatThrownBy(() -> service.submitAll(List.of(
                 new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998")),
                 "clinic-a", serviceDayAfternoon, "999998"))
-                .isInstanceOf(BillingValidationException.class)
+                .isInstanceOf(BatchBillingSubmissionService.AlreadyBilledException.class)
                 .hasMessageContaining("already billed on this service date")
                 .hasMessageContaining("row 1 of 1")
                 .satisfies(refused -> assertThat(refused.getMessage()).doesNotContain("42").doesNotContain("A007A"));
@@ -185,7 +192,83 @@ class BatchBillingSubmissionServiceUnitTest {
                 "clinic-a", earlierVisit, "999998");
 
         assertThat(result.submittedCount()).isEqualTo(1);
+        verify(billingOnItemDao).hasActiveBillForServiceDate(42, "A007A", LocalDate.of(2026, 4, 22));
         verify(batchBillingDAO).merge(first);
+        // The list keeps showing the later visit; a late entry never moves the date backwards.
+        assertThat(toDay(first.getLastBilledDate())).isEqualTo(LocalDate.of(2026, 4, 29));
+    }
+
+    @Test
+    void shouldRefuseWholeBatch_whenPatientAlreadyHasBillForCodeOnServiceDate() {
+        // Bill 2026-04-22, then 2026-04-29, then send the 2026-04-22 submit again (Back, or a second tab):
+        // the last-billed date is the later day, so only the existing bill can show it is a repeat.
+        Date earlierVisit = startOf(LocalDate.of(2026, 4, 22));
+        BatchBilling first = new BatchBilling();
+        first.setId(1);
+        first.setLastBilledDate(new java.sql.Date(startOf(LocalDate.of(2026, 4, 29)).getTime()));
+        BatchBilling second = new BatchBilling();
+        second.setId(2);
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
+        when(batchBillingDAO.findForUpdate(43, "K005A")).thenReturn(List.of(second));
+        when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", earlierVisit, "999998"))
+                .thenReturn("12.34");
+        when(billingOnItemDao.hasActiveBillForServiceDate(43, "K005A", LocalDate.of(2026, 4, 22))).thenReturn(true);
+
+        assertThatThrownBy(() -> service.submitAll(List.of(
+                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"),
+                new BatchBillingSubmissionService.Row("K005A", "401", 43, "999999")),
+                "clinic-a", earlierVisit, "999998"))
+                .isInstanceOf(BatchBillingSubmissionService.AlreadyBilledException.class)
+                .hasMessageContaining("row 2 of 2")
+                .satisfies(refused -> assertThat(refused.getMessage()).doesNotContain("43").doesNotContain("K005A"));
+
+        // The exception rolls the transaction back, so the first row's bill is not kept either.
+        verify(headerCreationService, never())
+                .createBill(eq("999999"), eq(43), eq("K005A"), any(), any(), any(), any());
+        verify(batchBillingDAO, never()).merge(second);
+        assertThat(second.getLastBilledDate()).isNull();
+    }
+
+    @Test
+    void shouldLockEveryRowInPatientOrder_beforeReadingAnythingElse() {
+        BatchBilling first = new BatchBilling();
+        first.setId(1);
+        BatchBilling second = new BatchBilling();
+        second.setId(2);
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
+        when(batchBillingDAO.findForUpdate(43, "K005A")).thenReturn(List.of(second));
+        when(headerCreationService.createBill(any(), any(), any(), any(), any(), any(), any())).thenReturn("1.00");
+
+        service.submitAll(List.of(
+                new BatchBillingSubmissionService.Row("K005A", "401", 43, "999999"),
+                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998")),
+                "clinic-a", billingDate, "999998");
+
+        // Locks first, in one order whatever the page's order, so two batches sharing rows cannot deadlock and
+        // the existing-bill check reads after any earlier submit of these rows committed.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(batchBillingDAO, headerCreationService, billingOnItemDao);
+        order.verify(batchBillingDAO).findForUpdate(42, "A007A");
+        order.verify(batchBillingDAO).findForUpdate(43, "K005A");
+        order.verify(headerCreationService).validateBillableDemographic(43);
+        order.verify(billingOnItemDao).hasActiveBillForServiceDate(eq(43), eq("K005A"), any());
+        order.verify(headerCreationService).createBill(eq("999999"), eq(43), eq("K005A"), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRefuseSecondCopy_whenSameRowIsSelectedTwiceInOneSubmission() {
+        BatchBilling first = new BatchBilling();
+        first.setId(1);
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
+        when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", billingDate, "999998"))
+                .thenReturn("12.34");
+        BatchBillingSubmissionService.Row row = new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998");
+
+        assertThatThrownBy(() -> service.submitAll(List.of(row, row), "clinic-a", billingDate, "999998"))
+                .isInstanceOf(BatchBillingSubmissionService.AlreadyBilledException.class)
+                .hasMessageContaining("row 2 of 2");
+
+        verify(batchBillingDAO).findForUpdate(42, "A007A");
+        verify(headerCreationService).createBill("999998", 42, "A007A", "250", "clinic-a", billingDate, "999998");
     }
 
     @Test
@@ -202,6 +285,10 @@ class BatchBillingSubmissionServiceUnitTest {
 
     private static Date startOf(LocalDate day) {
         return Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant());
+    }
+
+    private static LocalDate toDay(Date date) {
+        return java.time.Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     private static Date at(LocalDate day, LocalTime time) {
@@ -223,7 +310,10 @@ class BatchBillingSubmissionServiceUnitTest {
     void shouldReturnRowFailureAndNotMarkAnyRowsBilled_whenDemographicIsUnbillable() {
         BatchBilling first = new BatchBilling();
         first.setId(1);
+        BatchBilling second = new BatchBilling();
+        second.setId(2);
         when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
+        when(batchBillingDAO.findForUpdate(43, "K005A")).thenReturn(List.of(second));
         org.mockito.Mockito.doNothing()
                 .when(headerCreationService).validateBillableDemographic(42);
         org.mockito.Mockito.doThrow(new BillingValidationException("Missing demographic for demographicNo=43"))

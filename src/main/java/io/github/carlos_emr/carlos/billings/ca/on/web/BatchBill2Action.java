@@ -218,6 +218,11 @@ public class BatchBill2Action extends ActionSupport {
                     request.setAttribute("batchBillingFailures", result.failures());
                     return "error";
                 }
+            } catch (BatchBillingSubmissionService.AlreadyBilledException repeat) {
+                // A double click, a reload, or an earlier date's submit sent again from history: nothing was billed.
+                MiscUtils.getLogger().warn("BatchBill doBatchBill: batch refused, {}", repeat.getMessage());
+                request.setAttribute("error", oscarResource.getString("billing.batchbilling.alreadyBilled"));
+                return "error";
             } catch (RuntimeException e) {
                 MiscUtils.getLogger().error("BatchBill doBatchBill: batch creation rolled back", e);
                 request.setAttribute("error", oscarResource.getString("billing.batchbilling.badRow"));

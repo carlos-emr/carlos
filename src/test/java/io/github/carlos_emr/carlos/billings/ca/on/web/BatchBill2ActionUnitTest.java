@@ -254,6 +254,27 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSayNothingWasBilled_whenSubmissionRepeatsAnAlreadyBilledServiceDate() {
+        // Back and resend of an earlier date's submit: the service refuses the batch, and the page says it was
+        // already billed rather than calling the rows malformed.
+        request.setMethod("POST");
+        request.setParameter("bill", "A007A;250;42;999998");
+        org.mockito.Mockito.doThrow(new BatchBillingSubmissionService.AlreadyBilledException(
+                        "Batch billing row 1 of 1 was already billed on this service date"))
+                .when(batchBillingSubmissionService)
+                .submitAll(any(), any(), any(), any());
+
+        String result = action().doBatchBill();
+
+        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        assertThat((String) request.getAttribute("error"))
+                .isEqualTo(java.util.ResourceBundle.getBundle("oscarResources", request.getLocale())
+                        .getString("billing.batchbilling.alreadyBilled"))
+                .contains("already billed")
+                .contains("Nothing in this batch was billed");
+    }
+
+    @Test
     void shouldNotPersistAnyBillsInExecute_whenLaterRowFailsPreValidation() {
         // Same atomicity contract on the execute() path (different
         // pre-validate block at BatchBill2Action.java:119-135).
