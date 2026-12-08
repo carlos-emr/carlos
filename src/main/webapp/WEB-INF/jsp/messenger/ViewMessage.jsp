@@ -497,13 +497,18 @@ function fmtOscarMsg() {
 						  that JavaScript reads and passes to the Toast UI viewer for markdown
 						  rendering. The print_helper div provides a plain-text fallback for
 						  print media.
+						  The textarea has no name, so Reply, Reply All, Forward and Delete do
+						  not post the body back: HandleMessages reads it from the database, and
+						  ordinary message text sent back through the packaged firewall (a
+						  pasted link carrying "&", a line ending "day 3 post op") was refused
+						  before the action ran.
 						--%>
 						<tr>
 							<td></td>
 							<td colspan="2" class="Printable"><p>&nbsp;</p>
 
                             <div id="viewer" class="DoNotPrint"></div>
-								<textarea id="msgBody" name="Message" wrap="hard" readonly rows="18" cols="80" class="DoNotPrint" style="display:none; min-width: 100%"><carlos:encode value='<%= bodyTextAsHTML %>' context="html"/></textarea>
+								<textarea id="msgBody" wrap="hard" readonly rows="18" cols="80" class="DoNotPrint" style="display:none; min-width: 100%"><carlos:encode value='<%= bodyTextAsHTML %>' context="html"/></textarea>
 
                             <div id="print_helper"><carlos:encode value='<%= bodyTextAsHTML %>' context="html"/></div>
 							</td>

@@ -515,6 +515,18 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
                                   extra=extra, **smuggling))
 
+    # Messenger: Reply, Reply All, Forward and Delete post the message page's form to
+    # HandleMessages, which reads the message from the database and has no exclusion. The page
+    # must not post the body back (ViewMessage.jsp's box has no name): with it, an ordinary
+    # message line is refused; without it, every button reaches the action.
+    handle = "/carlos/messenger/HandleMessages"
+    for button in ("reply", "replyAll", "forward", "delete"):
+        selection = (("messageNo", "4242"), (button, "1"))
+        cases.append(Case(f"messenger-{button}-without-body", 6910, "POST", handle, urlencode(selection)))
+        cases.append(request_case(f"messenger-{button}-with-body-refused", 6910, handle, "Message",
+                                  SMUGGLING_SHAPES[1][1], extra=selection,
+                                  expect="inbound", signatures=("921110",)))
+
     # Exclusion 1075: the eForm script-error report (toolbar window.onerror, lab-stub and RTL
     # reports) posts formId plus the browser's error message. Only ARGS:error on POST to this one
     # route is exempt, and only from the attack-rce/xss/sqli tags that fire on real messages;
