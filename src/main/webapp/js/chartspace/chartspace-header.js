@@ -115,6 +115,49 @@
     return rows;
   }
 
+  var WRAPPER = 'cs-hi';
+
+  function fmt(pattern, args) {
+    return String(pattern || '').replace(/\{(\d)\}/g, function (match, n) {
+      return args[n] !== undefined ? String(args[n]) : match;
+    });
+  }
+
+  /**
+   * An item in its place, for the layout editor: a grip to drag it (or move it with the arrow
+   * keys), the item, and a button to take it out, which "Edit layout" does not have. The grip and
+   * the button show only while the layout is edited, and the wrapper takes no room of its own
+   * otherwise (chartspace.css); chartspace-editor.js handles them. data-row and data-index are
+   * the item's place in the layout's header.
+   */
+  function wrap(doc, node, id, row, index, labels, i18n) {
+    var label = typeof labels[id] === 'string' ? labels[id] : id;
+    var wrapper = doc.createElement('span');
+    wrapper.className = WRAPPER;
+    wrapper.setAttribute('data-header-item', id);
+    wrapper.setAttribute('data-row', String(row));
+    wrapper.setAttribute('data-index', String(index));
+    var grip = doc.createElement('button');
+    grip.className = 'cs-hi-grip';
+    grip.setAttribute('type', 'button');
+    grip.setAttribute('draggable', 'true');
+    grip.setAttribute('aria-label', fmt(i18n.move, [label]));
+    grip.setAttribute('title', fmt(i18n.move, [label]));
+    grip.textContent = '\u2817';
+    wrapper.appendChild(grip);
+    wrapper.appendChild(node);
+    if (id !== EDIT_LAYOUT) {
+      var remove = doc.createElement('button');
+      remove.className = 'cs-hi-remove';
+      remove.setAttribute('type', 'button');
+      remove.setAttribute('aria-label', fmt(i18n.remove, [label]));
+      remove.setAttribute('title', fmt(i18n.remove, [label]));
+      remove.textContent = '\u00d7';
+      wrapper.appendChild(remove);
+    }
+    return wrapper;
+  }
+
   /** Adds or removes one class, leaving the others. */
   function setClass(node, name, on) {
     var classes = String(node.className || '').split(/\s+/).filter(function (c) {
@@ -226,20 +269,25 @@
       return childWith(header, 'data-row', String(n));
     });
 
-    // Everything back to the parts first; spacers are made again for each placing.
+    // Everything back to the parts first; wrappers and spacers are made again for each placing.
     rowEls.forEach(function (rowEl) {
       if (!rowEl) {
         return;
       }
       while (rowEl.firstChild) {
         var child = rowEl.firstChild;
-        if (child.getAttribute && child.getAttribute('data-header-item') === SPACER) {
+        if (child.className === WRAPPER) {
           rowEl.removeChild(child);
+          var inside = child.children[1];
+          if (inside && inside.getAttribute('data-header-item') !== SPACER) {
+            parts.appendChild(inside);
+          }
         } else {
           parts.appendChild(child);
         }
       }
     });
+    var title = childWith(parts, 'data-header-item', 'name');
 
     function part(id) {
       var found = childWith(parts, 'data-header-item', id);
@@ -258,18 +306,21 @@
       if (!rowEl) {
         return;
       }
-      row.forEach(function (id) {
+      row.forEach(function (id, at) {
         var node;
         if (id === SPACER) {
           node = doc.createElement('span');
           node.className = 'cs-header-spacer';
           node.setAttribute('data-header-item', SPACER);
-          node.setAttribute('aria-hidden', 'true');
+          // Named only while the layout is edited (chartspace.css), so it can be seen and moved.
+          var name = doc.createElement('span');
+          name.textContent = typeof labels.spacer === 'string' ? labels.spacer : '';
+          node.appendChild(name);
         } else {
           node = part(id);
         }
         if (node) {
-          rowEl.appendChild(node);
+          rowEl.appendChild(wrap(doc, node, id, index, at, labels, i18n));
           shown.push(id);
         }
       });
@@ -282,9 +333,6 @@
 
     // The page keeps its one h1 with the patient's name: when the layout leaves the name out, it
     // stays at the start of the first row for screen readers, visually hidden.
-    var title = childWith(parts, 'data-header-item', 'name') || rowEls.reduce(function (found, rowEl) {
-      return found || (rowEl ? childWith(rowEl, 'data-header-item', 'name') : null);
-    }, null);
     if (title && title.tagName === 'H1') {
       var nameShown = shown.indexOf('name') !== -1;
       setClass(title, 'visually-hidden', !nameShown);

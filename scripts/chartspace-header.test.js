@@ -104,3 +104,25 @@ test('apply again moves items back, keeps those left out, and a detail without a
   header.apply({ doc: p.doc, rows: [['hin', 'name', 'editLayout']], values, i18n: { labels: LABELS } });
   assert.equal(p.rows[0].children[0].getAttribute('data-header-item'), 'hin');
 });
+
+test('each placed item is wrapped with its place, a grip to move it, and an x to take it out (Edit layout has none)', () => {
+  const p = page();
+  header.apply({ doc: p.doc, rows: [['name', 'spacer', 'editLayout'], ['search']], values: {},
+    i18n: { labels: Object.assign({ spacer: 'Space', editLayout: 'Edit layout', search: 'Search chart' }, LABELS),
+      move: 'Move {0}', remove: 'Take {0} out' } });
+  const [name, spacer, editLayout] = p.rows[0].children;
+  assert.equal(name.className, 'cs-hi');
+  assert.deepEqual([name.getAttribute('data-row'), name.getAttribute('data-index')], ['0', '0']);
+  assert.deepEqual([p.rows[1].children[0].getAttribute('data-row'), p.rows[1].children[0].getAttribute('data-index')], ['1', '0']);
+  const grip = byClass(name, 'cs-hi-grip')[0];
+  assert.equal(grip.getAttribute('draggable'), 'true');
+  assert.equal(grip.getAttribute('aria-label'), 'Move Patient name');
+  assert.equal(byClass(name, 'cs-hi-remove')[0].getAttribute('aria-label'), 'Take Patient name out');
+  assert.equal(byClass(editLayout, 'cs-hi-remove').length, 0, 'Edit layout cannot be taken out');
+  assert.equal(spacer.textContent.includes('Space'), true, 'a space is named, for the editor');
+  // Placing again unwraps everything first: nothing is wrapped twice, the parts keep what is left out.
+  header.apply({ doc: p.doc, rows: [['editLayout']], values: {}, i18n: { labels: LABELS } });
+  assert.deepEqual(p.rows[0].children.map((n) => n.getAttribute('data-header-item')), ['name', 'editLayout']);
+  assert.equal(p.rows[0].children[0], p.title, 'the h1 alone, unwrapped and visually hidden');
+  assert.equal(byClass(p.parts, 'cs-hi').length, 0);
+});
