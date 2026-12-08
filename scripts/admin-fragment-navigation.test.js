@@ -63,6 +63,7 @@ test('the calculators drop-down opens and closes from the chart script', () => {
   const end = script.indexOf('function clearIssueFilter');
   assert.ok(start > 0 && end > start, 'The drop-down functions were not found');
   const listeners = {};
+  const registrations = [];
   const toggle = {attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, focus() {}};
   const item = {focus() { focused.push('item'); }};
   const focused = [];
@@ -72,13 +73,14 @@ test('the calculators drop-down opens and closes from the chart script', () => {
   const context = {
     document: {
       getElementById: (id) => ({chartCalculatorsMenu: menu, chartCalculatorsToggle: toggle})[id],
-      addEventListener: (type, fn) => { listeners[type] = fn; },
+      addEventListener: (type, fn) => { registrations.push(type); listeners[type] = fn; },
       activeElement: null,
     },
     window: {open: (...args) => { popups.push(args); return {focus() {}}; }},
   };
   vm.runInNewContext(script.slice(start, end) +
     '; this.toggle = toggleChartCalculators; this.open = openChartCalculator;', context);
+  assert.deepEqual(registrations, [], 'Loading the chart script must register no document listener');
   assert.equal(context.toggle(), false);
   assert.equal(menu.hidden, false);
   assert.equal(toggle.attrs['aria-expanded'], 'true');
@@ -94,4 +96,16 @@ test('the calculators drop-down opens and closes from the chart script', () => {
   assert.equal(popups.length, 1);
   assert.equal(popups[0][0], '/carlos/encounter/calculators/ViewSimpleCalculator');
   assert.equal(popups[0][1], 'SimpleCalc');
+  assert.deepEqual(registrations, ['click', 'keydown'],
+    'The click-away and keyboard listeners are registered once, however often the menu opens');
+});
+
+test('the chart script touches no document while it loads', () => {
+  // EncounterLayoutSessionEndedMessageJspIntegrationTest and echart-issues-filter.test.js evaluate
+  // this script where there is no document to register a listener on.
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+  const start = script.indexOf('function setChartCalculatorsOpen');
+  const end = script.indexOf('function clearIssueFilter');
+  assert.ok(start > 0 && end > start, 'The drop-down functions were not found');
+  assert.doesNotThrow(() => vm.runInNewContext(script.slice(start, end), {}));
 });

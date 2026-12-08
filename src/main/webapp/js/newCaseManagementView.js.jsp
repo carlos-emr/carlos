@@ -4025,12 +4025,13 @@ function updateCPPNote() {
     /*
      * Calculators drop-down beside Filter (ChartNotes.jsp). The notes panel is re-rendered by
      * script, so the menu is looked up on every call rather than cached, and the document-level
-     * listeners below are registered once here instead of in the panel's markup.
+     * listeners below are registered once from here instead of in the panel's markup.
      */
     function setChartCalculatorsOpen(open) {
         var menu = document.getElementById('chartCalculatorsMenu');
         var toggle = document.getElementById('chartCalculatorsToggle');
         if (!menu || !toggle) return;
+        if (open) bindChartCalculatorsListeners();
         menu.hidden = !open;
         toggle.setAttribute('aria-expanded', String(open));
         if (open) {
@@ -4055,30 +4056,39 @@ function updateCPPNote() {
         return false;
     }
 
-    document.addEventListener('click', function (event) {
-        var menu = document.getElementById('chartCalculatorsMenu');
-        if (!menu || menu.hidden) return;
-        var wrapper = menu.parentNode;
-        if (wrapper && !wrapper.contains(event.target)) setChartCalculatorsOpen(false);
-    });
+    // Registered the first time the menu opens, not while this script loads: the chart script
+    // touches no DOM at load, and the checks that evaluate it without a document rely on that.
+    var chartCalculatorsListenersBound = false;
 
-    document.addEventListener('keydown', function (event) {
-        var menu = document.getElementById('chartCalculatorsMenu');
-        if (!menu || menu.hidden) return;
-        var items = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'));
-        var index = items.indexOf(document.activeElement);
-        if (event.key === 'Escape') {
-            setChartCalculatorsOpen(false);
-            var toggle = document.getElementById('chartCalculatorsToggle');
-            if (toggle) toggle.focus();
-        } else if (event.key === 'ArrowDown' && items.length) {
-            event.preventDefault();
-            items[(index + 1) % items.length].focus();
-        } else if (event.key === 'ArrowUp' && items.length) {
-            event.preventDefault();
-            items[(index - 1 + items.length) % items.length].focus();
-        }
-    });
+    function bindChartCalculatorsListeners() {
+        if (chartCalculatorsListenersBound) return;
+        chartCalculatorsListenersBound = true;
+
+        document.addEventListener('click', function (event) {
+            var menu = document.getElementById('chartCalculatorsMenu');
+            if (!menu || menu.hidden) return;
+            var wrapper = menu.parentNode;
+            if (wrapper && !wrapper.contains(event.target)) setChartCalculatorsOpen(false);
+        });
+
+        document.addEventListener('keydown', function (event) {
+            var menu = document.getElementById('chartCalculatorsMenu');
+            if (!menu || menu.hidden) return;
+            var items = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'));
+            var index = items.indexOf(document.activeElement);
+            if (event.key === 'Escape') {
+                setChartCalculatorsOpen(false);
+                var toggle = document.getElementById('chartCalculatorsToggle');
+                if (toggle) toggle.focus();
+            } else if (event.key === 'ArrowDown' && items.length) {
+                event.preventDefault();
+                items[(index + 1) % items.length].focus();
+            } else if (event.key === 'ArrowUp' && items.length) {
+                event.preventDefault();
+                items[(index - 1 + items.length) % items.length].focus();
+            }
+        });
+    }
 
     function clearIssueFilter() {
         return filter(false, true);
