@@ -510,6 +510,12 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action",
                         "_admin.reporting",
                         "w"),
+                // Patient set eligibility: marking patients ineligible or deleting them from a set is
+                // POST-only (_report w). The route name has no mutator prefix, so the action refuses GET itself.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibility2Action",
+                        "_report",
+                        "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.DbReportAgeSex2Action",
                         "_report",
