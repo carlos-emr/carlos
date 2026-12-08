@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -377,7 +378,7 @@ class ChartSpaceWidgetTypesUnitTest {
         @DisplayName("should keep one Photos bar per layout, with no settings")
         void shouldKeepOnePhotosWidget_perLayout() {
             ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
-                    List.of(new PhotoWidgetType()));
+                    List.of(new PhotoWidgetType(security)));
 
             ChartSpaceLayout layout = validator.parse("{\"version\":2,\"right\":[\"w1\",\"w2\"],\"widgets\":{"
                     + "\"w1\":{\"type\":\"photos\",\"title\":\"\",\"settings\":{\"x\":1}},"
@@ -386,6 +387,69 @@ class ChartSpaceWidgetTypesUnitTest {
             assertThat(layout.widgets()).containsOnlyKeys("w1");
             assertThat(layout.widgets().get("w1").title()).isEqualTo("Photos");
             assertThat(layout.widgets().get("w1").settings()).isEmpty();
+        }
+
+        private EDoc photo(String id, String type, String contentType) {
+            EDoc document = new EDoc();
+            document.setDocId(id);
+            document.setDescription("FAKE photo " + id);
+            document.setType(type);
+            document.setObservationDate("2026-12-0" + id.charAt(id.length() - 1));
+            document.setContentType(contentType);
+            return document;
+        }
+
+        @Test
+        @DisplayName("should list the patient's photo images, newest filed first, each drawn by the document display")
+        void shouldListPhotoImages_newestFirst() {
+            when(security.hasPrivilege(info, "_edoc", "r", "2")).thenReturn(true);
+            List<EDoc> stored = List.of(photo("3", "photo", "image/jpeg"), photo("7", "photo", "image/PNG"),
+                    photo("5", "photo", "application/pdf"), photo("6", "lab", "image/jpeg"), photo("4", "photo", "image/webp"));
+            PhotoWidgetType type = new PhotoWidgetType(security, (login, patient) -> stored);
+
+            RowBlockDto block = type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of());
+
+            assertThat(block.status()).isEqualTo(BlockStatus.OK);
+            assertThat(block.items()).extracting(RowBlockDto.Row::title)
+                    .containsExactly("FAKE photo 7", "FAKE photo 4", "FAKE photo 3");
+            assertThat(block.items().get(0).path())
+                    .isEqualTo("/documentManager/ManageDocument?method=display&doc_no=7&providerNo=999998");
+            assertThat(block.items().get(0).date()).isEqualTo("2026-12-07");
+        }
+
+        @Test
+        @DisplayName("should show at most twelve photos")
+        void shouldCapPhotos_atTwelve() {
+            when(security.hasPrivilege(info, "_edoc", "r", "2")).thenReturn(true);
+            List<EDoc> stored = new java.util.ArrayList<>();
+            for (int i = 1; i <= 15; i++) {
+                stored.add(photo(String.valueOf(i), "photo", "image/jpeg"));
+            }
+            PhotoWidgetType type = new PhotoWidgetType(security, (login, patient) -> stored);
+
+            assertThat(type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of()).items())
+                    .hasSize(PhotoWidgetType.MAX_PHOTOS).first().extracting(RowBlockDto.Row::title).isEqualTo("FAKE photo 15");
+        }
+
+        @Test
+        @DisplayName("should answer no access, without listing documents, to a provider who may not read the patient's documents")
+        void shouldRefuse_whenDocumentReadMissing() {
+            PhotoWidgetType type = new PhotoWidgetType(security, (login, patient) -> {
+                throw new AssertionError("documents listed without _edoc r");
+            });
+
+            assertThat(type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of()).status())
+                    .isEqualTo(BlockStatus.NO_ACCESS);
+        }
+
+        @Test
+        @DisplayName("should answer empty when the patient has no photos")
+        void shouldAnswerEmpty_whenNoPhotos() {
+            when(security.hasPrivilege(info, "_edoc", "r", "2")).thenReturn(true);
+            PhotoWidgetType type = new PhotoWidgetType(security, (login, patient) -> List.of(photo("1", "lab", "image/jpeg")));
+
+            assertThat(type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of()).status())
+                    .isEqualTo(BlockStatus.EMPTY);
         }
     }
 }
