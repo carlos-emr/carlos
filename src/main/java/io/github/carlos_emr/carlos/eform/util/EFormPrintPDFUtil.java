@@ -135,7 +135,6 @@ public final class EFormPrintPDFUtil {
             }
 
             age = calcYears(dob, mDateHt);
-            MiscUtils.getLogger().info("Age " + age);
 
             if (age <= 2) graphicPage = "0";
             else if (age <= 19) graphicPage = "1";
