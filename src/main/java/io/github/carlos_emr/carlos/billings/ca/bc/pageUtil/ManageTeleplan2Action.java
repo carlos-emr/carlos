@@ -531,12 +531,13 @@ public class ManageTeleplan2Action extends ActionSupport {
             });
         } catch (RuntimeException e) {
             // Thrown before the upload: the batch's lock could not be had (another Send of it still running, or the
-            // database unavailable) and nothing went to Teleplan. Thrown after it: the commit that marks the batch
-            // sent failed, so Teleplan may hold the claims while the batch still reads unsent.
+            // database unavailable) and nothing went to Teleplan. Thrown after it: settling the upload failed (the
+            // commit that marks the batch sent, say), so Teleplan may hold the claims while the batch still reads
+            // unsent. The upload's record was committed before it started and stays, so the page warns beside the
+            // batch and refuses a plain Send of it.
             log.warn("Teleplan send did not finish (upload started: {}): {}", uploadStarted.get(),
                     LogSafe.exceptionTrace(e));
             if (uploadStarted.get()) {
-                sender.recordUnconfirmed(batchId);
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
             }
             return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");

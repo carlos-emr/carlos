@@ -13,10 +13,15 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Date;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.TeleplanUnconfirmedSendDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.Outcome;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.SendResult;
@@ -33,6 +38,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -48,6 +54,7 @@ import static org.mockito.Mockito.when;
 class TeleplanBatchSendServiceUnitTest {
 
     private EntityManager entityManager;
+    private InMemoryRecords records;
     private TeleplanBatchSendService service;
     private BillActivity batch;
     private AtomicInteger uploads;
@@ -55,7 +62,8 @@ class TeleplanBatchSendServiceUnitTest {
     @BeforeEach
     void setUp() {
         entityManager = mock(EntityManager.class);
-        service = new TeleplanBatchSendService();
+        records = new InMemoryRecords();
+        service = new TeleplanBatchSendService(records);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
         batch = new BillActivity();
         batch.setStatus("A");
@@ -212,34 +220,95 @@ class TeleplanBatchSendServiceUnitTest {
     }
 
     @Test
-    @DisplayName("a commit failure the caller records blocks a plain Send of that batch only")
-    void shouldBlockOnlyThatBatch_whenTheCallerRecordsAnUnconfirmedUpload() {
+    @DisplayName("a recorded upload of a batch blocks a plain Send of that batch only")
+    void shouldBlockOnlyThatBatch_whenAnUploadOfItIsRecorded() {
         BillActivity other = new BillActivity();
         other.setStatus("A");
         when(entityManager.find(BillActivity.class, 8, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
                 .thenReturn(other);
 
-        TeleplanBatchSendService.UnconfirmedSend recorded = service.recordUnconfirmed(7);
+        records.addCommitted(7, 42L, new Date(1_000L));
 
-        assertThat(service.unconfirmedSends()).containsOnlyKeys(7).containsEntry(7, recorded);
+        assertThat(service.unconfirmedSends()).containsOnlyKeys(7)
+                .containsEntry(7, new TeleplanBatchSendService.UnconfirmedSend(42L, new Date(1_000L)));
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
                 .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
         assertThat(service.sendOnce(8, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.SENT);
+        assertThat(records.rows).extracting(TeleplanUnconfirmedSendDao.Row::batchId).containsExactly(7);
     }
 
     @Test
     @DisplayName("a batch found sent or gone drops its warning")
     void shouldDropTheWarning_whenTheBatchIsAlreadySentOrGone() {
-        service.recordUnconfirmed(7);
+        records.addCommitted(7, 42L, new Date());
         batch.setStatus("S");
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.ALREADY_SENT);
         assertThat(service.unconfirmedSends()).isEmpty();
 
-        service.recordUnconfirmed(7);
+        records.addCommitted(7, 43L, new Date());
         batch.setStatus("D");
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.NOT_FOUND);
         assertThat(service.unconfirmedSends()).isEmpty();
         assertThat(uploads).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("the upload is recorded before it starts, under a number the page can carry unchanged")
+    void shouldRecordTheUpload_beforeItStarts() {
+        List<TeleplanUnconfirmedSendDao.Row> seenByTheUpload = new ArrayList<>();
+        SendResult result = service.sendOnce(7, null, () -> {
+            seenByTheUpload.addAll(records.findByBatch(7));
+            uploads.incrementAndGet();
+            return null;
+        });
+
+        assertThat(result.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+        assertThat(seenByTheUpload).hasSize(1);
+        long attempt = seenByTheUpload.getFirst().attempt();
+        assertThat(attempt).isPositive().isLessThan(TeleplanBatchSendService.ATTEMPT_BOUND);
+        assertThat(service.unconfirmedSends().get(7).attempt()).isEqualTo(attempt);
+    }
+
+    @Test
+    @DisplayName("an upload settled by Teleplan or never sent leaves no record of its own")
+    void shouldRemoveItsRecord_whenTheUploadIsSettledWithoutSending() {
+        assertThat(service.sendOnce(7, null, replying("FAILURE", "Invalid file")).outcome())
+                .isEqualTo(Outcome.REFUSED_BY_TELEPLAN);
+        assertThat(records.rows).isEmpty();
+
+        assertThat(service.sendOnce(7, null, () -> {
+            throw new TeleplanNotSentException(new java.net.ConnectException("synthetic connection refused"));
+        }).outcome()).isEqualTo(Outcome.NOT_SENT);
+        assertThat(records.rows).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a second upload of unknown outcome replaces the first one's record")
+    void shouldKeepOnlyTheNewestRecord_whenASendAgainIsAlsoUnconfirmed() {
+        service.sendOnce(7, null, replying(null, null));
+        long first = service.unconfirmedSends().get(7).attempt();
+
+        service.sendOnce(7, first, replying(null, null));
+
+        assertThat(records.rows).hasSize(1);
+        assertThat(records.rows.getFirst().attempt()).isNotEqualTo(first);
+    }
+
+    @Test
+    @DisplayName("when marking the batch sent fails, the upload's record stays and a plain Send is refused")
+    void shouldKeepTheRecord_whenTheBatchCannotBeMarkedSent() {
+        records.failDeletes = true;
+
+        assertThatThrownBy(() -> service.sendOnce(7, null, replying("SUCCESS", null)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(uploads).hasValue(1);
+        assertThat(records.rows).hasSize(1);
+
+        records.failDeletes = false;
+        batch.setStatus("A");
+        assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
+                .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+        assertThat(uploads).hasValue(1);
     }
 
     @Test
@@ -259,6 +328,41 @@ class TeleplanBatchSendServiceUnitTest {
     void shouldRunInOneTransaction_forTheWholeSend() throws Exception {
         assertThat(TeleplanBatchSendService.class.getMethod("sendOnce", int.class, Long.class,
                 TeleplanBatchSendService.BatchUpload.class).getAnnotation(Transactional.class)).isNotNull();
+    }
+
+    /**
+     * The records, held in memory. Rows added are "committed" at once and stay whatever happens to the Send; a delete
+     * can be made to fail, as the sending transaction's commit can.
+     */
+    static final class InMemoryRecords extends TeleplanUnconfirmedSendDao {
+        final List<Row> rows = new ArrayList<>();
+        boolean failDeletes;
+        private int nextId = 1;
+
+        @Override
+        public List<Row> findByBatch(int batchId) {
+            return rows.stream().filter(row -> row.batchId() == batchId).toList();
+        }
+
+        @Override
+        public List<Row> findAll() {
+            return List.copyOf(rows);
+        }
+
+        @Override
+        public Row addCommitted(int batchId, long attempt, Date at) {
+            Row row = new Row(nextId++, batchId, attempt, at);
+            rows.add(row);
+            return row;
+        }
+
+        @Override
+        public void delete(Collection<Integer> ids) {
+            if (failDeletes && !ids.isEmpty()) {
+                throw new IllegalStateException("synthetic commit failure");
+            }
+            rows.removeIf(row -> ids.contains(row.id()));
+        }
     }
 
     private TeleplanBatchSendService.BatchUpload replying(String result, String messages) {

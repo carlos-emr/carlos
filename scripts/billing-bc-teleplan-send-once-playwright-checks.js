@@ -8,14 +8,17 @@
  * Asserted, step by step, with the broker counting every login and upload:
  *  - a refused login sends nothing and says so; the batch keeps a plain Send;
  *  - an upload whose reply never comes (the broker drops the connection after reading it) leaves the batch
- *    unsent, says to check with MSP, and the page shows that warning beside the batch with Send again;
+ *    unsent, says to check with MSP, and the page shows that warning beside the batch with Send again; the
+ *    upload is kept in the database (one property row, teleplan.unconfirmedSend.<batch id>, holding the number
+ *    Send again posts), so the warning outlives a restart of CARLOS (CodeRabbit on #7019);
  *  - the second window, opened before that upload, presses its plain Send: nothing is uploaded and nothing
  *    logs in, and the page says an earlier upload could not be confirmed (CodeRabbit on #7019: that window
  *    never saw the first one's warning);
  *  - Send again asks first, and a dismissed question posts nothing;
- *  - while one window's Send again is uploading (the broker holds the reply), the other's Send again is
- *    refused at once without logging in, and the first then marks the batch sent;
- *  - the page then shows the batch Sent, with no warning.
+ *  - while one window's Send again is uploading (the broker holds the reply), that upload is already
+ *    recorded in the database, the other's Send again is refused at once without logging in, and the first
+ *    then marks the batch sent;
+ *  - the page then shows the batch Sent, with no warning and no upload record left.
  * Needs TELEPLAN_FAKE_BROKER_PORT: the broker listens on 127.0.0.1 at that port, and the server's
  * TELEPLAN_URL must be http://127.0.0.1:<port>/TeleplanBroker (SKIP without the variable; FAIL when the
  * server does not call the broker). SKIP when a Teleplan account is configured (property teleplan_username):
@@ -24,8 +27,8 @@
  * Needs HOME_DIR, the server's Teleplan output directory, writable by this runner (SKIP without it).
  * Fixtures: one billing physician (bc.createBillingPhysician), one unsent batch naming it with a synthetic
  * claim file in HOME_DIR, and the fake Teleplan account. Cleanup deletes the batch, its file, the Teleplan
- * response log rows the run wrote, the account's two property rows, and (when DOCUMENT_DIR is set) the
- * response files TeleplanResponse leaves there, and asserts each is gone. BC installs only.
+ * response log rows the run wrote, the account's two property rows, the batch's upload records, and (when
+ * DOCUMENT_DIR is set) the response files TeleplanResponse leaves there, and asserts each is gone. BC installs only.
  * EXCLUSIVE: the Teleplan account and the response log are clinic-wide.
  */
 const fs = require('node:fs');
@@ -53,11 +56,11 @@ const MESSAGE = {
 const STEP = {
   open: 'two windows open the Teleplan submission page, and each offers Send for the run\'s batch',
   login: 'a Send whose Teleplan login is refused uploads nothing, says so and keeps a plain Send',
-  unknown: 'an upload with no reply leaves the batch unsent, says to check with MSP and shows the warning with Send again',
+  unknown: 'an upload with no reply leaves the batch unsent, says to check with MSP, keeps the upload in the database and shows the warning with Send again',
   stale: 'Send from the window opened before that upload uploads nothing and says an earlier upload is unconfirmed',
   dismissed: 'Send again asks first, and a dismissed question posts nothing',
-  busy: 'while one window\'s Send again uploads, the other\'s is refused at once, and the first marks the batch sent',
-  sent: 'the page then shows the batch Sent, with no warning',
+  busy: 'while one window\'s Send again uploads, already recorded, the other\'s is refused at once, and the first marks the batch sent',
+  sent: 'the page then shows the batch Sent, with no warning and no upload record left',
 };
 
 function homeDir() {
@@ -145,8 +148,13 @@ async function workflow(s) {
     responses: sql.value('SELECT IFNULL(MAX(id),0) FROM teleplan_response_log'),
   };
   let batch;
+  /** The batch's upload records (TeleplanUnconfirmedSendDao): one property row each, number@epoch-millis. */
+  const records = () => sql.rows(`SELECT value FROM property WHERE name=${q(`teleplan.unconfirmedSend.${batch.id}`)}
+    ORDER BY id`).map(row => row[0]);
   s.cleanup(() => {
     if (batch) {
+      sql.execute(`DELETE FROM property WHERE name=${q(`teleplan.unconfirmedSend.${batch.id}`)}`);
+      h.assert(records().length === 0, 'The batch\'s upload records were not removed');
       sql.execute(`DELETE FROM billactivity WHERE id=${batch.id} AND ohipfilename=${q(batch.msp)}`);
       const file = path.join(dir, batch.msp);
       if (fs.existsSync(file)) fs.unlinkSync(file);
@@ -194,6 +202,13 @@ async function workflow(s) {
   const sendLink = page => row(page).locator('a').filter({ hasText: /^\s*Send\s*$/ });
   const sendAgainLink = page => row(page).locator('a.teleplan-send-again');
   const warning = page => row(page).locator('.teleplan-unconfirmed');
+  /** The upload number the row's Send again posts. */
+  const sendAgainNumber = async page => {
+    const onclick = await sendAgainLink(page).getAttribute('onclick');
+    const match = /sendTeleplanFile\('\d+', this, '(\d+)'\)/.exec(onclick || '');
+    h.assert(match, `Send again does not post an upload number: ${JSON.stringify(onclick)}`);
+    return match[1];
+  };
   /** Press a Send link and wait for the page the POST returns. */
   const send = async (page, link, label) => {
     const [response] = await Promise.all([
@@ -246,6 +261,12 @@ async function workflow(s) {
     h.assert(await warning(first).count() === 1, 'The batch does not show the unconfirmed-upload warning');
     h.assert(await sendAgainLink(first).count() === 1 && await sendLink(first).count() === 0,
       'The batch does not offer Send again (and only Send again)');
+    // Kept in the database, not in the server's memory, so a restart of CARLOS keeps the warning.
+    const kept = records();
+    h.assert(kept.length === 1 && /^\d+@\d+$/.test(kept[0]),
+      `Expected one upload record for the batch; got ${JSON.stringify(kept)}`);
+    h.assert(kept[0].split('@')[0] === await sendAgainNumber(first),
+      'Send again does not post the number of the upload kept in the database');
   });
 
   await s.step(STEP.stale, async () => {
@@ -289,6 +310,10 @@ async function workflow(s) {
     });
     h.assert(broker.held.length === 1 && broker.logins === 3 && broker.uploads === 2,
       `The Send again did not reach its upload (${counts()})`);
+    // Recorded and committed before it was sent, beside the earlier one it reconciles.
+    const during = records();
+    h.assert(during.length === 2 && during[0] !== during[1],
+      `The upload on its way is not recorded in the database: ${JSON.stringify(during)}`);
 
     // The first window's Send again, meanwhile, is refused at once and does not log in.
     let text;
@@ -317,6 +342,7 @@ async function workflow(s) {
     h.assert(cell === 'Sent', `The batch's Teleplan cell reads ${JSON.stringify(cell)}, not Sent`);
     h.assert(await warning(first).count() === 0 && await sendAgainLink(first).count() === 0,
       'The sent batch still shows the unconfirmed-upload warning or Send again');
+    h.assert(records().length === 0, `The sent batch still has upload records: ${JSON.stringify(records())}`);
     h.assert(broker.logins === 3 && broker.uploads === 2 && broker.other === 0,
       `The run made ${counts()} and ${broker.other} other request(s); expected 3 logins and 2 uploads`);
   });

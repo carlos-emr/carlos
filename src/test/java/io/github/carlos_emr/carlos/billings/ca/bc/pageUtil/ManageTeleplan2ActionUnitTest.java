@@ -315,7 +315,6 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(teleplanLogins).isEqualTo(1);
         verify(sender).sendOnce(eq(7), isNull(), any());
         verify(teleplanApi, org.mockito.Mockito.never()).putMSPFileForSend(any(File.class));
-        verify(sender, org.mockito.Mockito.never()).recordUnconfirmed(org.mockito.ArgumentMatchers.anyInt());
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE))
@@ -401,8 +400,8 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
 
     /**
      * The send service throws when it cannot start (another Send of the batch holds its lock, the database is
-     * unavailable): nothing went to Teleplan. Thrown after the upload started, it comes from the
-     * commit that marks the batch sent, so Teleplan may hold the claims and the user must check before resending.
+     * unavailable): nothing went to Teleplan. Thrown after the upload started, it comes from settling the upload (the
+     * commit that marks the batch sent), so Teleplan may hold the claims and the user must check before resending.
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
@@ -426,8 +425,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("error")).isEqualTo(message);
         verify(teleplanApi, org.mockito.Mockito.times(uploadStarted ? 1 : 0)).putMSPFileForSend(any(File.class));
         assertThat(teleplanLogins).isEqualTo(uploadStarted ? 1 : 0);
-        // A commit that failed after Teleplan was sent the batch is remembered, so other windows cannot resend it.
-        verify(sender, org.mockito.Mockito.times(uploadStarted ? 1 : 0)).recordUnconfirmed(7);
+        // The send service records an upload before it starts; the page itself records nothing.
+        verify(sender).sendOnce(eq(7), any(), any());
+        org.mockito.Mockito.verifyNoMoreInteractions(sender);
     }
 
     /**

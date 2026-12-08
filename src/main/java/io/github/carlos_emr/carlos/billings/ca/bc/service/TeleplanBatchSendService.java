@@ -12,12 +12,15 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
+import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.TeleplanUnconfirmedSendDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.entities.Billactivity;
@@ -49,13 +52,17 @@ import org.springframework.transaction.annotation.Transactional;
  * the request went out), the batch stays unsent and {@link Outcome#OUTCOME_UNKNOWN} tells the page to ask the user
  * to check with MSP before sending it again; marking it sent there could leave claims MSP never received.</p>
  *
- * <p>Only the window that sent such an upload is told. So the service also remembers it, as a numbered
- * {@link UnconfirmedSend}, until the batch is marked sent. The submission page shows that
- * warning beside the batch and offers Send again for that numbered upload. Any other Send of the batch is refused
- * with {@link Outcome#EARLIER_SEND_UNCONFIRMED}: a window opened before the upload, a reload that posts Send again,
- * or a Send again offered for an earlier unconfirmed upload. Nothing that has not shown the user the warning can
- * upload the claims a second time. The record is kept in memory, not in the database (no schema change): after a
- * restart of CARLOS the batch is offered for Send as before, and only the sending window's message warns.</p>
+ * <p>Only the window that sent such an upload is told. So every upload is also recorded, as a numbered
+ * {@link UnconfirmedSend}, before it starts, and the record is removed only once the upload is settled: Teleplan
+ * accepted it and the batch is marked sent, Teleplan refused it, or it never reached Teleplan. The record is
+ * committed in a transaction of its own ({@link TeleplanUnconfirmedSendDao}, in the existing {@code property} table,
+ * no schema change), so it outlives a restart of CARLOS during the upload and a failed commit after Teleplan
+ * accepted it; in both cases the batch stays unsent with the record in place, and no other Send can take the lock in
+ * between and find the batch unsent without it. The submission page shows the warning beside the batch and offers
+ * Send again for that numbered upload. Any other Send of the batch is refused with
+ * {@link Outcome#EARLIER_SEND_UNCONFIRMED}: a window opened before the upload, a reload that posts Send again, or a
+ * Send again offered for an earlier unconfirmed upload. Nothing that has not shown the user the warning can upload
+ * the claims a second time.</p>
  *
  * @since 2026-12-08
  */
@@ -67,17 +74,27 @@ public class TeleplanBatchSendService {
     /** Teleplan's result for an accepted upload ({@code TeleplanResponse#isSuccess}). */
     static final String TELEPLAN_SUCCESS = "SUCCESS";
 
+    /**
+     * Upload numbers are drawn below 2<sup>53</sup>, so a number survives the page's script unchanged were it ever
+     * read as a JavaScript number.
+     */
+    static final long ATTEMPT_BOUND = 1L << 53;
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
-    /** Uploads of unknown outcome, by batch id, until the batch is marked sent. */
-    private final Map<Integer, UnconfirmedSend> unconfirmedSends = new ConcurrentHashMap<>();
+    /** The uploads not yet settled, in the database. */
+    private final TeleplanUnconfirmedSendDao records;
 
     /**
-     * Numbers unconfirmed uploads. Never reused, so a page's Send again cannot match a later upload of the batch;
-     * seeded from the clock so numbers from before a restart are unlikely to come round again.
+     * Numbers uploads at random, so a page's Send again cannot match a later upload of the batch, also one made after
+     * CARLOS restarted.
      */
-    private final AtomicLong attempts = new AtomicLong(System.currentTimeMillis());
+    private final SecureRandom attempts = new SecureRandom();
+
+    public TeleplanBatchSendService(TeleplanUnconfirmedSendDao records) {
+        this.records = records;
+    }
 
     /** What one Send did with a batch. */
     public enum Outcome {
@@ -109,9 +126,9 @@ public class TeleplanBatchSendService {
     /**
      * An upload of a batch whose outcome is unknown.
      *
-     * @param attempt this upload's number, never given to another, so a Send again offered for it is not taken as
+     * @param attempt this upload's number, drawn at random, so a Send again offered for it is not taken as
      *        reconciling a later one
-     * @param at when CARLOS gave up waiting for Teleplan's reply
+     * @param at when the upload started
      */
     public record UnconfirmedSend(long attempt, Date at) {
         public UnconfirmedSend {
@@ -154,9 +171,9 @@ public class TeleplanBatchSendService {
      * uploaded. A failure of the upload
      * itself is never thrown: it is {@link Outcome#NOT_SENT} when the upload says nothing reached Teleplan
      * ({@link TeleplanNotSentException}), and {@link Outcome#OUTCOME_UNKNOWN} otherwise, because the request may have
-     * reached Teleplan. An exception thrown after this method returns {@link Outcome#SENT} comes from the commit: the upload
-     * was accepted but the batch could not be marked sent, which the caller must also treat as unknown and record
-     * with {@link #recordUnconfirmed}.</p>
+     * reached Teleplan. An exception thrown once the upload started comes from settling it (removing its record,
+     * marking the batch sent, the commit): the upload's record was committed before the upload and is not removed,
+     * so the batch is left unsent with the warning in place, which the caller reports as an unknown outcome.</p>
      *
      * <p>While an earlier upload of the batch is unconfirmed, only a Send that names it in
      * {@code reconciledAttempt} uploads; any other is {@link Outcome#EARLIER_SEND_UNCONFIRMED}. {@code upload} should
@@ -175,74 +192,94 @@ public class TeleplanBatchSendService {
         // upload it again (for update nowait, accepted by MariaDB and MySQL 8).
         BillActivity batch = entityManager.find(BillActivity.class, batchId, LockModeType.PESSIMISTIC_WRITE,
                 Timeouts.NO_WAIT);
+        // Read under the row lock, so every record another Send of this batch added is already committed.
+        List<TeleplanUnconfirmedSendDao.Row> earlier = records.findByBatch(batchId);
         if (batch != null && Billactivity.SENT.equals(batch.getStatus())) {
-            unconfirmedSends.remove(batchId);
+            records.delete(ids(earlier));
             return SendResult.of(Outcome.ALREADY_SENT);
         }
         if (batch == null || !Billactivity.NOTSENT.equals(batch.getStatus())) {
             // Missing, or deleted (D), which the submission page no longer lists.
-            unconfirmedSends.remove(batchId);
+            records.delete(ids(earlier));
             return SendResult.of(Outcome.NOT_FOUND);
         }
-        UnconfirmedSend earlier = unconfirmedSends.get(batchId);
-        if (earlier != null && (reconciledAttempt == null || reconciledAttempt.longValue() != earlier.attempt())) {
-            // Read under the row lock, so no upload of this batch can be recording one at the same time.
-            return SendResult.of(Outcome.EARLIER_SEND_UNCONFIRMED);
+        if (!earlier.isEmpty()) {
+            TeleplanUnconfirmedSendDao.Row latest = earlier.getLast();
+            if (reconciledAttempt == null || reconciledAttempt.longValue() != latest.attempt()) {
+                return SendResult.of(Outcome.EARLIER_SEND_UNCONFIRMED);
+            }
         }
+
+        // Committed before anything is uploaded: a restart of CARLOS during the upload, or a commit of this
+        // transaction that fails after Teleplan accepted the claims, leaves the batch unsent with this record in
+        // place, so the next Send of the batch is refused until the user has seen the warning.
+        TeleplanUnconfirmedSendDao.Row thisUpload = records.addCommitted(batchId,
+                attempts.nextLong(1, ATTEMPT_BOUND), new Date());
 
         TeleplanResponse response;
         try {
             response = upload.upload();
         } catch (TeleplanNotSentException e) {
             log.warn("Nothing reached Teleplan and the batch stays unsent: {}", LogSafe.exceptionTrace(e));
+            // Settled: this upload sent nothing. An earlier unconfirmed upload stays on record.
+            records.delete(List.of(thisUpload.id()));
             return SendResult.of(Outcome.NOT_SENT);
         } catch (Exception e) {
             // The request may have reached Teleplan before it failed (a timeout waiting for the reply), so this is
             // not a refusal: the batch stays unsent and the user is asked to check with MSP.
             log.warn("Teleplan upload failed; whether Teleplan received the batch is unknown: {}",
                     LogSafe.exceptionTrace(e));
-            recordUnconfirmed(batchId);
-            return SendResult.of(Outcome.OUTCOME_UNKNOWN);
+            return unknown(earlier);
         }
 
         String result = response == null ? null : response.getResult();
         if (result == null) {
             // TeleplanAPI returns null when the HTTP exchange failed, and a reply without a Result line was not read.
             log.warn("Teleplan gave no readable reply to an upload; whether it received the batch is unknown");
-            recordUnconfirmed(batchId);
-            return SendResult.of(Outcome.OUTCOME_UNKNOWN);
+            return unknown(earlier);
         }
         if (!TELEPLAN_SUCCESS.equals(result)) {
             // Teleplan answered: this upload is settled. An earlier unconfirmed one stays on record until the batch
             // is sent, and the user who reconciled it can send again with the same number.
+            records.delete(List.of(thisUpload.id()));
             return new SendResult(Outcome.REFUSED_BY_TELEPLAN, response.getMsgs());
         }
 
         batch.setStatus(Billactivity.SENT);
         batch.setSentDate(new Date());
-        unconfirmedSends.remove(batchId);
+        // In this transaction, so the records go only if the batch is marked sent.
+        List<Integer> settled = ids(earlier);
+        settled.add(thisUpload.id());
+        records.delete(settled);
         return SendResult.of(Outcome.SENT);
     }
 
-    /**
-     * Records an upload of {@code batchId} whose outcome is unknown, replacing any earlier record. The caller
-     * records it when the commit that marks an accepted batch sent fails; {@link #sendOnce} records the others.
-     *
-     * @param batchId the batch's {@code billactivity} id
-     * @return the record now held for the batch
-     */
-    public UnconfirmedSend recordUnconfirmed(int batchId) {
-        UnconfirmedSend unconfirmed = new UnconfirmedSend(attempts.incrementAndGet(), new Date());
-        unconfirmedSends.put(batchId, unconfirmed);
-        return unconfirmed;
+    /** Keeps this upload's record as the batch's warning; the earlier ones it replaces are removed. */
+    private SendResult unknown(List<TeleplanUnconfirmedSendDao.Row> earlier) {
+        records.delete(ids(earlier));
+        return SendResult.of(Outcome.OUTCOME_UNKNOWN);
+    }
+
+    private static List<Integer> ids(List<TeleplanUnconfirmedSendDao.Row> rows) {
+        List<Integer> ids = new ArrayList<>(rows.size() + 1);
+        for (TeleplanUnconfirmedSendDao.Row row : rows) {
+            ids.add(row.id());
+        }
+        return ids;
     }
 
     /**
-     * The batches with an upload of unknown outcome, for the submission page's warnings.
+     * The batches with an upload not yet settled, for the submission page's warnings: the newest upload of each.
+     * An upload still on its way is listed too; its outcome is not known yet either.
      *
-     * @return a copy, by batch id; empty when there are none
+     * @return by batch id; empty when there are none
      */
     public Map<Integer, UnconfirmedSend> unconfirmedSends() {
-        return Map.copyOf(unconfirmedSends);
+        Map<Integer, UnconfirmedSend> latest = new HashMap<>();
+        // Oldest first, so the newest record of each batch is the one kept.
+        for (TeleplanUnconfirmedSendDao.Row row : records.findAll()) {
+            latest.put(row.batchId(), new UnconfirmedSend(row.attempt(), row.at()));
+        }
+        return Map.copyOf(latest);
     }
 }

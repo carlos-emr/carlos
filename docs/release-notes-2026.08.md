@@ -475,8 +475,11 @@ corrected by the upgrade.
   beside it: check with MSP whether the claims arrived before sending it again, because a
   resend after an upload that did arrive submits the claims twice. Until then the batch can be
   sent again only from that warning's Send again, after confirming the check, and a Send from
-  a window opened before the upload sends nothing. CARLOS keeps that warning in memory, so a
-  restart clears it. Every outcome tells the user what happened, including a failed Teleplan
+  a window opened before the upload sends nothing. CARLOS records each upload in the database
+  before sending it and keeps the record until the upload is settled, so the warning survives a
+  restart of CARLOS during the upload and a failure to mark an accepted batch sent; an upload
+  still on its way shows the same warning in other windows. Every outcome tells the user what
+  happened, including a failed Teleplan
   login, a connection that never reached Teleplan, and a claim file the server cannot read
   (in those cases nothing is sent).
   [#7011](https://github.com/carlos-emr/carlos/issues/7011)
