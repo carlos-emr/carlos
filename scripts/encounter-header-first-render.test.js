@@ -3,8 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { LANGUAGES, parseInitialHeader, readInitialChartHeader, assertInitialHeader, readChartRequestLanguage } =
-  require('./encounter-header-i18n-playwright-checks');
+const { CALCULATOR_CONTROLS, CALCULATOR_TOGGLE, LANGUAGES, assertLanguage, parseInitialHeader, readInitialChartHeader,
+  assertInitialHeader, readChartRequestLanguage } = require('./encounter-header-i18n-playwright-checks');
 
 function chartNavigation(overrides = {}) {
   return { isNavigationRequest: () => true,
@@ -15,9 +15,12 @@ function snapshot(language = 'fr', { empty = false, parser = parseInitialHeader 
   const document = {
     documentElement: { getAttribute: () => language },
     getElementById: id => !empty && id === 'header-top-row' ? { getAttribute: () => language } : null,
-    querySelectorAll: selector => selector.includes('.label')
-      ? [{ parentElement: { id: 'patient-sex' }, textContent: language === 'fr' ? 'Sexe' : 'Sex' }]
-      : [{ textContent: language === 'fr' ? 'calculatrices' : 'calculators' }],
+    // The initial document carries no calculators control (the drop-down is rendered into the
+    // notes panel after load), so the parser may ask this document for the identity labels only.
+    querySelectorAll: selector => {
+      assert.equal(selector, '#header #patient-label .label');
+      return [{ parentElement: { id: 'patient-sex' }, textContent: language === 'fr' ? 'Sexe' : 'Sex' }];
+    },
   };
   class DOMParser {
     parseFromString(html, type) { assert.equal(type, 'text/html'); return document; }
@@ -82,6 +85,21 @@ test('shouldReadInitialPopupDocumentAndLanguage_whenItsFrameIsNotAvailable', asy
   });
   assert.equal(await readInitialChartHeader([request], { evaluate: async (_, text) => text }), html);
   assert.equal(await readChartRequestLanguage([request]), 'fr-CA');
+});
+
+test('shouldRequireOneCalculatorsControl_whenHeaderLinkReturnsBesideTheDropDown', () => {
+  // One selector counts the drop-down toggle AND the header links it replaced, so a header link
+  // that comes back beside the drop-down is counted as the second control.
+  const selectors = CALCULATOR_CONTROLS.split(', ');
+  assert.deepEqual(selectors, [CALCULATOR_TOGGLE, '#header a[onclick*="ViewCalculators"]',
+    '#header a[href*="ViewCalculators"]']);
+  const french = LANGUAGES[0];
+  const header = { identityLabelsById: { ...french.javaLabels }, calculatorCount: 1, calculatorText: 'Calculatrices',
+    legend: french.templateLegend, placeholder: french.templatePlaceholder };
+  assert.doesNotThrow(() => assertLanguage(french, header));
+  assert.throws(() => assertLanguage(french, { ...header, calculatorCount: 2 }), /exactly one/);
+  assert.throws(() => assertLanguage(french, { ...header, calculatorCount: 0, calculatorText: '' }), /exactly one/);
+  assert.throws(() => assertLanguage(french, { ...header, calculatorText: 'Calculators' }), /different language/);
 });
 
 test('shouldRunNativeFrenchFirst_withoutAHeaderRewrite', () => {

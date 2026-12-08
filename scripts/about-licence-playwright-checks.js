@@ -4,7 +4,6 @@
 // Check the deployed build identity and close controls, not merely HTTP 200.
 // EXPECTED_BUILD_VERSION optionally pins the exact WAR version under test.
 const { assert } = require('./lib/playwright-harness');
-const { clickOpensPopup } = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 
 async function closeThroughUi(page) {
@@ -16,9 +15,15 @@ async function closeThroughUi(page) {
 
 async function workflow(s) {
   const chart = await s.chart();
-  const menu = await s.popup(chart, chart.locator('a[onclick*="ViewCalculators"]').first(), 'about-calculators');
-  const index = await clickOpensPopup(menu, menu.locator('a[onclick*="ViewGeneralCalculators"]'),
-    { context: s.context, recorder: s.recorder, label: 'about-conversions', closesOpener: true });
+  // The chart reaches the calculators through the Calculators drop-down beside the notes' Filter
+  // button (ChartNotes.jsp, which the chart renders by script after its own load, so the toggle
+  // is waited for). The header link and the menu window it opened are gone: the General
+  // Conversions entry opens that page straight from the chart.
+  const toggle = chart.locator('#chartCalculatorsToggle');
+  await toggle.waitFor({ state: 'visible', timeout: 20000 });
+  await toggle.click();
+  const index = await s.popup(chart,
+    chart.locator('#chartCalculatorsMenu [role="menuitem"][onclick*="ViewGeneralCalculators"]'), 'about-conversions');
   await s.step('general conversions calculate and calibrate without silent errors', async () => {
     const forms = index.locator('form');
     const convert = async (formIndex, input, value, output, expected, tolerance) => {

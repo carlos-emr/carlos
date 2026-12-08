@@ -78,4 +78,12 @@ public interface SystemPreferencesDao extends AbstractDao<SystemPreferences> {
      * @param value the value to store
      */
     <T extends Enum<T>> void upsertPreference(Enum<T> name, String value);
+
+    /**
+     * Upserts several preferences in one transaction, so a settings page that saves a group of
+     * switches never leaves the group half-written.
+     *
+     * @param values preference key to the value to store; an empty map writes nothing
+     */
+    <T extends Enum<T>> void upsertPreferences(Map<T, String> values);
 }
