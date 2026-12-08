@@ -5740,6 +5740,23 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderVisitLockMariaDbIntegrationTest": {
+          "check": "java-native-release-services",
+          "cases": [
+            {
+              "name": "shouldMarkOnlyOneReminderForTheVisit_whenTwoServersCheckItAtOnceUnderThePatientLock",
+              "container": ""
+            },
+            {
+              "name": "shouldRunTheServiceVisitStepAtReadCommitted_onTheRealConnection",
+              "container": ""
+            },
+            {
+              "name": "shouldMarkBoth_whenTheStepRunsAtRepeatableRead_asTheControlForTheIsolationLevel",
+              "container": ""
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.managers.OutboundEmailArchiveKeyringServiceUnitTest": {
           "check": "java-unprivileged-permission",
           "cases": [
@@ -9648,15 +9665,16 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=ClinicEmailFooterMariaDbIntegrationTest,JpaSmsSendRateLimitMariaDbIntegrationTest,PersonalEmailFooterMariaDbIntegrationTest,PortalBookingLockMariaDbIntegrationTest,SmsProviderRetirementMariaDbIntegrationTest",
+        "-Dtest=AppointmentReminderVisitLockMariaDbIntegrationTest,ClinicEmailFooterMariaDbIntegrationTest,JpaSmsSendRateLimitMariaDbIntegrationTest,PersonalEmailFooterMariaDbIntegrationTest,PortalBookingLockMariaDbIntegrationTest,SmsProviderRetirementMariaDbIntegrationTest",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
         "-Djacoco.destFile={run}/jacoco.exec",
         "-Djacoco.dataFile={run}/jacoco.exec",
         "-Dtest.coverageDirectory={run}/coverage"
       ],
-      "minimumCases": 102,
+      "minimumCases": 105,
       "requiredFamilies": {
+        "AppointmentReminderVisitLockMariaDbIntegrationTest": 3,
         "PortalBookingLockMariaDbIntegrationTest": 1,
         "ClinicEmailFooterMariaDbIntegrationTest": 12,
         "JpaSmsSendRateLimitMariaDbIntegrationTest": 14,
