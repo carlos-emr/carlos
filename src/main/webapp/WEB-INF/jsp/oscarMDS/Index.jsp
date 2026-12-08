@@ -82,7 +82,7 @@
     <title>
         <fmt:message key="oscarMDS.index.title"/>
     </title>
-    <base href="<carlos:encode value='<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>' context="htmlAttribute"/>">
+    <base href="<carlos:encode value='<%= request.getContextPath() + "/" %>' context="htmlAttribute"/>">
     <link rel="stylesheet" type="text/css" media="all"
           href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.theme-1.14.2.min.css"/>
     <link rel="stylesheet" type="text/css" media="all"

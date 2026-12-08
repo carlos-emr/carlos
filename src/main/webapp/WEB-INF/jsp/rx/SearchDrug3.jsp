@@ -214,7 +214,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         
         <script type="text/javascript" >
         	var ctx = '${ ctx }';
@@ -1098,7 +1098,7 @@ function renderRxStage() {
                                                                     <tr>
                                                                         <td style="text-align: left; width:100px;">
                                                                             <a href="#"  title="<fmt:message key="provider.rxChangeProfileViewMessage"/>"
-                                                                            	onclick="popupPage(230,860,'../setProviderStaleDate?method=viewRxProfileView');" style="color:red;text-decoration:none" >
+                                                                            	onclick="popupPage(230,860,'${carlos:forJavaScriptAttribute(ctx)}/setProviderStaleDate?method=viewRxProfileView'); return false;" style="color:red;text-decoration:none" >
                                                                             	<fmt:message key="provider.rxChangeProfileView"/>
                                                                             </a>
                                                                         </td>

@@ -69,7 +69,7 @@
 
         <title><fmt:message key='encounter.formRourke3.title'/></title>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <link rel="stylesheet" type="text/css" media="screen"
               href="form/rourkeStyle.css">
