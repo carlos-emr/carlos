@@ -3061,6 +3061,42 @@
             {
               "name": "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
               "container": ""
+            },
+            {
+              "name": "shouldRefuseBeforeAnyWork_whenNoWriteScopeIsGiven",
+              "container": ""
+            },
+            {
+              "name": "shouldCommitTheBatch_whenEveryContributingPractitionerIsInTheWriteScope",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveTheInvoicePendingAndPublishNothing_whenACorrectedLineIsOutsideTheWriteScope",
+              "container": ""
+            },
+            {
+              "name": "shouldRecordEachPractitioner_whenTheClaimsAreInACorrectedInvoice",
+              "container": ""
+            },
+            {
+              "name": "shouldRecordTheClaimAndHtmlOwnersSeparately_whenTheInvoiceHeaderDiffers",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheFullClaimFileScope_whenAnotherProvidersActivityIsRetired",
+              "container": ""
+            },
+            {
+              "name": "shouldDownloadBothFilesGeneratedByTheDefaultForm_forTheContributingPractitioner",
+              "container": ""
+            },
+            {
+              "name": "shouldPublishNoClaim_whenAWcbInvoiceHasNoOpenLine",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheWcbInvoicePending_whenItsLinkedFormIsMissing",
+              "container": ""
             }
           ]
         },
