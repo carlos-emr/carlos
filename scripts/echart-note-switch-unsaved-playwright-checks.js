@@ -14,7 +14,7 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ type a note ▸ Save ▸ New Note ▸ type ▸
  * Edit on the saved note ▸ OK ▸ type ▸ Edit on the other note ▸ OK; then New Note ▸ type ▸ Edit ▸
- * Cancel.
+ * Cancel; then Edit on a note open in another window ▸ OK ▸ OK.
  *
  * Asserted, on an owned FAKE patient:
  *   1. With unsaved text in a NEW note, Edit on a saved note asks exactly one question (save the
@@ -25,19 +25,26 @@
  *      a new revision holding the added text, and the other note opens for editing.
  *   3. Cancel keeps the open note and its text, opens nothing, and leaves the note that was
  *      clicked unlocked.
+ *   4. Edit on a note this provider has open in another window (its lock planted under another
+ *      session id), with unsaved text in the open note: the "another window" question, then the
+ *      save question. OK to both saves the open note (HTTP 200, its text stored) before any lock
+ *      is released or moved, then moves the other window's lock to this window and opens the note.
+ *      Before this, the open note's lock was released first and its save was refused (409).
  *
- * Fixtures: the owned synthetic patient from lib/workflow-session.js. Its notes and their
+ * Fixtures: the owned synthetic patient from lib/workflow-session.js, and one planted note lock
+ * standing for the provider's other window (removed with the patient's locks). Its notes and their
  * link/ext/issue rows, drafts, note locks and eChart row are removed by patient id in cleanup,
  * which asserts none remain.
  *
  * Expected: PASS. Without the fix step 1 fails: a second "another window" dialog appears and the
- * page throws a TypeError.
+ * page throws a TypeError. Without the later fix step 4 fails: the open note's save answers 409.
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 
 const TIMEOUT = 30000;
 const UNSAVED = /^Your current note has not been saved\./;
+const ANOTHER_WINDOW = /^You have started to edit this note in another window\.\nDo you wish to continue\?$/;
 const EDITOR = '#encMainDiv textarea[name="caseNote_note"]';
 
 const isEntry = method => r => r.request().method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(r.url())
@@ -188,6 +195,63 @@ async function workflow(s) {
       FROM casemgmt_note_lock WHERE demographic_no=${patient}`, `${noteB}:${provider}`,
     'The clicked note stayed locked after Cancel, or the open note lost its lock');
     h.assert(locks() === `${noteB}:${provider}`, 'Unexpected note locks after Cancel');
+  });
+
+  await s.step('Edit on a note this provider has open in another window, with unsaved text here: the open note is saved, then the lock moves here', async () => {
+    const latestA = latestHolding(addedA);
+    const openB = chart.locator(`#n${noteB} textarea[name="caseNote_note"]`);
+    h.assert((await openB.inputValue()).endsWith(textC), 'Note B no longer holds the text typed before Cancel');
+    // The provider's other window: a live lock on note A in another session of this provider. Its time is
+    // copied from note B's lock, which the application has just renewed, so the lease reads it as live
+    // whatever the database's clock or zone.
+    const otherWindow = `FAKE-other-window-${tag}`;
+    const planted = sql.value(`INSERT INTO casemgmt_note_lock (session_id, ip_address, provider_no, note_id, demographic_no, lock_acquired)
+      SELECT ${q(otherWindow)}, '192.0.2.1', provider_no, ${latestA}, demographic_no, lock_acquired
+      FROM casemgmt_note_lock WHERE demographic_no=${patient} AND note_id=${noteB} AND provider_no=${q(provider)};
+      SELECT LAST_INSERT_ID()`);
+    h.assert(/^[1-9]\d*$/.test(planted || ''), 'The other window\'s lock on note A was not planted');
+    // The order the page sends its lock and save requests in: the open note must be saved while it still
+    // holds its lock, and the other window's lock moved only after that.
+    const sent = [];
+    const onRequest = request => {
+      if (request.method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(request.url())) {
+        const params = new URLSearchParams(request.postData() || '');
+        sent.push(`${params.get('method')}:${params.get('noteId') || ''}`);
+      }
+    };
+    chart.on('request', onRequest);
+    const saving = chart.waitForResponse(isEntry('ajaxsave'), { timeout: TIMEOUT });
+    const moving = chart.waitForResponse(isEntry('updateNoteLock'), { timeout: TIMEOUT });
+    let dialogs;
+    let saved;
+    try {
+      dialogs = await editWithAnswer(latestA, true, async () => {
+        saved = await saving;
+        await moving;
+        await waitVisible(chart.locator(`#n${latestA} textarea[name="caseNote_note"]`), 'note A editor');
+        await waitIssues();
+      });
+    } finally {
+      chart.off('request', onRequest);
+    }
+    h.assert(dialogs.length === 2 && dialogs.every(d => d.type === 'confirm')
+      && ANOTHER_WINDOW.test(dialogs[0].text) && UNSAVED.test(dialogs[1].text),
+    `Expected the "another window" question, then the save question; saw: ${JSON.stringify(dialogs.map(d => d.text))}`);
+    h.assert(saved.status() === 200, `Saving note B answered HTTP ${saved.status()}: it lost its lock before its save`);
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
+      AND LOCATE(${q(textC)}, note) > 0`, '1', 'Note B was not stored with the text typed in it');
+    const saveAt = sent.findIndex(entry => entry.startsWith('ajaxsave:'));
+    const moveAt = sent.indexOf(`updateNoteLock:${latestA}`);
+    h.assert(saveAt >= 0 && moveAt > saveAt, `The lock was moved before the open note was saved: ${JSON.stringify(sent)}`);
+    h.assert(!sent.slice(0, saveAt).some(entry => entry.startsWith('releaseNoteLock:')),
+      `A lock was released before the open note was saved: ${JSON.stringify(sent)}`);
+    h.assert((await chart.locator(`#n${latestA} textarea[name="caseNote_note"]`).inputValue()).startsWith(textA),
+      'Note A did not open with its stored text');
+    // The other window's row, moved to this window; note B's lock released when it was closed.
+    await expectValue(sql, `SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(id=${planted} AND session_id<>${q(otherWindow)}), 0))
+      FROM casemgmt_note_lock WHERE demographic_no=${patient}`, '1:1',
+    'Note A\'s lock was not moved to this window, or another lock remains');
+    h.assert(locks() === `${latestA}:${provider}`, 'Unexpected note locks after continuing in this window');
   });
 }
 

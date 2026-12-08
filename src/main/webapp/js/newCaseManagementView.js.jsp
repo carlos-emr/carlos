@@ -1993,6 +1993,15 @@ function updateCPPNote() {
     }
 
 
+    /** Moves this provider's lock on note {@code nId}, held by another of their windows, to this window. */
+    function moveNoteLockHere(nId) {
+        jQuery.ajax({
+            type: "POST",
+            url: chartActionUrl("/CaseManagementEntry"),
+            data: "method=updateNoteLock&demographicNo=" + demographicNo + "&noteId=" + nId
+        });
+    }
+
     var noteIssuesChanged = false;
     var updatedNoteId = -1;  //used to store id of ajax saved note used below
     var selectBoxes = new Object();
@@ -2606,29 +2615,17 @@ function updateCPPNote() {
 
         // Whether this click took a free lock, which it gives back if the note it is leaving is kept open.
         var tookFreeLock = false;
+        // Whether this provider's lock on the note, held by another window, is to be moved to this one. It is moved
+        // only once the note open here has been saved or closed: closing that note releases its own lock
+        // (finishChangeToView), and releasing it before its save made the save fail for want of the lock. A user
+        // who keeps the open note leaves the other window's lock where it is.
+        var moveLockHere = false;
         if (lockHeld !== nId) {
             var noteLockStatus = NoteisLocked(nId);
             if (noteLockStatus == "user") {
                 var viewEditedNote = confirm("You have started to edit this note in another window.\nDo you wish to continue?");
                 if (viewEditedNote) {
-                    // No note may be open in this window (a deferred re-entry), so there may be nothing to release.
-                    if ($(caseNote) != null) {
-                        var parent = $(caseNote).parentNode.id;
-                        var oldNoteId = parent.substr(1);
-                        var params = "method=releaseNoteLock&demographicNo=" + demographicNo + "&providerNo=" + providerNo + "&noteId=" + oldNoteId + "&force=true";
-                        jQuery.ajax({
-                            type: "POST",
-                            url: chartActionUrl("/CaseManagementEntry"),
-                            data: params
-                        });
-                    }
-
-                    var moveParams = "method=updateNoteLock&demographicNo=" + demographicNo + "&noteId=" + nId;
-                    jQuery.ajax({
-                        type: "POST",
-                        url: chartActionUrl("/CaseManagementEntry"),
-                        data: moveParams
-                    });
+                    moveLockHere = true;
                 } else {
                     Event.stop(e);
                     return false;
@@ -2655,10 +2652,16 @@ function updateCPPNote() {
             var releaseTakenLock = tookFreeLock && nId.charAt(0) !== "0"
                 ? function () { removeLock(txt); }
                 : null;
-            if (!changeToView(caseNote, function () { editNote(e, undefined, nId); }, releaseTakenLock)) {
+            var takeLockAndEdit = moveLockHere
+                ? function () { moveNoteLockHere(nId); editNote(e, undefined, nId); }
+                : function () { editNote(e, undefined, nId); };
+            if (!changeToView(caseNote, takeLockAndEdit, releaseTakenLock)) {
                 if ($(caseNote) != null) $(caseNote).focus();
                 return;
             }
+        }
+        if (moveLockHere) {
+            moveNoteLockHere(nId);
         }
 
         //get rid of minimize and print buttons

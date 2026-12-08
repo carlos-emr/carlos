@@ -6,10 +6,16 @@
 // lock for this window, so asking the server again found this window's own lock and showed "You
 // have started to edit this note in another window"; OK then threw, because the saved note's
 // editor was gone. The pass that runs again now knows the lock is held and goes straight on; a
-// lock the click took is given back if the user keeps the open note or its save fails. The
-// server's lock rules are unchanged (docs/chart-note-locks.md). This runs the page's own editNote
-// and changeToView up to the point where the selected note's editor is built; the browser check
-// echart-note-switch-unsaved runs the whole switch against the server.
+// lock the click took is given back if the user keeps the open note or its save fails.
+//
+// When the note clicked is one this provider has open in another window, OK used to release the
+// open note's lock at once, before that note was saved: the save was then refused for want of the
+// lock and the typed text could not be saved. The other window's lock is now moved here only once
+// the open note has been saved or closed (closing it releases its own lock), and not at all if the
+// user keeps it. The server's lock rules are unchanged (docs/chart-note-locks.md). This runs the
+// page's own editNote, changeToView and moveNoteLockHere up to the point where the selected
+// note's editor is built; the browser check echart-note-switch-unsaved runs the whole switch
+// against the server.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -79,7 +85,8 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
     opened: (nId) => opened.push(nId),
   };
   vm.createContext(context);
-  // changeToView in full; editNote up to where the selected note's editor is built.
+  // moveNoteLockHere and changeToView in full; editNote up to where the selected note's editor is built.
+  vm.runInContext(slice('    function moveNoteLockHere(', '    var noteIssuesChanged'), context);
   vm.runInContext(slice('    function changeToView(', '    function notePrintButton('), context);
   vm.runInContext(`${slice('    function editNote(', '        //get rid of minimize and print buttons')}
         opened(nId);
@@ -142,17 +149,60 @@ test('a failed save keeps the open note and gives back the lock the click took',
 
 test('a note this provider has open in another window asks once, then is not asked about again', () => {
   const p = page({ locks: { 42: 'this window' } });
+  p.locks['7'] = 'this window';
 
   p.clickEdit();
+  // The open note is saved while it still holds its lock: nothing is released or moved before.
+  assert.deepEqual(p.posts, [], 'no lock is released or moved before the open note is saved');
+  assert.equal(p.locks['7'], 'this window', 'the open note keeps its lock for its save');
   p.finishSave();
 
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW, UNSAVED]);
   assert.deepEqual(p.lockChecks, ['42']);
   assert.deepEqual(p.opened, ['42']);
-  assert.deepEqual(p.posts, [
-    'method=releaseNoteLock&demographicNo=123&providerNo=999998&noteId=7&force=true',
-    'method=updateNoteLock&demographicNo=123&noteId=42',
-  ]);
+  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42'],
+    'the other window\'s lock is moved here once, after the save');
+  assert.equal(p.locks['7'], undefined, 'closing the saved note released its lock');
+});
+
+test('a note open in another window, with nothing unsaved here, closes the open note and then moves the lock', () => {
+  const p = page({ typed: 'stored text of note 7', locks: { 42: 'this window' } });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW]);
+  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.fields.caseNote_note7, undefined, 'the open note was closed');
+  assert.equal(p.locks['7'], undefined, 'closing the open note released its lock');
+});
+
+test('keeping the open note leaves the other window\'s lock where it is and the open note\'s lock in place', () => {
+  const p = page({ locks: { 42: 'this window' }, answers: { [UNSAVED]: false } });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW, UNSAVED]);
+  assert.deepEqual(p.posts, [], 'no lock is released or moved');
+  assert.deepEqual(p.opened, []);
+  assert.equal(p.locks['7'], 'this window', 'the open note keeps its lock');
+  assert.equal(p.locks['42'], 'this window', 'the other window keeps its lock');
+  assert.ok(p.fields.caseNote_note7, 'the open note stays open');
+});
+
+test('a failed save of the open note moves no lock from the other window', () => {
+  const p = page({ locks: { 42: 'this window' }, saveSucceeds: false });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+  p.finishSave();
+
+  assert.deepEqual(p.posts, []);
+  assert.deepEqual(p.opened, []);
+  assert.equal(p.locks['7'], 'this window');
+  assert.ok(p.fields.caseNote_note7, 'the open note and its text stay open');
 });
 
 test('continuing in this window with no note open moves the lock without an error', () => {
