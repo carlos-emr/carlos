@@ -1572,7 +1572,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(properties.getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false")).thenReturn("true");
         try (var configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            return Hl7textResultsData.buildFiledMeasurements(report, "4616", "42");
+            return Hl7textResultsData.buildFiledMeasurements(report, "4616", 42);
         }
     }
 
