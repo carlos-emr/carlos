@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/*
+ * echart-note-switch-unsaved — issue #6916: Edit on another chart note while the open note has
+ * unsaved text.
+ *
+ * WHY THIS CHECK EXISTS. A clinician typing a note who clicks Edit on an earlier note is asked
+ * whether to save the open one. Saying OK saved it and then asked "You have started to edit this
+ * note in another window. Do you wish to continue?", although nothing else had the note open: the
+ * first pass of the click had already taken the note's lock for this window, and the pass that
+ * runs after the save asked the server again and found it. Answering OK then threw a TypeError
+ * (the saved note's editor was gone), so the selected note never opened. The pass after the save
+ * now goes straight on; the server's lock rules are unchanged (docs/chart-note-locks.md).
+ *
+ * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ type a note ▸ Save ▸ New Note ▸ type ▸
+ * Edit on the saved note ▸ OK ▸ type ▸ Edit on the other note ▸ OK; then New Note ▸ type ▸ Edit ▸
+ * Cancel.
+ *
+ * Asserted, on an owned FAKE patient:
+ *   1. With unsaved text in a NEW note, Edit on a saved note asks exactly one question (save the
+ *      open note?). OK saves the new note (one ajaxsave, its text stored) and opens the saved note
+ *      for editing with its stored text. No "another window" question, no page error. The opened
+ *      note's lock belongs to this provider, and no other lock of this patient remains.
+ *   2. The same from an EXISTING note with unsaved text: one question, the open note is stored as
+ *      a new revision holding the added text, and the other note opens for editing.
+ *   3. Cancel keeps the open note and its text, opens nothing, and leaves the note that was
+ *      clicked unlocked.
+ *
+ * Fixtures: the owned synthetic patient from lib/workflow-session.js. Its notes and their
+ * link/ext/issue rows, drafts, note locks and eChart row are removed by patient id in cleanup,
+ * which asserts none remain.
+ *
+ * Expected: PASS. Without the fix step 1 fails: a second "another window" dialog appears and the
+ * page throws a TypeError.
+ */
+const h = require('./lib/playwright-harness');
+const { runWorkflow, expectValue } = require('./lib/workflow-session');
+
+const TIMEOUT = 30000;
+const UNSAVED = /^Your current note has not been saved\./;
+const EDITOR = '#encMainDiv textarea[name="caseNote_note"]';
+
+const isEntry = method => r => r.request().method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(r.url())
+  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+
+async function waitVisible(locator, label, timeout = TIMEOUT) {
+  try {
+    await locator.waitFor({ state: 'visible', timeout });
+  } catch (error) {
+    throw new Error(`${label}: ${error.message}`, { cause: error });
+  }
+}
+
+async function workflow(s) {
+  const { sql, patient, provider, marker } = s;
+  const q = h.sqlString;
+  const tag = marker.slice(-10);
+  const textA = `${tag} switch note A: FAKE review, plan unchanged.`;
+  const textB = `${tag} switch note B: FAKE follow-up in two weeks.`;
+  const addedA = `${tag} switch note A addendum: FAKE result reviewed.`;
+  const textC = `${tag} switch note C: FAKE text kept on Cancel.`;
+  const notes = `SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient}`;
+  s.cleanup(() => {
+    sql.execute(`DELETE FROM casemgmt_issue_notes WHERE note_id IN (${notes});
+      DELETE FROM casemgmt_note_ext WHERE note_id IN (${notes});
+      DELETE FROM casemgmt_note_link WHERE note_id IN (${notes});
+      DELETE FROM casemgmt_note WHERE demographic_no=${patient};
+      DELETE FROM casemgmt_tmpsave WHERE demographic_no=${patient};
+      DELETE FROM casemgmt_note_lock WHERE demographic_no=${patient};
+      DELETE FROM eChart WHERE demographicNo=${patient}`);
+    h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient})
+      + (SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no=${patient})`) === '0',
+    'The owned notes and note locks were not removed');
+  });
+
+  /** The latest stored revision of the note holding `text`, or '' when none does. */
+  const latestHolding = text => sql.value(`SELECT COALESCE(MAX(note_id), '') FROM casemgmt_note
+    WHERE demographic_no=${patient} AND LOCATE(${q(text)}, note) > 0`);
+  /** "<note>:<provider>" for every lock of this patient, in note order. */
+  const locks = () => sql.value(`SELECT COALESCE(GROUP_CONCAT(CONCAT(note_id, ':', provider_no) ORDER BY note_id), '')
+    FROM casemgmt_note_lock WHERE demographic_no=${patient}`);
+
+  const chart = await s.chart();
+  const editor = chart.locator(EDITOR);
+  const waitIssues = () => chart.waitForFunction(() => typeof issueUpdatesPending === 'undefined'
+    || issueUpdatesPending === 0, null, { timeout: TIMEOUT });
+
+  /** Clicks Edit on `noteId` with the given answer to every dialog; returns the dialogs seen. */
+  async function editWithAnswer(noteId, accept, afterClick) {
+    return h.withExpectedDialogs(chart, async () => {
+      await chart.locator(`#edit${noteId}`).click({ timeout: TIMEOUT });
+      await afterClick();
+    }, { accept });
+  }
+
+  let noteA;
+  let noteB;
+  await s.step('fixtures: note A saved, then a new note B with unsaved text', async () => {
+    await waitVisible(editor.first(), 'open note editor');
+    await editor.click();
+    await editor.fill(textA);
+    const [saved] = await Promise.all([chart.waitForResponse(isEntry('save'), { timeout: TIMEOUT }),
+      chart.locator('#saveImg').first().click()]);
+    h.assert(saved.status() === 200, `Saving note A answered HTTP ${saved.status()}`);
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
+      AND LOCATE(${q(textA)}, note) > 0`, '1', 'Note A was not stored');
+    noteA = latestHolding(textA);
+    await chart.waitForFunction(id => {
+      const field = document.querySelector('input[name="noteId"]');
+      return field && field.value === id;
+    }, noteA, { timeout: TIMEOUT });
+    await waitIssues();
+    // Nothing is unsaved, so New Note closes note A without a question.
+    await chart.locator('#newNoteImg').click({ timeout: TIMEOUT });
+    await waitVisible(chart.locator(`#edit${noteA}`), 'note A Edit link after New Note');
+    await waitVisible(editor.first(), 'new note editor');
+    await waitIssues();
+    await editor.click();
+    await editor.fill(textB);
+  });
+
+  await s.step('Edit on note A with unsaved text in a new note: one question, the new note is saved, A opens', async () => {
+    let saved;
+    const dialogs = await editWithAnswer(noteA, true, async () => {
+      saved = await chart.waitForResponse(isEntry('ajaxsave'), { timeout: TIMEOUT });
+      await waitVisible(chart.locator(`#n${noteA} textarea[name="caseNote_note"]`), 'note A editor');
+      await waitIssues();
+    });
+    h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && UNSAVED.test(dialogs[0].text),
+      `Expected one save question, saw: ${JSON.stringify(dialogs.map(d => d.text))}`);
+    h.assert(saved.status() === 200, `Saving the new note answered HTTP ${saved.status()}`);
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
+      AND LOCATE(${q(textB)}, note) > 0`, '1', 'The new note was not stored');
+    noteB = latestHolding(textB);
+    const opened = chart.locator(`#n${noteA} textarea[name="caseNote_note"]`);
+    h.assert((await opened.inputValue()).startsWith(textA), 'Note A did not open with its stored text');
+    h.assert(await editor.count() === 1, `Expected one open note editor, found ${await editor.count()}`);
+    await expectValue(sql, `SELECT COALESCE(GROUP_CONCAT(CONCAT(note_id, ':', provider_no) ORDER BY note_id), '')
+      FROM casemgmt_note_lock WHERE demographic_no=${patient}`, `${noteA}:${provider}`,
+    'Note A is not locked to this provider alone');
+  });
+
+  await s.step('Edit on note B with unsaved text in note A: one question, A gets a new revision, B opens', async () => {
+    const opened = chart.locator(`#n${noteA} textarea[name="caseNote_note"]`);
+    const loaded = await opened.inputValue();
+    await opened.click();
+    await opened.fill(`${loaded.trimEnd()}\n${addedA}`);
+    await waitVisible(chart.locator(`#edit${noteB}`), 'note B Edit link');
+    let saved;
+    const dialogs = await editWithAnswer(noteB, true, async () => {
+      saved = await chart.waitForResponse(isEntry('ajaxsave'), { timeout: TIMEOUT });
+      await waitVisible(chart.locator(`#n${noteB} textarea[name="caseNote_note"]`), 'note B editor');
+      await waitIssues();
+    });
+    h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && UNSAVED.test(dialogs[0].text),
+      `Expected one save question, saw: ${JSON.stringify(dialogs.map(d => d.text))}`);
+    h.assert(saved.status() === 200, `Saving note A answered HTTP ${saved.status()}`);
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
+      AND LOCATE(${q(addedA)}, note) > 0 AND LOCATE(${q(textA)}, note) > 0`, '1',
+    'Note A was not stored as a new revision holding the added text');
+    const editedB = chart.locator(`#n${noteB} textarea[name="caseNote_note"]`);
+    h.assert((await editedB.inputValue()).startsWith(textB), 'Note B did not open with its stored text');
+    await expectValue(sql, `SELECT COALESCE(GROUP_CONCAT(CONCAT(note_id, ':', provider_no) ORDER BY note_id), '')
+      FROM casemgmt_note_lock WHERE demographic_no=${patient}`, `${noteB}:${provider}`,
+    'Note B is not locked to this provider alone');
+  });
+
+  await s.step('Cancel keeps the open note and its text and leaves the clicked note unlocked', async () => {
+    const latestA = latestHolding(addedA);
+    const openB = chart.locator(`#n${noteB} textarea[name="caseNote_note"]`);
+    const loaded = await openB.inputValue();
+    await openB.click();
+    await openB.fill(`${loaded.trimEnd()}\n${textC}`);
+    await waitVisible(chart.locator(`#edit${latestA}`), 'note A Edit link');
+    const before = sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}`);
+    const dialogs = await editWithAnswer(latestA, false, async () => {
+      // The lock taken for note A is given back by a release POST.
+      await chart.waitForResponse(isEntry('releaseNoteLock'), { timeout: TIMEOUT });
+    });
+    h.assert(dialogs.length === 1 && UNSAVED.test(dialogs[0].text),
+      `Expected one save question, saw: ${JSON.stringify(dialogs.map(d => d.text))}`);
+    h.assert((await openB.inputValue()).endsWith(textC), 'Cancel lost the text typed in the open note');
+    h.assert(await chart.locator(`#n${latestA} textarea[name="caseNote_note"]`).count() === 0,
+      'Cancel still opened the clicked note');
+    h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}`) === before,
+      'Cancel saved a note');
+    await expectValue(sql, `SELECT COALESCE(GROUP_CONCAT(CONCAT(note_id, ':', provider_no) ORDER BY note_id), '')
+      FROM casemgmt_note_lock WHERE demographic_no=${patient}`, `${noteB}:${provider}`,
+    'The clicked note stayed locked after Cancel, or the open note lost its lock');
+    h.assert(locks() === `${noteB}:${provider}`, 'Unexpected note locks after Cancel');
+  });
+}
+
+if (require.main === module) runWorkflow('echart-note-switch-unsaved', workflow, { openPatient: true });
+module.exports = { workflow };

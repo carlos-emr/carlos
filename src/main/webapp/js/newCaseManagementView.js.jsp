@@ -1998,8 +1998,10 @@ function updateCPPNote() {
     var selectBoxes = new Object();
     var unsavedNoteWarning;
     var editLabel;
-    function changeToView(id, afterSave) {
-        if (deferNoteSaveUntilIssues(function () { changeToView(id, afterSave); })) return false;
+    // afterSave runs once the open note has been saved and closed; onAbandon (optional) runs when the user keeps
+    // the open note instead (declines the unsaved-changes question) or its save fails.
+    function changeToView(id, afterSave, onAbandon) {
+        if (deferNoteSaveUntilIssues(function () { changeToView(id, afterSave, onAbandon); })) return false;
         if ($(id) == null) return true;
 
         var parent = $(id).parentNode.id;
@@ -2012,11 +2014,15 @@ function updateCPPNote() {
         // if so, warn user that changes will be lost if not saved
 
         if (origCaseNote != $F(id) || origObservationDate != $("observationDate").value || noteIssuesChanged) {
-            if (!confirm(unsavedNoteWarning))
+            if (!confirm(unsavedNoteWarning)) {
+                if (onAbandon) onAbandon();
                 return false;
-            else {
+            } else {
                 ajaxSaveNote(sig, nId, tmp, function (succeeded) {
-                    if (!succeeded) return; // Keep the text and controls available for recovery.
+                    if (!succeeded) {
+                        if (onAbandon) onAbandon();
+                        return; // Keep the text and controls available for recovery.
+                    }
                     finishChangeToView(id, true, tmp);
                     if (afterSave) afterSave();
                 });
@@ -2576,48 +2582,64 @@ function updateCPPNote() {
         return input;
     }
 
-    function editNote(e, storedText) {
+    /**
+     * @param {Event} e the click on the note's Edit control
+     * @param {string} [storedText] the note's stored text, once read from the server
+     * @param {string} [lockHeld] the note whose lock this same click already took or moved to this window. Set on
+     *        the pass that runs again after the note that was open has been saved (#6916): asking the server again
+     *        would find this window's own lock and show "You have started to edit this note in another window".
+     */
+    function editNote(e, storedText, lockHeld) {
         Event.stop(e);
-        if (deferNoteSaveUntilIssues(function () { editNote(e); })) return false;
+        if (deferNoteSaveUntilIssues(function () { editNote(e, undefined, lockHeld); })) return false;
 
         var el = Event.element(e);
         var nId = /\d+/.exec(el.id)[0];
         if (nId.charAt(0) !== "0" && typeof storedText !== "string") {
             // Keep the current editor and its autosave intact until this note has been read.
-            fetchNote(nId, el, function (text) { editNote(e, text); });
+            fetchNote(nId, el, function (text) { editNote(e, text, lockHeld); });
             return false;
         }
         ++noteEditRequest;
         var txt = "n" + nId;
         var xpandId = "xpImg" + nId;
 
-        var noteLockStatus = NoteisLocked(nId);
-        if (noteLockStatus == "user") {
-            var viewEditedNote = confirm("You have started to edit this note in another window.\nDo you wish to continue?");
-            if (viewEditedNote) {
-                var parent = $(caseNote).parentNode.id;
-                var oldNoteId = parent.substr(1);
-                var params = "method=releaseNoteLock&demographicNo=" + demographicNo + "&providerNo=" + providerNo + "&noteId=" + oldNoteId + "&force=true";
-                jQuery.ajax({
-                    type: "POST",
-                    url: chartActionUrl("/CaseManagementEntry"),
-                    data: params
-                });
+        // Whether this click took a free lock, which it gives back if the note it is leaving is kept open.
+        var tookFreeLock = false;
+        if (lockHeld !== nId) {
+            var noteLockStatus = NoteisLocked(nId);
+            if (noteLockStatus == "user") {
+                var viewEditedNote = confirm("You have started to edit this note in another window.\nDo you wish to continue?");
+                if (viewEditedNote) {
+                    // No note may be open in this window (a deferred re-entry), so there may be nothing to release.
+                    if ($(caseNote) != null) {
+                        var parent = $(caseNote).parentNode.id;
+                        var oldNoteId = parent.substr(1);
+                        var params = "method=releaseNoteLock&demographicNo=" + demographicNo + "&providerNo=" + providerNo + "&noteId=" + oldNoteId + "&force=true";
+                        jQuery.ajax({
+                            type: "POST",
+                            url: chartActionUrl("/CaseManagementEntry"),
+                            data: params
+                        });
+                    }
 
-                params = "method=updateNoteLock&demographicNo=" + demographicNo + "&noteId=" + nId;
-                jQuery.ajax({
-                    type: "POST",
-                    url: chartActionUrl("/CaseManagementEntry"),
-                    data: params
-                });
-            } else {
+                    var moveParams = "method=updateNoteLock&demographicNo=" + demographicNo + "&noteId=" + nId;
+                    jQuery.ajax({
+                        type: "POST",
+                        url: chartActionUrl("/CaseManagementEntry"),
+                        data: moveParams
+                    });
+                } else {
+                    Event.stop(e);
+                    return false;
+                }
+            } else if (noteLockStatus == "other") {
                 Event.stop(e);
+                alert("This note is being edited by another user.  Try again later");
                 return false;
+            } else {
+                tookFreeLock = noteLockStatus == "unlocked";
             }
-        } else if (noteLockStatus == "other") {
-            Event.stop(e);
-            alert("This note is being edited by another user.  Try again later");
-            return false;
         }
 
         if ($(xpandId) != null) {
@@ -2626,10 +2648,15 @@ function updateCPPNote() {
             Event.stop(e);
         }
 
-        // if we have an edit textarea already open, close it
+        // if we have an edit textarea already open, close it. When it has unsaved text it is saved first and this
+        // runs again afterwards, already holding this note's lock. If the user keeps the open note, or its save
+        // fails, a lock this click took is given back so the note is not shown as being edited.
         if ($(caseNote) != null && $(caseNote).parentNode.id != $(txt).id) {
-            if (!changeToView(caseNote, function () { editNote(e); })) {
-                $(caseNote).focus();
+            var releaseTakenLock = tookFreeLock && nId.charAt(0) !== "0"
+                ? function () { removeLock(txt); }
+                : null;
+            if (!changeToView(caseNote, function () { editNote(e, undefined, nId); }, releaseTakenLock)) {
+                if ($(caseNote) != null) $(caseNote).focus();
                 return;
             }
         }
