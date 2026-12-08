@@ -62,7 +62,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.owasp.encoder.Encode;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
@@ -164,11 +163,14 @@ public class EctViewRequest2Action extends ActionSupport {
         if (demographicExt != null) {
             demographicCellPhone = demographicExt.getValue();
         }
+        // Plain text with "<br />" line markers. ConsultationFormRequest.jsp encodes the whole value
+        // and turns only the encoded markers back into line breaks; encoding the parts here as well
+        // showed "Queen&#39;s Quay" on a saved consultation (#6946).
         StringBuilder demoAddress = new StringBuilder();
-        if (demo.getAddress() != null) demoAddress.append(Encode.forHtml(demo.getAddress())).append("<br />");
-        if (demo.getCity() != null) demoAddress.append(Encode.forHtml(demo.getCity())).append(", ");
-        if (demo.getProvince() != null) demoAddress.append(Encode.forHtml(demo.getProvince()));
-        if (demo.getPostal() != null) demoAddress.append("<br />").append(Encode.forHtml(demo.getPostal()));
+        if (demo.getAddress() != null) demoAddress.append(demo.getAddress()).append("<br />");
+        if (demo.getCity() != null) demoAddress.append(demo.getCity()).append(", ");
+        if (demo.getProvince() != null) demoAddress.append(demo.getProvince());
+        if (demo.getPostal() != null) demoAddress.append("<br />").append(demo.getPostal());
         thisForm.setPatientAddress(demoAddress.toString());
         thisForm.setPatientDOB(demo.getFormattedDob());
         thisForm.setPatientHealthNum(demo.getHin());

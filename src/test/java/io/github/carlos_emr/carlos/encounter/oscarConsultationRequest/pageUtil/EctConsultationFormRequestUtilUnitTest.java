@@ -99,8 +99,8 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should preserve encoded address lines when patient exists")
-    void shouldPreserveEncodedAddressLines_whenPatientExists() {
+    @DisplayName("should keep the address lines as plain text when the patient exists")
+    void shouldKeepPlainAddressLines_whenPatientExists() {
         Demographic demographic = new Demographic();
         demographic.setFirstName("John");
         demographic.setLastName("Doe");
@@ -130,8 +130,47 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         boolean patientFound = consultationFormRequestUtil.estPatient(mockLoggedInInfo, "123");
 
         assertThat(patientFound).isTrue();
+        // Encoded where it is shown (ConsultationFormRequest.jsp), never here (#6946).
         assertThat(consultationFormRequestUtil.getPatientAddress())
-                .isEqualTo("12 &lt;Main&gt;\nToronto,ON\nA1A 1A1");
+                .isEqualTo("12 <Main>\nToronto,ON\nA1A 1A1");
+    }
+
+    @Test
+    @DisplayName("should print an address with an apostrophe and ampersand unchanged on the consultation letter")
+    void shouldPrintAddressUnchanged_onConsultationLetter() throws Exception {
+        Demographic demographic = new Demographic();
+        demographic.setFirstName("Pat");
+        demographic.setLastName("Synthetic");
+        demographic.setAddress("O'Brien & Co");
+        demographic.setCity("St. John's");
+        demographic.setProvince("NL");
+        demographic.setPostal("A1C 5M2");
+        demographic.setSex("F");
+        when(mockDemographicManager.getDemographic(eq(mockLoggedInInfo), eq(123))).thenReturn(demographic);
+
+        assertThat(consultationFormRequestUtil.estPatient(mockLoggedInInfo, "123")).isTrue();
+
+        // The letter the print and fax paths build (ConsultationPDFCreator) from this address.
+        var letter = new ConsultationLetterDto(
+                java.util.Locale.ENGLISH,
+                new ConsultationLetterDto.Letterhead("Synthetic Clinic", "", "", "", "Synthetic Clinic",
+                        "1 Test Street", "Testville", "ON", "A1A 1A1", "555-0100", "555-0101"),
+                new ConsultationLetterDto.Request("0", "2026-01-15", "1", "Synthetic Service", "", true, false),
+                new ConsultationLetterDto.Specialist("Specialist, Sam MD", "555-0400", "555-0401", "7 Consult Way"),
+                new ConsultationLetterDto.Patient("SYNTHETIC, PAT", consultationFormRequestUtil.patientAddress,
+                        "555-0300", "", "", "", "2001-02-03", "F", "ON", "0000000000", "AB", "", "", "", "", ""),
+                new ConsultationLetterDto.Clinical("Synthetic reason", "", "", "", "", "", ""),
+                new ConsultationLetterDto.Footer(false, "", "", false, "", ""),
+                new ConsultationLetterDto.Images(false, null, false, null, null));
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        new ConsultationPDFCreator(letter, output).printLetter();
+        String text;
+        try (var document = org.apache.pdfbox.Loader.loadPDF(output.toByteArray())) {
+            text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+        }
+
+        assertThat(text).contains("O'Brien & Co\nSt. John's,NL\nA1C 5M2")
+                .doesNotContain("&#39;", "&amp;");
     }
 
     @Test
