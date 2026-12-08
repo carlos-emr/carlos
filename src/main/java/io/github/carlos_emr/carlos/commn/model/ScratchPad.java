@@ -47,17 +47,23 @@ import jakarta.persistence.TemporalType;
 public class ScratchPad extends AbstractModel<Integer> {
 
     /**
-     * Documented UTF-8 byte ceiling for scratchpad entries within the 65,535-byte
-     * MySQL/MariaDB {@code TEXT} capacity (source #6805).
+     * UTF-8 byte ceiling for scratchpad entries: the 16,777,215-byte capacity of
+     * {@code scratch_pad.scratch_text}, which is {@code MEDIUMTEXT} since
+     * V1.0.59.27 preserved the OSCAR 19 text capacity (source #6805).
+     *
+     * <p>The ceiling once assumed a 65,535-byte {@code TEXT} column. A scratchpad imported from
+     * OSCAR 19 or saved before the ceiling existed could then be opened but never saved again,
+     * every edit and autosave refused until the user cut it down. The ceiling must never be
+     * smaller than the column, so nothing the column holds is refused.</p>
      */
-    public static final int MAX_TEXT_UTF8_BYTES = 65_535;
+    public static final int MAX_TEXT_UTF8_BYTES = 16_777_215;
 
     /**
      * Checks whether the supplied scratchpad text exceeds {@link #MAX_TEXT_UTF8_BYTES}
      * when encoded as UTF-8.
      *
      * @param text String candidate scratchpad text (may be {@code null})
-     * @return boolean true when UTF-8 encoded length exceeds 65,535 bytes
+     * @return boolean true when UTF-8 encoded length exceeds {@link #MAX_TEXT_UTF8_BYTES} bytes
      */
     public static boolean exceedsMaxTextBytes(String text) {
         return text != null && text.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_UTF8_BYTES;

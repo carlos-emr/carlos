@@ -177,10 +177,17 @@ public class ProviderRole2Action extends ActionSupport {
         ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
         String deleteLabel = bundle.getString("global.btnDelete");
         boolean isDeleteSubmit = isSubmit && ("Delete".equals(rawSubmit) || deleteLabel.equals(rawSubmit));
+        boolean isAddSubmit = isSubmit && !isDeleteSubmit
+                && ("Add".equals(rawSubmit) || bundle.getString("global.btnAdd").equals(rawSubmit));
         boolean roleIdRequired = isUpdate || isDeleteSubmit;
 
+        // Every row of the page posts its own roleId, but Add only creates a new assignment and never
+        // reads it: the row only says where the button sat. Checking it on Add refused a delegated
+        // administrator who added an assignable role from a row holding a role above their ceiling.
+        // Update and Delete still check it here, and ProviderRoleUpdateService checks it again under
+        // the row lock; any other submit carrying a roleId is checked as before.
         String roleIdParam = request.getParameter("roleId");
-        if (roleIdRequired || StringUtils.isNotBlank(roleIdParam)) {
+        if (roleIdRequired || (!isAddSubmit && StringUtils.isNotBlank(roleIdParam))) {
             Integer parsedRoleId = parsePositiveInteger(roleIdParam);
             if (parsedRoleId == null) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid roleId");

@@ -196,7 +196,11 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
             return 0;
         }
         Query query = entityManager.createQuery(
-                "UPDATE Security s SET s.password = :newHash, s.passwordUpdateDate = :now "
+                // lastUpdateDate is set explicitly: left out, MariaDB's ON UPDATE CURRENT_TIMESTAMP
+                // would stamp a time the caller's copy cannot know, and the first MFA enrolment,
+                // which compares that copy's credential version with the row, would always fail.
+                "UPDATE Security s SET s.password = :newHash, s.passwordUpdateDate = :now, "
+                        + "s.lastUpdateDate = :now "
                         + "WHERE s.id = :id AND s.password = :oldHash");
         query.setParameter("newHash", newPasswordHash);
         query.setParameter("now", updatedAt != null ? updatedAt : new Date());

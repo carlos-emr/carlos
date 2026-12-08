@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -427,8 +428,33 @@ class AuthorizeResourceUnitTest {
         verify(provider, never()).finalizeAuthorization(token, "999");
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"1", ""})
+    @DisplayName("should approve a provider whose status is anything but 0, as sign-in does")
+    void shouldApprove_whenProviderStatusIsNotInactive(String status) {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        when(provider.finalizeAuthorization(token, "999")).thenReturn("verifier-123");
+        ProviderDao providerDao = mock(ProviderDao.class);
+        Provider legacy = new Provider();
+        legacy.setProviderNo("999");
+        legacy.setStatus(status);
+        when(providerDao.getProvider("999")).thenReturn(legacy);
+        MockHttpServletRequest request = approveRequest();
+        AuthorizeResource resource = resource(request, new MockHttpServletResponse(), provider, providerDao, activeSecurityDao());
+
+        // provider.status is char(1) DEFAULT NULL: a provider with NULL status signs in, so consent
+        // must not answer account_inactive for the same account.
+        Response result = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(result.getStatus()).isEqualTo(200);
+        verify(provider).finalizeAuthorization(token, "999");
+    }
+
     @Test
-    @DisplayName("should refuse approve when provider is inactive or status is not 1")
+    @DisplayName("should refuse approve when provider is inactive (status 0)")
     void shouldRefuseApprove_whenProviderIsInactive() {
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
         RequestToken token = requestToken("request-token");

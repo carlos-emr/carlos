@@ -692,6 +692,124 @@ again; see [dependency convergence](dependency-convergence.md). The jsr310 jar i
 the CDS ruleset fingerprint, so finish or cancel CDS imports before upgrading, as for any
 upgrade.
 
+### Fixed in the promotion to `main`
+
+These were found while promoting the release candidate to `main`.
+
+Sign-in and accounts:
+
+- **Staff signing in together are no longer told their account is locked.** Each sign-in
+  takes one of `login_max_failed_times` attempt slots while its password is checked. A
+  correct sign-in that found every slot held by sign-ins still being checked was refused
+  as locked although nothing had failed; with the default `login_lock=false` the slots
+  belong to everyone behind one clinic address. Such a sign-in now waits up to 10 seconds
+  for a slot, then asks the user to try again without counting anything against the
+  account. A `login_max_failed_times` of 0 or less again means the first failure locks.
+- **The first MFA enrolment works after a password-hash upgrade.** A sign-in that upgraded
+  a legacy password hash made the MFA setup in the same sign-in refuse the enrolment as a
+  stale edit.
+- **OAuth consent accepts a provider with a blank or unset status.** The consent page
+  required status `1`, while sign-in admits any status but `0`, so such a provider could
+  sign in but not approve an API client.
+
+Privileges and administration:
+
+- **A blank per-provider privilege row denies again.** Clearing every box on a provider's
+  row of the privilege screen stores a blank privilege, which earlier releases treated as a
+  revocation. The candidate ignored such rows, so the role's grant came back on upgrade.
+  Within its priority tier a blank provider row now denies every right. It cannot lift a
+  role's `o`.
+- **Multisite installations keep an unrestricted administrator.** The seed data gives the
+  `admin` role `_site_access_privacy`, and the shipped `carlos.properties` names `admin` as
+  the multisite super-root role (`multioffice.admin.role.name`). With `multisites=on` the
+  candidate treated every administrator as site-scoped: after upgrading nobody could assign
+  `admin`, administer an administrator's login (their own included) or change a privilege
+  row, and British Columbia Teleplan generation for All Providers was refused to everyone.
+  A full administrator (`_admin` write) holding the configured super-root role is
+  unrestricted again; site administrators use another role. See
+  [delegated administration](delegated-administration-boundaries.md).
+- **Delegated administrators can add a role to a login that already holds a higher one.**
+  On the provider role page, Add was refused when the row's existing role was above what the
+  delegate may manage, although Add does not change that role. Update and Delete still check it.
+- **A role change and its audit entry are saved together.** Adding, changing or deleting a
+  provider role writes its audit entry in the same transaction; if the entry cannot be
+  written, the change is not saved.
+- **The administration menus offer Appointment Types and Group Preference only to users who
+  may open them**: `_admin.schedule` or `_admin` write, and `_admin` write.
+
+Reports and dashboards:
+
+- **Query by Example shows rows that name no patient.** The candidate dropped every row whose
+  patient column was empty, zero or not a number, for every user and without notice, so
+  appointments booked for no patient and unmatched outer-join rows disappeared even for an
+  administrator. Such rows are shown unless the user has patient lockouts. Rows about patients
+  the user may not open are still withheld, and the page now says how many. A refusal for a
+  site- or team-scoped account or an account without `_demographic` read now says why,
+  instead of blaming the reporting account's database grants, and is audited as denied.
+- **Reports and dashboards keep patients who have no MRP for site- and team-scoped users.** A
+  patient without a most responsible provider was left out of every scoped user's report and
+  dashboard cohorts. Such a patient is kept again; a patient whose MRP is outside the user's
+  scope is still left out. The Day Sheet lists every patient booked with a provider the user
+  may see, whoever the patient's MRP is.
+- **Dashboard drilldowns keep rows that name no patient**, such as an appointment booked for
+  no patient, for users without patient restrictions.
+- **A dashboard drilldown or export stopped by a report limit names the limit** and the
+  `carlos.properties` setting that raises it, as the configured reports do, instead of a bare
+  error page.
+
+British Columbia billing:
+
+- **The Teleplan submission page offers only what the user may do.** It listed every billing
+  provider and All Providers, and offered Send and the MSP and HTML downloads for every
+  batch, although anything outside the user's billing scope is refused. It now lists only the
+  practitioners the user may generate for, offers All Providers only to a clinic-wide billing
+  administrator, and shows Send and the downloads only for batches the user may read or send.
+  Send itself refuses a batch with claims outside the user's scope.
+
+Laboratory results:
+
+- **Excelleris Ontario results keep filing through the clinic's PATHL7 mappings.** Until
+  ExcellerisON had a lab type of its own, the measurement-mapping page saved every lab's codes
+  as PATHL7. The candidate ignored those rows for Ontario reports, so local Excelleris codes
+  mapped before the upgrade stopped reaching flowsheets. A local (non-LOINC) code now falls
+  back to the clinic's own PATHL7 mapping when that mapping names one LOINC code.
+- **A stored lab report that cannot be read shows a message** in the lab display and the inbox
+  preview instead of an error page.
+
+Documents and scratch pad:
+
+- **Links saved before this release open again.** Add Link used to store a link as a small
+  script, which the document viewer no longer runs. A saved link now opens the address the
+  browser opened: the `http://` that the old Add Link put in front of every `https://`
+  address is removed, and spaces and similar characters are encoded. A saved link whose
+  address is still not a valid web address shows that address as text instead of a blank page.
+- **A scratch pad over 64 KB saves again.** The candidate refused more than 65,535 bytes, the
+  size of the column before migration `V1.0.59.27` made it `MEDIUMTEXT`. What limits a save now
+  is the packaged web application firewall, which refuses a form post over 16,777,216 bytes. The
+  text is encoded in that post: letters, digits and spaces count once, most punctuation three
+  times, a line break or an accented letter six times, and Chinese or Japanese characters nine
+  times. A scratch pad too large to save is not sent: the page says so and keeps the text.
+  Before, the firewall's refusal was reported as a failed save, and autosave sent the text
+  again every 30 seconds.
+
+Packaging:
+
+- **nginx starts after upgrading an installation whose rate limits were edited.** The new
+  front-door site uses variables and connection zones that the candidate declared in
+  `carlos-emr-limits.conf`. That file is a conffile, so an installation that had edited it kept
+  its own copy on upgrade, `nginx -t` failed and nginx did not start after the next reboot. The
+  declarations now live in a new file, `conf.d/carlos-emr-site-http.conf`, that is always
+  installed with the site.
+- **nginx also starts after upgrading from a release before 2026.08.0-beta10 with an edited
+  limits file.** A `carlos-emr-limits.conf` kept from 2026.08.0-beta9 or earlier does not declare
+  `carlos_wsrest`, `carlos_wsrevoke`, `carlos_wssoap` or `carlos_wssoap_conn`, and older alphas
+  lack more, so `nginx -t` failed in the same way. Configure now declares each zone the site
+  uses that no loaded file declares, with this release's default, in
+  `conf.d/carlos-emr-limits-missing.conf`, which it rewrites at every configure and names in its
+  output. Zones the operator declares are left out, including one in a file the scan does not
+  read, once `nginx -t` reports it declared twice. A deleted limits file is not replaced, since
+  it also declares the upstream; configure prints the command that restores it.
+
 ## Upgrade notes
 
 ### Startup configuration and mandatory modern chart
@@ -830,6 +948,51 @@ The last four items include production corrections delivered in `8e70d7a8`
 (#5701), despite that commit's `test(release)` title. The
 [verification guide](testing/release-2026.08-verification.md) separates implemented
 regressions from installed, vendor and client qualification still required.
+
+### Privileges, reports and documents to review
+
+- Privilege rows are evaluated per security object in a fixed order. Before upgrading, look
+  for rows whose meaning changed:
+  `SELECT * FROM secObjPrivilege WHERE priority < 0 OR (roleUserGroup = '_all' AND objectName NOT LIKE '%$%') OR privilege REGEXP '[rwud]{2}';`
+  - A privilege saved as several letters (`ru`, `rw`, `ruw`, `rd`; the provider privilege
+    screen saves ticked boxes this way) grants each right its letters name. Earlier releases
+    read `ru`, `uw` and `ruw` as their first letter alone and granted nothing for other
+    combinations such as `rw` or `rd`.
+  - An `_all` row of `|or|` limits every user to read on its object, and an `_all` row of `o`
+    denies everyone. Merged charts use such rows on `_eChart$N`.
+  - A negative priority counts as priority 0.
+- Pages that depended on a role now require that exact role name, in any letter case: the
+  Ontario Billing Report Centre's switch to the new report page (`admin` or `doctor`), Program
+  Management listing every program and the waiting list's Create List link (`admin`), and the
+  `er_clerk` and `Vaccine Provider` start pages. Earlier releases accepted any role containing
+  the name, so `doctor2`, `locum doctor`, `admin2` and `er_clerk2` no longer qualify.
+- A privilege check made for patient `0`, `-1`, `null` or a number with leading zeros is
+  refused. Earlier releases treated it as a check with no patient, so a local page or link that
+  passes such a value instead of leaving the patient out is now refused.
+- Query by Example requires `_admin` or `_admin.reporting` read; `_report` no longer opens it.
+  See [Query by Example](query-by-example-least-privilege.md). Generating the Age-Sex report
+  requires `_report` or `_admin.reporting` write. Opening the new-flowsheet editor requires
+  `_admin` or `_admin.flowsheet` write. Appointment Types requires `_admin.schedule` or `_admin`
+  write, and Group Preference `_admin` write.
+- Changing your own password or PIN ends your other sessions and deletes your SOAP tokens and
+  OAuth grants: API clients authorized with that account must be authorized again. REST calls
+  are refused with HTTP 401 while every login of the authorizing provider is expired or awaiting
+  a forced password reset. See [account access revocation](account-access-revocation.md).
+- Configured form reports accept only `demographic` and the tables of registered encounter
+  forms. A schema-qualified or other table name in a report configuration is refused.
+- Dashboards query through the read-only `carlos_report` account, and fail when it is not
+  configured. A dashboard query stops at `configured_report.timeout_seconds` (30 seconds) and
+  `configured_report.max_rows` (10,000 rows); see [report limits](#report-limits-are-settings).
+- The disease registry offers its Excel download only when the list fits
+  `configured_report.max_csv_mb` (5 MB by default; narrow the criteria or raise the setting),
+  and the download expires 30 minutes after the list was shown (HTTP 410).
+- Rourke 2009 exports made before the upgrade can no longer be downloaded (HTTP 409); make
+  them again.
+- Stored HTML documents open in a sandboxed viewer that runs no script. SVG, XML, XSL, MHTML,
+  email (`message/rfc822`) and JavaScript documents download as files instead of opening.
+- An ExcellerisON upload must be an `HL7Messages` file of one or more non-empty `Message`
+  elements, each an ORU^R01 report with one patient and at least one order. Otherwise the whole
+  upload is refused, and the reply names the message that could not be imported.
 
 ## REST and SOAP hardening (candidate)
 

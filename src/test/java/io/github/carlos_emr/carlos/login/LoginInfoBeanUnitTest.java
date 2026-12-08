@@ -193,5 +193,38 @@ class LoginInfoBeanUnitTest {
             assertThat(rollover.getStatus()).isEqualTo(STATUS_BLOCKED);
             assertThat(rollover.getTimeOutStatus(at(MAX_DURATION_MINUTES + 6))).isFalse();
         }
+
+        @Test
+        @DisplayName("should tell an entry full of in-flight attempts from one locked by failures")
+        void shouldReportHeldOnlyByPendingAttempts_untilAFailureLocksTheEntry() {
+            LoginInfoBean bean = LoginInfoBean.forPendingReservation(at(0), 2, MAX_DURATION_MINUTES);
+            assertThat(bean.isHeldOnlyByPendingAttempts()).isTrue();
+            assertThat(bean.tryReservePending(at(0), 2, MAX_DURATION_MINUTES)).isTrue();
+            // Full, but only because two attempts are in flight: a caller may wait for them.
+            assertThat(bean.isBlocked()).isTrue();
+            assertThat(bean.isHeldOnlyByPendingAttempts()).isTrue();
+
+            bean.commitPendingFailure(at(1));
+            assertThat(bean.isHeldOnlyByPendingAttempts()).isTrue();
+            bean.commitPendingFailure(at(1));
+            // Two committed failures locked it: no waiting turns this into an admission.
+            assertThat(bean.getStatus()).isEqualTo(STATUS_BLOCKED);
+            assertThat(bean.isHeldOnlyByPendingAttempts()).isFalse();
+
+            LoginInfoBean idle = new LoginInfoBean(at(0), 3, MAX_DURATION_MINUTES);
+            assertThat(idle.isHeldOnlyByPendingAttempts()).isFalse();
+        }
+
+        @Test
+        @DisplayName("should not let a caller wait on an entry whose committed failures already fill it")
+        void shouldNotReportHeldOnlyByPendingAttempts_whenCommittedFailuresExceedTheLimit() {
+            LoginInfoBean bean = LoginInfoBean.forPendingReservation(at(0), 2, MAX_DURATION_MINUTES);
+            // The legacy public setters can leave the status normal while the failures exceed the limit.
+            bean.setTimes(2);
+
+            assertThat(bean.getStatus()).isEqualTo(STATUS_NORMAL);
+            assertThat(bean.isBlocked()).isTrue();
+            assertThat(bean.isHeldOnlyByPendingAttempts()).isFalse();
+        }
     }
 }

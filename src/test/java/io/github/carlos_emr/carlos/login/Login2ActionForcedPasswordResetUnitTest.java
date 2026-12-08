@@ -2513,6 +2513,35 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should ask a sign-in refused while others are checked to try again, and tell a locked one it is locked")
+    void shouldReportBusyOrLocked_whenTheAttemptSlotIsRefused(boolean busy) throws Exception {
+        request.setParameter("forcedpasswordchange", "false");
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> {
+                    when(mock.isBlockAndReserve(anyString(), anyString())).thenReturn(true);
+                    when(mock.wasRefusedAsBusy()).thenReturn(busy);
+                })) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            action.setPin("2026");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).contains("/loginfailed");
+            String shown = Login2Action.message(request, busy ? "login.errorSignInBusy" : "login.errorAccountLocked");
+            String notShown = Login2Action.message(request, busy ? "login.errorAccountLocked" : "login.errorSignInBusy");
+            assertThat(decodedRedirect()).contains(shown).doesNotContain(notShown);
+            LoginCheckLogin check = mockedLoginChecks.constructed().get(0);
+            verify(check, never()).auth(anyString(), anyString(), anyString(), anyString());
+            verify(check, never()).updateLoginList(anyString(), anyString());
+        }
+    }
+
     @Test
     @DisplayName("should allow empty next page on login route")
     void shouldAllowEmptyNextPage_onLoginRoute() throws Exception {
@@ -2944,9 +2973,15 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             submitMfaCode(step2, "123456");
             step2.execute();
 
+            ArgumentCaptor<Date> upgradedAt = ArgumentCaptor.forClass(Date.class);
             verify(securityDao).upgradePasswordHashIfUnchanged(
-                    eq(12345), eq("LEGACY-SHA-HASH"), eq("{bcrypt}UPGRADED-MFA-HASH"), any(Date.class));
+                    eq(12345), eq("LEGACY-SHA-HASH"), eq("{bcrypt}UPGRADED-MFA-HASH"), upgradedAt.capture());
             assertThat(mfaUser.getPassword()).isEqualTo("{bcrypt}UPGRADED-MFA-HASH");
+            // The copy carries every column the upgrade wrote, so a credential version computed
+            // from it (the first MFA enrolment) matches the stored row.
+            assertThat(upgradedAt.getValue().getTime() % 1000).isZero();
+            assertThat(mfaUser.getPasswordUpdateDate()).isEqualTo(upgradedAt.getValue());
+            assertThat(mfaUser.getLastUpdateDate()).isEqualTo(upgradedAt.getValue());
         } finally {
             restoreProperty("mfa.enabled", originalMfaProp);
         }
