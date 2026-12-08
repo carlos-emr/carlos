@@ -249,6 +249,12 @@ public class InboxResultsDaoImpl implements InboxResultsDao {
                 isDocAbnormalSql = " AND (doc.abnormal = FALSE OR doc.abnormal IS NULL) ";
             }
         }
+        // A deleted document keeps its routing rows so it can be restored, but it is not an inbox item. Leave it out
+        // before LIMIT: a page that held only deleted documents came back empty, and the Inbox took an empty page for
+        // the end of the list and never asked for the active documents after it. Every query shape below appends
+        // this fragment with its document alias; a routing row with no document row (doc.status NULL) still reaches
+        // the loop, which reports it as unreadable.
+        isDocAbnormalSql = " AND (doc.status IS NULL OR doc.status <> 'D') " + isDocAbnormalSql;
         // Acknowledging stamps the routing row, so the acknowledgement bound sits on the routing
         // row (alias plr in every subquery that reads one), never on the document's own dates.
         String routingStatusSql = ("".equals(status) ? " IS NOT NULL " : " = :status ")
@@ -579,7 +585,8 @@ public class InboxResultsDaoImpl implements InboxResultsDao {
                 if (document == null) { omittedRows++; continue; }
                 // A deleted document keeps its routing rows so that it can be restored. It is not
                 // an inbox item, and not a row the inbox failed to read: counting it warned "results
-                // are incomplete" on every load of that page.
+                // are incomplete" on every load of that page. The query already leaves deleted documents
+                // out; this catches one deleted between the query and this read.
                 if (document.getStatus() == 'D') { continue; }
                 LabResultData lbData = new LabResultData(LabResultData.DOCUMENT);
                 lbData.labType = LabResultData.DOCUMENT;

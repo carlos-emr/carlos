@@ -436,6 +436,35 @@ public class InboxResultsDaoIntegrationTest extends CarlosTestBase {
             assertThat(result.omittedRows()).isZero();
         }
 
+        /**
+         * CodeRabbit on #7019: deleted documents were dropped after LIMIT, so a page that held only deleted
+         * documents came back empty and the Inbox stopped paging before the active documents after it. Each query
+         * shape now leaves them out before LIMIT: with one document per page, page 0 is the active one.
+         */
+        @ParameterizedTest(name = "mixLabsAndDocs={0}, onePatient={1}")
+        @CsvSource({"false, true", "true, true", "false, false", "true, false"})
+        @DisplayName("should page past deleted documents to the active one")
+        void shouldPagePastDeletedDocuments_toTheActiveOne(boolean mixLabsAndDocs, boolean onePatient) {
+            // Given: an active document, then a deleted one that sorts first (same dates, higher number).
+            Document kept = createDocument("lab", PROVIDER_NO, 'A');
+            createCtlDocument("demographic", demoId, kept.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, kept.getDocumentNo(), "DOC", "N");
+            Document deleted = createDocument("lab", PROVIDER_NO, 'D');
+            createCtlDocument("demographic", demoId, deleted.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, deleted.getDocumentNo(), "DOC", "N");
+            assertThat(deleted.getDocumentNo()).isGreaterThan(kept.getDocumentNo());
+
+            // When
+            InboxDocumentResults page0 = inboxResultsDao.readDocumentResults(
+                    PROVIDER_NO, onePatient ? String.valueOf(demoId) : null, "", "", "", "N",
+                    true, 0, 1, mixLabsAndDocs, null, null, null, null);
+
+            // Then
+            assertThat(page0.items()).extracting(row -> row.segmentID)
+                    .containsExactly(String.valueOf(kept.getDocumentNo()));
+            assertThat(page0.omittedRows()).isZero();
+        }
+
         @Test
         @DisplayName("should return documents filtered by status")
         @SuppressWarnings("unchecked")
