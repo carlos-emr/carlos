@@ -198,7 +198,7 @@ public class AppointmentReminderService {
             moved++;
             if (user != null) {
                 LogAction.addLogStrict(user, "AppointmentReminder.moved", LogConst.CON_APPT,
-                        String.valueOf(toAppointmentNo), null, "channel=" + channel + "&from=" + fromAppointmentNo);
+                        String.valueOf(toAppointmentNo), null, "channel=" + channel + "&fromAppointment=" + fromAppointmentNo);
             }
         }
         return moved;

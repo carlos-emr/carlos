@@ -1174,7 +1174,7 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
             verify(reminders).merge(reminder);
             // Its audit commits with the move.
             logActionMock.verify(() -> LogAction.addLogStrict(user, "AppointmentReminder.moved", LogConst.CON_APPT,
-                    "201", null, "channel=EMAIL&from=" + APPOINTMENT));
+                    "201", null, "channel=EMAIL&fromAppointment=" + APPOINTMENT));
         }
 
         @Test
