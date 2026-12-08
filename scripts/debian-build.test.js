@@ -20,10 +20,11 @@ test('source Debian build clears stale versioned WARs before selecting its outpu
 // here. The recipe is run against a tree of manifests, good and bad.
 for (const [label, body, expected] of [
   ['the shipped manifests', null, 0],
-  ['an older schema format', '{"format": 1, "kind": "o19map-schema"}', 1],
-  ['a newer schema format', '{"format": 4, "kind": "o19map-schema"}', 1],
-  ['a props manifest with schema format', '{"format": 2, "kind": "o19map-props"}', 1],
-  ['a preflight manifest with schema format', '{"format": 2, "kind": "o19-preflight"}', 1],
+  ['an older schema format', '{"format": 3, "kind": "o19map-schema"}', 1],
+  ['a newer schema format', '{"format": 5, "kind": "o19map-schema"}', 1],
+  ['a props manifest with the preflight format', '{"format": 2, "kind": "o19map-props"}', 1],
+  ['the older preflight format', '{"format": 1, "kind": "o19-preflight"}', 1],
+  ['a preflight manifest with the schema format', '{"format": 4, "kind": "o19-preflight"}', 1],
   ['an unknown kind', '{"format": 1, "kind": "unknown"}', 1],
   ['a boolean format', '{"format": true, "kind": "o19map-schema"}', 1],
   ['a manifest with no kind', '{"format": 1}', 1],
@@ -52,7 +53,11 @@ for (const [label, body, expected] of [
         fs.copyFileSync(path.join(sourceAssets, name), path.join(fixtureAssets, name));
       }
       if (body !== null) fs.writeFileSync(path.join(dir, 'zz_bad.json'), body);
-      const result = spawnSync('sh', ['-c', recipe], { cwd: root, encoding: 'utf8' });
+      const result = spawnSync('sh', ['-c', recipe], {
+        cwd: root,
+        encoding: 'utf8',
+        env: body === null ? process.env : { ...process.env, PYTHONOPTIMIZE: '1' },
+      });
       assert.ifError(result.error);
       assert.equal(result.status, expected, result.stderr);
       if (expected !== 0) assert.match(result.stderr, /zz_bad\.json/);
@@ -75,12 +80,13 @@ test('packaged Tomcat starts with the Base64 intrinsic disabled on fresh and cus
   const packagePaths = /\/(?:etc\/carlos-emr|var\/lib\/carlos-emr|usr\/share\/tomcat11|run\/carlos-emr)\b/g;
   fs.writeFileSync(launcher, source.replace(packagePaths, directory => root + directory));
   for (const directory of [
-    'etc/carlos-emr', 'var/lib/carlos-emr/catalina/conf', 'usr/share/tomcat11/bin', 'usr/share/tomcat11/lib', 'jdk/bin',
+    'etc/carlos-emr/tomcat', 'var/lib/carlos-emr/catalina', 'usr/share/tomcat11/bin', 'usr/share/tomcat11/lib', 'jdk/bin',
   ]) {
     fs.mkdirSync(path.join(root, directory), { recursive: true });
   }
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos.properties'), '');
-  fs.writeFileSync(path.join(root, 'var/lib/carlos-emr/catalina/conf/server.xml'), '<Server/>');
+  fs.writeFileSync(path.join(root, 'etc/carlos-emr/tomcat/server.xml'), '<Server/>');
+  fs.symlinkSync(path.join(root, 'etc/carlos-emr/tomcat'), path.join(root, 'var/lib/carlos-emr/catalina/conf'));
   fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\n');
   fs.symlinkSync('/bin/true', path.join(root, 'jdk/bin/java'));
   const catalina = path.join(root, 'usr/share/tomcat11/bin/catalina.sh');
@@ -369,12 +375,13 @@ test('packaged Tomcat launcher hands catalina the preflight agent and refuses a 
   assert.notEqual(shortened, source, 'the database wait deadline must be found');
   const launcher = path.join(root, 'carlos-emr-tomcat');
   fs.writeFileSync(launcher, shortened.replace(packagePaths, directory => root + directory));
-  for (const directory of ['etc/carlos-emr', 'var/lib/carlos-emr/catalina/conf', 'usr/share/tomcat11/bin', 'usr/share/tomcat11/lib', 'jdk/bin']) {
+  for (const directory of ['etc/carlos-emr/tomcat', 'var/lib/carlos-emr/catalina', 'usr/share/tomcat11/bin', 'usr/share/tomcat11/lib', 'jdk/bin']) {
     fs.mkdirSync(path.join(root, directory), { recursive: true });
   }
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos.properties'), '');
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos-emr.env'), 'CARLOS_JAVA_OPTS=""\n');
-  fs.writeFileSync(path.join(root, 'var/lib/carlos-emr/catalina/conf/server.xml'), '<Server/>');
+  fs.writeFileSync(path.join(root, 'etc/carlos-emr/tomcat/server.xml'), '<Server/>');
+  fs.symlinkSync(path.join(root, 'etc/carlos-emr/tomcat'), path.join(root, 'var/lib/carlos-emr/catalina/conf'));
   fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\n');
   fs.symlinkSync('/bin/true', path.join(root, 'jdk/bin/java'));
   fs.writeFileSync(path.join(root, 'usr/share/tomcat11/bin/catalina.sh'),
@@ -403,6 +410,56 @@ test('packaged Tomcat launcher hands catalina the preflight agent and refuses a 
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /did not accept a connection within 120s/);
   assert.equal(refused.stdout, '', 'catalina must not start without a database');
+});
+
+test('packaged Tomcat launcher fails closed on tampered conf or catalina/bin/setenv.sh', (t) => {
+  const root = fs.mkdtempSync('/tmp/carlos-tomcat-guard-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const packagePaths = /\/(?:etc\/carlos-emr|var\/lib\/carlos-emr|usr\/share\/tomcat11|usr\/share\/carlos-emr|run\/carlos-emr)\b/g;
+  const launcher = path.join(root, 'carlos-emr-tomcat');
+  fs.writeFileSync(launcher, readRepo('debian/assets/bin/carlos-emr-tomcat').replace(packagePaths, dir => root + dir));
+  for (const dir of ['etc/carlos-emr/tomcat', 'var/lib/carlos-emr/catalina', 'usr/share/tomcat11/bin', 'usr/share/tomcat11/lib', 'jdk/bin']) {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+  }
+  fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos.properties'), '');
+  fs.writeFileSync(path.join(root, 'etc/carlos-emr/tomcat/server.xml'), '<Server/>');
+  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\n');
+  fs.symlinkSync('/bin/true', path.join(root, 'jdk/bin/java'));
+  fs.writeFileSync(path.join(root, 'usr/share/tomcat11/bin/catalina.sh'), '#!/bin/sh\necho STARTED\n', { mode: 0o755 });
+  const run = () => spawnSync('bash', [launcher, 'run'], {
+    env: { PATH: process.env.PATH, JAVA_HOME: path.join(root, 'jdk'), CARLOS_TZ: 'UTC' },
+    encoding: 'utf8', timeout: 10_000,
+  });
+
+  // 1. Real directory at catalina/conf instead of symlink to etc/carlos-emr/tomcat.
+  const conf = path.join(root, 'var/lib/carlos-emr/catalina/conf');
+  fs.mkdirSync(conf);
+  fs.writeFileSync(path.join(conf, 'server.xml'), '<RogueServer/>');
+  let result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /must be a symlink resolving to/);
+  assert.equal(result.stdout, '');
+
+  // 2. Symlink at catalina/conf pointing elsewhere.
+  fs.rmSync(conf, { recursive: true, force: true });
+  const rogue = path.join(root, 'rogue-conf');
+  fs.mkdirSync(rogue);
+  fs.writeFileSync(path.join(rogue, 'server.xml'), '<RogueServer/>');
+  fs.symlinkSync(rogue, conf);
+  result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /must be a symlink resolving to/);
+  assert.equal(result.stdout, '');
+
+  // 3. Valid conf symlink, but catalina/bin/setenv.sh exists.
+  fs.unlinkSync(conf);
+  fs.symlinkSync(path.join(root, 'etc/carlos-emr/tomcat'), conf);
+  fs.mkdirSync(path.join(root, 'var/lib/carlos-emr/catalina/bin'));
+  fs.writeFileSync(path.join(root, 'var/lib/carlos-emr/catalina/bin/setenv.sh'), 'CATALINA_OPTS=""\n');
+  result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /bin\/setenv\.sh/);
+  assert.equal(result.stdout, '');
 });
 
 // The service unit reconciles the packaged properties after the guards and before Tomcat starts.

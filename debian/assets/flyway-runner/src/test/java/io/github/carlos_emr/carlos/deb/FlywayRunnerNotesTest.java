@@ -34,10 +34,16 @@ public final class FlywayRunnerNotesTest {
         logger.warn(COLUMN);
         logger.warn(PROCEDURE);
         logger.warn(ROSTER_PROCEDURE);
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_bpmh_drugs_57"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_favorite_field_59"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_favorites_59"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_bpmh_note_60"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_prescription_method_61"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_o19_text_63"));
         require(sink.events.isEmpty(), "expected existing-object notes must not look like warnings");
         require(summary(notes).equals("schema setup: 1 index(es) and 1 column(s) were already present; "
                 + "kept their existing definitions." + System.lineSeparator()
-                + "schema setup: 2 temporary procedure(s) were already absent before creation."
+                + "schema setup: 8 temporary procedure(s) were already absent before creation."
                 + System.lineSeparator()), "summary must explain the no-ops");
 
         // Only the exact message/state/code combination is an expected note.
@@ -49,6 +55,11 @@ public final class FlywayRunnerNotesTest {
                 "DB: Unknown column 'missing' (SQL State: 42S22 - Error Code: 1054)",
                 PROCEDURE.replace("carlos_cds_provider_index68", "unknown_routine"),
                 ROSTER_PROCEDURE.replace("roster_lookup", "roster_lookup_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_bpmh_drugs_57_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_favorites_590"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_bpmh_note_600"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_prescription_method_61_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_o19_text_63_clinic"),
                 PROCEDURE.replace("1305", "1304"), INDEX.replace("State:  ", "State: 01000 "),
                 COLUMN.replace("1060", "1062"),
                 "different prefix: " + INDEX, INDEX + " more details", "duplicate key", "DB: other warning");

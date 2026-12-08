@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/app/MultiReadHttpServletRequest.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "fc9cd7f28417ead75c3c2ffcd6b0b4078cd7a9fc"
+  },
+  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/DroolsNumerator4.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 37.5,
+    "branches": 100.0,
+    "sourceBlob": "e1b531a1e2eb4ce2c93042a4fd2ff4f29a40a32a"
+  },
+  "evidenceSha256": "3a5498b5232363cdcc9fd88ea45a8cd1894c6721bf3d1e94ef76b07229deee31"
+}

@@ -178,8 +178,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
                 drugsToDelete.add(drug);
             }
             for (Drug drug : drugsToDelete) {
-                setDrugDelete(drug);
-                drugDao.merge(drug);
+                if (drugDao.archiveIfActive(drug.getId(), bean.getDemographicNo(), Drug.DELETED, new Date()) != 1) continue;
                 // Named by drug id only: the drug and its instructions stay in the (archived) drugs row.
                 LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_PRESCRIPTION, String.valueOf(drug.getId()), ip, "" + bean.getDemographicNo(), null);
             }
@@ -206,20 +205,6 @@ public final class RxDeleteRx2Action extends ActionSupport {
             drugIds.add(Integer.valueOf(trimmed));
         }
         return Optional.of(drugIds);
-    }
-
-    /**
-     * Sets the deletion flags on a drug record for archiving.
-     * <p>
-     * Marks the drug as archived rather than performing a hard delete,
-     * maintaining compliance with healthcare audit trail requirements.
-     *
-     * @param drug Drug the drug entity to mark as deleted
-     */
-    private void setDrugDelete(Drug drug) {
-        drug.setArchived(true);
-        drug.setArchivedDate(new Date());
-        drug.setArchivedReason(Drug.DELETED);
     }
 
     /**
@@ -265,8 +250,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
-            setDrugDelete(drug);
-            drugDao.merge(drug);
+            if (drugDao.archiveIfActive(drug.getId(), bean.getDemographicNo(), Drug.DELETED, new Date()) != 1) return null;
             LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_PRESCRIPTION, deleteRxId, ip, "" + bean.getDemographicNo(), null);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
@@ -430,7 +414,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
             MiscUtils.getLogger().debug("value="+request.getSession().getAttribute(s));
         }*/
         try {
-            createDiscontinueNote(request, bean.getDemographicNo());
+            createDiscontinueNote(request, bean.getDemographicNo(), drug);
         } catch (Exception e) {
             // Archival has already been persisted. Report the incomplete note/link operation,
             // rather than implying success or inviting an automatic repeat of the archive.
@@ -469,16 +453,15 @@ public final class RxDeleteRx2Action extends ActionSupport {
      *
      * Expected request parameters:
      * <ul>
-     * <li>drugId - String ID of the discontinued drug</li>
-     * <li>drugSpecial - String special instructions for the drug</li>
      * <li>reason - String reason for discontinuation</li>
      * <li>comment - String additional comments about discontinuation</li>
      * </ul>
      *
      * @param request HttpServletRequest containing discontinuation details
      * @param sessionDemographicNo the Rx session's patient, already verified to own the drug
+     * @param drug the discontinued medication, with its stored identity and directions
      */
-    private void createDiscontinueNote(HttpServletRequest request, int sessionDemographicNo) {
+    private void createDiscontinueNote(HttpServletRequest request, int sessionDemographicNo, Drug drug) {
         //create a note and store this info in casemanagement_note table
         //note_id, update_date, observation_date, demographic_no, provider_no, note:, signed, include_issue_innote, archived, position, uuid
         //signing_provider_no, encounter_type:  billing_code:  program_no, reporter_caisi_role, reporter_program_team, history, password, locked
@@ -486,9 +469,8 @@ public final class RxDeleteRx2Action extends ActionSupport {
         //get parameter values
         Date now = EDocUtil.getDmsDateTimeAsDate();
         String demoNo = String.valueOf(sessionDemographicNo);
-        String idStr = request.getParameter("drugId");
         String user = request.getSession().getAttribute("user").toString();
-        String strNote = request.getParameter("drugSpecial") + "\nDiscontinued reason: " + request.getParameter("reason") + "\nDiscontinued comment: " + request.getParameter("comment");
+        String strNote = java.util.Objects.toString(drug.getSpecial(), "") + "\nDiscontinued reason: " + request.getParameter("reason") + "\nDiscontinued comment: " + request.getParameter("comment");
         HttpSession se = request.getSession();
         String prog_no = new EctProgram(se).getProgram(user);
 
@@ -522,7 +504,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
         //create an entry in casemgmt note link
         CaseManagementNoteLink cmnl = new CaseManagementNoteLink();
         cmnl.setTableName(CaseManagementNoteLink.DRUGS);
-        cmnl.setTableId(Long.parseLong(idStr)); //drug id
+        cmnl.setTableId(drug.getId().longValue());
         cmnl.setNoteId(note_id);
 
 

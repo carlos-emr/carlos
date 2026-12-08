@@ -5,6 +5,7 @@ name: Script Regressions
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     tags: ['20*']
     branches:
@@ -19,6 +20,7 @@ permissions:
 jobs:
   script-regressions:
     name: Node Script Regressions
+    if: github.event.action != 'edited' || (github.base_ref == 'release/2026.08' && github.event.changes.base.ref.from != '')
     runs-on: ubuntu-24.04
     # Include browser dependency installation on slower Ubuntu mirrors.
     timeout-minutes: 20
@@ -35,7 +37,7 @@ jobs:
           node-version: '22'
           cache: npm
       - name: Set up Java Properties fixture runtime
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v4.7.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4.7.1
         with:
           distribution: temurin
           java-version: '25'
@@ -43,6 +45,8 @@ jobs:
         run: npm install --global npm@10.9.9 --ignore-scripts --no-audit --no-fund
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check literal workflow trigger paths against the checkout
+        run: node scripts/ci/check-workflow-paths.js
       # Several script tests read carlos-ctl, which is its own repository
       # since the split. Verify the source against debian/carlos-ctl.pin
       # before any tests read it.
@@ -73,11 +77,24 @@ jobs:
       - name: Install Poppler for PDF text regressions
         run: |
           if ! command -v pdftotext >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends poppler-utils
+            # Poppler comes from Ubuntu. Other preinstalled runner feeds may be unavailable.
+            ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+            if [ ! -s "$ubuntu_sources" ]; then ubuntu_sources=/etc/apt/sources.list; fi
+            apt_sources=(-o "Dir::Etc::sourcelist=$ubuntu_sources" -o Dir::Etc::sourceparts=-)
+            sudo apt-get "${apt_sources[@]}" update
+            sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends poppler-utils
           fi
       - name: Run all script regressions
         run: node scripts/run-node-release-tests.js --output target/node-ci-results.json
+      - name: Verify the CARLOS EMR 2026.08 Node case inventory
+        if: github.base_ref == 'release/2026.08' || github.ref == 'refs/heads/release/2026.08'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/node-inventory-venv"
+          python="$RUNNER_TEMP/node-inventory-venv/bin/python"
+          "$python" -m pip install --require-hashes -r scripts/ci/requirements.txt
+          "$python" scripts/ci/generate-node-case-inventory.py \
+            --report target/node-ci-results.json --output "$RUNNER_TEMP/node-cases.json"
+          diff -u docs/testing/release-2026.08-node-cases.json "$RUNNER_TEMP/node-cases.json"
       - name: Preserve strict Node outcomes
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -133,6 +150,8 @@ jobs:
         run: node scripts/eform-toolbar-browser-check.js
       - name: Check signature upload refusals and retries in Chromium
         run: node scripts/tablet-signature-browser-check.js
+      - name: Check eForm select prefill and submitted values in Chromium
+        run: node scripts/eform-select-prefill-fixture-check.js
       - name: Check dashboard tickler typed dates and times in Chromium
         run: node scripts/dashboard-tickler-picker-browser-check.js
       - name: Check calendar initialization in eForms

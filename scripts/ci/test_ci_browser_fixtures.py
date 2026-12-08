@@ -37,7 +37,8 @@ class CiBrowserFixturesTest(unittest.TestCase):
         contract['workflowSha256'] = hashlib.sha256(workflow.encode()).hexdigest()
         self.assertEqual(fixtures.validate_contract(contract, workflow), [row])
         for changed in ('', workflow + '    run: node scripts/NEW-browser-check.js\n',
-                        workflow + '    run: node scripts/NEW-playwright-checks.js\n'):
+                        workflow + '    run: node scripts/NEW-playwright-checks.js\n',
+                        workflow + '    run: node scripts/NEW-fixture-check.js\n'):
             with self.assertRaises(EvidenceError): fixtures.validate_contract(contract, changed)
             rebound = copy.deepcopy(contract); rebound['workflowSha256'] = hashlib.sha256(changed.encode()).hexdigest()
             with self.assertRaises(EvidenceError): fixtures.validate_contract(rebound, changed)

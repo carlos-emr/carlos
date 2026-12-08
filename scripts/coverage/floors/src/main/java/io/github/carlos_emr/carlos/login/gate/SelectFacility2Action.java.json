@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/gate/SelectFacility2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ec80eb8c7e0e7dddca1a48d2a1e3ca678cbe95a1"
+  },
+  "evidenceSha256": "adee00149caabfd3348c440f927c659fb19272df51c83611d03d5e90a0bdafee"
+}

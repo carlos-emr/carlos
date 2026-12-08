@@ -53,6 +53,11 @@
 <%@ page
         import="java.util.*, java.sql.*, io.github.carlos_emr.carlos.providers.data.ProviderData, io.github.carlos_emr.carlos.entities.*" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao" %>
+<%@ page import="io.github.carlos_emr.carlos.billing.CA.model.BillActivity" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -89,7 +94,62 @@
 
     BillActivityDAO billActDAO = new BillActivityDAO();
     List billList = billActDAO.getBillactivityByYear(Integer.parseInt(thisyear));
-    pageContext.setAttribute("billActivityList", billList);
+
+    // GenerateTeleplanFile2Action.publishPageScopes says what this caller may be offered; with no
+    // attribute the page offers nothing. A site- or team-restricted caller is offered only what
+    // the generator, DownloadBilling and Send accept from it.
+    BcTeleplanAccessValidator.Scope noScope =
+            new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of());
+    BcTeleplanAccessValidator.Scope readScope = (BcTeleplanAccessValidator.Scope)
+            request.getAttribute(ViewBillingTeleplanGroupReport2Action.SCOPE_ATTRIBUTE);
+    if (readScope == null) {
+        readScope = noScope;
+    }
+    BcTeleplanAccessValidator.Scope generateScope = (BcTeleplanAccessValidator.Scope)
+            request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+    if (generateScope == null) {
+        generateScope = noScope;
+    }
+    boolean canGenerateAll = Boolean.TRUE.equals(
+            request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE));
+
+    // List a batch only when the caller may download one of its files, link only those files,
+    // and offer Send only for a claim file whose every practitioner the caller may generate for.
+    BillActivityDao billActivityDao = SpringUtils.getBean(BillActivityDao.class);
+    Map<String, List<BillActivity>> currentByFilename = new HashMap<String, List<BillActivity>>();
+    java.util.function.Function<String, List<BillActivity>> currentBatches =
+            name -> currentByFilename.computeIfAbsent(name, billActivityDao::findCurrentByFilename);
+    List<Billactivity> listedBatches = new ArrayList<Billactivity>();
+    Set<String> downloadableMsp = new HashSet<String>();
+    Set<String> downloadableHtml = new HashSet<String>();
+    Set<String> sendableMsp = new HashSet<String>();
+    for (Object row : billList) {
+        Billactivity batch = (Billactivity) row;
+        String mspFile = batch.getOhipfilename();
+        String htmlFile = batch.getHtmlfilename();
+        boolean mspPermitted = BcTeleplanAccessValidator.permitsListedDownload(
+                mspFile, BcTeleplanAccessValidator.ReportType.MSP, currentBatches, readScope);
+        boolean htmlPermitted = BcTeleplanAccessValidator.permitsListedDownload(
+                htmlFile, BcTeleplanAccessValidator.ReportType.HTML, currentBatches, readScope);
+        if (!mspPermitted && !htmlPermitted) {
+            continue;
+        }
+        listedBatches.add(batch);
+        if (mspPermitted) {
+            downloadableMsp.add(mspFile);
+        }
+        if (htmlPermitted) {
+            downloadableHtml.add(htmlFile);
+        }
+        if (generateScope.unrestricted() || BcTeleplanAccessValidator.permitsListedDownload(
+                mspFile, BcTeleplanAccessValidator.ReportType.MSP, currentBatches, generateScope)) {
+            sendableMsp.add(mspFile);
+        }
+    }
+    pageContext.setAttribute("billActivityList", listedBatches);
+    pageContext.setAttribute("downloadableMsp", downloadableMsp);
+    pageContext.setAttribute("downloadableHtml", downloadableHtml);
+    pageContext.setAttribute("sendableMsp", sendableMsp);
 
 %>
 <html>
@@ -196,12 +256,18 @@
 
         Select provider
         <select name="providers">
+            <% if (canGenerateAll) { %>
             <option value="all">All Providers</option>
+            <% } %>
             <%
                 ProviderData pd = new ProviderData();
                 List<String> list = pd.getProviderListWithInsuranceNo();
                 for (String provNo : list) {
                     ProviderData provider = new ProviderData(provNo);
+                    // Offer only practitioner numbers the generator accepts for this caller.
+                    if (!generateScope.permitsOhipNo(provider.getOhip_no())) {
+                        continue;
+                    }
             %>
             <option value="<carlos:encode value='<%= provider.getOhip_no() %>' context="htmlAttribute"/>"><carlos:encode value='<%= provider.getLast_name() %>' context="html"/>,<carlos:encode value='<%= provider.getFirst_name() %>' context="html"/>
             </option>
@@ -243,23 +309,37 @@
             <td>${carlos:forHtml(billAct.updatedatetime)}&nbsp;</td>
             <td>${carlos:forHtml(billAct.claimrecord)}&nbsp;</td>
             <td><c:choose>
-                <c:when test="${billAct.status == 'A'}">
+                <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)}">
                     <a href="javascript:void(0);" onclick="sendTeleplanFile('${billAct.id}');">
                         Send
                     </a>
+                </c:when>
+                <c:when test="${billAct.status == 'A'}">
+                    <span title="Claim file outside your billing scope">&mdash;</span>
                 </c:when>
                 <c:otherwise>
                     Sent
                 </c:otherwise>
             </c:choose></td>
 
-            <%-- DownloadBilling serves only a file a batch in billactivity names, from HOME_DIR (#4439 D5). --%>
-            <td><a href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=${carlos:forUriComponent(billAct.ohipfilename)}">
-                ${carlos:forHtml(billAct.ohipfilename)}
-            </a></td>
-            <td><a href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=${carlos:forUriComponent(billAct.htmlfilename)}">
-                ${carlos:forHtml(billAct.htmlfilename)}
-            </a></td>
+            <%-- DownloadBilling serves only a file a batch in billactivity names, from HOME_DIR (#4439 D5),
+                 and only within the caller's billing scope. --%>
+            <td><c:choose>
+                <c:when test="${downloadableMsp.contains(billAct.ohipfilename)}">
+                    <a href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=${carlos:forUriComponent(billAct.ohipfilename)}&amp;type=msp">
+                        ${carlos:forHtml(billAct.ohipfilename)}
+                    </a>
+                </c:when>
+                <c:otherwise><span title="Shared claim file outside your billing scope">&mdash;</span></c:otherwise>
+            </c:choose></td>
+            <td><c:choose>
+                <c:when test="${downloadableHtml.contains(billAct.htmlfilename)}">
+                    <a href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=${carlos:forUriComponent(billAct.htmlfilename)}&amp;type=html">
+                        ${carlos:forHtml(billAct.htmlfilename)}
+                    </a>
+                </c:when>
+                <c:otherwise><span title="Report outside your billing scope">&mdash;</span></c:otherwise>
+            </c:choose></td>
             </tr>
         </c:forEach>
         </tbody>

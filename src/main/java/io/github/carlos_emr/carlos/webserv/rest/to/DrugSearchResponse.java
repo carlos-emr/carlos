@@ -43,6 +43,13 @@ public class DrugSearchResponse extends AbstractSearchResponse<DrugTo1> {
 
     private static final long serialVersionUID = 1L;
 
+    private String cdsSourceFields;
+
+    /** Authorized chart route for retained source medication data in an opt-in native medication list. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public String getCdsSourceFields() { return cdsSourceFields; }
+    public void setCdsSourceFields(String path) { cdsSourceFields = path; }
+
     public DrugSearchResponse() {
         // super();
     }

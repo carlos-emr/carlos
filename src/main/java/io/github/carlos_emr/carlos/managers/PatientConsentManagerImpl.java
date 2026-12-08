@@ -333,11 +333,24 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     }
 
     /**
+     * Read access to a patient's consents. A number of zero or below names no patient (the "no
+     * patient" sentinel of eForm template previews and the new-patient intake form) and has no
+     * consents, so it is checked against the general {@code _demographic} object, as it was before
+     * {@link SecurityInfoManager} began refusing non-positive patient numbers. Writes stay
+     * patient-scoped: there is no patient to record a consent for.
+     */
+    private boolean canReadConsents(LoggedInInfo loggedinInfo, int demographic_no) {
+        return demographic_no <= 0
+                ? securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, null)
+                : securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no);
+    }
+
+    /**
      * Returns a list of patient consents given by a specified patient for a specific ConsentType program.
      * Find the ConsentType object first with getConsentType( String type )
      */
     public Consent getConsentByDemographicAndConsentType(LoggedInInfo loggedinInfo, int demographic_no, ConsentType consentType) {
-        if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no)) {
+        if (!canReadConsents(loggedinInfo, demographic_no)) {
             throw new ConsentPermissionException();
         }
 
@@ -356,7 +369,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      */
     public List<Consent> getAllConsentsByDemographic(LoggedInInfo loggedinInfo, int demographic_no) {
 
-        if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no)) {
+        if (!canReadConsents(loggedinInfo, demographic_no)) {
             throw new ConsentPermissionException();
         }
 

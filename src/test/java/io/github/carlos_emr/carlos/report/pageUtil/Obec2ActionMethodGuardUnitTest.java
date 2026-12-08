@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ObecData;
@@ -116,6 +117,7 @@ class Obec2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<ObecData> obec = mockConstruction(ObecData.class)) {
             assertThat(action(null).execute()).isEqualTo(ActionSupport.SUCCESS);
         }
+        assertThat(request.getSession().getAttribute("obecdownload")).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -129,6 +131,7 @@ class Obec2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
             assertThat(action("2026-10-01").execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(builder.constructed()).hasSize(1);
         }
+        assertThat(request.getSession().getAttribute("obecdownload")).isNull();
         assertThat(BoundedSessionAttributes.containsKey(request.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
                 Obec2Action.DOWNLOAD_PREFIX + filename)).isFalse();
     }
@@ -145,6 +148,8 @@ class Obec2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
             assertThat(obec.constructed()).hasSize(1);
         }
         assertThat(request.getAttribute("obectxt")).isEqualTo("OBECE1.TXT");
+        assertThat(request.getSession().getAttribute("obecdownload"))
+                .isEqualTo(ObecData.resolveObecDirectory(CarlosProperties.getInstance()).getCanonicalPath());
         assertThat(BoundedSessionAttributes.containsKey(request.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
                 Obec2Action.DOWNLOAD_PREFIX + "OBECE1.TXT")).isTrue();
         assertThat(response.getStatus()).isEqualTo(200);

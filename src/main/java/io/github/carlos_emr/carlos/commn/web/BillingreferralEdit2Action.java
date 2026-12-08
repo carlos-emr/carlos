@@ -105,6 +105,11 @@ public class BillingreferralEdit2Action extends ActionSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String modifyBatch() throws IOException {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing write)");
         }
@@ -136,20 +141,22 @@ public class BillingreferralEdit2Action extends ActionSupport {
             // can finish reading their snapshot while this request publishes the next one.
             @SuppressWarnings("unchecked")
             var previous = (List<ProfessionalSpecialist>) session.getAttribute(ReferralLabelChecklist.SELECTION);
+            checkedSpecs = previous == null ? List.of() : previous;
             long revision = ReferralLabelChecklist.revision(session);
             String expected = request.getParameter("revision");
+            final Integer referralId = id;
+            boolean adding = !clear && checked && checkedSpecs.stream().noneMatch(entry -> referralId.equals(entry.getId()));
             if (expected != null && !Long.toString(revision).equals(expected)) {
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
-                checkedSpecs = previous == null ? List.of() : previous;
+            } else if (adding && checkedSpecs.size() >= PrintReferralLabel2Action.MAX_LABELS_PER_BATCH) {
+                // Return the unchanged selection and revision so the browser can undo just this addition.
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             } else {
-                checkedSpecs = clear || previous == null ? new ArrayList<>() : new ArrayList<>(previous);
-                if (!clear) {
-                    final int referralId = id;
-                    if (!checked) {
-                        checkedSpecs.removeIf(entry -> entry.getId() == referralId);
-                    } else if (checkedSpecs.stream().noneMatch(entry -> entry.getId() == referralId)) {
-                        checkedSpecs.add(specialist);
-                    }
+                checkedSpecs = clear ? new ArrayList<>() : new ArrayList<>(checkedSpecs);
+                if (adding) {
+                    checkedSpecs.add(specialist);
+                } else if (!clear && !checked) {
+                    checkedSpecs.removeIf(entry -> referralId.equals(entry.getId()));
                 }
                 // Advance even for a no-op: it supersedes an older request that may still arrive.
                 revision = ReferralLabelChecklist.publish(session, checkedSpecs);

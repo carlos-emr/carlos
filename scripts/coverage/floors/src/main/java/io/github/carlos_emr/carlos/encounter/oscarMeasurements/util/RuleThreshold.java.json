@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/RuleThreshold.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 95.83333333333333,
+    "sourceBlob": "42e2008d0576c9af59c9cae7afdec3cd84b30810"
+  },
+  "evidenceSha256": "9d6286e371ff948c064d7ea05842e63da1b1a05416cc76f92f9e825308ad11e6"
+}

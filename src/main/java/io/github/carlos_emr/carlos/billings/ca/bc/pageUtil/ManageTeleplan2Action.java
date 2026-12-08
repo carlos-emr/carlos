@@ -67,6 +67,10 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
+import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -83,7 +87,10 @@ public class ManageTeleplan2Action extends ActionSupport {
     private static final String SET_SEQUENCE_NUMBER = "setSequenceNumber";
     private static final String SET_PASS = "setPass";
 
-    private static final Set<String> POST_ONLY_METHODS = Set.of(
+    private static final String CHANGE_PASS = "changePass";
+    private static final String CHECK_ELIG = "checkElig";
+
+    private static final Set<String> WRITE_METHODS = Set.of(
             SET_USER_NAME,
             "updateBillingCodes",
             "updateteleplanICDCodesList",
@@ -94,15 +101,14 @@ public class ManageTeleplan2Action extends ActionSupport {
             "sendFile",
             "remit",
             SET_PASS,
-            "changePass",
-            "checkElig");
+            CHANGE_PASS);
     /**
      * The writes the page offers only to the billing superuser (BILLING_SUPERUSER, compared as the page's
      * oscarPropertiesCheck does): the Teleplan sequence, set by hand or fetched from Teleplan and stored, and the
      * stored Teleplan username and password.
      */
     private static final Set<String> SUPERUSER_METHODS =
-            Set.of(SET_SEQUENCE_NUMBER, GET_SEQUENCE_NUMBER, SET_USER_NAME, SET_PASS);
+            Set.of(SET_SEQUENCE_NUMBER, GET_SEQUENCE_NUMBER, SET_USER_NAME, SET_PASS, CHANGE_PASS);
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -118,11 +124,11 @@ public class ManageTeleplan2Action extends ActionSupport {
     public ManageTeleplan2Action() {
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public String execute() throws Exception {
         String method = request.getParameter("method");
-        if (method != null && POST_ONLY_METHODS.contains(method) && !"POST".equalsIgnoreCase(request.getMethod())) {
+        boolean writes = method != null && WRITE_METHODS.contains(method);
+        if ((writes || CHECK_ELIG.equals(method)) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -131,6 +137,10 @@ public class ManageTeleplan2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
+        }
+        if (writes && !securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
+            throw new SecurityException("missing required sec object (_billing or _admin.billing)");
         }
         requireBillingSuperuser(method, loggedInInfo);
 
@@ -155,9 +165,9 @@ public class ManageTeleplan2Action extends ActionSupport {
             return remit();
         } else if (SET_PASS.equals(method)) {
             return setPass();
-        } else if ("changePass".equals(method)) {
+        } else if (CHANGE_PASS.equals(method)) {
             return changePass();
-        } else if ("checkElig".equals(method)) {
+        } else if (CHECK_ELIG.equals(method)) {
             return checkElig();
         } 
         return SUCCESS;
@@ -447,6 +457,14 @@ public class ManageTeleplan2Action extends ActionSupport {
             throws Exception {
         log.debug("sendFile Start");
         String id = request.getParameter("id");
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+
+        BillActivityDAO billActDAO = new BillActivityDAO();
+        List l = billActDAO.getBillactivityByID(id);
+
+        Billactivity b = (Billactivity) l.get(0);
+        String filename = b.getOhipfilename();
+        requireSendScope(loggedInInfo, filename);
 
         TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
         String[] userpass = dao.getUsernamePassword();
@@ -457,16 +475,12 @@ public class ManageTeleplan2Action extends ActionSupport {
         } catch (Exception e) {
             log.debug("Failed to connect to Teleplan API in sendFile: {}", LogSafe.exceptionTrace(e));
             request.setAttribute("error", "Failed to connect to Teleplan. Please try again or contact support.");
+            GenerateTeleplanFile2Action.publishPageScopes(request, securityInfoManager, loggedInInfo);
             return "submission";
         }
 
 
         //TODO: validate username - make sure url is not null
-        BillActivityDAO billActDAO = new BillActivityDAO();
-        List l = billActDAO.getBillactivityByID(id);
-
-        Billactivity b = (Billactivity) l.get(0);
-        String filename = b.getOhipfilename();
 
         CarlosProperties prop = CarlosProperties.getInstance();
         File homeDir = new File(prop.getProperty("HOME_DIR", ""));
@@ -493,7 +507,26 @@ public class ManageTeleplan2Action extends ActionSupport {
         }
 
 
+        GenerateTeleplanFile2Action.publishPageScopes(request, securityInfoManager, loggedInInfo);
         return "submission";
+    }
+
+    /**
+     * Sending submits a batch's claims to MSP, so it is held to the generator's scope: a caller whose billing is
+     * site- or team-restricted sends only a claim file whose every practitioner it may generate for, which is
+     * when TeleplanSubmission.jsp offers Send. An unrestricted caller is not checked.
+     */
+    private void requireSendScope(LoggedInInfo loggedInInfo, String filename) {
+        BcTeleplanAccessValidator.Scope writeScope = BcTeleplanAccessValidator.resolveGenerateScope(
+                securityInfoManager, loggedInInfo, SpringUtils.getBean(ProviderDataDao.class), null, null);
+        if (writeScope.unrestricted()) {
+            return;
+        }
+        List<BillActivity> batches = SpringUtils.getBean(BillActivityDao.class).findCurrentByFilename(filename);
+        if (!BcTeleplanAccessValidator.permitsDownload(filename, batches, BcTeleplanAccessValidator.ReportType.MSP,
+                writeScope)) {
+            throw new SecurityException("missing required sec object (_admin.billing)");
+        }
     }
 
     public String remit() {

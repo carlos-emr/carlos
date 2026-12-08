@@ -42,10 +42,9 @@ public class ConsultationHrmAttachmentPersister {
      */
     @Transactional
     public void detach(LoggedInInfo info, int requestId, int associationId) {
-        var owner = requests.lockForAttachmentSync(requestId);
-        if (owner == null || owner.getDemographicId() == null) throw new NoSuchElementException();
-        int patient = owner.getDemographicId();
-        if (!security.hasPrivilege(info, "_con", SecurityInfoManager.WRITE, patient)) {
+        Integer patient = requests.findAttachmentPatient(requestId);
+        if (patient == null) throw new NoSuchElementException();
+        if (!security.hasPrivilege(info, "_con", SecurityInfoManager.WRITE, patient.intValue())) {
             throw new SecurityException("missing required sec object (_con)");
         }
         if (!security.isAllowedAccessToPatientRecord(info, patient)) {
@@ -54,6 +53,8 @@ public class ConsultationHrmAttachmentPersister {
         if (!security.hasPrivilege(info, "_hrm", SecurityInfoManager.READ, (String) null)) {
             throw new SecurityException("missing required sec object (_hrm)");
         }
+        var owner = requests.lockForAttachmentSync(requestId);
+        if (owner == null || !patient.equals(owner.getDemographicId())) throw new NoSuchElementException();
         // Like the existing detach-only contract, this discloses no report and adds no records.
         // Do not require a live HRM ownership link: deleting the report removes that very link.
         ConsultDocs selected = attachments.find(associationId);

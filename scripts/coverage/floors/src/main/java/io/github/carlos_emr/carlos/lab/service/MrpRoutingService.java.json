@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/MrpRoutingService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.9090909090909,
+    "instructions": 90.69767441860465,
+    "branches": 50.0,
+    "sourceBlob": "9fb456764b9347800457e38ee72908996570e81e"
+  },
+  "evidenceSha256": "71d669f5f81fb8e61fb81fbe5e6a97a06e14673d5d36c6a3b31ab72a76517837"
+}

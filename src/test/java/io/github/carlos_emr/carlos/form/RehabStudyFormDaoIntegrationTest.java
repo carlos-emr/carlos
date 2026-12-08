@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.support.IntegrationTestSeedService;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,12 +43,17 @@ import jakarta.persistence.PersistenceContext;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
@@ -56,6 +62,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -71,6 +78,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -116,7 +124,7 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
     private LoggedInInfo actor;
 
     static Stream<Arguments> questionnaires() {
-        return RehabStudyForms.all().stream().map(type -> Arguments.of(type.formClass(), type));
+        return RehabStudyForms.all().stream().map(type -> Arguments.of(Named.of(type.formClass(), type)));
     }
 
     private static RehabStudyFormType<?> type(String formClass) {
@@ -127,6 +135,10 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
     void prepareActor() {
         actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            IntegrationTestSeedService.ensureDemographicExists(entityManager, PATIENT);
+            IntegrationTestSeedService.ensureDemographicExists(entityManager, OTHER_PATIENT);
+        });
     }
 
     @AfterEach
@@ -144,6 +156,11 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
                 for (int i = 0; i < PATIENTS.length; i++) delete.setInt(i + 1, PATIENTS[i]);
                 delete.executeUpdate();
             }
+            try (var delete = connection.prepareStatement("DELETE FROM demographic WHERE demographic_no IN (?, ?)")) {
+                delete.setInt(1, PATIENT);
+                delete.setInt(2, OTHER_PATIENT);
+                delete.executeUpdate();
+            }
         }
     }
 
@@ -151,9 +168,65 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
     // Every column, against the retired writer and reader
     // ------------------------------------------------------------------------------------------
 
+    @Test
+    void shouldStoreBlankIntegerAnswers_asNullWithoutLosingZeroOrBlankText() throws Exception {
+        RehabStudyFormType<?> selfManagement = type("SelfManagement");
+        Properties post = basePost(PATIENT);
+        for (RehabStudyColumn<?> column : selfManagement.columns()) {
+            if (physicalType(selfManagement, column.name()).startsWith("int(")) {
+                post.setProperty(column.name(), "");
+            }
+        }
+        post.setProperty("ex2", "  ");
+        post.setProperty("ex3", "0");
+        post.setProperty("ex6Spec", "");
+
+        int id = service.saveVersion(actor, selfManagement, PATIENT, 0, post);
+
+        Map<String, String> stored = rawRow(selfManagement.table(), PATIENT);
+        for (RehabStudyColumn<?> column : selfManagement.columns()) {
+            if (physicalType(selfManagement, column.name()).startsWith("int(") && !column.name().equals("ex3")) {
+                assertThat(stored.get(column.name().toLowerCase(Locale.ROOT))).as(column.name()).isNull();
+            }
+        }
+        assertThat(stored).containsEntry("ex3", "0").containsEntry("ex6spec", "");
+        Properties reopened = service.load(actor, selfManagement, PATIENT, id);
+        assertThat(reopened).containsEntry("ex1", "").containsEntry("ex3", "0");
+    }
+
+    @Test
+    void shouldStoreBlankDoubleAnswers_asNullWithoutLosingZeroDecimalOrBlankText() throws Exception {
+        RehabStudyFormType<?> cost = type("CostQuestionnaire");
+        Properties post = basePost(PATIENT);
+        for (RehabStudyColumn<?> column : cost.columns()) {
+            String physical = physicalType(cost, column.name());
+            if (physical.startsWith("int(") || physical.equals("double")) {
+                post.setProperty(column.name(), "");
+            }
+        }
+        post.setProperty("paidServiceCost2", "  ");
+        post.setProperty("itemCost1", "0");
+        post.setProperty("itemCost2", "20.5");
+        post.setProperty("paidService1", "");
+
+        int id = service.saveVersion(actor, cost, PATIENT, 0, post);
+
+        Map<String, String> stored = rawRow(cost.table(), PATIENT);
+        for (String blankDouble : List.of("paidservicecost1", "paidservicecost2", "paidservicecost3", "itemcost3")) {
+            assertThat(stored.get(blankDouble)).as(blankDouble).isNull();
+        }
+        assertThat(Double.parseDouble(stored.get("itemcost1"))).isZero();
+        assertThat(Double.parseDouble(stored.get("itemcost2"))).isEqualTo(20.5);
+        assertThat(stored).containsEntry("paidservice1", "");
+        Properties reopened = service.load(actor, cost, PATIENT, id);
+        assertThat(reopened).containsEntry("paidServiceCost1", "").containsEntry("paidServiceCost2", "");
+        assertThat(Double.parseDouble(reopened.getProperty("itemCost1"))).isZero();
+        assertThat(Double.parseDouble(reopened.getProperty("itemCost2"))).isEqualTo(20.5);
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("questionnaires")
-    void shouldStoreAndShowEveryColumn_exactlyAsTheRetiredRecordDid(String formClass, RehabStudyFormType<?> type)
+    void shouldStoreAndShowEveryColumn_exactlyAsTheRetiredRecordDid(RehabStudyFormType<?> type)
             throws Exception {
         assertThat(AopUtils.isAopProxy(service)).isTrue();
         Properties post = syntheticPost(type, PATIENT);
@@ -228,11 +301,11 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("questionnaires")
-    void shouldKeepTicks_whenTheReopenedPageIsSavedAgain(String formClass, RehabStudyFormType<?> type)
+    void shouldKeepTicks_whenTheReopenedPageIsSavedAgain(RehabStudyFormType<?> type)
             throws Exception {
         List<String> boxes = type.columns().stream().filter(RehabStudyColumn.Checkbox.class::isInstance)
                 .map(RehabStudyColumn::name).toList();
-        FrmRecord routed = new FrmRecordFactory().factory(formClass);
+        FrmRecord routed = new FrmRecordFactory().factory(type.formClass());
         assertThat(routed).isInstanceOf(RehabStudyForm.class);
         Properties first = basePost(PATIENT);
         boxes.stream().limit(1).forEach(box -> first.setProperty(box, "on"));
@@ -292,7 +365,9 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
         service.requireReadable(actor, sf36, PATIENT, id);
         service.requireReadable(actor, sf36, OTHER_PATIENT, 0);
         // A version of another questionnaire is not a source either, even for the same patient.
-        assertThatThrownBy(() -> service.saveVersion(actor, type("SF36Caregiver"), PATIENT, id, basePost(PATIENT)))
+        RehabStudyFormType<?> caregiver = type("SF36Caregiver");
+        Properties patientPost = basePost(PATIENT);
+        assertThatThrownBy(() -> service.saveVersion(actor, caregiver, PATIENT, id, patientPost))
                 .isInstanceOf(SecurityException.class);
         assertThat(forms.findForPatient(sf36.entity(), OTHER_PATIENT, id)).isNull();
         assertThat(independentCount("formSF36", PATIENT)).isEqualTo(1);
@@ -355,8 +430,9 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
         }).when(failing).flush();
         try {
             ReflectionTestUtils.setField(target, "forms", failing);
+            RehabStudyFormType<?> gripStrength = type("GripStrength");
             Properties post = basePost(PATIENT);
-            assertThatThrownBy(() -> service.saveVersion(actor, type("GripStrength"), PATIENT, 0, post))
+            assertThatThrownBy(() -> service.saveVersion(actor, gripStrength, PATIENT, 0, post))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(independentCount("formGripStrength", PATIENT)).isZero();
         } finally {
@@ -366,9 +442,10 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldRefuseAndWriteNothing_whenThePostHasNoStudyId() throws Exception {
+        RehabStudyFormType<?> falls = type("Falls");
         Properties post = basePost(PATIENT);
         post.remove("studyID");
-        assertThatThrownBy(() -> service.saveVersion(actor, type("Falls"), PATIENT, 0, post))
+        assertThatThrownBy(() -> service.saveVersion(actor, falls, PATIENT, 0, post))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(independentCount("formFalls", PATIENT)).isZero();
     }
@@ -415,10 +492,11 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
             fresh.setProperty("demographic_no", Integer.toString(PATIENT));
             int id = service.saveVersion(actor, type("IntakeInfo"), PATIENT, 0, fresh);
             Map<String, String> stored = rawRow("formIntakeInfo", PATIENT);
-            assertThat(stored.get("sex")).isEqualTo("F");
-            assertThat(stored.get("dob")).isEqualTo("1950-02-28");
-            assertThat(stored.get("phone")).isEqualTo("555-0100");
-            assertThat(stored.get("studyid")).isEqualTo("9569377");
+            assertThat(stored)
+                    .containsEntry("sex", "F")
+                    .containsEntry("dob", "1950-02-28")
+                    .containsEntry("phone", "555-0100")
+                    .containsEntry("studyid", "9569377");
             assertThat(service.load(actor, type("IntakeInfo"), PATIENT, id).getProperty("dob")).isEqualTo("1950/02/28");
         } finally {
             ReflectionTestUtils.setField(target, "demographics", previous);
@@ -482,7 +560,7 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("questionnaires")
-    void shouldPresentThePublishedColumnTypes_toTheLegacyReaders(String formClass, RehabStudyFormType<?> type)
+    void shouldPresentThePublishedColumnTypes_toTheLegacyReaders(RehabStudyFormType<?> type)
             throws Exception {
         try (var connection = source.getConnection();
              var query = connection.prepareStatement("SELECT * FROM " + type.table() + " WHERE 1 = 0");
@@ -511,6 +589,78 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
     // ------------------------------------------------------------------------------------------
     // Optional XML archive
     // ------------------------------------------------------------------------------------------
+
+    @Test
+    void shouldRefuseAFirstSave_whenThePatientDoesNotExist() throws Exception {
+        RehabStudyFormType<?> type = type("SF36");
+        int missingPatient = Integer.MAX_VALUE;
+        Properties post = basePost(missingPatient);
+        assertThatThrownBy(() -> service.saveVersion(actor, type, missingPatient, 0, post))
+                .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+        assertThat(independentCount(type.table(), missingPatient)).isZero();
+    }
+
+    @Test
+    void shouldArchiveAtTheStoredEditTimes_whenTwoSavesOverlap() throws Exception {
+        RehabStudyFormType<?> type = type("SF36");
+        var transaction = new TransactionTemplate(transactions);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        int previousId = transaction.execute(status -> {
+            Date previousEdited = new Date(FormXmlArchive.currentSecond().getTime() + 30_000L);
+            var previous = RehabStudyFormValues.fromProperties(type, basePost(PATIENT), previousEdited);
+            previous.setDemographicNo(PATIENT);
+            forms.persist(previous);
+            forms.flush();
+            return previous.getId();
+        });
+
+        Properties configuration = CarlosProperties.getInstance();
+        String previousEnabled = configuration.getProperty("save_as_xml");
+        String previousPath = configuration.getProperty("form_record_path");
+        configuration.setProperty("save_as_xml", "true");
+        configuration.setProperty("form_record_path", archive.toString());
+        var firstInserted = new CompletableFuture<Void>();
+        var allowCommit = new CompletableFuture<Void>();
+        var secondStarted = new CompletableFuture<Void>();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> transaction.execute(status -> {
+                int id = service.saveVersion(actor, type, PATIENT, previousId, basePost(PATIENT));
+                firstInserted.complete(null);
+                allowCommit.orTimeout(10, TimeUnit.SECONDS).join();
+                return id;
+            }));
+            var second = executor.submit(() -> {
+                firstInserted.get(10, TimeUnit.SECONDS);
+                return transaction.execute(status -> {
+                    secondStarted.complete(null);
+                    return service.saveVersion(actor, type, PATIENT, previousId, basePost(PATIENT));
+                });
+            });
+            try {
+                secondStarted.get(10, TimeUnit.SECONDS);
+                assertThatThrownBy(() -> second.get(500, TimeUnit.MILLISECONDS))
+                        .as("the second save waits for the first commit")
+                        .isInstanceOf(TimeoutException.class);
+            } finally {
+                allowCommit.complete(null);
+            }
+            int firstId = first.get(10, TimeUnit.SECONDS);
+            int secondId = second.get(10, TimeUnit.SECONDS);
+
+            Date firstEdited = forms.findForPatient(type.entity(), PATIENT, firstId).getFormEdited();
+            Date secondEdited = forms.findForPatient(type.entity(), PATIENT, secondId).getFormEdited();
+            assertThat(secondEdited).isAfter(firstEdited);
+            for (int id : List.of(firstId, secondId)) {
+                Date edited = forms.findForPatient(type.entity(), PATIENT, id).getFormEdited();
+                Path file = archive.resolve(type.table() + "_" + PATIENT + "_" + stamp(edited) + ".xml");
+                var document = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().parse(file.toFile());
+                assertThat(caseInsensitive(xmlColumns(document))).containsEntry("id", Integer.toString(id));
+            }
+        } finally {
+            restore(configuration, "save_as_xml", previousEnabled);
+            restore(configuration, "form_record_path", previousPath);
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"2MinWalk", "SF36Caregiver"})
@@ -546,7 +696,7 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
                 Map<String, String> columns = xmlColumns(document);
                 assertThat(columns).isEqualTo(xmlColumns(forms.readArchive(type.entity(), PATIENT, id)));
                 assertThat(columns).hasSize(type.columns().size() + 6);
-                assertThat(columns.get(isH2() ? "id" : "ID")).isEqualTo(Integer.toString(id));
+                assertThat(columns).containsEntry(isH2() ? "id" : "ID", Integer.toString(id));
             }
         } finally {
             restore(configuration, "save_as_xml", previousEnabled);
@@ -639,9 +789,10 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
             for (Path file : archives.values()) {
                 Map<String, String> columns = caseInsensitive(xmlColumns(
                         XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().parse(file.toFile())));
-                assertThat(columns.get("id")).isEqualTo(Integer.toString(ids[index++]));
-                assertThat(columns.get("q1cmt")).isEqualTo(answers.get(JDBCUtil.parseImportFileName(
-                        file.getFileName().toString()).timeStamp()));
+                assertThat(columns)
+                        .containsEntry("id", Integer.toString(ids[index++]))
+                        .containsEntry("q1cmt", answers.get(JDBCUtil.parseImportFileName(
+                                file.getFileName().toString()).timeStamp()));
             }
 
             // Restore both from their copies alone.
@@ -661,8 +812,8 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
                     try (var input = Files.newInputStream(file)) {
                         var request = JDBCUtil.readImportRequest(input, file.getFileName().toString());
                         assertThat(request.target().demographicNo()).isEqualTo(Integer.toString(PATIENT));
-                        assertThat(caseInsensitive(request.values()).get("q1cmt"))
-                                .isEqualTo(answers.get(request.target().timeStamp()));
+                        assertThat(caseInsensitive(request.values()))
+                                .containsEntry("q1cmt", answers.get(request.target().timeStamp()));
                     }
                 }
             } else {
@@ -738,7 +889,7 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
             List<Path> saved = files.toList();
             assertThat(saved).hasSize(1);
             var document = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().parse(saved.getFirst().toFile());
-            assertThat(xmlColumns(document).get(isH2() ? "id" : "ID")).isEqualTo(Integer.toString(id));
+            assertThat(xmlColumns(document)).containsEntry(isH2() ? "id" : "ID", Integer.toString(id));
         }
     }
 
@@ -762,9 +913,9 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
         for (RehabStudyColumn<?> column : type.columns()) {
             String physical = physicalType(type, column.name());
             String value = switch (column) {
-                case RehabStudyColumn.Checkbox<?> c -> CHECKBOX_POSTS[index % CHECKBOX_POSTS.length];
-                case RehabStudyColumn.Day<?> d -> DATE_POSTS[index % DATE_POSTS.length];
-                case RehabStudyColumn.Text<?> t -> textPost(physical, index);
+                case RehabStudyColumn.Checkbox<?> _ -> CHECKBOX_POSTS[index % CHECKBOX_POSTS.length];
+                case RehabStudyColumn.Day<?> _ -> DATE_POSTS[index % DATE_POSTS.length];
+                case RehabStudyColumn.Text<?> _ -> textPost(physical, index);
             };
             if (value != null) post.setProperty(column.name(), value);
             index++;

@@ -33,99 +33,14 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 
 import java.awt.image.BufferedImage;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import io.github.carlos_emr.CarlosProperties;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class RxUtil {
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static String trimSpecial(Drug rx) {
-        String special = rx.getSpecial();
-        if (special == null || special.trim().length() == 0) return "";
-
-        //if prescript has special instruction, remove it from special
-        if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0) {
-            special = special.replace(rx.getSpecialInstruction(), "");
-        }
-
-        //remove Qty:num
-        String regex1 = "Qty:\\s*[0-9]*\\.?[0-9]*\\s*";
-        String unitName = rx.getUnitName();
-        if (unitName != null && special.indexOf(unitName) != -1) {
-            regex1 += "\\Q" + unitName + "\\E";
-        }
-        Pattern p = Pattern.compile(regex1);
-        Matcher m = p.matcher(special);
-        special = m.replaceAll("");
-
-        //remove Repeats:num from special
-        String regex2 = "Repeats:\\s*[0-9]*\\.?[0-9]*\\s*";
-        p = Pattern.compile(regex2);
-        m = p.matcher(special);
-        special = m.replaceAll("");
-
-        //remove brand name
-        String regex3 = rx.getBrandName();
-        if (regex3 != null) {
-            regex3 = regex3.trim();
-            special = special.replace(regex3, "");
-        }
-
-        //remove generic name
-        String regex4 = rx.getGenericName();
-        if (regex4 != null) {
-            regex4 = regex4.trim();
-            special = special.replace(regex4, "");
-        }
-
-        //remove custom name
-        String regex5 = rx.getCustomName();
-        if (regex5 != null) {
-            regex5 = regex5.trim();
-            special = special.replace(regex5, "");
-        }
-        MiscUtils.getLogger().debug("before trimming mitte=" + special);
-        String regex6 = "Mitte:\\s*[0-9]+\\s*\\w+";
-        p = Pattern.compile(regex6);
-        m = p.matcher(special);
-        special = m.replaceAll("");
-        MiscUtils.getLogger().debug("after trimming mitte special=" + special);
-        //assume drug name is before method and drug name is the first part of the instruction.
-        String rx_enhance = CarlosProperties.getInstance().getProperty("rx_enhance");
-        //rx_enhance changes the behavior by not deleting anything up to the words Take, apply..
-        if (!(rx_enhance != null && rx_enhance.equals("true"))) {
-            if (special.indexOf("Take") != -1) {
-                special = special.substring(special.indexOf("Take"));
-            } else if (special.indexOf("take") != -1) {
-                special = special.substring(special.indexOf("take"));
-            } else if (special.indexOf("TAKE") != -1) {
-                special = special.substring(special.indexOf("TAKE"));
-            } else if (special.indexOf("Apply") != -1) {
-                special = special.substring(special.indexOf("Apply"));
-            } else if (special.indexOf("apply") != -1) {
-                special = special.substring(special.indexOf("apply"));
-            } else if (special.indexOf("APPLY") != -1) {
-                special = special.substring(special.indexOf("APPLY"));
-            } else if (special.indexOf("Rub well in") != -1) {
-                special = special.substring(special.indexOf("Rub well in"));
-            } else if (special.indexOf("rub well in") != -1) {
-                special = special.substring(special.indexOf("rub well in"));
-            } else if (special.indexOf("RUB WELL IN") != -1) {
-                special = special.substring(special.indexOf("RUB WELL IN"));
-            } else if (special.indexOf("Rub Well In") != -1) {
-                special = special.substring(special.indexOf("Rub Well In"));
-            }
-        }
-
-        return special.trim();
-
+        return io.github.carlos_emr.carlos.prescript.util.RxUtil.renewalDirections(rx);
     }
 
     public static BufferedImage getWaterMarkImage(String text) {

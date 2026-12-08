@@ -45,7 +45,7 @@ import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.test.base.NativeDaoTestDatabase;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.FormListTo1;
-import io.github.carlos_emr.carlos.webserv.rest.util.SecurityExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper;
 
 /**
  * Exercises CXF path binding, real patient-specific privilege resolution, and the real
@@ -161,7 +161,9 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
     void shouldDenyCompletedForms_whenPatientSpecificRuleOverridesGeneralRead(String patientId) {
         try (Response response = request().path("/forms/" + patientId + "/completedEncounterForms").get()) {
             assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(response.readEntity(String.class)).isEmpty();
+            assertThat(response.readEntity(String.class))
+                    .contains("\"code\":\"SECURITY_ERROR\"")
+                    .doesNotContain("Synthetic");
         }
         verifyNoInteractions(mockFormsManager);
     }

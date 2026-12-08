@@ -751,7 +751,9 @@
         "package-main-upgrade",
         "package-beta5-upgrade",
         "package-beta8-upgrade",
-        "packaged-o19-migrated"
+        "package-beta10-upgrade",
+        "packaged-o19-migrated",
+        "package-beta10-o19-resume"
       ]
     },
     {
@@ -769,7 +771,7 @@
         "scripts/ci/test_installed_o19_manifests.py",
         "scripts/ci/test_upgrade_manifest_contract.py"
       ],
-      "implementation": "Run real clean-install, predecessor-upgrade, reconfigure and data-preserving reinstall on the supported packaged OS; reconcile main-only host/MariaDB recovery fixes. Test both app and DrugRef locks and the separately pinned candidate CLI and unchanged published predecessor CLIs.",
+      "implementation": "Run real clean-install, predecessor-upgrade, reconfigure and data-preserving reinstall on the supported packaged OS; reconcile main-only host/MariaDB recovery fixes. Test both app and DrugRef locks and the separately pinned candidate CLI and unchanged published predecessor CLIs. Qualify an OSCAR 19 import stopped before copy across the same upgrade on a pristine target.",
       "cases": "Installed version/build identity; MariaDB system tables and existing clinical datadir; IPv4/IPv6 nginx default sites; ports in use; cert renewal, service user/modes/paths; paused import guard; dependency-lock enforcement; app/DrugRef startup; failed configure and recovery; published predecessor version layouts; no source-copied fixtures substituted for package files.",
       "acceptance": "Fresh install and supported upgrade/reinstall preserve data, configuration and keys, restore service correctly, and exercise the actual built .deb/WAR and pinned CLI.",
       "requiredChecks": [
@@ -788,7 +790,9 @@
         "package-clean-reinstall",
         "package-main-upgrade",
         "package-beta5-upgrade",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade",
+        "package-beta10-o19-resume"
       ]
     },
     {
@@ -845,7 +849,7 @@
         "scripts/ci/lifecycle_baselines.py",
         "scripts/ci/test_lifecycle_baselines.py"
       ],
-      "implementation": "Execute actual clinical JavaScript and persisted workflows for the older-main form/measurement/prevention/rule changes; promote the HDL defect regressions once the product is fixed. Require distinct pinned beta5, current-main beta6 and previous beta8 installs on ON/BC. Beta5 exercises V1.0.59.27–32 and the CLI transition from 1.3.0, beta6 starts on 1.3.1, and beta8 upgrades directly from 1.3.5. A source-identical current-main install alone does not cover historical migration.",
+      "implementation": "Execute actual clinical JavaScript and persisted workflows for the older-main form/measurement/prevention/rule changes; promote the HDL defect regressions once the product is fixed. Require distinct pinned beta5, current-main beta6 and previous beta8 installs on ON/BC. Beta5 exercises V1.0.59.27\u201332 and the CLI transition from 1.3.0, beta6 starts on 1.3.1, and beta8 upgrades directly from 1.3.5. A source-identical current-main install alone does not cover historical migration.",
       "cases": "Framingham/UKPDS HDL equal/greater than total and stale-answer clearing; renal thresholds/source selection; WHtR and waist units; valid/impossible dates and leap/DST days; missing patient/catalog/rules; age/sex/hide filters; shared/private/null flowsheet scopes; selected preventions in print; duplicate linked diagnosis/drug and intact long lab values.",
       "acceptance": "Clinical calculations use the intended inputs, invalid input clears stale results, persisted dates/values are exact, and no missing-data case logs an error per prevention type.",
       "requiredChecks": [
@@ -1416,6 +1420,7 @@
         "test_mariadb_report_evidence.MariaDbReportEvidenceTest.test_duplicates_and_suite_binding_are_refused",
         "test_mariadb_report_evidence.MariaDbReportEvidenceTest.test_empty_reports_fail_with_optimization_and_remove_old_success",
         "test_mariadb_report_evidence.MariaDbReportEvidenceTest.test_first_attempt_failures_cannot_be_reclassified_as_pass",
+        "test_mariadb_report_evidence.MariaDbReportEvidenceTest.test_flyway_commands_keep_nested_dao_tests_when_selecting_prescription_ownership",
         "test_mariadb_report_evidence.MariaDbReportEvidenceTest.test_foreign_dotted_classnames_are_refused_regardless_of_package_case",
         "test_mariadb_report_evidence.MariaDbReportEvidenceTest.test_java_only_annotation_escapes_do_not_refuse_a_valid_suite",
         "test_mariadb_report_evidence.MariaDbReportEvidenceTest.test_junit_display_class_names_bind_to_the_qualified_suite",
@@ -1763,7 +1768,12 @@
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "BillingOnSiteVisibilityIntegrationTest": 8,
         "BillingOnFileAccessServiceIntegrationTest": 3,
-        "BillingOnOutputFilenamesIntegrationTest": 3
+        "BillingOnOutputFilenamesIntegrationTest": 3,
+        "TimelineNoteDaoIntegrationTest": 8,
+        "DefaultNoteServiceTimelineUnitTest": 14,
+        "ScheduleTemplateLoaderIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 1,
+        "LabMeasurementFilingConcurrencyIntegrationTest": 5
       },
       "requireCoverage": true,
       "routedSkips": {
@@ -3047,6 +3057,46 @@
             {
               "name": "shouldRefuseBrokenExplicitLinks_withoutFallingBackToAnUnrelatedLegacyForm",
               "container": ""
+            },
+            {
+              "name": "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseBeforeAnyWork_whenNoWriteScopeIsGiven",
+              "container": ""
+            },
+            {
+              "name": "shouldCommitTheBatch_whenEveryContributingPractitionerIsInTheWriteScope",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveTheInvoicePendingAndPublishNothing_whenACorrectedLineIsOutsideTheWriteScope",
+              "container": ""
+            },
+            {
+              "name": "shouldRecordEachPractitioner_whenTheClaimsAreInACorrectedInvoice",
+              "container": ""
+            },
+            {
+              "name": "shouldRecordTheClaimAndHtmlOwnersSeparately_whenTheInvoiceHeaderDiffers",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheFullClaimFileScope_whenAnotherProvidersActivityIsRetired",
+              "container": ""
+            },
+            {
+              "name": "shouldDownloadBothFilesGeneratedByTheDefaultForm_forTheContributingPractitioner",
+              "container": ""
+            },
+            {
+              "name": "shouldPublishNoClaim_whenAWcbInvoiceHasNoOpenLine",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheWcbInvoicePending_whenItsLinkedFormIsMissing",
+              "container": ""
             }
           ]
         },
@@ -3252,11 +3302,67 @@
               "container": ""
             },
             {
+              "name": "shouldSnapshotReconciledDispensing_whenReplacingMedication",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepOneReplacement_whenTwoTransactionsArchiveTheSameMedication",
+              "container": ""
+            },
+            {
+              "name": "shouldRoundTripWideMedicationAndHistoryFields_withTheInstalledSchema",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation",
+              "container": ""
+            },
+            {
+              "name": "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainRecordedPrecision_whenOnlyTimeOfDayDiffers",
+              "container": ""
+            },
+            {
+              "name": "shouldDropOnlyStartPrecision_whenStartDayChanges",
+              "container": ""
+            },
+            {
+              "name": "shouldDropOnlyWrittenPrecision_whenWrittenDayChanges",
+              "container": ""
+            },
+            {
               "name": "shouldRollbackPhysicalState_whenCommitFailsBeforeSubmission",
               "container": ""
             },
             {
               "name": "shouldRequireReconciliation_whenCommitSucceedsButAcknowledgementIsLost",
+              "container": ""
+            },
+            {
+              "name": "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited",
+              "container": ""
+            },
+            {
+              "name": "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
+              "container": ""
+            },
+            {
+              "name": "shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation",
+              "container": ""
+            },
+            {
+              "name": "shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct",
               "container": ""
             }
           ]
@@ -3918,6 +4024,11 @@
             },
             {
               "name": "shouldCaptureAdditionalNativeReviewersAndDocumentRoutes_withThePatientsDocuments",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
+              "name": "shouldReadTheLastProgramRestriction_whenAChartsDocumentsSpanTwoPages",
               "container": "",
               "check": "java-cds-transfer-export"
             }
@@ -5093,6 +5204,15 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.report.reportByTemplate.ReportConnectionLeaseIntegrationTest": {
+          "check": "java-native-generated",
+          "cases": [
+            {
+              "name": "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
+              "container": ""
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.commn.dao.SiteRenameClockMariaDbIntegrationTest": {
           "check": "java-native-generated",
           "cases": [
@@ -5224,11 +5344,91 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.commn.dao.BillingOnInvoiceBalanceMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents",
+              "container": ""
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.commn.dao.ArchiveAuditTimestampIntegrationTest": {
           "check": "java-native-flyway",
           "cases": [
             {
               "name": "shouldIndexArchiveByProviderThenRosterDate_onTheFlywayMigratedSchema",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldReturnTheAccessionsRowsLowestLabNumberFirst_whenLockingByAccession",
+              "container": ""
+            },
+            {
+              "name": "shouldIncludeRowsOfOtherAccessions_whenLockingByFillerOrderNumber",
+              "container": ""
+            },
+            {
+              "name": "shouldLockNothing_whenTheAccessionOrFillerNumberIsBlank",
+              "container": ""
+            },
+            {
+              "name": "shouldMatchNoRow_whenTheReportHasNoAccession",
+              "container": ""
+            },
+            {
+              "name": "shouldReturnNull_whenTheReportIsNotStored",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseEveryLock_whenThereIsNoTransaction",
+              "container": ""
+            },
+            {
+              "name": "shouldHaveTheAccessionIndexAvailable_whenLockingByAccession",
+              "container": ""
+            },
+            {
+              "name": "shouldHaveTheFillerOrderNumberIndexAvailable_whenLockingByFillerOrderNumber",
+              "container": ""
+            },
+            {
+              "name": "shouldHaveTheLabNumberIndexAvailable_whenLockingTheReportsOwnRow",
+              "container": ""
+            },
+            {
+              "name": "shouldHaveTheKeyValueIndexAvailable_whenFindingAReportsMeasurements",
+              "container": ""
+            },
+            {
+              "name": "shouldNotHoldUpAnUnrelatedAccession_whenTheDaoHoldsAnotherOne",
+              "container": ""
+            },
+            {
+              "name": "shouldRecogniseARealLockWaitTimeoutAsALockFailure_whenAnotherConnectionHoldsTheRow",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedTextMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldReadCompleteLabFields_whenHydratingImportedRows",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedBillingMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldReadCompleteBillingIdentifiers_whenHydratingImportedClaims",
               "container": ""
             }
           ]
@@ -5283,7 +5483,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest",
+        "-Dtest=TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5293,8 +5493,9 @@
         "-DexcludedGroups=flyway-schema",
         "-Dcarlos.test.schema.expected=generated"
       ],
-      "minimumCases": 2676,
+      "minimumCases": 2688,
       "requiredFamilies": {
+        "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
@@ -5322,13 +5523,15 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 4,
+        "RxPrescribeMariaDbIntegrationTest": 18,
+        "CdsImportedDispenseUnitResolverIntegrationTest": 1,
+        "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "AppointmentUpdateDaoIntegrationTest": 19,
         "AppointmentFieldAuditTransactionIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
-        "ReportConnectionLeaseIntegrationTest": 3,
+        "ReportConnectionLeaseIntegrationTest": 4,
         "RxSaveReceiptCommitIntegrationTest": 19,
         "RxConcurrencyIntegrationTest": 6,
         "RxFavoriteGroupIntegrationTest": 6,
@@ -5339,7 +5542,13 @@
         "BillingObecAlertDaoMariaDbIntegrationTest": 4,
         "SiteRenameClockMariaDbIntegrationTest": 8,
         "AuditLogPurgeMariaDbIntegrationTest": 7,
-        "DemographicUpdateDaoTransactionIntegrationTest": 30
+        "DemographicUpdateDaoTransactionIntegrationTest": 30,
+        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+        "FormBPMHDaoPersistenceIntegrationTest": 2,
+        "SpecialistContactEditPersisterIntegrationTest": 4,
+        "RptFormQueryIntegrationTest": 2,
+        "TimelineNoteDaoIntegrationTest": 8,
+        "ScheduleTemplateLoaderIntegrationTest": 1
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -5369,7 +5578,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5378,8 +5587,9 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 284,
+      "minimumCases": 311,
       "requiredFamilies": {
+        "UserPropertyDAOIntegrationTest": 2,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "CaseManagementIssueDAOIntegrationTest": 22,
@@ -5394,6 +5604,7 @@
         "BillingONCHeader1DaoIntegrationTest": 1,
         "LegacyLabUploadDaoIntegrationTest": 8,
         "LabRoutingLookupDaoIntegrationTest": 6,
+        "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
         "LegacyLabNativeMariaDbIntegrationTest": 8,
         "ArchiveAuditTimestampIntegrationTest": 3,
         "Growth0To36FormPersistenceIntegrationTest": 20,
@@ -5405,7 +5616,9 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 4,
+        "RxPrescribeMariaDbIntegrationTest": 18,
+        "CdsImportedDispenseUnitResolverIntegrationTest": 1,
+        "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
@@ -5416,8 +5629,18 @@
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "BillingOnSiteVisibilityIntegrationTest": 8,
+        "BillingOnInvoiceBalanceMariaDbIntegrationTest": 1,
         "BillingOnFileAccessServiceIntegrationTest": 3,
-        "BillingOnOutputFilenamesIntegrationTest": 3
+        "BillingOnOutputFilenamesIntegrationTest": 3,
+        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+        "FormBPMHDaoPersistenceIntegrationTest": 2,
+        "SpecialistContactEditPersisterIntegrationTest": 4,
+        "RptFormQueryIntegrationTest": 2,
+        "TimelineNoteDaoIntegrationTest": 8,
+        "ScheduleTemplateLoaderIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 1,
+        "Oscar19ImportedTextMariaDbIntegrationTest": 1,
+        "Oscar19ImportedBillingMariaDbIntegrationTest": 1
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -5447,7 +5670,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5456,8 +5679,9 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 311,
+      "minimumCases": 325,
       "requiredFamilies": {
+        "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "BcBillingNativeMariaDbIntegrationTest": 22,
         "BcBillingDaoTransactionIntegrationTest": 4,
@@ -5476,12 +5700,14 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "LegacyBcTeleplanExportMariaDbIntegrationTest": 29,
+        "LegacyBcTeleplanExportMariaDbIntegrationTest": 30,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 4,
+        "RxPrescribeMariaDbIntegrationTest": 18,
+        "CdsImportedDispenseUnitResolverIntegrationTest": 1,
+        "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
@@ -5490,7 +5716,16 @@
         "SiteRenameClockMariaDbIntegrationTest": 8,
         "DemographicUpdateDaoTransactionIntegrationTest": 30,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
-        "ScheduleDateOverrideServiceIntegrationTest": 19
+        "ScheduleDateOverrideServiceIntegrationTest": 19,
+        "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
+        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+        "FormBPMHDaoPersistenceIntegrationTest": 2,
+        "SpecialistContactEditPersisterIntegrationTest": 4,
+        "RptFormQueryIntegrationTest": 2,
+        "TimelineNoteDaoIntegrationTest": 8,
+        "ScheduleTemplateLoaderIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 1,
+        "Oscar19ImportedTextMariaDbIntegrationTest": 1
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -6836,7 +7071,10 @@
       "packaged": true,
       "requiresEnvironment": [
         "BASE_URL",
-        "MYSQL_HOST"
+        "MYSQL_HOST",
+        "SHARED_OUTCOMES_TEST_FIXTURE",
+        "SHARED_OUTCOMES_TLS_CERT",
+        "SHARED_OUTCOMES_TLS_KEY"
       ],
       "runtimeConstraints": {
         "node": "22",
@@ -7178,7 +7416,7 @@
       },
       "requiredFamilies": {
         "CdsHrmRepairAdmissionMariaDbIntegrationTest": 11,
-        "CdsClinicalStorageMariaDbIntegrationTest": 17,
+        "CdsClinicalStorageMariaDbIntegrationTest": 18,
         "CdsHistoryVisibilityMariaDbIntegrationTest": 1,
         "CdsReviewAcceptanceMariaDbIntegrationTest": 8,
         "CdsImportCoordinatorMariaDbIntegrationTest": 14,
@@ -7678,6 +7916,100 @@
       }
     },
     {
+      "id": "package-beta10-upgrade",
+      "kind": "command",
+      "profiles": [
+        "ON",
+        "BC"
+      ],
+      "repetitions": 1,
+      "packaged": true,
+      "deploymentScope": "orchestrated-package-lifecycle",
+      "requiresEnvironment": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "CARLOS_PACKAGE_LIFECYCLE_CONFIG"
+      ],
+      "requiresExecutables": [
+        "docker",
+        "dpkg-deb",
+        "dpkg",
+        "node"
+      ],
+      "command": [
+        "python3",
+        "scripts/ci/run-package-lifecycle.py",
+        "--profile",
+        "{profile}",
+        "--artifact",
+        "{artifact}",
+        "--output",
+        "{run}/lifecycle-result.json",
+        "--role",
+        "beta10"
+      ],
+      "resultContract": {
+        "file": "lifecycle-result.json",
+        "assertions": [
+          "complete-lifecycle-core"
+        ]
+      },
+      "timeoutSeconds": 18000,
+      "lifecycleRoles": [
+        "beta10"
+      ],
+      "runtimeConstraints": {
+        "node": "22"
+      }
+    },
+    {
+      "id": "package-beta10-o19-resume",
+      "kind": "command",
+      "profiles": [
+        "ON",
+        "BC"
+      ],
+      "repetitions": 1,
+      "packaged": true,
+      "deploymentScope": "orchestrated-package-lifecycle",
+      "requiresEnvironment": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "CARLOS_PACKAGE_LIFECYCLE_CONFIG"
+      ],
+      "requiresExecutables": [
+        "docker",
+        "dpkg-deb",
+        "dpkg",
+        "node"
+      ],
+      "command": [
+        "python3",
+        "scripts/ci/run-package-lifecycle.py",
+        "--profile",
+        "{profile}",
+        "--artifact",
+        "{artifact}",
+        "--output",
+        "{run}/lifecycle-result.json",
+        "--role",
+        "o19-resume"
+      ],
+      "resultContract": {
+        "file": "lifecycle-result.json",
+        "assertions": [
+          "complete-lifecycle-core"
+        ]
+      },
+      "timeoutSeconds": 18000,
+      "lifecycleRoles": [
+        "o19-resume"
+      ],
+      "runtimeConstraints": {
+        "node": "22"
+      }
+    },
+    {
       "id": "fixture-ci-browser",
       "kind": "command",
       "profiles": [
@@ -8104,7 +8436,7 @@
         "CdsClinicalPersisterUnitTest": 26,
         "CdsClinicalReadAccessUnitTest": 6,
         "CdsClinicalSourceServiceUnitTest": 8,
-        "CdsClinicalStorageMariaDbIntegrationTest": 17,
+        "CdsClinicalStorageMariaDbIntegrationTest": 18,
         "CdsClinicalSyntheticDatesUnitTest": 7,
         "CdsContractCorpusUnitTest": 1,
         "CdsControlPollBackoffUnitTest": 3,
@@ -8306,7 +8638,7 @@
         "CdsExportDisclosureScopeServiceUnitTest": 9,
         "CdsExportDocumentFileSourceReaderUnitTest": 12,
         "CdsExportDocumentInputStreamUnitTest": 21,
-        "CdsExportDocumentReadMariaDbIntegrationTest": 29,
+        "CdsExportDocumentReadMariaDbIntegrationTest": 30,
         "CdsExportDocumentReceiptUnitTest": 11,
         "CdsExportEmailLexicalUnitTest": 4,
         "CdsExportEngineRegistryUnitTest": 5,
@@ -8879,6 +9211,1129 @@
   "knownOutcomeLedger": "docs/testing/release-2026.08-known-outcomes.json",
   "requireManualBrowserCoverage": true,
   "pathBindings": {
+    "database/mysql/migration/common/V1.0.59.56__preserve_medication_archive_history.sql": {
+      "reason": "Both provincial Flyway lanes install the archive history and ingredients columns. The export capture test reads the installed drugs table and compares its current and earlier receipt layouts.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.58__record_medication_components.sql": {
+      "reason": "Both provincial Flyway lanes install the archive history and ingredients columns. The export capture test reads the installed drugs table and compares its current and earlier receipt layouts.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.57__widen_bpmh_medication_history.sql": {
+      "reason": "The provincial migrations and replay exercise BPMH history storage. The form handler tests save and reopen medication history and notes.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T25",
+        "T27"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.60__widen_bpmh_note.sql": {
+      "reason": "The provincial migrations and replay exercise BPMH history storage. The form handler tests save and reopen medication history and notes.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T25",
+        "T27"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.59__widen_medication_favorites.sql": {
+      "reason": "Replay checks medication text widths. Database capture verifies the current method width against earlier receipts. Favourite save tests exercise the stored text.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T05",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.61__widen_prescription_method.sql": {
+      "reason": "Replay checks medication text widths. Database capture verifies the current method width against earlier receipts. Favourite save tests exercise the stored text.",
+      "tests": [
+        "scripts/ci/cds_migration_reapply.py",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T05",
+        "T25"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java": {
+      "reason": "Medication capture counts and pages archived and current rows on the physical database, reads its columns and verifies the reviewed export schema.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoIntegrationTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDao.java": {
+      "reason": "Medication capture counts and pages archived and current rows on the physical database, reads its columns and verifies the reviewed export schema.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoIntegrationTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "reason": "Medication capture counts and pages archived and current rows on the physical database, reads its columns and verifies the reviewed export schema.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoIntegrationTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/resources/cds-export/source-schema/drugs.json": {
+      "reason": "Medication capture counts and pages archived and current rows on the physical database, reads its columns and verifies the reviewed export schema.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoIntegrationTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-cds-transfer-export",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugReasonDaoImpl.java": {
+      "reason": "DAO and native CDS export cases check that selected medication reasons belong to the same patient and medication.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DrugReasonDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationReasonReadMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDao.java": {
+      "reason": "Favourite DAO and copy integration tests exercise provider ownership and isolated writes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteCopyIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-generated",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoImpl.java": {
+      "reason": "Favourite DAO and copy integration tests exercise provider ownership and isolated writes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteCopyIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-generated",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "reason": "The HL7 OMP medication cases assert the issued dose, dispense quantity, unit and refill fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "reason": "Direct conversion, prescription writes and native CDS persistence test the stored medication fields, renewal guards and archived source values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorite.java": {
+      "reason": "Favourite save and DAO tests exercise both mappings to the shared table and the persisted clinical fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorites.java": {
+      "reason": "Favourite save and DAO tests exercise both mappings to the shared table and the persisted clinical fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": {
+      "reason": "Archive export and re-import, source context restoration and physical capture check the meaning of recorded quantities, directions and defaulted fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedMedicationDefaults.java": {
+      "reason": "Archive export and re-import, source context restoration and physical capture check the meaning of recorded quantities, directions and defaulted fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportMedicationDto.java": {
+      "reason": "Native and retained medication mapper tests assert the standard CDS fields, source residuals and incomplete data handling.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java": {
+      "reason": "Native and retained medication mapper tests assert the standard CDS fields, source residuals and incomplete data handling.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": {
+      "reason": "Native and retained medication mapper tests assert the standard CDS fields, source residuals and incomplete data handling.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapperUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPreparedMedicationMapper.java": {
+      "reason": "Prepared and edited medication tests reconcile stored receipts, including absent fields, changed dispensing units and historical database layouts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": {
+      "reason": "Prepared and edited medication tests reconcile stored receipts, including absent fields, changed dispensing units and historical database layouts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java": {
+      "reason": "Prepared and edited medication tests reconcile stored receipts, including absent fields, changed dispensing units and historical database layouts.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssemblerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java": {
+      "reason": "The receiver tests parse actual archive XML and source residuals before checking the medication written to the database and the historical review flag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "reason": "The receiver tests parse actual archive XML and source residuals before checking the medication written to the database and the historical review flag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java": {
+      "reason": "The receiver tests parse actual archive XML and source residuals before checking the medication written to the database and the historical review flag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": {
+      "reason": "The receiver tests parse actual archive XML and source residuals before checking the medication written to the database and the historical review flag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextParser.java": {
+      "reason": "The receiver tests parse actual archive XML and source residuals before checking the medication written to the database and the historical review flag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "reason": "Patient archive tests write and parse CDS 4 XML, including dosage, strength, directions, quantity and separately authored notes.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageFormatUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersister.java": {
+      "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java": {
+      "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "reason": "The shared guard and its action wiring are exercised under retry and overlapping form submissions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuardWiringRegressionTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/FormBPMH.java": {
+      "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhForm2Bean.java": {
+      "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "reason": "PDF tests render the actual BPMH template and inspect its text, overflow pages, Unicode fields and failure privacy.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFControllerLogPrivacyUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-browser-pdf"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java",
+        "scripts/bpmh-form-playwright-checks.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "node-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/classes/struts-form.xml": {
+      "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java",
+        "scripts/bpmh-form-playwright-checks.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "node-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp": {
+      "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java",
+        "scripts/bpmh-form-playwright-checks.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "node-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUpManager.java": {
+      "reason": "Drug lookup tests verify the medication name, strength and ingredient data exposed to prescribing.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/managers/DrugLookUpManagerMedicationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PrescriptionWriteException.java": {
+      "reason": "Transaction and HTTP tests exercise atomic writes, conflicts, refusal reasons and the API response under rollback.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeTransactionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "reason": "Transaction and HTTP tests exercise atomic writes, conflicts, refusal reasons and the API response under rollback.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeTransactionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "reason": "Prescription tests cover staging, persisting, displaying and renewing with recorded or missing clinical values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataRenewalDefaultsIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataDoseDisplayUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavorite2Action.java": {
+      "reason": "Favourite action tests check both staging entry points, dose reconciliation and failures before the draft is changed.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteFailureUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "reason": "Favourite action tests check both staging entry points, dose reconciliation and failures before the draft is changed.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteFailureUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUseFavorite2Action.java": {
+      "reason": "Favourite action tests check both staging entry points, dose reconciliation and failures before the draft is changed.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteFailureUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxFavoriteSaveUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRx2Action.java": {
+      "reason": "Renewal and patient-scoped write tests cover selecting a source, authorization and refusing an invalid draft.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T23"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2Action.java": {
+      "reason": "Renewal and patient-scoped write tests cover selecting a source, authorization and refusing an invalid draft.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T23"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "reason": "Stash action tests exercise conflicting browser edits, sequence acknowledgements and preservation of the recorded order through persistence.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionWriteIsolationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "reason": "Strength parsing and transfer cases cover concentrations, multiple ingredients, recorded spelling and incomplete values.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/util/DrugStrengthUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "reason": "Quantity and order-flow tests cover written and structured dispensing fields, one-sided bounds and preservation of historical text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "reason": "Quantity and order-flow tests cover written and structured dispensing fields, one-sided bounds and preservation of historical text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescription/util/RxUtil.java": {
+      "reason": "Quantity and order-flow tests cover written and structured dispensing fields, one-sided bounds and preservation of historical text.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DatabaseWriteConflict.java": {
+      "reason": "Database exception and HTTP tests exercise MariaDB lock conflicts through prescription and BPMH transactions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/DatabaseWriteConflictUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "reason": "HTTP requests and exception mapper cases verify client-safe responses and the medication write contract.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapper.java": {
+      "reason": "HTTP requests and exception mapper cases verify client-safe responses and the medication write contract.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapperUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/DrugSearchTo1.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/DrugTo1.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/FavoriteTo1.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "reason": "Transfer and HTTP tests check legacy and expanded medication representations, exact values, storage capacities and rejected incompatible fields.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/MedicationDetailsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/CopyFavorites2.jsp": {
+      "reason": "Favourite navigation and handoff tests cover the selection, copy and edit actions reachable from these JSPs.",
+      "tests": [
+        "scripts/rx-favorites-navigation.test.js",
+        "scripts/rx-favorite-handoff.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/EditFavorites2.jsp": {
+      "reason": "Favourite navigation and handoff tests cover the selection, copy and edit actions reachable from these JSPs.",
+      "tests": [
+        "scripts/rx-favorites-navigation.test.js",
+        "scripts/rx-favorite-handoff.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/StaticScript2.jsp": {
+      "reason": "The static prescription and history view checks cover display text and encoding. Compilation checks the JSP entry points.",
+      "tests": [
+        "scripts/rx-static-script.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/RxDrugNameEncodingJspRegressionUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/displayMedHistory.jsp": {
+      "reason": "The static prescription and history view checks cover display text and encoding. Compilation checks the JSP entry points.",
+      "tests": [
+        "scripts/rx-static-script.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/RxDrugNameEncodingJspRegressionUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp": {
+      "reason": "Editor tests exercise the browser controls, asynchronous calculation order, unchanged legacy doses and redisplay of structured prescription edits.",
+      "tests": [
+        "scripts/rx-input-validation.test.js",
+        "scripts/rx-card-calculation-order.test.js",
+        "scripts/rx-legacy-editor-form.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp": {
+      "reason": "Editor tests exercise the browser controls, asynchronous calculation order, unchanged legacy doses and redisplay of structured prescription edits.",
+      "tests": [
+        "scripts/rx-input-validation.test.js",
+        "scripts/rx-card-calculation-order.test.js",
+        "scripts/rx-legacy-editor-form.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
+    "src/main/webapp/share/javascript/rx-input-validation.js": {
+      "reason": "Editor tests exercise the browser controls, asynchronous calculation order, unchanged legacy doses and redisplay of structured prescription edits.",
+      "tests": [
+        "scripts/rx-input-validation.test.js",
+        "scripts/rx-card-calculation-order.test.js",
+        "scripts/rx-legacy-editor-form.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/utility/xml/StringMapXmlAdapter.java": {
       "reason": "Issue 5721 native-object tests validate the applicable declared date-time, required empty-map or sequence contract against immutable beta6 Glassfish schemas; the full context sweep rejects new generated-schema compilation failures. Frozen MOXy reader and both production JSON mapper checks remain required. Character-policy acceptance is separate and remains blocking.",
       "tests": [
@@ -9491,16 +10946,157 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
-      "reason": "CML source-derived completeness/date/correction ordering, historical-delivery measurement isolation, accepted literal spelling and Unicode extraction refusal; existing source/filter, clinical-state and cleanup acceptance remains required. Display-only incomplete-chain recovery is separate from strict mutation resolution.",
+      "reason": "CML source-derived completeness/date/correction ordering, historical-delivery measurement isolation, accepted literal spelling, Unicode extraction refusal, and atomic serialized after-commit measurement filing (#6391); existing source/filter, clinical-state and cleanup acceptance remains required. Display-only incomplete-chain recovery is separate from strict mutation resolution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/CmlCorrectedVersionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsDataUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
         "scripts/lab-version-ingestion-playwright-checks.js",
-        "scripts/lab-qualified-results-playwright-checks.js"
+        "scripts/lab-qualified-results-playwright-checks.js",
+        "scripts/lab-measurement-filing-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.62__queue_lab_measurement_filing.sql": {
+      "reason": "Both provincial schemas store pending filing with the HL7 report. The interruption test replays a committed correction and verifies that it replaces the earlier result exactly once.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabMeasurementFilingQueueDao.java": {
+      "reason": "Upload rollback removes the pending entry. Filing rollback restores it. Recovery retires it with the corrected result in a single transaction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/PendingLabMeasurementFiling.java": {
+      "reason": "Recovery reloads a pending report and its expected patient scope from the database.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
+      "reason": "Filing locks the source and routing rows before checking the current version and patient match. It archives and writes measurements atomically, retries lock failures with fresh entities, and recovers pending work after interruption.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingConcurrencyIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoChainLockMariaDbIntegrationTest.java",
+        "scripts/lab-measurement-filing-playwright-checks.js",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/StoredLabUploadIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/FileUploadCheck.java": {
+      "reason": "The shared upload path files measurements only after a successful upload has returned its database connection. A rolled-back upload never files measurements.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/LabUploadEntryPointsUnitTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingDto.java": {
+      "reason": "Immutable filing input carrying report identity, patient match, chain lock keys, and parsed measurements across the after-commit boundary (#6391).",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsDataUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/FiledMeasurementDto.java": {
+      "reason": "Immutable measurement/extension filing record providing fresh transient Measurement copies per retry attempt so rollbacks after persist never leave detached entities (#6391).",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoChainLockDao.java": {
+      "reason": "Mandatory-transaction pessimistic row locking contract for serializing HL7 lab version chains by accession, filler order number, and lab number (#6391).",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoChainLockDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoChainLockMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoChainLockDaoImpl.java": {
+      "reason": "JPA PESSIMISTIC_WRITE row locks ordered deterministically by lab number and id, verified on physical InnoDB Flyway indexes and lock-wait timeout handling (#6391).",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoChainLockDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoChainLockMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-flyway"
       ],
       "workstreams": [
         "T14",
@@ -10258,7 +11854,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -10272,7 +11869,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -10416,6 +12014,18 @@
         "T13"
       ]
     },
+    "src/main/webapp/WEB-INF/jsp/encounter/calculators/OsteoporoticFracture.jsp": {
+      "reason": "The calculator stays open until the encounter editor inserts its result.",
+      "tests": [
+        "scripts/legacy-case-management-save.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T13"
+      ]
+    },
     "src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp": {
       "reason": "The prescribing card distinguishes signed-in price and limited-use fragments from sign-in responses, and recovers on a subsequent lookup.",
       "tests": [
@@ -10429,7 +12039,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/RscheduleBean.java": {
-      "reason": "A date override uses the selected provider’s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
+      "reason": "A date override uses the selected provider\u2019s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -10445,7 +12055,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSave2Action.java": {
-      "reason": "Date overrides use the submitted provider’s rule snapshot. Opening another provider’s calendar cannot substitute its hours or reclaim its stale cache.",
+      "reason": "Date overrides use the submitted provider\u2019s rule snapshot. Opening another provider\u2019s calendar cannot substitute its hours or reclaim its stale cache.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -10460,7 +12070,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCache.java": {
-      "reason": "Date overrides use the submitted provider’s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
+      "reason": "Date overrides use the submitted provider\u2019s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -10495,7 +12105,8 @@
       "checks": [
         "java-native-flyway",
         "java-native-bc-flyway",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T04",
@@ -10605,7 +12216,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/schedule/schedulecreatedate.jsp": {
-      "reason": "The month view uses the requested provider’s rule and overrides during generation and display. The installed workflow verifies normal persistence, refuses a second provider in a stale tab and redraws the original provider’s month.",
+      "reason": "The month view uses the requested provider\u2019s rule and overrides during generation and display. The installed workflow verifies normal persistence, refuses a second provider in a stale tab and redraws the original provider\u2019s month.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/ScheduleDateSaveJspRegressionTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -10622,14 +12233,15 @@
       ]
     },
     "debian/assets/flyway-runner/src/main/java/io/github/carlos_emr/carlos/deb/FlywayRunner.java": {
-      "reason": "The installed Flyway runner counts the expected absence of the roster migration’s temporary procedure on a fresh database. Its packaging test checks that unrelated routine warnings and database errors remain visible.",
+      "reason": "The installed Flyway runner counts the expected absence of the roster migration\u2019s temporary procedure on a fresh database. Its packaging test checks that unrelated routine warnings and database errors remain visible.",
       "tests": [
         "debian/assets/flyway-runner/src/test/java/io/github/carlos_emr/carlos/deb/FlywayRunnerNotesTest.java",
         ".github/workflows/package-smoke.yml"
       ],
       "checks": [
         "package-clean-reinstall",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T25",
@@ -10701,7 +12313,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/schedule/scheduletemplateapplying.jsp": {
-      "reason": "Template selection must render and publish the selected provider’s rule. The calendar tests check a new template, switching providers and opening a second template while an existing month is visible.",
+      "reason": "Template selection must render and publish the selected provider\u2019s rule. The calendar tests check a new template, switching providers and opening a second template while an existing month is visible.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/ScheduleTemplateApplyingJspRegressionTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -11143,7 +12755,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11179,28 +12792,30 @@
       ]
     },
     "debian/assets/tomcat/Catalina/localhost/carlos.xml": {
-      "reason": "Debian conffile tests check the published Tomcat context bytes and verify a real package upgrade preserves the operator’s local changes.",
+      "reason": "Debian conffile tests check the published Tomcat context bytes and verify a real package upgrade preserves the operator\u2019s local changes.",
       "tests": [
         "debian/assets/tests/test_install_configuration_recovery.py",
         "scripts/deb-docker-validation.sh"
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
       ]
     },
     "debian/assets/tomcat/logging.properties": {
-      "reason": "Debian conffile tests check the published logging defaults and verify a real package upgrade preserves the operator’s local changes.",
+      "reason": "Debian conffile tests check the published logging defaults and verify a real package upgrade preserves the operator\u2019s local changes.",
       "tests": [
         "debian/assets/tests/test_install_configuration_recovery.py",
         "scripts/deb-docker-validation.sh"
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11214,7 +12829,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11228,7 +12844,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11242,7 +12859,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11256,7 +12874,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11457,7 +13076,8 @@
       ],
       "checks": [
         "java-native-flyway",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T04",
@@ -11510,7 +13130,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingFileWriteException.java": {
-      "reason": "Sequence exhaustion and output failures must return an actionable result without exposing a filename or a patient’s details.",
+      "reason": "Sequence exhaustion and output failures must return an actionable result without exposing a filename or a patient\u2019s details.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipReportGenerationServiceDependencyInjectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimExtractServiceUnitTest.java"
@@ -11524,7 +13144,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewGenGroupReport2Action.java": {
-      "reason": "The second pass of a hybrid OHIP run must retain the first pass’s failed providers alongside any new failure.",
+      "reason": "The second pass of a hybrid OHIP run must retain the first pass\u2019s failed providers alongside any new failure.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/ReportActionDependencyInjectionUnitTest.java"
       ],
@@ -11533,6 +13153,19 @@
       ],
       "workstreams": [
         "T23",
+        "T34"
+      ]
+    },
+    "scripts/migration/o19/export-medication-floats.py": {
+      "reason": "The installed OSCAR19 exporter supplements medication FLOAT values after validating the SQL dump completion boundary. The tests verify that partial dumps stop before clinical value reads and that the genuine completion trailer is retained.",
+      "tests": [
+        "scripts/migration/o19/tests/test_medication_float_export.py"
+      ],
+      "checks": [
+        "o19-generator-python"
+      ],
+      "workstreams": [
+        "T25",
         "T34"
       ]
     },
@@ -11666,7 +13299,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp": {
-      "reason": "Add Tickler requests focus and selects patient search on an untouched form. The Chromium fixture holds page load open and checks that a clinician’s reminder edit or patient-search selection survives. The installed CRUD workflow submits the reminder and reads its saved text.",
+      "reason": "Add Tickler requests focus and selects patient search on an untouched form. The Chromium fixture holds page load open and checks that a clinician\u2019s reminder edit or patient-search selection survives. The installed CRUD workflow submits the reminder and reads its saved text.",
       "tests": [
         "scripts/tickler-crud-browser-check.js",
         "scripts/tickler-crud-playwright-checks.js"
@@ -11779,7 +13412,8 @@
         "node-all",
         "debian-python",
         "package-clean-reinstall",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26",
@@ -11799,6 +13433,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -11874,6 +13509,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -11922,6 +13558,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -15202,7 +16839,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingON3rdInv.jsp": {
-      "reason": "Renders the Ontario third-party invoice with an unreadable amount and shows the 'AMOUNT UNREADABLE — DO NOT REMIT.' banner with a real em dash (U+2014, never the misread U+00E2 U+0080 U+0094, a replacement character or a visible &#8212;) in a text/html;charset=UTF-8 response, and no banner when every amount is readable (#6305).",
+      "reason": "Renders the Ontario third-party invoice with an unreadable amount and shows the 'AMOUNT UNREADABLE \u2014 DO NOT REMIT.' banner with a real em dash (U+2014, never the misread U+00E2 U+0080 U+0094, a replacement character or a visible &#8212;) in a text/html;charset=UTF-8 response, and no banner when every amount is readable (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -15216,7 +16853,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONHistory.jsp": {
-      "reason": "Renders the Ontario billing history popup from a partial history model and shows the 'A loader error truncated this list — please refresh or contact admin before' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete history while the history table still renders (#6305).",
+      "reason": "Renders the Ontario billing history popup from a partial history model and shows the 'A loader error truncated this list \u2014 please refresh or contact admin before' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete history while the history table still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -15230,7 +16867,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONHistorySpec.jsp": {
-      "reason": "Renders the service-code-filtered billing history popup from a partial model and shows the 'A loader error truncated this list — please refresh or contact admin.' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete list while the search form still renders (#6305).",
+      "reason": "Renders the service-code-filtered billing history popup from a partial model and shows the 'A loader error truncated this list \u2014 please refresh or contact admin.' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete list while the search form still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -15244,7 +16881,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp": {
-      "reason": "Renders the Ontario invoice report with three unreadable total rows and shows '3 row(s) had unreadable amounts and were skipped — refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning when every total is readable while the report form still renders (#6305).",
+      "reason": "Renders the Ontario invoice report with three unreadable total rows and shows '3 row(s) had unreadable amounts and were skipped \u2014 refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning when every total is readable while the report form still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -15258,7 +16895,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/onGenRA.jsp": {
-      "reason": "Renders the billing reconciliation page after a failed RA import (raImportFailed) and shows the 'RA import failed — see server log for details.' alert with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no alert after a successful import while the RA table still renders (#6305).",
+      "reason": "Renders the billing reconciliation page after a failed RA import (raImportFailed) and shows the 'RA import failed \u2014 see server log for details.' alert with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no alert after a successful import while the RA table still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -15272,7 +16909,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/onGenRAError.jsp": {
-      "reason": "Renders the reconciliation error report from a partial model and shows 'A loader error truncated this list — refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete grid while the provider filter still renders (#6305).",
+      "reason": "Renders the reconciliation error report from a partial model and shows 'A loader error truncated this list \u2014 refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete grid while the provider filter still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -15591,7 +17228,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp": {
-      "reason": "Rendered from the request EFormSavedRenderResponse.missing really builds, the eForm missing-content page shows every render issue flag as Yes/No (Oui/Non, Sí/No) in the page's language for both values, never raw true/false, with the localized first line and counts, and the approval form posts the issued one-time token to eform/saveEFormAsEDoc.",
+      "reason": "Rendered from the request EFormSavedRenderResponse.missing really builds, the eForm missing-content page shows every render issue flag as Yes/No (Oui/Non, S\u00ed/No) in the page's language for both values, never raw true/false, with the localized first line and counts, and the approval form posts the issued one-time token to eform/saveEFormAsEDoc.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMissingContentJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMessageUnitTest.java",
@@ -15803,7 +17440,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg1.jsp": {
-      "reason": "BC-AR 2020 page 1, opened as a new form, lists the language option NOB as 'Norwegian Bokmål' with the å intact and no replacement character under the ISO-8859-1 read Jasper gives a page without pageEncoding (#6305).",
+      "reason": "BC-AR 2020 page 1, opened as a new form, lists the language option NOB as 'Norwegian Bokm\u00e5l' with the \u00e5 intact and no replacement character under the ISO-8859-1 read Jasper gives a page without pageEncoding (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/BcAntenatalRecordPageOneJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java",
@@ -15820,7 +17457,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formbcarpg1.jsp": {
-      "reason": "The original BC-AR page 1, opened as a new form, labels the father's ethnic origin 'ETHNIC ORIGIN OF NEWBORN’S FATHER' with the typographic apostrophe intact and no replacement character under Jasper's ISO-8859-1 page read (#6305).",
+      "reason": "The original BC-AR page 1, opened as a new form, labels the father's ethnic origin 'ETHNIC ORIGIN OF NEWBORN\u2019S FATHER' with the typographic apostrophe intact and no replacement character under Jasper's ISO-8859-1 page read (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/BcAntenatalRecordPageOneJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java",
@@ -15856,7 +17493,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/lab/DemographicLab.jsp": {
-      "reason": "The patient-less lab list labels each row's forward/file checkbox with visually hidden text \"Select — Date of Test: <date>\" whose em dash is real (served as &#8212;; no U+FFFD or em-dash mojibake), in English and French, for rows the page builds through CommonLabResultData and Hl7textResultsData; a one-patient list has no row checkboxes.",
+      "reason": "The patient-less lab list labels each row's forward/file checkbox with visually hidden text \"Select \u2014 Date of Test: <date>\" whose em dash is real (served as &#8212;; no U+FFFD or em-dash mojibake), in English and French, for rows the page builds through CommonLabResultData and Hl7textResultsData; a one-patient list has no row checkboxes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/DemographicLabJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java",
@@ -16445,6 +18082,20 @@
         "T17"
       ]
     },
+    "src/main/webapp/rx/styles.css": {
+      "reason": "The legacy editor tests verify that this stylesheet keeps the five dosing labels accessible and that the JSP associates each label with its selector.",
+      "tests": [
+        "scripts/rx-legacy-editor-form.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T05",
+        "T40"
+      ]
+    },
     "src/main/webapp/share/javascript/carlos-ajax.js": {
       "reason": "Pins that the real CarlosAjax transport exposes case-insensitive response headers (X-Carlos-Note-Lock-Lost) to onFailure and onComplete, even after onFailure aborts the XHR, so chart draft recovery after lock loss can detect the refusal (#6279).",
       "tests": [
@@ -16495,6 +18146,227 @@
       "workstreams": [
         "T13",
         "T23"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": {
+      "reason": "The resolver matrix checks native and imported prescriptions, missing and conflicting evidence, one read per affected patient, and the exact dispensing unit on a saved renewal and its pharmacy message. The H2 test verifies the original rows and receipts byte for byte.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T05",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java": {
+      "reason": "The H2 integration test reads applied import units, their matching preparation and authenticated receipt through the DAO and verifies the original chart after issuing a new order.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-import"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java": {
+      "reason": "The codec and medication tests exercise authenticated and historical receipts and reject altered references and a different patient.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodecUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLegacyProjectionService.java": {
+      "reason": "Legacy whole-chart exports and default REST readers retain their completeness checks. The opt-in medication list identifies the protected original medication fields available for the chart.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLegacyProjectionServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T05",
+        "T20"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverter.java": {
+      "reason": "The default converter refuses an imported transfer unless a source-aware implementation handles it. Detailed REST medication reads exercise the concrete converter.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/conversion/DrugConverterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/DrugSearchResponse.java": {
+      "reason": "An authorized detailed medication list includes a link to retained original CDS fields when present. The existing native-only response keeps its wire shape.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "public-api-oracle"
+      ],
+      "workstreams": [
+        "T05",
+        "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManager.java": {
+      "reason": "A missing prescription has a typed manager result and the dispensing API returns HTTP 404. The manager and HTTP tests exercise both boundaries.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/managers/RxManagerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T05"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/StringUtils.java": {
+      "reason": "XML archive export respects dictionary limits counted in Unicode characters and preserves supplementary characters. Java tests parse the exported prescription.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/util/StringUtilsUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.63__widen_oscar_lab_fields.sql": {
+      "reason": "The OSCAR preflight, copy and merge exercise both shared lab fields. Fresh Flyway databases verify the final capacities and helper cleanup. The installed Inbox and mapping screens render longer values.",
+      "tests": [
+        "scripts/migration/o19/tests/test_text_capacity.py",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedTextMariaDbIntegrationTest.java",
+        "scripts/native-cast-inbox-lab-dates-playwright-checks.js",
+        "scripts/measurement-map-admin-playwright-checks.js"
+      ],
+      "checks": [
+        "o19-generator-python",
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T04",
+        "T14",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.65__finish_oscar_text_widening.sql": {
+      "reason": "The OSCAR preflight, copy and merge exercise both shared lab fields. Fresh Flyway databases verify the final capacities and helper cleanup. The installed Inbox and mapping screens render longer values.",
+      "tests": [
+        "scripts/migration/o19/tests/test_text_capacity.py",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedTextMariaDbIntegrationTest.java",
+        "scripts/native-cast-inbox-lab-dates-playwright-checks.js",
+        "scripts/measurement-map-admin-playwright-checks.js"
+      ],
+      "checks": [
+        "o19-generator-python",
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T04",
+        "T14",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/on/V1.0.59.64__widen_oscar_billing_fields.sql": {
+      "reason": "The Ontario import copies four extended billing fields. JPA reads back each identifier with leading zeroes and its trailing space.",
+      "tests": [
+        "scripts/migration/o19/tests/test_text_capacity.py",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedBillingMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "o19-generator-python",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "debian/control": {
+      "reason": "The installed package requires the CLI version that can resume before copy across the Beta 11 schema migration. The candidate and upgrade checks verify the exact companion package and dependency floor.",
+      "tests": [
+        "scripts/ci/test_candidate_cli_package.py",
+        "scripts/ci/test_lifecycle_baselines.py",
+        "scripts/ci/test_package_lifecycle.py"
+      ],
+      "checks": [
+        "evidence-self-tests",
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
+      ],
+      "workstreams": [
+        "T25",
+        "T26"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextInfo.java": {
+      "reason": "The lab report entity reads an 80,000-byte imported discipline. In both date modes the Inbox shows the full ORU_R01 observation description and abbreviates long unprefixed labels.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedTextMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/LabResultDataUnitTest.java",
+        "scripts/native-cast-inbox-lab-dates-playwright-checks.js"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-all",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T04",
+        "T14",
+        "T25"
+      ]
+    },
+    "src/main/resources/cds-export/source-schema/hl7TextInfo.json": {
+      "reason": "The generated export descriptor records the physical discipline capacity in the lab report row.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
+      ],
+      "workstreams": [
+        "T20"
       ]
     }
   },

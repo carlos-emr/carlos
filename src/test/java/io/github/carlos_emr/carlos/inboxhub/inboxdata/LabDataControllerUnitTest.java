@@ -42,6 +42,16 @@ import static org.mockito.Mockito.when;
 @Tag("lab")
 class LabDataControllerUnitTest extends CarlosUnitTestBase {
     @Test
+    void shouldRefuseInboxQuery_whenNoLoginIsGiven() {
+        InboxhubQuery query = new InboxhubQuery();
+
+        // An explicit refusal, not a NullPointerException from the session lookup.
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new LabDataController().sanitizeInboxFormQuery(null, query, null, null))
+                .isInstanceOf(SecurityException.class).hasMessage("missing session");
+    }
+
+    @Test
     void shouldEncodeHrmDuplicateIdsOnce_whenBuildingInboxLink() {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
@@ -137,6 +147,91 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         assertThat(boundsPassedToEachSource(new LabDataController(clock), query)).containsExactly(null, null, null);
     }
 
+    @Test
+    void shouldWrapSqlExceptionAsIllegalStateException_whenCategoryDataPopulationFails() {
+        InboxhubQuery query = new InboxhubQuery();
+        query.setSearchProviderNo("-1");
+        query.setDemographicNo("0");
+        query.setPatientFirstName("");
+        query.setPatientLastName("");
+        query.setPatientHealthNumber("");
+        try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class,
+                (mock, context) -> org.mockito.Mockito.doThrow(new java.sql.SQLException("boom"))
+                        .when(mock).populateCountsAndPatients())) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new LabDataController().getCategoryData(query))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Could not read inbox category counts")
+                    .hasCauseInstanceOf(java.sql.SQLException.class);
+        }
+    }
+
+    @Test
+    void shouldReturnPopulatedCountsWithoutPatientRule_whenNoLoginIsGiven() throws Exception {
+        InboxhubQuery query = emptyPatientQuery();
+        try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            var result = new LabDataController().getCategoryData(query);
+
+            assertThat(categoryData.constructed()).containsExactly(result);
+            verify(result).populateCountsAndPatients();
+            org.mockito.Mockito.verify(result, org.mockito.Mockito.never()).setHrmPatientReadable(any());
+        }
+    }
+
+    @Test
+    void shouldLimitHrmCountsToReadablePatients_whenALoginIsGiven() throws Exception {
+        createAndRegisterMock(SecurityInfoManager.class);
+        InboxhubQuery query = emptyPatientQuery();
+        try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            var result = new LabDataController().getCategoryData(mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class), query);
+
+            // The HRM counts and patient list are filtered by what this login may open, before they are read.
+            var order = org.mockito.Mockito.inOrder(result);
+            order.verify(result).setHrmPatientReadable(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).populateCountsAndPatients();
+        }
+    }
+
+    private static InboxhubQuery emptyPatientQuery() {
+        InboxhubQuery query = new InboxhubQuery();
+        query.setSearchProviderNo("-1");
+        query.setDemographicNo("0");
+        query.setPatientFirstName("");
+        query.setPatientLastName("");
+        query.setPatientHealthNumber("");
+        return query;
+    }
+
+    @Test
+    void shouldMarkInboxDocumentsIncomplete_whenDocumentResultsOmitRows() {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        InboxResultsDao documents = mock(InboxResultsDao.class);
+        LabResultData doc = report("99", "Patient A", "N");
+        when(documents.readDocumentResults(anyString(), any(), anyString(), anyString(), anyString(),
+                anyString(), anyBoolean(), anyInt(), anyInt(), anyBoolean(), any(), any(), any(), any()))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults(
+                        new ArrayList<>(List.of(doc)), 2));
+        springUtilsMock.when(() -> SpringUtils.getBean("inboxResultsDao")).thenReturn(documents);
+
+        org.springframework.mock.web.MockHttpServletRequest request =
+                new org.springframework.mock.web.MockHttpServletRequest();
+        try (var servletContext = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class)) {
+            servletContext.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+
+            InboxhubQuery query = new InboxhubQuery();
+            query.setDoc(true);
+            query.setSearchProviderNo("999998");
+            query.setPage(1);
+            query.setPageSize(20);
+
+            ArrayList<LabResultData> result = new LabDataController().getLabData(null, query);
+            assertThat(result).containsExactly(doc);
+            assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(Boolean.TRUE);
+        }
+    }
+
     private static InboxhubQuery allTypesQuery(String status) {
         InboxhubQuery query = new InboxhubQuery();
         query.setStatus(status);
@@ -144,6 +239,28 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         query.setPage(1);
         query.setPageSize(20);
         return query;
+    }
+
+    @Test
+    void shouldIncludeTheEndOfTheLastDay_whenSearchingHospitalReportsByDate() {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        springUtilsMock.when(() -> SpringUtils.getBean("inboxResultsDao")).thenReturn(mock(InboxResultsDao.class));
+        LabDataController controller = new LabDataController();
+        InboxhubQuery query = allTypesQuery("N");
+        query.setHrm(true);
+        query.setStartDate("2026-03-03");
+        query.setEndDate("2026-03-05");
+        try (var labs = mockConstruction(CommonLabResultData.class);
+             var reports = mockConstruction(HRMResultsData.class)) {
+            controller.getLabData(null, query);
+            Date newest = new Date(controller.convertDate("2026-03-06").getTime() - 1);
+            verify(reports.constructed().get(0)).populateHRMdocumentsResultsData(isNull(), eq("999998"),
+                    eq(""), eq(""), eq(""), isNull(), eq("N"), eq(newest), eq(controller.convertDate("2026-03-03")),
+                    eq(true), eq(0), eq(20), isNull());
+        }
     }
 
     /** The acknowledgement bound each source received: documents, labs, then HRM reports. */

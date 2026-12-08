@@ -16,7 +16,6 @@ import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
@@ -35,11 +34,9 @@ class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        Object previous = ReflectionTestUtils.getField(EctDisplayMsg2Action.class, "messagingManager");
-        ReflectionTestUtils.setField(EctDisplayMsg2Action.class, "messagingManager", manager);
         try (var servlet = mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            var action = spy(new EctDisplayMsg2Action());
+            var action = spy(new EctDisplayMsg2Action(security, manager));
             doReturn("Messages").when(action).getText(anyString());
             var bean = mock(EctSessionBean.class);
             bean.demographicNo = "101";
@@ -57,8 +54,6 @@ class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
                 assertThat(parameters).containsExactlyInAnyOrderEntriesOf(Map.of("orderby", "date", "boxType", "3",
                         "demographic_no", "101", "providerNo", "999998", "userName", name));
             }
-        } finally {
-            ReflectionTestUtils.setField(EctDisplayMsg2Action.class, "messagingManager", previous);
         }
     }
 }

@@ -83,12 +83,6 @@ public interface ScheduleManager {
     public Appointment getAppointment(LoggedInInfo loggedInInfo, Integer appointmentId);
 
     /**
-     * Legacy server-entity update used by SOAP; does not validate a client's read version.
-     * Read/echo clients must use the versioned overload below to reject lost updates.
-     */
-    public void updateAppointment(LoggedInInfo loggedInInfo, Appointment appointment);
-
-    /**
      * Archives and edits the locked current row, validating the client's read version when supplied.
      * Missing or blank versions preserve legacy last-writer-wins behavior.
      *
@@ -160,6 +154,10 @@ public interface ScheduleManager {
      * @throws SecurityException when the caller lacks the _appointment delete privilege
      */
     Appointment removeAppointment(LoggedInInfo loggedInInfo, Integer appointmentId, String expectedVersion);
+
+    /** Run the cut preparation on the authorized, locked row before archiving or removing it. */
+    Appointment removeAppointment(LoggedInInfo loggedInInfo, Integer appointmentId, String expectedVersion,
+                                  java.util.function.Consumer<Appointment> beforeRemoval);
 
     public List<Appointment> getAppointmentsForDateRangeAndProvider(LoggedInInfo loggedInInfo, Date startTime, Date endTime, String providerNo);
 

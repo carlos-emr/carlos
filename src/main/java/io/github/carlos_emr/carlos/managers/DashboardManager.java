@@ -28,6 +28,7 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026.
  */
 package io.github.carlos_emr.carlos.managers;
 
@@ -83,15 +84,30 @@ public interface DashboardManager {
     List<Dashboard> getActiveDashboards(LoggedInInfo loggedInInfo);
 
     /**
-     * Add a new Dashboard entry or edit an old one.
+     * Add a dashboard or edit an existing dashboard without an administration revision.
+     * Callers submitting an edited form supply its revision to the three-argument overload.
      */
     boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard);
 
+    /** Saves metadata using the displayed administration revision. A null revision skips the revision check. */
+    boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard, String revision);
+
     /**
-     * Toggles the Dashboard active boolean switch. True for active, false for not
-     * active.
+     * Set the active state of an unlocked dashboard. Requires dashboard write access.
+     *
+     * @param loggedInInfo LoggedInInfo identifying the caller whose write privilege is checked
+     * @param dashboardId int identifier of the dashboard to update
+     * @param state Boolean desired active state, never null: true for active, false for inactive
      */
     void toggleDashboardActive(LoggedInInfo loggedInInfo, int dashboardId, Boolean state);
+
+    /**
+     * Accept a status form if its revision is current or the desired status already holds.
+     *
+     * @param revision the displayed administration revision, or null to skip the revision check
+     * @return true when accepted, false for denied access, a locked or missing dashboard, or a stale change
+     */
+    boolean toggleDashboardActive(LoggedInInfo loggedInInfo, int dashboardId, Boolean state, String revision);
 
     /**
      * Retrieves an XML file from a servlet request object and then saves it to

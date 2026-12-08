@@ -61,8 +61,10 @@
             and without this exclusion Struts claims the request and 404s before the
             servlet runs, breaking prescription faxing.
          4. Serve only the two packaged Ontario MOH stylesheets through the default
-            servlet; their extension is otherwise interpreted as an action name. -->
-    <constant name="struts.action.excludePattern" value="^(?!(/[^/]+)?/(eform/efmformrtl_templates|library/eforms/signatureControl)\.jsp$).*\.(css|js|json|png|jpg|jpeg|bmp|gif|svg|ico|map|woff|woff2|ttf|eot|html|htm|jsp|jspf)$|^(/[^/]+)?/WEB-INF/.*|^/ws/.*|^/servlet/.*|^(/[^/]+)?/(patientlistbyappt|form/createpdf|form/createcustomedpdf|eform/createpdf|imageRenderingServlet|contentRenderingServlet(?:/.*)?|EFormSignatureViewForPdfGenerationServlet|EFormImageViewForPdfGenerationServlet|EFormApCacheForPdfGenerationServlet|EFormViewForPdfGenerationServlet|eformViewForPdfGenerationServlet)$|^(/[^/]+)?/billing/CA/ON/(ES|OU)\.xsl$|^/csrfguard$" />
+            servlet; their extension is otherwise interpreted as an action name.
+         5. Leave /loginResource/* (the login page's clinic and support logos) to its servlet,
+            LoginResourceAction. Struts otherwise tries the request as an action first. -->
+    <constant name="struts.action.excludePattern" value="^(?!(/[^/]+)?/(eform/efmformrtl_templates|library/eforms/signatureControl)\.jsp$).*\.(css|js|json|png|jpg|jpeg|bmp|gif|svg|ico|map|woff|woff2|ttf|eot|html|htm|jsp|jspf)$|^(/[^/]+)?/WEB-INF/.*|^/ws/.*|^/servlet/.*|^(/[^/]+)?/(patientlistbyappt|form/createpdf|form/createcustomedpdf|eform/createpdf|imageRenderingServlet|contentRenderingServlet(?:/.*)?|EFormSignatureViewForPdfGenerationServlet|EFormImageViewForPdfGenerationServlet|EFormApCacheForPdfGenerationServlet|EFormViewForPdfGenerationServlet|eformViewForPdfGenerationServlet)$|^(/[^/]+)?/billing/CA/ON/(ES|OU)\.xsl$|^/csrfguard$|^(/[^/]+)?/loginResource/.*" />
     <constant name="struts.custom.i18n.resources" value="oscarResources,MessageResources_mcedt"/>
     <constant name="struts.multipart.maxSize" value="52428800" />
     <!-- Use stream-based multipart parser (reads from getInputStream()) instead of the default
@@ -94,12 +96,19 @@
     <package name="carlos-default" extends="struts-default" abstract="true" strict-method-invocation="true">
         <interceptors>
             <interceptor name="carlosException" class="io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor"/>
+            <interceptor name="carlosI18n" class="io.github.carlos_emr.carlos.app.CarlosI18nInterceptor"/>
             <interceptor-stack name="carlosDefaultStack">
                 <interceptor-ref name="carlosException"/>
                 <interceptor-ref name="alias"/>
                 <interceptor-ref name="servletConfig"/>
                 <interceptor-ref name="httpMethod"/>
-                <interceptor-ref name="i18n"/>
+                <interceptor-ref name="actionExtension"/>
+                <interceptor-ref name="carlosI18n"/>
+                <!-- Enforcing baseline CSP (frame-ancestors, base-uri, object-src, form-action)
+                     is owned by ResponseDefaultsFilter for carlosDefaultStack, carlosBasicStack,
+                     non-Struts servlets, and standalone deployments, matching packaged nginx.
+                     Struts' csp interceptor remains report-only here to stage nonce-based
+                     script-src enforcement across legacy JSP views (see docs/security/content-security-policy.md). -->
                 <interceptor-ref name="csp">
                     <param name="disabled">false</param>
                     <param name="enforcingMode">false</param>
@@ -140,6 +149,7 @@
                 <interceptor-ref name="carlosException"/>
                 <interceptor-ref name="servletConfig"/>
                 <interceptor-ref name="httpMethod"/>
+                <interceptor-ref name="actionExtension"/>
                 <interceptor-ref name="prepare"/>
                 <interceptor-ref name="checkbox"/>
                 <interceptor-ref name="datetime"/>
@@ -150,6 +160,16 @@
             </interceptor-stack>
         </interceptors>
         <default-interceptor-ref name="carlosDefaultStack"/>
+        <!-- Struts 7.5's fetchMetadata interceptor (in carlosDefaultStack above; carlosBasicStack
+             has none) refuses a cross-site POST navigation by returning the result name "403" and
+             sets no status itself. With no result of that name the refusal surfaced as an
+             unresolvable-result error; map it to a real 403 sent through the container's error
+             page. Every module package inherits it. -->
+        <global-results>
+            <result name="403" type="httpheader">
+                <param name="error">403</param>
+            </result>
+        </global-results>
     </package>
 
     <include file="struts-admin.xml"/>

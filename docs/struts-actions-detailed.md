@@ -900,17 +900,19 @@ General reporting functionality.
 |-------------|------------|-------------|
 | report/CreateDemographicSet | io.github.carlos_emr.carlos.report.pageUtil.RptCreateDemographicSet2Action | Creates demographic report sets |
 | report/DeleteDemographicReport | io.github.carlos_emr.carlos.report.pageUtil.RptDemographQueryFavouriteDelete2Action | Deletes demographic reports |
-| report/DeleteLetter | io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action | Deletes patient letters |
+| report/DeleteLetter | io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action | Archives patient letter templates (`_admin` / `_admin.reporting` write) |
 | report/DemographicReport | io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Action | Generates demographic reports |
 | report/DemographicSetEdit | io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEdit2Action | Edits demographic sets |
-| report/DownloadLetter | io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLetters2Action | Downloads patient letters |
+| report/DownloadLetter | io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLetters2Action | Downloads stored or starter HTML letter templates as attachments (`_admin` / `_admin.reporting` write) |
 | report/DxresearchReport | io.github.carlos_emr.carlos.commn.web.DxresearchReport2Action | Generates diagnostic research reports |
 | report/GenerateEnvelopes | io.github.carlos_emr.carlos.report.pageUtil.GenerateEnvelopes2Action | Generates mailing envelopes |
-| report/GenerateLetters | io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLetters2Action | Generates patient letters |
-| report/ManageLetters | io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action | Manages patient letters |
+| report/GenerateLetters | io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLetters2Action | Generates patient letters as PDFs from validated HTML templates (`_report` read) |
+| report/ManageLetters | io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action | Validates and stores uploaded HTML patient letter templates (`_admin` / `_admin.reporting` write) |
+| report/PreviewLetter | io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action | Streams an inline PDF preview of a validated HTML letter template (`_admin` / `_admin.reporting` write) |
 | report/printLabDaySheetAction | io.github.carlos_emr.carlos.report.pageUtil.printLabDaySheet2Action | Prints lab day sheets |
 | report/RemoveClinicalReport | io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RemoveClinicalReportFromHistory2Action | Removes clinical reports from history |
 | report/SetEligibility | io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibility2Action | Sets demographic eligibility |
+| report/ViewManageLetters | io.github.carlos_emr.carlos.report.pageUtil.ViewManageLetters2Action | Displays Manage Letters template library and placeholder reference (`_admin` / `_admin.reporting` write) |
 
 ## Run Clinical Report Module
 

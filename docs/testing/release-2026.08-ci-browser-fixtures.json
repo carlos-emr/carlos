@@ -77,7 +77,7 @@
         "scripts/rtl-measurement-browser-check.js"
       ],
       "source": "scripts/rtl-measurement-browser-check.js",
-      "sourceSha256": "c4f40caec250981165e96a9b886457455bffae80d1f928ac6316985dae9046b9",
+      "sourceSha256": "56b105440495989754cbdd25f84576e6870ddd5a952eda92083fae3fe1ca1c15",
       "minimumAssertions": 202
     },
     {
@@ -99,6 +99,16 @@
       "source": "scripts/tablet-signature-browser-check.js",
       "sourceSha256": "b091f4eb2ee9fdbdf96a9b27742e639bb756b256014c16a0f8783c5dea7f5be7",
       "minimumAssertions": 43
+    },
+    {
+      "id": "eform-select-prefill-fixture-check",
+      "command": [
+        "node",
+        "scripts/eform-select-prefill-fixture-check.js"
+      ],
+      "source": "scripts/eform-select-prefill-fixture-check.js",
+      "sourceSha256": "4df6caf619aae62aa43c28360207228479edd3d69d1e8c73acb61f031faecbf1",
+      "minimumAssertions": 87
     },
     {
       "id": "dashboard-tickler-picker-browser-check",
@@ -247,5 +257,5 @@
       ]
     }
   ],
-  "workflowSha256": "4cc2ede972327729233365e1cb815def653fd279ff46b8414896980cd2a14cb9"
+  "workflowSha256": "87178a3d35b540c25389f0fcc1c0de1c0d8df1fe8282f3c9c7ec10b6685e8c41"
 }

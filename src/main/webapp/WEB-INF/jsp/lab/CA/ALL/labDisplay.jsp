@@ -329,7 +329,7 @@
             handler = Factory.getHandler(segmentID);
             handlers.add(handler);
 
-        if ("ExcellerisON".equals(handler.getMsgType()) && segmentIDs.length > 1) {
+        if (handler != null && "ExcellerisON".equals(handler.getMsgType()) && segmentIDs.length > 1) {
             LabVersionComparator labVersionComparator = new LabVersionComparator(Arrays.asList(segmentIDs));
             duplicateOfLab = labVersionComparator.isLabDuplicate(segmentID);
             missingTests = labVersionComparator.findMissingTests(segmentID, true);
@@ -341,6 +341,26 @@
             segmentIDs = segmentIdList.toArray(new String[segmentIdList.size()]);
 
             hl7 = Factory.getHL7Body(segmentID);
+        }
+
+        if (handler == null || handlers.contains(null)) {
+            // A stored report its parser cannot read has no handler: an ExcellerisON body the
+            // Ontario parser refuses (earlier releases stored such bodies through the generic
+            // parser), or a LAB_TYPES override naming a parser for other reports. Nothing below
+            // can render without one, so say so instead of failing with a NullPointerException.
+%>
+<!DOCTYPE HTML>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
+<head>
+    <meta charset="UTF-8">
+    <title><fmt:message key="oscarMDS.segmentDisplay.msgUnreadable"/></title>
+</head>
+<body>
+<p role="alert" data-testid="lab-unreadable"><fmt:message key="oscarMDS.segmentDisplay.msgUnreadable"/></p>
+</body>
+</html>
+<%
+            return;
         }
 
         // The demographic lookup and the READ audit below key on segmentID, so they run only
@@ -437,7 +457,7 @@ if (securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", demoI) && is
 %>
 <!DOCTYPE HTML>
 
-<html>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
@@ -1633,7 +1653,7 @@ input[id^='acklabel_']{
 
     <fieldset <%= versionChainReliable ? "" : "disabled" %>>
     <form name="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"
-          id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method="post" onsubmit="javascript:void(0);"
+          id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method="post" onsubmit="return false;"
           action="javascript:void(0);">
         <input type="hidden" name="CSRF-TOKEN" value="">
 
@@ -1779,7 +1799,14 @@ input[id^='acklabel_']{
 
                                 <% } %>
 </div>
-                            </td>
+                            <% if (remoteFacilityIdString == null && hl7Lab != null && "ExcellerisON".equals(handler.getMsgType())
+                                        && StringUtils.isNotBlank(hl7Lab.getDiscipline())) { %>
+                                <div class="text-break" data-testid="lab-discipline">
+                                    <strong><fmt:message key="oscarMDS.index.msgDiscipline"/></strong>
+                                    <span><carlos:encode value='<%= hl7Lab.getDiscipline() %>' context="html"/></span>
+                                </div>
+                                <% } %>
+                                </td>
                         </tr>
                         <tr>
                             <td>
@@ -2837,14 +2864,14 @@ input[id^='acklabel_']{
                                				}%>
 
 
-                    <% if(handler instanceof AlphaHandler && "FT".equals(handler.getOBXValueType(j, k))) { %>
+                    <% if(handler instanceof AlphaHandler && "FT".equals(handler.getOBXValueType(j, k)) && org.apache.commons.lang3.StringUtils.isBlank(handler.getOBXAbnormalFlag(j, k))) { %>
                 <td colspan="4">
                     <pre style="font-family:Courier New, monospace;">       <carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%=handler.isTestResultBlocked(j, k) ? "<a href='#' title='Do Not Disclose Without Explicit Patient Consent'>(BLOCKED)</a>" : ""%></pre>
                 </td>
                     <%
                                        			lastObxSetId = ((AlphaHandler)handler).getObxSetId(j,k);
 
-                                           } else if(handler instanceof PATHL7Handler && "FT".equals(handler.getOBXValueType(j, k)) && (handler.getOBXReferenceRange(j,k).isEmpty() && handler.getOBXUnits(j,k).isEmpty())){
+                                           } else if(handler instanceof PATHL7Handler && "FT".equals(handler.getOBXValueType(j, k)) && org.apache.commons.lang3.StringUtils.isBlank(handler.getOBXAbnormalFlag(j, k)) && (handler.getOBXReferenceRange(j,k).isEmpty() && handler.getOBXUnits(j,k).isEmpty())){
                                         	  %>
                 <td colspan="4">
                     <carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>

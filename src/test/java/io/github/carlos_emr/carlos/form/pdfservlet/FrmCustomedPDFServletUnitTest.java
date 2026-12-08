@@ -192,6 +192,213 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         registerMock(DrugDao.class, drugDao);
         providerExtDao = mock(ProviderExtDao.class);
         registerMock(ProviderExtDao.class, providerExtDao);
+        // Every render first needs a session with prescription read access (the upfront gate);
+        // the per-patient checks each scenario stubs come after it.
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq(SecurityInfoManager.READ), isNull()))
+                .thenReturn(true);
+    }
+
+    /**
+     * The renderer refuses an anonymous request (401) and a caller without prescription read access
+     * (403) on its own, before it reads the prescription, the signature or the patient, should
+     * LoginFilter ever be bypassed. Both the print and the fax path are covered; a GET fax is still
+     * answered 405 first (see {@link #shouldRejectFax_whenRequestMethodIsNotPost()}).
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    @DisplayName("should refuse a render without a session or without prescription read before any lookup")
+    void shouldRefuseRender_whenCallerIsAnonymousOrLacksPrescriptionRead(boolean fax, boolean signedIn)
+            throws Exception {
+        MockHttpServletRequest request = fax ? createFaxRequest() : createPreviewRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        stubRecordDemographic();
+        LoggedInInfo loggedInInfo = signedIn ? mock(LoggedInInfo.class) : null;
+        if (signedIn) {
+            when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq(SecurityInfoManager.READ), isNull()))
+                    .thenReturn(false);
+        }
+        FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+        servlet.init(new MockServletConfig(new MockServletContext()));
+
+        serviceAs(servlet, request, response, loggedInInfo);
+
+        assertThat(response.getStatus()).isEqualTo(signedIn ? HttpServletResponse.SC_FORBIDDEN
+                : HttpServletResponse.SC_UNAUTHORIZED);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        // The error page shows the reason through the refusal key, as for the renderer's other refusals.
+        assertThat(request.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo(signedIn ? "error.refusal.prescriptionReadRequired" : "error.refusal.loginRequired");
+        org.mockito.Mockito.verifyNoInteractions(prescriptionDao, digitalSignatureManager, demographicManager,
+                drugDao, faxConfigDao, faxManager, faxJobDao, providerDao);
+        if (signedIn) {
+            verify(securityInfoManager).hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, null);
+            org.mockito.Mockito.verifyNoMoreInteractions(securityInfoManager);
+        } else {
+            org.mockito.Mockito.verifyNoInteractions(securityInfoManager);
+        }
+    }
+
+    /**
+     * Serves {@code request} as a provider whose prescriptions print a QR code: the HL7 message of the
+     * prescription the request names, carrying its patient's identity and medications.
+     */
+    private void serviceWithQrCode(MockHttpServletRequest request,
+            MockHttpServletResponse response, java.util.function.Consumer<MockedStatic<PrescriptionQrCodeUIBean>> check)
+            throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
+                MockedStatic<PrescriptionQrCodeUIBean> qrCodeMock = mockStatic(PrescriptionQrCodeUIBean.class)) {
+            loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                    .thenReturn(loggedInInfo);
+            qrCodeMock.when(() -> PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider("999998"))
+                    .thenReturn(true);
+            qrCodeMock.when(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(anyInt()))
+                    .thenReturn(tinyPng());
+            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+            servlet.init(new MockServletConfig(new MockServletContext()));
+            servlet.service(request, response);
+            check.accept(qrCodeMock);
+        }
+    }
+
+    /** The print path's refusal of a prescription it may not render: a 404 with nothing rendered. */
+    private static void assertPrintRefused(MockHttpServletRequest request, MockHttpServletResponse response,
+            MockedStatic<PrescriptionQrCodeUIBean> qrCodes) {
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(response.getContentType()).isNotEqualTo("application/pdf");
+        assertThat(request.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo("error.refusal.prescriptionUnavailable");
+        qrCodes.verify(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(anyInt()), never());
+    }
+
+    /**
+     * A print renders the QR code of the prescription it names, an HL7 message with that patient's identity and
+     * medications. Withholding only the signature left the rest of the page rendering for a caller who may not read
+     * the patient's prescriptions; the print is refused like a prescription that does not exist.
+     */
+    @Test
+    @DisplayName("should refuse a print of a prescription whose patient the caller may not read")
+    void shouldRefusePrint_whenCallerMayNotReadPrescriptionPatient() throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.READ),
+                eq(String.valueOf(DEMOGRAPHIC_NO)))).thenReturn(false);
+
+        serviceWithQrCode(request, response, qrCodes -> assertPrintRefused(request, response, qrCodes));
+
+        verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
+    }
+
+    @Test
+    @DisplayName("should refuse a print of a prescription whose patient record the caller may not open")
+    void shouldRefusePrint_whenPatientRecordIsClosedToCaller() throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(false);
+
+        serviceWithQrCode(request, response, qrCodes -> assertPrintRefused(request, response, qrCodes));
+
+        verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
+    }
+
+    /**
+     * A patient directive that closes the patient to the caller surfaces as an exception from the record check.
+     * It is a refusal like a closed record, not a server error, so the print answers exactly as for a
+     * prescription that does not exist.
+     */
+    @Test
+    @DisplayName("should refuse a print when a patient directive closes the prescription's patient")
+    void shouldRefusePrint_whenPatientDirectiveRefusesPatient() throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO)))
+                .thenThrow(new PatientDirectiveException("directive"));
+
+        serviceWithQrCode(request, response, qrCodes -> assertPrintRefused(request, response, qrCodes));
+
+        verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
+    }
+
+    /**
+     * The QR code used to re-read {@code scriptId} with {@code Integer.parseInt}, so {@code +1} printed
+     * prescription 1 although no prescription was loaded or authorized for it.
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @ValueSource(strings = {"abc", "+1", "99"})
+    @DisplayName("should refuse a print that names no prescription")
+    void shouldRefusePrint_whenScriptIdNamesNoPrescription(String scriptId) throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        request.removeParameter("scriptId");
+        if (scriptId != null) {
+            request.addParameter("scriptId", scriptId);
+        }
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+
+        serviceWithQrCode(request, response, qrCodes -> assertPrintRefused(request, response, qrCodes));
+    }
+
+    @Test
+    @DisplayName("should print a prescription with its QR code for a caller who may read its patient")
+    void shouldPrintPrescription_whenCallerMayReadPrescriptionPatient() throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+
+        serviceWithQrCode(request, response, qrCodes -> {
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(response.getContentType()).isEqualTo("application/pdf");
+            qrCodes.verify(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(SCRIPT_ID));
+        });
+
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO));
+    }
+
+    /**
+     * A fax renders the same page, so it too needs the record of the prescription's patient open to the caller.
+     * It answers exactly as for a script that does not exist, which keeps the wording from telling them apart.
+     */
+    @Test
+    @DisplayName("should refuse a fax of a prescription whose patient record the caller may not open")
+    void shouldRefuseFax_whenPatientRecordIsClosedToCaller(@TempDir Path tempDir) throws Exception {
+        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        String previousFaxFileLocation = CarlosProperties.getInstance().getProperty("fax_file_location");
+        Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
+        Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
+        MockHttpServletRequest request = createFaxRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        stubActiveFaxConfig();
+        stubRecordDemographic();
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(false);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        try {
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+            CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
+            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+            servlet.init(new MockServletConfig(new MockServletContext()));
+
+            serviceAs(servlet, request, response, loggedInInfo);
+
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(response.getContentAsString()).contains("fax-failure").contains("not signed");
+            assertThat(documentDir.resolve("prescription_rx-123.pdf")).doesNotExist();
+            assertThat(faxDir.resolve("prescription_rx-123.pdf")).doesNotExist();
+            verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
+            verifyFaxWasNotQueued();
+        } finally {
+            restoreProperty("DOCUMENT_DIR", previousDocumentDir);
+            restoreProperty("fax_file_location", previousFaxFileLocation);
+        }
     }
 
     private static final String RECORD_DRUG_LINE = "Amoxicillin 500 mg capsule\n1 cap PO TID x 7 days";
@@ -263,6 +470,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq(SecurityInfoManager.WRITE), isNull()))
                 .thenReturn(true);
+        // Both paths render only a prescription whose patient record the caller may open.
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(true);
     }
 
     private void stubActiveFaxConfig() {
@@ -1507,6 +1716,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         when(prescriptionDao.find(SCRIPT_ID)).thenReturn(unsigned);
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), anyString(), eq(String.valueOf(DEMOGRAPHIC_NO))))
                 .thenReturn(true);
+        // The patient record must be open too. Without this the patient gate refuses first with the
+        // same "not signed" reply, and the signature guard this test is about never runs.
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_demographic"), eq(SecurityInfoManager.READ), eq(String.valueOf(DEMOGRAPHIC_NO))))
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq(SecurityInfoManager.WRITE), isNull()))
@@ -1524,6 +1736,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("not signed");
+            verify(securityInfoManager).isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO));
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).doesNotExist();
             verify(faxConfigDao, never()).findAll(any(), any());
             verifyFaxWasNotQueued();

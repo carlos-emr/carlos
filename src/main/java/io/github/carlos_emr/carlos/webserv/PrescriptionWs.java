@@ -36,7 +36,6 @@ import java.util.List;
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
 
-import org.apache.cxf.annotations.GZIP;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
@@ -47,16 +46,27 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class PrescriptionWs extends AbstractWs {
+    private static final String RX_OBJECT = "_rx";
+
     @Autowired
     private PrescriptionManager prescriptionManager;
 
+    /**
+     * The coarse {@code _rx r} check runs at method entry, before the record is loaded.
+     *
+     * <p>{@code PrescriptionManagerImpl.getPrescription} performs no privilege check of its own, so
+     * without this an unprivileged caller reached a PHI-bearing load, and a missing prescription
+     * returned null having been checked not at all -- the difference between a SOAP fault and a
+     * null answer enumerated valid prescription IDs. The demographic-scoped re-check below still
+     * runs once the record is in hand, because the patient scope is not knowable before the load.</p>
+     */
     public PrescriptionTransfer getPrescription(Integer prescriptionId) {
+        requirePrivilege(RX_OBJECT, "r");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         Prescription prescription = prescriptionManager.getPrescription(loggedInInfo, prescriptionId);
 
-        if (prescription != null) {
+        if (prescription != null && checkPatientAccess(RX_OBJECT, "r", prescription.getDemographicId())) {
             List<Drug> drugs = prescriptionManager.getDrugsByScriptNo(loggedInInfo, prescription.getId(), false);
             return (PrescriptionTransfer.toTransfer(prescription, drugs));
         }
@@ -64,19 +74,40 @@ public class PrescriptionWs extends AbstractWs {
         return (null);
     }
 
+    /**
+     * Bulk sync, filtered per patient.
+     *
+     * <p>The manager applies consent filtering only, and {@code getTransfers} then returns every
+     * prescription's drug detail, so without this a {@code _rx$<id>} denial was bypassed for the
+     * restricted patient.</p>
+     */
     public PrescriptionTransfer[] getPrescriptionUpdatedAfterDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
+        requirePrivilege(RX_OBJECT, "r");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        List<Prescription> prescriptions = prescriptionManager.getPrescriptionUpdatedAfterDate(loggedInInfo, updatedAfterThisDateExclusive, itemsToReturn);
+        List<Prescription> prescriptions = prescriptionManager.getPrescriptionUpdatedAfterDateForSync(loggedInInfo,
+                updatedAfterThisDateExclusive, itemsToReturn, rows -> readableRows(RX_OBJECT, rows, Prescription::getDemographicId));
         return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));
     }
 
     public PrescriptionTransfer[] getPrescriptionsByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
+        requirePrivilege(RX_OBJECT, "r");
+        if (demographicId != null) {
+            requirePatientAccess(RX_OBJECT, "r", demographicId);
+        }
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Prescription> prescriptions = prescriptionManager.getPrescriptionsByProgramProviderDemographicDate(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
+        if (demographicId == null) {
+            prescriptions = readableRows(RX_OBJECT, prescriptions, Prescription::getDemographicId);
+        }
         return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));
     }
 
     public PrescriptionTransfer[] getPrescriptionsByDemographicIdAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate, @WebParam(name = "demographicId") Integer demographicId) {
+        requirePrivilege(RX_OBJECT, "r");
+        if (demographicId == null || demographicId <= 0) {
+            return new PrescriptionTransfer[0];
+        }
+        requirePatientAccess(RX_OBJECT, "r", demographicId);
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Prescription> prescriptions = prescriptionManager.getPrescriptionByDemographicIdUpdatedAfterDate(loggedInInfo, demographicId, lastUpdate.getTime());
         return (PrescriptionTransfer.getTransfers(loggedInInfo, prescriptions));

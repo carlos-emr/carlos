@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxJobDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
@@ -39,6 +40,9 @@ import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockServletContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -47,17 +51,24 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("web")
 class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
+    private SecurityInfoManager security;
+    private PrescriptionDao prescriptions;
+
     @BeforeEach
     void registerRendererDependencies() {
+        security = mock(SecurityInfoManager.class);
+        prescriptions = mock(PrescriptionDao.class);
+        // The renderer's upfront gate: a session with prescription read access.
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         registerMock(ClinicDAO.class, mock(ClinicDAO.class));
         registerMock(DemographicDao.class, mock(DemographicDao.class));
         registerMock(DrugDao.class, mock(DrugDao.class));
         registerMock(FaxConfigDao.class, mock(FaxConfigDao.class));
         registerMock(FaxJobDao.class, mock(FaxJobDao.class));
         registerMock(FaxManager.class, mock(FaxManager.class));
-        registerMock(PrescriptionDao.class, mock(PrescriptionDao.class));
+        registerMock(PrescriptionDao.class, prescriptions);
         registerMock(DigitalSignatureManager.class, mock(DigitalSignatureManager.class));
-        registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
+        registerMock(SecurityInfoManager.class, security);
         registerMock(ProviderDao.class, mock(ProviderDao.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
     }
@@ -73,7 +84,7 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
         if (address != null) request.setParameter("scAddress", address);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet().service(request, response);
+        serviceSignedIn(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getErrorMessage()).isEqualTo("Invalid satellite clinic address");
@@ -90,6 +101,7 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
                 : RxSatelliteClinicAddress.html("Dr A", "Satellite Clinic", "2 North Ave", "Barrie", "ON",
                         "L4M 1A1", "", "", "Tel", "Fax"));
         MockHttpServletResponse response = new MockHttpServletResponse();
+        readablePrescription(request);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         try (MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class);
@@ -132,10 +144,62 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("useSC", "true");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        servlet().service(request, response);
+        serviceSignedIn(request, response);
 
         assertThat(response.getContentAsString()).contains("fax-failure", "not signed");
         assertThat(response.getErrorMessage()).isNull();
+    }
+
+    /**
+     * The mapped renderer refuses an anonymous request (401) and a caller without prescription read
+     * access (403) before it validates the print input or reads a record: the gate, not the input
+     * check, answers first.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseBeforeInputValidation_whenCallerIsAnonymousOrLacksPrescriptionRead(boolean signedIn)
+            throws Exception {
+        MockHttpServletRequest request = printRequest();
+        request.setParameter("useSC", "true");
+        request.setParameter("scAddress", "PRIVATE_INVALID_ADDRESS");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        if (signedIn) {
+            when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(false);
+            serviceSignedIn(request, response);
+        } else {
+            servlet().service(request, response);
+        }
+
+        assertThat(response.getStatus()).isEqualTo(signedIn ? HttpServletResponse.SC_FORBIDDEN
+                : HttpServletResponse.SC_UNAUTHORIZED);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        // The gate's own reason, not the satellite-address one: the input check never ran.
+        assertThat(request.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo(signedIn ? "error.refusal.prescriptionReadRequired" : "error.refusal.loginRequired");
+        verifyNoInteractions(prescriptions);
+    }
+
+    /** Names prescription 1 of patient 1 in {@code request}, readable by the caller, as the Rx print page does. */
+    private void readablePrescription(MockHttpServletRequest request) {
+        request.setParameter("scriptId", "1");
+        Prescription prescription = new Prescription();
+        prescription.setDemographicId(1);
+        when(prescriptions.find(1)).thenReturn(prescription);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1"))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1))).thenReturn(true);
+    }
+
+    private void serviceSignedIn(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        try (MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class);
+             MockedStatic<PrescriptionQrCodeUIBean> qrCode = mockStatic(PrescriptionQrCodeUIBean.class)) {
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                    .thenReturn(loggedInInfo);
+            qrCode.when(() -> PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider("999998"))
+                    .thenReturn(false);
+            servlet().service(request, response);
+        }
     }
 
     private static PrescriptionPdfServlet servlet() throws ServletException {

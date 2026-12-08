@@ -614,9 +614,15 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                             ArrayList<EctMeasurementsDataBean> alist = mi.getMeasurementData(measure);
                             String extraColour = "";
                             if (mi.hasRecommendation(measure)) {
-                                extraColour = "style=\"background-color: " + mFlowsheet.getRecommendationColour() + "\" ";
+                                String safeRecColour = cssColour(mFlowsheet.getRecommendationColour());
+                                if (!safeRecColour.isEmpty()) {
+                                    extraColour = "style=\"background-color: " + SafeEncode.forHtmlAttribute(safeRecColour) + "\" ";
+                                }
                             } else if (mi.hasWarning(measure)) {
-                                extraColour = "style=\"background-color: " + mFlowsheet.getWarningColour() + "\" ";
+                                String safeWarnColour = cssColour(mFlowsheet.getWarningColour());
+                                if (!safeWarnColour.isEmpty()) {
+                                    extraColour = "style=\"background-color: " + SafeEncode.forHtmlAttribute(safeWarnColour) + "\" ";
+                                }
                             }
                 %>
 
@@ -733,11 +739,16 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 }
 
                                 String indColour = "";
-                                if (mdb.getIndicationColour() != null) {
-                                    indColour = "style=\"background-color:" + mFlowsheet.getIndicatorColour(mdb.getIndicationColour()) + "\"";
+                                String clinicalFlag = mdb.getIndicationColour();
+                                boolean flagged = clinicalFlag != null && !clinicalFlag.isBlank();
+                                if (flagged) {
+                                    String safeIndColour = cssColour(mFlowsheet.getIndicatorColour(clinicalFlag));
+                                    if (!safeIndColour.isEmpty()) {
+                                        indColour = "style=\"background-color:" + SafeEncode.forHtmlAttribute(safeIndColour) + "\"";
+                                    }
                                 }
 
-                                if (request.getParameter("show") != null && request.getParameter("show").equals("outOfRange") && indColour.equals("")) {
+                                if ("outOfRange".equals(request.getParameter("show")) && !flagged) {
                                     hider = "style=\"display:none;\"";
                                 }
 
@@ -1251,11 +1262,20 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
         return ret;
     }
 
+    String cssColour(String colour) {
+        if (colour == null) {
+            return "";
+        }
+        String trimmed = colour.trim();
+        return trimmed.matches("#[0-9A-Fa-f]{3,8}|[A-Za-z]{1,32}") ? trimmed : "";
+    }
+
     String wrapWithSpanIfNotNull(String s, String colour) {
         String ret = "";
-        String q = "\"";
         if (s != null) {
-            ret = "<span style='color:" + colour + "'>" + s + "</span> </br>";
+            String safeColour = cssColour(colour);
+            String styleAttr = safeColour.isEmpty() ? "" : " style='color:" + SafeEncode.forHtmlAttribute(safeColour) + "'";
+            ret = "<span" + styleAttr + ">" + SafeEncode.forHtmlContent(s) + "</span> <br/>";
         }
         return ret;
     }

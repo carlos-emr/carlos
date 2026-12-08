@@ -58,6 +58,17 @@ VALID_DISPOSITIONS = {
 
 class TestPackagedTargetSchemaColumns(unittest.TestCase):
 
+    def test_document_import_leaves_the_unrecorded_received_date_unset(self):
+        for province in o19map_schema.SUPPORTED_PROVINCES:
+            with self.subTest(province=province):
+                profile = profile_data(province)
+                document = profile["TABLES"]["document"]
+                self.assertIn("receivedDate", profile["CARLOS_COLUMNS"]["document"])
+                self.assertNotIn("receivedDate", document["cols"])
+                self.assertNotIn("receivedDate", document.get("value_exprs", {}))
+                self.assertIn("observationdate", document["cols"])
+                self.assertIn("contentdatetime", document["cols"])
+
     def test_target_column_inventory_matches_current_migrations_for_every_profile(self):
         # The pinned upstream checkout is unavailable in normal CI. The target side
         # is local, so a new common/province migration must never leave the packaged
@@ -328,14 +339,16 @@ class TestSchemaManifest(unittest.TestCase):
         self.assertNotIn("'_admin.pmm'", exclude)  # seeded by CARLOS
 
     def test_prevention_map_case_collisions_are_the_known_ones(self):
-        # 'dTaP'/'dTap' -> 'Tdap' collide case-insensitively with the valid
+        # 'dTap' -> 'Tdap' collides case-insensitively with the valid
         # pediatric code 'DTaP'; the importer and preflight compare BINARY,
         # so the collision is harmless — pin it so a new one is noticed
         known = {k.casefold(): k for k in o19map_schema.KNOWN_PREVENTION_TYPES}
         case_only = sorted(k for k in o19map_schema.PREVENTION_TYPE_MAP
                            if k.casefold() in known and known[k.casefold()]
                            != k)
-        self.assertEqual(case_only, ["dTaP", "dTap"])
+        self.assertEqual(case_only, ["dTap"])
+        for ambiguous in ("Pneumococcus", "Pneu", "dTaP", "Pneu-C-7"):
+            self.assertNotIn(ambiguous, o19map_schema.PREVENTION_TYPE_MAP)
         self.assertEqual(o19map_schema.PREVENTION_TYPE_MAP["Flu"], "Inf")
 
     def test_startup_created_rows_name_copy_tables(self):
@@ -497,8 +510,11 @@ class TestPreflightDriftLock(unittest.TestCase):
             {t: e["charset_scan"] for t, e in schema["TABLES"].items()
              if e.get("charset_scan")})
         self.assertEqual(pf.STOCK_ROLE_NAMES, schema["STOCK_ROLE_NAMES"])
-        self.assertEqual(pf.LEGACY_PREVENTION_TYPES,
-                         sorted(schema["PREVENTION_TYPE_MAP"]))
+        generator = load_generator()
+        historical = generator.parse_prevention_type_map(generator.read_sql(generator.PREVENTION_TYPE_SCRIPT))
+        self.assertEqual(pf.LEGACY_PREVENTION_TYPES, sorted(historical))
+        self.assertEqual(schema["PREVENTION_TYPE_MAP"], {old: new for old, new in historical.items()
+                         if generator.EQUIVALENT_PREVENTION_CODES.get(old) == new})
 
     def _assert_all_profiles(self, pf, schema):
         default = schema["O19_PROFILE"]
@@ -546,11 +562,16 @@ class TestPreflightDriftLock(unittest.TestCase):
         for profile in [schema] + list(schema["PROFILES"].values()):
             current = profile["SCHEMA_MAP_VERSION"]
             with self.subTest(province=profile["O19_PROFILE"]):
-                self.assertEqual(current.split("+", 1)[0], "o19map-8")
+                self.assertEqual(current.split("+", 1)[0], "o19map-9")
                 prior_versions = [base + "+" + current.split("+", 1)[1] for base in
-                                  ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7")]
+                                  ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7",
+                                   "o19map-8")]
                 # Released beta 8 used the same base and coerced billing.appointment_no to zero.
                 prior_versions.append({"on": "o19map-8+37a29865", "bc": "o19map-8+bfb0898a"}[
+                    profile["O19_PROFILE"]])
+                # o19map-8 as last shipped: it replaced clinic appointment statuses,
+                # lab mappings and diagnosis codes with CARLOS's (issue #6479)
+                prior_versions.append({"on": "o19map-8+96f81676", "bc": "o19map-8+8d3f9b03"}[
                     profile["O19_PROFILE"]])
                 for previous in prior_versions:
                     state = {"inputs": {"schema_map_version": previous},

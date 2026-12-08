@@ -25,9 +25,17 @@ import org.junit.jupiter.api.Test;
 class RptReportCreatorUnitTest {
 
     @Test
-    @DisplayName("should accept report SQL identifiers when identifier is valid")
+    @DisplayName("should accept bare report SQL identifiers when identifier is valid")
     void shouldAcceptReportSqlIdentifiers_whenIdentifierIsValid() {
-        assertThat(RptReportCreator.requireValidReportIdentifier("schema.formBCAR")).isEqualTo("schema.formBCAR");
+        assertThat(RptReportCreator.requireValidReportIdentifier("formBCAR")).isEqualTo("formBCAR");
+    }
+
+    @Test
+    @DisplayName("should reject dotted cross-schema report table identifiers")
+    void shouldRejectReportSqlIdentifiers_whenIdentifierContainsSchemaDot() {
+        assertThatThrownBy(() -> RptReportCreator.requireValidReportIdentifier("schema.formBCAR"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Invalid report SQL identifier");
     }
 
     @Test
@@ -39,18 +47,14 @@ class RptReportCreatorUnitTest {
     }
 
     @Test
-    @DisplayName("should return trimmed report table identifier when value is padded")
+    @DisplayName("should return trimmed bare report table identifier when value is padded")
     void shouldReturnTrimmedReportIdentifier_whenValueIsPadded() {
-        // Matches RptFormQuery.validateTableName, which tolerates padded legacy
-        // configs, so the same reportConfig.table_name validates in both paths.
-        assertThat(RptReportCreator.requireValidReportIdentifier("  schema.formBCAR  ")).isEqualTo("schema.formBCAR");
+        assertThat(RptReportCreator.requireValidReportIdentifier("  formBCAR  ")).isEqualTo("formBCAR");
     }
 
     @Test
     @DisplayName("should reject report table identifiers with more than one dot")
     void shouldRejectReportIdentifiers_whenNameHasMultipleDots() {
-        // table_name qualifies columns in the SELECT list, so a multi-dot value
-        // would emit an invalid multi-part reference.
         assertThatThrownBy(() -> RptReportCreator.requireValidReportIdentifier("db.schema.formBCAR"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid report SQL identifier");
@@ -97,5 +101,30 @@ class RptReportCreatorUnitTest {
         assertThatThrownBy(() -> RptReportCreator.quoteSqlStringLiteral("bad\0alias"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid report SQL alias");
+    }
+
+    @Test
+    @DisplayName("should fail closed in FROM/JOIN and SELECT when table is unlisted or metadata cannot be loaded")
+    void shouldFailClosed_whenTableUnlistedOrColumnMetadataUnavailable() {
+        io.github.carlos_emr.carlos.commn.dao.EncounterFormDao encounterFormDao =
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.EncounterFormDao.class);
+        io.github.carlos_emr.carlos.commn.model.EncounterForm bcar =
+                new io.github.carlos_emr.carlos.commn.model.EncounterForm();
+        bcar.setFormTable("formBCAR");
+        org.mockito.Mockito.when(encounterFormDao.findAll()).thenReturn(java.util.List.of(bcar));
+
+        RptReportCreator creator = new RptReportCreator(encounterFormDao, sql -> {
+            throw new java.sql.SQLException("metadata unavailable");
+        });
+
+        assertThat(creator.getWhereJoinClause("formBCAR", true))
+                .isEqualTo("formBCAR.demographic_no=demographic.demographic_no");
+        assertThatThrownBy(() -> creator.getWhereJoinClause("security", true))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Invalid report SQL identifier");
+
+        RptReportCreator noDaoCreator = new RptReportCreator(null, sql -> java.util.List.of("pg1_age"));
+        assertThatThrownBy(() -> noDaoCreator.getWhereJoinClause("formBCAR", true))
+                .isInstanceOf(SecurityException.class);
     }
 }

@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -288,14 +289,18 @@ public final class RxRePrescribe2Action extends ActionSupport {
         try {
             RxPrescriptionData rxData = new RxPrescriptionData();
 
-            List<Prescription> reviewedSources = new ArrayList<>();
+            List<Integer> requestedIds = new ArrayList<>();
             for (String rawDrugId : drugList.split(",")) {
                 int drugId = parseLegacyDrugId(rawDrugId);
                 if (drugId < 0) {
                     break;
                 }
-                // get original drug
-                RxPrescriptionData.Prescription oldRx = rxData.getPrescription(drugId);
+                requestedIds.add(drugId);
+            }
+            var selection = rxData.getRenewalSelection(beanRX.getDemographicNo(), requestedIds);
+            List<Prescription> reviewedSources = new ArrayList<>();
+            for (int drugId : requestedIds) {
+                Prescription oldRx = selection.get(drugId);
                 if (isOwnedByBeanPatient(oldRx, beanRX)) {
                     oldRx.requireSafeImportedRenewal();
                     reviewedSources.add(oldRx);
@@ -306,9 +311,8 @@ public final class RxRePrescribe2Action extends ActionSupport {
             for (Prescription source : reviewedSources) {
                 auditStr.append(stageLegacyCopy(loggedInInfo, beanRX, rxData, source.getDrugId(), source));
             }
-        } catch (CdsMedicationCompatibilityException review) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
-            return NONE;
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
+            return refuseRenewalForReview(review);
         } catch (Exception e) {
             logger.error("Unexpected error occurred. ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -326,7 +330,8 @@ public final class RxRePrescribe2Action extends ActionSupport {
                 : caseManagementManager.getCurrentPrescriptions(demoNo);
         List<Integer> listLongTermMed = new ArrayList<>();
         for (Drug prescriptDrug : prescriptDrugs) {
-            if (prescriptDrug.isLongTerm()) {
+            if (prescriptDrug.isLongTerm() && !prescriptDrug.isArchived()
+                    && (prescriptDrug.getCdsCurrentness() == null || prescriptDrug.isCurrent())) {
                 listLongTermMed.add(prescriptDrug.getId());
             }
         }
@@ -348,6 +353,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
                                    int drugId, RxPrescriptionData.Prescription oldRx) {
         // create copy of Prescription
         RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx);
+        RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
         stageReRxCopy(loggedInInfo, beanRX, rx, drugId, null);
         request.setAttribute("BoxNoFillFirstLoad", "true");
         return rx.getAuditString() + "\n";
@@ -580,11 +586,7 @@ public String saveDigitalSignature() throws IOException {
             rx.setRandomId(rand);
 
             request.setAttribute("BoxNoFillFirstLoad", "true");
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
+            RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
             // trim Special
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
@@ -592,9 +594,8 @@ public String saveDigitalSignature() throws IOException {
             rx.setDiscontinuedLatest(RxUtil.checkDiscontinuedBefore(rx));
             stageReRxCopy(loggedInInfo, bean, rx, drugId, new ArrayList<>());
 
-        } catch (CdsMedicationCompatibilityException review) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
-            return NONE;
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
+            return refuseRenewalForReview(review);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error staging prescription ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -658,11 +659,7 @@ public String saveDigitalSignature() throws IOException {
             rx.setRandomId(rand);
 
             request.setAttribute("BoxNoFillFirstLoad", "true");
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
+            RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
             // trim Special
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
@@ -675,9 +672,8 @@ public String saveDigitalSignature() throws IOException {
 
             // RxUtil.printStashContent(beanRX);
             request.setAttribute("listRxDrugs", listReRx);
-        } catch (CdsMedicationCompatibilityException review) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
-            return NONE;
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
+            return refuseRenewalForReview(review);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error staging prescription ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -738,8 +734,9 @@ public String saveDigitalSignature() throws IOException {
         RxPrescriptionData rxData = new RxPrescriptionData();
         List<Prescription> reviewedLongTermSources = new ArrayList<>();
         try {
+            var selection = rxData.getRenewalSelection(beanRX.getDemographicNo(), listLongTermMed);
             for (Integer sourceId : listLongTermMed) {
-                Prescription source = rxData.getPrescription(sourceId);
+                Prescription source = selection.get(sourceId);
                 if (!isOwnedByBeanPatient(source, beanRX)) {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
                     return NONE;
@@ -747,9 +744,8 @@ public String saveDigitalSignature() throws IOException {
                 source.requireSafeImportedRenewal();
                 reviewedLongTermSources.add(source);
             }
-        } catch (CdsMedicationCompatibilityException review) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
-            return NONE;
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
+            return refuseRenewalForReview(review);
         }
         List<RxPrescriptionData.Prescription> listLongTerm = new ArrayList<Prescription>();
         for (int i = 0; i < reviewedLongTermSources.size(); i++) {
@@ -768,11 +764,7 @@ public String saveDigitalSignature() throws IOException {
 
             // give prescript a random id.
             rx.setRandomId(rand);
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
+            RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
 
@@ -854,8 +846,10 @@ public String saveDigitalSignature() throws IOException {
         RxPrescriptionData rxData = new RxPrescriptionData();
         List<Prescription> sources = new ArrayList<>();
         try {
-            for (String drugId : reRxDrugList) {
-                Prescription source = rxData.getPrescriptionIfPresent(Integer.parseInt(drugId));
+            var requestedIds = reRxDrugList.stream().map(Integer::valueOf).toList();
+            var selection = rxData.getRenewalSelection(bean.getDemographicNo(), requestedIds);
+            for (int drugId : requestedIds) {
+                Prescription source = selection.get(drugId);
                 if (isOwnedByBeanPatient(source, bean)) {
                     source.requireSafeImportedRenewal();
                     sources.add(source);
@@ -863,9 +857,8 @@ public String saveDigitalSignature() throws IOException {
                     logger.warn("Skipped re-prescribe of a missing drug or one not owned by the Rx window's patient");
                 }
             }
-        } catch (CdsMedicationCompatibilityException review) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
-            return NONE;
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
+            return refuseRenewalForReview(review);
         } catch (RuntimeException e) {
             logger.error("Unable to load the re-prescribe selection ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -879,11 +872,7 @@ public String saveDigitalSignature() throws IOException {
             Long rand = RxStashIds.nextUnique(bean, RxStashIds.DEFAULT_BOUND);
             RxPrescriptionData.Prescription rx = rxData.newPrescription(bean.getProviderNo(), bean.getDemographicNo(), oldRx);
             rx.setRandomId(rand);
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
+            RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
             stageReRxCopy(loggedInInfo, bean, rx, oldRx.getDrugId(), listReRxDrug);
@@ -951,6 +940,26 @@ public String saveDigitalSignature() throws IOException {
         response.setHeader("Allow", "POST");
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
         return true;
+    }
+
+    /**
+     * Preserves the reason a renewal needs clinical review for the prescribing page.
+     *
+     * @param review the source validation failure
+     * @return the action result after sending the refusal
+     * @throws IOException when the response cannot be sent
+     */
+    private String refuseRenewalForReview(RuntimeException review) throws IOException {
+        if (review instanceof ConflictingInstructionsException) {
+            response.setHeader("X-Carlos-Rx-Review", "dispensing");
+        } else if (review instanceof Drug.InvalidDoseRangeException) {
+            response.setHeader("X-Carlos-Rx-Review", "dose-range");
+        }
+        if (review instanceof CdsMedicationCompatibilityException) {
+            response.setHeader("X-Carlos-Rx-Review", "cds-reconciliation");
+        }
+        response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
+        return NONE;
     }
 
     /**
