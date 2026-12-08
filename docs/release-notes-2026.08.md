@@ -335,6 +335,10 @@ corrected by the upgrade.
   "in another window", then fail with a script error, and the note never opened. When the
   clicked note really is open in another of the provider's windows, its lock moves to this
   window only after the open note has been saved or closed, so that save keeps its own lock.
+  The note opens only once the server confirms this window holds its lock: if another provider
+  was handed the lock while the open note was being saved, the user is told the note is being
+  edited by another user and no editor opens that could not save. After "continue in this
+  window", saving the note is no longer refused as if the lock had been lost.
   [#6916](https://github.com/carlos-emr/carlos/issues/6916)
 - A message linked to a patient opens from the chart's Messages panel for a provider who is
   not its sender or a recipient; it used to open as "not found".
@@ -357,8 +361,9 @@ corrected by the upgrade.
   shows. After the month view's Go they jumped from 30 November 1899.
   [#6945](https://github.com/carlos-emr/carlos/issues/6945)
 - Editing a tickler assigned to a provider who has since been made inactive keeps that
-  assignee; the next save used to reassign the tickler to the first active provider. A printed
-  tickler list shows its rows; it used to print blank.
+  assignee; the next save used to reassign the tickler to the first active provider. Edit
+  Tickler opens when the tickler's creator or assignee has no provider record; it used to show
+  an error page. A printed tickler list shows its rows; it used to print blank.
 
 ### Inbox, laboratory and hospital reports
 
@@ -375,12 +380,15 @@ corrected by the upgrade.
   oldest labs, and an old lab that no longer parses no longer fails the upload.
 - Normal and Abnormal filter one patient's inbox, as they do the provider's inbox.
   [#6926](https://github.com/carlos-emr/carlos/issues/6926)
-- A deleted document no longer makes every inbox page say "Results are incomplete".
+- A deleted document no longer makes every inbox page say "Results are incomplete", and a
+  page of deleted documents no longer stops the list before the documents after it.
   [#6927](https://github.com/carlos-emr/carlos/issues/6927)
-- A hospital report opened from the chart shows its earlier versions.
+- A hospital report opened from the chart shows its earlier versions, and an earlier version
+  of a report linked to more than one patient opens for the patient whose chart it came from.
   [#6928](https://github.com/carlos-emr/carlos/issues/6928)
 - The lab value and graph pages match a legacy BC lab result to its own order. They could
-  leave a patient's results out and show another patient's result in their place.
+  leave a patient's results out and show another patient's result in their place. The lab
+  value history opens for those BC results; it used to show an error.
   [#6912](https://github.com/carlos-emr/carlos/issues/6912)
 - A patient's lab list shows the newest lab first, and a lab with no readable date is listed
   instead of failing the whole list.
@@ -392,10 +400,13 @@ corrected by the upgrade.
 - The day sheet's prevention stop signs follow the clinic's setting when several schedules
   load at once. A hidden stop sign could show, or the day sheet could fail.
   [#6894](https://github.com/carlos-emr/carlos/issues/6894)
-- The disease registry's Automatch runs again; it failed before adding anything.
+- The disease registry's Automatch runs again; it failed before adding anything. Rebuilding
+  the registry entries from the issue associations is one change: a failure part way through
+  leaves the registry as it was instead of with those entries removed.
   [#6930](https://github.com/carlos-emr/carlos/issues/6930)
 - A clinic setting stored twice under one name, such as the hidden prevention items, no
-  longer empties the prevention sidebar and fails the Preventions page.
+  longer empties the prevention sidebar and fails the Preventions page. Removing a
+  measurement group's decision support removes every stored copy of its setting.
   [#6738](https://github.com/carlos-emr/carlos/issues/6738)
 - The Security Log Report's "Admin" choice, its default, lists every audit entry again.
   [#6940](https://github.com/carlos-emr/carlos/issues/6940)
@@ -438,12 +449,17 @@ corrected by the upgrade.
   read as given.
 - The CSRF token is no longer stored as one of the form's values.
   [#6909](https://github.com/carlos-emr/carlos/issues/6909)
+- An eForm's database lookup answers only for a patient the user may open, as the chart
+  does; it used to answer for any patient with eForm access alone.
 
 ### Billing
 
 - Ontario: batch billing bills a standing row again on each new service date, as in OSCAR 19.
-  After the first run every row was refused and the whole batch rolled back. A second submit
-  for the same service date is still refused. [#6935](https://github.com/carlos-emr/carlos/issues/6935)
+  After the first run every row was refused and the whole batch rolled back. A submit for a
+  service date the patient already has an active bill for with that fee code is still
+  refused, even after a later date was billed, and nothing in that batch is billed. A late
+  entry for an earlier visit is billed and no longer moves the row's last-billed date back.
+  [#6935](https://github.com/carlos-emr/carlos/issues/6935)
 - Ontario: a payment typed on the bill review page for a private invoice counts toward the
   invoice's paid total.
 - Ontario: opening an RA's Summary for all providers no longer sets the RA's stored totals
@@ -461,12 +477,14 @@ corrected by the upgrade.
   sent again only from that warning's Send again, after confirming the check, and a Send from
   a window opened before the upload sends nothing. CARLOS keeps that warning in memory, so a
   restart clears it. Every outcome tells the user what happened, including a failed Teleplan
-  login and a claim file the server cannot read (nothing is sent).
+  login, a connection that never reached Teleplan, and a claim file the server cannot read
+  (in those cases nothing is sent).
   [#7011](https://github.com/carlos-emr/carlos/issues/7011)
 - British Columbia: a service time picked with the mouse reaches the bill.
   [#6937](https://github.com/carlos-emr/carlos/issues/6937)
 - British Columbia: Save and Bill on a WCB form opens a WCB bill with the form's service codes
-  and diagnosis, and changing the billing physician keeps it a WCB bill.
+  and diagnosis, and changing the billing physician keeps it a WCB bill, also when that
+  physician bills privately by default.
   [#6938](https://github.com/carlos-emr/carlos/issues/6938)
 
 ### Preferences
