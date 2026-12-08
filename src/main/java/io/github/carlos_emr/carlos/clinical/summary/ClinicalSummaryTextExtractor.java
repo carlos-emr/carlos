@@ -29,7 +29,6 @@ import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.cos.COSObjectKey;
 import org.apache.pdfbox.cos.COSStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 
@@ -287,16 +286,14 @@ public final class ClinicalSummaryTextExtractor {
                 if (!withinDecodedLimit(pdf, MAX_DISPLAY_DECODED_BYTES)) {
                     return new Extract("", false, DECODED_LIMIT_REASON);
                 }
-                PDFTextStripper stripper = new PDFTextStripper();
                 StringBuilder text = new StringBuilder();
                 List<Integer> emptyPages = new ArrayList<>();
                 boolean readablePage = false;
                 for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
                     // Checked between pages, so a long document stops at the limit with nothing partial shown.
                     if (!budget.timeLeft()) return new Extract("", false, LIMIT_REASON);
-                    stripper.setStartPage(page);
-                    stripper.setEndPage(page);
-                    String body = stripper.getText(pdf);
+                    // A two-column page is read column by column; every other page is exactly PDFBox's own text.
+                    String body = PdfPageTextComposer.pageText(pdf, page);
                     if (body.isBlank()) emptyPages.add(page);
                     readablePage |= !body.isBlank();
                     text.append("\nPage ").append(page).append(":\n").append(body);
