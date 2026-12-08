@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.integration.dhdr.support;
 
 import java.util.Locale;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * The code systems, naming systems, extension addresses and codes the DHDR search and its results
@@ -108,6 +109,8 @@ public final class DhdrFhirSystems {
      * @param system String a coding's system as returned, or {@code null}
      * @return boolean whether it is the Drug Identification Number system
      */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static boolean isDin(String system) {
         return system != null && DIN.equalsIgnoreCase(system.trim());
     }

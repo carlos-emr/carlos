@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Reads a user's ONE ID {@code rid} values (real identity) into the identifier their Practitioner
@@ -56,14 +57,23 @@ public class CmsRealIdentityParser {
     private static final Pattern NUMBER = Pattern.compile("^[A-Za-z0-9-]{1,64}$");
 
     /** A naming system address. */
-    private static final Pattern SYSTEM = Pattern.compile("^https?://[A-Za-z0-9.-]+(?::\\d{1,5})?(?:/[A-Za-z0-9._~-]+)+$");
+    private static final Pattern SYSTEM = systemPattern();
 
     private static final int MAX_VALUE_LENGTH = 512;
+
+    // FindSecBugs REDOS: linear by construction. No host, port or segment character is a colon or a slash, so the
+    // address splits into host, port and segments one way only; the value is at most 512 characters.
+    @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: no host, port or segment character is a colon or a slash, so the address splits into host, port and segments one way only; the value is at most 512 characters")
+    private static Pattern systemPattern() {
+        return Pattern.compile("^https?://[A-Za-z0-9.-]+(?::\\d{1,5})?(?:/[A-Za-z0-9._~-]+)+$");
+    }
 
     /**
      * @param ridValues List&lt;String&gt; the {@code rid} values of the grant, or {@code null}
      * @return CmsRealIdentity what they say
      */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public CmsRealIdentity parse(List<String> ridValues) {
         if (ridValues == null || ridValues.isEmpty()) {
             return CmsRealIdentity.without(CmsRealIdentity.Kind.ABSENT);
@@ -91,6 +101,8 @@ public class CmsRealIdentityParser {
         return CmsRealIdentity.without(anyValue ? CmsRealIdentity.Kind.UNRECOGNISED : CmsRealIdentity.Kind.ABSENT);
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static Optional<CmsRealIdentity> readOne(String value) {
         if (value.length() > MAX_VALUE_LENGTH) {
             return Optional.empty();

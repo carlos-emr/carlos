@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * What a ONE ID sign-in returns for launching provincial services, beyond the tokens themselves:
@@ -73,6 +74,8 @@ public record OneIdLaunchParameters(Map<String, String> toolbarValues, String au
      * @param key String the configured toolbar key
      * @return Optional&lt;String&gt; the value, or empty when absent or ambiguous
      */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public Optional<String> toolbarValue(String key) {
         if (key == null || key.isBlank()) {
             return Optional.empty();

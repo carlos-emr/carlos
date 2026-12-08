@@ -60,6 +60,7 @@ import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Turns the result of a DHDR search into what the page's results region shows (plan sections 5.2
@@ -263,6 +264,8 @@ public class DhdrSearchResultViewModelAssembler {
         return !blank(issue.detailCode()) ? issue.detailCode().trim() : Objects.toString(issue.code(), "").trim();
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static String levelOf(String severity) {
         String value = severity == null ? "" : severity.trim().toLowerCase(Locale.ROOT);
         return switch (value) {
@@ -285,6 +288,8 @@ public class DhdrSearchResultViewModelAssembler {
 
     // ------------------------------------------------------------------ events
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static DhdrEventRow row(String id, DhdrDispenseEvent event, ResourceBundle bundle) {
         DhdrPrescriber prescriber = event.prescriber();
         DhdrPharmacy pharmacy = event.pharmacy();

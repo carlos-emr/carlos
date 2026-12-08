@@ -32,6 +32,7 @@ import java.net.URISyntaxException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Reads the CMS address from the ONE ID toolbar (CM01.02). The address is never hard-coded and
@@ -47,9 +48,16 @@ import java.util.regex.Pattern;
 public class CmsEndpointResolver {
 
     /** Plain segments only: no percent-encoding, no empty, {@code .} or {@code ..} segment. */
-    private static final Pattern PLAIN_PATH = Pattern.compile("^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?$");
+    private static final Pattern PLAIN_PATH = plainPathPattern();
 
     private static final int MAX_ADDRESS_LENGTH = 512;
+
+    // FindSecBugs REDOS: linear by construction. Every repetition starts with a slash that no segment character
+    // matches, so a path splits into segments one way only; the address is at most 512 characters.
+    @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: every repetition starts with a slash that no segment character matches, so a path splits into segments one way only; the address is at most 512 characters")
+    private static Pattern plainPathPattern() {
+        return Pattern.compile("^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?$");
+    }
 
     private final OneIdDeploymentTrustRoots trustRoots;
 

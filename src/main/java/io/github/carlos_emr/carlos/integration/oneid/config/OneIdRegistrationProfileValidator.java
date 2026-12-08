@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Validates an {@link OneIdRegistrationProfile} against immutable {@link OneIdDeploymentTrustRoots}
@@ -67,8 +68,14 @@ public final class OneIdRegistrationProfileValidator {
      * An absolute {@code http} or {@code https} address made only of characters a URI may hold
      * unescaped: no white space, quote, angle bracket or control character.
      */
-    private static final Pattern RESOURCE_PROFILE_ADDRESS =
-            Pattern.compile("^https?://[A-Za-z0-9.-]+(?::\\d{1,5})?(?:/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$");
+    private static final Pattern RESOURCE_PROFILE_ADDRESS = resourceProfileAddressPattern();
+
+    // FindSecBugs REDOS: linear by construction. The host holds neither a colon nor a slash, and the port and the
+    // path each occur at most once, so nothing is repeated around a group; the address is at most 512 characters.
+    @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: the host holds neither a colon nor a slash, and the port and the path each occur at most once, so nothing is repeated around a group; the address is at most 512 characters")
+    private static Pattern resourceProfileAddressPattern() {
+        return Pattern.compile("^https?://[A-Za-z0-9.-]+(?::\\d{1,5})?(?:/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$");
+    }
 
     /** Provisional field names specific to ONE Access Provider Gateway activation. */
     public static final Set<String> GATEWAY_PROVISIONAL_FIELDS = Set.of(

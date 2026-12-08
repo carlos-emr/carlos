@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler.Outcome;
 import io.github.carlos_emr.carlos.integration.dhdr.config.DhdrPrivileges;
@@ -149,14 +150,22 @@ public class SaveDhdrSettings2Action extends ActionSupport {
 
         return switch (saved) {
             case SAVED, UNCHANGED -> {
-                response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-                response.setHeader("Location", request.getContextPath() + "/admin/dhdr/settings?outcome=" + saved.name());
+                redirectToSettings(request, response, saved);
                 yield NONE;
             }
             // Someone else saved first: show their settings, so that nothing is overwritten unseen.
             case CONFLICT -> show(request, availabilityResolver.resolve(), null, List.of(), Outcome.CONFLICT, bundle);
             case NOT_FOUND -> show(request, DhdrAvailability.schemaNotReady(), null, List.of(), Outcome.FAILED, bundle);
         };
+    }
+
+    // FindSecBugs UNVALIDATED_REDIRECT: the target is this application's own context path plus a literal route,
+    // and the only interpolated value is the name of a save outcome constant; no request text reaches it.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "same-application redirect: the context path plus a literal route and the name of a save outcome constant; no request text reaches the Location header")
+    private static void redirectToSettings(HttpServletRequest request, HttpServletResponse response,
+            DhdrSettingsSaveOutcome saved) {
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", request.getContextPath() + "/admin/dhdr/settings?outcome=" + saved.name());
     }
 
     private String show(HttpServletRequest request, DhdrAvailability availability, Map<String, String> posted,

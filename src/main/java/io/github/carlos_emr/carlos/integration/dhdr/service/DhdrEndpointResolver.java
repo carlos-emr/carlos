@@ -33,6 +33,7 @@ import java.net.URISyntaxException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Builds the address a DHDR search is sent to from the FHIR issuer in the ONE ID toolbar and the
@@ -51,16 +52,29 @@ import java.util.regex.Pattern;
 public class DhdrEndpointResolver {
 
     /** Plain segments only: no percent-encoding, no empty, {@code .} or {@code ..} segment. */
-    private static final Pattern ISSUER_PATH = Pattern.compile("^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?$");
+    private static final Pattern ISSUER_PATH = issuerPathPattern();
 
     /** One or more plain segments, without a leading or trailing slash. */
-    private static final Pattern ENDPOINT_VALUE =
-            Pattern.compile("^[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$");
+    private static final Pattern ENDPOINT_VALUE = endpointValuePattern();
 
     private static final int MAX_ISSUER_LENGTH = 512;
     private static final int MAX_ENDPOINT_VALUE_LENGTH = 255;
 
     private final OneIdDeploymentTrustRoots trustRoots;
+
+    // FindSecBugs REDOS: linear by construction. Every repetition starts with a slash that no segment character
+    // matches, so a path splits into segments one way only; the issuer is at most 512 characters.
+    @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: every repetition starts with a slash that no segment character matches, so a path splits into segments one way only; the issuer is at most 512 characters")
+    private static Pattern issuerPathPattern() {
+        return Pattern.compile("^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?$");
+    }
+
+    // FindSecBugs REDOS: linear by construction. Every repetition starts with a slash that no segment character
+    // matches, so a value splits into segments one way only; the value is at most 255 characters.
+    @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: every repetition starts with a slash that no segment character matches, so a value splits into segments one way only; the value is at most 255 characters")
+    private static Pattern endpointValuePattern() {
+        return Pattern.compile("^[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$");
+    }
 
     /**
      * @param trustRoots OneIdDeploymentTrustRoots the server-owned origin allowlists

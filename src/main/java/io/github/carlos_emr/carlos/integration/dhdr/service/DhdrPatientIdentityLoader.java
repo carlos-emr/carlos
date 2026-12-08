@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Reads who a patient is from the EMR's own record, in the five items DHDR works with
@@ -90,6 +91,8 @@ public class DhdrPatientIdentityLoader {
                 birthDate(demographic));
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static String ontarioHealthCardNumber(Demographic demographic) {
         String cardType = demographic.getHcType();
         if (cardType == null || !ONTARIO_CARD_TYPE.equalsIgnoreCase(cardType.trim())) {

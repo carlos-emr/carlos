@@ -85,6 +85,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Reads one DHDR response body: a search result, in any of the published shapes, or an
@@ -307,6 +308,8 @@ public class DhdrBundleParser {
      * Drug or service: a pharmacy service has the category code "service", whichever system
      * accompanies it.
      */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static DispenseCategory category(MedicationDispense dispense) {
         String category = null;
         boolean service = false;
@@ -736,6 +739,8 @@ public class DhdrBundleParser {
         }
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static String nextLink(Bundle bundle) {
         for (Bundle.BundleLinkComponent link : bundle.getLink()) {
             if ("next".equalsIgnoreCase(link.getRelation())) {
@@ -836,6 +841,8 @@ public class DhdrBundleParser {
         return text(numerator.display() + " / " + denominator.display());
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static String telecom(List<ContactPoint> telecoms, ContactPoint.ContactPointSystem wanted) {
         for (ContactPoint telecom : telecoms) {
             if (wanted.toCode().equalsIgnoreCase(telecom.getSystemElement().getValueAsString())) {
@@ -848,6 +855,8 @@ public class DhdrBundleParser {
         return null;
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static HumanName name(List<HumanName> names) {
         HumanName first = null;
         for (HumanName name : names) {

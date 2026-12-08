@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.support;
 
 import java.util.Locale;
 import java.util.Optional;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * The patient's gender between the EMR's one-letter codes and FHIR's administrative gender.
@@ -52,6 +53,8 @@ public final class DhdrGenders {
      * @param emrSex String the patient record's gender code, or {@code null}
      * @return String the FHIR code, or {@code null} when the record holds no gender at all
      */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static String fhirCode(String emrSex) {
         if (emrSex == null || emrSex.isBlank()) {
             return null;
@@ -84,6 +87,8 @@ public final class DhdrGenders {
      * @param dhdrFhirCode String the gender DHDR returned
      * @return boolean whether the two are the same male or female value
      */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static boolean matches(String emrFhirCode, String dhdrFhirCode) {
         if (emrFhirCode == null || dhdrFhirCode == null) {
             return false;

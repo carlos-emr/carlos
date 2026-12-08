@@ -35,6 +35,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Builds the PCOI consent viewlet's launch address from the ONE ID toolbar of the grant the
@@ -59,9 +60,16 @@ public class PcoiViewletLaunchResolver {
      * percent-encoding and no empty, {@code .} or {@code ..} segment. The page's viewlet-attempt
      * reports are checked against the same pattern ({@code DhdrConsentStepValidator}).
      */
-    public static final Pattern PLAIN_PATH = Pattern.compile("^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?$");
+    public static final Pattern PLAIN_PATH = plainPathPattern();
 
     private final OneIdDeploymentTrustRoots trustRoots;
+
+    // FindSecBugs REDOS: linear by construction. Every repetition starts with a slash that no segment character
+    // matches, so a path splits into segments one way only; both callers pass at most 512 characters.
+    @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: every repetition starts with a slash that no segment character matches, so a path splits into segments one way only; both callers pass at most 512 characters")
+    private static Pattern plainPathPattern() {
+        return Pattern.compile("^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?$");
+    }
 
     /**
      * @param trustRoots OneIdDeploymentTrustRoots the server's viewlet allowlist
@@ -127,6 +135,8 @@ public class PcoiViewletLaunchResolver {
     }
 
     /** An absolute HTTPS address without user information or fragment, or {@code null}. */
+    // FindSecBugs IMPROPER_UNICODE: The scheme of a parsed java.net.URI, which admits only ASCII scheme letters, so no other character folds to https; the address must also match an allowed viewlet origin. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "the scheme of a parsed java.net.URI, which admits only ASCII scheme letters, so no other character folds to https; the address must also match an allowed viewlet origin")
     private static URI plainHttps(String value) {
         if (value.length() > MAX_ADDRESS) {
             return null;

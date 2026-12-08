@@ -37,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Reads the filters of the two DHDR audit pages: the temporary consent unblock report and the
@@ -229,6 +230,8 @@ public class DhdrAuditFilterValidator {
     }
 
     /** The value in Unicode's composed form (NFC), or {@code null}. */
+    // FindSecBugs IMPROPER_UNICODE: NFC composition of an administrator's audit search text so it matches stored text written the same way; it narrows a report, not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFC composition of an administrator's audit search text so it matches stored text written the same way; it narrows a report, not a security or authorization decision")
     private static String composed(String value) {
         return value == null ? null : Normalizer.normalize(value, Normalizer.Form.NFC);
     }

@@ -31,6 +31,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Reads the issues of an OperationOutcome DHDR returned and classifies each (DHDR09.01,
@@ -78,6 +79,8 @@ public class DhdrOperationOutcomeParser {
         return issues;
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static DhdrOutcomeIssue.Kind classify(String code, CodeableConcept details) {
         boolean unblock = false;
         if (details != null) {

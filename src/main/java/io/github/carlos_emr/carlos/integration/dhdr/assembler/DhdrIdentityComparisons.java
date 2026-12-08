@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Compares the patient CARLOS records with the patient DHDR returned (DHDR03.02), by the rules of
@@ -122,6 +123,8 @@ public final class DhdrIdentityComparisons {
         return same ? State.MATCH : State.MISMATCH;
     }
 
+    // FindSecBugs IMPROPER_UNICODE: Case-insensitive comparison of two names for the on-screen identity comparison; it only marks a difference for the clinician, not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of two names for the on-screen identity comparison; it only marks a difference for the clinician, not a security or authorization decision")
     private static boolean sameName(String a, String b) {
         return a != null && b != null && !a.isBlank()
                 && a.trim().toLowerCase(Locale.ROOT).equals(b.trim().toLowerCase(Locale.ROOT));

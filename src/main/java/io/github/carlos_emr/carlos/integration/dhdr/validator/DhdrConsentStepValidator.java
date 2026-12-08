@@ -38,6 +38,7 @@ import java.net.URISyntaxException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Reads the posted values of the four requests that continue a consent step: the context retry,
@@ -184,6 +185,8 @@ public class DhdrConsentStepValidator {
      * ({@code PcoiViewletLaunch#endpoint()}): the canonical origin, and {@code /} for the root.
      * The path takes plain segments only, as the launch's does. Returns {@code null} otherwise.
      */
+    // FindSecBugs IMPROPER_UNICODE: The scheme of a parsed java.net.URI, which admits only ASCII scheme letters, so no other character folds to https; the address must also match an allowed viewlet origin. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "the scheme of a parsed java.net.URI, which admits only ASCII scheme letters, so no other character folds to https; the address must also match an allowed viewlet origin")
     private String viewletEndpoint(String raw) {
         if (raw == null) {
             return null;
