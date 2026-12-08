@@ -37,8 +37,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Regression coverage for the billing preference session fallback (issue #5529). */
-@DisplayName("Provider preferences billing session fallback")
+/**
+ * Regression coverage for the billing preference session fallback (issue #5529), and for the
+ * preferences only the full Preferences form may write (issue #6911).
+ */
+@DisplayName("Provider preferences save")
 class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
 
     private static final String BILLING_PREFERENCE = "caisiBillingPreferenceNotDelete";
@@ -144,6 +147,46 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
             assertThat(preference.getDefaultDoNotDeleteBilling()).isEqualTo(1);
             assertThat(logs.events()).isEmpty();
         }
+        verify(preferenceDao).merge(preference);
+    }
+
+    /**
+     * The schedule's group, site and provider switches post without the full form's marker (issue
+     * #6911): the appointment-screen shortcuts and the Rx QR code are not touched, and the group
+     * they change is saved.
+     */
+    @org.junit.jupiter.api.Test
+    void shouldKeepShortcutsAndQrCode_whenScheduleSwitchPosts() throws Exception {
+        preference.setPrintQrCodeOnPrescriptions(true);
+        preference.getAppointmentScreenForms().add("Rourke2020");
+        preference.getAppointmentScreenEForms().add(new ProviderPreference.EformLink(7, "Lab Requisition"));
+        request.setParameter("mygroup_no", "Group B");
+        request.setParameter("site", "Main");
+
+        savePreferences();
+
+        assertThat(preference.getMyGroupNo()).isEqualTo("Group B");
+        assertThat(preference.isPrintQrCodeOnPrescriptions()).isTrue();
+        assertThat(preference.getAppointmentScreenForms()).containsExactly("Rourke2020");
+        assertThat(preference.getAppointmentScreenEForms())
+                .extracting(ProviderPreference.EformLink::getAppointmentScreenEForm).containsExactly(7);
+        verify(preferenceDao).merge(preference);
+    }
+
+    /** The full form still clears an unticked box and an emptied list, as before. */
+    @org.junit.jupiter.api.Test
+    void shouldClearShortcutsAndQrCode_whenFullFormPostsThemEmpty() throws Exception {
+        preference.setPrintQrCodeOnPrescriptions(true);
+        preference.getAppointmentScreenForms().add("Rourke2020");
+        preference.getAppointmentScreenEForms().add(new ProviderPreference.EformLink(7, "Lab Requisition"));
+        request.setParameter(io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter("encounterFormName", "BCAR2020");
+
+        savePreferences();
+
+        assertThat(preference.isPrintQrCodeOnPrescriptions()).isFalse();
+        assertThat(preference.getAppointmentScreenForms()).containsExactly("BCAR2020");
+        assertThat(preference.getAppointmentScreenEForms()).isEmpty();
         verify(preferenceDao).merge(preference);
     }
 

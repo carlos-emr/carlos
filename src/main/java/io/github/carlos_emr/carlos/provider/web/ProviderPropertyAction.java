@@ -67,12 +67,37 @@ import jakarta.servlet.http.HttpServletRequest;
 public class ProviderPropertyAction {
 
     /**
+     * Request parameter that only the full Preferences form ({@code providerpreference.jsp}) posts.
+     * Kept here, on a class with no static Spring lookups, so checking it loads nothing else.
+     *
+     * <p>The schedule's group, site and provider switches post to the same save route with only the
+     * fields they change (issue #6911). An absent checkbox or list means "off" or "none" on the full
+     * form, so on any other post the checkbox-backed and list-backed preferences are left as stored.
+     */
+    public static final String FULL_FORM_PARAMETER = "fullPreferenceForm";
+
+    /**
+     * Whether this save request is the full Preferences form, the only post that carries every
+     * checkbox and list of the page.
+     *
+     * @param request the preference save request
+     * @return {@code true} when {@link #FULL_FORM_PARAMETER} is {@code "1"}
+     */
+    public static boolean isFullPreferenceForm(HttpServletRequest request) {
+        return "1".equals(request.getParameter(FULL_FORM_PARAMETER));
+    }
+
+    /**
      * Saves all UserProperty-based preferences submitted from {@code providerpreference.jsp}.
      * Called from {@code providerupdatepreference.jsp} after the main
      * {@code ProviderPreference} entity is saved by {@code ProviderPreferencesUIBean}.
      *
      * <p>Each preference group uses the appropriate save strategy based on the HTML
      * form element type and the expected storage format in the {@code property} table.
+     * Only the full Preferences form is saved here
+     * ({@link #isFullPreferenceForm}): the schedule's group, site
+     * and provider switches post to the same route without the page's checkboxes, and
+     * writes nothing to the {@code property} table.
      *
      * @param request {@link HttpServletRequest} containing form parameters from the
      *                preferences page POST submission
@@ -92,6 +117,14 @@ public class ProviderPropertyAction {
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref w)");
+        }
+
+        // The schedule's group, site and provider switches reach this save with only the fields they
+        // change. Every checkbox below writes "no" when its box is absent, so on those posts the
+        // clinician's yes/no preferences were turned off (issue #6911). Only the full Preferences form
+        // carries every field; any other post leaves the property table as it is.
+        if (!isFullPreferenceForm(request)) {
+            return;
         }
 
         UserPropertyDAO propertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
