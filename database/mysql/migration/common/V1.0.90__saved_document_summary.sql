@@ -12,13 +12,13 @@
 -- numbers only.
 --
 -- Withdrawal (the document is deleted or moved, or the patient opts out) HARD-deletes rows.
--- Collation pinned as in V1.0.84; identifier, hash and enum-like columns compare case-sensitively,
--- so the CHECK constraints below cannot be satisfied by 'interactive' in another case. Provider
--- columns are VARCHAR(6), the width of provider.provider_no (V1.0.84's VARCHAR(20) is wider than
--- any provider number can be).
+-- Collation pinned as in V1.0.89 (the reading aid approval); identifier, hash and enum-like columns
+-- compare case-sensitively, so the CHECK constraints below cannot be satisfied by 'interactive' in
+-- another case. Provider columns are VARCHAR(6), the width of provider.provider_no (V1.0.89's
+-- VARCHAR(20) is wider than any provider number can be).
 --
--- The migration number moves at merge: the AI chain holds V1.0.83/84, and this takes the next free
--- number when it lands.
+-- The number is provisional: if a lower-numbered migration has not merged first, the later of the
+-- two renumbers above develop's highest before merge (Flyway here runs no out-of-order migrations).
 CREATE TABLE IF NOT EXISTS clinical_saved_summary (
     summary_id CHAR(36) COLLATE utf8mb4_bin NOT NULL,
     document_no INT NOT NULL,
