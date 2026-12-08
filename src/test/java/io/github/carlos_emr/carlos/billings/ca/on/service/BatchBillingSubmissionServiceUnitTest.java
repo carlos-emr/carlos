@@ -114,8 +114,8 @@ class BatchBillingSubmissionServiceUnitTest {
                 new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998")),
                 "clinic-a", billingDate, "999998"))
                 .isInstanceOf(BillingValidationException.class)
-                .hasMessageContaining("42")
-                .hasMessageContaining("A007A");
+                .hasMessageContaining("row 1 of 1")
+                .satisfies(refused -> assertThat(refused.getMessage()).doesNotContain("42").doesNotContain("A007A"));
 
         verify(batchBillingDAO, never()).merge(any());
     }
@@ -136,8 +136,8 @@ class BatchBillingSubmissionServiceUnitTest {
                 "clinic-a", serviceDayAfternoon, "999998"))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("already billed on this service date")
-                .hasMessageContaining("42")
-                .hasMessageContaining("A007A");
+                .hasMessageContaining("row 1 of 1")
+                .satisfies(refused -> assertThat(refused.getMessage()).doesNotContain("42").doesNotContain("A007A"));
 
         verify(headerCreationService, never()).createBill(any(), any(), any(), any(), any(), any(), any());
         verify(batchBillingDAO, never()).merge(any());

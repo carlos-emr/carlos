@@ -70,7 +70,7 @@ public class BatchBillingSubmissionService {
         }
         if (billingDate == null) {
             // The same-date check below could not refuse a repeat, and the bill would carry no service date.
-            // BatchBill2Action always supplies one (today when none was chosen).
+            // BatchBill2Action always supplies one (today when the request has none).
             throw new BillingValidationException("missing service date for batch billing submission");
         }
         List<RowFailure> failures = validateRows(rows);
@@ -78,18 +78,19 @@ public class BatchBillingSubmissionService {
             return new SubmitResult(0, failures);
         }
         int submitted = 0;
-        for (Row row : rows) {
+        for (int index = 0; index < rows.size(); index++) {
+            Row row = rows.get(index);
+            // The messages name the row by its place in the submission, not by patient and fee code: the action
+            // logs them with their stack trace, and that pair joins a patient to a billed service in the log.
             List<BatchBilling> batchBillingList = batchBillingDAO.findForUpdate(row.demographicNo(), row.serviceCode());
             if (batchBillingList.isEmpty()) {
                 throw new BillingValidationException(
-                        "Batch billing row disappeared for demographicNo=" + row.demographicNo()
-                                + " serviceCode=" + row.serviceCode());
+                        "Batch billing row " + (index + 1) + " of " + rows.size() + " disappeared after validation");
             }
             BatchBilling batchBilling = batchBillingList.get(0);
             if (isSameServiceDay(batchBilling.getLastBilledDate(), billingDate)) {
-                throw new BillingValidationException(
-                        "Batch billing row was already billed on this service date for demographicNo="
-                                + row.demographicNo() + " serviceCode=" + row.serviceCode());
+                throw new BillingValidationException("Batch billing row " + (index + 1) + " of " + rows.size()
+                        + " was already billed on this service date");
             }
             String total = headerCreationService.createBill(row.providerNo(), row.demographicNo(),
                     row.serviceCode(), row.dxCode(), clinicView, billingDate, currentUser);
