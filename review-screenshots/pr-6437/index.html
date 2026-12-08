@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{font:14px system-ui,sans-serif;margin:12px;background:#f6f7f9}h1{font-size:17px;margin:0 0 4px}p.sub{margin:0 0 10px;color:#444}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.col{background:#fff;border:1px solid #ccd;border-radius:6px;padding:8px}
+.col h2{font-size:14px;margin:0 0 6px}.before h2{color:#b00}.after h2{color:#060}iframe{width:100%;height:520px;border:1px solid #ddd}
+.enc iframe{height:110px}.enc{grid-column:1 / span 2}
+</style></head><body>
+<h1>PR #6437 — OSCAR 19 Rourke Baby Record 2014 eForm: browser check (Chromium, synthetic data)</h1>
+<p class="sub">Same stored form HTML, CARLOS eForm head scripts loaded first. Left: what <code>main</code> serves (form's own <code>../js/jquery-1.9.1.min.js</code> and <code>../share/javascript/prototype.js</code> 404). Right: the tags <code>EForm.setContextPath</code> emits on the PR branch, served from the PR's <code>src/main/webapp</code>.</p>
+<div class="grid">
+<div class="col before"><h2>Before — main</h2><iframe src="/carlos/eform/efmshowform_data?v=before"></iframe></div>
+<div class="col after"><h2>After — PR #6437 head 10972a8</h2><iframe src="/carlos/eform/efmshowform_data?v=after"></iframe></div>
+<div class="col enc"><h2>CARLOS's own pages unchanged (PR branch shim, no <code>legacyEform=1</code>)</h2><iframe src="/carlos/eform/efmshowform_data?v=encounter"></iframe></div>
+</div></body></html>
