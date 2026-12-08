@@ -515,6 +515,45 @@ class OhipClaimFileServiceUnitTest {
         verify(itemDao, never()).findByCh1Id(12345678);
     }
 
+    @Test
+    void shouldLeaveClaimOutOfTheFileAndUnbilled_whenItHasNoItemToSend() throws Exception {
+        // The Ministry rejects the whole batch when a claim header record is followed by no item
+        // record ("CLM HDR1 NOT AFTER REC TYPE B, OR T"). Every item of claim 12345679 is
+        // deleted or settled, so the item query returns none for it.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 withoutItems = hcpHeader();
+        setEntityId(withoutItems, 12345679);
+        BillingONCHeader1 withItem = hcpHeader();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(withoutItems, withItem));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679, 12345678)))
+                .thenReturn(List.of(hcpItem()));
+        var batch = new io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto();
+        batch.setId("42");
+        service.stageRegeneratedBatchHeader(batch, () -> { });
+        prepare(service);
+        service.setEFlag("1");
+
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"O"}, true, "P", false);
+
+        assertThat(service.getValue())
+                .doesNotContain("12345679")
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEE0001000000001");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getOhipRecord()).isEqualTo("1");
+        assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
+
+        when(cheaderDao.find(12345678)).thenReturn(withItem);
+        when(headerDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader());
+        service.finalizeGeneratedDisk();
+
+        assertThat(withItem.getStatus()).isEqualTo("B");
+        assertThat(withoutItems.getStatus()).isEqualTo("O");
+        verify(cheaderDao, never()).find(12345679);
+    }
+
 
     @Test
     void shouldWriteIndependentClaimWithoutPatientFields_whenFileAlsoHoldsAPatientClaim() throws Exception {

@@ -707,8 +707,19 @@ public class OhipClaimFileService {
         }
     }
 
-    private void checkNoDetailRecord(int invCount) {
-        if (invCount == 0) errorPartMsg = "The billing no:" + currentClaimHeader.getId() + " should be marked as 'Delete'.<br>";
+    /**
+     * Records that a claim was left out of the file because it has no item record to send: all
+     * its items are deleted or settled, or it never had any.
+     *
+     * <p>The Ministry rejects the whole batch, every claim in the file, when a claim header is
+     * followed by neither an item record nor a health-number record ("CLM HDR1 NOT AFTER REC
+     * TYPE B, OR T"). Such a claim is therefore not written, not counted in the trailer and not
+     * marked billed; it stays as it is, and is reported on every run until it is corrected or
+     * deleted.</p>
+     */
+    private void reportClaimLeftOutWithoutItems(Integer claimId) {
+        errorPartMsg = "The billing no:" + claimId
+                + " has no service item to send and was left out of this file. Correct it or mark it as 'Delete'.<br>";
         errorMsg += errorPartMsg;
     }
 
@@ -791,6 +802,16 @@ public class OhipClaimFileService {
 
             for (BillingONCHeader1 h : claimHeaders) {
                 String bNo = "" + h.getId();
+                List<BillingONItem> claimItems = itemsByHeaderId.getOrDefault(h.getId(), List.of());
+                if (claimItems.isEmpty()) {
+                    reportClaimLeftOutWithoutItems(h.getId());
+                    if (!simulation) {
+                        htmlContentBuilder.append(printErrorPartMsg());
+                    } else {
+                        errorPartMsg = "";
+                    }
+                    continue;
+                }
 
                 patientCount++;
                 currentClaimHeader = buildClaimHeaderDto(h, bNo, false);
@@ -807,7 +828,7 @@ public class OhipClaimFileService {
                 invCount = 0;
 
                 boolean hasSliCode = currentClaimHeader.getLocation().trim().length() == 3;
-                for (BillingONItem boi : itemsByHeaderId.getOrDefault(h.getId(), List.of())) {
+                for (BillingONItem boi : claimItems) {
                     currentItem = buildClaimItemDto(boi);
                     recordCount++;
                     diagcode = currentItem.getDx();
@@ -838,7 +859,6 @@ public class OhipClaimFileService {
                     invCount++;
                     proItem++;
                 }
-                checkNoDetailRecord(invCount);
                 if (!simulation) {
                     htmlContentBuilder.append(printErrorPartMsg());
                 } else {
@@ -951,6 +971,12 @@ public class OhipClaimFileService {
 
             for (BillingONCHeader1 b : claimHeaders) {
                 String bNo = "" + b.getId();
+                List<BillingONItem> claimItems = itemsByHeaderId.getOrDefault(b.getId(), List.of());
+                if (claimItems.isEmpty()) {
+                    reportClaimLeftOutWithoutItems(b.getId());
+                    htmlContentBuilder.append(printSiteErrorPartMsg());
+                    continue;
+                }
 
                 patientCount++;
                 currentClaimHeader = buildClaimHeaderDto(b, bNo, true);
@@ -967,7 +993,7 @@ public class OhipClaimFileService {
                 // build billing detail
                 invCount = 0;
 
-                for (BillingONItem i : itemsByHeaderId.getOrDefault(b.getId(), List.of())) {
+                for (BillingONItem i : claimItems) {
                     currentItem = buildClaimItemDto(i);
                     recordCount++;
                     diagcode = currentItem.getDx();
@@ -983,7 +1009,6 @@ public class OhipClaimFileService {
                     htmlContentBuilder.append(printSiteErrorPartMsg());
                     invCount++;
                 }
-                checkNoDetailRecord(invCount);
                 htmlContentBuilder.append(printSiteErrorPartMsg());
                 if (eFlag.compareTo("1") == 0) {
                     stageHeaderBilledBatchId(currentClaimHeader.getId(), currentBatchHeader.getId());
