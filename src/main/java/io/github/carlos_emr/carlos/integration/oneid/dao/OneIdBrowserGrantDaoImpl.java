@@ -137,6 +137,7 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.securityNo = :securityNo AND g.status <> :revoked")
                 .setParameter("revoked", STATUS_REVOKED)
@@ -153,6 +154,7 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.deploymentId = :deploymentId "
                                 + "AND g.securityNo = :securityNo AND g.status <> :revoked")
@@ -171,6 +173,7 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.deploymentId = :deploymentId AND g.status <> :revoked")
                 .setParameter("revoked", STATUS_REVOKED)
@@ -187,6 +190,7 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.deploymentId = :deploymentId "
                                 + "AND g.selectedUaoUpi = :uaoUpi AND g.status <> :revoked")
@@ -241,6 +245,7 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.id = :id AND g.status = :pending")
                 .setParameter("revoked", STATUS_REVOKED)
@@ -273,8 +278,8 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         }
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
-                                + "SET g.encryptedAccessToken = NULL, g.accessTokenExpiresAt = NULL, "
-                                + "g.updatedAt = :now "
+                                + "SET g.encryptedAccessToken = NULL, g.encryptedLaunchContext = NULL, "
+                                + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.id = :id")
                 .setParameter("now", now)
                 .setParameter("id", grantId)
@@ -288,8 +293,8 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         }
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
-                                + "SET g.encryptedAccessToken = NULL, g.accessTokenExpiresAt = NULL, "
-                                + "g.updatedAt = :now "
+                                + "SET g.encryptedAccessToken = NULL, g.encryptedLaunchContext = NULL, "
+                                + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.deploymentId = :deploymentId AND g.encryptedAccessToken IS NOT NULL")
                 .setParameter("now", now)
                 .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))

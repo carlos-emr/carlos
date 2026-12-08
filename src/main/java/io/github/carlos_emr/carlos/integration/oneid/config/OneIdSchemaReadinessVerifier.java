@@ -79,7 +79,8 @@ public class OneIdSchemaReadinessVerifier {
                 "id", "deployment_id", "grant_handle_sha256", "assurance_cookie_sha256",
                 "flow_mode", "status", "security_no", "expected_provider_no",
                 "link_generation", "account_generation", "profile_generation", "mode_generation",
-                "gateway_generation", "encrypted_entitlements", "encrypted_access_token"));
+                "gateway_generation", "encrypted_entitlements", "encrypted_access_token",
+                "encrypted_launch_context"));
         tables.put("oneid_consumed_token_jti", Set.of(
                 "id", "issuer_exact", "token_use", "jti_exact", "consumed_at", "expires_at"));
         tables.put("oneid_token_cleanup_queue", Set.of(

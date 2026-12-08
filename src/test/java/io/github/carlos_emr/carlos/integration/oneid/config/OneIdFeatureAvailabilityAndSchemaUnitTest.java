@@ -166,7 +166,8 @@ class OneIdFeatureAvailabilityAndSchemaUnitTest {
                     + "security_no INT NOT NULL, expected_provider_no VARCHAR(6) NOT NULL, "
                     + "link_generation BIGINT NOT NULL, account_generation BIGINT NOT NULL, "
                     + "profile_generation BIGINT NOT NULL, mode_generation BIGINT NOT NULL, "
-                    + "gateway_generation BIGINT, encrypted_entitlements CLOB, encrypted_access_token CLOB)");
+                    + "gateway_generation BIGINT, encrypted_entitlements CLOB, encrypted_access_token CLOB, "
+                    + "encrypted_launch_context CLOB)");
             stmt.execute("CREATE UNIQUE INDEX uq_oneid_grant_handle ON oneid_browser_grant(grant_handle_sha256)");
 
             stmt.execute("CREATE TABLE oneid_consumed_token_jti ("

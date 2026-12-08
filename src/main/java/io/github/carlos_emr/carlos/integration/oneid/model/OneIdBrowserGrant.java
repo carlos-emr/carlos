@@ -108,6 +108,14 @@ public class OneIdBrowserGrant extends AbstractModel<Long> {
     @Column(name = "access_token_expires_at")
     private Instant accessTokenExpiresAt;
 
+    /**
+     * Sealed launch context of the access token: the toolbar values, {@code authzid} and the
+     * {@code rid} values that say where the token may be used. It has no use without the token,
+     * so it never outlives it (see {@link #setEncryptedAccessToken}).
+     */
+    @Column(name = "encrypted_launch_context", columnDefinition = "LONGTEXT")
+    private String encryptedLaunchContext;
+
     @Column(name = "upstream_idp", length = 255)
     private String upstreamIdp;
 
@@ -295,8 +303,31 @@ public class OneIdBrowserGrant extends AbstractModel<Long> {
         return encryptedAccessToken;
     }
 
+    /**
+     * Sets or clears the sealed access token. Clearing the token also clears the sealed launch
+     * context, so no path that drops the token can leave its launch context behind.
+     *
+     * @param encryptedAccessToken String the sealed token, or null to clear it
+     */
     public void setEncryptedAccessToken(String encryptedAccessToken) {
         this.encryptedAccessToken = encryptedAccessToken;
+        if (encryptedAccessToken == null) {
+            this.encryptedLaunchContext = null;
+        }
+    }
+
+    public String getEncryptedLaunchContext() {
+        return encryptedLaunchContext;
+    }
+
+    /**
+     * Sets the sealed launch context of the access token this grant holds. Call it after
+     * {@link #setEncryptedAccessToken}; a grant without a token keeps no launch context.
+     *
+     * @param encryptedLaunchContext String the sealed launch context, or null
+     */
+    public void setEncryptedLaunchContext(String encryptedLaunchContext) {
+        this.encryptedLaunchContext = encryptedAccessToken == null ? null : encryptedLaunchContext;
     }
 
     public Instant getAccessTokenExpiresAt() {
