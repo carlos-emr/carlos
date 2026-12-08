@@ -905,7 +905,9 @@
                     if (answer.supersededNotice) {
                         // A take-over that went on to the viewlet: what became of the other
                         // session's close is said in the window the user now sees (section 6.2),
-                        // which keeps it (openViewlet).
+                        // which keeps it (openViewlet), and again with the step's ending, since the
+                        // window can close before it is read (three blocked loads, a switch).
+                        keepTakeOverNotice(ended, answer);
                         announce(answer.supersededNotice);
                     }
                     return;
@@ -950,6 +952,9 @@
                         // is ended and reported, so any session it holds is closed, and the page
                         // says why it ended (section 6.2).
                         ended.endedBecause = noticeFor(answer, ['SEARCH_AGAIN']);
+                        // A take-over that lost its own step still says what became of the other
+                        // session's close when the report's answer replaces this one.
+                        keepTakeOverNotice(ended, answer);
                         reportEnding('CONTEXT_ABANDONED', null);
                         return;
                     }

@@ -1037,8 +1037,9 @@ sequenceDiagram
   the close claims it first, in one conditional write that records it as on its way, so two
   of the window's reports that cross send it once; a claim that ends up sending nothing (no
   time left, the gateway busy or refusing the call) gives the close back as it was, and a
-  report that lost its claim to one given back reads the row again and sends the close
-  itself. The close of a same-browser
+  report that lost its claim reads the row again and, when the claim has already been given
+  back, sends the close itself; when the other claim is still on its way it says nothing of
+  the close (the developer guide lists the window that leaves). The close of a same-browser
   take-over can still reach Ontario Health before a `Patient-open` the other window's
   request sent at the same moment; the developer guide lists that race under its known
   limits. Any ending the window
@@ -1087,8 +1088,9 @@ sequenceDiagram
   lost to another), ends the step and reports it, and the window says why, unless the report
   finds the step taken over, which is then what it says. What a take-over did with the other
   session's close is said in the window the user sees next: the viewlet window, which keeps
-  it through a blocked load or a **Reload**, or the page, with the answer to a report that
-  replaced the take-over's answer. An organisation switch held while a lost Continue is
+  it through a blocked load or a **Reload** and leaves it to be said again with the step's
+  ending, or the page, with the answer to a report that replaced the take-over's answer (a
+  take-over answered 409 included). An organisation switch held while a lost Continue is
   sent again, whose answer is lost too, leaves the prompt as it was, as a switch before
   Continue would. When the answer shows that nothing can be open, the
   step simply ends. A Continue whose answer was lost is found by the user's next choice for
@@ -2117,8 +2119,9 @@ the published profiles; no provincial example file is copied):
   take-over answered the same way; the viewlet's codes kept, and the close still sent when
   they cannot be recorded. Two of the window's reports that cross sending the close once;
   a claim that sent nothing giving the close back as it was; a claim lost to one given back
-  read again and the close sent, and a claim lost to one still on its way tried a bounded
-  number of times; a close result that cannot be recorded leaving the answer unchanged. Of
+  read again and the close sent; a claim lost to one still on its way claimed once, with
+  nothing sent and nothing said of the close; a claim that keeps losing while the row still
+  owes the close tried a bounded number of times; a close result that cannot be recorded leaving the answer unchanged. Of
   two take-overs at once, the second answered
   409, or offered the session the first opened, with nothing sent. A step taken over while
   its `Patient-open` or consent targets were on their way: no consent targets, its close
@@ -2275,11 +2278,12 @@ session opened with ONE ID shown with no button; and a superseded window reporti
 It also asserts that a context request answered with a conflict while the step is open
 ends and reports the step and says why, as does a second Continue answered with a
 conflict, and that a report finding the step taken over says that instead; that a take-over
-going on to the viewlet shows and says there what became of the other session's close, and
-keeps it through a blocked load; that a take-over answered as taken over in turn says it with
-its report's answer; that a take-over answered with another offer is still announced to the
-other windows; and that a take-over held for an answer that was itself the report is not
-reported again.
+going on to the viewlet shows and says there what became of the other session's close,
+keeps it through a blocked load, and says it again with the step's ending; that a take-over
+answered with a conflict, whose report finds the step taken over, still says it; that a
+take-over answered as taken over in turn says it with its report's answer; that a take-over
+answered with another offer is still announced to the other windows; and that a take-over
+held for an answer that was itself the report is not reported again.
 For the reconnect it asserts the form carrying `returnDestination` and no organisation;
 the note written by the page's own connect and by every Connect button, a consent step's
 included; a trip to another origin and back ending on `dhdr/resume` and then on the

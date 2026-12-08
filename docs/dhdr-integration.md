@@ -224,10 +224,11 @@ Page rules the browser check found and now pins:
   page says so in the window that shows the step, and the prompt keeps its buttons, since it
   has no other way out.
 - What a take-over did with the other session's `Patient-close` is said in the window the
-  user sees next. A take-over that goes on to the viewlet says it there, and keeps saying it
-  when a blocked load or a **Reload** replaces the window's other notices. One whose answer is
-  replaced by a report (the step taken over in turn, or ended meanwhile) says it with the
-  report's answer.
+  user sees next. A take-over that goes on to the viewlet says it there, keeps saying it
+  when a blocked load or a **Reload** replaces the window's other notices, and says it again
+  with the step's ending, since the window can close before it is read. One whose answer is
+  replaced by a report (the step taken over in turn, or ended meanwhile, a take-over answered
+  with a conflict included) says it with the report's answer.
 - A third failed load that reaches the server after the step ended is still recorded as an
   attempt, when the decision ended because the viewlet did not load.
 - While an ending is reported, the window that shows the step (the prompt, the viewlet, or the
@@ -277,6 +278,9 @@ Page rules the browser check found and now pins:
     override.
   - A third window that starts a step while a take-over's one `Patient-close` is on its way
     may, if its own `Patient-open` is refused, send that close a second time.
+  - Two reports from a superseded window that cross: when the one holding the close's claim
+    sends nothing and gives the claim back after the other read it as on its way, neither
+    sends the close.
 
   In each case, a later `Patient-open` that is refused sends the earlier session's close once
   more before trying again. A take-over's close and a superseded window's close are each

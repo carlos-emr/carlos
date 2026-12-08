@@ -2067,8 +2067,34 @@ class DhdrConsentOverrideServiceUnitTest {
         }
 
         @Test
-        @DisplayName("should send nothing and say nothing of the close when another request claimed it first")
+        @DisplayName("should send nothing and say nothing of the close when another request's claim is on its way")
         void shouldChangeNothing_whenSupersededCloseClaimIsLost() {
+            DhdrConsentOverride row = given(supersededRow(CloseStatus.NOT_SENT));
+            when(loader.findLatestOpenedUnder(GRANT, PROVIDER, null)).thenReturn(Optional.of(row));
+            when(loader.findOwned(OVERRIDE_ID, PROVIDER, DEMOGRAPHIC))
+                    .thenAnswer(call -> Optional.of(rows.get(OVERRIDE_ID)));
+            // Another report claimed the close after this one read the row, and is sending it.
+            DhdrConsentOverride onItsWay = copy(row);
+            onItsWay.setPatientCloseStatus(CloseStatus.FAILED.name());
+            onItsWay.setVersion(5L);
+            doAnswer(call -> {
+                rows.put(OVERRIDE_ID, onItsWay);
+                return Optional.empty();
+            }).when(persister).claimClose(anyLong(), anyLong(), anyString(), any());
+
+            DhdrConsentStep step = reportOutcome(Ending.SUPERSEDED, PcoiViewletMessage.NONE);
+
+            assertThat(step.status()).isEqualTo(Status.OUTCOME_RECORDED);
+            assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.SUPERSEDED);
+            assertThat(step.closeStatus()).isNull();
+            verify(persister, times(1)).claimClose(anyLong(), anyLong(), anyString(), any());
+            verify(persister, never()).releaseClose(anyLong(), anyLong(), any(), anyString(), any());
+            verifyNoInteractions(contextManagement, searchService);
+        }
+
+        @Test
+        @DisplayName("should try the claim a bounded number of times when it keeps losing while the row still owes the close")
+        void shouldBoundClaimRetries_whenSupersededCloseClaimKeepsLosing() {
             DhdrConsentOverride row = given(supersededRow(CloseStatus.NOT_SENT));
             when(loader.findLatestOpenedUnder(GRANT, PROVIDER, null)).thenReturn(Optional.of(row));
             doReturn(Optional.empty()).when(persister).claimClose(anyLong(), anyLong(), anyString(), any());
