@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,10 +20,13 @@ import java.util.Set;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** One authoritative clinic collector; proof, exact pages and checkpoint commit BEFORE ack. */
 final class PortalMyCarlosDeliverySyncService {
+    private static final Logger LOGGER = LogManager.getLogger(PortalMyCarlosDeliverySyncService.class);
     private final PortalMyCarlosDeviceApprovalTransactions transactions;
     private final PortalMyCarlosDeliveryEventDao events;
     private final PortalMyCarlosDeliveryOutboxDao outbox;
@@ -56,10 +60,22 @@ final class PortalMyCarlosDeliverySyncService {
         void skipped(String clinic, long sequence, String kind);
         /** The patient's own stop or resume, applied for this patient's binding. */
         void sendingChoice(String clinic, long sequence, String kind, int demographicNo, String by);
+        /**
+         * An event about a copy CARLOS holds whose receipt or details failed the check: that copy was marked
+         * "Needs checking" (unless already picked up) and the rest of the feed went on.
+         */
+        void receiptRefused(String clinic, long sequence, String kind, long outboxRowId);
     }
 
     /** The audit log: entries carry the feed sequence, the patient number and a fixed word, nothing else. */
     private static final EventAudit LOG = new EventAudit() {
+        @Override public void receiptRefused(String clinic, long sequence, String kind, long outboxRowId) {
+            // Ids only: the feed sequence and the outbox row. Nothing from the event's receipt, proof or payload.
+            String detail = "kind=" + LogSafe.sanitize(kind, 32) + " row=" + outboxRowId + " reason=invalid_receipt";
+            LogAction.addLog("-1", LogConst.UPDATE, "mycarlosDeliveryReceiptRefused", Long.toString(sequence), null, null, detail);
+            LOGGER.warn("myCarlos delivery feed: event {} failed its check; outbox row {} is marked Needs checking ({})",
+                    sequence, outboxRowId, detail);
+        }
         @Override public void skipped(String clinic, long sequence, String kind) {
             LogAction.addLog("-1", LogConst.UPDATE, "mycarlosDeliveryEventSkipped",
                     Long.toString(sequence), null, null, "kind=" + kind + " reason=nothing_accepted");
@@ -99,14 +115,22 @@ final class PortalMyCarlosDeliverySyncService {
 
     enum Result { BUSY, COLLECTED, RECOVERED_ACK, QUARANTINED }
     private record Writer(String clinic, String token, long through, long acknowledged, String configHash) {}
-    private record Collected(long through, boolean quarantined, List<Skip> skipped, List<Choice> choices) {}
+    private record Collected(long through, boolean quarantined, List<Skip> skipped, List<Choice> choices, List<Refused> refused) {}
     private record Skip(long sequence, String kind) {}
     /** A patient's stop or resume applied by this collection, audited after it commits. */
     private record Choice(long sequence, String kind, int demographicNo, String by) {}
-    /** {@code choice} is read after {@code apply} runs: the stop or resume it applied, or null if it changed nothing. */
-    private record Prepared(Runnable apply, boolean proofVerified, boolean skipped, Supplier<Choice> choice) {
-        Prepared(Runnable apply, boolean proofVerified) { this(apply, proofVerified, false, null); }
-        Prepared(Runnable apply, boolean proofVerified, boolean skipped) { this(apply, proofVerified, skipped, null); }
+    /** An event whose receipt or details failed the check for a copy CARLOS holds, audited after the collection commits. */
+    private record Refused(long sequence, String kind, long outboxRowId) {}
+    /**
+     * {@code choice} is read after {@code apply} runs: the stop or resume it applied, or null if it changed nothing.
+     * {@code refusedRow} is the outbox row marked "Needs checking" by {@code apply}, or null.
+     */
+    private record Prepared(Runnable apply, boolean proofVerified, boolean skipped, Supplier<Choice> choice, Long refusedRow) {
+        Prepared(Runnable apply, boolean proofVerified) { this(apply, proofVerified, false, null, null); }
+        Prepared(Runnable apply, boolean proofVerified, boolean skipped) { this(apply, proofVerified, skipped, null, null); }
+        Prepared(Runnable apply, boolean proofVerified, boolean skipped, Supplier<Choice> choice) {
+            this(apply, proofVerified, skipped, choice, null);
+        }
     }
     private static final class Untrusted extends IllegalArgumentException {
         private static final long serialVersionUID = 1L;
@@ -157,6 +181,7 @@ final class PortalMyCarlosDeliverySyncService {
             String failure = null;
             List<Skip> skipped = new ArrayList<>();
             List<Choice> choices = new ArrayList<>();
+            List<Refused> refused = new ArrayList<>();
             for (var event : page.events()) {
                 if (through == Long.MAX_VALUE || event.sequence() != through + 1) { failure = "event_gap";
                     break; }
@@ -170,12 +195,14 @@ final class PortalMyCarlosDeliverySyncService {
                 if (prepared.skipped()) skipped.add(new Skip(event.sequence(), event.kind()));
                 var applied = prepared.choice() == null ? null : prepared.choice().get();
                 if (applied != null) choices.add(applied);
+                if (prepared.refusedRow() != null) refused.add(new Refused(event.sequence(), event.kind(), prepared.refusedRow()));
                 through = event.sequence();
             }
             if (failure != null) events.quarantinePage(pageId, failure);
             events.commitThrough(writer.clinic(), writer.token(), writer.through(), through);
-            return new Collected(through, failure != null, List.copyOf(skipped), List.copyOf(choices));
+            return new Collected(through, failure != null, List.copyOf(skipped), List.copyOf(choices), List.copyOf(refused));
         });
+        collected.refused().forEach(r -> audit.receiptRefused(writer.clinic(), r.sequence(), r.kind(), r.outboxRowId()));
         collected.skipped().forEach(skip -> audit.skipped(writer.clinic(), skip.sequence(), skip.kind()));
         collected.choices().forEach(choice -> audit.sendingChoice(writer.clinic(), choice.sequence(), choice.kind(),
                 choice.demographicNo(), choice.by()));
@@ -236,10 +263,17 @@ final class PortalMyCarlosDeliverySyncService {
             }
             return new Prepared(() -> outbox.fenceDevice(clinic, event.deviceKid()), false);
         }
+        // A delivery CARLOS does not hold under this device still holds the feed: there is no copy to mark.
         var row = outbox.find(clinic, event.deliveryId(), event.deviceKid()).orElseThrow(() -> new Untrusted("unknown_binding"));
         PortalMyCarlosDeliverySnapshot s;
         try {
             s = sender.load(row);
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            // CARLOS cannot read its own copy (a key or storage fault here, not the event's): the feed is held for an
+            // operator as before, rather than marking every copy the fault touches "Needs checking".
+            throw new Untrusted("invalid_proof");
+        }
+        try {
             if (!s.recipientId().equals(event.recipientId()) || !s.ciphertextSha256().equals(event.ciphertextSha256())
                     || s.createdAt() != event.createdAt() || s.expiresAt() != event.expiresAt()
                     || s.sealedSize() != event.size()) throw invalid();
@@ -249,7 +283,13 @@ final class PortalMyCarlosDeliverySyncService {
                 // A retained receipt anchors its filing head. A fresh retry request may anchor a
                 // later current head; both independently signed original proofs are retained.
             }
-        } catch (IllegalArgumentException | IllegalStateException failure) { throw new Untrusted("invalid_proof"); }
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            // One copy's bad receipt or mismatched details no longer holds every later event of the clinic. The
+            // event is recorded unverified, only that copy is marked "Needs checking" for staff (a verified pickup
+            // is never undone), and the failure is audited after the collection commits. Nothing from the event
+            // is applied to the copy, so a forged event can do no more than ask staff to look at it.
+            return new Prepared(() -> outbox.needsChecking(row), false, false, null, row.id());
+        }
         if ("picked_up".equals(event.kind())) return new Prepared(() -> sender.keepReceipt(row, event.receipt()), true);
         return new Prepared(() -> outbox.terminal(row, event.kind()), false);
     }

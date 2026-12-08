@@ -62,7 +62,8 @@ import org.junit.jupiter.params.provider.CsvSource;
  * CARLOS does know. Before this, one such event (for example after a link's records were removed,
  * or from a patient's second phone that the clinic never accepted) held the feed for the whole
  * clinic. It also covers the patient's own stop and resume (binding events), which name no device
- * or delivery and go through the same known/unknown rule.
+ * or delivery and go through the same known/unknown rule, and an event about a copy CARLOS holds
+ * whose receipt or details fail the check: that copy alone is marked "Needs checking".
  *
  * <p>The collector's transactions, DAOs and Portal client are mocked here, so this runs in every
  * build; PortalMyCarlosDeliverySyncMariaIntegrationTest covers the same rule on a real database
@@ -105,6 +106,7 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
     private final List<Long> acks = new ArrayList<>();
     private final List<String> audited = new ArrayList<>();
     private final List<String> choices = new ArrayList<>();
+    private final List<String> refusedAudits = new ArrayList<>();
 
     @BeforeEach
     void wireFakeCollectorState() throws Exception {
@@ -156,6 +158,9 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
                     }
                     @Override public void sendingChoice(String clinic, long sequence, String kind, int demographicNo, String by) {
                         choices.add(clinic + ":" + sequence + ":" + kind + ":" + demographicNo + ":" + by);
+                    }
+                    @Override public void receiptRefused(String clinic, long sequence, String kind, long outboxRowId) {
+                        refusedAudits.add(clinic + ":" + sequence + ":" + kind + ":" + outboxRowId);
                     }
                 });
     }
@@ -354,6 +359,118 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         verify(outbox).terminal(row, "expired");
         assertEquals(List.of("1:expired:false"), recorded);
         assertTrue(audited.isEmpty());
+    }
+
+    // A copy CARLOS holds whose event fails the check: only that copy is marked "Needs checking", the feed goes on.
+
+    private static final String SECOND_DELIVERY = "00000000-0000-4000-8000-0000000000bb";
+
+    private static ObjectNode pickedUp(long sequence, long occurredAt, String recipient, String delivery) {
+        var event = envelope(sequence, "picked_up", occurredAt, recipient);
+        event.put("delivery_id", delivery);
+        var payload = event.putObject("payload");
+        payload.put("ciphertext_sha256", CIPHERTEXT);
+        payload.put("size", 4096);
+        payload.put("created_at", NOW - 86400);
+        payload.put("expires_at", NOW - 86400 + 3600);
+        // Well-formed only: these tests decide the receipt check through the mocked sender.
+        payload.put("receipt", "e30." + "A".repeat(86));
+        payload.put("request_assertion", "e30." + "A".repeat(86));
+        return event;
+    }
+    private static ObjectNode expiredDelivery(long sequence, long occurredAt, String recipient, String delivery) {
+        var event = expired(sequence, occurredAt, recipient);
+        event.put("delivery_id", delivery);
+        return event;
+    }
+    /** A copy CARLOS holds under KID for {@code delivery}, whose snapshot matches the events built above. */
+    private PortalMyCarlosDeliveryOutboxDao.Row heldCopy(String delivery, long rowId) {
+        var row = mock(PortalMyCarlosDeliveryOutboxDao.Row.class);
+        var snapshot = mock(PortalMyCarlosDeliverySnapshot.class);
+        when(row.id()).thenReturn(rowId);
+        when(outbox.find(CLINIC, delivery, KID)).thenReturn(Optional.of(row));
+        when(outbox.findForDelivery(CLINIC, delivery)).thenReturn(List.of(row));
+        when(sender.load(row)).thenReturn(snapshot);
+        when(snapshot.recipientId()).thenReturn(KNOWN_RECIPIENT);
+        when(snapshot.ciphertextSha256()).thenReturn(CIPHERTEXT);
+        when(snapshot.createdAt()).thenReturn(NOW - 86400);
+        when(snapshot.expiresAt()).thenReturn(NOW - 86400 + 3600);
+        when(snapshot.sealedSize()).thenReturn(4096);
+        return row;
+    }
+
+    @Test
+    @DisplayName("should mark only the copy with a bad receipt Needs checking and go on to the next delivery's event")
+    void shouldMarkOnlyThatCopyNeedsChecking_whenItsReceiptFailsTheCheck() throws Exception {
+        var bad = heldCopy(DELIVERY, 7L);
+        var good = heldCopy(SECOND_DELIVERY, 8L);
+        when(sender.checkReceipt(org.mockito.ArgumentMatchers.same(bad), anyString()))
+                .thenThrow(new IllegalArgumentException("FAKE receipt that fails its check"));
+        portalSends(pickedUp(1, NOW - 60, KNOWN_RECIPIENT, DELIVERY), expiredDelivery(2, NOW - 30, KNOWN_RECIPIENT, SECOND_DELIVERY));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
+        assertEquals(2, committed);
+        assertEquals(List.of(2L), acks);
+        assertTrue(quarantined.isEmpty());
+        assertEquals(List.of("1:picked_up:false", "2:expired:false"), recorded);
+        verify(outbox).needsChecking(bad);
+        verify(sender, never()).keepReceipt(any(), anyString());
+        verify(outbox).terminal(good, "expired");
+        verify(outbox, never()).needsChecking(good);
+        // Audited after commit with the feed sequence and the outbox row id only.
+        assertEquals(List.of("clinic-a:1:picked_up:7"), refusedAudits);
+        assertTrue(audited.isEmpty());
+    }
+
+    @Test
+    @DisplayName("should mark a copy Needs checking when the event's details do not match the copy CARLOS holds")
+    void shouldMarkCopyNeedsChecking_whenEventDetailsDoNotMatchIt() throws Exception {
+        var row = heldCopy(DELIVERY, 7L);
+        var tampered = expiredDelivery(1, NOW - 60, KNOWN_RECIPIENT, DELIVERY);
+        ((ObjectNode) tampered.get("payload")).put("size", 4097);
+        portalSends(tampered);
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
+        verify(outbox).needsChecking(row);
+        verify(outbox, never()).terminal(any(), anyString());
+        assertEquals(List.of("1:expired:false"), recorded);
+        assertEquals(List.of("clinic-a:1:expired:7"), refusedAudits);
+    }
+
+    @Test
+    @DisplayName("should still quarantine a receipt for a delivery CARLOS does not hold, and mark nothing")
+    void shouldQuarantineReceipt_forADeliveryCarlosDoesNotHold() throws Exception {
+        portalSends(pickedUp(1, NOW - 86400, KNOWN_RECIPIENT, DELIVERY));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, collector().poll());
+        assertEquals(0, committed);
+        assertTrue(acks.isEmpty());
+        assertEquals(List.of("unknown_binding"), quarantined);
+        verify(outbox, never()).needsChecking(any());
+        assertTrue(refusedAudits.isEmpty());
+    }
+
+    @Test
+    @DisplayName("should still quarantine when CARLOS cannot read its own copy, and mark nothing")
+    void shouldQuarantine_whenCarlosCannotReadItsOwnCopy() throws Exception {
+        var row = heldCopy(DELIVERY, 7L);
+        when(sender.load(row)).thenThrow(new IllegalStateException("FAKE snapshot that cannot be opened"));
+        portalSends(expiredDelivery(1, NOW - 60, KNOWN_RECIPIENT, DELIVERY));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, collector().poll());
+        assertEquals(List.of("invalid_proof"), quarantined);
+        assertTrue(acks.isEmpty());
+        verify(outbox, never()).needsChecking(any());
+        assertTrue(refusedAudits.isEmpty());
+    }
+
+    @Test
+    @DisplayName("should write no refused-receipt audit when the collection holding it does not commit")
+    void shouldNotAuditRefusedReceipt_whenCollectionFails() throws Exception {
+        heldCopy(DELIVERY, 7L);
+        when(sender.checkReceipt(any(), anyString())).thenThrow(new IllegalArgumentException("FAKE receipt that fails its check"));
+        portalSends(pickedUp(1, NOW - 60, KNOWN_RECIPIENT, DELIVERY));
+        org.mockito.Mockito.doThrow(new IllegalStateException("FAKE commit failure")).when(events)
+                .commitThrough(anyString(), anyString(), anyLong(), anyLong());
+        assertThrows(IllegalStateException.class, () -> collector().poll());
+        assertTrue(refusedAudits.isEmpty());
+        assertTrue(acks.isEmpty());
     }
 
     // The patient's own stop and resume (binding events: no device, no delivery, no proof).

@@ -183,6 +183,24 @@ final class PortalMyCarlosDeliveryOutboxDao {
         });
     }
 
+    /**
+     * Marks one copy "Needs checking" (state {@code error}, failure {@code invalid_receipt}) when Portal's feed reports
+     * it with a receipt or details that fail CARLOS's check. A copy already picked up with a verified receipt keeps that
+     * state: a later event that fails its check never undoes a proof CARLOS already holds.
+     */
+    void needsChecking(Row row) {
+        if ("picked_up".equals(row.state())) return;
+        owned(c -> {
+            nextVersion(row);
+            try (var q = c.prepareStatement("UPDATE mycarlos_delivery_outbox SET state='error',failure_code='invalid_receipt',lease_id=NULL,lease_until=NULL,row_version=row_version+1 WHERE id=? AND row_version=? AND state<>'picked_up'")) {
+                q.setLong(1, row.id());
+                q.setLong(2, row.version());
+                changed(q.executeUpdate());
+            }
+            return null;
+        });
+    }
+
     void terminal(Row row, String state) {
         if (!java.util.Set.of("expired", "removed", "fenced").contains(state)) throw invalid();
         if ("picked_up".equals(row.state())) return;

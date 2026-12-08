@@ -54,7 +54,9 @@ class PortalMyCarlosDeliverySyncMariaIntegrationTest {
         assertExactPageRetained(h.exchange.response);
     }
 
-    @Test void shouldKeepOnlyDurableContiguousPrefix_whenLaterEventHasWrongBinding() throws Exception {
+    // A copy CARLOS holds whose event fails the check is marked "Needs checking" and the feed goes on; before,
+    // one such event held every later event of the clinic. A delivery CARLOS does not hold still quarantines.
+    @Test void shouldMarkOnlyThatCopyNeedsChecking_whenLaterEventHasWrongBinding() throws Exception {
         var h = harness();
         var good = pair();
         var bad = pair();
@@ -65,15 +67,50 @@ class PortalMyCarlosDeliverySyncMariaIntegrationTest {
         var second = event(bad.snapshot(), before + 2, receipt(bad.snapshot(), UUID.randomUUID().toString()));
         second.put("recipient_id", "rcp-FAKE-other-patient");
         h.exchange.response = page(List.of(first, second), before + 2);
-        assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, h.sync.poll());
-        assertEquals(List.of(before + 1), h.exchange.acks);
-        assertEquals(before + 1, checkpoint(h).through());
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, h.sync.poll());
+        assertEquals(List.of(before + 2), h.exchange.acks);
+        assertEquals(before + 2, checkpoint(h).through());
         assertEquals(PortalMyCarlosDeliveryOutboxService.DeliveryStatus.PICKED_UP,
                 h.sender.status(staff(), 123, good.snapshot().deliveryId(), good.snapshot().device().kid()));
-        assertEquals(PortalMyCarlosDeliveryOutboxService.DeliveryStatus.STAGED,
+        assertEquals(PortalMyCarlosDeliveryOutboxService.DeliveryStatus.ERROR,
                 h.sender.status(staff(), 123, bad.snapshot().deliveryId(), bad.snapshot().device().kid()));
+        assertEquals(List.of("picked_up:true", "picked_up:false"), eventRowsAfter(before));
         assertExactPageRetained(h.exchange.response);
-        assertEquals("invalid_proof", pageFailure(h.exchange.response));
+        assertNull(pageFailure(h.exchange.response));
+    }
+
+    @Test void shouldPickUpACopyMarkedNeedsChecking_whenALaterEventCarriesItsValidReceipt() throws Exception {
+        var h = harness();
+        var p = pair();
+        h.sender.stage(staff(), p.copy(), p.snapshot());
+        long before = checkpoint(h).through();
+        var tampered = event(p.snapshot(), before + 1, receipt(p.snapshot(), UUID.randomUUID().toString()));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) tampered.get("payload")).put("size", p.snapshot().sealedSize() + 1);
+        h.exchange.response = page(List.of(tampered), before + 1);
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, h.sync.poll());
+        assertEquals(PortalMyCarlosDeliveryOutboxService.DeliveryStatus.ERROR,
+                h.sender.status(staff(), 123, p.snapshot().deliveryId(), p.snapshot().device().kid()));
+        h.exchange.response = page(List.of(event(p.snapshot(), before + 2, receipt(p.snapshot(), UUID.randomUUID().toString()))), before + 2);
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, h.sync.poll());
+        assertEquals(List.of(before + 1, before + 2), h.exchange.acks);
+        assertEquals(PortalMyCarlosDeliveryOutboxService.DeliveryStatus.PICKED_UP,
+                h.sender.status(staff(), 123, p.snapshot().deliveryId(), p.snapshot().device().kid()));
+    }
+
+    @Test void shouldKeepAVerifiedPickup_whenALaterEventForItFailsTheCheck() throws Exception {
+        var h = harness();
+        var p = pair();
+        h.sender.stage(staff(), p.copy(), p.snapshot());
+        long before = checkpoint(h).through();
+        h.exchange.response = page(List.of(event(p.snapshot(), before + 1, receipt(p.snapshot(), UUID.randomUUID().toString()))), before + 1);
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, h.sync.poll());
+        var tampered = event(p.snapshot(), before + 2, receipt(p.snapshot(), UUID.randomUUID().toString()));
+        tampered.put("recipient_id", "rcp-FAKE-other-patient");
+        h.exchange.response = page(List.of(tampered), before + 2);
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, h.sync.poll());
+        assertEquals(PortalMyCarlosDeliveryOutboxService.DeliveryStatus.PICKED_UP,
+                h.sender.status(staff(), 123, p.snapshot().deliveryId(), p.snapshot().device().kid()));
+        assertEquals(List.of("picked_up:true", "picked_up:false"), eventRowsAfter(before));
     }
 
     @Test void shouldQuarantineExactUnknownOrGappedEvent_withoutAdvancingOrAcknowledging() throws Exception {
@@ -127,7 +164,7 @@ class PortalMyCarlosDeliverySyncMariaIntegrationTest {
         assertExactPageRetained(h.exchange.response);
     }
 
-    @Test void shouldAcknowledgePassedOverPrefix_beforeQuarantiningABadProof() throws Exception {
+    @Test void shouldMarkATamperedCopyNeedsChecking_afterAPassedOverPrefix() throws Exception {
         var h = harness();
         var p = pair();
         h.sender.stage(staff(), p.copy(), p.snapshot());
@@ -135,12 +172,13 @@ class PortalMyCarlosDeliverySyncMariaIntegrationTest {
         var tampered = event(p.snapshot(), before + 2, receipt(p.snapshot(), UUID.randomUUID().toString()));
         ((com.fasterxml.jackson.databind.node.ObjectNode) tampered.get("payload")).put("size", p.snapshot().sealedSize() + 1);
         h.exchange.response = page(List.of(unknownDeviceRemoved(before + 1, NOW.get() - 3600), tampered), before + 2);
-        assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, h.sync.poll());
-        assertEquals(List.of(before + 1), h.exchange.acks);
-        assertEquals(before + 1, checkpoint(h).through());
-        assertEquals(PortalMyCarlosDeliveryOutboxService.DeliveryStatus.STAGED,
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, h.sync.poll());
+        assertEquals(List.of(before + 2), h.exchange.acks);
+        assertEquals(before + 2, checkpoint(h).through());
+        assertEquals(PortalMyCarlosDeliveryOutboxService.DeliveryStatus.ERROR,
                 h.sender.status(staff(), 123, p.snapshot().deliveryId(), p.snapshot().device().kid()));
-        assertEquals("invalid_proof", pageFailure(h.exchange.response));
+        assertEquals(List.of("device_removed:false", "picked_up:false"), eventRowsAfter(before));
+        assertNull(pageFailure(h.exchange.response));
         assertNoFence("A".repeat(43));
     }
 
