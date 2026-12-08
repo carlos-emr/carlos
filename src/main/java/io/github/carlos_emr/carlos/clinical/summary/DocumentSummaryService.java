@@ -239,9 +239,20 @@ public final class DocumentSummaryService {
             // Before the generic IOException: a background call gave way to a clinician; the worker retries it later.
             throw new BackgroundCallCancelledException();
         } catch (SocketTimeoutException timeout) {
-            throw new ClinicalSummaryGenerationException("Document summarization timed out. The original document is unchanged.");
+            String message = "Document summarization timed out. The original document is unchanged.";
+            // In the background lane a CONNECT timeout is "later": the worker backs off instead of failing the day's list.
+            // A read timeout is a failure: the agent was reached and was still generating (agent 1's N2 on #6506).
+            if (BackgroundAgentUnavailableException.isTransport(timeout)) {
+                throw BackgroundAgentUnavailableException.forCurrentLane(message);
+            }
+            throw new ClinicalSummaryGenerationException(message);
         } catch (IOException unavailable) {
-            throw new ClinicalSummaryGenerationException("The configured agent is unavailable or returned an unreadable response. The original document is unchanged.");
+            String message = "The configured agent is unavailable or returned an unreadable response. The original document is unchanged.";
+            // A refused or reset connection is "later" in the background lane; an answer that came back unreadable is not.
+            if (BackgroundAgentUnavailableException.isTransport(unavailable)) {
+                throw BackgroundAgentUnavailableException.forCurrentLane(message);
+            }
+            throw new ClinicalSummaryGenerationException(message);
         } catch (RuleRefusal refused) {
             throw new ClinicalSummaryGenerationException("The agent response failed validation (rule: " + refused.rule()
                     + "). The original document is unchanged.");
