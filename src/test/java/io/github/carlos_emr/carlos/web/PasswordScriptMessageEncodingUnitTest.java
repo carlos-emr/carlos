@@ -38,12 +38,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Pins how the password pages' scripts write bundle messages.
  *
- * <p>The password and PIN scripts show bundle messages in {@code alert()} boxes. A translation may
- * contain a quote: French reads "Code d'accès est trop court", and written raw into a
- * single-quoted JavaScript string that apostrophe ended the string, so the whole script failed to
- * parse in French and every check it makes (the forced reset page's live checklist included) was
- * silently skipped, leaving only the server's. Each message is captured with
- * {@code <fmt:message var=...>}, which writes nothing, and encoded where the script uses it.</p>
+ * <p>The password, PIN and security record scripts show bundle messages in {@code alert()} and
+ * {@code confirm()} boxes. A translation may contain a quote: French reads "Code d'accès est trop
+ * court" and "Nom d'utilisateur", and written raw into a single-quoted JavaScript string that
+ * apostrophe ended the string, so the whole script failed to parse in French and every check it
+ * makes (the forced reset page's live checklist included) was silently skipped, leaving only the
+ * server's. Each message is captured with {@code <fmt:message var=...>}, which writes nothing, and
+ * encoded where the script uses it.</p>
  *
  * @since 2026-12-09
  */
@@ -57,10 +58,13 @@ class PasswordScriptMessageEncodingUnitTest {
     /** Pages whose inline scripts show bundle messages in dialogs. */
     private static final List<String> PAGES_WITH_DIALOG_SCRIPTS = List.of(
             "login/forcepasswordreset.jsp",
-            "provider/providerchangepassword.jsp");
+            "provider/providerchangepassword.jsp",
+            "admin/securityaddarecord.jsp",
+            "admin/securityupdatesecurity.jsp",
+            "mcedt/mailbox/changepass.jsp");
 
     @Test
-    @DisplayName("should encode password and PIN alert messages for their JavaScript strings")
+    @DisplayName("should encode password, PIN and security record alert messages for their JavaScript strings")
     void shouldEncodeAlertMessages_inPasswordScripts() throws Exception {
         // Inline scripts only: an external script's src may itself hold a JSP expression or a
         // <fmt:message> (the calendar's language file), which is part of a URL, not script text.
@@ -73,7 +77,9 @@ class PasswordScriptMessageEncodingUnitTest {
             while (block.find()) {
                 inline.append(block.group(1));
             }
-            scripts.put(jsp, inline.toString());
+            // A capture writes nothing, so one inside a script is not message text (Edit Security
+            // Record captures its MFA reset failure there and encodes it on the next line).
+            scripts.put(jsp, capturedMessage.matcher(inline).replaceAll(""));
         }
         // checkPassword.js.jsp is served as JavaScript: all of it is script except the captures.
         scripts.put("js/checkPassword.js.jsp",
