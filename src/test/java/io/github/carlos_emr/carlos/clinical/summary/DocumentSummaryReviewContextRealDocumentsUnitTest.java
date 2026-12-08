@@ -85,7 +85,8 @@ class DocumentSummaryReviewContextRealDocumentsUnitTest extends CarlosUnitTestBa
         when(patient.getAlias()).thenReturn("FAKE real patient");
         when(patient.getDisplayName()).thenReturn("FAKE-Real, Pat");
         when(demographics.getDemographic(actor, Integer.valueOf(3001))).thenReturn(patient);
-        context = new DocumentSummaryReviewContext(documents, security, demographics);
+        // The patient has not opted out of summaries (a mock answers false); the opt-out has its own test class.
+        context = new DocumentSummaryReviewContext(documents, security, demographics, mock(SavedDocumentSummaryService.class));
         ReflectionTestUtils.setField(context, "entityManager", mock(EntityManager.class));
     }
 
