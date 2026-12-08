@@ -72,6 +72,7 @@ class FrmCustomedPDFServletUnitTest extends PrescriptionPdfUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.WRITE), anyString())).thenReturn(false);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, null)).thenReturn(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         serviceAs(new FrmCustomedPDFServlet(), createPreviewRequest(), response, loggedInInfo);

@@ -33,11 +33,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * receives only the parsed integer, as the {@value #INITIAL_FID_ATTRIBUTE} request attribute, never
  * the raw parameter.</p>
  *
- * <p>The page itself makes no change. The template is fetched and saved by the editor through
- * {@code /ws/rs/eform}, whose endpoints enforce {@code _eform} read and write on their own; this gate
- * keeps the editor's {@code _admin.eform} write requirement and its GET/HEAD-only contract, and asks
- * for {@code _eform} write as well when a form is to be pre-loaded, so a user who could not save it
- * back is refused up front.</p>
+ * <p>The editor requires library write access. Pre-loading also requires clinical eForm
+ * read access, matching the REST endpoint that fetches the stored template.</p>
  *
  * @since 2026-10-22
  */
@@ -75,9 +72,7 @@ public class ViewVisualEFormEditor2Action extends BaseEFormView2Action {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            // Pre-loading a stored form is for updating it, through /ws/rs/eform, which needs _eform
-            // write; refuse here rather than render an editor whose load and save would both fail.
-            requirePrivilege(request, EFormViewRoutes.Privilege.EFORM_WRITE);
+            requirePrivilege(request, EFormViewRoutes.Privilege.EFORM_READ);
             Integer fid = Integer.valueOf(rawFid);
             EForm eForm = eFormDao.findById(fid);
             if (eForm == null || !eForm.isCurrent()) {

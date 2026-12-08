@@ -368,7 +368,7 @@
 
                             for (ProviderData providerData : providerDataList) {
                         %>
-                        <option value="<%=providerData.getId()%>"><%=providerData.getLastName() + ", " + providerData.getFirstName()%>
+                        <option value="<carlos:encode value='<%= providerData.getId() %>' context="htmlAttribute"/>"><carlos:encode value='<%= providerData.getLastName() + ", " + providerData.getFirstName() %>'/>
                         </option>
 
                         <%
@@ -385,7 +385,7 @@
 
                             for (FaxConfig faxConfig : faxConfigList) {
                         %>
-                        <option value="<%=faxConfig.getFaxUser()%>"><%=faxConfig.getFaxUser() %>
+                        <option value="<carlos:encode value='<%= faxConfig.getFaxUser() %>' context="htmlAttribute"/>"><carlos:encode value='<%= faxConfig.getFaxUser() %>' context="html"/>
                         </option>
                         <%
                             }
@@ -400,7 +400,7 @@
                             for (FaxJob.STATUS status : FaxJob.STATUS.values()) {
                                 String statusLabel = bundle.getString("admin.manageFaxes.status." + status.name());
                         %>
-                        <option value="<%=status%>"><%=statusLabel%>
+                        <option value="<carlos:encode value='<%= status.name() %>' context="htmlAttribute"/>"><carlos:encode value='<%= statusLabel %>' context="html"/>
                         </option>
                         <%
                             }

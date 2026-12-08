@@ -71,7 +71,7 @@ final class PortalMyCarlosDeviceApprovalStateTestSupport {
 
     /**
      * The FAKE private key of a fixture key, derived at run time from its seed text. The fixture keeps
-     * seed texts and public values only, never private key bytes (Ben's D120).
+     * seed texts and public values only, never private key bytes.
      *
      * @param field which key: the private-key field the fixture used to carry
      *        ({@code FAKE_ed25519_private_pkcs8_b64url}, {@code FAKE_x25519_private_pkcs8_b64url} or

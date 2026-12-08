@@ -125,8 +125,10 @@ public class CdsMedicationPersister {
                         : null);
         drug.setOutsideProviderName(source.prescriberName());
         drug.setOutsideProviderOhip(source.prescriberOhip());
-        if (source.din() == null) drug.setCustomName(source.name());
-        else drug.setBrandName(source.name());
+        // A verified archive can restore a name up to BN's 255 characters; customName holds 120.
+        String name = source.name();
+        if (source.usesCustomNameColumn()) drug.setCustomName(name);
+        else drug.setBrandName(name);
         drug.setRegionalIdentifier(source.din());
         drug.setWrittenDate(source.written().dateStorageAnchor());
         drug.setRxDate(source.start().dateStorageAnchor());
@@ -135,6 +137,11 @@ public class CdsMedicationPersister {
         drug.setDuration(source.duration());
         drug.setDurUnit(source.durationUnit());
         drug.setQuantity(source.quantity());
+        if (source.medicationComponents() != null
+                && !io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.hasReadableComponents(source.medicationComponents())) {
+            throw new io.github.carlos_emr.carlos.commn.model.CdsClinicalException("CDS_RX_COMPONENTS_REQUIRE_REVIEW", "ResidualInfo");
+        }
+        drug.setMedicationComponents(source.medicationComponents());
         drug.setRepeat(source.repeats());
         if (source.refillDurationDays() != null)
             drug.setRefillDuration(source.refillDurationDays());
@@ -143,10 +150,8 @@ public class CdsMedicationPersister {
         drug.setRoute(source.route());
         drug.setDrugForm(source.form());
         drug.setUnit(source.doseUnit());
-        // On the Rx page unitName is the quantity's unit. Only a CARLOS sender's carrier names
-        // one (#6198); otherwise the dose unit is copied, as before.
-        drug.setUnitName(
-                source.quantityUnit() != null ? source.quantityUnit() : source.doseUnit());
+        // Dispensing and administration are independent. A source without a dispensing unit leaves it absent.
+        drug.setUnitName(source.quantityUnit());
         drug.setCdsDoseText(source.dose());
         CdsMedicationDose.parse(source.dose())
                 .ifPresent(
@@ -196,8 +201,13 @@ public class CdsMedicationPersister {
         drug.setProtocol(source.protocol());
         drug.setPriorRxProtocol(source.priorPrescription());
         drug.setImportedProviderNotes(source.providerNotes()); // Never the printed SIG.
-        drug.setSpecial(instructions(source));
-        drug.setSpecialInstruction(source.pharmacyInstructions());
+        if (source.writtenDirections() != null) {
+            drug.setImportedArchiveRegimen(source.quantity(), source.quantityUnit(), source.writtenDirections().text(),
+                    source.pharmacyInstructions());
+        } else {
+            drug.setSpecial(instructions(source));
+            drug.setSpecialInstruction(source.pharmacyInstructions());
+        }
         drug.setCustomInstructions(true);
         drug.setCustomNote(false);
         drug.setScriptNo(

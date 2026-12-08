@@ -284,6 +284,146 @@ class SelectFacility2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    @DisplayName("should promote Direct ONE ID browser grant when session carries grant handle and _oneid.use privilege")
+    void shouldPromoteDirectOneIdGrant_whenSessionCarriesGrantHandle() throws Exception {
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService completionService =
+                mock(io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService.class);
+        io.github.carlos_emr.carlos.managers.SecurityInfoManager secMgr =
+                mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        when(secMgr.hasPrivilege(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq("_oneid.use"),
+                org.mockito.ArgumentMatchers.eq("r"),
+                org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        Facility facility = new Facility();
+        facility.setId(10);
+        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "10");
+        request.addParameter("nextPage", "provider");
+        request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
+        request.getSession(false).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "grant-handle-1");
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
+        when(facilityDao.find(10)).thenReturn(facility);
+        when(completionService.promotePendingFacilityGrant("grant-handle-1", "999998", 10, request.getRemoteAddr()))
+                .thenReturn(true);
+
+        String result = new SelectFacility2Action(providerDao, facilityDao, completionService, secMgr).execute();
+
+        assertThat(result).isEqualTo("provider");
+        assertThat(request.getSession(false).getAttribute(SessionConstants.CURRENT_FACILITY)).isSameAs(facility);
+        assertThat(request.getSession(false).getAttribute(SessionConstants.PENDING_FACILITY_SELECTION)).isNull();
+        verify(completionService).promotePendingFacilityGrant("grant-handle-1", "999998", 10, request.getRemoteAddr());
+    }
+
+    @Test
+    @DisplayName("should deny promotion and revoke staged grant when _oneid.use privilege was revoked")
+    void shouldDenyPromotionAndRevokeGrant_whenOneIdUsePrivilegeMissing() throws Exception {
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService completionService =
+                mock(io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService.class);
+        io.github.carlos_emr.carlos.managers.SecurityInfoManager secMgr =
+                mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        when(secMgr.hasPrivilege(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq("_oneid.use"),
+                org.mockito.ArgumentMatchers.eq("r"),
+                org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+        Facility facility = new Facility();
+        facility.setId(10);
+        MockHttpSession session = (MockHttpSession) request.getSession(false);
+        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "10");
+        request.addParameter("nextPage", "provider");
+        session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
+        session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "grant-handle-nopriv");
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
+        when(facilityDao.find(10)).thenReturn(facility);
+
+        String result = new SelectFacility2Action(providerDao, facilityDao, completionService, secMgr).execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
+        assertThat(session.isInvalid()).isTrue();
+        verify(completionService, never()).promotePendingFacilityGrant(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any());
+        verify(completionService).revokePendingFacilityGrantOnFailure(
+                "grant-handle-nopriv", "ONEID_PRIVILEGE_REVOKED", request.getRemoteAddr());
+    }
+
+    @Test
+    @DisplayName("should invalidate session and revoke staged grant when Direct ONE ID grant promotion fails")
+    void shouldInvalidateAndRevokeGrant_whenDirectOneIdPromotionFails() throws Exception {
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService completionService =
+                mock(io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService.class);
+        io.github.carlos_emr.carlos.managers.SecurityInfoManager secMgr =
+                mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        when(secMgr.hasPrivilege(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq("_oneid.use"),
+                org.mockito.ArgumentMatchers.eq("r"),
+                org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        Facility facility = new Facility();
+        facility.setId(10);
+        MockHttpSession session = (MockHttpSession) request.getSession(false);
+        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "10");
+        request.addParameter("nextPage", "provider");
+        session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
+        session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "grant-handle-revoked");
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
+        when(facilityDao.find(10)).thenReturn(facility);
+        when(completionService.promotePendingFacilityGrant(
+                "grant-handle-revoked", "999998", 10, request.getRemoteAddr())).thenReturn(false);
+
+        String result = new SelectFacility2Action(providerDao, facilityDao, completionService, secMgr).execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
+        assertThat(session.isInvalid()).isTrue();
+        verify(completionService).revokePendingFacilityGrantOnFailure(
+                "grant-handle-revoked", "GRANT_PROMOTION_FAILED", request.getRemoteAddr());
+    }
+
+    @Test
+    @DisplayName("should keep pending-facility gate closed with 503 when staged grant cleanup fails")
+    void shouldPreserveRetryableHandleWith503_whenStagedGrantCleanupThrows() throws Exception {
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService completionService =
+                mock(io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService.class);
+        MockHttpSession session = (MockHttpSession) request.getSession(false);
+        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "99");
+        request.addParameter("nextPage", "provider");
+        session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
+        session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "grant-handle-dberr");
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
+        org.mockito.Mockito.doThrow(new IllegalStateException("DB outage"))
+                .when(completionService)
+                .revokePendingFacilityGrantOnFailure("grant-handle-dberr", "UNAUTHORIZED_FACILITY", request.getRemoteAddr());
+
+        String result = new SelectFacility2Action(providerDao, facilityDao, completionService).execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        assertThat(session.isInvalid()).isFalse();
+        assertThat(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION)).isEqualTo(Boolean.TRUE);
+        assertThat(session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE)).isEqualTo("grant-handle-dberr");
+    }
+
+    @Test
+    @DisplayName("should revoke staged Direct ONE ID grant when unauthorized facility is selected")
+    void shouldRevokeStagedGrant_whenUnauthorizedFacilitySelectedForDirectOneId() throws Exception {
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService completionService =
+                mock(io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService.class);
+        MockHttpSession session = (MockHttpSession) request.getSession(false);
+        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "99");
+        request.addParameter("nextPage", "provider");
+        session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
+        session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "grant-handle-unauth");
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
+
+        String result = new SelectFacility2Action(providerDao, facilityDao, completionService).execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
+        assertThat(session.isInvalid()).isTrue();
+        verify(completionService).revokePendingFacilityGrantOnFailure(
+                "grant-handle-unauth", "UNAUTHORIZED_FACILITY", request.getRemoteAddr());
+    }
+
     private SelectFacility2Action action() {
         return new SelectFacility2Action(providerDao, facilityDao);
     }

@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.login;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
 import io.github.carlos_emr.carlos.login.EncryptedDataCountLoader.Kind;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
@@ -44,6 +47,7 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -141,7 +145,8 @@ class StartupEncryptionKeyGuardUnitTest {
             assertThat(savedPropertiesFile()).exists();
             assertThat(Files.readString(savedPropertiesFile())).contains(KEY + "=" + generated);
             assertThat(EncryptionUtils.decrypt(EncryptionUtils.encrypt("round-trip"))).isEqualTo("round-trip");
-            assertThat(logs.startupMessages()).contains("New Secret Key generated...");
+            assertThat(logs.startupMessages()).anySatisfy(message -> assertThat(message)
+                    .contains("Secret Key initialized", savedPropertiesFile().toString(), "backups"));
             assertThat(logs.errors()).isEmpty();
             secretMaterial.add(generated);
             logs.assertNoSecretMaterial(secretMaterial);
@@ -171,7 +176,8 @@ class StartupEncryptionKeyGuardUnitTest {
 
             assertThat(props.getProperty(KEY)).isNotBlank();
             assertThat(savedPropertiesFile()).exists();
-            assertThat(logs.startupMessages()).contains("New Secret Key generated...");
+            assertThat(logs.startupMessages()).anySatisfy(message -> assertThat(message)
+                    .contains("Secret Key initialized", savedPropertiesFile().toString(), "backups"));
             assertThat(logs.errors()).isEmpty();
         }
     }
@@ -244,10 +250,10 @@ class StartupEncryptionKeyGuardUnitTest {
             assertThatThrownBy(() -> startup.contextInitialized(event))
                     .isInstanceOf(RuntimeException.class);
 
-            assertThat(logs.errors()).containsExactly(KEY + " is missing or blank, but 6 items in the database"
+            assertThat(logs.errors()).containsExactly(KEY + " is missing or blank, but 7 items in the database"
                     + " may be encrypted with the original key (email sender accounts: 1, fax accounts: 1,"
                     + " Teleplan passwords: 1, SMS settings: 1, users with an MFA secret: 1,"
-                    + " stored digital signature images: 1)."
+                    + " stored digital signature images: 1, Ontario ONE ID encrypted records: 1)."
                     + " Refusing to start: a new key cannot decrypt data encrypted with the original key."
                     + " Fix: restore the original " + KEY + " from backup into the properties file, then restart."
                     + " Only if the original key is lost for good: set " + ACK + "=true and restart."
@@ -257,7 +263,8 @@ class StartupEncryptionKeyGuardUnitTest {
                     + " re-enter the Teleplan password;"
                     + " re-enter the SMS webhook secret and provider credentials in Administration > SMS > Configure SMS;"
                     + " reset MFA for each of those users, who cannot log in until it is reset;"
-                    + " signature images encrypted with the old key cannot be recovered; legacy plaintext images are unaffected).");
+                    + " signature images encrypted with the old key cannot be recovered; legacy plaintext images are unaffected;"
+                    + " restore the ONE ID keyring or re-enter encrypted ONE ID and gateway secrets in Administration > ONE ID).");
             logs.assertNoSecretMaterial(secretMaterial);
         }
     }
@@ -279,16 +286,17 @@ class StartupEncryptionKeyGuardUnitTest {
             assertThat(generated).isNotBlank().isNotEqualTo(EncryptedDataTestDatabase.SYNTHETIC_KEY);
             assertThat(Files.readString(savedPropertiesFile())).contains(KEY + "=" + generated);
             assertThat(logs.errors()).containsExactly(ACK + " is set: generated a new " + KEY
-                    + " over 6 possibly encrypted items (email sender accounts: 1, fax accounts: 1,"
+                    + " over 7 possibly encrypted items (email sender accounts: 1, fax accounts: 1,"
                     + " Teleplan passwords: 1, SMS settings: 1, users with an MFA secret: 1,"
-                    + " stored digital signature images: 1)."
+                    + " stored digital signature images: 1, Ontario ONE ID encrypted records: 1)."
                     + " Any data encrypted with the old key is now unreadable."
                     + " Now: re-enter the SMTP password or API key of each email sender account;"
                     + " re-enter each fax account's password in Administration > Faxes > Configure Fax;"
                     + " re-enter the Teleplan password;"
                     + " re-enter the SMS webhook secret and provider credentials in Administration > SMS > Configure SMS;"
                     + " reset MFA for each of those users, who cannot log in until it is reset;"
-                    + " signature images encrypted with the old key cannot be recovered; legacy plaintext images are unaffected."
+                    + " signature images encrypted with the old key cannot be recovered; legacy plaintext images are unaffected;"
+                    + " restore the ONE ID keyring or re-enter encrypted ONE ID and gateway secrets in Administration > ONE ID."
                     + " Then remove " + ACK + " from the properties file.");
             assertThat(logs.startupMessages()).doesNotContain("New Secret Key generated...");
             secretMaterial.add(generated);
@@ -529,6 +537,14 @@ class StartupEncryptionKeyGuardUnitTest {
                 secretMaterial.add(new String(image, StandardCharsets.ISO_8859_1));
                 database.insertDigitalSignature(1, image);
             }
+            case ONEID_CREDENTIALS -> {
+                OneIdEnvelopeCipher oneIdCipher = new OneIdEnvelopeCipher(OneIdKeyring.generate(1, new SecureRandom()));
+                String sealed = oneIdCipher.seal(
+                        new OneIdCryptoContext("dep1", "oneid_profile_config", "singleton", "encrypted_secrets_json", "secrets"),
+                        "{\"gatewayClientSecret\":\"" + PLAINTEXT_SECRET + "\"}");
+                secretMaterial.add(sealed);
+                database.insertOneIdProfileConfig(1L, sealed);
+            }
         }
     }
 
@@ -599,7 +615,7 @@ class StartupEncryptionKeyGuardUnitTest {
                 for (String secret : secrets) {
                     assertThat(rendered).doesNotContain(secret);
                 }
-                assertThat(rendered).doesNotContain("{ENC}");
+                assertThat(rendered).doesNotContain("{ENC}", "{ONEID1}");
             });
         }
 

@@ -121,13 +121,28 @@ public final class PortalMyCarlosDeliveryApplicationService {
 
     public static boolean isEnabled() {
         String value = PatientPortalSettings.rawProperty(ENABLED);
-        if (value == null || value.isBlank() || "false".equals(value)) return false;
+        var sender = PortalMyCarlosReadiness.Level.SENDER;
+        if (value == null || value.isBlank() || "false".equals(value)) return PortalMyCarlosReadiness.off(sender);
         if (!"true".equals(value)) throw new PatientPortalConfigurationException(ENABLED + " must be true or false");
-        return PortalMyCarlosStaffApprovalService.isEnabled();
+        if (!PortalMyCarlosStaffApprovalService.isEnabled()) {
+            // In clinic mode an approval gate that is off only because a readiness row failed is not a switched-off
+            // sender. The sender's own check (its rows include the approval rows, so the first failure is the same)
+            // records the failure staffState shows; logging "off" here made the audit flip between the two each view.
+            if (PortalMyCarlosMode.mode() == PortalMyCarlosMode.Mode.CLINIC && PortalMyCarlosReadiness.approvalSwitchesOn()) {
+                PortalMyCarlosReadiness.check(sender);
+                return false;
+            }
+            return PortalMyCarlosReadiness.off(sender);
+        }
+        // Clinic mode: the sender also needs the sealing key material, job credentials and document-ID secret. A failing
+        // row pauses sending exactly as switching the sender off does: queued rows stay staged and resume when it passes
+        // (current() then throws a plain IllegalStateException, never the outbox's fencing Ineligible).
+        if (PortalMyCarlosMode.mode() == PortalMyCarlosMode.Mode.CLINIC) return PortalMyCarlosReadiness.check(sender).ready();
+        return PortalMyCarlosReadiness.demo(sender);
     }
     private Current current() {
         if (!isEnabled()) throw unavailable();
-        String publicBase = PortalMyCarlosStaffApprovalService.canonicalDemoPublicBase(
+        String publicBase = PortalMyCarlosMode.canonicalPublicBase(PortalMyCarlosMode.mode(),
                 PatientPortalSettings.rawProperty(PortalInviteSettings.PUBLIC_BASE_URL_KEY));
         return Current.fromValidated(PatientPortalSettings.fromCarlosProperties(), publicBase, true, true);
     }

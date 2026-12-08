@@ -13,6 +13,40 @@ const start = source.indexOf('        function validateIssuecheck(');
 const end = source.indexOf('        function toggleGroupNote(', start);
 assert.ok(start >= 0 && end > start, 'legacy issue and Save validation functions exist');
 
+test('osteoporosis calculator retains the result until the encounter editor inserts it', () => {
+  const calculator = fs.readFileSync(path.join(__dirname,
+    '../src/main/webapp/WEB-INF/jsp/encounter/calculators/OsteoporoticFracture.jsp'), 'utf8');
+  const start = calculator.indexOf('            var pastewin;');
+  const end = calculator.indexOf('            function QueryString(', start);
+  assert.ok(start >= 0 && end > start);
+  let closeCount = 0;
+  let inserted;
+  let waitingForSign = false;
+  const result = 'Synthetic osteoporosis assessment';
+  const opener = {
+    document: {forms: {caseManagementEntryForm: {}}},
+    pasteToEncounterNote(text, expectedEditor, onInserted) {
+      assert.equal(text, result);
+      assert.equal(expectedEditor, null);
+      if (!waitingForSign) return false;
+      inserted = onInserted;
+      return true;
+    },
+  };
+  const context = {
+    document: {second: {prediction: {value: result}}},
+    window: {opener, close() { closeCount++; }},
+  };
+  vm.runInNewContext(calculator.slice(start, end), context);
+  assert.equal(context.write2Parent(), false);
+  assert.equal(closeCount, 0);
+  waitingForSign = true;
+  assert.equal(context.write2Parent(), true);
+  assert.equal(closeCount, 0);
+  inserted();
+  assert.equal(closeCount, 1);
+});
+
 function legacy(fields) {
   const elements = [...fields];
   elements['caseNote.encounter_type'] = { value: 'face to face encounter with client' };

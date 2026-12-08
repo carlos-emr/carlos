@@ -27,6 +27,7 @@
             <c:otherwise><carlos:encode value="${serviceDate}"/></c:otherwise>
         </c:choose></span></p></c:if></header>
     <p><fmt:message key="mycarlos.delivery.description"/></p>
+    <c:if test="${available and not empty staffState and staffState.kind == 'DEMO'}"><p id="delivery-state" class="delivery-warning"><fmt:message key="${staffState.stateKey}"/></p></c:if>
     <div id="delivery-message" role="status" aria-live="polite"></div>
     <%-- The patient's own "stop sending" (or its undo), from the portal's delivery feed. Only the patient lifts it. --%>
     <p id="delivery-sending" class="${not empty sending and sending.stopped ? 'delivery-warning' : ''}" ${empty sending ? 'hidden' : ''}><c:if test="${not empty sending}"><c:choose>
@@ -35,7 +36,8 @@
         <c:otherwise><fmt:message key="mycarlos.delivery.sendingResumed"><fmt:param value="${sending.atDate}"/></fmt:message></c:otherwise>
     </c:choose></c:if></p>
     <c:choose>
-        <c:when test="${not available}"><p class="delivery-warning"><fmt:message key="mycarlos.delivery.unavailable"/></p></c:when>
+        <c:when test="${not available}"><p class="delivery-warning"><fmt:message key="mycarlos.delivery.unavailable"/></p>
+            <c:if test="${not empty staffState and (staffState.kind == 'PAUSED' or staffState.kind == 'NOT_ENABLED')}"><p id="delivery-state" class="delivery-warning"><fmt:message key="${staffState.stateKey}"/><c:if test="${not empty staffState.reasonKey}">: <fmt:message key="${staffState.reasonKey}"/></c:if></p></c:if></c:when>
         <c:otherwise>
             <form id="delivery-form" method="post" action="${carlos:forHtmlAttribute(ctx)}/demographic/PortalDelivery">
                 <label for="delivery-device"><fmt:message key="mycarlos.delivery.device"/></label>

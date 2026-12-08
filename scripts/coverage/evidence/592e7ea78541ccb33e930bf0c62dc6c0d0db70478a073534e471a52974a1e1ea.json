@@ -1,0 +1,275 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a44e1dce417aa2a0afa24e0856e07f3c23ce3e0a",
+  "comparisonSha256": "ac75565537337ccfe26750c1b784614e73fb0f1ccee611c65765cd5554e86f25",
+  "baselineCommit": "f122993d5039b9b035ac159ddea3319055078e16",
+  "baselineSourceTree": "a44e1dce417aa2a0afa24e0856e07f3c23ce3e0a",
+  "baselineTestSourceTree": "b6c25085127dffc628cc719bbdb8c30e7349469e",
+  "baselineReportSha256": "2bdfeb07e0e4de0fa2d53f833aef7dc32880d4c272a34b2cc2406f80142ef68f",
+  "baselineLane": "PR 6443 focused prescription, history, filing, UI controller, XML compatibility and review regression tests (JDK 25)",
+  "baselineTestCounts": {
+    "tests": 2213,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "5f544a66759ee3905a8d17342aa9a43335d7ae93a42f7d3ca145d83ace631bbf",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.hl7.v2.OmpO09MedicationUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.SpringXmlClassReferenceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeMedicationMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolverUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2HandlerUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.managers.RxManagerUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxFavoriteSaveUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataImportedRefillsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataRenewalDefaultsIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataRenewalDefaultsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxUniquePrescriptionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteWriteUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCardCorrectionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilQuantityTextUnitTest",
+    "io.github.carlos_emr.carlos.utility.xml.JaxbImplementationCompatibilityUnitTest",
+    "io.github.carlos_emr.carlos.web.JspRequestContextPathRegressionTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.FavoriteConverterQuantityUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.MedicationDetailsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "lines": 95.65217391304348,
+      "instructions": 98.13664596273291,
+      "branches": 96.92307692307692,
+      "sourceBlob": "af16e1670d3e88dfe9b36d7815289296e2a3d8a7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "lines": 96.76113360323886,
+      "instructions": 96.82217714672076,
+      "branches": 89.72222222222223,
+      "sourceBlob": "c174681688fd77120059e8f4bf3d1887b055ea25"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRenewalHistory.java": {
+      "lines": 68.29268292682927,
+      "instructions": 58.7360594795539,
+      "branches": 33.333333333333336,
+      "sourceBlob": "19d3780de0096b3081ba46fedd7da7442007ef4a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": {
+      "lines": 100.0,
+      "instructions": 99.34036939313984,
+      "branches": 91.93548387096774,
+      "sourceBlob": "c91a9833fa95567082d474bf54016f724bde992e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationRenewalHistory.java": {
+      "lines": 100.0,
+      "instructions": 99.58677685950413,
+      "branches": 76.3157894736842,
+      "sourceBlob": "93080b21783111bd9af338a403429eed9d52cfc2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 99.31506849315069,
+      "sourceBlob": "968cde2912647c961601a99b937ac37cc9a2df78"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
+      "lines": 98.48484848484848,
+      "instructions": 99.07692307692308,
+      "branches": 95.76271186440678,
+      "sourceBlob": "b395191f43b8e92c32fefb50678935defcdd84b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PrescriptionWriteException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "64a27d0df1c87756d148e650ccd72918d4ea6927"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.72067039106145,
+      "branches": 95.33333333333333,
+      "sourceBlob": "99767c36fd27d48bb589d0d1d90551087f2d75ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "lines": 96.51972157772622,
+      "instructions": 96.25715543813298,
+      "branches": 86.73469387755102,
+      "sourceBlob": "5fa18274d5fb87bd55772be62eede5b4379056f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "lines": 74.06451612903226,
+      "instructions": 75.38910505836576,
+      "branches": 68.47222222222223,
+      "sourceBlob": "b610982667bed5ab9dab215b6f29e98afbf8e463"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "lines": 82.83185840707965,
+      "instructions": 81.59474135467276,
+      "branches": 72.71428571428571,
+      "sourceBlob": "59506996f4920d054ab464fab105cd6dd4d46458"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 99.3006993006993,
+      "sourceBlob": "f5b48ba7b839cb651d2eeb307e22bdfb7c6af004"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.25925925925925,
+      "branches": 90.47619047619048,
+      "sourceBlob": "527b61949e28e18c62d8678f4a81fea82e0fef14"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "lines": 97.88732394366197,
+      "instructions": 97.47675962815406,
+      "branches": 88.88888888888889,
+      "sourceBlob": "ff8840c2dd5efce27f1393e11ef3e3664477ddf5"
+    }
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "coveredLines": 110,
+      "missedLines": 5,
+      "coveredInstructions": 632,
+      "missedInstructions": 12,
+      "coveredBranches": 126,
+      "missedBranches": 4
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "coveredLines": 239,
+      "missedLines": 8,
+      "coveredInstructions": 1432,
+      "missedInstructions": 47,
+      "coveredBranches": 323,
+      "missedBranches": 37
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRenewalHistory.java": {
+      "coveredLines": 28,
+      "missedLines": 13,
+      "coveredInstructions": 158,
+      "missedInstructions": 111,
+      "coveredBranches": 8,
+      "missedBranches": 16
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": {
+      "coveredLines": 151,
+      "missedLines": 0,
+      "coveredInstructions": 753,
+      "missedInstructions": 5,
+      "coveredBranches": 114,
+      "missedBranches": 10
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationRenewalHistory.java": {
+      "coveredLines": 33,
+      "missedLines": 0,
+      "coveredInstructions": 241,
+      "missedInstructions": 1,
+      "coveredBranches": 29,
+      "missedBranches": 9
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "coveredLines": 185,
+      "missedLines": 0,
+      "coveredInstructions": 1033,
+      "missedInstructions": 0,
+      "coveredBranches": 145,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
+      "coveredLines": 195,
+      "missedLines": 3,
+      "coveredInstructions": 966,
+      "missedInstructions": 9,
+      "coveredBranches": 113,
+      "missedBranches": 5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PrescriptionWriteException.java": {
+      "coveredLines": 6,
+      "missedLines": 0,
+      "coveredInstructions": 18,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "coveredLines": 122,
+      "missedLines": 0,
+      "coveredInstructions": 714,
+      "missedInstructions": 2,
+      "coveredBranches": 143,
+      "missedBranches": 7
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "coveredLines": 416,
+      "missedLines": 15,
+      "coveredInstructions": 2186,
+      "missedInstructions": 85,
+      "coveredBranches": 170,
+      "missedBranches": 26
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "coveredLines": 574,
+      "missedLines": 201,
+      "coveredInstructions": 3100,
+      "missedInstructions": 1012,
+      "coveredBranches": 493,
+      "missedBranches": 227
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "coveredLines": 468,
+      "missedLines": 97,
+      "coveredInstructions": 2855,
+      "missedInstructions": 644,
+      "coveredBranches": 509,
+      "missedBranches": 191
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "coveredLines": 247,
+      "missedLines": 0,
+      "coveredInstructions": 1149,
+      "missedInstructions": 0,
+      "coveredBranches": 142,
+      "missedBranches": 1
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "coveredLines": 124,
+      "missedLines": 0,
+      "coveredInstructions": 670,
+      "missedInstructions": 5,
+      "coveredBranches": 114,
+      "missedBranches": 12
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "coveredLines": 139,
+      "missedLines": 3,
+      "coveredInstructions": 734,
+      "missedInstructions": 19,
+      "coveredBranches": 112,
+      "missedBranches": 14
+    }
+  },
+  "baselineSuiteCounterCollisions": [
+    {
+      "suite": "io.github.carlos_emr.carlos.managers.RxManagerUnitTest",
+      "declaredTests": 240,
+      "executedCases": 242,
+      "reason": "Surefire nested-container method-name collision"
+    },
+    {
+      "suite": "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest",
+      "declaredTests": 95,
+      "executedCases": 98,
+      "reason": "Surefire nested-container method-name collision"
+    }
+  ]
+}

@@ -26,7 +26,7 @@ body {
 @page { margin: 2cm; }
 </style>
 </head>
-<body contenteditable onLoad="document.designMode = 'on';">
+<body contenteditable>
 ##letterhead##
 <p>##today##</p>
 <p><b>Re:</b> ##label##</p>

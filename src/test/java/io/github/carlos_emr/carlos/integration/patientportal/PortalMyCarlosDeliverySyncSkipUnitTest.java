@@ -59,9 +59,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 /**
  * The delivery status feed passes over an event about something CARLOS has no record of, once it is
  * too old to belong to an approval request still in progress, and keeps every check for anything
- * CARLOS does know. Before this, one such event (for example after a link's records were removed)
- * held the feed for the whole clinic. It also covers the patient's own stop and resume (binding events),
- * which name no device or delivery and go through the same known/unknown rule.
+ * CARLOS does know. Before this, one such event (for example after a link's records were removed,
+ * or from a patient's second phone that the clinic never accepted) held the feed for the whole
+ * clinic. It also covers the patient's own stop and resume (binding events), which name no device
+ * or delivery and go through the same known/unknown rule.
  *
  * <p>The collector's transactions, DAOs and Portal client are mocked here, so this runs in every
  * build; PortalMyCarlosDeliverySyncMariaIntegrationTest covers the same rule on a real database
@@ -299,9 +300,35 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
     }
 
     @Test
-    @DisplayName("should keep every check for a recipient CARLOS knows, however old the event")
-    void shouldKeepEveryCheck_forARecipientCarlosKnows() throws Exception {
-        portalSends(deviceRemoved(1, NOW - 86400, KNOWN_RECIPIENT));
+    @DisplayName("should pass over a settled anchor and removal of a second device the clinic never accepted")
+    void shouldPassOverSettledDeviceEvents_forAnUnacceptedDeviceOfAKnownRecipient() throws Exception {
+        portalSends(anchor(1, NOW - 3600, KNOWN_RECIPIENT), deviceRemoved(2, NOW - 3600, KNOWN_RECIPIENT));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
+        assertEquals(2, committed);
+        assertEquals(List.of(2L), acks);
+        assertEquals(List.of("1:anchor:false", "2:device_removed:false"), recorded);
+        assertEquals(List.of("clinic-a:1:anchor", "clinic-a:2:device_removed"), audited);
+        assertTrue(quarantined.isEmpty());
+        verify(outbox, never()).fenceDevice(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("should hold a young event of an unaccepted device while its approval may still be open")
+    void shouldHoldYoungDeviceEvent_forAnUnacceptedDeviceOfAKnownRecipient() throws Exception {
+        portalSends(anchor(1, NOW - 30, KNOWN_RECIPIENT));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, collector().poll());
+        portalSends(deviceRemoved(1, NOW - 30, KNOWN_RECIPIENT));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, collector().poll());
+        assertEquals(0, committed);
+        assertTrue(acks.isEmpty());
+        assertEquals(List.of("unknown_binding", "unknown_binding"), quarantined);
+        assertTrue(audited.isEmpty());
+    }
+
+    @Test
+    @DisplayName("should keep every check for a delivery event of a recipient CARLOS knows, however old")
+    void shouldKeepEveryCheck_forADeliveryEventOfAKnownRecipient() throws Exception {
+        portalSends(expired(1, NOW - 86400, KNOWN_RECIPIENT));
         assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, collector().poll());
         assertEquals(0, committed);
         assertTrue(acks.isEmpty());

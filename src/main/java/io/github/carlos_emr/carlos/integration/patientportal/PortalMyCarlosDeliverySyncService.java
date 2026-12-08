@@ -62,7 +62,7 @@ final class PortalMyCarlosDeliverySyncService {
     private static final EventAudit LOG = new EventAudit() {
         @Override public void skipped(String clinic, long sequence, String kind) {
             LogAction.addLog("-1", LogConst.UPDATE, "mycarlosDeliveryEventSkipped",
-                    Long.toString(sequence), null, null, "kind=" + kind + " reason=unknown_recipient");
+                    Long.toString(sequence), null, null, "kind=" + kind + " reason=nothing_accepted");
         }
         @Override public void sendingChoice(String clinic, long sequence, String kind, int demographicNo, String by) {
             PortalMyCarlosAuditTrail.sendingChoice("sending_stopped".equals(kind), sequence, demographicNo, by);
@@ -255,19 +255,23 @@ final class PortalMyCarlosDeliverySyncService {
     }
 
     /**
-     * Whether CARLOS holds nothing the event could be about: no binding for its recipient, and no
-     * accepted device (device events) or outbox copy of that delivery under any key (delivery
-     * events) it names, as after a link's records were removed. A binding event (stop, resume) is
-     * about the binding alone. Anything CARLOS does know keeps
-     * every check below, so a delivery held under another key, or an accepted device bound
-     * elsewhere, is still refused there.
+     * Whether CARLOS holds nothing the event could be about. A device event is about its device
+     * alone: one with no accepted row is unknown even when the recipient has a binding, because a
+     * patient's second phone shares the recipient and Portal reports its approval request's anchor,
+     * and its removal, whether or not the clinic ever accepts it. A delivery event is unknown when
+     * its recipient has no binding and no outbox copy of that delivery exists under any key, as
+     * after a link's records were removed. A binding event (stop, resume) is about the binding
+     * alone. Anything CARLOS does know keeps every check below, so a delivery held under another
+     * key, or an accepted device bound elsewhere, is still refused.
      */
     private boolean unknownToCarlos(String clinic, PortalMyCarlosDeliveryClient.Event event) {
+        // An event that names no device is not "an unknown device": it is left to the binding check below.
+        if (event.deliveryId() == null && event.deviceKid() != null)
+            return devices.findByKidForUpdate(event.deviceKid()).isEmpty();
         if (bindings.findByClinicRecipientForUpdate(clinic, event.recipientId()).isPresent()) return false;
         // A stop or resume names only the binding: with none, there is nothing of this patient's to send.
         if (event.deviceKid() == null) return true;
-        return event.deliveryId() == null ? devices.findByKidForUpdate(event.deviceKid()).isEmpty()
-                : outbox.findForDelivery(clinic, event.deliveryId()).isEmpty();
+        return outbox.findForDelivery(clinic, event.deliveryId()).isEmpty();
     }
 
     private long keepPage(Writer writer, byte[] exact, String failure) {

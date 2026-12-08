@@ -5,6 +5,7 @@ package io.github.carlos_emr.carlos.integration.patientportal.web;
 
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeliveryApplicationService;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosReadiness;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -20,6 +21,7 @@ public final class PortalDelivery2Action extends PortalJsonAction {
     private int document;
     private String deliveryId;
     private boolean available;
+    private transient PortalMyCarlosReadiness.StaffState staffState;
     private transient PortalMyCarlosDeliveryApplicationService.State state;
 
     @Override protected String handleRequest() throws IOException {
@@ -37,7 +39,10 @@ public final class PortalDelivery2Action extends PortalJsonAction {
         var security = SpringUtils.getBean(SecurityInfoManager.class);
         requirePatientAccess(security, info, patient);
         requirePatientPrivilege(security, info, PortalMyCarlosDeliveryApplicationService.OBJECT, SecurityInfoManager.WRITE, patient);
-        available = PortalMyCarlosDeliveryApplicationService.isEnabled();
+        // The state comes from the sender gate itself and never throws: a mistyped myCarlos setting shows "Paused" on the
+        // page and answers "unavailable" to the page's calls, rather than a configuration error.
+        staffState = PortalMyCarlosReadiness.staffState(PortalMyCarlosReadiness.Level.SENDER);
+        available = staffState.kind() == PortalMyCarlosReadiness.Kind.ENABLED || staffState.kind() == PortalMyCarlosReadiness.Kind.DEMO;
         try { deliveryId = page ? pageDeliveryId(request.getParameter("deliveryId")) : request.getParameter("deliveryId"); }
         catch (IllegalArgumentException malformed) { return badRequest(response, getText("mycarlos.delivery.changed")); }
         if (!available) return page ? SUCCESS : unavailable(response);
@@ -94,6 +99,8 @@ public final class PortalDelivery2Action extends PortalJsonAction {
     public int getDocumentId() { return document; }
     public String getDeliveryId() { return deliveryId; }
     public boolean isAvailable() { return available; }
+    /** The one myCarlos state the page shows (Not enabled, Demo, Enabled or Paused with a reason); set for the page view. */
+    public PortalMyCarlosReadiness.StaffState getStaffState() { return staffState; }
     public String getServiceDate() { return state == null ? null : state.serviceDate(); }
     public String getDocumentTitle() { return state == null ? "" : state.title(); }
     public List<PortalMyCarlosDeliveryApplicationService.Device> getDevices() { return state == null ? List.of() : state.devices(); }

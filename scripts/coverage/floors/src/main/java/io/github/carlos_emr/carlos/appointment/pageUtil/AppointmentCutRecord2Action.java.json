@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentCutRecord2Action.java",
+  "kind": "floor",
+  "floor": {
+    "sourceBlob": "835e5dda618d9680a5fe6624b5058f6b2b6868c1",
+    "lines": 73.6842105263158,
+    "instructions": 81.15942028985508,
+    "branches": 75.0
+  },
+  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+}

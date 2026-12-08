@@ -100,6 +100,8 @@ public class CtlDocumentDaoIntegrationTest extends CarlosTestBase {
             List<CtlDocument> results = ctlDocumentDao.findByDocumentNoAndModule(20001, "demographic");
             assertThat(results).hasSize(1);
             assertThat(results.get(0).getStatus()).isEqualTo("A");
+            assertThat(ctlDocumentDao.findDemographicLinksByDocumentNos(List.of(20001, 99999)))
+                    .containsExactlyElementsOf(results);
         }
 
         @Test

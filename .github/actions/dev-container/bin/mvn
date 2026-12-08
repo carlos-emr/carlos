@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+#
+# This software is published under the GPL GNU General Public License.
+# This program is free software; you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation; either version 2
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+#
+# CARLOS EMR Project
+# https://github.com/carlos-emr/carlos
+set -euo pipefail
+
+wrapper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# The test workflows put this directory first. Use the container's Maven below.
+export PATH="${PATH#"$wrapper_dir:"}"
+
+run_maven() {
+  command mvn \
+    -Daether.connector.http.retryHandler.intervalMax=10000 \
+    -Dmaven.wagon.httpconnectionManager.maxBackoffSeconds=10 \
+    "$@"
+}
+
+log=$(mktemp)
+started=$(mktemp)
+trap 'rm -f "$log" "$started"' EXIT
+if run_maven "$@" 2>&1 | tee "$log"; then
+  exit 0
+else
+  attempt_status=("${PIPESTATUS[@]}")
+fi
+# A failed log copy can leave an incomplete error message. Preserve its status
+# without classifying the recorded output as a Maven failure.
+if (( attempt_status[1] != 0 )); then
+  exit "${attempt_status[1]}"
+fi
+status=${attempt_status[0]}
+
+ansi=$'\033''\[[0-9;]*m'
+maven_level="^(${ansi})*\[(${ansi})*"
+maven_message="(${ansi})*\](${ansi})*[[:space:]]+"
+central_host='https?://(repo\.maven\.apache\.org|repo1\.maven\.org)/maven2'
+rate_limit='(status( code)?:?[[:space:]]+429|HTTP(/[0-9.]+)?[[:space:]]+429|429[[:space:]]+Too Many Requests)([^0-9]|$)'
+if ! grep -Eiq "${maven_level}ERROR${maven_message}.*Could not transfer (artifact|metadata) .*${central_host}.*${rate_limit}" "$log"; then
+  exit "$status"
+fi
+
+# Retry resolution of a missing dependency before tests, but preserve the failure
+# once Maven has started tests. Quiet Surefire runs may only leave report files.
+test_output='(Running[[:space:]]+|.*(Tests run:[[:space:]]+[0-9]|There are test failures|The forked VM terminated))'
+if grep -Eiq "${maven_level}(INFO|ERROR)${maven_message}${test_output}" "$log"; then
+  exit "$status"
+fi
+reports_directory=target/surefire-reports
+for argument in "$@"; do
+  case "$argument" in
+    -Dtest.reportsDirectory=*) reports_directory=${argument#*=} ;;
+  esac
+done
+if [[ -d "$reports_directory" ]]; then
+  if ! report=$(find "$reports_directory" -maxdepth 1 -type f -name 'TEST-*.xml' -newer "$started" -print -quit) \
+      || [[ -n "$report" ]]; then
+    exit "$status"
+  fi
+fi
+
+# What the mirror serves outlives this retry. A job that saves the Maven cache
+# stores it under the one "<os>-maven-" key prefix (../action.yml), and a later
+# key miss restores the newest entry with that prefix. dependencies-lock.json
+# pins project dependencies by sha512, so a build that checks the lock fails on
+# a changed one; plugins and their dependencies have no pin. To stop trusting
+# the mirror, remove this retry and also delete the repository's Maven caches
+# or rename that key prefix, so no later job restores what it served.
+echo "::warning::Maven Central rate-limited the build. Retrying via the Google Cloud Maven Central mirror."
+run_maven --settings "$wrapper_dir/../maven-alternate-central-settings.xml" "$@"
