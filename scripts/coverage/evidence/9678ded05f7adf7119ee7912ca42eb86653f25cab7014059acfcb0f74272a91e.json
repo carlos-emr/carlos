@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "afc7815a269db818bed9caa8ff9cae68e7e92ec7",
+  "comparisonSha256": "ae24f9671d54400234bb2437ba2e8efd868fa40692c939a5e6be5f80f3952372",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "212c9348a548043177114936edb183b7860da824"
+    }
+  },
+  "baselineCommit": "a79d2c1f432a37a5fe298e8a0c8dcceacb1aa688",
+  "baselineSourceTree": "afc7815a269db818bed9caa8ff9cae68e7e92ec7",
+  "baselineReportSha256": "09dac0119bae837f95aa711bc5cfd08f5b217fd4baa400062d876b87dbbd8c53",
+  "baselineLane": "PR #6171: line-level union of two JaCoCo 0.8.16 reports on the same src/main/java tree (afc7815a, equal at PR commits bbb9425b17 and a79d2c1f43 and at CI merge ref de404f15). (1) CI \"Check Carlos EMR\" job tests, run 47962985516, full Java suite with JaCoCo on merge ref de404f15 (PR commit bbb9425b17 merged into release 355f5dd792, an ancestor of that commit): 51149 tests, 0 failures, 0 errors, 553 skipped. (2) One JDK 25 JUnit launcher run of Hl7textResultsDataUnitTest at PR commit a79d2c1f43, which adds test cases for the release code branches the full suite left uncovered: 245 tests, 0 failures. Per line, the union keeps the smaller missed instruction and branch count of the two reports; every line total agrees between them, and every changed line has no miss in at least one report, so the union is exact on the compared lines. The row of the one Java file this record covers is measured from the union with the checker's own measure(). No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 51149,
+    "skipped": 553,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestRunCommit": "de404f15",
+  "baselineReportInputs": {
+    "ciJacocoXmlSha256": "f90d11d24cc1c053d59c6355fa1e8424ff1fd515fb660af9f45a8196b46e9054",
+    "ciExecutionDataSha256": "18a915ddc7779e82511dc071f06714d09c54cbdb9df14cca780ccc33d862ae9a",
+    "launcherJacocoXmlSha256": "a89b8e8fff7b4ee63376e0402b809489dd3d75dcbe78f078215a9e103bb0339c",
+    "launcherExecutionDataSha256": "9cf0577224addf4dccbfd2eea24410fd50bd0a7552b66de56af7acc0626928de"
+  },
+  "baselineAdditionalTestRuns": [
+    {
+      "commit": "a79d2c1f432a37a5fe298e8a0c8dcceacb1aa688",
+      "runner": "JUnit Platform launcher, Temurin JDK 25.0.5+8, javac --release 25 -parameters",
+      "testClasses": [
+        "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest"
+      ],
+      "testCounts": {
+        "tests": 245,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "testLogSha256": "ae630b2ba95736310aae5205acea6001de39551c74f47bcfa4b62958e0753b0f"
+    }
+  ]
+}
