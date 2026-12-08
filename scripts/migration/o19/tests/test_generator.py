@@ -2407,13 +2407,13 @@ class TestSchemaPatchHistory(unittest.TestCase):
         self.assertNotIn("carlos_own", h["origin"])
 
     def test_the_order_inside_one_script_decides_what_it_leaves(self):
-        # update-2011-04-01.sql drops DemographicContact and creates it
-        # again: it is the origin of the table it leaves. One that creates
-        # a table, or adds a column, and then removes it is the origin of
-        # neither, and the same holds within one ALTER's clauses.
+        # update-2011-04-01.sql drops DemographicContact, which no earlier
+        # script made, and creates it: it is the origin of the table it
+        # leaves. One that creates a table, or adds a column, and then
+        # removes it is the origin of neither, and the same holds within
+        # one ALTER's clauses.
         h = self.history(
-            {"update-2010-01-01.sql": "CREATE TABLE dc (id INT);\n"
-                                      "CREATE TABLE b (id INT, n INT);",
+            {"update-2010-01-01.sql": "CREATE TABLE b (id INT, n INT);",
              "update-2011-04-01.sql": "DROP TABLE if exists dc;\n"
                                       "create table dc (id INT, kind INT);",
              "update-2011-05-01.sql": "CREATE TABLE tmp (id INT);\n"
@@ -2432,6 +2432,112 @@ class TestSchemaPatchHistory(unittest.TestCase):
         self.assertNotIn("tmp", h["origin"])
         self.assertNotIn("b.m", h["origin"])
         self.assertEqual(h["unmarked"], 2)
+
+    def test_a_table_created_again_stays_its_first_creators(self):
+        # update-2011-03-14.sql drops EyeformConsultationReport and creates
+        # it with the columns update-2011-03-10.sql gave it: a database
+        # stopped between the two has the table too, so the table is the
+        # earlier script's, and the later one is marked only by what its
+        # definition adds. `log` came from the install, and the scripts
+        # before update-2010-07-07.sql only altered it: nothing tells the
+        # columns its re-creation lists from ones the install had.
+        h = self.history(
+            {"update-2009-06-15.sql": "ALTER TABLE log ADD data TEXT;",
+             "update-2010-07-07.sql": "create table log_temp like log;\n"
+                                      "drop table log;\n"
+                                      "CREATE TABLE log (id INT, action TEXT,"
+                                      " data TEXT);\n"
+                                      "drop table log_temp;",
+             "update-2011-03-10.sql": "CREATE TABLE ecr (id INT, note TEXT);",
+             "update-2011-03-14.sql": "DROP TABLE IF EXISTS ecr;\n"
+                                      "CREATE TABLE ecr (id INT, note TEXT);",
+             "update-2011-06-18.sql": "CREATE TABLE hrm (id INT, name TEXT);",
+             "update-2011-07-19.sql": "DROP TABLE hrm;\n"
+                                      "CREATE TABLE hrm (id INT, name TEXT, "
+                                      "mnemonic TEXT);\n"
+                                      "CREATE TABLE other (id INT);",
+             "update-2012-04-24.sql": "CREATE TABLE vac (vacancy_id INT, "
+                                      "name TEXT);",
+             "update-2012-05-29.sql": "DROP TABLE vac;\n"
+                                      "CREATE TABLE vac (id INT, name TEXT);",
+             "update-2012-06-29.sql": "DROP TABLE vac;\n"
+                                      "CREATE TABLE vac (id INT, name TEXT, "
+                                      "made DATE);"}, {})
+        self.assertEqual(h["patches"], [
+            ("update-2009-06-15.sql", "oscar", "", ("log.data",)),
+            ("update-2011-03-10.sql", "oscar", "", ("ecr",)),
+            ("update-2011-06-18.sql", "oscar", "", ("hrm",)),
+            ("update-2011-07-19.sql", "oscar", "", ("hrm.mnemonic", "other")),
+            ("update-2012-04-24.sql", "oscar", "", ("vac",)),
+            ("update-2012-05-29.sql", "oscar", "", ("vac.id",)),
+            ("update-2012-06-29.sql", "oscar", "", ("vac.made",))])
+        # the two re-creations that changed nothing
+        self.assertEqual(h["unmarked"], 2)
+        self.assertEqual(h["origin"]["ecr"], "update-2011-03-10.sql")
+        self.assertEqual(h["origin"]["ecr.note"], "update-2011-03-10.sql")
+        self.assertEqual(h["origin"]["hrm.name"], "update-2011-06-18.sql")
+        self.assertEqual(h["origin"]["hrm.mnemonic"], "update-2011-07-19.sql")
+        self.assertEqual(h["origin"]["vac.name"], "update-2012-04-24.sql")
+        self.assertEqual(h["origin"]["log.data"], "update-2009-06-15.sql")
+        # removed by a re-creation, or listed by one against a definition
+        # the history cannot see
+        for gone in ("vac.vacancy_id", "log", "log.action", "log_temp"):
+            self.assertNotIn(gone, h["origin"])
+
+    def test_install_scripts_alone_decide_a_scripts_province(self):
+        # what main builds: OSCAR 19's oscarinit_bc.sql and the dated
+        # update-2008-02-21.sql both create formBCAR2007, and an Ontario
+        # install does not have it
+        with tempfile.TemporaryDirectory() as d:
+            oscar = Path(d) / "oscar"
+            mysql = oscar / "database" / "mysql"
+            for name in ("oscarinit.sql", "oscarinit_on.sql",
+                         "oscarinit_bc.sql", "oscardata.sql",
+                         "oscardata_on.sql", "oscardata_bc.sql", "icd9.sql",
+                         "icd10.sql", "measurementMapData.sql",
+                         "caisi/initcaisi.sql", "caisi/updates/x.sql",
+                         "olis/olisinit.sql",
+                         "rourke2009_from_oscarinit_bc.sql"):
+                (mysql / name).parent.mkdir(parents=True, exist_ok=True)
+                (mysql / name).write_text("", encoding="utf-8")
+            (mysql / "oscarinit.sql").write_text(
+                "CREATE TABLE shared (id INT);\n", encoding="utf-8")
+            (mysql / "oscarinit_on.sql").write_text(
+                "CREATE TABLE formonar (id INT);\n", encoding="utf-8")
+            (mysql / "oscarinit_bc.sql").write_text(
+                "CREATE TABLE formbcar2007 (id INT, n INT);\n",
+                encoding="utf-8")
+            scripts = {
+                "update-2008-02-21.sql": "CREATE TABLE formBCAR2007 "
+                                         "(id INT);",
+                "update-2008-12-16.sql": "ALTER TABLE formBCAR2007 ADD "
+                                         "column n INT;",
+                "update-2009-01-01.sql": "ALTER TABLE shared ADD n INT;",
+                "update-2012-04-24.sql": "CREATE TABLE vacancy (id INT);",
+                "update-2012-05-29.sql": "ALTER TABLE vacancy ADD x INT;\n"
+                                         "ALTER TABLE formonar ADD y INT;"}
+            updates = mysql / "updates"
+            updates.mkdir()
+            for name, sql in scripts.items():
+                (updates / name).write_text(sql, encoding="utf-8")
+            tables = self.gen.province_install_tables(oscar)
+            ov = types.SimpleNamespace(CARLOS_LEGACY_PATCHES_FROM="2025-08-13")
+            legacy = Path(d) / "legacy"
+            legacy.mkdir()
+            with mock.patch.object(self.gen, "LEGACY_UPDATES_DIR", legacy):
+                h = self.gen.schema_patch_history(oscar, ov,
+                                                  province_tables=tables)
+        self.assertIn("formbcar2007", tables["bc"])
+        self.assertNotIn("formbcar2007", tables["on"])
+        self.assertIn("shared", tables["on"] & tables["bc"])
+        self.assertEqual(h["patches"], [
+            ("update-2008-02-21.sql", "oscar", "bc", ("formbcar2007",)),
+            ("update-2008-12-16.sql", "oscar", "bc", ("formbcar2007.n",)),
+            ("update-2009-01-01.sql", "oscar", "", ("shared.n",)),
+            ("update-2012-04-24.sql", "oscar", "", ("vacancy",)),
+            # on a table any clinic can have and one only Ontario's
+            # install has: a BC clinic that ran it shows the former only
+            ("update-2012-05-29.sql", "oscar", "", ("vacancy.x",))])
 
     def test_a_later_script_is_not_credited_with_an_install_object(self):
         h = self.history({}, {"update-2014-01-01.sql":

@@ -197,17 +197,25 @@ With `--ctl-src`, the generator also rewrites a second block in
 `o19_preflight.py`, between `BEGIN GENERATED SCHEMA PATCHES` and its end
 marker: the dated `update-YYYY-MM-DD*.sql` scripts and, for each, the tables
 and columns it left standing. What a script left standing is read in
-statement order, so a script that drops a table and creates it again
-(`update-2011-04-01.sql` and `DemographicContact`) left the new one, and one
-that creates and then drops it left nothing. The CLI's `source-fingerprint`
+statement order, so a script that drops a table no earlier script created
+and creates it again (`update-2011-04-01.sql` and `DemographicContact`) left
+the new one, and one that creates and then drops it left nothing. A script
+that drops a table an earlier script left and creates it again
+(`update-2011-03-14.sql` and `EyeformConsultationReport`) re-creates it: the
+table stays the earlier script's, since a database that skipped the
+re-creation has it too, and the re-creation is marked only by the columns
+the earlier definition lacked. The CLI's `source-fingerprint`
 finding matches a dump against it to report the dump's OSCAR line and patch
 level. The finding is informational and changes nothing in the run. The
 scripts come from the O19 checkout (`oscar`) and from CARLOS's frozen legacy set,
 `database/mysql/updates/`, dated before `CARLOS_LEGACY_PATCHES_FROM`
 (`later`: what stable lines and Open-O added after OSCAR 19 forked). A `later`
 script is never credited with an object an OSCAR 19 install creates itself,
-and a script whose objects all sit on one province's tables is tagged with
-that province, so the other province's dumps do not report it missing. A
+and a script whose objects all sit on tables only one province's install
+scripts create (the dated scripts left out, since every province's sources
+carry them) is tagged with that province, so the other province's dumps do
+not report it missing. A script with objects on such tables and on tables
+every clinic can have is marked by the latter alone. A
 carlos-ctl checkout older than the block has no markers: the generator notes
 that and leaves it alone rather than failing. CI's
 `scripts/ci/prepare-cli-manifest-test-copy.py` refreshes only the data block,

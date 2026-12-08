@@ -2259,20 +2259,14 @@ def _alter_events(table: str, clause_text: str) -> List[Tuple[str, str]]:
     return events
 
 
-def patch_schema_events(text: str) -> List[Tuple[str, str]]:
-    """(INTRODUCED or REMOVED, object) for each table and column one dated
-    script creates or removes, lower-cased, in the order the script runs
-    them: tables as `table`, columns as `table.column`.
-
-    The order is what decides an object's origin when one script both
-    removes and creates it: update-2011-04-01.sql drops DemographicContact
-    and creates it again, and is the origin of the table it leaves.
-
-    A CREATE introduces its table AND its columns, so that a later
-    script re-adding one of them is not taken for its origin."""
-    events: List[Tuple[str, str]] = []
+def patch_statement_events(text: str
+                           ) -> List[Tuple[str, List[Tuple[str, str]]]]:
+    """patch_schema_events grouped by statement: (the statement's kind --
+    create, drop, rename or alter -- and its events), in script order."""
+    out: List[Tuple[str, List[Tuple[str, str]]]] = []
     for st in walk_ddl(strip_line_comments(text)):
         t = st.table.lower()
+        events: List[Tuple[str, str]] = []
         if st.kind == "create":
             events.append((INTRODUCED, t))
             for part in _split_top_level(st.body):
@@ -2288,7 +2282,109 @@ def patch_schema_events(text: str) -> List[Tuple[str, str]]:
             events.append((INTRODUCED, st.new_name.lower()))
         else:
             events.extend(_alter_events(t, st.body))
-    return events
+        out.append((st.kind, events))
+    return out
+
+
+def patch_schema_events(text: str) -> List[Tuple[str, str]]:
+    """(INTRODUCED or REMOVED, object) for each table and column one dated
+    script creates or removes, lower-cased, in the order the script runs
+    them: tables as `table`, columns as `table.column`.
+
+    The order is what decides an object's origin when one script both
+    removes and creates it: update-2011-04-01.sql drops DemographicContact
+    and creates it again, and is the origin of the table it leaves (no
+    earlier script created it; for one an earlier script left standing,
+    see _fold_recreations).
+
+    A CREATE introduces its table AND its columns, so that a later
+    script re-adding one of them is not taken for its origin."""
+    return [event for _kind, events in patch_statement_events(text)
+            for event in events]
+
+
+def _fold_recreations(statements: List[Tuple[str, List[Tuple[str, str]]]],
+                      known: Dict[str, Tuple[bool, Dict[str, None]]]
+                      ) -> List[Tuple[str, str]]:
+    """One script's events (patch_statement_events), with each table it
+    re-creates folded into what the re-creation changed.
+
+    `known` holds each table the earlier dated scripts left standing, as
+    (complete, columns in order): complete when a dated script's CREATE
+    gave its whole definition; not when the scripts only altered it (it
+    came from an install the history does not show) or made it by RENAME
+    or CREATE ... LIKE, so that `columns` are only some of its columns.
+    It is updated in place to what this script leaves.
+
+    A script that removes a `known` table and leaves it standing again,
+    last made by a CREATE, re-creates it (update-2011-03-14.sql drops
+    EyeformConsultationReport and creates it with the columns
+    update-2011-03-10.sql gave it). A database that never ran the script
+    has that table too, so the table is not the script's: the script
+    removes the columns the new definition lacks and introduces only the
+    ones the earlier definition lacked. Against an incomplete earlier
+    definition it introduces none, since nothing tells a column it brings
+    from one the install already had."""
+    sim: Dict[str, list] = {t: [True, dict(cols), False, False]
+                            for t, (_complete, cols) in known.items()}
+    # standing, columns, removed by this script, last made by a CREATE
+    for kind, events in statements:
+        for ev, obj in events:
+            t, _, col = obj.partition(".")
+            s = sim.get(t)
+            if s is None:
+                continue
+            if not col:
+                if ev == REMOVED:
+                    s[:3] = [False, {}, True]
+                else:
+                    s[0], s[1], s[3] = True, {}, kind == "create"
+            elif s[0]:
+                if ev == INTRODUCED:
+                    s[1][col] = None
+                else:
+                    s[1].pop(col, None)
+    recreated = {t: s[1] for t, s in sim.items() if s[0] and s[2] and s[3]}
+
+    out: List[Tuple[str, str]] = []
+    folded = set()
+    for _kind, events in statements:
+        for ev, obj in events:
+            t = obj.partition(".")[0]
+            if t not in recreated:
+                out.append((ev, obj))
+            elif t not in folded:
+                # what the re-creation changed takes the place of the
+                # table's first event; one event per column, so where in
+                # the script it sits decides nothing
+                folded.add(t)
+                complete, old = known[t]
+                new = recreated[t]
+                out.extend((REMOVED, t + "." + c) for c in old if c not in new)
+                if complete:
+                    out.extend((INTRODUCED, t + "." + c)
+                               for c in new if c not in old)
+
+    for kind, events in statements:
+        for ev, obj in events:
+            t, _, col = obj.partition(".")
+            if t in recreated:
+                continue
+            if not col:
+                if ev == REMOVED:
+                    known.pop(t, None)
+                elif t not in known:
+                    # complete only when the CREATE listed its columns:
+                    # a RENAME or a CREATE ... LIKE shows none of them
+                    known[t] = (kind == "create" and any(
+                        o.startswith(t + ".") for _e, o in events), {})
+            elif ev == INTRODUCED:
+                known.setdefault(t, (False, {}))[1][col] = None
+            elif t in known:
+                known[t][1].pop(col, None)
+    for t, cols in recreated.items():
+        known[t] = (True, cols)
+    return out
 
 
 
@@ -2320,8 +2416,12 @@ def schema_patch_history(oscar: Path, ov,
     own columns -- at most PATCH_MARKER_LIMIT of them, spread from the
     script's first object to its last (spread_markers). An object some
     later script removes is nobody's marker: its absence at a source
-    could mean either script ran. A script left with no marker (data
-    only, or wholly undone later) is counted in `unmarked`.
+    could mean either script ran. A script that drops a table an earlier
+    script left and creates it again re-creates it (_fold_recreations):
+    the table stays the earlier script's, and the re-creation is marked
+    only by the columns the earlier definition lacked. A script left with
+    no marker (data only, wholly undone later, or a re-creation that
+    changed nothing) is counted in `unmarked`.
 
     `install_objects` are the tables and columns (lower-cased, `table` and
     `table.column`) an OSCAR 19 install creates from its own scripts. A
@@ -2330,24 +2430,29 @@ def schema_patch_history(oscar: Path, ov,
     read as a sign of the later line.
 
     `province_tables` maps each province to the tables (lower-cased) its
-    OSCAR 19 install creates. A script whose name carries no province but
-    whose objects all sit on tables only one province's install has (the
-    BC forms) is tagged with that province, so a clinic of the other is
-    not told it lacks it."""
+    OSCAR 19 install scripts create (province_install_tables). A script
+    whose name carries no province but whose objects all sit on tables
+    only one province's install has (the BC forms) is tagged with that
+    province, so a clinic of the other is not told it lacks it. One whose
+    objects sit on such tables and also on tables every clinic can have
+    is marked by the latter alone, so that it reads the same in either
+    province."""
     before = getattr(ov, "CARLOS_LEGACY_PATCHES_FROM", "9999-12-31")
     files = schema_patch_files(oscar, before)
     # every creation and removal by its position: (the script's index,
     # the step within it), so that the order inside one script counts as
-    # much as the order between scripts. A script that drops a table and
-    # creates it again is the origin of the one it leaves; one that
-    # creates a table and drops it is the origin of nothing.
+    # much as the order between scripts. A script that drops a table no
+    # earlier script left and creates it again is the origin of the one
+    # it leaves; one that creates a table and drops it is the origin of
+    # nothing.
     intros: Dict[str, List[Tuple[int, int]]] = {}
     removals: Dict[str, List[Tuple[int, int]]] = {}
     per_patch: List[List[str]] = []
+    known: Dict[str, Tuple[bool, Dict[str, None]]] = {}
     for i, (_name, _origin, _province, path) in enumerate(files):
         ordered = []
-        for step, (kind, obj) in enumerate(patch_schema_events(
-                read_sql(path))):
+        for step, (kind, obj) in enumerate(_fold_recreations(
+                patch_statement_events(read_sql(path)), known)):
             if kind == INTRODUCED:
                 if obj not in ordered:
                     ordered.append(obj)
@@ -2371,6 +2476,12 @@ def schema_patch_history(oscar: Path, ov,
             origin_index[obj] = standing[0][0]
     patches = []
     unmarked = 0
+    many = bool(province_tables) and len(province_tables) > 1
+    if many:
+        # a table one province's install has and another's lacks; one no
+        # install script creates is a dated script's, whatever the province
+        one_province = (frozenset.union(*province_tables.values())
+                        - frozenset.intersection(*province_tables.values()))
     for i, (name, origin, province, _path) in enumerate(files):
         mine = [o for o in per_patch[i] if origin_index.get(o) == i]
         if origin == "later":
@@ -2381,12 +2492,20 @@ def schema_patch_history(oscar: Path, ov,
         if not markers:
             unmarked += 1
             continue
-        if not province and province_tables and len(province_tables) > 1:
+        if not province and many:
             touched = {m.split(".", 1)[0] for m in markers}
             homes = [p for p, names in sorted(province_tables.items())
                      if touched & names]
             if len(homes) == 1 and touched <= province_tables[homes[0]]:
                 province = homes[0]
+            else:
+                # also on tables every clinic can have (update-2012-05-29.sql:
+                # vacancy and formONAR): marked by those alone, since a
+                # clinic of another province lacks the others whether or
+                # not it ran the script, and would read it as partial
+                common = [m for m in markers
+                          if m.split(".", 1)[0] not in one_province]
+                markers = common or markers
         patches.append((name, origin, province, spread_markers(markers)))
     return {"patches": patches,
             "origin": {o: files[i][0] for o, i in origin_index.items()},
@@ -3507,6 +3626,23 @@ def load_o19_schema(oscar: Path, province: str) -> Schema:
                        if_not_exists_mode="union")
 
 
+def province_install_tables(oscar: Path) -> Dict[str, frozenset]:
+    """Each province's tables (lower-cased) as its OSCAR 19 install
+    scripts create them: o19_sql_sources without the dated
+    `updates/*.sql`, which createdatabase_generic.sh never loads.
+
+    Both provinces' sources carry the dated scripts, so with them every
+    table a dated script creates sits in both sets, and a script on a
+    table only BC's install creates (formBCAR2007, which oscarinit_bc.sql
+    and update-2008-02-21.sql both create) could never be tagged BC."""
+    dated = O19_UPDATES_DIR + "/*.sql"
+    return {p: frozenset(t.lower() for t in load_schema(
+                expand_sources(oscar, [s for s in o19_sql_sources(p)
+                                       if s != dated]),
+                if_not_exists_mode="union").tables)
+            for p in PROVINCES}
+
+
 def schema_objects(schema: Schema) -> frozenset:
     """Every table and `table.column` of a schema, lower-cased: the
     spelling the schema-patch markers use."""
@@ -3691,9 +3827,7 @@ def main() -> int:
     install_objects = frozenset().union(
         *(schema_objects(o19_schemas[p]) for p in PROVINCES))
     history = schema_patch_history(
-        oscar, ov_schema, install_objects,
-        {p: frozenset(t.lower() for t in o19_schemas[p].tables)
-         for p in PROVINCES})
+        oscar, ov_schema, install_objects, province_install_tables(oscar))
     # read before the profiles: the adaptive rulings mark the columns an
     # entity reads as a primitive, and the manifest ships the same scan
     primitive_scan = scan_primitive_columns(JAVA_ROOT)
