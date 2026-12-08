@@ -165,6 +165,55 @@
         return read;
     }
 
+    /**
+     * A Bootstrap modal that does what it was last asked. Bootstrap ignores hide() while a
+     * modal is still opening and show() while it is closing, so a step that ends within the
+     * opening (three blocked loads, a take-over or an organisation switch straight away) would
+     * leave the window open on a finished step, and a prompt asked for while the last one closes
+     * would never appear. A request made during a transition is kept and done when it ends.
+     */
+    function modalControl(box) {
+        var instance = window.bootstrap.Modal.getOrCreateInstance(box);
+        var moving = false;
+        var wanted = null;
+
+        function settle() {
+            moving = false;
+            var next = wanted;
+            wanted = null;
+            if (next === 'show') {
+                instance.show();
+            } else if (next === 'hide') {
+                instance.hide();
+            }
+        }
+
+        box.addEventListener('show.bs.modal', function () {
+            moving = true;
+        });
+        box.addEventListener('hide.bs.modal', function () {
+            moving = true;
+        });
+        box.addEventListener('shown.bs.modal', settle);
+        box.addEventListener('hidden.bs.modal', settle);
+        return {
+            show: function () {
+                if (moving) {
+                    wanted = 'show';
+                } else {
+                    instance.show();
+                }
+            },
+            hide: function () {
+                if (moving) {
+                    wanted = 'hide';
+                } else {
+                    instance.hide();
+                }
+            }
+        };
+    }
+
     function init() {
         var page = doc.getElementById('dhdrPage');
         var promptBox = doc.getElementById('dhdrConsentModal');
@@ -180,8 +229,8 @@
         var demographicNo = page.getAttribute('data-demographic-no') || '';
         var language = doc.documentElement.getAttribute('lang') || undefined;
 
-        var promptModal = window.bootstrap.Modal.getOrCreateInstance(promptBox);
-        var viewletModal = window.bootstrap.Modal.getOrCreateInstance(viewletBox);
+        var promptModal = modalControl(promptBox);
+        var viewletModal = modalControl(viewletBox);
         var reasonField = doc.getElementById('dhdrConsentReason');
         var promptStatus = doc.getElementById('dhdrConsentStatus');
         var promptNotice = doc.getElementById('dhdrConsentNotice');

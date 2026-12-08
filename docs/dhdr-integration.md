@@ -169,9 +169,28 @@ Rules that are easy to break:
 - **New tables** need a row in `src/main/resources/db/reporting/carlos_report_grants.sql`.
 
 Tests: `mvn test -Dgroups=dhdr` runs the unit tests; the page scripts have node tests under
-`scripts/` (`node --test scripts/dhdr-rx-links.test.js`). `scripts/dhdr-playwright-checks.js`
-is the browser check; it needs a running dev Tomcat and intercepts the provincial calls with
-fixtures, so it never contacts Ontario Health.
+`scripts/` (`node --test scripts/dhdr-rx-links.test.js`). `npm run test:dhdr-playwright`
+(`scripts/dhdr-playwright-checks.js`, standalone tier) is the browser check. It needs no
+Tomcat, database or provincial connection: it renders `history.jsp` and `resume.jsp` from
+their source with the English bundle, serves the shipped scripts under the policy
+`DhdrWebReplies` sets, and answers the DHDR routes with fixtures built from the Java reply
+records, so a field renamed on either side fails it. Three loopback servers stand for CARLOS,
+the viewlet, and an origin outside the frame policy (also ONE ID on the reconnect trip). What
+only the installed application can show, such as the logout broadcast, the real CSRFGuard
+client and the routes' privileges, is left to the Java tests and the installed-application
+checks.
+
+Three page rules the browser check found and now pins:
+
+- Bootstrap ignores `hide()` on a modal that is still opening and `show()` on one that is
+  closing. `dhdr-consent-override.js` therefore keeps a request made during a transition and
+  carries it out when the transition ends (`modalControl`). Without that, a step that ends
+  while the viewlet window opens (three blocked loads, a take-over) leaves it open.
+- Deferred scripts run before `DOMContentLoaded`, which is when `csrf-token.jspf` starts
+  fetching the token. `dhdr-history.js` waits for it (`pageReady`) before any request, so the
+  search that waited during the trip to ONE ID is sent on return.
+- An element the scripts hide with the `hidden` attribute must not carry a Bootstrap `d-*`
+  utility: those are `!important` and win over it.
 
 ## Known limits
 

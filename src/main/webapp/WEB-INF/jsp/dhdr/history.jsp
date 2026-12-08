@@ -590,9 +590,13 @@
             </div>
             <div class="modal-body p-0">
                 <div id="dhdrViewletNotice" class="px-3 pt-2"></div>
-                <div id="dhdrViewletLoading" class="d-flex align-items-center gap-2 p-3" role="status">
-                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                    <span id="dhdrViewletLoadingText"></span>
+                <%-- The script hides this with the hidden attribute, which Bootstrap's d-flex
+                     (display: flex !important) would override; the flex layout is on the inner box. --%>
+                <div id="dhdrViewletLoading" class="p-3" role="status">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                        <span id="dhdrViewletLoadingText"></span>
+                    </div>
                 </div>
                 <div id="dhdrViewletFrameBox"></div>
             </div>

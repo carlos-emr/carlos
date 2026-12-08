@@ -72,6 +72,21 @@
         this.status = status;
     }
 
+    /*
+     * Settles once csrf-token.jspf has started fetching the token, which it does at
+     * DOMContentLoaded. This deferred script runs before that event, so the search that waited
+     * while the window went to ONE ID, started from init(), would otherwise find no token and
+     * never be sent.
+     */
+    var pageReady = new Promise(function (resolve) {
+        if (doc.readyState === 'complete') {
+            resolve();
+            return;
+        }
+        doc.addEventListener('DOMContentLoaded', resolve, {once: true});
+        window.addEventListener('load', resolve, {once: true});
+    });
+
     function init() {
         var page = doc.getElementById('dhdrPage');
         if (!page || !window.CarlosDhdrViews || !window.CarlosDhdrReconnect) {
@@ -185,6 +200,7 @@
         // ------------------------------------------------------------- requests
 
         async function post(path, params) {
+            await pageReady;
             if (window.csrfTokenReady) {
                 try {
                     await window.csrfTokenReady;
