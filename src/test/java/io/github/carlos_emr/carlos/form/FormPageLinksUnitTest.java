@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -126,5 +127,18 @@ class FormPageLinksUnitTest {
                     .containsPattern("form/" + other + "[?\"']")
                     .doesNotContainPattern("[\"']" + other + "[?\"']");
         }
+    }
+
+    /**
+     * The Rourke 2006 Notes button submits a form to {@code Rourke2006_Notes.pdf}, which lives beside the pages in
+     * {@code form/}. Written bare, it resolved under the context root ({@code /<context>/Rourke2006_Notes.pdf}).
+     * The packaged install does not serve the PDF itself yet (findings log 364), so this pins the address only.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"formrourke2006p1", "formrourke2006p2", "formrourke2006p3", "formrourke2006p4"})
+    void shouldOpenTheRourke2006Notes_underForm(String page) throws IOException {
+        assertThat(read(page)).as("%s opens its notes under form/", page)
+                .contains("frm.action = \"form/Rourke2006_Notes.pdf\"")
+                .doesNotContain("\"Rourke2006_Notes.pdf\"");
     }
 }

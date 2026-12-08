@@ -227,11 +227,6 @@
         <tbody></tbody>
     </table>
     <input type="button" class="btn btn-primary" value="<fmt:message key='admin.api.clients.addNew'/>" onClick="addNewClient()"/>
-    <%
-        String thisUrl = request.getRequestURL().toString();
-        String contextPath = request.getContextPath();
-        String here = thisUrl.substring(0, thisUrl.indexOf(contextPath) + contextPath.length());
-    %>
     <hr/>
     <h4><fmt:message key="admin.api.clients.tokensHeading"/></h4>
     <table id="tokenTable" name="tokenTable" class="table table-bordered table-striped table-hover table-sm">
@@ -248,18 +243,21 @@
     </table>
 
     <hr/>
+    <%-- The endpoints are shown on the origin the browser used, filled in below. Tomcat's own view of the
+         scheme, host and port is the front door's, which behind a port-forward is not the address an
+         administrator or a client uses. --%>
     <table class="table table-bordered table-striped table-hover table-sm">
         <tr>
             <td><fmt:message key="admin.api.clients.tempCredentialRequest"/></td>
-            <td><carlos:encode value='<%= here %>' context="html"/>/ws/oauth/initiate</td>
+            <td data-carlos-browser-origin><carlos:encode value='${pageContext.request.contextPath}/ws/oauth/initiate'/></td>
         </tr>
         <tr>
             <td><fmt:message key="admin.api.clients.resourceOwnerAuthorizationUri"/></td>
-            <td><carlos:encode value='<%= here %>' context="html"/>/ws/oauth/authorize</td>
+            <td data-carlos-browser-origin><carlos:encode value='${pageContext.request.contextPath}/ws/oauth/authorize'/></td>
         </tr>
         <tr>
             <td><fmt:message key="admin.api.clients.tokenRequestUri"/></td>
-            <td><carlos:encode value='<%= here %>' context="html"/>/ws/oauth/token</td>
+            <td data-carlos-browser-origin><carlos:encode value='${pageContext.request.contextPath}/ws/oauth/token'/></td>
         </tr>
     </table>
 
@@ -288,5 +286,10 @@
             </fieldset>
         </form>
     </div>
+    <script>
+        document.querySelectorAll('[data-carlos-browser-origin]').forEach(function (cell) {
+            cell.textContent = window.location.origin + cell.textContent.trim();
+        });
+    </script>
     </body>
 </html>
