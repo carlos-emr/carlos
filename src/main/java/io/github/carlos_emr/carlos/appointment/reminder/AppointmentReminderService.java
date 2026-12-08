@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.appointment.reminder;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentReminderDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
@@ -37,6 +38,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -70,7 +72,8 @@ import java.util.function.Supplier;
  * and the outcome is recorded in its own transaction. A failure in one reminder ends that reminder only. So:
  * <ul>
  *   <li>one start is never sent twice: SENDING commits before the send, and a SENDING row is never sent
- *       again;</li>
+ *       again; and one visit, across servers: the same-visit check and the mark run under the patient's row
+ *       lock;</li>
  *   <li>a run that stops (a restart, a database error) strands at most the one reminder it was sending. Rows
  *       it claimed but had not started are released, or taken over once the claim is
  *       {@link #STALE_CLAIM} old. A SENDING row whose run stopped is recorded as
@@ -98,39 +101,51 @@ public class AppointmentReminderService {
     static final int MAX_ATTEMPTS = 2;
     /** How long a failed send waits before its one retry. */
     static final Duration RETRY_AFTER = Duration.ofMinutes(30);
-    /**
-     * Same-visit checks per reminder and run. A booking moved, or given to another patient, between its check and
-     * its marking is checked again for what it is now; one still changing after this many is left to the next run.
-     */
-    static final int MAX_VISIT_CHECKS = 3;
 
     private static final Logger logger = MiscUtils.getLogger();
 
     private final AppointmentReminderDao reminders;
     private final OscarAppointmentDao appointments;
+    private final DemographicDao patients;
     private final Supplier<List<AppointmentReminderChannel>> channels;
     private final TransactionOperations transactions;
+    private final TransactionOperations visitTransactions;
     private final ReminderWindow window;
     private final Clock clock;
 
     @Autowired
     public AppointmentReminderService(AppointmentReminderDao reminders, OscarAppointmentDao appointments,
-                                      ObjectProvider<AppointmentReminderChannel> channels,
+                                      DemographicDao patients, ObjectProvider<AppointmentReminderChannel> channels,
                                       PlatformTransactionManager transactionManager) {
-        this(reminders, appointments, () -> channels.orderedStream().toList(), new TransactionTemplate(transactionManager),
+        this(reminders, appointments, patients, () -> channels.orderedStream().toList(),
+                new TransactionTemplate(transactionManager), visitTransactions(transactionManager),
                 ReminderWindow.forHoursBefore(CarlosProperties.getInstance().getProperty(ReminderWindow.HOURS_BEFORE_PROPERTY, null)),
                 Clock.systemDefaultZone());
     }
 
-    AppointmentReminderService(AppointmentReminderDao reminders, OscarAppointmentDao appointments,
+    AppointmentReminderService(AppointmentReminderDao reminders, OscarAppointmentDao appointments, DemographicDao patients,
                                Supplier<List<AppointmentReminderChannel>> channels, TransactionOperations transactions,
-                               ReminderWindow window, Clock clock) {
+                               TransactionOperations visitTransactions, ReminderWindow window, Clock clock) {
         this.reminders = Objects.requireNonNull(reminders, "reminders");
         this.appointments = Objects.requireNonNull(appointments, "appointments");
+        this.patients = Objects.requireNonNull(patients, "patients");
         this.channels = Objects.requireNonNull(channels, "channels");
         this.transactions = Objects.requireNonNull(transactions, "transactions");
+        this.visitTransactions = Objects.requireNonNull(visitTransactions, "visitTransactions");
         this.window = Objects.requireNonNull(window, "window");
         this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * The same-visit step's transactions, READ COMMITTED: every read after the patient lock sees what another
+     * server committed while this one waited. At MariaDB's REPEATABLE READ the snapshot is fixed by the first plain
+     * read (this reminder, read before the lock), so the other bookings would be read as they were before the other
+     * server marked its reminder, and both would be sent.
+     */
+    static TransactionTemplate visitTransactions(PlatformTransactionManager transactionManager) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return template;
     }
 
     /**
@@ -263,8 +278,8 @@ public class AppointmentReminderService {
 
     /**
      * Sends the reminders due now, at most {@code batchSize} per channel. Safe to run on several servers at
-     * once: each reminder is claimed by one run only. Stops between reminders when its thread is interrupted
-     * (the scheduler stopping), releasing what it had not started.
+     * once: each reminder is claimed by one run only, and one visit is decided by one server at a time. Stops
+     * between reminders when its thread is interrupted (the scheduler stopping), releasing what it had not started.
      */
     public ReminderRun processDue(int batchSize) {
         if (batchSize <= 0) {
@@ -338,33 +353,20 @@ public class AppointmentReminderService {
     }
 
     /**
-     * One claimed reminder: marked SENDING in its own transaction, sent, and its outcome recorded. Whatever
-     * fails ends this reminder only; the others in the run carry on.
+     * One claimed reminder: checked against the patient's other bookings for the visit and marked SENDING in one
+     * transaction under the patient's row lock, then sent, and its outcome recorded. Whatever fails ends this
+     * reminder only; the others in the run carry on.
      *
-     * <p>The same-visit check and the marking read the appointment in separate transactions. The check's decision
-     * holds only for the patient and start it saw ({@link VisitCheck}): if the booking was moved or given to
-     * another patient in between, it is checked again for what it is now, up to {@link #MAX_VISIT_CHECKS} times,
-     * and otherwise left to the next run.
-     *
-     * @return the outcome, or empty when nothing was sent (no longer due, or it could not be started)
+     * @return the outcome, or empty when nothing was sent (no longer due, waiting for another booking, or it could
+     *         not be started)
      */
     private Optional<ReminderOutcome> sendOne(AppointmentReminderChannel channel, long reminderId, String claimToken) {
-        VisitCheck visit = checkVisit(channel.channel(), reminderId);
-        Started started = startChecked(reminderId, claimToken, visit);
-        for (int checks = 1; started.visitChanged() && checks < MAX_VISIT_CHECKS; checks++) {
-            visit = checkVisit(channel.channel(), reminderId);
-            started = startChecked(reminderId, claimToken, visit);
-        }
-        if (started.visitChanged()) {
-            // Still changing under the check: not attempted, so the next run looks again.
-            release(List.of(reminderId), claimToken);
-            return Optional.empty();
-        }
+        Started started = checkAndStart(channel.channel(), reminderId, claimToken);
         if (started.claimed() == null) {
             return Optional.empty();
         }
         ClaimedReminder claimed = started.claimed();
-        ReminderOutcome outcome = switch (visit.visit()) {
+        ReminderOutcome outcome = switch (started.visit()) {
             case COVERED -> ReminderOutcome.of(AppointmentReminderStatus.DUPLICATE);
             // Not sent: a definite failure, so its one retry runs the check again.
             case UNCHECKED -> ReminderOutcome.because(AppointmentReminderStatus.FAILED, "sameVisitUnchecked");
@@ -379,34 +381,103 @@ public class AppointmentReminderService {
         return Optional.of(outcome);
     }
 
-    /** {@link #start}, in its own transaction, for a reminder whose visit was checked as {@code visit}. */
-    private Started startChecked(long reminderId, String claimToken, VisitCheck visit) {
-        if (visit.visit() == SameVisit.WAIT) {
-            // Another booking's reminder for this visit is being sent now, or goes first: not attempted, so the next
-            // run looks again.
-            release(List.of(reminderId), claimToken);
+    /**
+     * {@link #checkAndStartLocked} in its own READ COMMITTED transaction. A same-visit check that fails rolls that
+     * transaction back; the reminder is then marked without it, in a second one, and recorded as a failure: never
+     * sent unchecked.
+     */
+    private Started checkAndStart(ReminderChannel channel, long reminderId, String claimToken) {
+        try {
+            Started started = visitTransactions.execute(
+                    status -> checkAndStartLocked(channel, reminderId, claimToken, LocalDateTime.now(clock), true));
+            // The transaction's contract allows no answer: nothing was marked, so it is not started.
+            return Objects.requireNonNullElse(started, Started.NOT_STARTED);
+        } catch (VisitNotChecked e) {
+            logger.warn("Appointment reminder {} could not be checked for the same visit ({}); not sent",
+                    reminderId, e.getCause().getClass().getName());
+        } catch (RuntimeException e) {
+            // Not marked and not sent (a lock wait that timed out, a database blip): the claim lapses and a later run
+            // takes the row. The class only.
+            logger.error("Appointment reminder {} could not be started ({})", reminderId, e.getClass().getName());
             return Started.NOT_STARTED;
         }
         try {
-            Started started = transactions.execute(
-                    status -> start(reminderId, claimToken, LocalDateTime.now(clock), visit));
-            // The transaction's contract allows no answer: nothing was marked, so it is not started.
+            Started started = visitTransactions.execute(
+                    status -> checkAndStartLocked(channel, reminderId, claimToken, LocalDateTime.now(clock), false));
             return Objects.requireNonNullElse(started, Started.NOT_STARTED);
         } catch (RuntimeException e) {
-            // Not marked and not sent: the claim lapses and a later run takes the row. The class only.
             logger.error("Appointment reminder {} could not be started ({})", reminderId, e.getClass().getName());
             return Started.NOT_STARTED;
         }
     }
 
     /**
-     * What {@link #start} did: marked the reminder as being sent ({@code claimed}), or not; {@code visitChanged}
-     * when it did not because the booking is no longer the one its same-visit check saw, its claim kept for the
-     * check to run again.
+     * Must run in a READ COMMITTED transaction: re-reads the claimed reminder and its appointment, locks the
+     * patient's row, refreshes the appointment (releasing the claim if it changed while waiting), decides the
+     * reminder against the patient's other bookings at that start ({@link #sameVisit}), and marks it as being sent,
+     * all before commit. Every server takes the same patient lock before it reads the other bookings, so two servers
+     * never both decide to send for one visit: the second waits, then reads the first's mark. The lock is held for
+     * this step only, never across the send. Not started when the claim is no longer this run's, the box was
+     * unticked or the appointment is no longer due (its claim released), or when it waits for another booking (its
+     * claim released for the next run). With {@code check} false (the check failed), the reminder is marked
+     * {@link SameVisit#UNCHECKED}: recorded as a failure, not sent.
      */
-    private record Started(ClaimedReminder claimed, boolean visitChanged) {
-        static final Started NOT_STARTED = new Started(null, false);
-        static final Started VISIT_CHANGED = new Started(null, true);
+    private Started checkAndStartLocked(ReminderChannel channel, long reminderId, String claimToken, LocalDateTime now,
+                                        boolean check) {
+        AppointmentReminder reminder = reminders.find(reminderId);
+        if (reminder == null || !claimToken.equals(reminder.getClaimToken())) {
+            return Started.NOT_STARTED;
+        }
+        Appointment appointment = appointments.find(reminder.getAppointmentNo());
+        if (!reminder.isRequested() || appointment == null || !isDue(appointment, reminder, now)) {
+            reminder.releaseClaim();
+            return Started.NOT_STARTED;
+        }
+        int patient = appointment.getDemographicNo();
+        Date start = appointment.getStartTimeAsFullDate();
+        SameVisit visit = SameVisit.UNCHECKED;
+        if (check) {
+            if (patients.lockForMerge(patient)) {
+                // The booking was read before the lock: a move or a new patient committed while this server waited on
+                // it is seen only now (READ COMMITTED). Decided for another patient or start, it is left to a later
+                // run, which decides it afresh under the right patient's lock.
+                appointments.refresh(appointment);
+                if (appointment.getDemographicNo() != patient
+                        || !Objects.equals(start, appointment.getStartTimeAsFullDate())
+                        || !isDue(appointment, reminder, now)) {
+                    reminder.releaseClaim();
+                    return Started.NOT_STARTED;
+                }
+                try {
+                    visit = sameVisit(channel, reminderId, appointment, patient, toLocal(start), now);
+                } catch (RuntimeException e) {
+                    throw new VisitNotChecked(e);
+                }
+            } else {
+                logger.warn("Appointment reminder {} could not be checked for the same visit (no patient row to lock); "
+                        + "not sent", reminderId);
+            }
+        }
+        if (visit == SameVisit.WAIT) {
+            // Another booking's reminder for this visit is being sent now, or goes first: not attempted, so the next
+            // run looks again.
+            reminder.releaseClaim();
+            return Started.NOT_STARTED;
+        }
+        reminder.startSending(start, patient, toDate(now));
+        return new Started(new ClaimedReminder(reminder.getId(), appointment.getId(), patient, toLocal(start)), visit);
+    }
+
+    /** What {@link #checkAndStartLocked} did: marked the reminder as being sent ({@code claimed}) with its decision. */
+    private record Started(ClaimedReminder claimed, SameVisit visit) {
+        static final Started NOT_STARTED = new Started(null, null);
+    }
+
+    /** A same-visit check that failed inside the step: rolls the step back, so the reminder is marked without it. */
+    private static final class VisitNotChecked extends RuntimeException {
+        VisitNotChecked(RuntimeException cause) {
+            super(null, cause, false, false);
+        }
     }
 
     /**
@@ -434,25 +505,6 @@ public class AppointmentReminderService {
     }
 
     /**
-     * A same-visit decision, and the booking it was made for: its patient and its start when checked. Marking the
-     * reminder as being sent reads the booking again, and applies the decision only to that patient and start.
-     * {@code checked} is false for {@link SameVisit#UNCHECKED}: no booking was read, and it is not sent anyway.
-     */
-    record VisitCheck(SameVisit visit, int demographicNo, LocalDateTime start, boolean checked) {
-
-        static final VisitCheck UNCHECKED = new VisitCheck(SameVisit.UNCHECKED, 0, null, false);
-
-        static VisitCheck of(SameVisit visit, int demographicNo, LocalDateTime start) {
-            return new VisitCheck(visit, demographicNo, start, true);
-        }
-
-        /** Whether this decision was made for the booking as it is now: the same patient at the same start. */
-        boolean madeFor(int patient, LocalDateTime at) {
-            return !checked || (demographicNo == patient && Objects.equals(start, at));
-        }
-    }
-
-    /**
      * Where this reminder stands against the patient's other bookings for the same visit (#5887): the same patient
      * at the same start, as Group Appt books one per provider, whose box can be ticked on Edit later. The patient
      * must never get two reminders for one visit, so:
@@ -469,83 +521,66 @@ public class AppointmentReminderService {
      *       gone since. A booking is recorded as covered only once another's reminder has gone, or may have.</li>
      * </ul>
      * Exactly one is sent whichever server runs first. If the check fails, the reminder is not sent: a failure,
-     * retried once.
+     * retried once. Must run under the patient's row lock ({@link #checkAndStartLocked}).
      *
-     * @return the decision, with the patient and start it was made for
+     * @return the decision
      */
-    VisitCheck checkVisit(ReminderChannel channel, long reminderId) {
-        try {
-            VisitCheck found = transactions.execute(status -> {
-                AppointmentReminder reminder = reminders.find(reminderId);
-                Appointment appointment = reminder == null ? null : appointments.find(reminder.getAppointmentNo());
-                LocalDateTime start = appointment == null ? null : toLocal(appointment.getStartTimeAsFullDate());
-                int patient = appointment == null ? 0 : appointment.getDemographicNo();
-                if (start == null || patient <= 0) {
-                    // Nothing to compare: the start step decides whether it is still due.
-                    return VisitCheck.of(SameVisit.SEND, patient, start);
-                }
-                LocalDateTime now = LocalDateTime.now(clock);
-                SameVisit visit = SameVisit.SEND;
-                LocalDateTime since = null;
-                boolean historyRead = false;
-                for (ReminderCandidate sibling : reminders.findSameVisit(channel, patient, start, reminderId,
-                        HANDED_OVER)) {
-                    AppointmentReminder other = sibling.reminder();
-                    // What the other booking's reminder did for this patient at this start; null when it has not
-                    // been tried for them (an attempt for the booking's earlier patient says nothing here).
-                    AppointmentReminderStatus done = start.equals(attemptedStart(other, patient))
-                            ? other.getLastStatus() : null;
-                    Appointment booking = sibling.appointment();
-                    // Still in this visit: ticked, this patient's, not cancelled or a no-show, and at this start.
-                    boolean live = other.isRequested() && booking != null && booking.getDemographicNo() == patient
-                            && !isCancelledOrNoShow(booking.getStatus())
-                            && start.equals(toLocal(booking.getStartTimeAsFullDate()));
-                    // Sent, or may have been. A DUPLICATE never covers: nothing went from it.
-                    if (done == AppointmentReminderStatus.SENT || done == AppointmentReminderStatus.UNCONFIRMED) {
-                        // A booking still here covers the visit. One that left this start since (unticked, cancelled,
-                        // moved) covers only a booking that was already here when its reminder went: a booking moved
-                        // or booked into this start later is reminded for it.
-                        if (live) {
-                            return VisitCheck.of(SameVisit.COVERED, patient, start);
-                        }
-                        if (!historyRead) {
-                            // Every departed sibling compares the same booking history; read it only once.
-                            since = atStartSince(appointment, start);
-                            historyRead = true;
-                        }
-                        if (hereWhenHandedOver(since, other)) {
-                            return VisitCheck.of(SameVisit.COVERED, patient, start);
-                        }
-                        continue;
-                    }
-                    if (done == AppointmentReminderStatus.SENDING) {
-                        visit = SameVisit.WAIT;
-                        continue;
-                    }
-                    // Otherwise it counts only while it is still part of this visit.
-                    if (!live) {
-                        continue;
-                    }
-                    // Any outcome other than a failed attempt with its retry left ended this start without a reminder
-                    // going from that booking: a refusal, a spent failure, or DUPLICATE (covered by a third booking,
-                    // which may have gone since). Such a booking never covers this one.
-                    boolean endedUnsent = done != null && !retryPossible(other, start, now);
-                    if (other.getId() < reminderId && !endedUnsent) {
-                        // The earlier booking's reminder goes first, but has not gone yet (not tried for this start,
-                        // or failed with its retry left). Wait rather than end as covered: if it never goes, this one
-                        // still can.
-                        visit = SameVisit.WAIT;
-                    }
-                }
-                return VisitCheck.of(visit, patient, start);
-            });
-            // The transaction's contract allows no answer; that is not a checked visit, so fail closed like an error.
-            return Objects.requireNonNullElse(found, VisitCheck.UNCHECKED);
-        } catch (RuntimeException e) {
-            logger.warn("Appointment reminder {} could not be checked for the same visit ({}); not sent",
-                    reminderId, e.getClass().getName());
-            return VisitCheck.UNCHECKED;
+    SameVisit sameVisit(ReminderChannel channel, long reminderId, Appointment appointment, int patient,
+                        LocalDateTime start, LocalDateTime now) {
+        if (start == null) {
+            // Nothing to compare: the step has already decided that it is still due.
+            return SameVisit.SEND;
         }
+        SameVisit visit = SameVisit.SEND;
+        LocalDateTime since = null;
+        boolean historyRead = false;
+        for (ReminderCandidate sibling : reminders.findSameVisit(channel, patient, start, reminderId, HANDED_OVER)) {
+            AppointmentReminder other = sibling.reminder();
+            // What the other booking's reminder did for this patient at this start; null when it has not been tried
+            // for them (an attempt for the booking's earlier patient says nothing here).
+            AppointmentReminderStatus done = start.equals(attemptedStart(other, patient)) ? other.getLastStatus() : null;
+            Appointment booking = sibling.appointment();
+            // Still in this visit: ticked, this patient's, not cancelled or a no-show, and at this start.
+            boolean live = other.isRequested() && booking != null && booking.getDemographicNo() == patient
+                    && !isCancelledOrNoShow(booking.getStatus())
+                    && start.equals(toLocal(booking.getStartTimeAsFullDate()));
+            // Sent, or may have been. A DUPLICATE never covers: nothing went from it.
+            if (done == AppointmentReminderStatus.SENT || done == AppointmentReminderStatus.UNCONFIRMED) {
+                // A booking still here covers the visit. One that left this start since (unticked, cancelled, moved)
+                // covers only a booking that was already here when its reminder went: a booking moved or booked into
+                // this start later is reminded for it.
+                if (live) {
+                    return SameVisit.COVERED;
+                }
+                if (!historyRead) {
+                    // Every departed sibling compares the same booking history; read it only once.
+                    since = atStartSince(appointment, start);
+                    historyRead = true;
+                }
+                if (hereWhenHandedOver(since, other)) {
+                    return SameVisit.COVERED;
+                }
+                continue;
+            }
+            if (done == AppointmentReminderStatus.SENDING) {
+                visit = SameVisit.WAIT;
+                continue;
+            }
+            // Otherwise it counts only while it is still part of this visit.
+            if (!live) {
+                continue;
+            }
+            // Any outcome other than a failed attempt with its retry left ended this start without a reminder going
+            // from that booking: a refusal, a spent failure, or DUPLICATE (covered by a third booking, which may have
+            // gone since). Such a booking never covers this one.
+            boolean endedUnsent = done != null && !retryPossible(other, start, now);
+            if (other.getId() < reminderId && !endedUnsent) {
+                // The earlier booking's reminder goes first, but has not gone yet (not tried for this start, or failed
+                // with its retry left). Wait rather than end as covered: if it never goes, this one still can.
+                visit = SameVisit.WAIT;
+            }
+        }
+        return visit;
     }
 
     /**
@@ -600,32 +635,6 @@ public class AppointmentReminderService {
         LocalDateTime retryAt = lastAttempt == null || lastAttempt.plus(RETRY_AFTER).isBefore(now)
                 ? now : lastAttempt.plus(RETRY_AFTER);
         return window.isDue(start, retryAt, null);
-    }
-
-    /**
-     * Must run in a transaction: marks one claimed reminder as being sent for the appointment's start and patient
-     * now, just before the send. Not started when the claim is no longer this run's, the box was unticked, or the
-     * appointment is no longer due (its claim is then released), or when the appointment is no longer the booking
-     * {@code visit} was decided for (moved, or given to another patient, since): its claim is kept, for the
-     * same-visit check to run again.
-     */
-    private Started start(long reminderId, String claimToken, LocalDateTime now, VisitCheck visit) {
-        AppointmentReminder reminder = reminders.find(reminderId);
-        if (reminder == null || !claimToken.equals(reminder.getClaimToken())) {
-            return Started.NOT_STARTED;
-        }
-        Appointment appointment = appointments.find(reminder.getAppointmentNo());
-        if (!reminder.isRequested() || appointment == null || !isDue(appointment, reminder, now)) {
-            reminder.releaseClaim();
-            return Started.NOT_STARTED;
-        }
-        Date start = appointment.getStartTimeAsFullDate();
-        if (!visit.madeFor(appointment.getDemographicNo(), toLocal(start))) {
-            return Started.VISIT_CHANGED;
-        }
-        reminder.startSending(start, appointment.getDemographicNo(), toDate(now));
-        return new Started(new ClaimedReminder(reminder.getId(), appointment.getId(), appointment.getDemographicNo(),
-                toLocal(start)), false);
     }
 
     /**

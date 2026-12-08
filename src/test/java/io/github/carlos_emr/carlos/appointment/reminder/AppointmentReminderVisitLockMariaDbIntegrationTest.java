@@ -22,8 +22,17 @@
 package io.github.carlos_emr.carlos.appointment.reminder;
 
 import io.github.carlos_emr.carlos.test.base.MariaDbTestConnections;
+import io.github.carlos_emr.carlos.utility.MariaDbCompatibilityDriver;
+import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.SimpleDriverDataSource;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -31,6 +40,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -71,6 +81,42 @@ class AppointmentReminderVisitLockMariaDbIntegrationTest {
             assertThat(markedForTheVisit(url)).isEqualTo(1);
         } finally {
             empty(url);
+        }
+    }
+
+    /**
+     * The service's own step transactions, built as production builds them ({@code JpaTransactionManager} over a
+     * Hibernate {@code EntityManagerFactory}, the application's dialect and JDBC adapter), really run their statements
+     * at READ COMMITTED on MariaDB: the setting reaches the connection, not only the template. The control is a plain
+     * template on the same manager, which keeps the server's default.
+     */
+    @Test
+    void shouldRunTheServiceVisitStepAtReadCommitted_onTheRealConnection() throws Exception {
+        String url = schemaUrl();
+        LocalContainerEntityManagerFactoryBean factory = new LocalContainerEntityManagerFactoryBean();
+        factory.setDataSource(new SimpleDriverDataSource(new MariaDbCompatibilityDriver(), url,
+                System.getenv("CARLOS_TEST_MARIADB_USER"), System.getenv("CARLOS_TEST_MARIADB_PASSWORD")));
+        // No entities: only the transaction path is under test.
+        factory.setPackagesToScan("io.github.carlos_emr.carlos.appointment.reminder.noentities");
+        factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+        Properties jpa = new Properties();
+        jpa.setProperty("hibernate.dialect", "io.github.carlos_emr.carlos.util.persistence.OscarMySQL5Dialect");
+        factory.setJpaProperties(jpa);
+        factory.afterPropertiesSet();
+        EntityManagerFactory entityManagers = factory.getObject();
+        try {
+            JpaTransactionManager transactionManager = new JpaTransactionManager(entityManagers);
+            TransactionCallback<Object> isolation = status -> EntityManagerFactoryUtils
+                    .getTransactionalEntityManager(entityManagers)
+                    .createNativeQuery("SELECT @@transaction_isolation").getSingleResult();
+
+            assertThat(AppointmentReminderService.visitTransactions(transactionManager).execute(isolation))
+                    .hasToString("READ-COMMITTED");
+            assertThat(new TransactionTemplate(transactionManager).execute(isolation))
+                    .as("control: a plain template keeps the server's default")
+                    .hasToString(serverDefaultIsolation(url));
+        } finally {
+            factory.destroy();
         }
     }
 
@@ -222,6 +268,15 @@ class AppointmentReminderVisitLockMariaDbIntegrationTest {
                 result.next();
                 return result.getInt(1);
             }
+        }
+    }
+
+    /** The isolation level a fresh connection has before any transaction asks for another. */
+    private static String serverDefaultIsolation(String url) throws Exception {
+        try (Connection connection = connect(url); Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery("SELECT @@transaction_isolation")) {
+            result.next();
+            return result.getString(1);
         }
     }
 

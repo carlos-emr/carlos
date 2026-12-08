@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.appointment.reminder;
 
 import io.github.carlos_emr.carlos.commn.dao.AppointmentReminderDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentReminder;
@@ -38,6 +39,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.text.MessageFormat;
@@ -66,8 +70,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -87,12 +93,20 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
 
     private final AppointmentReminderDao reminders = mock(AppointmentReminderDao.class);
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+    private final DemographicDao patients = mock(DemographicDao.class);
     private final List<ClaimedReminder> handed = new ArrayList<>();
     private Function<ClaimedReminder, ReminderOutcome> channelAnswer = claimed -> new ReminderOutcome(AppointmentReminderStatus.SENT, 900);
     private AppointmentReminderService service;
 
     @BeforeEach
     void setUpService() {
+        // A mock's default answer (false) would mean "no patient row" and fail every same-visit check closed.
+        when(patients.lockForMerge(any())).thenReturn(true);
+        service = serviceWith(TransactionOperations.withoutTransaction(), NOW);
+    }
+
+    /** The service with an email channel that records what it was handed, its clock at {@code now}. */
+    private AppointmentReminderService serviceWith(TransactionOperations visitTransactions, LocalDateTime now) {
         AppointmentReminderChannel email = new AppointmentReminderChannel() {
             @Override
             public ReminderChannel channel() {
@@ -105,9 +119,9 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
                 return channelAnswer.apply(reminder);
             }
         };
-        service = new AppointmentReminderService(reminders, appointments, () -> List.of(email),
-                TransactionOperations.withoutTransaction(), new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)),
-                Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
+        return new AppointmentReminderService(reminders, appointments, patients, () -> List.of(email),
+                TransactionOperations.withoutTransaction(), visitTransactions,
+                new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)), Clock.fixed(now.atZone(ZONE).toInstant(), ZONE));
     }
 
     private static Date at(LocalDateTime time) {
@@ -259,19 +273,118 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
             }
         }
 
-        /** A transaction that gives no answer is not a checked visit either: fail closed, never send unchecked. */
+        /** A visit transaction that gives no answer marked nothing: nothing is sent, never unchecked. */
         @Test
-        void shouldTreatTheVisitAsUnchecked_whenTheTransactionGivesNoAnswer() {
+        void shouldSendNothing_whenTheVisitTransactionGivesNoAnswer() {
+            Appointment appointment = appointment(start, PATIENT, "t");
+            AppointmentReminder reminder = requested();
+            stored(reminder, appointment, appointment);
             TransactionOperations noAnswer = new TransactionOperations() {
                 @Override
-                public <T> T execute(org.springframework.transaction.support.TransactionCallback<T> action) {
+                public <T> T execute(TransactionCallback<T> action) {
                     return null;
                 }
             };
-            AppointmentReminderService silent = new AppointmentReminderService(reminders, appointments, List::of, noAnswer,
-                    new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)), Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
 
-            assertThat(silent.checkVisit(ReminderChannel.EMAIL, 7L).visit()).isEqualTo(AppointmentReminderService.SameVisit.UNCHECKED);
+            serviceWith(noAnswer, NOW).processDue(10);
+
+            assertThat(handed).isEmpty();
+            assertThat(reminder.getLastStatus()).as("not attempted").isNull();
+        }
+
+        /**
+         * #5887 (review): two servers must not both decide to send for one visit. The patient's row is locked before
+         * the other bookings are read, and the reminder is marked as being sent before that transaction commits, so
+         * a second server waits on the lock and then reads this one's mark.
+         */
+        @Test
+        void shouldLockThePatientBeforeReadingTheOtherBookings_andMarkBeforeCommit() {
+            Appointment appointment = appointment(start, PATIENT, "t");
+            AppointmentReminder reminder = requested();
+            stored(reminder, appointment, appointment);
+            List<String> steps = new ArrayList<>();
+            when(patients.lockForMerge(any())).thenAnswer(call -> {
+                steps.add("lock:" + call.getArgument(0));
+                return true;
+            });
+            when(reminders.findSameVisit(any(), anyInt(), any(), anyLong(), any())).thenAnswer(call -> {
+                steps.add("siblings");
+                return List.of();
+            });
+            TransactionOperations recording = new TransactionOperations() {
+                @Override
+                public <T> T execute(TransactionCallback<T> action) {
+                    steps.add("begin");
+                    T result = action.doInTransaction(null);
+                    steps.add("commit:" + reminder.getLastStatus());
+                    return result;
+                }
+            };
+
+            serviceWith(recording, NOW).processDue(10);
+
+            assertThat(steps).containsExactly("begin", "lock:" + PATIENT, "siblings",
+                    "commit:" + AppointmentReminderStatus.SENDING);
+            assertThat(handed).hasSize(1);
+        }
+
+        /** The step must see what another server committed while it waited on the lock (see the MariaDB test). */
+        @Test
+        void shouldRunTheSameVisitStepAtReadCommitted() {
+            assertThat(AppointmentReminderService.visitTransactions(mock(PlatformTransactionManager.class))
+                    .getIsolationLevel()).isEqualTo(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        }
+
+        /** No patient row to lock: the visit cannot be decided, so fail closed as for any failed check. */
+        @Test
+        void shouldNotSendButRecordAFailure_whenThePatientRowCannotBeLocked() {
+            Appointment appointment = appointment(start, PATIENT, "t");
+            AppointmentReminder reminder = requested();
+            stored(reminder, appointment, appointment);
+            when(patients.lockForMerge(any())).thenReturn(false);
+
+            try (LogCapture log = LogCapture.forLogger(AppointmentReminderService.class)) {
+                service.processDue(10);
+
+                assertThat(handed).isEmpty();
+                assertThat(reminder.getLastStatus()).isEqualTo(AppointmentReminderStatus.FAILED);
+                assertThat(reminder.getAttempts()).as("its one retry is left").isEqualTo(1);
+                verify(reminders, never()).findSameVisit(any(), anyInt(), any(), anyLong(), any());
+                assertThat(log.events()).filteredOn(event -> event.getLevel() == org.apache.logging.log4j.Level.WARN)
+                        .extracting(event -> event.getMessage().getFormattedMessage())
+                        .singleElement().satisfies(message -> assertThat(message)
+                                .startsWith("Appointment reminder 7 could not be checked for the same visit")
+                                .doesNotContain(String.valueOf(PATIENT)).doesNotContain(String.valueOf(APPOINTMENT)));
+            }
+        }
+
+        /**
+         * #5887 (second read): the booking is read before the patient lock. One given to another patient, or moved,
+         * while this server waited on the lock is seen only when it is read again after the lock: it is then left to
+         * a later run, which decides it under the right patient's lock, and nothing is decided for the old one.
+         */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"given to another patient", "moved"})
+        void shouldReleaseTheClaimWithoutChecking_whenTheBookingChangedWhileWaitingForTheLock(String change) {
+            Appointment appointment = appointment(start, PATIENT, "t");
+            AppointmentReminder reminder = requested();
+            stored(reminder, appointment, appointment);
+            doAnswer(call -> {
+                if (change.equals("moved")) {
+                    appointment.setStartTime(at(start.plusMinutes(15)));
+                } else {
+                    appointment.setDemographicNo(PATIENT + 1);
+                }
+                return null;
+            }).when(appointments).refresh(appointment);
+
+            ReminderRun run = service.processDue(10);
+
+            assertThat(handed).isEmpty();
+            assertThat(run.sent()).isZero();
+            verify(reminders, never()).findSameVisit(any(), anyInt(), any(), anyLong(), any());
+            assertThat(reminder.getLastStatus()).as("never marked as being sent").isNull();
+            assertThat(reminder.getClaimToken()).as("released for the next run").isNull();
         }
 
         /**
@@ -564,19 +677,18 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
         }
 
         /**
-         * #5887 (review): the same-visit check and the marking read the booking in separate transactions. A booking
-         * moved between them, from a time another booking already covers to a free one, is checked again for its new
-         * time and sent: the old time's decision is not applied to it.
+         * #5887 (review): a booking moved after its claim, from a time another booking already covers to a free one,
+         * is decided, and marked, for the time it has when the step reads it: the old time's decision is never applied.
          */
         @Test
-        void shouldCheckAgain_whenTheBookingMovedBetweenItsCheckAndItsMarking() {
+        void shouldCheckTheStartItMarks_whenTheBookingMovedAfterItsClaim() {
             LocalDateTime free = start.plusHours(1);
             Appointment covered = appointment(start, PATIENT, "t");
             Appointment moved = appointment(free, PATIENT, "t");
             AppointmentReminder reminder = requested();
             stored(reminder, covered, covered);
-            // Read by the claim and by the check at the covered time; moved before the marking reads it.
-            when(appointments.find(Integer.valueOf(APPOINTMENT))).thenReturn(covered, covered, moved);
+            // Read by the claim at the covered time; moved before the step reads it.
+            when(appointments.find(Integer.valueOf(APPOINTMENT))).thenReturn(covered, moved);
             siblings(sibling(12L, "t", AppointmentReminderStatus.SENT));
 
             service.processDue(10);
@@ -584,27 +696,8 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
             assertThat(handed).extracting(ClaimedReminder::start).containsExactly(free);
             assertThat(reminder.getLastStatus()).isEqualTo(AppointmentReminderStatus.SENT);
             assertThat(reminder.getSentFor()).isEqualTo(at(free));
-        }
-
-        /** A booking that keeps changing under the check is not attempted, and is left to the next run. */
-        @Test
-        void shouldLeaveTheReminderToTheNextRun_whenItsBookingKeepsMovingUnderTheCheck() {
-            AppointmentReminder reminder = requested();
-            List<Appointment> reads = new ArrayList<>();
-            for (int read = 0; read <= 2 * AppointmentReminderService.MAX_VISIT_CHECKS; read++) {
-                // The claim and the first check see one time; each marking sees the booking moved since its check.
-                reads.add(appointment(start.plusMinutes(15L * (read / 2)), PATIENT, "t"));
-            }
-            stored(reminder, reads.getFirst(), reads.getFirst());
-            when(appointments.find(Integer.valueOf(APPOINTMENT)))
-                    .thenReturn(reads.getFirst(), reads.subList(1, reads.size()).toArray(new Appointment[0]));
-
-            ReminderRun run = service.processDue(10);
-
-            assertThat(handed).isEmpty();
-            assertThat(run.sent()).isZero();
-            assertThat(reminder.getLastStatus()).as("never marked as being sent").isNull();
-            assertThat(reminder.getClaimToken()).as("released for the next run").isNull();
+            verify(appointments, times(2)).find(Integer.valueOf(APPOINTMENT));
+            verify(reminders, never()).findSameVisit(any(), anyInt(), eq(start), anyLong(), any());
         }
 
         @Test
@@ -847,31 +940,17 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
 
         /** The same service, its clock at {@code now}: a later run. */
         private AppointmentReminderService runAt(LocalDateTime now) {
-            AppointmentReminderChannel email = new AppointmentReminderChannel() {
-                @Override
-                public ReminderChannel channel() {
-                    return ReminderChannel.EMAIL;
-                }
-
-                @Override
-                public ReminderOutcome send(ClaimedReminder reminder) {
-                    handed.add(reminder);
-                    return channelAnswer.apply(reminder);
-                }
-            };
-            return new AppointmentReminderService(reminders, appointments, () -> List.of(email),
-                    TransactionOperations.withoutTransaction(), new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)),
-                    Clock.fixed(now.atZone(ZONE).toInstant(), ZONE));
+            return serviceWith(TransactionOperations.withoutTransaction(), now);
         }
 
         @Test
         void shouldSendTheRestAndRecordTheStrandedOneAsUnconfirmedLater_whenRecordingAnOutcomeFails() {
             AppointmentReminder first = row(7L, NOW.plusHours(20));
             AppointmentReminder second = row(8L, NOW.plusHours(21));
-            // The first read is the same-visit check, the second the start; the third and fourth are the outcome
+            // The first read is the step (the same-visit check and the start); the second and third are the outcome
             // and its one retry.
             failReadsOf = 7L;
-            failFromRead = 3;
+            failFromRead = 2;
 
             ReminderRun run = service.processDue(10);
 
@@ -895,9 +974,9 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
         void shouldSendTheRest_andLeaveTheOneThatCouldNotStartToALaterRun() {
             AppointmentReminder first = row(7L, NOW.plusHours(20));
             AppointmentReminder second = row(8L, NOW.plusHours(21));
-            // Read by the claim, then by the same-visit check, then to start it: that third read fails.
+            // Read by the claim, then by the step: that second read fails.
             failAppointmentReadsOf = 107;
-            failAppointmentRead = 3;
+            failAppointmentRead = 2;
 
             ReminderRun run = service.processDue(10);
 
