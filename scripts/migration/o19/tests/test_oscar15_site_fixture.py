@@ -25,8 +25,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 SITE = Path(__file__).resolve().parents[1] / "fixtures" / "oscar15-site"
 
@@ -238,7 +238,7 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
         (manifests / "o19map_schema.json").touch()
         command = ["reproduce.py", "--carlos-ctl", str(ctl),
                    "--manifest-dir", str(manifests), *argv]
-        with (mock.patch.object(sys, "argv", command),
+        with (unittest.mock.patch.object(sys, "argv", command),
               contextlib.redirect_stderr(io.StringIO()) as errors,
               self.assertRaises(SystemExit) as ended):
             self.reproduce.main()
