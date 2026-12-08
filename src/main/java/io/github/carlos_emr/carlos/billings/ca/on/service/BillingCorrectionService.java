@@ -22,12 +22,16 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Locale;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -578,6 +582,9 @@ public class BillingCorrectionService {
 
         // Build the current state from the form post.
         List<BillingONItem> bItemsCurrent = new ArrayList<BillingONItem>();
+        // Posted items whose amount was left blank and priced here from the fee schedule for the
+        // posted unit count: their fee is already the line total for the new units.
+        Set<BillingONItem> pricedFromSchedule = Collections.newSetFromMap(new IdentityHashMap<>());
         for (int i = 0; i < BillingOnConstants.FIELD_MAX_SERVICE_NUM; i++) {
             String serviceCodeId = request.getParameter("servicecode" + i);
             if ((serviceCodeId != null) && (serviceCodeId.length() > 0)) {
@@ -597,6 +604,7 @@ public class BillingCorrectionService {
                 BigDecimal unitAmt = new BigDecimal(unit);
 
                 String fee = request.getParameter("billingamount" + i);
+                boolean pricedHere = false;
                 if (fee == null || fee.isEmpty() || fee.trim().isEmpty()) {
                     BillingService bService = billingServiceDao.searchBillingCode(serviceCodeId, "ON", serviceDate);
                     if (bService == null) {
@@ -610,6 +618,7 @@ public class BillingCorrectionService {
                             BigDecimal feeAmt = new BigDecimal(fee);
                             feeAmt = feeAmt.multiply(unitAmt).setScale(2, RoundingMode.HALF_UP);
                             fee = feeAmt.toPlainString();
+                            pricedHere = true;
                         }
                     }
                 }
@@ -625,6 +634,9 @@ public class BillingCorrectionService {
                 bItem.setTranscId(bCh1.getTranscId());
                 bItem.setRecId(BillingOnConstants.ITEM_REORDIDENTIFICATION);
                 bItemsCurrent.add(bItem);
+                if (pricedHere) {
+                    pricedFromSchedule.add(bItem);
+                }
             }
         }
 
@@ -656,11 +668,9 @@ public class BillingCorrectionService {
                     billRepoDao.createBillingONItemEntry(bItemExisting, request.getLocale());
                 }
 
-                if (!BillingONItem.DEFUNCT_FEE.equals(fee) && !bItemExisting.getServiceCount().equals(unit)) {
-                    BigDecimal feeAmt = new BigDecimal(fee);
-                    BigDecimal unitAmt = new BigDecimal(unit);
-                    feeAmt = feeAmt.multiply(unitAmt).setScale(2, RoundingMode.HALF_UP);
-                    fee = feeAmt.toPlainString();
+                if (!BillingONItem.DEFUNCT_FEE.equals(fee) && !pricedFromSchedule.contains(bItemCurrent)
+                        && !bItemExisting.getServiceCount().equals(unit)) {
+                    fee = lineTotalForChangedUnits(bItemExisting.getFee(), bItemExisting.getServiceCount(), fee, unit);
                 }
 
                 bItemExisting.setServiceCount(unit);
@@ -683,6 +693,45 @@ public class BillingCorrectionService {
                 bItemExisting.markDeleted();
             }
         }
+    }
+
+    /**
+     * The fee (line total) to store for an existing item whose unit count a correction changed.
+     *
+     * <p>A billing item's fee is its line total, the unit fee times the units, and the correction
+     * page shows and posts back that stored total. When the posted amount is still the stored
+     * total, the operator changed only the units: the unit fee is the stored total divided by the
+     * stored units, and the new total is that times the new units (2 → 3 units of a $10.00 code:
+     * $20.00 → $30.00). Multiplying the posted total by the new units instead would claim $60.00.
+     * When the operator also typed a different amount, the typed amount is the new line total, as
+     * the column shows totals, and is kept as typed. So is the posted amount when the stored one
+     * cannot be divided by its units (not a number, or no units).</p>
+     *
+     * @param storedFee   the item's stored fee (line total)
+     * @param storedUnits the item's stored unit count
+     * @param postedFee   the amount posted for the item
+     * @param newUnits    the posted unit count, digits only
+     * @return the line total to store
+     */
+    static String lineTotalForChangedUnits(String storedFee, String storedUnits, String postedFee, String newUnits) {
+        if (storedFee == null || postedFee == null || storedUnits == null) {
+            return postedFee;
+        }
+        BigDecimal stored;
+        BigDecimal posted;
+        BigDecimal oldUnits;
+        try {
+            stored = new BigDecimal(storedFee.trim());
+            posted = new BigDecimal(postedFee.trim());
+            oldUnits = new BigDecimal(storedUnits.trim());
+        } catch (NumberFormatException e) {
+            return postedFee;
+        }
+        if (posted.compareTo(stored) != 0 || oldUnits.signum() <= 0) {
+            return postedFee;
+        }
+        BigDecimal unitFee = stored.divide(oldUnits, MathContext.DECIMAL64);
+        return unitFee.multiply(new BigDecimal(newUnits)).setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
     /**
