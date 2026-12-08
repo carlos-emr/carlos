@@ -163,14 +163,15 @@ public class EctViewRequest2Action extends ActionSupport {
         if (demographicExt != null) {
             demographicCellPhone = demographicExt.getValue();
         }
-        // Plain text with "<br />" line markers. ConsultationFormRequest.jsp encodes the whole value
-        // and turns only the encoded markers back into line breaks; encoding the parts here as well
-        // showed "Queen&#39;s Quay" on a saved consultation (#6946).
+        // Plain text, one line per part, as EctConsultationFormRequestUtil builds it for a new request.
+        // ConsultationFormRequest.jsp encodes the whole value and then turns its line breaks into <br>;
+        // encoding the parts here as well showed "Queen&#39;s Quay" on a saved consultation (#6946).
+        // No markup is built here, so nothing in the patient's address can become markup on the page.
         StringBuilder demoAddress = new StringBuilder();
-        if (demo.getAddress() != null) demoAddress.append(demo.getAddress()).append("<br />");
+        if (demo.getAddress() != null) demoAddress.append(demo.getAddress()).append('\n');
         if (demo.getCity() != null) demoAddress.append(demo.getCity()).append(", ");
         if (demo.getProvince() != null) demoAddress.append(demo.getProvince());
-        if (demo.getPostal() != null) demoAddress.append("<br />").append(demo.getPostal());
+        if (demo.getPostal() != null) demoAddress.append('\n').append(demo.getPostal());
         thisForm.setPatientAddress(demoAddress.toString());
         thisForm.setPatientDOB(demo.getFormattedDob());
         thisForm.setPatientHealthNum(demo.getHin());
