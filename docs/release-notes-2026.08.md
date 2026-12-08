@@ -246,7 +246,9 @@ from working.
   OSCAR 19 accounts arrive with longer ones. [#6993](https://github.com/carlos-emr/carlos/issues/6993)
 - Typing a `%` into the allergy search, the diagnosis-code lookup on the prescription page
   or the lab search no longer signs the user out. Such a request is answered as a bad
-  request and the session is kept. [#6991](https://github.com/carlos-emr/carlos/issues/6991)
+  request and the session is kept. A lab search for a name or health number holding `%`,
+  `&` or `+` also shows its results; the Inbox it opened used to come up empty.
+  [#6991](https://github.com/carlos-emr/carlos/issues/6991)
 
 ### Inbox, laboratory and hospital reports
 

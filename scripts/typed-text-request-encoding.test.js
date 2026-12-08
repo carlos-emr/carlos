@@ -1,11 +1,14 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 /**
- * Source tests for four pages that put what a user typed, or a lab's test name, into a request
- * without encoding it (issue #6991):
+ * Source tests for the pages that put what a user typed, a patient's name or a lab's test name
+ * into a request without encoding it (issue #6991):
  *
  *  - WEB-INF/jsp/rx/ShowAllergies2.jsp: the allergy search posted its JSON as written.
  *  - WEB-INF/jsp/rx/prescribe.jsp: the diagnosis-code lookup appended the typed keyword.
  *  - WEB-INF/jsp/oscarMDS/Search.jsp: the lab search appended names, health number and dates.
+ *  - WEB-INF/jsp/oscarMDS/Index.jsp: the inbox the search opens repeated them in its own request
+ *    for the list, so the search arrived and the list it asked for did not.
+ *  - share/javascript/oscarMDSIndex.js: the inbox preview sent the patient's name as stored.
  *  - WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp: the link to a test's history carried the test name.
  *
  * Tomcat 11 refuses a request whose parameters hold a "%" that does not start an escape, so
@@ -139,6 +142,86 @@ test('shouldEncodeEveryField_whenTheLabSearchBuildsItsAddress', () => {
     method: 'prepareForIndexPage', providerNo: '999998', searchProviderNo: TYPED,
     lname: 'O%Brien & Sons', fname: TYPED, hnum: '9999 999 99%',
     startDate: '2026-01-01', endDate: '2026-12-31', searchProviderAll: '-1', status: 'N',
+  });
+});
+
+/** The inbox page's request builder, run with the values the server rendered into the page. */
+function inboxContentQuery(values) {
+  const page = read('oscarMDS', 'Index.jsp');
+  const script = slice(page, 'function inboxParam(name, value) {', 'return query;', 'the inbox content request') + '\n}';
+  assert.ok(!script.includes('<%') && !script.includes('${'), 'the inbox request builder must stay free of JSP');
+  const context = {
+    searchProviderNo: '-1', providerNo: '999998', searchStatus: 'N', page: 1, pageSize: 20, isListView: true,
+    startDate: '', endDate: '', firstName: '', lastName: '', hin: '', abnormalStatus: 'L',
+    selected_category: 1, selected_category_patient: '', selected_category_type: '', oldestLab: undefined,
+    ...values,
+  };
+  vm.createContext(context);
+  vm.runInContext(script, context);
+  return vm.runInContext('getQuery()', context);
+}
+
+test('shouldEncodeTheSearchText_whenTheInboxAsksForItsList', () => {
+  // The six list views repeat the search; each one must send it encoded.
+  const views = { 1: 'all', 2: 'documents', 3: 'labs', 4: 'normal', 5: 'abnormal', 8: 'hrms' };
+  for (const [category, view] of Object.entries(views)) {
+    const query = inboxContentQuery({
+      selected_category: Number(category), firstName: TYPED, lastName: 'O%Brien & Sons', hin: '9999 999 99%',
+      startDate: '2026-01-01', endDate: '2026-12-31', searchProviderNo: TYPED,
+    });
+
+    assertDecodable(query, `the inbox ${view} list`);
+    const received = new URLSearchParams(query);
+    assert.equal(received.get('method'), 'prepareForContentPage');
+    assert.equal(received.get('view'), view);
+    assert.equal(received.get('fname'), TYPED);
+    assert.equal(received.get('lname'), 'O%Brien & Sons');
+    assert.equal(received.get('hnum'), '9999 999 99%');
+    assert.equal(received.get('searchProviderNo'), TYPED);
+    assert.equal(received.get('startDate'), '2026-01-01');
+    assert.equal(received.get('endDate'), '2026-12-31');
+    // Each parameter is sent once: an unencoded "&" would have started another one.
+    assert.equal(new Set(received.keys()).size, [...received.keys()].length, `the inbox ${view} list repeats a parameter`);
+  }
+});
+
+test('shouldSendTheSameRequestAsBefore_whenNothingInTheInboxNeedsEncoding', () => {
+  // The address an inbox with no search has always asked for, parameter by parameter.
+  assert.equal(inboxContentQuery({}),
+    'method=prepareForContentPage&searchProviderNo=-1&providerNo=999998&status=N&page=1&pageSize=20'
+    + '&isListView=true&startDate=&endDate=&view=all&fname=&lname=&hnum=');
+  assert.equal(inboxContentQuery({ selected_category: 2, isListView: false, page: 3, pageSize: 5, oldestLab: '2026-03-04' }),
+    'method=prepareForContentPage&searchProviderNo=-1&providerNo=999998&status=N&page=3&pageSize=5'
+    + '&isListView=false&startDate=&endDate=&view=documents&fname=&lname=&hnum=&abnormalStatus=L&newestDate=2026-03-04');
+  assert.equal(inboxContentQuery({ selected_category: 6, selected_category_patient: '42' }),
+    'method=prepareForContentPage&searchProviderNo=-1&providerNo=999998&status=N&page=1&pageSize=20'
+    + '&isListView=true&startDate=&endDate=&view=all&demographicNo=42');
+  assert.equal(inboxContentQuery({ selected_category: 7, selected_category_patient: '42', selected_category_type: 'HRM' }),
+    'method=prepareForContentPage&searchProviderNo=-1&providerNo=999998&status=N&page=1&pageSize=20'
+    + '&isListView=true&startDate=&endDate=&demographicNo=42&view=hrms');
+});
+
+test('shouldEncodeThePatientName_whenTheInboxPreviewLoadsAReport', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'share', 'javascript', 'oscarMDSIndex.js'), 'utf8');
+  const loader = slice(source, 'function showDocLab(', "\n}\n", 'the inbox preview loader');
+  const requested = [];
+  const context = {
+    checkType: () => 'DOC',
+    document: { getElementById: () => ({}) },
+    fetchGet: (address) => { requested.push(address); return new Promise(() => {}); },
+  };
+  vm.createContext(context);
+  vm.runInContext(loader, context);
+  vm.runInContext("showDocLab('child', '77d', '999998', '-1', 'N', 'FAKE-O%Brien & Sons, FAKE-Ann #2', 'show')", context);
+
+  assert.equal(requested.length, 1);
+  const [route, query] = requested[0].split('?');
+  assert.equal(route, '../documentManager/ViewShowDocument');
+  assertDecodable(query, 'the inbox preview');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), {
+    segmentID: '77', providerNo: '999998', searchProviderNo: '-1', status: 'N',
+    demoName: 'FAKE-O%Brien & Sons, FAKE-Ann #2',
   });
 });
 

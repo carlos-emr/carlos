@@ -990,7 +990,10 @@ function showDocLab(childId, docNo, providerNo, searchProviderNo, status, demoNa
 
     docNo = docNo.replace('d', '');
     //oscarLog('url='+url);
-    const data = "segmentID=" + docNo + "&providerNo=" + providerNo + "&searchProviderNo=" + searchProviderNo + "&status=" + status + "&demoName=" + demoName;
+    // A patient name may hold "&", "%" or "#": unencoded, the rest of the address is lost or refused.
+    const data = "segmentID=" + encodeURIComponent(docNo) + "&providerNo=" + encodeURIComponent(providerNo)
+        + "&searchProviderNo=" + encodeURIComponent(searchProviderNo) + "&status=" + encodeURIComponent(status)
+        + "&demoName=" + encodeURIComponent(demoName == null ? "" : demoName);
     //oscarLog('url='+url+'+-+ \n data='+data);
 
     fetchGet(url + '?' + data)
