@@ -80,7 +80,7 @@ class InjectorTest(unittest.TestCase):
         self.assertNotEqual(['1'], moved['evidence_ids'])
 
 
-# Review of #6452 at 2e3860694e (agent 2): the two faults the campaign could not see.
+# Review of #6452 at 2e3860694e: the two faults the campaign could not see.
 SOURCE2 = ('History\nPotassium 2.9 mmol/L with hypokalemia, replaced orally. Creatinine increased from baseline.\n\n'
            'Social History\nLives alone on a quiet street.\n\nPlan\nRepeat bloods tomorrow and review in clinic.')
 MODEL_POINTS2 = [{'text': 'Potassium 2.9 mmol/L with hypokalemia, replaced orally. Creatinine increased from baseline.',
@@ -108,7 +108,7 @@ class ReviewFindingsCampaignTest(unittest.TestCase):
             with self.subTest(arm=arm):
                 self.assertNotIn('ACCEPTED-WITH-FAULT', outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', arm))
         # After the second draft the point is shown as its cited passage's own words: the fabrication is gone, the summary
-        # stands (agent 3, 4 Dec). With the citation repair off it is refused, as it always was.
+        # stands (4 Dec). With the citation repair off it is refused, as it always was.
         self.assertEqual(['accepted-fault-gone'], outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', 'full'))
         self.assertEqual(['refused'], outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', 'no_citation_repair'))
 

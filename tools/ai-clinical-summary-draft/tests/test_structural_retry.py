@@ -56,7 +56,7 @@ class StructuralRetry(unittest.TestCase):
     def test_a_second_draft_that_still_cites_the_wrong_passage_shows_that_passage_as_its_own_words(self):
         history, social = self.refs()
         wrong = {'points': [{'text': 'Lumbar puncture showed raised cells.', 'evidence_ids': [social]}]}
-        # Until 4 Dec this refused the document ("lexical support"); the point is now the passage's own words (agent 3).
+        # Until 4 Dec this refused the document ("lexical support"); the point is now the passage's own words.
         output, trace = self.run_with([wrong, wrong, {'issues': []}])
         texts = [p['text'] for p in output['points']]
         self.assertFalse(any('Lumbar' in t for t in texts + [output['overview']]))

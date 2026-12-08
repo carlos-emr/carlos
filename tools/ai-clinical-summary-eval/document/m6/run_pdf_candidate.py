@@ -5,12 +5,12 @@ through the same prototype pipeline and the gateway's loopback-only --pdf-corpus
 
 Same settings as run_candidate.py (the freeze's), one request per document, every raw answer recorded, no retry,
 stop after three failures in a row, one cost line to the required `--runs-log` (real runs:
-/root/supervisor/carlos-ai-runs.log; checked before anything is read or sent). The text sent is an
+carlos-ai-runs.log; checked before anything is read or sent). The text sent is an
 entry of the corpus manifest, checksum-verified at load; the gateway refuses any other text before a request.
 Development only: this script refuses the holdout.
 
   run_pdf_candidate.py --manifest MANIFEST --plan corpus-plan.json --model qwen/qwen3.5-35b-a3b --provider parasail \
-      --name M6-pdf-run1 --out FILE.jsonl --runs-log /root/supervisor/carlos-ai-runs.log
+      --name M6-pdf-run1 --out FILE.jsonl --runs-log carlos-ai-runs.log
 """
 import argparse
 import hashlib
@@ -30,8 +30,9 @@ import document_distill as distill  # noqa: E402
 import document_summary as document  # noqa: E402
 import openrouter_agent as agent  # noqa: E402
 
-# For the help text only: the log is always named by --runs-log (supervisor, 4 Dec: no tool reaches the real log by default).
-RUNS_LOG = Path("/root/supervisor/carlos-ai-runs.log")
+# An example name for the help text only, never written: the log is always named by --runs-log (4 Dec: no tool reaches the
+# real log by default).
+RUNS_LOG = Path("carlos-ai-runs.log")
 STOP_AFTER_FAILURES = 3
 
 
@@ -142,7 +143,7 @@ def main():
         if failures >= STOP_AFTER_FAILURES:
             print("stopped: three failures in a row, not retrying", flush=True)
             break
-    line = (f"{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} agent3 {args.name} {identity} "
+    line = (f"{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} run_pdf_candidate {args.name} {identity} "
             f"split=development documents={fresh} answered={answered} calls={calls_total} "
             f"cost_usd={cost:.5f} seconds={time.monotonic() - started_all:.0f}\n")
     with args.runs_log.open("a", encoding="utf-8") as handle:

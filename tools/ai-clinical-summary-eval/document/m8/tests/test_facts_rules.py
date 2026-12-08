@@ -92,7 +92,7 @@ class Rules(unittest.TestCase):
         self.assertIn("all three", two["reading"])
 
     def test_a_fact_the_baseline_found_in_some_runs_and_the_candidate_never_finds_is_lost(self):
-        """Agent 2's one-document case: found by the baseline in 2 of 3 runs, by the candidate in 0 of 3. The mean gap (0.67)
+        """The review's one-document case: found by the baseline in 2 of 3 runs, by the candidate in 0 of 3. The mean gap (0.67)
         is inside the baseline's own spread (1), so rule 3 alone would let it through; rule 2 must not."""
         facts = {"FAKE-h1": [FACTS["FAKE-h1"][0]]}
         miss = {"FAKE-h1": "Nothing relevant."}

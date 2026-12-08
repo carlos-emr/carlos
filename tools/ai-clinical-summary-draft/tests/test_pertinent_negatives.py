@@ -110,7 +110,7 @@ def added_texts(source_passages, point='Patient seen today.', scope='history'):
 
 
 class AbbreviationsDoNotEndASentence(unittest.TestCase):
-    """Review of #6448 by agent 4, finding 1: a negative cut at "R." or "Dr." loses its side or its subject."""
+    """Review of #6448, finding 1: a negative cut at "R." or "Dr." loses its side or its subject."""
 
     def test_a_side_letter_is_part_of_the_sentence(self):
         self.assertEqual(neg.sentences("Symptom Review\nDenies pain in R. leg. No swelling of L. knee."),
@@ -275,7 +275,7 @@ class ThroughTheDocumentRun(unittest.TestCase):
 
 
 class SignatureBlocks(unittest.TestCase):
-    """A negative in an email signature block is the sender's line, never added back (agent 3, 4 Dec)."""
+    """A negative in an email signature block is the sender's line, never added back (4 Dec)."""
 
     def test_the_delimiter_line_must_open_the_passage(self):
         self.assertTrue(neg.signature_block('--\nFAKE Doctor'))

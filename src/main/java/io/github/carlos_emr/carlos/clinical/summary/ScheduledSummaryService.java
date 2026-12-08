@@ -327,7 +327,7 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             }
         }
         if (outcome == Outcome.DONE) {
-            // Only a summary made proves the agent is back (agent 1's N1 on #6506): outcomes that make no model call
+            // Only a summary made proves the agent is back (review of #6506): outcomes that make no model call
             // (already saved, no text, opted out ...) say nothing about it, so they leave the rest as it is.
             synchronized (this) { unavailablePause = RETRY_PAUSE; }
         }
@@ -345,7 +345,7 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
         if (outcome == Outcome.FAILED) {
             // A failed call is final for its document, but the next one may fail the same way (an agent refusing
             // every call, a misconfigured pre-screen): rest as for an unreachable agent, longer each time until a
-            // summary is made, so a bad agent cannot burn the day's list in seconds (agent 3's MUST on #6506).
+            // summary is made, so a bad agent cannot burn the day's list in seconds (review of #6506).
             // A failure that is the document's own (an unreadable file) rests too: telling the two apart would mean
             // trusting the failure's type, and a run of bad files costing a few minutes each is the cheaper mistake.
             return growingPause();
@@ -363,7 +363,7 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
 
     /**
      * Drops what is left of an earlier day (counted as not-done) and plans {@code today}. The plan's database reads run
-     * OUTSIDE the lock (agent 1's nit on #6506): {@link #onWithdrawn} runs on a clinician's thread inside a document
+     * OUTSIDE the lock (review of #6506): {@link #onWithdrawn} runs on a clinician's thread inside a document
      * delete or move, and must not wait for them. A withdrawal that arrives meanwhile is kept and applied to the new
      * list before it is put in place. Only the worker thread calls this.
      */
@@ -441,12 +441,12 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             Optional<DocumentSummaryKey> key;
             try {
                 // The key asks the agent which model it runs (Ollama: POST /api/show), so an agent that is down fails
-                // HERE first, before any summary call (agent 1's R1 on #6506).
+                // HERE first, before any summary call (review of #6506).
                 key = saved.currentKey(job.documentNo(), patient, service);
             } catch (IOException keyFailure) {
                 // Any failure here is the agent not ready, never this document: the key asks only for the model. A slow
                 // Ollama (still loading: a read timeout) or one with no such model (404) or erroring (500) would
-                // otherwise fail every job of the day in seconds (agent 3's MUST on #6506). The tries and the growing
+                // otherwise fail every job of the day in seconds (review of #6506). The tries and the growing
                 // rest bound it as for an agent that is down.
                 LOG.warn("The agent could not name its model for a background document summary ({})",
                         keyFailure.getClass().getSimpleName());

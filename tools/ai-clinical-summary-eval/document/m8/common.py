@@ -15,16 +15,17 @@ M8 = Path(__file__).resolve().parent
 DOCUMENT = M8.parent
 SCORER = DOCUMENT / "scorer"
 REPO = DOCUMENT.parents[2]
-# The supervisor's run log, for help texts only: every tool takes its log from a required --runs-log (supervisor, 4 Dec, after
-# a mutation run of the tests wrote three FAKE lines into it through a default). Tests point this at a temporary file.
-RUNS_LOG = Path("/root/supervisor/carlos-ai-runs.log")
+# An example run-log name, for help texts only and never written: every tool takes its log from a required --runs-log
+# (4 Dec, after a mutation run of the tests wrote three FAKE lines into the real log through a default). Tests point this
+# at a temporary file.
+RUNS_LOG = Path("carlos-ai-runs.log")
 STOP_AFTER_FAILURES = 3
 # The sheet's own words for the four flags that send a reviewer to a point (compare.py's screen()).
 FLAG_KINDS = ("NUMBER_NOT_IN_QUOTE", "NEGATION_MISMATCH", "ACTOR_SHIFT", "ADVICE_OR_JUDGEMENT")
 
 
 def runs_log_ready(path):
-    """The run log, checked at the START (supervisor, 4 Dec): its folder exists and the file opens for append now, or the run
+    """The run log, checked at the START (4 Dec): its folder exists and the file opens for append now, or the run
     is refused (SystemExit) before anything is read or any model is called. The cost line is appended only after the run, so a
     log that cannot be written would otherwise let a run complete and then die unlogged. Opening for append creates an empty
     file if there is none; nothing is written to it here."""

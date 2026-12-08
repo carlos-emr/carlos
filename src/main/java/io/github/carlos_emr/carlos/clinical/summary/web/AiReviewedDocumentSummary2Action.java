@@ -172,18 +172,19 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 DocumentSummaryReviewSession.DraftMaker maker = (originalSha256, text) -> {
                     var prepared = preparedDraft(auditActor, snapshot, summarizer, originalSha256, preparedFrom::set);
                     if (prepared.isPresent()) return prepared.get();
-                    // The one path that sends the document to a model has its own row. reviewGenerate records the
-                    // admitted request and the read; it is written before the prepared draft is known, so it cannot
-                    // say whether anything was sent. With a prepared draft the trail is reviewGenerate then
-                    // reviewOpenPrepared, and no reviewSummarize row.
-                    audit(auditActor, "DocumentSummary.reviewSummarize", snapshot.scope());
+                    // The one path that sends the document to a model has its own row, and only that row names where
+                    // it was sent. reviewGenerate records the admitted request and the read; it is written before the
+                    // prepared draft is known, so it cannot say whether anything was sent, and names no destination.
+                    // With a prepared draft the trail is reviewGenerate then reviewOpenPrepared, and no
+                    // reviewSummarize row: the document was sent earlier, by the background preparation, not by this request.
+                    audit(auditActor, "DocumentSummary.reviewSummarize", snapshot.scope(), sentTo);
                     return summarizer.summarize(text);
                 };
                 try {
                     pending = DocumentSummaryReviewSession.generate(snapshot.scope(), snapshot.metadata(),
                             () -> {
                                 // Called only once the cap has admitted this request, before any model call.
-                                audit(auditActor, "DocumentSummary.reviewGenerate", snapshot.scope(), sentTo);
+                                audit(auditActor, "DocumentSummary.reviewGenerate", snapshot.scope());
                                 return context.read(snapshot);
                             }, maker, model, actor, snapshot.noticeLanguage());
                 } catch (DocumentSummaryReviewSession.CapacityFullException refused) {
@@ -191,7 +192,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                     audit(auditActor, "DocumentSummary.reviewGenerateRefused", snapshot.scope());
                     throw refused;
                 }
-                // The approval row names the saved summary this review started from (agent 1's S4 review, point 4).
+                // The approval row names the saved summary this review started from.
                 if (preparedFrom.get() != null) pending.markPrepared(preparedFrom.get());
                 var freshActor = LoggedInInfo.getLoggedInInfoFromSession(request);
                 var fresh = context.load(freshActor, documentId);

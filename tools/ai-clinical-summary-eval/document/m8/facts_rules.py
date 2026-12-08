@@ -15,7 +15,7 @@ sheet is the check on them, and rule 1 stays the sheet's.
 READING of rule 2 (written here so it is not decided after the run). A candidate run LOSES a fact the baseline found in ALL THREE
 of its runs of that document when it does not find it. A fact the baseline found in only one or two of its runs is also LOST when
 the candidate finds it in NONE of its three runs (a candidate that never finds what the baseline sometimes finds is not run-to-run
-noise: agent 2's review of #6450, decided 2 Dec 2026). A fact the baseline found in only some runs that a candidate run misses,
+noise: review of #6450, decided 2 Dec 2026). A fact the baseline found in only some runs that a candidate run misses,
 while another candidate run finds it, is REPORTED, not failed: that is inside the baseline's own spread, which the decision rule
 says is no difference. The literal reading (missed in any candidate run by a fact found in ANY baseline run) is reported beside
 it as information, never as the gate. All of this is written in the freeze's decision-rule text.

@@ -274,7 +274,7 @@ class BalancedDocumentTest(unittest.TestCase):
 
 class LexicalOwnWordsTest(unittest.TestCase):
     """A second draft that still cites a passage sharing no word with its point: the refusal the C3 fence runs showed on
-    NHSSYN018 (agent 3, 4 Dec). The point is shown as the passage's own words instead."""
+    NHSSYN018 (4 Dec). The point is shown as the passage's own words instead."""
 
     def setUp(self):
         self.config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret')

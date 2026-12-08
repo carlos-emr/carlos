@@ -1,6 +1,6 @@
 # Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
 """The PDF runner logs only to the --runs-log it is given, and refuses one it cannot write before anything is read or sent
-(supervisor, 4 Dec: no tool reaches the real run log by default). No model is called: every case stops at the log check."""
+(4 Dec: no tool reaches the real run log by default). No model is called: every case stops at the log check."""
 import contextlib
 import io
 import sys

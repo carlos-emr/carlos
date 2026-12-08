@@ -84,7 +84,7 @@ class DocumentSummaryNumbersUnitTest {
 
     @Test
     void shouldReadNumbersFusedToTheTextAroundThem_asPdfExtractionLeavesThem() {
-        // Agent 3's PDFBox run (1 December 2026, six FAKE text PDFs): extraction fuses a table's unit and its
+        // A PDFBox run (1 December 2026, six FAKE text PDFs): extraction fuses a table's unit and its
         // reference range ("x10^9/L4.0-11.0") and a label and its value ("(FAKE)PHN:1234"). The rule must still
         // find each number by its value, so a fused range can never make a true summary number "unsupported".
         assertThat(DocumentSummaryNumbers.numbers("WBC 6.1 x10^9/L4.0-11.0")).extracting("value")

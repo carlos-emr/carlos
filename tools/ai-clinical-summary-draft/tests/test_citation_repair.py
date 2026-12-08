@@ -89,7 +89,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(1, len(examination['evidence']))
         self.assertIn('Swelling over the left knee', examination['evidence'][0])
 
-    # ---- review of #6452 at 2e3860694e (agent 2): a fabricated point must not be made acceptable by re-pointing ----
+    # ---- review of #6452 at 2e3860694e: a fabricated point must not be made acceptable by re-pointing ----
 
     def test_a_point_with_content_the_new_passage_does_not_hold_is_not_repointed(self):
         passages = {'1': 'History\nAtrial fibrillation, rate controlled with bisoprolol.',
@@ -114,8 +114,8 @@ class RunTest(unittest.TestCase):
         output = distill.run(self.config, source, lambda payload: draft_with_fabrication
                              if 'issues' not in payload['response_format']['json_schema']['schema']['properties']
                              else {'issues': []}, protect=True)
-        # Both drafts cite the Social passage for it: after the second, the point is that passage's own words (agent 3,
-        # 4 Dec). Nothing the model wrote for it reaches the output.
+        # Both drafts cite the Social passage for it: after the second, the point is that passage's own words
+        # (4 Dec). Nothing the model wrote for it reaches the output.
         texts = [p['text'] for p in output['points']]
         self.assertFalse(any('warfarin' in t for t in texts + [output['overview']]))
         self.assertIn('Social\nLives alone on a quiet street.', texts)

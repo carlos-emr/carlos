@@ -107,7 +107,7 @@ def added(passages, point='Patient seen today.'):
 
 
 class ReviewOfSixFourFiveOne(unittest.TestCase):
-    """Review of #6451 by agent 4: the abbreviation cut, another person's sentence, and a repeated sentence."""
+    """Review of #6451: the abbreviation cut, another person's sentence, and a repeated sentence."""
 
     def test_a_plan_is_not_cut_at_a_side_letter_or_a_title(self):
         for passage, wanted in (
@@ -160,7 +160,7 @@ class ReviewOfSixFourFiveOne(unittest.TestCase):
 
 
 class SignatureBlocks(unittest.TestCase):
-    """An email signature block is the sender's sign-off: its sentences are never added back (agent 3, 4 Dec)."""
+    """An email signature block is the sender's sign-off: its sentences are never added back (4 Dec)."""
     LINE = 'For the record: no abnormalities, discharge home.'
 
     def added(self, passage):

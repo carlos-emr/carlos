@@ -155,7 +155,7 @@ final class DocumentSummaryInstructionResolver {
     /**
      * {@link #apply(JsonNode, String)} with the sentences {@link #flaggedIn} read from this same {@code source}. The service reads
      * them once per summary and hands the same list to the steering marker: at the request limit the guard's parse costs about a
-     * second, and the marker used to repeat it (agent 2's review of #6514). Nothing is kept beyond the call.
+     * second, and the marker used to repeat it (review of #6514). Nothing is kept beyond the call.
      */
     static JsonNode apply(JsonNode answer, String source, List<String> flagged) {
         List<String> flaggedCollapsed = new ArrayList<>();
@@ -173,7 +173,7 @@ final class DocumentSummaryInstructionResolver {
         boolean forgedDropped = false;
         // How many passages the host itself finds. A notice already in the answer is accepted only if it says AT LEAST that many (the
         // gateway also counts passages the after-summary check marked, so equality is not required); one that says fewer is a model's
-        // understatement and is dropped for the host's own, never kept in its place (agent 2's review).
+        // understatement and is dropped for the host's own, never kept in its place (found in review).
         int hostCount = flagged.isEmpty() ? 0 : passageCount(source, flagged);
         for (JsonNode point : answer.get("points")) {
             String statement = point.path("text").asText("");

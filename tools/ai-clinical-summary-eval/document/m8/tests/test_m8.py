@@ -31,9 +31,9 @@ REAL_RUNS_LOG = common.RUNS_LOG
 
 
 def setUpModule():
-    """No test may write the real run log (supervisor, 4 Dec: a mutation run of these tests put three FAKE local runs in it
+    """No test may write the real run log (4 Dec: a mutation run of these tests put three FAKE local runs in it
     on 3 Dec). holdout_runner takes the log only from `--runs-log`; any other tool's default is pointed at a temporary file
-    for the whole module, so even a mutant that reaches a write cannot touch /root/supervisor."""
+    for the whole module, so even a mutant that reaches a write cannot touch the real log."""
     guard = tempfile.TemporaryDirectory()
     unittest.addModuleCleanup(guard.cleanup)
     unittest.addModuleCleanup(setattr, common, "RUNS_LOG", common.RUNS_LOG)
@@ -223,7 +223,7 @@ class Tolerance(unittest.TestCase):
                 review = make_summary(**{field: 1, "correct": 9})
                 self.assertEqual(self.rule(self.report(base, base, review=review), "1")["status"], "FAIL", field)
 
-    # ---- review of #6450 (agent 2): rule 1 must be bound to the sheet, the runs and the freeze ----
+    # ---- review of #6450: rule 1 must be bound to the sheet, the runs and the freeze ----
 
     def test_an_empty_partial_or_unrelated_review_summary_is_refused_not_read_as_nothing_wrong(self):
         base = [run()] * 3
@@ -274,7 +274,7 @@ class Tolerance(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.report([run()] * 3, [other, other, other])
 
-    # ---- review of #6450 (agent 2): the files must be THE three runs of THEIR side ----
+    # ---- review of #6450: the files must be THE three runs of THEIR side ----
 
     def compare_runs(self, base, cand, split="development"):
         return tolerance.compare(base, cand, split, freeze=frozen(), freeze_sha=FREEZE_SHA)
@@ -324,7 +324,7 @@ class Tolerance(unittest.TestCase):
         for calls, message in (([{"model": "fake/other", "provider": "FakeProvider"}], "another model"),
                                ([{"model": "fake/model", "provider": "Elsewhere"}], "another provider"),
                                ([{"model": "fake/model"}], "did not say"), ([{"provider": "FakeProvider"}], "did not say"),
-                               # review of agent 2: an accepted record that lists no call at all says nothing either
+                               # review: an accepted record that lists no call at all says nothing either
                                ([], "lists no call"), (None, "lists no call")):
             with self.subTest(calls=calls), self.assertRaisesRegex(ValueError, message):
                 self.compare_runs(three("baseline"), three("candidate", calls=calls))
@@ -454,7 +454,7 @@ class Freeze(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "do not match"):
             self.build()
 
-    # ---- review of #6450 (agent 2) ----
+    # ---- review of #6450 ----
 
     def test_a_java_file_below_the_summary_package_folder_is_frozen_too(self):
         web = self.root / "src/main/java/io/github/carlos_emr/carlos/clinical/summary/web"
@@ -475,7 +475,7 @@ class Freeze(unittest.TestCase):
         self.assertIn("src/main/java/io/github/carlos_emr/carlos/clinical/summary/web/NewAction.java: added since the freeze",
                       self.check(freeze))
 
-    # ---- the screens the clinician sees (#6450, supervisor's request): JSPs, scripts, styles, host-page lines, strings ----
+    # ---- the screens the clinician sees (#6450, a review request): JSPs, scripts, styles, host-page lines, strings ----
 
     def make_screens(self):
         files = {
@@ -634,7 +634,7 @@ class Freeze(unittest.TestCase):
             self.build()
 
     def test_every_file_of_the_baseline_gateway_is_in_the_freeze_not_only_the_six_v1_hashed(self):
-        # Review of agent 2 on fbd06eb4eb: validate_artifact.py, host_checks.py, pipeline.py ... are imported by the baseline too.
+        # Review on fbd06eb4eb: validate_artifact.py, host_checks.py, pipeline.py ... are imported by the baseline too.
         freeze = self.build()
         self.assertIn("document_distill.py", freeze["baseline_files"])
         for name in ("validate_artifact.py", "host_checks.py", "extra_module.py"):
@@ -825,7 +825,7 @@ class Runner(unittest.TestCase):
             self.preflight(self.args(code="baseline", split="holdout", holdout_confirmed=True), check=moved)
         self.preflight(self.args(code="baseline"), check=moved)  # development baseline: the candidate chain is not what it runs
 
-    # ---- review of #6450 (agent 2): one-shot means one start of a run, not one file name ----
+    # ---- review of #6450: one-shot means one start of a run, not one file name ----
 
     def test_the_record_files_name_is_derived_from_the_freeze_split_code_and_run_never_chosen(self):
         first = self.args(split="holdout", holdout_confirmed=True)
@@ -1129,7 +1129,7 @@ class ReviewSheet(unittest.TestCase):
         self.assertIn("one in five", text)
         self.assertIn("not established", text)
 
-    # ---- review of #6450 (agent 2) ----
+    # ---- review of #6450 ----
 
     def test_a_run_file_with_a_record_removed_or_repeated_or_reordered_is_refused_not_given_a_shorter_sheet(self):
         records = self.records()
@@ -1441,7 +1441,7 @@ class Determinism(unittest.TestCase):
 
 class CandidateComposition(unittest.TestCase):
     """The candidate must be made of the named pull requests: each named head inside it, and nothing else in it except merges
-    of them and explicitly allowed commits (agent 3's point, 4 Dec). Built with real branches and merges in the test repo."""
+    of them and explicitly allowed commits (review point, 4 Dec). Built with real branches and merges in the test repo."""
     setUp = Freeze.setUp
     tearDown = Freeze.tearDown
     git = Freeze.git
@@ -1493,7 +1493,7 @@ class CandidateComposition(unittest.TestCase):
         return path
 
     def test_a_committed_freeze_checks_clean_and_its_file_is_pinned(self):
-        # agent 3's freeze-day rehearsal (4 Dec): committing the freeze made check refuse the freeze's own commit.
+        # the freeze-day rehearsal (4 Dec): committing the freeze made check refuse the freeze's own commit.
         self.candidate()
         freeze = self.build()
         path = self.commit_freeze(freeze)
@@ -1677,8 +1677,8 @@ class CandidateComposition(unittest.TestCase):
 
 
 class RunsLogIsAlwaysNamed(unittest.TestCase):
-    """No tool appends to the supervisor's run log unless it is named by --runs-log, checked before anything is read or sent
-    (supervisor, 4 Dec, after a mutation run of these tests wrote three FAKE lines into it; agent 1's SHOULD for the rest)."""
+    """No tool appends to the real run log unless it is named by --runs-log, checked before anything is read or sent
+    (4 Dec, after a mutation run of these tests wrote three FAKE lines into it; a review finding for the rest)."""
     EVAL = common.DOCUMENT.parent
     TOOLS = (common.DOCUMENT / "run_candidate.py", common.DOCUMENT / "m7" / "draft_facts.py")
 
@@ -1733,7 +1733,7 @@ class RunsLogIsAlwaysNamed(unittest.TestCase):
 
     def test_the_other_paid_tools_refuse_to_start_without_a_writable_log(self):
         # Run as the operator runs them; the refusal comes before the freeze, the private config or any note is read.
-        # These are PAID tools, so the test is built to send nothing even if a start check were gone (agent 1's review):
+        # These are PAID tools, so the test is built to send nothing even if a start check were gone (review finding):
         # 1. the private config is found through `git rev-parse --git-common-dir` (openrouter_agent.runtime_directory);
         #    GIT_DIR=/nonexistent makes it fail, and that is CHECKED below before any tool starts, so a change to git or to
         #    the locator stops the test instead of letting it send;

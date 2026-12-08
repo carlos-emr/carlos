@@ -243,7 +243,7 @@ public final class DocumentSummaryService {
         } catch (SocketTimeoutException timeout) {
             String message = "Document summarization timed out. The original document is unchanged.";
             // In the background lane a CONNECT timeout is "later": the worker backs off instead of failing the day's list.
-            // A read timeout is a failure: the agent was reached and was still generating (agent 1's N2 on #6506).
+            // A read timeout is a failure: the agent was reached and was still generating (review of #6506).
             if (BackgroundAgentUnavailableException.isTransport(timeout)) {
                 throw BackgroundAgentUnavailableException.forCurrentLane(message);
             }

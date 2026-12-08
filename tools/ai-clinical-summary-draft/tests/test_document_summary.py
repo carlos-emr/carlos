@@ -119,7 +119,7 @@ class DocumentSummaryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.gateway.run_document(self.request)
         # A point sharing no word with the passage it cites, in both drafts: since 4 Dec it is shown as that passage's own
-        # words, never as written (agent 3); it no longer refuses the document.
+        # words, never as written; it no longer refuses the document.
         self.raw_output = copy.deepcopy(valid)
         self.raw_output['points'][0].update(text='Unrelated xylophone')
         answer = self.gateway.run_document(self.request)

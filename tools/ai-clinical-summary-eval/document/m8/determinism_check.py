@@ -15,8 +15,8 @@ What it does, and does not:
     no note, no answer and no label (a note is named "development document 3").
   * It checks the MODEL's repeatability under those options, not the whole pipeline (the review step and the host rules
     are deterministic code around it), and one machine at one moment: another load or thread count could differ.
-Run it when the machine is quiet (the model needs about the RAM of its size and every pinned CPU); the supervisor's
-`model.lock` is the arbiter. Usage: determinism_check.py --freeze FILE --model qwen3.5:9b [--url http://127.0.0.1:11434]
+Run it when the machine is quiet (the model needs about the RAM of its size and every pinned CPU); whatever
+arbitrates model use on the machine decides when. Usage: determinism_check.py --freeze FILE --model qwen3.5:9b [--url http://127.0.0.1:11434]
        [--documents 2] [--out report.json]
 The local route (plan D2): `--local-identity <the local identity> --model <its tag> --candidate-tools DIR --out FILE` uses the
 local run's own options (the frozen seed, num_ctx 32768, num_predict 4096, temperature 0, think off, the document schema as
