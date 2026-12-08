@@ -62,9 +62,10 @@ unfixed browser. No output from these probes is a real patient document.
 
 ## Fixes from the pre-release issue review
 
-Six core-suite checks for fixes that had only source and unit tests. Each is entered the
+Seven core-suite checks for fixes that had only source and unit tests. Each is entered the
 way a user reaches the page and reads the stored rows afterwards. The two hospital-report
-checks need `DOCUMENT_DIR` (the installed document store) and skip without it.
+checks need `DOCUMENT_DIR` (the installed document store) and skip without it; the
+OHIP check needs `OHIP_DISK_DIR` (the application's `HOME_DIR`).
 
 | Check / npm suffix | User task | Persistence and cleanup |
 | --- | --- | --- |
@@ -73,6 +74,7 @@ checks need `DOCUMENT_DIR` (the installed document store) and skip without it.
 | `login-pin-length-playwright` | Login page with a five and a six digit PIN, a wrong six digit PIN, a seventh digit, and the original four digit PIN (#6993) | A throwaway login; only its `security.pin` is changed. Makes two refused sign-ins. Skips when the PIN is stored hashed or is not asked for. |
 | `inbox-hrm-file-forward-playwright` | Inbox → list mode → tick a hospital report → Forward to a second provider, who signs in and finds it; tick another → File (#6990). One of the three reports listed has no result status (#7001) | `HRMDocumentToProvider` is read after each action: one unsigned row for the recipient, the sender's sign-off with its time, no `providerLabRouting` row. The filed report is still gone after a new search. Three owned reports, their files and a throwaway login are removed and asserted gone. |
 | `hrm-viewer-relinked-patient-playwright` | Inbox → a hospital report → (remove) the patient → link a second patient → Master, Appt Hist, Msg, Tickler, E-Chart (#7000) | The request each button makes is read for the patient it names: the second patient every time, never the first. The link row is read after the unlink and the re-link. A second owned patient, the report and the admissions are removed and asserted gone. |
+| `billing-on-bonus-claim-regenerate-playwright` | Generate OHIP diskette for one provider holding a patient claim and a bonus (status I) claim; download the file; then the R button regenerates it and it is downloaded again (#6994) | The bonus claim's HEH record has the health number, version code and date of birth blank, the patient claim's the chart's, both claims are billed, and regeneration leaves the claim records and the disk summary unchanged. The group-disk fixture's providers, both claims, the disk rows and the claim file are removed and asserted gone. |
 | `typed-percent-keeps-session-playwright` | A request with a bare `%`; then Inbox → Search for a name holding `%`, `&` and `+` (#6991) | Reads only. The session id is compared before and after, and the inbox's own request for its list is watched for its status and the name it carries. |
 
 The last check found a defect the source tests had missed: the lab search page sent the

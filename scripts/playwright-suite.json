@@ -506,6 +506,28 @@
       "notes": "Generates actual claim files in a single-day service-date window, asserting downloaded service dates, zero/paid claim items and billed state; also verifies regeneration, locking and owned-file cleanup."
     },
     {
+      "name": "billing-on-bonus-claim-regenerate",
+      "script": "scripts/billing-on-bonus-claim-regenerate-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "BONUS_CLAIM_CODE",
+        "GROUP_DISK_DEMOGRAPHIC_NO",
+        "GROUP_DISK_PAID_CODE",
+        "GROUP_DISK_SERVICE_DATE",
+        "GROUP_DISK_TEMPLATE_PROVIDER",
+        "OHIP_DISK_DIR"
+      ],
+      "fixtures": "The billing-on-group-disk-zero-total fixture (three providers in a unique billing group, run marker in every row) plus one bonus claim for its PAID provider, stored as the bonus save stores it (no patient name, health number, version code, date of birth or sex; status I) and carrying the PAID marker, so that fixture's cleanup removes it, its item, the disk rows and the claim file. Cleanup then asserts no claim with the run marker is left.",
+      "notes": "Pins #6994 through Generate OHIP diskette and the R (regenerate) button: one owned provider files a patient claim and a bonus claim on the same service day. The downloaded file has the bonus claim's HEH record with health number, version code and date of birth blank, the patient claim's with the chart's, no out-of-province record, and both claims billed (B). After regeneration the claim records are byte for byte the same and the disk summary is unchanged. Before the fixes the bonus claim's blank date of birth failed the whole file, and once that was fixed regeneration wrote the patient's identity on the bonus claim."
+    },
+    {
       "name": "billing-on-provider-group-validation",
       "script": "scripts/billing-on-provider-group-validation-playwright-checks.js",
       "tiers": [
