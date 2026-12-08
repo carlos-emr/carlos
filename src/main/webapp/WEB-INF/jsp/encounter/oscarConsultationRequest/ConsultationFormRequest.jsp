@@ -2858,8 +2858,9 @@ if (userAgent != null) {
                                             <div class="col-md-4">
                                                 <small class="text-muted"><fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.msgAddress"/></small><br>
                                                 <div>
-                                                <%-- The address is plain text with one line per part (#6946): encode all of it, then break its lines. --%>
-                                                <%= SafeEncode.forHtml(thisForm.getPatientAddress()).replace("\r\n", "\n").replace("\n", "<br>") %>
+                                                <%-- The address is plain text with one line per part (#6946): encode all of it, then break
+                                                     every line, whatever its line ending. --%>
+                                                <%= SafeEncode.forHtml(thisForm.getPatientAddress()).replaceAll("\r\n|\r|\n", "<br>") %>
                                                 </div>
                                             </div>
                                             <div class="col-md-4">
