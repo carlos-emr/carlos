@@ -122,6 +122,8 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         lock.setDemographicNo(101);
         lock.setProviderNo("999998");
         lock.setSessionId(request.getSession().getId());
+        // A lock its editor has just renewed, as an open editor's is (NoteLockLease).
+        lock.setLockAcquired(new java.util.Date());
         request.getSession().setAttribute("casemgmtNoteLock101", lock);
         when(locks.find(10L)).thenReturn(lock);
         note = new CaseManagementNote();
