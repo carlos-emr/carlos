@@ -12079,6 +12079,21 @@
       "notes": "Pins #6992: a provider whose chart would open on a note another provider is editing is told once 'Another user is currently editing this note' and given a new note; that new note has its own lock, so it saves (HTTP 200) and its editor's keep-alive is answered 204. Before the fix the new note had no lock and every save of it was refused."
     },
     {
+      "name": "concurrency-chart-note-locked-on-open-second-browser",
+      "script": "scripts/concurrency-chart-note-locked-on-open-second-browser-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [],
+      "fixtures": "Owned FAKE- patient, one patient issue and one unsigned note carrying it, seeded by SQL for a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; the notes, issues, note locks and drafts the three charts leave are removed by cleanup and asserted gone. No shared login or demo row changed. Skips on a database with no issue outside the chart summary boxes.",
+      "notes": "Pins #6992 for the new note a chart opens beside a note another provider is editing: it shows none of the locked note's issues ticked and is saved with none; the same provider's second browser gets the alert once and then the OSCAR 19 'You have started to edit this note in another window ... Do you wish to continue?' question, takes the new-note lock and saves (HTTP 200); the displaced first browser's draft save is refused (HTTP 409) with its text kept. Fails without either fix: the issue is ticked, or the question is never asked and the lock never moves."
+    },
+    {
       "name": "concurrency-chart-note-lock-lease",
       "script": "scripts/concurrency-chart-note-lock-lease-playwright-checks.js",
       "tiers": [
@@ -12107,6 +12122,100 @@
       "env": [],
       "fixtures": "Owned FAKE- patient only; the note this run saves, the note lock and any draft are removed by cleanup and asserted gone. Two sessions of the shared test login; a lock's time is moved back by SQL to stand for a session abandoned with its editor open. No shared login or demo row changed.",
       "notes": "Pins #3423's own steps: after a session is abandoned with the note editor open and its lease has run out, the same provider signs in again and opens the chart with no 'started to edit this note in another window' prompt, takes over the one lock row, and types and saves a note (HTTP 200, no 409, no lock-lost message). The live-window half (prompt, then takeover) stays with concurrency-chart-note-takeover."
+    },
+    {
+      "name": "demographic-inactive-care-team",
+      "script": "scripts/demographic-inactive-care-team-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "fixtures": "Owned FAKE- patient; two throwaway inactive provider rows (a doctor and a nurse, last name = the run marker) assigned by SQL as MRP, enrolled-to, nurse, midwife and resident. Cleanup removes the provider rows and the patient's demographiccust, extension and archive rows and asserts they are gone. No shared provider or demo row changed.",
+      "notes": "Pins #7003: each care-team list of the master record shows the assigned inactive provider selected and marked (Inactive), once; saving the form with an unrelated change keeps all five assignments; choosing a rostered status and accepting the 'set Enrolled To to the MRP?' question selects the inactive MRP in Enrolled To, which did not offer them, and that save stores it."
+    },
+    {
+      "name": "demographic-stored-province",
+      "script": "scripts/demographic-stored-province-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "fixtures": "Owned FAKE- patient whose province and residential province are set by SQL before each open; cleanup removes the archive rows the saves leave and asserts they are gone. Skips where iso3166.2.enabled is off (the packaged default is on).",
+      "notes": "Pins #6986: a master record holding the bare codes an OSCAR 19 database and the CDS import store (BC, AB) opens on those provinces and saves them as CA-BC and CA-AB; OT and US, and CA-QC and CA-NS, are kept through a save. Before the fix every one of them was saved as Ontario."
+    },
+    {
+      "name": "login-pin-length",
+      "script": "scripts/login-pin-length-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "fixtures": "Throwaway login (lib/throwaway-login-fixture.js); only its security.pin is changed, by SQL, and cleanup removes every row it owns. Skips where the PIN is not stored as typed (ENCRYPT_PIN on) or the address is not asked for a PIN.",
+      "notes": "Pins #6993: an account whose PIN is five or six digits long reaches the schedule with it; a six digit PIN one digit off, and the right PIN with a seventh digit after it, are refused; the four digit PIN still signs in. Makes two refused sign-ins. When the client address is not on login_local_ip they also count against that address (login_max_failed_times, 3 in the shipped properties)."
+    },
+    {
+      "name": "typed-percent-keeps-session",
+      "script": "scripts/typed-percent-keeps-session-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "fixtures": "None: the check reads only. The search text is the run marker, which matches no patient.",
+      "notes": "Pins #6991: a request whose parameter holds a bare '%' is answered HTTP 400 and the session it came from is unchanged and still opens the schedule; the lab search sends a typed name holding '%', '&' and '+' encoded, the inbox it opens is answered 200, and the inbox's own request for its list repeats the name encoded and is answered 200. Before the fix the first request signed the user out and the list request was refused."
+    },
+    {
+      "name": "inbox-hrm-file-forward",
+      "script": "scripts/inbox-hrm-file-forward-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [
+        "DOCUMENT_DIR"
+      ],
+      "fixtures": "Owned FAKE- patient (its NULL HIN set to the empty HIN the demographic form stores); a throwaway provider login that is the recipient (lib/throwaway-login-fixture.js); three owned text HRM XML files in DOCUMENT_DIR, one rewritten without its ResultStatus element, with their HRMDocument, HRMDocumentToDemographic and HRMDocumentToProvider rows. Cleanup removes exactly those rows and files and the throwaway login and asserts them gone. Skips without DOCUMENT_DIR.",
+      "notes": "Pins #6990 and #7001: the Inbox lists three owned hospital reports including one with no result status; Forward posts the ticked report and the chosen provider, gives the recipient one unsigned HRMDocumentToProvider row, leaves the sender's row alone and writes no providerLabRouting row, and the recipient, signed in, finds exactly that report; File signs the ticked report off for the sender with a time, and it is still out of the list after a new search. Before the fixes both buttons answered success and did nothing, and the report without a status emptied the list."
+    },
+    {
+      "name": "hrm-viewer-relinked-patient",
+      "script": "scripts/hrm-viewer-relinked-patient-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [
+        "DOCUMENT_DIR"
+      ],
+      "fixtures": "Owned FAKE- patient and a second owned FAKE- patient (lib/owned-patient.js), both admitted to one of the test provider's programs; one owned text HRM XML file in DOCUMENT_DIR with its HRMDocument, HRMDocumentToDemographic and HRMDocumentToProvider rows. Cleanup removes those rows, the file, the admissions and the second patient with what the opened chart wrote for them, and asserts them gone. Skips without DOCUMENT_DIR or when the test provider belongs to no program.",
+      "notes": "Pins #7000: a hospital report opened from the Inbox is unlinked from its patient ((remove) disables the Master, Appt Hist, Msg, Tickler and E-Chart buttons) and linked to a second patient through the patient search; each of the five buttons then asks the server for the second patient's page and never the first patient's. Before the fix every button kept opening the patient the report had been taken away from."
     },
     {
       "name": "concurrency-security-record",

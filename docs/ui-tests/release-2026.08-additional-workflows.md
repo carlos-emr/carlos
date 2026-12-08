@@ -59,3 +59,23 @@ Issue #3777 / fix #3778 covers Cancel and range validation. The complete positiv
 workflow needs all three separate fixes and will intentionally fail on the old
 package. Oversized range testing is confined to bounded Node tests, never an
 unfixed browser. No output from these probes is a real patient document.
+
+## Fixes from the pre-release issue review
+
+Six core-suite checks for fixes that had only source and unit tests. Each is entered the
+way a user reaches the page and reads the stored rows afterwards. The two hospital-report
+checks need `DOCUMENT_DIR` (the installed document store) and skip without it.
+
+| Check / npm suffix | User task | Persistence and cleanup |
+| --- | --- | --- |
+| `demographic-inactive-care-team-playwright` | Master Record → Edit: a patient whose MRP, nurse, midwife, resident and enrolled-to provider are inactive shows each one selected and marked inactive; save with an unrelated change; then choose a rostered status and accept the question that sets Enrolled To to the MRP (#7003) | All five assignments are read back after each save. Two throwaway inactive provider rows and the patient's `demographiccust`, extension and archive rows are removed and asserted gone. |
+| `demographic-stored-province-playwright` | Master Record → Edit → Update Record on a record that holds `BC`/`AB`, `OT`/`US` and `CA-QC`/`CA-NS` (#6986) | The stored provinces are read after each save: `CA-BC`/`CA-AB`, and the other four unchanged; never Ontario. Skips when `iso3166.2.enabled` is off. |
+| `login-pin-length-playwright` | Login page with a five and a six digit PIN, a wrong six digit PIN, a seventh digit, and the original four digit PIN (#6993) | A throwaway login; only its `security.pin` is changed. Makes two refused sign-ins. Skips when the PIN is stored hashed or is not asked for. |
+| `inbox-hrm-file-forward-playwright` | Inbox → list mode → tick a hospital report → Forward to a second provider, who signs in and finds it; tick another → File (#6990). One of the three reports listed has no result status (#7001) | `HRMDocumentToProvider` is read after each action: one unsigned row for the recipient, the sender's sign-off with its time, no `providerLabRouting` row. The filed report is still gone after a new search. Three owned reports, their files and a throwaway login are removed and asserted gone. |
+| `hrm-viewer-relinked-patient-playwright` | Inbox → a hospital report → (remove) the patient → link a second patient → Master, Appt Hist, Msg, Tickler, E-Chart (#7000) | The request each button makes is read for the patient it names: the second patient every time, never the first. The link row is read after the unlink and the re-link. A second owned patient, the report and the admissions are removed and asserted gone. |
+| `typed-percent-keeps-session-playwright` | A request with a bare `%`; then Inbox → Search for a name holding `%`, `&` and `+` (#6991) | Reads only. The session id is compared before and after, and the inbox's own request for its list is watched for its status and the name it carries. |
+
+The last check found a defect the source tests had missed: the lab search page sent the
+typed name encoded, but the inbox it opened repeated the name unencoded in its own request
+for the list, which was refused. `Index.jsp` now encodes every value of that request, and
+`scripts/typed-text-request-encoding.test.js` runs the page's request builder directly.
