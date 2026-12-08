@@ -635,8 +635,22 @@
                             <%
                                 ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
                                 List<Provider> providers = providerDao.getActiveProviders();
+                                String assignedNo = t.getTaskAssignedTo();
+                                boolean assigneeOffered = false;
                                 for (Provider p : providers) {
-                                    if (p.equals(t.getAssignee())) { selected = "selected"; } else { selected = ""; }
+                                    assigneeOffered |= p.getProviderNo().equals(assignedNo);
+                                }
+                                if (!assigneeOffered && assignedNo != null && !assignedNo.isBlank()) {
+                                    // A tickler assigned to a provider made inactive since: the list offers only
+                                    // active providers, so the first one showed selected and the next save, for any
+                                    // reason, reassigned the tickler to them. Keep the assignee, first and selected.
+                                    Provider assignee = t.getAssignee();
+                            %>
+                            <option selected value="<carlos:encode value='<%= assignedNo %>' context="htmlAttribute"/>"><% if (assignee == null) { %><carlos:encode value='<%= assignedNo %>' context="html"/><% } else { %><carlos:encode value='<%= assignee.getLastName() %>' context="html"/>, <carlos:encode value='<%= assignee.getFirstName() %>' context="html"/><% if (!"1".equals(assignee.getStatus())) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } } %></option>
+                            <%
+                                }
+                                for (Provider p : providers) {
+                                    if (p.getProviderNo().equals(assignedNo)) { selected = "selected"; } else { selected = ""; }
                             %>
                             <option <%=selected%> value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getLastName() %>' context="html"/>, <carlos:encode value='<%= p.getFirstName() %>' context="html"/></option>
                             <% } %>
