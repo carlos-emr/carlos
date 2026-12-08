@@ -530,8 +530,6 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
             Property existingProp = new Property();
             existingProp.setName("hide_prevention_item");
             existingProp.setValue("Flu");
-            when(mockPropertyDao.findByName("hide_prevention_item"))
-                .thenReturn(List.of(existingProp));
             when(mockPropertyDao.checkByName("hide_prevention_item"))
                 .thenReturn(existingProp);
 
@@ -540,7 +538,29 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
 
             // Then
             verify(mockPropertyDao).merge(existingProp);
+            verify(mockPropertyDao, never()).persist(any());
             assertThat(existingProp.getValue()).isEqualTo("Flu,Td,HPV");
+        }
+
+        @Test
+        @DisplayName("should create the property when the row it was read from is gone")
+        void shouldCreateTheProperty_whenTheRowIsGoneBeforeTheSave() {
+            // Given: a listing still sees the setting, but the single read used for the save finds
+            // no row (another session removed it in between). The save must not fail on it.
+            Property listed = new Property();
+            listed.setName("hide_prevention_item");
+            when(mockPropertyDao.findByName("hide_prevention_item")).thenReturn(List.of(listed));
+            when(mockPropertyDao.checkByName("hide_prevention_item")).thenReturn(null);
+
+            // When
+            preventionManager.addCustomPreventionItems("Flu");
+
+            // Then
+            verify(mockPropertyDao, never()).merge(any());
+            verify(mockPropertyDao).persist(argThat(prop ->
+                prop instanceof Property
+                && "hide_prevention_item".equals(((Property) prop).getName())
+                && "Flu".equals(((Property) prop).getValue())));
         }
 
         @Test

@@ -119,6 +119,24 @@ class EctDisplayHRM2ActionUnitTest {
                 + " context=\"uriComponent\"/>', 'HRM Report'); return false;\"");
     }
 
+    @Test
+    @DisplayName("should pass on only a comma-separated list of numeric ids, however long")
+    void shouldPassOnlyNumericIdLists_toTheViewerLink() {
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("12,15")).isEqualTo("&duplicateLabIds=12,15");
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("7")).isEqualTo("&duplicateLabIds=7");
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(null)).isEmpty();
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(12)).isEmpty();
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("")).isEmpty();
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("12,")).isEmpty();
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(",12")).isEmpty();
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("12,,15")).isEmpty();
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("12,15&x=1")).isEmpty();
+        // A very long list is matched without backtracking (no stack overflow), and a bad tail still fails.
+        String longList = String.join(",", java.util.Collections.nCopies(50_000, "123456"));
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(longList)).isEqualTo("&duplicateLabIds=" + longList);
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(longList + ",x")).isEmpty();
+    }
+
     private static HashMap<String, Object> report(int id, String name, String reportDate, String earlierVersions) {
         HashMap<String, Object> row = new HashMap<>();
         row.put("id", id);

@@ -72,8 +72,10 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     @Autowired
     private SecurityInfoManager securityInfoManager;
     private static final String HIDE_PREVENTION_ITEM = "hide_prevention_item";
+    /** The stop-sign setting's value when the whole prevention module is turned off. */
+    private static final String MODULE_DISABLED = "master";
 
-    private ArrayList<String> preventionTypeList = new ArrayList<String>();
+    private final ArrayList<String> preventionTypeList = new ArrayList<String>();
 
     /**
      * One read of the stop-sign setting: the order the read started in, and the unmodifiable set it found.
@@ -214,9 +216,11 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     @Override
     public void addCustomPreventionItems(String items) {
-        boolean propertyExists = isHidePrevItemExist();
-        if (propertyExists) {
-            Property p = propertyDao.checkByName(HIDE_PREVENTION_ITEM);
+        // One read decides both branches: checkByName answers the row every other reader of
+        // this setting uses (the oldest), or null when there is none, so a second lookup could
+        // never disagree with the first and leave nothing to update.
+        Property p = propertyDao.checkByName(HIDE_PREVENTION_ITEM);
+        if (p != null) {
             p.setValue(items);
             propertyDao.merge(p);
         } else {
@@ -340,7 +344,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     @Override
     public boolean isDisabled() {
         // Missing settings mean enabled, matching the legacy manager and settings page.
-        return readAndPublishStopSigns().contains("master");
+        return readAndPublishStopSigns().contains(MODULE_DISABLED);
     }
 
     @Override
@@ -397,7 +401,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
          * short circuit if "master" indicates that the
          * entire module is disabled.
          */
-        if ("master".equals(preventionStopSigns)) {
+        if (MODULE_DISABLED.equals(preventionStopSigns)) {
             matches.add(preventionStopSigns);
             return Collections.unmodifiableSet(matches);
         }
@@ -474,7 +478,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
         propertyDao.removeByName("hide_prevention_stop_signs");
 
-        if (newDisabledPreventions.get(0).equals("master") || newDisabledPreventions.get(0).equals("false")) {
+        if (newDisabledPreventions.get(0).equals(MODULE_DISABLED) || newDisabledPreventions.get(0).equals("false")) {
             Property newProp = new Property();
             newProp.setName("hide_prevention_stop_signs");
             newProp.setValue(newDisabledPreventions.get(0));

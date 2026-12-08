@@ -508,7 +508,7 @@ function fmtOscarMsg() {
 							<td colspan="2" class="Printable"><p>&nbsp;</p>
 
                             <div id="viewer" class="DoNotPrint"></div>
-								<textarea id="msgBody" wrap="hard" readonly rows="18" cols="80" class="DoNotPrint" style="display:none; min-width: 100%"><carlos:encode value='<%= bodyTextAsHTML %>' context="html"/></textarea>
+								<textarea id="msgBody" aria-label="Message" wrap="hard" readonly rows="18" cols="80" class="DoNotPrint" style="display:none; min-width: 100%"><carlos:encode value='<%= bodyTextAsHTML %>' context="html"/></textarea>
 
                             <div id="print_helper"><carlos:encode value='<%= bodyTextAsHTML %>' context="html"/></div>
 							</td>

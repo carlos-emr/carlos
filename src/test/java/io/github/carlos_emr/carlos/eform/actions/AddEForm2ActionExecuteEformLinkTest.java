@@ -159,6 +159,21 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
         if (mockitoMocks != null) mockitoMocks.close();
     }
 
+    @Test
+    @DisplayName("should refuse the save without a signed-in user before saving")
+    void shouldRefuseTheSave_withoutASignedInUser() {
+        mockRequest.setMethod("POST");
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+            .thenReturn(null);
+
+        AddEForm2Action action = new AddEForm2Action();
+
+        assertThatThrownBy(action::execute)
+            .isInstanceOf(SecurityException.class)
+            .hasMessage("missing required sec object (_eform)");
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "post", "PoSt", "PO\u017fT"})
     @DisplayName("should reject non-POST requests before saving")
