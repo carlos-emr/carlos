@@ -72,6 +72,7 @@ import static org.mockito.Mockito.when;
  * @since 2026-11-27
  */
 @Tag("integration")
+@Tag("dao")
 @Tag("prevention")
 @Tag("drools")
 @Isolated("PreventionData and PreventionDSImpl retain static references")
