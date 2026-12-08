@@ -175,10 +175,10 @@ class PortalMyCarlosReadinessUnitTest {
     void shouldGiveEachStateKeyAndReasonKey_whenAStaffStateIsRendered() {
         for (var kind : PortalMyCarlosReadiness.Kind.values()) {
             var state = new PortalMyCarlosReadiness.StaffState(kind, null);
-            assertThat(state.getStateKey()).startsWith("mycarlos.mode.state.");
-            assertThat(state.getReasonKey()).isNull();
+            assertThat(state.stateKey()).startsWith("mycarlos.mode.state.");
+            assertThat(state.reasonKey()).isNull();
         }
-        assertThat(new PortalMyCarlosReadiness.StaffState(PortalMyCarlosReadiness.Kind.PAUSED, "goLiveRef").getReasonKey())
+        assertThat(new PortalMyCarlosReadiness.StaffState(PortalMyCarlosReadiness.Kind.PAUSED, "goLiveRef").reasonKey())
                 .isEqualTo("mycarlos.mode.reason.goLiveRef");
     }
 
@@ -187,13 +187,13 @@ class PortalMyCarlosReadinessUnitTest {
         // Every key a staff page can render: each state, the two non-row reasons, and every readiness row id.
         Set<String> keys = new HashSet<>();
         for (var kind : PortalMyCarlosReadiness.Kind.values()) {
-            keys.add(new PortalMyCarlosReadiness.StaffState(kind, null).getStateKey());
+            keys.add(new PortalMyCarlosReadiness.StaffState(kind, null).stateKey());
         }
         Set<String> reasons = new HashSet<>(Set.of("switchOff", "configuration"));
         reasons.addAll(PortalMyCarlosReadiness.check(PortalMyCarlosReadiness.Level.SENDER, new Facts()).rows().stream()
                 .map(PortalMyCarlosReadiness.Row::id).toList());
         for (String reason : reasons) {
-            keys.add(new PortalMyCarlosReadiness.StaffState(PortalMyCarlosReadiness.Kind.PAUSED, reason).getReasonKey());
+            keys.add(new PortalMyCarlosReadiness.StaffState(PortalMyCarlosReadiness.Kind.PAUSED, reason).reasonKey());
         }
         for (String locale : List.of("en", "fr", "es", "pl", "pt_BR")) {
             var bundle = new java.util.Properties();
