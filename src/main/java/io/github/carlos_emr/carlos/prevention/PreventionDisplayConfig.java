@@ -338,14 +338,26 @@ public class PreventionDisplayConfig {
      * @return whether the type shows; {@code false} also on an error such as a missing patient
      */
     public boolean display(Map<String, String> setHash, Demographic demograph, int numberOfPrevs) {
+        return display(setHash, demograph, numberOfPrevs,
+                name -> SpringUtils.getBean(PreventionManager.class).hideItem(name));
+    }
+
+    /**
+     * {@link #display(Map, Demographic, int)}, with the clinic's hidden prevention types given by the
+     * caller: one that checks many types for one patient (the ChartSpace Preventions box) reads the
+     * setting once rather than once per type.
+     *
+     * @param hidden whether a type name is hidden, as {@code PreventionManager.hideItem} answers it
+     */
+    public boolean display(Map<String, String> setHash, Demographic demograph, int numberOfPrevs,
+                           java.util.function.Predicate<String> hidden) {
         // A patient can disappear while an asynchronous prevention request is still running.
         // This is an expected absence, not a configuration error to log once per type.
         if (demograph == null) {
             return false;
         }
-        PreventionManager preventionManager = SpringUtils.getBean(PreventionManager.class);
         try {
-            if (preventionManager.hideItem(setHash.get("name")) && numberOfPrevs == 0) {
+            if (hidden.test(setHash.get("name")) && numberOfPrevs == 0) {
                 return false;
             }
             String minAge = setHash.get("minAge");

@@ -328,6 +328,42 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Nested
+    @DisplayName("findReadContentIds")
+    class FindReadContentIds {
+
+        @Test
+        @Tag("query")
+        @DisplayName("should answer, in one call, the ids hasRead would answer true for")
+        void shouldMatchHasRead_forEachId() throws Exception {
+            createOscarLog(null, "100", "read", "lab", "1");
+            createOscarLog(null, "100", "read", "lab", "3");
+            createOscarLog(null, "100", "write", "lab", "4");
+            createOscarLog(null, "200", "read", "lab", "5");
+            createOscarLog(null, "100", "read", "hrm", "6");
+
+            java.util.List<String> ids = java.util.Arrays.asList("1", "2", "3", "4", "5", "6", null);
+            java.util.Set<String> read = dao.findReadContentIds("100", "lab", ids);
+
+            assertThat(read).containsExactlyInAnyOrder("1", "3");
+            for (String id : java.util.List.of("1", "2", "3", "4", "5", "6")) {
+                assertThat(read.contains(id)).as(id).isEqualTo(dao.hasRead("100", "lab", id));
+            }
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should answer nothing for no ids, and cover a list longer than one query's batch")
+        void shouldHandleEmptyAndLongLists() throws Exception {
+            assertThat(dao.findReadContentIds("100", "lab", java.util.List.of())).isEmpty();
+            assertThat(dao.findReadContentIds("100", "lab", null)).isEmpty();
+            createOscarLog(null, "100", "read", "lab", "1203");
+            java.util.List<String> many = java.util.stream.IntStream.rangeClosed(1, 1300).mapToObj(String::valueOf).toList();
+
+            assertThat(dao.findReadContentIds("100", "lab", many)).containsExactly("1203");
+        }
+    }
+
+    @Nested
     @DisplayName("findForReport")
     class FindForReport {
 

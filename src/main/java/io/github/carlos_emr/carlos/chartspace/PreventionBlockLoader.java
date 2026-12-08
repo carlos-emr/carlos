@@ -34,6 +34,7 @@ import org.springframework.stereotype.Service;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPrevention2Action;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
@@ -79,8 +80,8 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
 
     @Autowired
     public PreventionBlockLoader(SecurityInfoManager securityInfoManager, DemographicManager demographicManager,
-                                 PreventionDS decisionSupport) {
-        this(securityInfoManager, new LegacyPreventionReads(demographicManager, decisionSupport));
+                                 PreventionDS decisionSupport, PreventionManager preventionManager) {
+        this(securityInfoManager, new LegacyPreventionReads(demographicManager, decisionSupport, preventionManager));
     }
 
     /** Test seam: {@code reads} replaces the prevention reads. */
@@ -106,13 +107,18 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
             Map<String, ?> warnings = prevention.getWarningMsgs();
             // Read once for this load (the legacy box reads the patient again for every prevention type).
             Demographic patient = reads.patient(info, demographicNo);
+            // The patient's records of every type in one read, not one read per configured type
+            // (about 77): each of those looked the patient up again and ran its own query.
+            Map<String, List<Map<String, Object>>> recordsByType = reads.recordsByType(info, demographicNo);
+            // The clinic's hidden prevention types, read once, not once per type.
+            java.util.function.Predicate<String> hidden = reads.hiddenTypes();
 
             List<PreventionBlockDto.Item> due = new ArrayList<>();
             List<Dated> others = new ArrayList<>();
             for (Map<String, String> configured : reads.configuredPreventions()) {
                 String name = configured.get("name");
-                List<Map<String, Object>> records = reads.records(info, name, demographicNo);
-                if (!reads.applies(configured, patient, records.size())) {
+                List<Map<String, Object>> records = recordsByType.getOrDefault(name, List.of());
+                if (!reads.applies(configured, patient, records.size(), hidden)) {
                     continue;
                 }
                 boolean timingReview = EctDisplayPrevention2Action.hasUncertainTiming(records);
@@ -182,12 +188,24 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
 
         List<Map<String, String>> configuredPreventions();
 
-        List<Map<String, Object>> records(LoggedInInfo info, String preventionName, int demographicNo);
+        /**
+         * The patient's prevention records, grouped by their exact type name (the legacy per-type
+         * read compares names case-sensitively too). Within a type the order is not relied on: the
+         * block picks the newest record by date, then id, and its other checks look at every record.
+         */
+        Map<String, List<Map<String, Object>>> recordsByType(LoggedInInfo info, int demographicNo);
 
         /** The patient the display rules are checked against; looked up through the privilege-checking manager. */
         Demographic patient(LoggedInInfo info, int demographicNo);
 
-        boolean applies(Map<String, String> configured, Demographic patient, int recordCount);
+        /**
+         * The clinic's hidden prevention types (Administration: hide prevention items), as
+         * {@code PreventionManager.hideItem} reads them, for one load.
+         */
+        java.util.function.Predicate<String> hiddenTypes();
+
+        boolean applies(Map<String, String> configured, Demographic patient, int recordCount,
+                        java.util.function.Predicate<String> hidden);
 
         Map<String, String> recordExtras(String recordId);
 
@@ -203,10 +221,13 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
 
         private final DemographicManager demographicManager;
         private final PreventionDS decisionSupport;
+        private final PreventionManager preventionManager;
 
-        LegacyPreventionReads(DemographicManager demographicManager, PreventionDS decisionSupport) {
+        LegacyPreventionReads(DemographicManager demographicManager, PreventionDS decisionSupport,
+                              PreventionManager preventionManager) {
             this.demographicManager = demographicManager;
             this.decisionSupport = decisionSupport;
+            this.preventionManager = preventionManager;
         }
 
         @Override
@@ -234,14 +255,33 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
         }
 
         @Override
-        public List<Map<String, Object>> records(LoggedInInfo info, String preventionName, int demographicNo) {
-            return PreventionData.getPreventionData(info, preventionName, demographicNo);
+        public Map<String, List<Map<String, Object>>> recordsByType(LoggedInInfo info, int demographicNo) {
+            Map<String, List<Map<String, Object>>> byType = new java.util.HashMap<>();
+            // Every type at once (null), through the same privilege-checked read the per-type call uses.
+            for (Map<String, Object> record : PreventionData.getPreventionData(info, null, demographicNo)) {
+                Object type = record.get("type");
+                if (type instanceof String name) {
+                    byType.computeIfAbsent(name, key -> new ArrayList<>()).add(record);
+                }
+            }
+            return byType;
         }
 
         @Override
-        public boolean applies(Map<String, String> configured, Demographic patient, int recordCount) {
+        public java.util.function.Predicate<String> hiddenTypes() {
+            // The setting hideItem reads, split as hideItem splits it: read once for the load
+            // instead of once for each of the ~77 types.
+            String stored = preventionManager.getCustomPreventionItems();
+            java.util.Set<String> names = stored == null ? java.util.Set.of()
+                    : new java.util.HashSet<>(java.util.Arrays.asList(stored.split("\\s*,\\s*")));
+            return names::contains;
+        }
+
+        @Override
+        public boolean applies(Map<String, String> configured, Demographic patient, int recordCount,
+                               java.util.function.Predicate<String> hidden) {
             // The same display rule as the legacy box, for the patient already read for this load.
-            return PreventionDisplayConfig.getInstance().display(configured, patient, recordCount);
+            return PreventionDisplayConfig.getInstance().display(configured, patient, recordCount, hidden);
         }
 
         @Override

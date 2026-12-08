@@ -89,12 +89,12 @@ class PreventionBlockLoaderUnitTest {
         }
 
         @Override
-        public List<Map<String, Object>> records(LoggedInInfo info, String name, int demographicNo) {
+        public Map<String, List<Map<String, Object>>> recordsByType(LoggedInInfo info, int demographicNo) {
             recordReads++;
             if (unreadable) {
                 throw new PreventionSourceUnavailableException(new IllegalStateException("FAKE read failure"));
             }
-            return records.getOrDefault(name, List.of());
+            return records;
         }
 
         int patientReads;
@@ -105,9 +105,17 @@ class PreventionBlockLoaderUnitTest {
             return new io.github.carlos_emr.carlos.commn.model.Demographic(demographicNo, "FAKE-Given", "FAKE-Family");
         }
 
+        int hiddenReads;
+
+        @Override
+        public java.util.function.Predicate<String> hiddenTypes() {
+            hiddenReads++;
+            return name -> false;
+        }
+
         @Override
         public boolean applies(Map<String, String> configured, io.github.carlos_emr.carlos.commn.model.Demographic patient,
-                               int count) {
+                               int count, java.util.function.Predicate<String> hidden) {
             assertThat(patient.getDemographicNo()).isEqualTo(2);
             return !notApplicable.contains(configured.get("name"));
         }
@@ -162,6 +170,18 @@ class PreventionBlockLoaderUnitTest {
 
         assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
         assertThat(reads.recordReads).isZero();
+    }
+
+    @Test
+    @DisplayName("should read the patient's prevention records once, however many types are configured")
+    void shouldReadRecordsOnce_forAllConfiguredTypes() {
+        reads.configure("Flu", "HPV", "Tdap", "PAP");
+        reads.records.put("Flu", List.of(record("1", 2025, 10, 21)));
+
+        loader.load(info, 2);
+
+        assertThat(reads.recordReads).isEqualTo(1);
+        assertThat(reads.hiddenReads).as("the hidden types are read once too").isEqualTo(1);
     }
 
     @Test

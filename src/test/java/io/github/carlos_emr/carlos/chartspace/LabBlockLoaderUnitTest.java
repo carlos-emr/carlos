@@ -58,6 +58,7 @@ class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
     private final Set<String> read = new HashSet<>();
     private int listReads;
     private LabBlockLoader loader;
+    private int readChecks;
 
     @BeforeEach
     void setUp() {
@@ -78,9 +79,10 @@ class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
             }
 
             @Override
-            public boolean hasRead(String providerNo, String segmentId) {
+            public java.util.Set<String> readSegments(String providerNo, java.util.Collection<String> segmentIds) {
                 assertThat(providerNo).isEqualTo("999998");
-                return read.contains(segmentId);
+                readChecks++;
+                return segmentIds.stream().filter(read::contains).collect(java.util.stream.Collectors.toSet());
             }
         });
     }
@@ -122,6 +124,7 @@ class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
         assertThat(dto.items().get(1).flags()).isEmpty();
         assertThat(dto.items().get(0).details()).as("the discipline shows on hover; blank facts are left out")
                 .containsExactly(new RowBlockDto.Detail("discipline", "HEM"));
+        assertThat(readChecks).as("one read check for every lab").isEqualTo(1);
     }
 
     @Test
