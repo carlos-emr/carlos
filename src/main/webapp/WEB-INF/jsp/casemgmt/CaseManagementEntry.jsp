@@ -108,8 +108,9 @@
         // True when the action verified that this session's lock owns the note on this page, as after an
         // ordinary Save, which forwards back here: the clinician keeps editing without Edit (#6132).
         // A fresh read-only GET never sets it.
-        var noteLockOwnedAtRender = <%= "true".equals(request.getAttribute(
-                io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action.NOTE_LOCK_OWNED_ATTRIBUTE)) %>;
+        // Rendered as an encoded JavaScript string and compared, so the page adds no raw scriptlet output.
+        var noteLockOwnedAtRender = '<%= SafeEncode.forJavaScript(String.valueOf("true".equals(request.getAttribute(
+                io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action.NOTE_LOCK_OWNED_ATTRIBUTE)))) %>' === 'true';
 
         function setChangeFlag(change) {
             flag = change;

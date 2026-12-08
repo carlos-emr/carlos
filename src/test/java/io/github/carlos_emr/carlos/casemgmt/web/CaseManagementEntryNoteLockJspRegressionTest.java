@@ -155,8 +155,9 @@ class CaseManagementEntryNoteLockJspRegressionTest {
     void shouldContinueEditing_afterASaveThatForwardsBackToThePage() {
         // The action sets the attribute for a POST whose persisted lock owns the note the page shows;
         // a fresh read-only GET never does. Only that flag starts editing on load.
-        assertThat(page).contains("var noteLockOwnedAtRender = <%= \"true\".equals(request.getAttribute(",
-                "CaseManagementEntry2Action.NOTE_LOCK_OWNED_ATTRIBUTE)) %>;");
+        assertThat(page).contains(
+                "var noteLockOwnedAtRender = '<%= SafeEncode.forJavaScript(String.valueOf(\"true\".equals(request.getAttribute(",
+                "CaseManagementEntry2Action.NOTE_LOCK_OWNED_ATTRIBUTE)))) %>' === 'true';");
         assertThat(function("init")).contains("if (noteLockOwnedAtRender) beginLegacyEditing(false);");
         assertThat(function("init")).doesNotContain("takeNoteLock()", "legacyNoteLockOwned = true");
     }
