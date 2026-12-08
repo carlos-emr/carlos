@@ -227,15 +227,22 @@ class AiDocumentSummaryJspRegressionTest {
                 assertThat(bundle.getProperty(key)).as("%s in oscarResources_%s.properties", key, locale)
                         .isNotBlank();
             }
+            // documentSummary.scheduled.* belongs to the appointment schedule's background-summary marker
+            // (ScheduledSummaryStatusResolver), not to this page; it is left out of this page's exact set but
+            // still gets the apostrophe check below.
             java.util.Set<String> placeholderKeys = new java.util.TreeSet<>();
+            java.util.Set<String> schedulePlaceholderKeys = new java.util.TreeSet<>();
             for (String name : bundle.stringPropertyNames()) {
-                if (name.startsWith("documentSummary.") && bundle.getProperty(name).contains("{0}")) placeholderKeys.add(name);
+                if (!name.startsWith("documentSummary.") || !bundle.getProperty(name).contains("{0}")) continue;
+                (name.startsWith("documentSummary.scheduled.") ? schedulePlaceholderKeys : placeholderKeys).add(name);
             }
             assertThat(placeholderKeys).as("documentSummary keys with {0} in %s", locale)
                     .containsExactlyInAnyOrderElementsOf(parameterised);
             // A parameterised value goes through MessageFormat, where a lone apostrophe swallows text
             // up to the next one; it must be doubled ('') or absent.
-            for (String key : parameterised) {
+            java.util.Set<String> formatted = new java.util.TreeSet<>(parameterised);
+            formatted.addAll(schedulePlaceholderKeys);
+            for (String key : formatted) {
                 assertThat(bundle.getProperty(key)).as("%s in %s must not hold a lone apostrophe", key, locale)
                         .doesNotMatch("(?s).*(?<!')'(?!').*");
             }
