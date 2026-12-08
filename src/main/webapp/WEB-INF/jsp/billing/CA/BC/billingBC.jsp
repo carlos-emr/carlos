@@ -368,6 +368,10 @@
           href="${pageContext.servletContext.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <link rel="stylesheet" type="text/css" media="all"
           href="${pageContext.servletContext.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <%-- The search buttons (referral, fee and diagnostic codes) and the time fields show only a Font
+         Awesome icon; without this stylesheet the buttons were blank (#6946). --%>
+    <link rel="stylesheet" type="text/css" media="all"
+          href="${pageContext.servletContext.contextPath}/css/fontawesome-all.min.css"/>
 
     <script type="text/javascript" src="${pageContext.servletContext.contextPath}/library/flatpickr/flatpickr.min.js"></script>
     <script type="text/javascript"
