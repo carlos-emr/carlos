@@ -1007,6 +1007,8 @@
     %><div role="alert"><fmt:message key="hrm.version.unavailable"/></div><%
         }
         if (!versionHistory.versions().isEmpty()) {
+            // The patient this page shows, for the version links below; empty when the report is unlinked.
+            pageContext.setAttribute("hrmHistoryDemographicNo", demographicNo);
     %><div id="duplicatesMessage"><table><thead><tr><th>ID</th><th><fmt:message key="hrm.version.history"/></th></tr></thead><tbody><%
             for (io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.Version version : versionHistory.versions()) {
     %><c:url value="/hospitalReportManager/Display" var="historyUrl">
@@ -1016,6 +1018,8 @@
         <c:param name="searchProviderNo" value="${param.searchProviderNo}"/>
         <c:param name="status" value="${param.status}"/>
         <c:param name="demoName" value="${param.demoName}"/>
+        <%-- The patient this page shows: a version linked to more than one patient opens for the same one. --%>
+        <c:if test="${not empty hrmHistoryDemographicNo}"><c:param name="demographicNo" value="${hrmHistoryDemographicNo}"/></c:if>
     </c:url><%-- Keep the existing report-window opener used by HRM refresh paths. --%>
     <tr><td><a href="<carlos:encode value='${historyUrl}' context='htmlAttribute'/>" onclick="window.open(this.href, null); return false;"><%=version.id()%></a></td>
     <td><carlos:encode value='<%=version.label()%>' context="html"/></td></tr><%
