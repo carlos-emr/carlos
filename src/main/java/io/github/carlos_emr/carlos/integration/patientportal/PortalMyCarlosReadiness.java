@@ -209,17 +209,19 @@ public final class PortalMyCarlosReadiness {
     /** What the staff screens show: exactly one state, and for {@link Kind#PAUSED} the reason's message key suffix. */
     public enum Kind { NOT_ENABLED, DEMO, ENABLED, PAUSED }
 
+    /**
+     * The pages read this record with EL, which on a record calls the method named exactly like the property
+     * ({@code ${staffState.stateKey}} is {@code stateKey()}) and never a {@code getX()} getter.
+     */
     public record StaffState(Kind kind, String reason) {
-        public String getKind() { return kind.name(); }
-        public String getReason() { return reason; }
         /** The message key for the state line, {@code mycarlos.mode.state.*}. */
-        public String getStateKey() { return "mycarlos.mode.state." + switch (kind) {
+        public String stateKey() { return "mycarlos.mode.state." + switch (kind) {
             case NOT_ENABLED -> "notEnabled";
             case DEMO -> "demo";
             case ENABLED -> "enabled";
             case PAUSED -> "paused"; }; }
         /** The message key for the reason, {@code mycarlos.mode.reason.*}, or {@code null} when there is none. */
-        public String getReasonKey() { return reason == null ? null : "mycarlos.mode.reason." + reason; }
+        public String reasonKey() { return reason == null ? null : "mycarlos.mode.reason." + reason; }
     }
 
     static final String REASON_SWITCH_OFF = "switchOff";
