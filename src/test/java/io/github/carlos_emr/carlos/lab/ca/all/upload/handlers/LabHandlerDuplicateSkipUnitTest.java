@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -42,6 +43,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -89,12 +91,20 @@ class LabHandlerDuplicateSkipUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
              MockedStatic<Factory> factory = mockStatic(Factory.class);
              MockedStatic<MessageUploader> uploader = mockStatic(MessageUploader.class);
+             MockedStatic<HL7Handler> recheck = mockStatic(HL7Handler.class);
              MockedStatic<OscarAuditLogger> audit = mockStatic(OscarAuditLogger.class)) {
             OscarAuditLogger auditLogger = auditLogger(audit);
             threeMessages(utilities);
             parsed(factory, "BIOTEST", "first", "F", "BIO-1001");
             parsed(factory, "BIOTEST", "duplicate", "F", "BIO-1002");
             parsed(factory, "BIOTEST", "third", "F", "BIO-1003");
+            // The lab numbers the two stored messages are given.
+            uploader.when(() -> MessageUploader.routeReport(any(), eq(SERVICE), eq("BIOTEST"), anyString(),
+                    eq(FILE_ID), any(RouteReportResults.class))).thenAnswer(call -> {
+                        RouteReportResults stored = call.getArgument(5);
+                        stored.segmentId = "first".equals(call.getArgument(3)) ? 17 : 23;
+                        return "";
+                    });
             // BioTest re-reads each lab it has just stored.
             factory.when(() -> Factory.getHandler(anyString()))
                     .thenReturn(mock(io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.class));
@@ -109,8 +119,69 @@ class LabHandlerDuplicateSkipUnitTest extends CarlosUnitTestBase {
             uploader.verify(() -> MessageUploader.routeReport(any(), anyString(), anyString(), eq("duplicate"),
                     eq(FILE_ID), any(RouteReportResults.class)), never());
             verifyDuplicateAudited(auditLogger);
-            // The abnormal-status recheck runs once for the file, after the last message.
-            verify(dao, times(1)).findAll();
+            // The abnormal-status recheck runs once for the file, for exactly the two labs it
+            // stored. It used to read the whole lab index and recheck its first rows, which are
+            // the clinic's oldest labs and never the ones just stored.
+            recheck.verify(() -> HL7Handler.updateLabStatus(Set.of(17, 23)), times(1));
+            verify(dao, never()).findAll();
+            uploader.verify(() -> MessageUploader.clean(anyInt()), never());
+        }
+    }
+
+    @Test
+    void shouldRecheckNoLab_whenEveryBioTestMessageIsADuplicate() {
+        Hl7TextInfoDao dao = daoHolding("1002", "BIOT1002");
+
+        try (MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
+             MockedStatic<Factory> factory = mockStatic(Factory.class);
+             MockedStatic<MessageUploader> uploader = mockStatic(MessageUploader.class);
+             MockedStatic<OscarAuditLogger> audit = mockStatic(OscarAuditLogger.class)) {
+            OscarAuditLogger auditLogger = auditLogger(audit);
+            utilities.when(() -> Utilities.separateMessages(FILE)).thenReturn(new ArrayList<>(List.of("duplicate")));
+            parsed(factory, "BIOTEST", "duplicate", "F", "BIO-1002");
+
+            // The real recheck runs: with nothing stored it reads nothing at all.
+            String result = new BioTestHandler().parse(null, SERVICE, FILE, FILE_ID, "127.0.0.1");
+
+            assertThat(result).isEqualTo("success");
+            verifyDuplicateAudited(auditLogger);
+            uploader.verify(() -> MessageUploader.routeReport(any(), anyString(), anyString(), anyString(),
+                    anyInt(), any(RouteReportResults.class)), never());
+            verify(dao, never()).findAll();
+            verify(dao, never()).findByLabId(anyInt());
+            uploader.verify(() -> MessageUploader.clean(anyInt()), never());
+        }
+    }
+
+    @Test
+    void shouldCleanTheUpload_whenAStoredBioTestLabCannotBeRechecked() {
+        Hl7TextInfoDao dao = daoHolding("1002", "BIOT1002");
+        // The upload stored lab 17, but the lab index holds no row for it.
+        when(dao.findByLabId(17)).thenReturn(List.of());
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+
+        try (MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
+             MockedStatic<Factory> factory = mockStatic(Factory.class);
+             MockedStatic<MessageUploader> uploader = mockStatic(MessageUploader.class);
+             MockedStatic<OscarAuditLogger> audit = mockStatic(OscarAuditLogger.class)) {
+            auditLogger(audit);
+            utilities.when(() -> Utilities.separateMessages(FILE)).thenReturn(new ArrayList<>(List.of("first")));
+            parsed(factory, "BIOTEST", "first", "F", "BIO-1001");
+            uploader.when(() -> MessageUploader.routeReport(any(), eq(SERVICE), eq("BIOTEST"), eq("first"),
+                    eq(FILE_ID), any(RouteReportResults.class))).thenAnswer(call -> {
+                        RouteReportResults stored = call.getArgument(5);
+                        stored.segmentId = 17;
+                        return "";
+                    });
+            factory.when(() -> Factory.getHandler(anyString()))
+                    .thenReturn(mock(io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.class));
+
+            String result = new BioTestHandler().parse(null, SERVICE, FILE, FILE_ID, "127.0.0.1");
+
+            // A failed recheck is a failed upload, as for the generic HL7 handler: the file's
+            // labs are removed and the sender is not told it worked.
+            assertThat(result).isNull();
+            uploader.verify(() -> MessageUploader.clean(FILE_ID));
         }
     }
 

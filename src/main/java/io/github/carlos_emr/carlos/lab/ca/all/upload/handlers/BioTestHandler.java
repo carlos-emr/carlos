@@ -55,7 +55,8 @@ public class BioTestHandler implements MessageHandler {
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
 
         int i = 0;
-        int routed = 0;
+        // The labs this file stored. A skipped duplicate stores none.
+        java.util.Set<Integer> routed = new java.util.LinkedHashSet<>();
         RouteReportResults routeResults;
         try {
             ArrayList<String> messages = Utilities.separateMessages(fileName);
@@ -78,15 +79,18 @@ public class BioTestHandler implements MessageHandler {
                     logger.error("Saved lab but could not parse base64 value");
                     return null;
                 }
-                routed++;
+                routed.add(routeResults.segmentId);
 
             }
 
             // Since the biotest labs show more than one lab on the same page when grouped
             // by accession number their abnormal status must be updated to reflect the
             // other labs that they are grouped with aswell
-            // Only the labs this file added: a skipped duplicate added none.
-            updateLabStatus(routed);
+            //
+            // Exactly the labs this file stored, by their numbers. This used to recheck the
+            // first rows of the whole lab index, which are the oldest labs in the clinic and
+            // never the ones just stored, and it read that whole table on every upload.
+            HL7Handler.updateLabStatus(routed);
             logger.info("Parsed OK");
         } catch (Exception e) {
             MessageUploader.clean(fileId);
@@ -95,43 +99,6 @@ public class BioTestHandler implements MessageHandler {
         }
         return ("success");
 
-    }
-
-    // recheck the abnormal status of the last 'n' labs
-    private void updateLabStatus(int n) {
-        Hl7TextInfoDao dao = SpringUtils.getBean(Hl7TextInfoDao.class);
-
-        List<Hl7TextInfo> infos = dao.findAll();
-
-        for (int k = 0; k < infos.size() && n > 0; k++) {
-            Hl7TextInfo info = infos.get(k);
-
-            // only recheck the result status if it is not already set to abnormal
-            if (info.getResultStatus() == null || !info.getResultStatus().equals("A")) {
-                io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler h = Factory.getHandler("" + info.getLabNumber());
-                int i = 0;
-                int j = 0;
-                String resultStatus = "";
-                while (resultStatus.equals("") && i < h.getOBRCount()) {
-                    j = 0;
-                    while (resultStatus.equals("") && j < h.getOBXCount(i)) {
-                        logger.info("obr(" + i + ") obx(" + j + ") abnormal ? : " + h.getOBXAbnormalFlag(i, j));
-                        if (h.isOBXAbnormal(i, j)) {
-                            resultStatus = "A";
-                            Hl7TextInfo obj = hl7TextInfoDao.findLabId(info.getLabNumber());
-                            if (obj != null) {
-                                obj.setResultStatus("A");
-                                hl7TextInfoDao.merge(obj);
-                            }
-                        }
-                        j++;
-                    }
-                    i++;
-                }
-            }
-
-            n--;
-        }
     }
 
     private boolean isDuplicate(LoggedInInfo loggedInInfo, String msg) {
