@@ -176,6 +176,16 @@ class AiReviewedDocumentSummaryActionUnitTest {
         verify(request).setAttribute(eq("documentSummaryError"), contains("Original-only delivery remains available"));
         verify(request).setAttribute("documentSummaryError", message(AiReviewedDocumentSummary2Action.REVIEW_UNAVAILABLE_KEY));
     }
+    @Test void shouldShowTheOptOutWording_notUnavailable_whenThePatientOptedOut() throws Exception {
+        when(context.load(any(LoggedInInfo.class), eq(11))).thenThrow(new SavedDocumentSummaryService.SummariesRefusedException());
+        when(request.getMethod()).thenReturn("POST");
+        assertThat(action.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(request).setAttribute("documentSummaryOptedOut", true);
+        verify(request).setAttribute("documentSummaryAllowed", false);
+        verify(request, never()).setAttribute(eq("documentSummaryError"), any());
+        verifyNoInteractions(generator);
+        assertThat(current()).isNull();
+    }
     @Test void staleGenerationFailureDoesNotRemoveNewerSessionsDraft() throws Exception {
         final DocumentSummaryReviewSession[] winner = new DocumentSummaryReviewSession[1];
         var winnerGenerator = mock(DocumentSummaryService.class);

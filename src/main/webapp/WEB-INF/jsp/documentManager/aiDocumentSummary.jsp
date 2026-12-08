@@ -43,12 +43,19 @@
     </section>
     <p><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/ManageDocument?method=display&amp;doc_no=${carlos:forHtmlAttribute(documentSummaryId)}"><fmt:message key="documentSummary.review.openOriginal"/></a></p>
 </c:if>
-<p class="alert alert-info"><carlos:encode value="${documentSummaryExtraction}"/></p>
+<c:if test="${not empty documentSummaryExtraction}"><p class="alert alert-info"><carlos:encode value="${documentSummaryExtraction}"/></p></c:if>
 <c:if test="${not empty documentSummaryError}">
     <p class="alert alert-danger" role="alert"><carlos:encode value="${documentSummaryError}"/></p>
 </c:if>
+<c:if test="${documentSummaryOptedOut}">
+    <p class="alert alert-secondary" role="status"><fmt:message key="documentSummary.optedOut"/></p>
+</c:if>
 <c:choose>
     <c:when test="${documentSummaryGenerated}">
+        <%-- A summary reused from an earlier save says so and when; it is still an unverified draft. --%>
+        <c:if test="${not empty documentSummarySavedAt}">
+            <p role="status"><fmt:message key="documentSummary.saved"><fmt:param><carlos:encode value="${documentSummarySavedAt}"/></fmt:param></fmt:message></p>
+        </c:if>
         <c:if test="${documentSummaryReviewWorkflow}">
             <p><fmt:message key="documentSummary.review.generatedAt"><fmt:param><carlos:encode value="${documentSummaryGeneratedAt}"/></fmt:param></fmt:message></p>
             <c:if test="${not empty documentSummaryRevisedAt}">

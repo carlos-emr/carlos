@@ -138,6 +138,19 @@ public final class DocumentSummaryService {
         this.requirePrescreen = requirePrescreen;
     }
 
+    /**
+     * The saved-summary key for a summary this service would make of the document now: built from this service's own
+     * agent, so a saved row always names the model that actually writes the summaries.
+     *
+     * @param originalSha256 SHA-256 of the document's original bytes, read before summarizing
+     * @param patientNoticeLanguage the patient's notice language ({@link DocumentSummaryKey#of})
+     * @return empty when the agent cannot name its model; such a summary is shown but not saved
+     */
+    public java.util.Optional<DocumentSummaryKey> savedSummaryKey(int documentNo, String originalSha256,
+            String patientNoticeLanguage) throws IOException {
+        return DocumentSummaryKey.of(documentNo, originalSha256, agent, patientNoticeLanguage);
+    }
+
     // Fixed, document-free texts shown to the clinician when the pre-screen is required and not proven (never "agent unavailable").
     static final String NO_PRESCREEN = "No summary was made: this AI setup cannot run the safety check that screens a document for "
             + "instructions to the AI before it is summarised. Ask your administrator. The document is unchanged.";
