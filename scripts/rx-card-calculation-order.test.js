@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
-const source = jsp.slice(jsp.indexOf('function updateQty(element)'), jsp.indexOf('    function addLuCode('));
+const source = jsp.slice(jsp.indexOf('function keepQuantityFocusedUntilSaveClick('), jsp.indexOf('    function addLuCode('));
 
 function fixture() {
   const elements = new Map();
@@ -54,6 +54,32 @@ function fixture() {
   return { context, elements, requests, quotes, failures, reply,
     field: (prefix, card = '11') => elements.get(`${prefix}_${card}`) };
 }
+
+test('a direct prescription Save keeps its click target and completes the quantity calculation before validation', () => {
+  const f = fixture();
+  let quantityFocused = true;
+  f.context.document.activeElement = { matches: () => quantityFocused };
+  let prevented = 0;
+  const pointer = {isPrimary: true, button: 0, preventDefault() { prevented++; }};
+  f.context.keepQuantityFocusedUntilSaveClick(pointer);
+  f.context.keepQuantityFocusedUntilSaveClick({...pointer, button: 2});
+  f.context.keepQuantityFocusedUntilSaveClick({...pointer, isPrimary: false});
+  quantityFocused = false;
+  f.context.keepQuantityFocusedUntilSaveClick(pointer);
+  assert.equal(prevented, 1);
+  for (const id of ['saveOnlyButton', 'saveButton', 'otherField']) {
+    f.context.updateQty(f.field('quantity'), {id});
+    const request = f.requests.at(-1);
+    assert.equal(request.options.synchronous, id !== 'otherField');
+    if (id === 'saveOnlyButton') {
+      request.options.onFailure({status: 409});
+      assert.ok(f.field('set').attributes.has('data-calculation-blocked'));
+    } else {
+      f.reply(request);
+      assert.equal(f.field('set').attributes.has('data-calculation-blocked'), false);
+    }
+  }
+});
 
 for (const action of ['parseIntr', 'updateQty']) {
   test(action + ' displays and records the server-calculated dose in plain notation', () => {

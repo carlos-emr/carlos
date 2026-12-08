@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 import jakarta.persistence.Column;
@@ -44,6 +45,23 @@ import jakarta.persistence.TemporalType;
 @Entity
 @Table(name = "scratch_pad")
 public class ScratchPad extends AbstractModel<Integer> {
+
+    /**
+     * Documented UTF-8 byte ceiling for scratchpad entries within the 65,535-byte
+     * MySQL/MariaDB {@code TEXT} capacity (source #6805).
+     */
+    public static final int MAX_TEXT_UTF8_BYTES = 65_535;
+
+    /**
+     * Checks whether the supplied scratchpad text exceeds {@link #MAX_TEXT_UTF8_BYTES}
+     * when encoded as UTF-8.
+     *
+     * @param text String candidate scratchpad text (may be {@code null})
+     * @return boolean true when UTF-8 encoded length exceeds 65,535 bytes
+     */
+    public static boolean exceedsMaxTextBytes(String text) {
+        return text != null && text.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_UTF8_BYTES;
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

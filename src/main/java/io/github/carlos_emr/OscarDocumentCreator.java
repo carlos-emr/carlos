@@ -29,7 +29,6 @@ import net.sf.jasperreports.engine.data.JRBeanCollectionDataSource;
 import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.sql.Connection;
@@ -216,17 +215,6 @@ public class OscarDocumentCreator {
         try {
             jasperReport = JasperCompileManager.compileReport(
                     xmlDesign);
-        } catch (JRException ex) {
-            throw new IllegalStateException("Report generation failed", ex);
-        }
-        return jasperReport;
-    }
-
-    public JasperReport getJasperReport(byte[] xmlDesign) {
-        JasperReport jasperReport = null;
-        try {
-            jasperReport = JasperCompileManager.compileReport(
-                    new ByteArrayInputStream(xmlDesign));
         } catch (JRException ex) {
             throw new IllegalStateException("Report generation failed", ex);
         }

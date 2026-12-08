@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "880948c2118e4ea4d78e6f3812b12d9176bcf813",
+  "comparisonSha256": "d587a8cc1c9507067a0cbed6cf13c95c99adeeff2b259fe963b47e0d6ab48346",
+  "baselineCommit": "f0cc47b45310881595bd90e2c7909c72169258d1",
+  "baselineSourceTree": "880948c2118e4ea4d78e6f3812b12d9176bcf813",
+  "baselineReportSha256": "b8a7848d9093591b87c32ef9da4a79dd9482be3ce858755ffdbecd7b0621d2d9",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 86,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.service.ProviderLoginCreationServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderLoginCreationServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeRoleWriteGuardUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRole2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "33da9cb7099d0fc2c2a39b41012948c1be2f7729"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderPrivilegeService.java": {
+      "lines": 94.36,
+      "instructions": 97.27,
+      "branches": 77.58,
+      "sourceBlob": "fa7b59717350af3a60b13fefa0f163d51b87e55e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderLoginCreationService.java": {
+      "lines": 87.5,
+      "instructions": 86.48,
+      "branches": 66.66,
+      "sourceBlob": "17ac73b06cf863b83a89e24141a3ec664ac80b53"
+    }
+  }
+}

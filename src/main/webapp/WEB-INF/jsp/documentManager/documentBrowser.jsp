@@ -292,6 +292,16 @@ Remote documents not supported
             return myHeight;
         }
 
+        function buildPreviewIframe(src, attrs) {
+            var iframe = document.createElement('iframe');
+            iframe.src = src;
+            if (attrs.width !== undefined) iframe.width = String(attrs.width);
+            if (attrs.height !== undefined) iframe.height = String(attrs.height);
+            if (attrs.style !== undefined) iframe.setAttribute('style', attrs.style);
+            if (attrs.title !== undefined) iframe.title = attrs.title;
+            return iframe;
+        }
+
         showPageImg = function (curdocid) {
             var height = 700;
             if (getHeight() > 750) {
@@ -302,21 +312,25 @@ Remote documents not supported
             if (getWidth() > 1250) {
                 width = getWidth() - 650;
             }
+            var docdisp = document.getElementById('docdisp');
+            var docextrainfo = document.getElementById('docextrainfo');
             if (curdocid != "0") {
+                var encodedId = encodeURIComponent(curdocid);
+                var url2 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=display&doc_no=' + encodedId;
+                docdisp.replaceChildren(buildPreviewIframe(url2, {
+                    width: width,
+                    height: height,
+                    title: 'Document preview'
+                }));
 
-
-                var url2 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=display&doc_no='
-                    + curdocid;
-                document.getElementById('docdisp').innerHTML = '<iframe	src="' + url2 + '"  width="' + width + '" height="' + height + '"></iframe>';
-
-                var url4 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewDocumentInfo&doc_no=' + curdocid;
-                document.getElementById('docextrainfo').innerHTML = '<iframe src="' + url4 + '" style="height:250px;width:100%;border:0;" title="Document details"></iframe>';
-
-
+                var url4 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewDocumentInfo&doc_no=' + encodedId;
+                docextrainfo.replaceChildren(buildPreviewIframe(url4, {
+                    style: 'height:250px;width:100%;border:0;',
+                    title: 'Document details'
+                }));
             } else {
-                document.getElementById('docdisp').innerHTML = '';
-                document.getElementById('docextrainfo').innerHTML = '';
-
+                docdisp.replaceChildren();
+                docextrainfo.replaceChildren();
             }
 
         }
@@ -331,8 +345,11 @@ Remote documents not supported
                 width = getWidth() - 650;
             }
             var url2 = '<%=request.getContextPath()%>' + '/documentManager/combinePDFs?ContentDisposition=inline' + doclist;
-            document.getElementById('docdisp').innerHTML = '<iframe src="' + url2 + '" style="width:' + width + 'px;height:' + height + 'px;border:0;" title="Document preview"></iframe>';
-            document.getElementById('docextrainfo').innerHTML = '';
+            document.getElementById('docdisp').replaceChildren(buildPreviewIframe(url2, {
+                style: 'width:' + width + 'px;height:' + height + 'px;border:0;',
+                title: 'Document preview'
+            }));
+            document.getElementById('docextrainfo').replaceChildren();
 
         }
 
@@ -378,7 +395,7 @@ Remote documents not supported
                     var docno = selected[k].value.substring(0, docnoindexend);
                     var doctype = selected[k].value.substring(docnoindexend + 1, selected[k].value.length);
                     if (doctype == "text/html") combinePdf = false;
-                    docList = docList + '&docNo=' + docno;
+                    docList = docList + '&docNo=' + encodeURIComponent(docno);
                 }
 
                 if (combinePdf == true) {

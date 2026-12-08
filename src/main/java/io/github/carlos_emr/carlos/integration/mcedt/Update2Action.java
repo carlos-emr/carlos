@@ -181,7 +181,7 @@ public class Update2Action extends ActionSupport implements UploadedFilesAware {
             synchronized (mutex) {
                 acknowledgeSentUpdates(session, sentDetails, confirmed);
             }
-            String outcome = result == null ? "" : String.join("<br/>", result.getResponse().stream()
+            String outcome = result == null ? "" : String.join("\n", result.getResponse().stream()
                     .filter(Objects::nonNull).map(McedtMessageCreator::responseResultToString).toList());
             if (confirmed.size() == snapshot.size()) {
                 addActionMessage(getText("updateAction.sendUpdateRequest.success", new String[]{outcome}));

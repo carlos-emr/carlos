@@ -183,7 +183,8 @@ test('should explain every shipped baseline entry with an issue, a recorded find
   assert.ok(entries.length > 0, 'the shipped baseline is empty');
   for (const entry of entries) {
     const fields = entry.split('\t');
-    assert.equal(fields.length, 2, `baseline entry must be "regex<TAB>reason": ${entry}`);
+    assert.ok(fields.length === 2 || (fields.length === 3 && fields[2] === 'request'),
+      `baseline entry needs a regex, reason and optional request scope: ${entry}`);
     const [regex, reason] = fields;
     assert.ok(regex.startsWith('^'), `baseline regex must be anchored: ${regex}`);
     assert.doesNotThrow(() => baselinePattern(regex), `baseline regex does not compile: ${regex}`);
@@ -368,16 +369,22 @@ test('only exact disposable fault routes and their fixture stack are explained',
   const baseline=fs.readFileSync(BASELINE,'utf8');
   const token='a'.repeat(32);
   const route=`/carlos/__test-error-${token}.jsp`;
-  const body=uri=>`2026-11-07 04:40:11,000 ERROR utility.ResponseSanitizationFilter (ResponseSanitizationFilter.java:460) - Sanitizing body [uri=${uri}]`;
+  // The route token and the fixture frame make these rules exact, so they must not depend on where
+  // ResponseSanitizationFilter's log calls sit: #6905 moved them from 460/349 to 465/354.
+  let bodyLine=460, thrownLine=349;
+  const body=uri=>`2026-11-07 04:40:11,000 ERROR utility.ResponseSanitizationFilter (ResponseSanitizationFilter.java:${bodyLine}) - Sanitizing body [uri=${uri}]`;
   const thrown=(logger,uri,frame)=>[
-    `2026-11-07 04:40:11,001 ERROR utility.${logger} (${logger}.java:${logger==='DbConnectionFilter'?87:349}) - Unexpected error ${uri?`[uri=${uri}]`:''}`,
+    `2026-11-07 04:40:11,001 ERROR utility.${logger} (${logger}.java:${logger==='DbConnectionFilter'?87:thrownLine}) - Unexpected error ${uri?`[uri=${uri}]`:''}`,
     'jakarta.servlet.ServletException: FAKE-private-error-5794',
     `\tat ${frame}(ErrorSanitizationFaultServlet.java:28)`,
   ];
   const fixture='carlostest5794.ErrorSanitizationFaultServlet.doGet';
-  const good=audit(t,[body(route),body(`/carlos/ws/rs/__test-error-${token}`),
-    ...thrown('ResponseSanitizationFilter',route,fixture),...thrown('DbConnectionFilter','',fixture)],{baseline});
-  assert.equal(good.status,0,good.out);
+  for(const [b,th] of [[460,349],[465,354]]) {
+    bodyLine=b; thrownLine=th;
+    const good=audit(t,[body(route),body(`/carlos/ws/rs/__test-error-${token}`),
+      ...thrown('ResponseSanitizationFilter',route,fixture),...thrown('DbConnectionFilter','',fixture)],{baseline});
+    assert.equal(good.status,0,`lines ${b}/${th}: ${good.out}`);
+  }
   for(const uri of ['/carlos/ordinary',route.replace(token,'A'.repeat(32)),route+'extra']) {
     const bad=audit(t,[body(uri)],{baseline});assert.equal(bad.status,1,bad.out);
   }
@@ -385,4 +392,273 @@ test('only exact disposable fault routes and their fixture stack are explained',
     const bad=audit(t,thrown(logger,logger==='DbConnectionFilter'?'':route,'io.github.carlos_emr.example.RealServlet.doGet'),{baseline});
     assert.equal(bad.status,1,bad.out);
   }
+});
+
+const ownUpload = '00000000-0000-4000-8000-000000000001';
+const anotherUpload = '00000000-0000-4000-8000-000000000002';
+
+function observedFault(t, timing = {timeoutMs: 0, settleMs: 0}) {
+  const directory = tmp(t);
+  const log = path.join(directory, 'synthetic.log');
+  const receipts = path.join(directory, 'receipts');
+  fs.mkdirSync(receipts, {mode: 0o700});
+  fs.writeFileSync(log, '');
+  const {startFaultObservation} = require('./lib/installed-fault-events');
+  return {
+    receipts,
+    mark(type) {
+      const confirm = startFaultObservation(type, {CARLOS_PACKAGE_FAULT_RECEIPTS: receipts, LAB_UPLOAD_SERVER_LOG: log}, timing);
+      return (evidence, reference = ownUpload) => confirm(evidence, reference);
+    },
+    append: (text) => fs.appendFileSync(log, text + '\n'),
+    inspect: (lines, baseline) => audit(t, lines, {baseline, args: ['--fault-receipts', receipts]}),
+  };
+}
+
+const invalidLabPair = [
+  `2026-12-05 18:00:01,100 ERROR upload.PhsStarHandler (PhsStarHandler.java:103) - [lab-upload ${ownUpload}] Unexpected error.: `,
+  'ca.uhn.hl7v2.HL7Exception',
+  '  at ca.uhn.hl7v2.parser.XMLParser.parse:181',
+  'Caused by: org.xml.sax.SAXParseException',
+  `2026-12-05 18:00:01,101 ERROR pageUtil.InsideLabUpload2Action (InsideLabUpload2Action.java:205) - [lab-upload ${ownUpload}] Error occurred while processing uploaded lab file: `,
+  'java.lang.RuntimeException',
+  'Caused by: ca.uhn.hl7v2.HL7Exception',
+  'Caused by: org.xml.sax.SAXParseException',
+].join('\n');
+
+function invalidCmlJournal(marker, minute = '00', reference = ownUpload) {
+  const app = 'io.github.carlos_emr.carlos.lab.ca.all.';
+  const at = (location) => '\tat ' + app + location;
+  const time = '2026-12-05 18:' + minute + ':01,';
+  return [
+    time + `100 ERROR parsers.Factory (Factory.java:242) - [lab-upload ${reference}] Could not create message handler: ` + app + 'parsers.CMLHandler. Using default message handler instead.',
+    'ca.uhn.hl7v2.parser.EncodingNotSupportedException: ' + marker + '\rend of synthetic segment\r', at('parsers.CMLHandler.init(CMLHandler.java:90)'),
+    time + `101 ERROR parsers.Factory (Factory.java:251) - [lab-upload ${reference}] Could not create message handler`,
+    'java.lang.StringIndexOutOfBoundsException: index 3', at('parsers.DefaultGenericHandler.init(DefaultGenericHandler.java:121)'),
+    time + `102 ERROR handlers.CMLHandler (CMLHandler.java:96) - [lab-upload ${reference}] Could not upload message: `,
+    'java.lang.Exception: Unabled to continue. No valid handler found.', at('upload.MessageUploader.routeReport(MessageUploader.java:105)'),
+    time + `103 ERROR handlers.CMLHandler (CMLHandler.java:97) - [lab-upload ${reference}] Error`,
+    'java.lang.Exception: Unabled to continue. No valid handler found.', at('upload.MessageUploader.routeReport(MessageUploader.java:105)'),
+  ].join('\n');
+}
+
+function advanceJournalClock(t, milliseconds) {
+  t.mock.timers.tick(milliseconds);
+  return new Promise(resolve => setImmediate(resolve));
+}
+
+test('records a delayed four-part CML group only after its last event settles', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout']});
+  const fixture = observedFault(t, {timeoutMs: 100, intervalMs: 10, settleMs: 20});
+  const marker = 'SYNTHETIC INVALID LAB 123456AB';
+  const block = invalidCmlJournal(marker);
+  const events = block.split(/\n(?=2026-12-05 )/);
+  const confirmation = fixture.mark('invalid-lab')(marker);
+  await advanceJournalClock(t, 10);
+  for (const event of events) {
+    fixture.append(event);
+    await advanceJournalClock(t, 10);
+    assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+  }
+  await advanceJournalClock(t, 20);
+  await confirmation;
+  assert.equal(fs.readdirSync(fixture.receipts).length, 1);
+  const result = fixture.inspect([block]);
+  assert.equal(result.status, 0, result.out + result.err);
+});
+
+test('a duplicate arriving during the journal settle interval prevents a receipt', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout']});
+  const fixture = observedFault(t, {timeoutMs: 100, intervalMs: 10, settleMs: 20});
+  const confirm = fixture.mark('invalid-lab');
+  fixture.append(invalidLabPair);
+  const rejected = assert.rejects(confirm(), /Multiple indistinguishable/);
+  await advanceJournalClock(t, 10);
+  fixture.append(invalidLabPair);
+  await advanceJournalClock(t, 10);
+  await rejected;
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+});
+
+test('overlapping lab uploads cannot complete each other’s fault group', async t => {
+  const baseline = fs.readFileSync(BASELINE, 'utf8');
+  const marker = 'SYNTHETIC INVALID LAB 123456AB';
+  for (const block of [invalidLabPair, invalidCmlJournal(marker)]) {
+    const disjoint = observedFault(t);
+    const confirm = disjoint.mark('invalid-lab');
+    const [first, ...remaining] = block.split(/\n(?=2026-12-05 )/);
+    disjoint.append([first, ...remaining.map(event => event.replace(ownUpload, anotherUpload))].join('\n'));
+    await assert.rejects(confirm(marker), /could not be correlated/);
+    assert.deepEqual(fs.readdirSync(disjoint.receipts), []);
+
+    const complete = observedFault(t);
+    const accepted = complete.mark('invalid-lab');
+    const other = block.replaceAll(ownUpload, anotherUpload);
+    complete.append(other + '\n' + block);
+    await assert.rejects(accepted(marker, null), /did not identify its upload/);
+    await accepted(marker, ownUpload);
+    assert.equal(complete.inspect([block], baseline).status, 0);
+    assert.equal(complete.inspect([other, block], baseline).status, 1);
+  }
+});
+
+test('the installed CML audit requires the four journal events from the rejected synthetic file', async t => {
+  const fixture = observedFault(t);
+  const baseline = fs.readFileSync(BASELINE, 'utf8');
+  const marker = 'SYNTHETIC INVALID LAB 0A234567';
+  const block = invalidCmlJournal(marker);
+  const confirm = fixture.mark('invalid-lab');
+  fixture.append(block);
+  await assert.rejects(confirm('SYNTHETIC INVALID LAB 89ABCDEF'), /could not be correlated/);
+  await confirm(marker);
+  const result = fixture.inspect([block], baseline);
+  assert.equal(result.status, 0, result.out + result.err);
+  for (const role of ['parser', 'fallback', 'upload', 'handler']) assert.match(result.out, new RegExp('owned request invalid-cml-' + role));
+  const other = invalidCmlJournal('SYNTHETIC INVALID LAB 89ABCDEF', '01');
+  const unobserved = fixture.inspect([block, other], baseline);
+  assert.equal(unobserved.status, 1, unobserved.out);
+  assert.match(unobserved.out, /UNKNOWN.*parsers\.Factory/);
+  assert.match(unobserved.out, /UNKNOWN.*handlers\.CMLHandler/);
+  assert.doesNotMatch(unobserved.out, /89ABCDEF/);
+  const receipt = fs.readFileSync(path.join(fixture.receipts, fs.readdirSync(fixture.receipts)[0]), 'utf8');
+  assert.doesNotMatch(receipt, /SYNTHETIC|0A234567|MessageUploader|Exception/);
+  assert.equal(fixture.inspect([block, block], baseline).status, 2);
+});
+
+test('partial CML error groups and malformed receipt groups cannot qualify a package', async t => {
+  const fixture = observedFault(t);
+  const baseline = fs.readFileSync(BASELINE, 'utf8');
+  const marker = 'SYNTHETIC INVALID LAB 123456AB';
+  const block = invalidCmlJournal(marker);
+  const confirm = fixture.mark('invalid-lab');
+  fixture.append(block.split('2026-12-05 18:00:01,103')[0]);
+  await assert.rejects(confirm(marker), /could not be correlated/);
+  assert.equal(fixture.inspect([block], baseline).status, 1);
+  fs.writeFileSync(path.join(fixture.receipts, '11111111-1111-4111-8111-111111111111.json'),
+    JSON.stringify([{role: 'invalid-cml-parser', digest: 'a'.repeat(64)}]));
+  assert.equal(fixture.inspect([block], baseline).status, 2);
+  // Standalone diagnostics retain their original classification.
+  assert.equal(audit(t, [block], {baseline}).status, 0);
+});
+
+test('qualifies only the two parser errors observed during one rejected lab upload', async t => {
+  const fixture = observedFault(t);
+  const confirm = fixture.mark('invalid-lab');
+  fixture.append(invalidLabPair);
+  await confirm();
+  const owned = fixture.inspect([invalidLabPair]);
+  assert.equal(owned.status, 0, owned.err);
+  assert.match(owned.out, /owned request invalid-lab-parser/);
+  assert.match(owned.out, /owned request invalid-lab-upload/);
+  const elsewhere = invalidLabPair.replaceAll('18:00:01', '18:10:01');
+  assert.equal(fixture.inspect([invalidLabPair, elsewhere]).status, 1);
+  assert.equal(fixture.inspect([invalidLabPair, invalidLabPair]).status, 2);
+  assert.equal(fixture.inspect([elsewhere]).status, 2);
+  const receipt = fs.readFileSync(path.join(fixture.receipts, fs.readdirSync(fixture.receipts)[0]), 'utf8');
+  assert.doesNotMatch(receipt, /HL7|SAX|18:00:01|Unexpected|processing/);
+});
+
+test('requires a unique owned response and keeps unrelated errors surfaced', async t => {
+  const fixture = observedFault(t);
+  const confirm = fixture.mark('invalid-lab');
+  const other = '2026-12-05 18:00:01,101 ERROR independent.Workflow (Workflow.java:7) - synthetic secret';
+  fixture.append(invalidLabPair + '\n' + other);
+  await confirm();
+  const result = fixture.inspect([invalidLabPair, other]);
+  assert.equal(result.status, 1);
+  assert.match(result.out, /UNKNOWN.*independent.Workflow/);
+  assert.doesNotMatch(result.out, /synthetic secret/);
+  const partial = fixture.mark('invalid-lab');
+  fixture.append(invalidLabPair.split('2026-12-05 18:00:01,101')[0]);
+  await assert.rejects(partial(), /could not be correlated/);
+  const duplicate = fixture.mark('invalid-lab');
+  fixture.append(invalidLabPair + '\n' + invalidLabPair);
+  await assert.rejects(duplicate(), /Multiple/);
+});
+
+test('correlates a deliberate CPP rollback to the incident in its own HTTP response', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout']});
+  const fixture = observedFault(t, {timeoutMs: 100, intervalMs: 10, settleMs: 20});
+  const id = '00000000-0000-4500-8000-000000000001';
+  const second = '00000000-0000-4500-8000-000000000002';
+  const cpp = incident => [
+    '2026-12-05 18:00:02,050 ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:196) - '
+      + 'Unhandled org.springframework.dao.DataAccessResourceFailureException [incident ' + incident + '] in action caseManagementEntry (POST) provider=synthetic',
+    'org.springframework.dao.DataAccessResourceFailureException',
+    'Caused by: org.hibernate.exception.JDBCConnectionException',
+    'Caused by: java.sql.SQLTransientConnectionException',
+  ].join('\n');
+  const confirm = fixture.mark('cpp-rollback');
+  await assert.rejects(confirm('<p>Generic error</p>'), /identify its incident/);
+  const confirmation = confirm('<p id="incident-reference">Reference: <code>' + id + '</code><br/></p>');
+  fixture.append(cpp(second));
+  await advanceJournalClock(t, 10);
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+  fixture.append(cpp(id));
+  await advanceJournalClock(t, 10);
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+  await advanceJournalClock(t, 20);
+  await confirmation;
+  assert.equal(fixture.inspect([cpp(id)]).status, 0);
+  const result = fixture.inspect([cpp(id), cpp(second)]);
+  assert.equal(result.status, 1);
+  assert.match(result.out, /UNKNOWN.*CarlosExceptionMappingInterceptor/);
+  assert.doesNotMatch(result.out, /provider=synthetic/);
+});
+
+test('an ordinary rejection without an error needs no exemption and a missing receipt directory fails', async t => {
+  const fixture = observedFault(t);
+  const confirm = fixture.mark('invalid-lab');
+  fixture.append('2026-12-05 18:00:01,001 INFO test.Validation (Validation.java:3) - rejected');
+  await confirm();
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+  assert.equal(fixture.inspect([]).status, 0);
+  fs.rmdirSync(fixture.receipts);
+  assert.equal(fixture.inspect([]).status, 2);
+});
+
+function refusedFaxEvent(id, milliseconds = '001') {
+  return [
+    `2026-12-05 18:00:01,${milliseconds} ERROR core.FaxSender (FaxSender.java:177) - Fax send failed for fax id ${id} using provider MIDDLEWARE `,
+    'io.github.carlos_emr.carlos.fax.provider.FaxProviderException',
+    '  at io.github.carlos_emr.carlos.fax.provider.MiddlewareFaxProviderClient.sendFax:119',
+    '  at io.github.carlos_emr.carlos.fax.core.FaxSender.send:163',
+  ].join('\n');
+}
+
+test('matches a refused test relay send only to the observed fax job and its middleware error', async t => {
+  const fixture = observedFault(t);
+  const other = refusedFaxEvent('317');
+  const owned = refusedFaxEvent('924');
+  const earlier = refusedFaxEvent('924', '000');
+  fixture.append(earlier);
+  const confirm = fixture.mark('fax-relay-refusal');
+  fixture.append(other);
+  fixture.append(owned);
+  await confirm('924');
+  const [receipt] = fs.readdirSync(fixture.receipts);
+  const [record] = JSON.parse(fs.readFileSync(path.join(fixture.receipts, receipt)));
+  assert.deepEqual(Object.keys(record).sort(), ['digest', 'role']);
+  assert.equal(record.role, 'fax-relay-refusal');
+  assert.equal(fixture.inspect([owned]).status, 0);
+  const result = fixture.inspect([earlier, owned, other]);
+  assert.equal(result.status, 1);
+  assert.match(result.out, /UNKNOWN\s+2\s+ERROR core\.FaxSender/);
+  assert.doesNotMatch(result.out, /fax id (317|924)/);
+});
+
+test('refuses missing, duplicate, or different fax failures even with the same job ID', async t => {
+  const fixture = observedFault(t);
+  const confirm = fixture.mark('fax-relay-refusal');
+  await assert.rejects(confirm(''), /identify its owned fax job/);
+  const expected = refusedFaxEvent('924');
+  fixture.append(expected.replace('provider MIDDLEWARE', 'provider OTHER'));
+  fixture.append(expected.replace('MiddlewareFaxProviderClient.sendFax', 'MiddlewareFaxProviderClient.checkStatus'));
+  fixture.append(expected + '\nCaused by: java.io.IOException');
+  await assert.rejects(confirm('924'), /No matching middleware refusal/);
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+  fixture.append(expected);
+  fixture.append(refusedFaxEvent('924', '002'));
+  await assert.rejects(confirm('924'), /Multiple indistinguishable errors/);
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
 });

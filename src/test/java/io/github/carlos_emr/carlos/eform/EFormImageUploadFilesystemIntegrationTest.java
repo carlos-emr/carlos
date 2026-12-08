@@ -44,7 +44,7 @@ class EFormImageUploadFilesystemIntegrationTest extends CarlosUnitTestBase {
         boolean unreadable="Linux".equals(System.getProperty("os.name")) && exists && !Files.isReadable(destination);
         boolean allowed=!exists || Files.isWritable(destination) && !unreadable;
         Path upload=Files.writeString(scratch.resolve("upload.png"),"FAKE replacement image");
-        var request=new MockHttpServletRequest();
+        var request=new MockHttpServletRequest("POST","/carlos/eform/imageUpload");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),new LoggedInInfo());
         var security=mock(SecurityInfoManager.class);registerMock(SecurityInfoManager.class,security);
         when(security.hasPrivilege(any(),eq("_admin.eform"),eq("w"),isNull())).thenReturn(true);

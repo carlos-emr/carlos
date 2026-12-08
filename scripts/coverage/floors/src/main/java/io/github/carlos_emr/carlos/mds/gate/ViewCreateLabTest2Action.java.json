@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/gate/ViewCreateLabTest2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "4077b678e27edd7fd791bbff8216545f8227ddf9",
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "cbcc2f9ec93470931ef656039c760e46715a2a1cf28b216b72194a5a18d725cd"
+}

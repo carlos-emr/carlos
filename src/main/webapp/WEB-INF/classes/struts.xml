@@ -96,13 +96,19 @@
     <package name="carlos-default" extends="struts-default" abstract="true" strict-method-invocation="true">
         <interceptors>
             <interceptor name="carlosException" class="io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor"/>
+            <interceptor name="carlosI18n" class="io.github.carlos_emr.carlos.app.CarlosI18nInterceptor"/>
             <interceptor-stack name="carlosDefaultStack">
                 <interceptor-ref name="carlosException"/>
                 <interceptor-ref name="alias"/>
                 <interceptor-ref name="servletConfig"/>
                 <interceptor-ref name="httpMethod"/>
                 <interceptor-ref name="actionExtension"/>
-                <interceptor-ref name="i18n"/>
+                <interceptor-ref name="carlosI18n"/>
+                <!-- Enforcing baseline CSP (frame-ancestors, base-uri, object-src, form-action)
+                     is owned by ResponseDefaultsFilter for carlosDefaultStack, carlosBasicStack,
+                     non-Struts servlets, and standalone deployments, matching packaged nginx.
+                     Struts' csp interceptor remains report-only here to stage nonce-based
+                     script-src enforcement across legacy JSP views (see docs/security/content-security-policy.md). -->
                 <interceptor-ref name="csp">
                     <param name="disabled">false</param>
                     <param name="enforcingMode">false</param>

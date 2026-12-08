@@ -52,6 +52,27 @@ public final class DocumentLink {
     /** Suffix appended to the document description so link documents are recognisable in lists. */
     public static final String DESCRIPTION_SUFFIX = " (link)";
 
+    /**
+     * The file name Add Link gives the page it stores. {@code EDoc} saves every non-empty file name
+     * behind the save's {@code yyyyMMddHHmmss}, so a stored link row is named like
+     * {@code 20261207161206link}; see {@link #isStoredLinkFileName(String)}.
+     */
+    public static final String FILE_NAME = "link";
+
+    private static final Pattern STORED_FILE_NAME = Pattern.compile("(?:\\d{14})?" + FILE_NAME);
+
+    /**
+     * Whether {@code filename} is a {@code docfilename} that Add Link stores: {@link #FILE_NAME},
+     * with or without {@code EDoc}'s fourteen-digit save timestamp in front. Add HTML pages
+     * ({@code ...html}) and any other name are not link pages, whatever their content.
+     *
+     * @param filename String the document's stored file name (may be {@code null})
+     * @return boolean {@code true} only for an Add Link file name
+     */
+    public static boolean isStoredLinkFileName(String filename) {
+        return filename != null && STORED_FILE_NAME.matcher(filename).matches();
+    }
+
     /** ASCII scheme syntax; numeric opaque payloads are still explicit schemes. */
     private static final Pattern EXPLICIT_SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.\\-]*:");
 
@@ -153,6 +174,39 @@ public final class DocumentLink {
     }
 
     /**
+     * Strict no-script Content-Security-Policy for unmodified {@link #toRedirectHtml(String)} pages.
+     * Bare {@code sandbox} disables {@code <meta http-equiv="refresh">} in Chromium; this policy
+     * blocks all scripts, styles, subresources, forms, and base-URI overrides while permitting
+     * top-level meta-refresh link navigation.
+     */
+    public static final String LINK_REDIRECT_CSP =
+            "default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+
+    private static final String REDIRECT_HTML_PREFIX = "<!DOCTYPE html>\n"
+            + "<html><head>\n"
+            + "<meta charset=\"UTF-8\">\n"
+            + "<meta name=\"referrer\" content=\"no-referrer\">\n"
+            + "<meta http-equiv=\"refresh\" content=\"0; url=";
+    private static final String REDIRECT_HTML_MIDDLE = "\">\n"
+            + "</head><body>\n"
+            + "<p><a href=\"";
+    private static final String LEGACY_REDIRECT_PREFIX =
+            "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='";
+    private static final String LEGACY_REDIRECT_SUFFIX = "'\n</script>";
+
+    /** Rewrites the former Add Link format as a validated, script-free redirect. */
+    public static Optional<String> upgradeLegacyRedirectHtml(String html) {
+        if (html == null || !html.startsWith(LEGACY_REDIRECT_PREFIX) || !html.endsWith(LEGACY_REDIRECT_SUFFIX)) {
+            return Optional.empty();
+        }
+        String url = html.substring(LEGACY_REDIRECT_PREFIX.length(), html.length() - LEGACY_REDIRECT_SUFFIX.length());
+        if (url.indexOf('\'') >= 0) {
+            return Optional.empty();
+        }
+        return normalizeUrl(url).map(DocumentLink::toRedirectHtml);
+    }
+
+    /**
      * Builds the stored HTML page for a normalized link.
      *
      * <p>The page navigates with a meta refresh rather than inline script, so it works under a
@@ -166,13 +220,29 @@ public final class DocumentLink {
     public static String toRedirectHtml(String normalizedUrl) {
         String attrUrl = SafeEncode.forHtmlAttribute(normalizedUrl);
         String textUrl = SafeEncode.forHtmlContent(normalizedUrl);
-        return "<!DOCTYPE html>\n"
-                + "<html><head>\n"
-                + "<meta charset=\"UTF-8\">\n"
-                + "<meta name=\"referrer\" content=\"no-referrer\">\n"
-                + "<meta http-equiv=\"refresh\" content=\"0; url=" + attrUrl + "\">\n"
-                + "</head><body>\n"
-                + "<p><a href=\"" + attrUrl + "\" rel=\"noopener noreferrer\">" + textUrl + "</a></p>\n"
+        return REDIRECT_HTML_PREFIX + attrUrl
+                + REDIRECT_HTML_MIDDLE + attrUrl + "\" rel=\"noopener noreferrer\">" + textUrl + "</a></p>\n"
                 + "</body></html>";
+    }
+
+    /**
+     * Checks whether {@code html} is an exact, unmodified redirect document produced by
+     * {@link #toRedirectHtml(String)} for a valid web URL accepted by {@link #normalizeUrl(String)}.
+     *
+     * @param html String stored {@code docxml} body (may be {@code null})
+     * @return boolean {@code true} only when {@code html} matches {@link #toRedirectHtml(String)} byte-for-byte
+     */
+    public static boolean isGeneratedRedirectHtml(String html) {
+        if (html == null || !html.startsWith(REDIRECT_HTML_PREFIX)) {
+            return false;
+        }
+        int endOfUrl = html.indexOf(REDIRECT_HTML_MIDDLE, REDIRECT_HTML_PREFIX.length());
+        if (endOfUrl < 0) {
+            return false;
+        }
+        String rawAttrUrl = html.substring(REDIRECT_HTML_PREFIX.length(), endOfUrl);
+        String unescapedUrl = rawAttrUrl.replace("&amp;", "&").replace("&#39;", "'");
+        Optional<String> normalized = normalizeUrl(unescapedUrl);
+        return normalized.isPresent() && toRedirectHtml(normalized.get()).equals(html);
     }
 }

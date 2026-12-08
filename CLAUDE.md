@@ -141,6 +141,24 @@ The save and execution paths validate report criteria, including criteria loaded
 - Non-scripted HTML-to-PDF (forms, HRM reports, email, Messenger) goes through
   `HtmlPdfRenderService`, never a new `ITextRenderer`; see `docs/html-pdf-rendering.md`.
 
+## Patient Letter Templates
+
+- A patient letter template is HTML data, never code (AUTH-CRIT-01). Uploaded and stored `.jrxml`
+  is never compiled: no class in `report.letter`, `PatientLetterBatchService`, `ManageLetters` or
+  the letter actions may reference `net.sf.jasperreports` (`PatientLetterArchitectureUnitTest`).
+- `PatientLetterTemplateParser` is the trust boundary: default-deny elements, attributes, styles
+  (`PatientLetterCss`), embedded images (`PatientLetterImage`) and `${token}` placeholders. Only its
+  canonical output is stored, and stored rows are parsed again on every use.
+- Patient values enter a letter only as DOM text nodes (`PatientLetterHtmlComposer`). Never build
+  letter markup from a value with `html()`, `append()` or string concatenation.
+- Letters print through `PatientLetterPdfService`, which gives `HtmlPdfRenderService` one empty
+  private directory and refuses a degraded render. Templates are never served as pages: downloads
+  are attachments, previews are PDFs.
+- Managing templates needs `_admin` or `_admin.reporting` write (`PatientLetterTemplateAccess`);
+  generating letters needs `_report` read. To extend the vocabulary, add the name, add it to
+  `accepted/every-name.html`, and add a refused fixture for what it must not allow. See
+  `docs/patient-letter-templates.md`.
+
 ## Container-Provided Jakarta APIs
 
 - Tomcat 11 supplies Servlet 6.1, Pages 4.0, Expression Language 6.0 and Annotations 3.0 and
@@ -737,6 +755,12 @@ exceptions. These conventions do not authorize rewriting existing call sites.
 - Parameterized SQL queries (never concatenation)
 - File upload filename validation
 - CodeQL security scanning must pass
+
+**Account Access Revocation** (see `docs/account-access-revocation.md`):
+- Every credential or account lifecycle change (password/PIN change, admin login edit/delete, MFA reset, provider deactivation) MUST call `AccountAccessRevocationService` to revoke browser sessions, SOAP tokens, OAuth grants, and liveness cache entries.
+- Per-request liveness is enforced by `AccountLivenessResolver` (30-second Caffeine cache) across `LoginFilter`, `OAuthInterceptor`, and `WsUtils`; transient lookup errors return 503 in `LoginFilter` without invalidating the session.
+- `Login2Action` and `WsUtils` reserve lockout slots atomically via `LoginCheckLogin#isBlockAndReserve` before BCrypt and release/commit in `finally`; expired/revoked `ct1.` SOAP tokens never increment password lockout.
+- Transparent password-hash upgrades run only after active-provider and caller-eligibility checks succeed, via `SecurityDao#upgradePasswordHashIfUnchanged` (never blind full-entity `merge()`).
 
 **Static analysis (Semgrep, SpotBugs + Find Security Bugs)**: these scanners run alongside
 CodeQL/PMD and upload SARIF to the Security tab (see `docs/static-analysis-workflows.md`).

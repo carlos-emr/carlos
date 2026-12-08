@@ -63,7 +63,23 @@ public class AddEditHtml2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public AddEditHtml2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public AddEditHtml2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Creates a new instance of AddLinkAction
@@ -76,7 +92,9 @@ public class AddEditHtml2Action extends ActionSupport {
         }
 
         if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST"); response.setStatus(405); return NONE;
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
         }
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         boolean creating = "addLink".equals(this.getMode()) || "addHtml".equals(this.getMode());
@@ -159,7 +177,7 @@ public class AddEditHtml2Action extends ActionSupport {
             }
             this.setDocDesc(this.getDocDesc() + DocumentLink.DESCRIPTION_SUFFIX);
             this.setHtml(DocumentLink.toRedirectHtml(url.get()));
-            fileName = "link";
+            fileName = DocumentLink.FILE_NAME;
         } else if (this.getMode().equals("addHtml")) {
             fileName = "html";
         }

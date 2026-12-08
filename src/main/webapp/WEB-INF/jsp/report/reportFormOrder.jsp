@@ -35,20 +35,9 @@
 // get form parameters
     RptReportConfigData tableObj = new RptReportConfigData();
 
-// change order action 
+    // Writes are handled exclusively in POST-only ReportFormOrder2Action (#6628).
     String submitMoveHere = bundle.getString("report.reportFormOrder.button.moveHere");
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitMoveHere)) {
-        String itemId = request.getParameter("nameSelected") != null ? request.getParameter("nameSelected") : "";
-        String newPos = request.getParameter("position") != null ? request.getParameter("position") : "";
-        String targetId = request.getParameter("target");
-        if (targetId == null || targetId.isEmpty()) {
-            tableObj.updateRecordOrder(SAVE_AS, reportId, itemId, newPos);
-        } else {
-            tableObj.updateRecordOrder(SAVE_AS, reportId, itemId, newPos, targetId);
-        }
-    }
-// get display data
-
+    // get display data
     Vector vecConfigObj = tableObj.getConfigObj(SAVE_AS, reportId);
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>

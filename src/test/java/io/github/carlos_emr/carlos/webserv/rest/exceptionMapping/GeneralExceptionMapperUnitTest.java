@@ -86,4 +86,63 @@ class GeneralExceptionMapperUnitTest {
             });
         }
     }
+
+    @Test
+    @DisplayName("should redact raw JAXB and Jackson parser diagnostics carried in WebApplicationException")
+    void shouldRedactParserDiagnostics_whenWebApplicationExceptionHasDiagnosticBody() {
+        var raw = new jakarta.ws.rs.BadRequestException(
+                Response.status(400)
+                        .type(jakarta.ws.rs.core.MediaType.TEXT_PLAIN)
+                        .entity("JAXBException occurred : unexpected element. Expected elements are <{}secret>")
+                        .build());
+
+        Response sanitized = mapper.toResponse(raw);
+
+        assertThat(sanitized.getStatus()).isEqualTo(400);
+        assertThat(sanitized.getEntity()).isInstanceOf(ErrorResponse.class);
+        ErrorResponse body = (ErrorResponse) sanitized.getEntity();
+        assertThat(body.getCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(body.getMessage()).doesNotContain("JAXBException").doesNotContain("secret");
+
+        var raw413 = new jakarta.ws.rs.WebApplicationException(
+                Response.status(413).entity("javax.xml.stream.XMLStreamException limit").build());
+        Response sanitized413 = mapper.toResponse(raw413);
+        assertThat(sanitized413.getStatus()).isEqualTo(413);
+        assertThat(((ErrorResponse) sanitized413.getEntity()).getCode()).isEqualTo("PAYLOAD_TOO_LARGE");
+
+        var raw415 = new jakarta.ws.rs.WebApplicationException(
+                Response.status(415).entity("com.fasterxml.jackson.databind.exc.MismatchedInputException").build());
+        Response sanitized415 = mapper.toResponse(raw415);
+        assertThat(sanitized415.getStatus()).isEqualTo(415);
+        assertThat(((ErrorResponse) sanitized415.getEntity()).getCode()).isEqualTo("CLIENT_ERROR");
+
+        // Non-error WebApplicationException status passes through unchanged
+        Response redirect = Response.status(302).entity("JAXBException").build();
+        assertThat(mapper.toResponse(new jakarta.ws.rs.WebApplicationException(redirect))).isSameAs(redirect);
+    }
+
+    @Test
+    @DisplayName("should redact raw 5xx entity carried in WebApplicationException")
+    void shouldRedactServerErrorBody_whenWebApplicationExceptionIs5xx() {
+        var raw = new jakarta.ws.rs.WebApplicationException(
+                Response.status(500).entity("Internal class io.github.carlos_emr.secret failed").build());
+
+        Response sanitized = mapper.toResponse(raw);
+
+        assertThat(sanitized.getStatus()).isEqualTo(500);
+        assertThat(sanitized.getEntity()).isInstanceOf(ErrorResponse.class);
+        assertThat(((ErrorResponse) sanitized.getEntity()).getMessage()).doesNotContain("secret");
+    }
+
+    @Test
+    @DisplayName("should pass through structured ErrorResponse and clean client responses")
+    void shouldPreserveSafeResponses_forWebApplicationException() {
+        ErrorResponse existingError = ErrorResponse.of("VALIDATION_ERROR", "Malformed XML request payload.");
+        var structured = new jakarta.ws.rs.BadRequestException(
+                Response.status(400).type(jakarta.ws.rs.core.MediaType.APPLICATION_JSON).entity(existingError).build());
+        assertThat(mapper.toResponse(structured).getEntity()).isSameAs(existingError);
+
+        var cleanNotFound = new jakarta.ws.rs.NotFoundException();
+        assertThat(mapper.toResponse(cleanNotFound).getStatus()).isEqualTo(404);
+    }
 }

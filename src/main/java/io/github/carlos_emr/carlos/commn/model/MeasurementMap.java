@@ -83,7 +83,9 @@ public class MeasurementMap extends AbstractModel<Integer> {
         /** GDML laboratory systems */
         GDML, 
         /** ICL measurement mapping only; parser handler removed */
-        ICL
+        ICL,
+        /** Ontario Excelleris ORU R01 reports and imported clinic mappings */
+        ExcellerisON
     }
 
     /** Primary key for the measurement map record. */

@@ -55,6 +55,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
     private EChartDao charts;
     private OscarAppointmentDao appointments;
     private MessageTblDao messages;
+    private io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao privilegeDao;
 
     @BeforeEach
     void setUp() {
@@ -65,6 +66,8 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         charts = createAndRegisterMock(EChartDao.class);
         appointments = createAndRegisterMock(OscarAppointmentDao.class);
         messages = createAndRegisterMock(MessageTblDao.class);
+        privilegeDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        when(privilegeDao.findByObjectNames(any())).thenReturn(List.of());
         login = mock(LoggedInInfo.class);
         Provider provider = new Provider();
         provider.setProviderNo("999998");
@@ -458,10 +461,14 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
                 return true;
             });
         }
+        io.github.carlos_emr.carlos.commn.model.SecObjPrivilege measRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        measRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_measurements"));
+        measRow.setPrivilege("r");
+        measRow.setPriority(0);
+        when(privilegeDao.findByObjectNames(List.of("_measurements"))).thenReturn(List.of(measRow));
+        when(security.hasPrivilege(login, "_measurements", "r", "101")).thenReturn(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var logs = LogCapture.forLogger(EctDisplayAction.class);
-             var moduleSecurity = mockConstruction(SecurityManager.class,
-                (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
+        try (var logs = LogCapture.forLogger(EctDisplayAction.class)) {
             RecordingDisplay action = execute(request, response);
 
             assertThat(action.result).isEqualTo("success");
@@ -481,7 +488,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(action.getRoleNames(request)).isEqualTo("null,null");
             verify(security).hasPrivilege(login, "_eChart", "r", "101");
             verify(security).isAllowedAccessToPatientRecord(login, 101);
-            verify(moduleSecurity.constructed().getFirst()).hasReadAccess("_measurements", "doctor,999998");
+            verify(security).hasPrivilege(login, "_measurements", "r", "101");
             verifyNoInteractions(demographics, templates, groups, charts, messages);
         }
     }
@@ -521,8 +528,9 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldKeepModuleRefusal_whenLogoutInvalidatesSessionAfterPatientAuthorization() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"_measurements", "_measurements$101"})
+    void shouldKeepModuleRefusal_whenLogoutInvalidatesSessionAfterPatientAuthorization(String object) throws Exception {
         MockHttpServletRequest request = request("101", "9002");
         request.removeParameter("curProviderNo");
         when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
@@ -530,13 +538,17 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
             session.invalidate();
             return appointment(202, "B22222");
         });
-        try (var moduleSecurity = mockConstruction(SecurityManager.class)) {
-            RecordingDisplay action = execute(request, new MockHttpServletResponse());
-            assertThat(action.result).isNull();
-            assertThat(action.loaded).isNull();
-            verify(moduleSecurity.constructed().getFirst()).hasReadAccess("_measurements", "doctor,999998");
-            verifyNoInteractions(demographics, templates, groups, charts, messages);
-        }
+        io.github.carlos_emr.carlos.commn.model.SecObjPrivilege measRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        measRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", object));
+        measRow.setPrivilege("o");
+        measRow.setPriority(0);
+        when(privilegeDao.findByObjectNames(List.of(object))).thenReturn(List.of(measRow));
+        when(security.hasPrivilege(login, "_measurements", "r", "101")).thenReturn(false);
+        RecordingDisplay action = execute(request, new MockHttpServletResponse());
+        assertThat(action.result).isNull();
+        assertThat(action.loaded).isNull();
+        verify(security).hasPrivilege(login, "_measurements", "r", "101");
+        verifyNoInteractions(demographics, templates, groups, charts, messages);
     }
 
     @Test

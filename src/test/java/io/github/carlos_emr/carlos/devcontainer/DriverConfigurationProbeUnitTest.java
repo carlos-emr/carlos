@@ -39,7 +39,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * ({@code .devcontainer/development/config/shared/volumes/drugref2.properties}).
  *
  * <p>#6282 (commit {@code f03cfea08e}) switched the mounted settings from the MariaDB driver and URL to MySQL
- * Connector/J, the driver the dev image's DrugRef master ships, and added this probe so CI refuses settings the
+ * Connector/J, the driver the dev image's DrugRef then shipped, and added this probe so CI refuses settings the
  * image's own driver cannot load or does not accept. Before this test the probe and the settings ran only in the
  * {@code container-images.yml} image job, which is not a release plan check (#6336).
  *
@@ -175,7 +175,8 @@ class DriverConfigurationProbeUnitTest {
     void shouldPairConnectorJWithAMysqlUrl_inTheMountedDevSettings() throws Exception {
         Properties mounted = load(MOUNTED_SETTINGS);
 
-        // The pair the dev image's DrugRef master accepts (#6282); a MariaDB pair fails datasource creation there.
+        // The pair every dev image accepts: one built before DrugRef's MariaDB Connector/J migration ships only
+        // MySQL Connector/J (#6282) and cannot load a MariaDB pair; later ones map this pair onto MariaDB.
         assertThat(mounted.getProperty("db_driver")).isEqualTo(DRIVER_CLASS);
         assertThat(mounted.getProperty("db_url")).startsWith("jdbc:mysql:");
     }

@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.commn.printing.FontSettings;
 import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -149,10 +150,8 @@ public class EFormPDFServlet extends HttpServlet {
         // the calling action now performs.
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, "_eform", "r", req.getParameter("demographic_no"))) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
+        PatientRecordAccess.requireCanonicalOrGeneral(
+                securityInfoManager, loggedInInfo, req.getParameter("demographic_no"), "_eform", "r");
 
         ByteArrayOutputStream baosPDF = null;
         FileInputStream fis = null;

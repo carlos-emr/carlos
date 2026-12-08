@@ -61,6 +61,15 @@ public class IndicatorQueryHandler extends AbstractQueryHandler {
     private static final boolean showNumbers = CarlosProperties.getInstance().getBooleanProperty("SHOW_INDICATOR_DASHBOARD_NUMBERS", "true");
 
     @Override
+    public List<?> execute() {
+        logger.info("Executing Indicator Query Thread " + Thread.currentThread().getName()
+                + "[" + Thread.currentThread().getId() + "]");
+        List<?> results = super.execute();
+        graphPlots(results);
+        return results;
+    }
+
+    @Override
     public List<?> execute(String query) {
 
         logger.info("Executing Indicator Query Thread " + Thread.currentThread().getName()
@@ -81,8 +90,9 @@ public class IndicatorQueryHandler extends AbstractQueryHandler {
 
     @Override
     public void setQuery(String query) {
-        String finalQuery = super.buildQuery(query);
-        super.setQuery(finalQuery);
+        BoundQuery built = super.buildBoundQuery(query);
+        super.setBoundQuery(built);
+        super.setQuery(built.sql());
     }
 
     public List<GraphPlot[]> getGraphPlots() {
@@ -116,8 +126,10 @@ public class IndicatorQueryHandler extends AbstractQueryHandler {
     @SuppressWarnings("unchecked")
     static List<GraphPlot[]> createGraphPlots(List<?> results, boolean displayNumbers) {
         List<GraphPlot[]> graphPlotList = null;
-        if (!displayNumbers) convertCountsToPercentages(results);
-        for (Object row : results) {
+        List<?> displayRows = displayNumbers ? results : results.stream()
+                .map(row -> new java.util.LinkedHashMap<>((Map<String, Object>) row)).toList();
+        if (!displayNumbers) convertCountsToPercentages(displayRows);
+        for (Object row : displayRows) {
             if (graphPlotList == null) graphPlotList = new ArrayList<>();
             graphPlotList.add(createGraphPlots((Map<String, ?>) row, displayNumbers));
         }

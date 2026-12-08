@@ -107,6 +107,11 @@ public class LabMeasurementFilingService {
         FILED,
         /** A newer version of the report exists: nothing was archived or filed. */
         NOT_CURRENT,
+        /**
+         * ExcellerisON only: another version is current and none of its readings were on the chart,
+         * so that version's measurements were filed in place of this report's.
+         */
+        FILED_CURRENT_VERSION,
         /** The report no longer has the expected patient match: nothing was archived or filed. */
         PATIENT_CHANGED,
         /** The report is gone (its upload was cleaned up before this ran): nothing was written. */
@@ -124,6 +129,7 @@ public class LabMeasurementFilingService {
     private final MeasurementsDeletedDao measurementsDeletedDao;
     private final LabMeasurementFilingQueueDao filingQueue;
     private final BiFunction<String, IntPredicate, String> matchingLabs;
+    private final BiFunction<String, String, LabMeasurementFilingDto> filingReader;
     private int recoveryCursor;
     private int recoverySweepEnd;
 
@@ -178,6 +184,22 @@ public class LabMeasurementFilingService {
             MeasurementsDeletedDao measurementsDeletedDao,
             LabMeasurementFilingQueueDao filingQueue,
             BiFunction<String, IntPredicate, String> matchingLabs) {
+        this(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao, measurementsDeletedDao,
+                filingQueue, matchingLabs, Hl7textResultsData::readMeasurementFiling);
+    }
+
+    /** For tests: also replace how an ExcellerisON chain's current version is read for filing. */
+    LabMeasurementFilingService(
+            PlatformTransactionManager transactions,
+            Hl7TextInfoChainLockDao locks,
+            ProviderLabRoutingDao routingLocks,
+            PatientLabRoutingDao patientRoutings,
+            MeasurementDao measurementDao,
+            MeasurementsExtDao measurementsExtDao,
+            MeasurementsDeletedDao measurementsDeletedDao,
+            LabMeasurementFilingQueueDao filingQueue,
+            BiFunction<String, IntPredicate, String> matchingLabs,
+            BiFunction<String, String, LabMeasurementFilingDto> filingReader) {
         this.transactions = transactions;
         this.locks = locks;
         this.routingLocks = routingLocks;
@@ -187,6 +209,7 @@ public class LabMeasurementFilingService {
         this.measurementsDeletedDao = measurementsDeletedDao;
         this.filingQueue = filingQueue;
         this.matchingLabs = matchingLabs;
+        this.filingReader = filingReader;
     }
 
     /**
@@ -411,13 +434,49 @@ public class LabMeasurementFilingService {
         if (!Arrays.asList(patientChain).contains(labNo)) {
             throw new IllegalStateException("The incoming lab is absent from its resolved version chain");
         }
-        if (!labNo.equals(Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered()))) {
-            return Result.NOT_CURRENT;
+        String current = Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario()).trim();
+        if (!labNo.equals(current)) {
+            if (!dto.ontario() || dto.patient() == null || hasReadings(current, dto.patient())) {
+                return Result.NOT_CURRENT;
+            }
+            // ExcellerisON keeps the FIRST delivery of each distinct report, so which version is
+            // current depends on the deliveries visible when the filing runs, not only on the
+            // highest lab number. Overlapping uploads can each see an incomplete chain and each
+            // decide that another version is current: the correction's own filing saw a
+            // re-enveloped copy (a higher number) before the earlier original committed, and the
+            // copy's filing later saw the full chain. Neither filed the correction, and both
+            // filing obligations were spent. The filing that sees the current version without its
+            // readings on this chart therefore files it, under the same chain locks.
+            LabMeasurementFilingDto currentFiling = filingReader.apply(current, dto.patient().toString());
+            if (currentFiling == null || !current.equals(currentFiling.labNo().trim())
+                    || !dto.patient().equals(currentFiling.patient())) {
+                throw new IllegalStateException("The current Ontario version could not be read for filing");
+            }
+            archive(current, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)));
+            store(currentFiling.measurements());
+            // Its own pending filing, if still queued, now has nothing left to do.
+            filingQueue.complete(reportNumber(current), dto.patient());
+            return Result.FILED_CURRENT_VERSION;
         }
 
         archive(labNo, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)));
         store(dto.measurements());
         return Result.FILED;
+    }
+
+    /** The numeric id of a lab number from an Ontario version chain; a non-numeric one is a data fault. */
+    private static int reportNumber(String labNo) {
+        try {
+            return Integer.parseInt(labNo);
+        } catch (NumberFormatException malformed) {
+            throw new IllegalStateException("Malformed lab number in Ontario version history", malformed);
+        }
+    }
+
+    /** Whether any active reading of this patient's chart came from the report. */
+    private boolean hasReadings(String report, Integer patient) {
+        return measurementDao.findByValue("lab_no", report).stream()
+                .anyMatch(measurement -> patient.equals(measurement.getDemographicId()));
     }
 
     private boolean belongsToPatientChart(int report, Integer patient) {

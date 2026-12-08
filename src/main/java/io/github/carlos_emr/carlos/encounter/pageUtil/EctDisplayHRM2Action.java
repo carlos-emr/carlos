@@ -18,6 +18,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -36,7 +37,27 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
 
     private static Logger logger = MiscUtils.getLogger();
     private static final String cmd = "HRM";
-    private OscarLogDao oscarLogDao = (OscarLogDao) SpringUtils.getBean(OscarLogDao.class);
+    private final transient OscarLogDao oscarLogDao;
+
+    /**
+     * Constructs an {@code EctDisplayHRM2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayHRM2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(OscarLogDao.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayHRM2Action} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param oscarLogDao OscarLogDao for audit log lookups
+     */
+    public EctDisplayHRM2Action(SecurityInfoManager securityInfoManager,
+            OscarLogDao oscarLogDao) {
+        super(securityInfoManager);
+        this.oscarLogDao = oscarLogDao;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);

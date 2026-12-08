@@ -38,6 +38,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
+import io.github.carlos_emr.carlos.commn.dto.FacilityFormDto;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -175,7 +176,8 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
         FacilityManager2Action action = new FacilityManager2Action();
         assertThat(action.execute()).isEqualTo("edit");
 
-        assertThat(action.getFacility()).isSameAs(facility);
+        assertThat(action.getFacility().getId()).isEqualTo(3);
+        assertThat(action.getFacility().getName()).isEqualTo("FAKE Facility");
         assertThat(request.getAttribute("id")).isEqualTo(3);
     }
 
@@ -214,7 +216,10 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(session).thenReturn(null);
         FacilityManager2Action action = new FacilityManager2Action();
-        action.setFacility(new Facility("FAKE New", "FAKE description"));
+        FacilityFormDto posted = new FacilityFormDto();
+        posted.setName("FAKE New");
+        posted.setDescription("FAKE description");
+        action.setFacility(posted);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -222,15 +227,47 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(facilities);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreserveHicAndRegistrySettings_whenOmittedFromTheFacilityEdit(boolean omitSettings) {
+        dispatch("POST", "save");
+        grant("w");
+        var existing = new Facility("FAKE Original", "FAKE description");
+        existing.setId(3);
+        existing.setHic(true);
+        existing.setEnableHealthNumberRegistry(true);
+        when(facilities.find(Integer.valueOf(3))).thenReturn(existing);
+        if (!omitSettings) {
+            request.setParameter("facility.hic", "false");
+            request.setParameter("facility.enableHealthNumberRegistry", "false");
+        }
+        var posted = new FacilityFormDto();
+        posted.setName("FAKE Renamed");
+        posted.setDescription("FAKE description");
+        var action = spy(new FacilityManager2Action());
+        doReturn("Facility saved").when(action).getText(anyString(), anyString());
+        action.setFacility(posted);
+
+        assertThat(action.execute()).isEqualTo("list");
+
+        verify(facilities).merge(existing);
+        assertThat(existing.getName()).isEqualTo("FAKE Renamed");
+        assertThat(existing.isHic()).isEqualTo(omitSettings);
+        assertThat(existing.isEnableHealthNumberRegistry()).isEqualTo(omitSettings);
+    }
+
     @Test
     @DisplayName("should save a new facility posted by an administration writer")
     void shouldPersistFacility_whenSaveIsPostedWithAdministrationWrite() {
         dispatch("POST", "save");
+        request.removeParameter("id");
         grant("w");
         Facility current = new Facility("FAKE Current", "FAKE description");
         current.setId(1);
         when(session.getCurrentFacility()).thenReturn(current);
-        Facility posted = new Facility("FAKE New", "FAKE description");
+        FacilityFormDto posted = new FacilityFormDto();
+        posted.setName("FAKE New");
+        posted.setDescription("FAKE description");
         org.mockito.Mockito.doAnswer(invocation -> {
             invocation.<Facility>getArgument(0).setId(9);
             return null;
@@ -243,7 +280,9 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
 
         ArgumentCaptor<Facility> saved = ArgumentCaptor.forClass(Facility.class);
         verify(facilities).persist(saved.capture());
-        assertThat(saved.getValue()).isSameAs(posted);
+        assertThat(saved.getValue().getName()).isEqualTo("FAKE New");
+        assertThat(saved.getValue().getDescription()).isEqualTo("FAKE description");
+        assertThat(saved.getValue().isDisabled()).isFalse();
         assertThat(request.getAttribute("id")).isEqualTo(9);
     }
 }
