@@ -105,10 +105,16 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
                 item.setDate(date);
                 hash = Math.abs(winName.hashCode());
 
+                // The earlier versions of this report, so the viewer lists its history as it did in OSCAR 19
+                // and as the Inbox's link does. HRMUtil joins their numeric ids with commas; the viewer
+                // checks each against the displayed report before showing it.
+                Object earlierVersions = hrmDocument.get("duplicateLabIds");
+                String versionsParameter = earlierVersions instanceof String ids && ids.matches("\\d+(,\\d+)*")
+                        ? "&duplicateLabIds=" + ids : "";
                 // The chart's patient, so a report linked to more than one patient acts for this one (#5060).
                 // 900 wide: the report page needs about 870 px, so 800 scrolled sideways (#3711).
                 url = "popupPage(700,900,'" + hash + "', '" + request.getContextPath() + "/hospitalReportManager/Display?id=" + hrmDocumentId
-                        + "&segmentID=" + hrmDocumentId + chartPatientParameter + "');";
+                        + "&segmentID=" + hrmDocumentId + chartPatientParameter + versionsParameter + "');";
 
                 String labRead = "";
                 if (!oscarLogDao.hasRead(user, "hrm", hrmDocumentId)) {
