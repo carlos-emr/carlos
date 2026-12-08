@@ -1,8 +1,8 @@
 blocker facility-none-enabled | no enabled Facility row
 blocker clinic-missing | the clinic table is empty
 blocker no-properties | oscar.properties not provided
-blocker B2-unknown-columns | 3 table(s) carry columns the manifest does not know
-info adaptive-columns | 13 column(s) in 9 table(s) the OSCAR 19 map does not carry will fill CARLOS's same-named columns
-advisory columns-need-ruling | 5 source column(s) share a name with a CARLOS column the import does not fill from them
+blocker B2-unknown-columns | 4 table(s) carry columns the manifest does not know
+info adaptive-columns | 11 column(s) in 8 table(s) the OSCAR 19 map does not carry will fill CARLOS's same-named columns
+advisory columns-need-ruling | 7 source column(s) share a name with a CARLOS column the import does not fill from them
 info source-fingerprint | source schema matches OSCAR's dated scripts through update-2016-03-30.sql; 11 script(s) only later lines (stable, Open-O) carry are present too
 info inventory | database inventory

@@ -131,10 +131,13 @@ merge table, `classify_unfilled_columns` rules on each CARLOS column the map
 leaves unfilled, keyed by CARLOS's spelling:
 
 - `adaptive`: `{column: {"origin": <dated script or "">, "type": <CARLOS
-  COLUMN_TYPE>}}`, on copy tables only. carlos-ctl 1.4.0 (ETL contract 8)
-  copies the dump's same-named column into it only when the dump's
-  declaration can hold no value CARLOS's cannot. It decides from the two
-  declarations before reading a row:
+  COLUMN_TYPE>, "nullable": <CARLOS's declaration; null where the server
+  decides it, a TIMESTAMP that says neither>, "primitive": true <only when
+  a CARLOS entity reads it as a Java primitive>}}`, on copy tables only.
+  carlos-ctl 1.4.0 (ETL contract 8) copies the dump's same-named column into
+  it only when every value the dump's declaration allows arrives unchanged.
+  It decides from the two declarations before reading a row. First the type
+  (`adaptive_type_refusal`):
   - integers: one that holds the whole range (signed into unsigned never,
     unsigned into signed only when the target is wider; ZEROFILL is
     unsigned);
@@ -147,10 +150,17 @@ leaves unfilled, keyed by CARLOS's spelling:
     inner spaces are part of a value. `column_base_type` writes the type
     as the server's COLUMN_TYPE does, members included.
 
+  Then the values the copy itself would rewrite (`adaptive_value_refusal`):
+  no NULL the dump's column can hold (nullable, or not reported) into a
+  column CARLOS declares NOT NULL or reads as a primitive, where it would
+  become the type's zero; and no DATE, DATETIME or TIMESTAMP into a nullable
+  one, where a zero date would become NULL. A ruling that does not say is
+  read the way that refuses.
+
   A copied column therefore never meets the width check's refusal, which no
-  `--accept` clears. Any other column is archived as before, and the
-  preflight asks for a ruling and gives the reason. `origin` is cited in the
-  operator's ledger.
+  `--accept` clears, and none of its values changes. Any other column is
+  archived as before, and the preflight asks for a ruling and gives the
+  reason. `origin` is cited in the operator's ledger.
 - `held`: `{column: reason}`, never filled this way. The reasons, first match
   wins: a merge table (its rows are matched against the CARLOS seed); a login
   or credential table (`ADAPTIVE_LOGIN_TABLES`, `CREDENTIAL_TABLES`); a
@@ -171,10 +181,13 @@ columns and the overlays.
 With `--ctl-src`, the generator also rewrites a second block in
 `o19_preflight.py`, between `BEGIN GENERATED SCHEMA PATCHES` and its end
 marker: the dated `update-YYYY-MM-DD*.sql` scripts and, for each, the tables
-and columns it left standing. The CLI's `source-fingerprint` finding matches
-a dump against it to report the dump's OSCAR line and patch level. The finding
-is informational and changes nothing in the run. The scripts come
-from the O19 checkout (`oscar`) and from CARLOS's frozen legacy set,
+and columns it left standing. What a script left standing is read in
+statement order, so a script that drops a table and creates it again
+(`update-2011-04-01.sql` and `DemographicContact`) left the new one, and one
+that creates and then drops it left nothing. The CLI's `source-fingerprint`
+finding matches a dump against it to report the dump's OSCAR line and patch
+level. The finding is informational and changes nothing in the run. The
+scripts come from the O19 checkout (`oscar`) and from CARLOS's frozen legacy set,
 `database/mysql/updates/`, dated before `CARLOS_LEGACY_PATCHES_FROM`
 (`later`: what stable lines and Open-O added after OSCAR 19 forked). A `later`
 script is never credited with an object an OSCAR 19 install creates itself,

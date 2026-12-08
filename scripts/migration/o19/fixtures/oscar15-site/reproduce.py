@@ -16,14 +16,18 @@ the export came from and what the results mean.
     python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \\
         --carlos-ctl /path/to/carlos-ctl --socket /run/mysqld/mysqld.sock --check
 
---check compares the run with expected/ and exits 1 on any difference;
---write-expected records a run there instead, after a deliberate change to
-the manifests or to carlos-ctl."""
+Each run creates its own scratch database (a new name unless --database
+gives one, which must not exist yet) and drops only that database, unless
+--keep is given. --check compares the run with expected/ and exits 1 on any
+difference; --write-expected replaces expected/ with the run, whole, after a
+deliberate change to the manifests or to carlos-ctl."""
 
 import argparse
 import difflib
 import json
 import os
+import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -38,6 +42,43 @@ EXPECTED = HERE / "expected"
 COMPARED = ("adaptation-ledger.txt", "adaptation-ledger.json",
             "source-fingerprint.json", "preflight-source.findings.txt",
             "preflight-import.findings.txt")
+
+#: every file a run writes to its output directory; all are removed first,
+#: so a file left by an earlier run into the same --out is never read as
+#: this run's
+OUTPUTS = COMPARED + ("schema.sql", "preflight-source.txt",
+                      "preflight-source.json", "preflight-import.json")
+
+#: the standalone preflight's exit codes that carry a verdict (go, go with
+#: acknowledgements, no-go; this fixture's is no-go). 3 is a tool error,
+#: after which no report of this run exists.
+VERDICT_EXIT_CODES = (0, 1, 2)
+
+#: client options MariaDB reads only as the first ones on its command line
+OPTION_FILE_ARGS = ("--defaults-file", "--defaults-extra-file", "--no-defaults",
+                    "--defaults-group-suffix", "--print-defaults")
+
+#: COLUMN_TYPE as information_schema spells the declarations this export
+#: carries, and nothing else: each is spliced into CREATE TABLE as written,
+#: so one outside this grammar is refused before any SQL is built. An ENUM
+#: or SET member is single-quoted, with '' for a quote and \\ for a
+#: backslash, and holds no control character.
+_NUMBER = r"\(\d{1,5}(?:,\d{1,3})?\)"
+_PLAIN_TYPE = (r"(?:tinyint|smallint|mediumint|int|bigint|bit|decimal|float|"
+               r"double|char|varchar|binary|varbinary|tinytext|text|"
+               r"mediumtext|longtext|tinyblob|blob|mediumblob|longblob|date|"
+               r"datetime|timestamp|time|year)(?:" + _NUMBER + r")?"
+               r"(?: unsigned)?(?: zerofill)?")
+_MEMBER = r"'(?:[^'\\\x00-\x1f\x7f]|''|\\\\)*'"
+_LIST_TYPE = r"(?:enum|set)\(" + _MEMBER + r"(?:," + _MEMBER + r")*\)"
+COLUMN_TYPE_RE = re.compile(_PLAIN_TYPE + "|" + _LIST_TYPE)
+
+#: a scratch database name given with --database
+DATABASE_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
+
+#: the client's prompting forms: every connection of the run is its own
+#: client process, so each would prompt again
+PROMPT_ARGS = ("-p", "--password")
 
 
 def read_tsv(path):
@@ -76,8 +117,26 @@ def quote(name):
     return "`" + name.replace("`", "``") + "`"
 
 
+def column_line(c):
+    """One column of a CREATE TABLE, from an export row, refusing any
+    declaration outside the grammar this script splices into SQL."""
+    where = "{}.{}".format(c["TABLE_NAME"], c["COLUMN_NAME"])
+    if not COLUMN_TYPE_RE.fullmatch(c["COLUMN_TYPE"] or ""):
+        raise SystemExit(f"columns.tsv: {where}: COLUMN_TYPE {c['COLUMN_TYPE']!r} "
+                         "is outside the declarations this script accepts")
+    if c["IS_NULLABLE"] not in ("YES", "NO"):
+        raise SystemExit(f"columns.tsv: {where}: IS_NULLABLE {c['IS_NULLABLE']!r}")
+    line = "{} {}".format(quote(c["COLUMN_NAME"]), c["COLUMN_TYPE"])
+    if c["IS_NULLABLE"] == "NO":
+        line += " NOT NULL"
+    if "auto_increment" in (c["EXTRA"] or "").lower():
+        line += " AUTO_INCREMENT"
+    return line
+
+
 def schema_ddl(database):
-    """CREATE statements for an empty copy of the export's schema.
+    """CREATE TABLE statements for an empty copy of the export's schema,
+    into `database`, which the caller creates (and alone may drop).
 
     latin1 is OSCAR 15's default character set and the export names none;
     it is also the cautious reading for the capacity rule, which counts a
@@ -96,19 +155,11 @@ def schema_ddl(database):
     tables = {}
     for row in columns:
         tables.setdefault(row["TABLE_NAME"], []).append(row)
-    out = [f"DROP DATABASE IF EXISTS {quote(database)};",
-           f"CREATE DATABASE {quote(database)} DEFAULT CHARACTER SET latin1;",
-           f"USE {quote(database)};"]
+    out = [f"USE {quote(database)};"]
     for table, cols in tables.items():
-        lines, auto = [], []
-        for c in cols:
-            line = "{} {}".format(quote(c["COLUMN_NAME"]), c["COLUMN_TYPE"])
-            if c["IS_NULLABLE"] == "NO":
-                line += " NOT NULL"
-            if "auto_increment" in (c["EXTRA"] or "").lower():
-                line += " AUTO_INCREMENT"
-                auto.append(c["COLUMN_NAME"])
-            lines.append(line)
+        lines = [column_line(c) for c in cols]
+        auto = [c["COLUMN_NAME"] for c in cols
+                if "auto_increment" in (c["EXTRA"] or "").lower()]
         key = [name for _seq, name in sorted(primary.get(table, []))] or \
             [c["COLUMN_NAME"] for c in cols if c["COLUMN_KEY"] == "PRI"]
         if key:
@@ -127,6 +178,169 @@ def findings_text(report):
                    for f in report["findings"])
 
 
+def refused_client_arg(mysql_args):
+    """The SHAPE of a --mysql-arg that prompts for a password or carries
+    one, if any: never the argument itself, which may be the password.
+
+    An attached password (-pSECRET, --password=SECRET, or a long option
+    the client reads as --password, such as --pass=SECRET) would be in
+    every client's process arguments, and in the traceback of a failed
+    load. The standalone preflight refuses the same shapes
+    (refused_client_arg_shape), but only once it runs, after the schema
+    load; this refuses them before the first client starts. A password
+    comes from an option file (--defaults-extra-file)."""
+    for a in mysql_args:
+        name = a.split("=", 1)[0]
+        if a in PROMPT_ARGS or (len(name) >= len("--pas")
+                                and "--password".startswith(name)):
+            return ("'--password=...' (password on the command line)"
+                    if "=" in a else "'-p' or '--password' (prompt)")
+        if a.startswith("-p") and not a.startswith("--"):
+            return "'-p...' (password on the command line)"
+    return None
+
+
+def client_args(args):
+    """The MariaDB client arguments every connection of the run uses: any
+    option-file argument first (the client reads those only there), then
+    the socket and the user, then the other --mysql-arg values in order."""
+    first = [a for a in args.mysql_arg if a.split("=", 1)[0] in OPTION_FILE_ARGS]
+    rest = [a for a in args.mysql_arg if a not in first]
+    return first + ["--socket=" + args.socket, "--user=" + args.user] + rest
+
+
+def run_sql(args, client, sql, *, check=True, capture=False):
+    """Run `sql` through the MariaDB client. The command is an argument list
+    of the operator's own client and options (shell=False); the SQL goes in
+    on stdin and names only validated identifiers."""
+    command = [args.mysql_cmd] + client
+    # The operator's own MariaDB client and options from this script's command line, as an argument
+    # list with no shell; the SQL is stdin and holds only validated names and declarations.
+    return subprocess.run(command, input=sql.encode("utf-8"), check=check, capture_output=capture, shell=False)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
+
+
+def database_exists(args, client, database):
+    """Whether `database` (a validated name) exists on the server."""
+    done = run_sql(args, client,
+                   "SELECT COUNT(*) FROM information_schema.SCHEMATA "
+                   f"WHERE SCHEMA_NAME = '{database}';",
+                   capture=True)
+    return done.stdout.decode("utf-8").split()[-1:] != ["0"]
+
+
+def under(path, directory):
+    """Whether `path` is `directory` or inside it, symlinks resolved."""
+    path, directory = path.resolve(), directory.resolve()
+    return path == directory or directory in path.parents
+
+
+def write_expected(out):
+    """Replace expected/ with this run's outputs as one set: staged in a
+    sibling directory, then swapped in by two renames, under a lock that
+    refuses a second --write-expected running at the same time."""
+    lock = HERE / ".write-expected.lock"
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise SystemExit(f"another --write-expected is running (or one stopped: "
+                         f"remove {lock} if none is)")
+    staged = Path(tempfile.mkdtemp(prefix=".expected.", dir=HERE))
+    retired = None
+    try:
+        for name in COMPARED:
+            shutil.copyfile(out / name, staged / name)
+        # the report as a clinic reads it, without this run's directory
+        text = (out / "preflight-source.txt").read_text(encoding="utf-8")
+        (staged / "preflight-source.txt").write_text(
+            text.replace(str(out), "<run directory>"), encoding="utf-8")
+        os.chmod(staged, 0o755)
+        if EXPECTED.exists():
+            retired = HERE / (staged.name + ".old")
+            os.replace(EXPECTED, retired)
+        os.replace(staged, EXPECTED)
+    finally:
+        if staged.exists():
+            shutil.rmtree(staged)
+        if retired is not None and retired.exists():
+            if EXPECTED.exists():
+                shutil.rmtree(retired)
+            else:
+                os.replace(retired, EXPECTED)
+        lock.rmdir()
+
+
+def check_expected(out):
+    """Compare the run with expected/; 1 on any difference, else 0."""
+    differ = False
+    for name in COMPARED:
+        want = (EXPECTED / name).read_text(encoding="utf-8")
+        got = (out / name).read_text(encoding="utf-8")
+        if want != got:
+            differ = True
+            print("DIFFERS: " + name)
+            sys.stdout.writelines(list(difflib.unified_diff(
+                want.splitlines(True), got.splitlines(True),
+                "expected/" + name, str(out / name)))[:80])
+    print("check: " + ("FAILED" if differ else "every compared output "
+                       "matches expected/"))
+    return 1 if differ else 0
+
+
+def run_checks(args, ctl, client, out):
+    """Both modes' checks and the ledger over the loaded scratch database,
+    written to `out`."""
+    standalone = ctl / "carlos_ctl" / "o19_preflight.py"
+    # source mode: the file a clinic copies to its OSCAR server, run on its
+    # own (-I: no PYTHONPATH, nothing imported from the package)
+    command = ([sys.executable, "-I", str(standalone), "--db", args.database,
+                "--mysql-cmd", args.mysql_cmd, "--province", args.province,
+                "--json", str(out / "preflight-source.json")]
+               + ["--mysql-arg=" + a for a in client])
+    with open(out / "preflight-source.txt", "wb") as text:
+        # This interpreter running the carlos-ctl checkout's own preflight file, as an argument list
+        # with no shell; every other argument is a validated name or the operator's own option.
+        done = subprocess.run(command, stdout=text, stderr=subprocess.STDOUT, check=False, shell=False)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
+    if done.returncode not in VERDICT_EXIT_CODES:
+        raise SystemExit(f"source-mode preflight failed (exit {done.returncode}); "
+                         f"see {out / 'preflight-source.txt'}")
+    if not (out / "preflight-source.json").is_file():
+        raise SystemExit("source-mode preflight wrote no report; see "
+                         f"{out / 'preflight-source.txt'}")
+    source = json.loads((out / "preflight-source.json").read_text())
+    (out / "preflight-source.findings.txt").write_text(
+        findings_text(source), encoding="utf-8")
+
+    # import mode, with the installed manifests as `import-o19 --dry-run`
+    # reads them
+    os.environ["CARLOS_CTL_O19_MANIFEST_DIR"] = str(args.manifest_dir)
+    sys.path.insert(0, str(ctl))
+    from carlos_ctl import o19_preflight, o19etl, o19ledger, o19map_schema
+    o19map_schema.bind(args.province)
+    query = o19_preflight.make_cli_query(args.mysql_cmd, client, args.database)
+    report = o19_preflight.run_checks(query, province=args.province,
+                                      schema_map=o19map_schema,
+                                      db_name=args.database)
+    (out / "preflight-import.json").write_text(
+        json.dumps(report, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    (out / "preflight-import.findings.txt").write_text(
+        findings_text(report), encoding="utf-8")
+    fingerprint = next((f.get("data") for f in report["findings"]
+                        if f["id"] == "source-fingerprint"), None)
+    (out / "source-fingerprint.json").write_text(
+        json.dumps(fingerprint, indent=1, sort_keys=True) + "\n",
+        encoding="utf-8")
+    staged = o19etl.introspect_columns(query, args.database)
+    ledger = o19ledger.build(o19map_schema.TABLES, staged, args.province,
+                             o19map_schema.SCHEMA_MAP_VERSION, fingerprint)
+    (out / "adaptation-ledger.json").write_text(
+        json.dumps(ledger, indent=1, sort_keys=True), encoding="utf-8")
+    (out / "adaptation-ledger.txt").write_text(
+        o19ledger.render_text(ledger), encoding="utf-8")
+    print(o19ledger.summary(ledger))
+    print("source mode verdict: {}; import mode verdict: {}".format(
+        source.get("verdict"), report.get("verdict")))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--carlos-ctl", required=True, type=Path,
@@ -141,113 +355,83 @@ def main():
     ap.add_argument("--user", default="root")
     ap.add_argument("--mysql-arg", action="append", default=[],
                     help="another client argument (repeatable), e.g. "
-                         "--mysql-arg=--defaults-extra-file=PATH")
-    ap.add_argument("--database", default="carlos_oscar15_site_fixture",
-                    help="the scratch database to (re)create")
+                         "--mysql-arg=--defaults-extra-file=PATH; an "
+                         "option-file argument is passed first")
+    ap.add_argument("--database",
+                    help="the scratch database to create, which must not "
+                         "exist yet (default: a new carlos_oscar15_site_* "
+                         "name for each run)")
     ap.add_argument("--province", default="on", choices=("on", "bc"))
     ap.add_argument("--out", type=Path,
                     help="where to write the run (default: a new directory "
-                         "under the system temporary directory)")
+                         "under the system temporary directory); never "
+                         "expected/ or inside it")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true",
                       help="compare the run with expected/; exit 1 on any "
                            "difference")
     mode.add_argument("--write-expected", action="store_true",
-                      help="record the run in expected/")
+                      help="replace expected/ with the run")
     ap.add_argument("--keep", action="store_true",
                     help="keep the scratch database afterwards")
     args = ap.parse_args()
 
     ctl = args.carlos_ctl.resolve()
-    standalone = ctl / "carlos_ctl" / "o19_preflight.py"
-    if not standalone.is_file():
+    if not (ctl / "carlos_ctl" / "o19_preflight.py").is_file():
         ap.error(f"no carlos_ctl/o19_preflight.py under {ctl}")
     if not (args.manifest_dir / "o19map_schema.json").is_file():
         ap.error(f"no o19map_schema.json in {args.manifest_dir}")
+    if args.database is None:
+        args.database = "carlos_oscar15_site_" + secrets.token_hex(6)
+    elif not DATABASE_RE.fullmatch(args.database):
+        ap.error("--database takes letters, digits and underscores only")
+    refused = refused_client_arg(args.mysql_arg)
+    if refused is not None:
+        ap.error(f"--mysql-arg {refused} is refused: give the password in an "
+                 "option file, --mysql-arg=--defaults-extra-file=PATH")
+    if args.out is not None and under(args.out, EXPECTED):
+        ap.error("--out must not be expected/ or inside it: --write-expected "
+                 "is how expected/ changes")
     out = args.out or Path(tempfile.mkdtemp(prefix="oscar15-site-"))
     out.mkdir(parents=True, exist_ok=True)
-    client = ["--socket=" + args.socket, "--user=" + args.user] + args.mysql_arg
+    for name in OUTPUTS:
+        (out / name).unlink(missing_ok=True)
+    client = client_args(args)
 
+    # every declaration is checked before the server is touched
     ddl, table_count, column_count = schema_ddl(args.database)
-    (out / "schema.sql").write_text(ddl, encoding="utf-8")
-    subprocess.run([args.mysql_cmd] + client, input=ddl.encode("utf-8"),
-                   check=True)
-    print(f"loaded {table_count} tables, {column_count} columns into {args.database}")
+    create = f"CREATE DATABASE {quote(args.database)} DEFAULT CHARACTER SET latin1;\n"
+    (out / "schema.sql").write_text(create + ddl, encoding="utf-8")
+    if database_exists(args, client, args.database):
+        raise SystemExit(f"database {args.database} already exists: this script "
+                         "drops only a database it created; name a new one")
+    created = cleanup_failed = False
     try:
-        # source mode: the file a clinic copies to its OSCAR server, run on
-        # its own (-I: no PYTHONPATH, nothing imported from the package)
-        with open(out / "preflight-source.txt", "wb") as text:
-            subprocess.run(
-                [sys.executable, "-I", str(standalone), "--db", args.database,
-                 "--mysql-cmd", args.mysql_cmd, "--province", args.province,
-                 "--json", str(out / "preflight-source.json")]
-                + ["--mysql-arg=" + a for a in client],
-                stdout=text, stderr=subprocess.STDOUT, check=False)
-        source = json.loads((out / "preflight-source.json").read_text())
-        (out / "preflight-source.findings.txt").write_text(
-            findings_text(source), encoding="utf-8")
-
-        # import mode, with the installed manifests as `import-o19 --dry-run`
-        # reads them
-        os.environ["CARLOS_CTL_O19_MANIFEST_DIR"] = str(args.manifest_dir)
-        sys.path.insert(0, str(ctl))
-        from carlos_ctl import o19_preflight, o19etl, o19ledger, o19map_schema
-        o19map_schema.bind(args.province)
-        query = o19_preflight.make_cli_query(args.mysql_cmd, client,
-                                             args.database)
-        report = o19_preflight.run_checks(query, province=args.province,
-                                          schema_map=o19map_schema,
-                                          db_name=args.database)
-        (out / "preflight-import.json").write_text(
-            json.dumps(report, indent=1, sort_keys=True) + "\n",
-            encoding="utf-8")
-        (out / "preflight-import.findings.txt").write_text(
-            findings_text(report), encoding="utf-8")
-        fingerprint = next((f.get("data") for f in report["findings"]
-                            if f["id"] == "source-fingerprint"), None)
-        (out / "source-fingerprint.json").write_text(
-            json.dumps(fingerprint, indent=1, sort_keys=True) + "\n",
-            encoding="utf-8")
-        staged = o19etl.introspect_columns(query, args.database)
-        ledger = o19ledger.build(o19map_schema.TABLES, staged, args.province,
-                                 o19map_schema.SCHEMA_MAP_VERSION, fingerprint)
-        (out / "adaptation-ledger.json").write_text(
-            json.dumps(ledger, indent=1, sort_keys=True), encoding="utf-8")
-        (out / "adaptation-ledger.txt").write_text(
-            o19ledger.render_text(ledger), encoding="utf-8")
-        print(o19ledger.summary(ledger))
-        print("source mode verdict: {}; import mode verdict: {}".format(
-            source.get("verdict"), report.get("verdict")))
+        # no IF NOT EXISTS: a database another session created in the
+        # meantime makes this fail, and is never this run's to drop
+        run_sql(args, client, create)
+        created = True
+        run_sql(args, client, ddl)
+        print(f"loaded {table_count} tables, {column_count} columns into {args.database}")
+        run_checks(args, ctl, client, out)
     finally:
-        if not args.keep:
-            subprocess.run([args.mysql_cmd] + client,
-                           input=f"DROP DATABASE IF EXISTS {quote(args.database)};".encode(),
-                           check=False)
+        if created and args.keep:
+            print(f"kept the scratch database {args.database}")
+        elif created:
+            dropped = run_sql(args, client, f"DROP DATABASE {quote(args.database)};",
+                              check=False)
+            if dropped.returncode != 0:
+                cleanup_failed = True
+                print(f"ERROR: could not drop the scratch database {args.database}; "
+                      "drop it by hand", file=sys.stderr)
     print(f"run written to {out}")
-
+    if cleanup_failed:
+        return 2
     if args.write_expected:
-        EXPECTED.mkdir(exist_ok=True)
-        for name in COMPARED:
-            shutil.copyfile(out / name, EXPECTED / name)
-        # the report as a clinic reads it, without this run's directory
-        text = (out / "preflight-source.txt").read_text(encoding="utf-8")
-        (EXPECTED / "preflight-source.txt").write_text(
-            text.replace(str(out), "<run directory>"), encoding="utf-8")
+        write_expected(out)
         print("expected/ updated")
     elif args.check:
-        differ = False
-        for name in COMPARED:
-            want = (EXPECTED / name).read_text(encoding="utf-8")
-            got = (out / name).read_text(encoding="utf-8")
-            if want != got:
-                differ = True
-                print("DIFFERS: " + name)
-                sys.stdout.writelines(list(difflib.unified_diff(
-                    want.splitlines(True), got.splitlines(True),
-                    "expected/" + name, str(out / name)))[:80])
-        print("check: " + ("FAILED" if differ else "every compared output "
-                           "matches expected/"))
-        return 1 if differ else 0
+        return check_expected(out)
     return 0
 
 

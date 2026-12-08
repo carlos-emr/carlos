@@ -2128,7 +2128,28 @@ class TestAdaptiveColumnRulings(unittest.TestCase):
                 self.assertEqual(self.gen.column_base_type(definition),
                                  expected)
 
-    def rulings(self, tables, extra_sql="", origins=None):
+    def test_a_declaration_says_whether_the_column_holds_null(self):
+        for definition, expected in (
+                ("varchar(255) DEFAULT NULL", True),
+                ("int(11)", True),
+                ("int(11) NOT NULL DEFAULT 0", False),
+                ("INT NOT  NULL", False),
+                ("int PRIMARY KEY", False),
+                ("tinyint(1) NULL", True),
+                # a string literal is data, never the attribute
+                ("varchar(20) DEFAULT 'not null'", True),
+                ("varchar(20) COMMENT 'NOT NULL in OSCAR 15'", True),
+                ("varchar(20) NOT NULL COMMENT 'may be null'", False),
+                # a TIMESTAMP that says neither is the server's to decide
+                ("timestamp", None),
+                ("timestamp DEFAULT CURRENT_TIMESTAMP", None),
+                ("timestamp NULL DEFAULT NULL", True),
+                ("timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP", False),
+                ("datetime", True), ("date NOT NULL", False)):
+            with self.subTest(definition=definition):
+                self.assertIs(self.gen.column_nullable(definition), expected)
+
+    def rulings(self, tables, extra_sql="", origins=None, primitives=None):
         """classify_unfilled_columns over a two-file CARLOS migration set:
         a genesis baseline and one forward migration (`extra_sql`)."""
         baseline = (
@@ -2153,7 +2174,7 @@ class TestAdaptiveColumnRulings(unittest.TestCase):
                 ADAPTIVE_LOGIN_TABLES={"security": "sign-in credentials"},
                 CREDENTIAL_TABLES=())
             self.gen.classify_unfilled_columns(tables, carlos, files,
-                                               origins or {}, ov)
+                                               origins or {}, ov, primitives)
         return tables
 
     def test_each_rule_holds_its_own_columns(self):
@@ -2166,7 +2187,8 @@ class TestAdaptiveColumnRulings(unittest.TestCase):
             origins={"t.extra": "update-2019-03-11.sql"})
         t = tables["t"]
         self.assertEqual(t["adaptive"], {"extra": {
-            "origin": "update-2019-03-11.sql", "type": "varchar(255)"}})
+            "origin": "update-2019-03-11.sql", "type": "varchar(255)",
+            "nullable": True}})
         self.assertEqual(t["held"]["code"], "unique key")
         self.assertEqual(t["held"]["g"], "generated column")
         self.assertIn("names parent ids", t["held"]["parentId"])
@@ -2179,6 +2201,22 @@ class TestAdaptiveColumnRulings(unittest.TestCase):
         self.assertNotIn("adaptive", tables["security"])
         # a reference table's columns are never ruled: its rows never land
         self.assertNotIn("held", tables["parent"])
+
+    def test_a_ruling_carries_carlos_nullability_and_primitives(self):
+        tables = self.rulings(
+            {"t": {"class": "copy", "cols": ["id", "name"]},
+             "parent": {"class": "reference", "cols": ["id"]}},
+            extra_sql=("ALTER TABLE t ADD COLUMN `count` INT NOT NULL "
+                       "DEFAULT 0;\n"),
+            origins={"t.count": "update-2015-01-01.sql",
+                     "t.extra": "update-2019-03-11.sql"},
+            primitives={"T": ["COUNT", "extra"], "other": ["x"]})
+        # `count` is CARLOS's own (a forward migration), so it is held;
+        # the rule is read on the dated-script column alone
+        self.assertNotIn("count", tables["t"].get("adaptive", {}))
+        self.assertEqual(tables["t"]["adaptive"]["extra"], {
+            "origin": "update-2019-03-11.sql", "type": "varchar(255)",
+            "nullable": True, "primitive": True})
 
     def test_a_filled_column_is_neither(self):
         tables = self.rulings(
@@ -2265,6 +2303,33 @@ class TestSchemaPatchHistory(unittest.TestCase):
         self.assertNotIn("a.x", h["origin"])
         self.assertNotIn("carlos_own", h["origin"])
 
+    def test_the_order_inside_one_script_decides_what_it_leaves(self):
+        # update-2011-04-01.sql drops DemographicContact and creates it
+        # again: it is the origin of the table it leaves. One that creates
+        # a table, or adds a column, and then removes it is the origin of
+        # neither, and the same holds within one ALTER's clauses.
+        h = self.history(
+            {"update-2010-01-01.sql": "CREATE TABLE dc (id INT);\n"
+                                      "CREATE TABLE b (id INT, n INT);",
+             "update-2011-04-01.sql": "DROP TABLE if exists dc;\n"
+                                      "create table dc (id INT, kind INT);",
+             "update-2011-05-01.sql": "CREATE TABLE tmp (id INT);\n"
+                                      "DROP TABLE tmp;",
+             "update-2011-06-01.sql": "ALTER TABLE b DROP COLUMN n, "
+                                      "ADD COLUMN n BIGINT;",
+             "update-2011-07-01.sql": "ALTER TABLE b ADD COLUMN m INT, "
+                                      "DROP COLUMN m;"}, {})
+        self.assertEqual(h["patches"], [
+            ("update-2010-01-01.sql", "oscar", "", ("b",)),
+            ("update-2011-04-01.sql", "oscar", "", ("dc",)),
+            ("update-2011-06-01.sql", "oscar", "", ("b.n",))])
+        self.assertEqual(h["origin"]["dc"], "update-2011-04-01.sql")
+        self.assertEqual(h["origin"]["dc.kind"], "update-2011-04-01.sql")
+        self.assertEqual(h["origin"]["b.n"], "update-2011-06-01.sql")
+        self.assertNotIn("tmp", h["origin"])
+        self.assertNotIn("b.m", h["origin"])
+        self.assertEqual(h["unmarked"], 2)
+
     def test_a_later_script_is_not_credited_with_an_install_object(self):
         h = self.history({}, {"update-2014-01-01.sql":
                               "CREATE TABLE b (id INT);\n"
@@ -2301,6 +2366,40 @@ class TestSchemaPatchHistory(unittest.TestCase):
         exec(compile(ast.parse(block), "<block>", "exec"), names)
         self.assertEqual(names["SCHEMA_PATCH_UNMARKED"], 3)
         self.assertEqual(names["SCHEMA_PATCHES"], tuple(history["patches"]))
+
+    def test_a_long_script_is_marked_from_its_first_object_to_its_last(self):
+        script = "".join("ALTER TABLE a ADD c{0} INT;\n".format(i)
+                         for i in range(1, 10))
+        h = self.history({"update-2010-01-01.sql": "CREATE TABLE a (id INT);",
+                          "update-2011-01-01.sql": script}, {})
+        self.assertEqual(h["patches"][1], (
+            "update-2011-01-01.sql", "oscar", "",
+            ("a.c1", "a.c2", "a.c4", "a.c5", "a.c7", "a.c9")))
+        self.assertEqual(self.gen.spread_markers(["x", "y"]), ("x", "y"))
+        self.assertEqual(len(self.gen.spread_markers(
+            [str(i) for i in range(100)])), self.gen.PATCH_MARKER_LIMIT)
+
+    def test_both_blocks_are_written_together_or_not_at_all(self):
+        gen = self.gen
+        old_data = "{0}\nOLD = 1\n{1}".format(gen.MARKER_BEGIN, gen.MARKER_END)
+        new_data = "{0}\nNEW = 1\n{1}".format(gen.MARKER_BEGIN, gen.MARKER_END)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "o19_preflight.py"
+            # the second block's end marker is missing
+            text = ("a = 1\n" + old_data + "\nb = 2\n"
+                    + gen.PATCH_MARKER_BEGIN + "\nP = 1\n")
+            path.write_text(text, encoding="utf-8")
+            os.chmod(path, 0o640)
+            first = gen.replace_marked(text, new_data, where=path)
+            with self.assertRaises(SystemExit):
+                gen.replace_marked(first, "x", gen.PATCH_MARKER_BEGIN,
+                                   gen.PATCH_MARKER_END, path)
+            self.assertEqual(path.read_text(encoding="utf-8"), text)
+            self.assertTrue(gen.rewrite_markers(path, new_data))
+            self.assertIn("NEW = 1", path.read_text(encoding="utf-8"))
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()),
+                             ["o19_preflight.py"])
 
     def test_an_older_cli_without_the_block_is_recognised(self):
         self.assertFalse(self.gen.patch_block_expected("x = 1\n"))

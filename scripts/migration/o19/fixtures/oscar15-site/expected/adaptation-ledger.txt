@@ -1,8 +1,8 @@
 OSCAR -> CARLOS import: adaptation ledger (experimental)
-manifest o19map-9+785e465d, province on
+manifest o19map-9+0d112e86, province on
 source: OSCAR dated scripts through update-2016-03-30.sql; 11 script(s) only later lines (stable, Open-O) carry
 tables: 89 archive, 338 copy, 27 drop, 40 merge, 17 reference, 13 unknown
-columns: 13 adaptive, 5 needs-ruling, 0 archived, 13 dropped, 4 absent
+columns: 11 adaptive, 7 needs-ruling, 0 archived, 13 dropped, 4 absent
 
 Decisions only: names, declared types and dated OSCAR scripts; no row is read.
 adaptive      copied into CARLOS's column of the same name
@@ -495,8 +495,8 @@ reporttemp                               copy       copied id for id
 reportTemplates                          copy       copied id for id
 resident_oscarMsg                        archive    no CARLOS home: preserved whole at o19_archive.resident_oscarMsg and as the live table import_archived_resident_oscarMsg
 ResourceStorage                          copy       copied id for id
-  ResourceStorage.reference_date         adaptive     not in the OSCAR 19 map; the dump's datetime fills CARLOS's own datetime (CARLOS has it from update-2017-10-24.sql)
-  ResourceStorage.update_date            adaptive     not in the OSCAR 19 map; the dump's datetime fills CARLOS's own datetime (CARLOS has it from update-2017-10-24.sql)
+  ResourceStorage.reference_date         needs-ruling CARLOS has a column of this name, but a datetime can hold a zero date, which the copy stores as NULL in CARLOS's nullable datetime; preserved as the live column import_archived_reference_date
+  ResourceStorage.update_date            needs-ruling CARLOS has a column of this name, but a datetime can hold a zero date, which the copy stores as NULL in CARLOS's nullable datetime; preserved as the live column import_archived_update_date
 room                                     copy       copied id for id
 room_bed                                 archive    no CARLOS home: preserved whole at o19_archive.room_bed and as the live table import_archived_room_bed
 room_bed_historical                      archive    no CARLOS home: preserved whole at o19_archive.room_bed_historical and as the live table import_archived_room_bed_historical
@@ -576,7 +576,8 @@ waitingList                              copy       copied id for id
 waitingListName                          copy       copied id for id
 workflow                                 copy       copied id for id
 
-69 table(s) of the manifest are not in this dump; CARLOS's own (empty or seeded) tables stand:
+69 table(s) of the manifest are not in this dump.
+CARLOS's own (empty or seeded) tables stand:
   complaint ContactType cr_iprange demographicSite doc_category doc_manager
   EncounterType form_hsfo_visit formBCAR2007 functionalCentreAdmission
   group_note_link hsfo_patient hsfo_system icd10 incident lst_aboriginal

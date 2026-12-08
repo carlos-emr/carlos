@@ -1163,7 +1163,19 @@ class TestAdaptiveAndHeldColumns(unittest.TestCase):
                 for col, rule in (entry.get("adaptive") or {}).items():
                     with self.subTest(province=province,
                                       column=table + "." + col):
-                        self.assertEqual(set(rule), {"origin", "type"})
+                        # CARLOS's declaration: its type, its nullability
+                        # (null only where the server decides it, a bare
+                        # TIMESTAMP) and `primitive` only when an entity
+                        # reads the column as a Java primitive
+                        self.assertLessEqual({"origin", "type", "nullable"},
+                                             set(rule))
+                        self.assertLessEqual(set(rule), {
+                            "origin", "type", "nullable", "primitive"})
+                        self.assertIn(rule["nullable"], (True, False, None))
+                        if rule["nullable"] is None:
+                            self.assertRegex(rule["type"].lower(),
+                                             r"^timestamp\b")
+                        self.assertIs(rule.get("primitive", True), True)
                         self.assertTrue(rule["type"])
                         self.assertEqual(rule["type"], rule["type"].strip())
                         self.assertRegex(

@@ -2,7 +2,7 @@
  "format": 4,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-9+785e465d",
+ "SCHEMA_MAP_VERSION": "o19map-9+0d112e86",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -329,7 +329,8 @@
    "adaptive": {
     "transactionType": {
      "origin": "update-2020-04-24.sql",
-     "type": "varchar(25)"
+     "type": "varchar(25)",
+     "nullable": true
     }
    }
   },
@@ -349,27 +350,33 @@
    "adaptive": {
     "createdBy": {
      "origin": "update-2019-03-07.sql",
-     "type": "varchar(100)"
+     "type": "varchar(100)",
+     "nullable": true
     },
     "scope": {
      "origin": "update-2019-03-07.sql",
-     "type": "varchar(100)"
+     "type": "varchar(100)",
+     "nullable": true
     },
     "scopeProviderNo": {
      "origin": "update-2019-03-07.sql",
-     "type": "varchar(100)"
+     "type": "varchar(100)",
+     "nullable": true
     },
     "scopeDemographicNo": {
      "origin": "update-2019-03-07.sql",
-     "type": "int(10)"
+     "type": "int(10)",
+     "nullable": true
     },
     "template": {
      "origin": "update-2019-03-07.sql",
-     "type": "varchar(100)"
+     "type": "varchar(100)",
+     "nullable": true
     },
     "xmlContent": {
      "origin": "update-2019-03-07.sql",
-     "type": "text"
+     "type": "text",
+     "nullable": true
     }
    }
   },
@@ -463,43 +470,53 @@
    "adaptive": {
     "formattedName": {
      "origin": "update-2019-03-11.sql",
-     "type": "varchar(100)"
+     "type": "varchar(100)",
+     "nullable": true
     },
     "dob": {
      "origin": "update-2019-03-11.sql",
-     "type": "varchar(10)"
+     "type": "varchar(10)",
+     "nullable": true
     },
     "gender": {
      "origin": "update-2019-03-11.sql",
-     "type": "varchar(1)"
+     "type": "varchar(1)",
+     "nullable": true
     },
     "hcn": {
      "origin": "update-2019-03-11.sql",
-     "type": "varchar(20)"
+     "type": "varchar(20)",
+     "nullable": true
     },
     "recipientId": {
      "origin": "update-2019-03-11.sql",
-     "type": "varchar(15)"
+     "type": "varchar(15)",
+     "nullable": true
     },
     "recipientName": {
      "origin": "update-2019-03-11.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     },
     "recipientProviderNo": {
      "origin": "update-2019-03-11.sql",
-     "type": "varchar(25)"
+     "type": "varchar(25)",
+     "nullable": true
     },
     "className": {
      "origin": "update-2019-03-11.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     },
     "subClassName": {
      "origin": "update-2019-03-11.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     },
     "sourceFacilityReportNo": {
      "origin": "update-2019-03-11.sql",
-     "type": "varchar(100)"
+     "type": "varchar(100)",
+     "nullable": true
     }
    }
   },
@@ -528,7 +545,8 @@
    "adaptive": {
     "sendingFacilityId": {
      "origin": "update-2020-06-26.sql",
-     "type": "varchar(50)"
+     "type": "varchar(50)",
+     "nullable": true
     }
    }
   },
@@ -557,7 +575,8 @@
    "adaptive": {
     "filed": {
      "origin": "update-2021-09-03.sql",
-     "type": "tinyint(1)"
+     "type": "tinyint(1)",
+     "nullable": true
     }
    },
    "held": {
@@ -800,11 +819,13 @@
    "adaptive": {
     "defaultBillingLocation": {
      "origin": "update-2024-01-31.sql",
-     "type": "varchar(4)"
+     "type": "varchar(4)",
+     "nullable": true
     },
     "defaultSliCode": {
      "origin": "update-2024-01-31.sql",
-     "type": "varchar(4)"
+     "type": "varchar(4)",
+     "nullable": true
     }
    }
   },
@@ -817,7 +838,8 @@
    "adaptive": {
     "eFormName": {
      "origin": "update-2023-02-20.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     }
    }
   },
@@ -876,11 +898,13 @@
    "adaptive": {
     "update_date": {
      "origin": "update-2017-10-24.sql",
-     "type": "datetime"
+     "type": "datetime",
+     "nullable": true
     },
     "reference_date": {
      "origin": "update-2017-10-24.sql",
-     "type": "datetime"
+     "type": "datetime",
+     "nullable": true
     }
    }
   },
@@ -1025,15 +1049,18 @@
    "adaptive": {
     "atc": {
      "origin": "update-2021-06-03.sql",
-     "type": "varchar(55)"
+     "type": "varchar(55)",
+     "nullable": true
     },
     "reaction_type": {
      "origin": "update-2021-06-03.sql",
-     "type": "varchar(20)"
+     "type": "varchar(20)",
+     "nullable": true
     },
     "nonDrug": {
      "origin": "update-2019-03-02.sql",
-     "type": "tinyint(1)"
+     "type": "tinyint(1)",
+     "nullable": true
     }
    }
   },
@@ -2277,7 +2304,8 @@
    "adaptive": {
     "demographicContactId": {
      "origin": "update-2020-04-13.sql",
-     "type": "int(10)"
+     "type": "int(10)",
+     "nullable": true
     }
    }
   },
@@ -2661,51 +2689,63 @@
    "adaptive": {
     "roster_enrolled_to": {
      "origin": "update-2019-02-22.sql",
-     "type": "varchar(20)"
+     "type": "varchar(20)",
+     "nullable": true
     },
     "consentToUseEmailForCare": {
      "origin": "update-2019-10-30.sql",
-     "type": "tinyint(1)"
+     "type": "tinyint(1)",
+     "nullable": true
     },
     "middleNames": {
      "origin": "update-2019-02-22.sql",
-     "type": "varchar(100)"
+     "type": "varchar(100)",
+     "nullable": true
     },
     "residentialAddress": {
      "origin": "update-2019-07-12.sql",
-     "type": "varchar(60)"
+     "type": "varchar(60)",
+     "nullable": true
     },
     "residentialCity": {
      "origin": "update-2019-07-12.sql",
-     "type": "varchar(50)"
+     "type": "varchar(50)",
+     "nullable": true
     },
     "residentialProvince": {
      "origin": "update-2019-07-12.sql",
-     "type": "varchar(20)"
+     "type": "varchar(20)",
+     "nullable": true
     },
     "residentialPostal": {
      "origin": "update-2019-07-12.sql",
-     "type": "varchar(9)"
+     "type": "varchar(9)",
+     "nullable": true
     },
     "genderId": {
      "origin": "update-2024-01-09.sql",
-     "type": "int(11)"
+     "type": "int(11)",
+     "nullable": true
     },
     "pronoun": {
      "origin": "update-2024-01-09.sql",
-     "type": "varchar(25)"
+     "type": "varchar(25)",
+     "nullable": true
     },
     "pronounId": {
      "origin": "update-2024-01-09.sql",
-     "type": "int(11)"
+     "type": "int(11)",
+     "nullable": true
     },
     "gender": {
      "origin": "update-2024-01-09.sql",
-     "type": "varchar(25)"
+     "type": "varchar(25)",
+     "nullable": true
     },
     "pref_name": {
      "origin": "update-2024-01-30.sql",
-     "type": "varchar(30)"
+     "type": "varchar(30)",
+     "nullable": false
     }
    },
    "held": {
@@ -2767,47 +2807,58 @@
    "adaptive": {
     "roster_enrolled_to": {
      "origin": "update-2019-02-22.sql",
-     "type": "varchar(20)"
+     "type": "varchar(20)",
+     "nullable": true
     },
     "middleNames": {
      "origin": "update-2019-02-22.sql",
-     "type": "varchar(100)"
+     "type": "varchar(100)",
+     "nullable": true
     },
     "residentialAddress": {
      "origin": "update-2019-07-12.sql",
-     "type": "varchar(60)"
+     "type": "varchar(60)",
+     "nullable": true
     },
     "residentialCity": {
      "origin": "update-2019-07-12.sql",
-     "type": "varchar(50)"
+     "type": "varchar(50)",
+     "nullable": true
     },
     "residentialProvince": {
      "origin": "update-2019-07-12.sql",
-     "type": "varchar(20)"
+     "type": "varchar(20)",
+     "nullable": true
     },
     "residentialPostal": {
      "origin": "update-2019-07-12.sql",
-     "type": "varchar(9)"
+     "type": "varchar(9)",
+     "nullable": true
     },
     "pref_name": {
      "origin": "update-2024-01-30.sql",
-     "type": "varchar(30)"
+     "type": "varchar(30)",
+     "nullable": false
     },
     "genderId": {
      "origin": "update-2024-01-09.sql",
-     "type": "int(11)"
+     "type": "int(11)",
+     "nullable": true
     },
     "pronoun": {
      "origin": "update-2024-01-09.sql",
-     "type": "varchar(25)"
+     "type": "varchar(25)",
+     "nullable": true
     },
     "pronounId": {
      "origin": "update-2024-01-09.sql",
-     "type": "int(11)"
+     "type": "int(11)",
+     "nullable": true
     },
     "gender": {
      "origin": "update-2024-01-09.sql",
-     "type": "varchar(25)"
+     "type": "varchar(25)",
+     "nullable": true
     }
    }
   },
@@ -2852,7 +2903,8 @@
    "adaptive": {
     "consentToContact": {
      "origin": "update-2020-04-13.sql",
-     "type": "tinyint(1)"
+     "type": "tinyint(1)",
+     "nullable": true
     }
    }
   },
@@ -3016,19 +3068,24 @@
    "adaptive": {
     "abnormal": {
      "origin": "update-2019-02-26.sql",
-     "type": "int(1)"
+     "type": "int(1)",
+     "nullable": false,
+     "primitive": true
     },
     "receivedDate": {
      "origin": "update-2019-02-26.sql",
-     "type": "date"
+     "type": "date",
+     "nullable": true
     },
     "report_media": {
      "origin": "update-2022-01-03.sql",
-     "type": "int(11)"
+     "type": "int(11)",
+     "nullable": true
     },
     "sent_date_time": {
      "origin": "update-2022-01-03.sql",
-     "type": "datetime"
+     "type": "datetime",
+     "nullable": true
     }
    },
    "held": {
@@ -3137,19 +3194,23 @@
    "adaptive": {
     "demographic_contact_id": {
      "origin": "update-2022-05-13.sql",
-     "type": "int(10)"
+     "type": "int(10)",
+     "nullable": true
     },
     "protocol": {
      "origin": "update-2019-03-04.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     },
     "priorRxProtocol": {
      "origin": "update-2019-03-04.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     },
     "pharmacyId": {
      "origin": "update-2019-03-04.sql",
-     "type": "int(11)"
+     "type": "int(11)",
+     "nullable": true
     }
    },
    "held": {
@@ -3255,11 +3316,14 @@
    "adaptive": {
     "stable": {
      "origin": "update-2024-04-30.sql",
-     "type": "tinyint(1)"
+     "type": "tinyint(1)",
+     "nullable": false,
+     "primitive": true
     },
     "errorLog": {
      "origin": "update-2024-04-30.sql",
-     "type": "tinyblob"
+     "type": "tinyblob",
+     "nullable": true
     }
    }
   },
@@ -3433,11 +3497,13 @@
    "adaptive": {
     "recipient": {
      "origin": "",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     },
     "sender": {
      "origin": "",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     }
    },
    "held": {
@@ -10528,15 +10594,19 @@
    "adaptive": {
     "facilityId": {
      "origin": "update-2019-03-28.sql",
-     "type": "int(6)"
+     "type": "int(6)",
+     "nullable": true,
+     "primitive": true
     },
     "destinationFacilityId": {
      "origin": "update-2019-03-28.sql",
-     "type": "int(6)"
+     "type": "int(6)",
+     "nullable": true
     },
     "clinicLocationNo": {
      "origin": "update-2019-03-28.sql",
-     "type": "int(11)"
+     "type": "int(11)",
+     "nullable": true
     }
    }
   },
@@ -10737,11 +10807,13 @@
    "adaptive": {
     "metricSetName": {
      "origin": "update-2018-01-31.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     },
     "metricLabel": {
      "origin": "update-2018-01-31.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     }
    }
   },
@@ -11336,11 +11408,15 @@
    "adaptive": {
     "destinationFacilityId": {
      "origin": "update-2019-03-28.sql",
-     "type": "int(6)"
+     "type": "int(6)",
+     "nullable": true,
+     "primitive": true
     },
     "sourceFacilityId": {
      "origin": "update-2019-03-28.sql",
-     "type": "int(6)"
+     "type": "int(6)",
+     "nullable": true,
+     "primitive": true
     }
    }
   },
@@ -11495,7 +11571,8 @@
    "adaptive": {
     "digital_signature_id": {
      "origin": "update-2024-12-04.sql",
-     "type": "int(11)"
+     "type": "int(11)",
+     "nullable": true
     }
    },
    "held": {
@@ -11524,7 +11601,8 @@
    "adaptive": {
     "snomedId": {
      "origin": "update-2018-01-08.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     }
    }
   },
@@ -11569,11 +11647,14 @@
    "adaptive": {
     "deleted": {
      "origin": "",
-     "type": "tinyint(1)"
+     "type": "tinyint(1)",
+     "nullable": false,
+     "primitive": true
     },
     "province": {
      "origin": "update-2023-12-13.sql",
-     "type": "varchar(55)"
+     "type": "varchar(55)",
+     "nullable": true
     }
    }
   },
@@ -11796,7 +11877,8 @@
    "adaptive": {
     "practitionerNoType": {
      "origin": "update-2018-01-15.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     }
    }
   },
@@ -11834,7 +11916,8 @@
    "adaptive": {
     "practitionerNoType": {
      "origin": "update-2018-01-15.sql",
-     "type": "varchar(255)"
+     "type": "varchar(255)",
+     "nullable": true
     }
    }
   },
@@ -12492,15 +12575,18 @@
    "adaptive": {
     "period": {
      "origin": "update-2017-10-24.sql",
-     "type": "int(10)"
+     "type": "int(10)",
+     "nullable": true
     },
     "randomness": {
      "origin": "update-2017-10-24.sql",
-     "type": "int(10)"
+     "type": "int(10)",
+     "nullable": true
     },
     "version": {
      "origin": "update-2017-10-24.sql",
-     "type": "int(10)"
+     "type": "int(10)",
+     "nullable": true
     }
    }
   },
@@ -12688,7 +12774,8 @@
    "adaptive": {
     "providerNo": {
      "origin": "update-2018-05-31.sql",
-     "type": "varchar(6)"
+     "type": "varchar(6)",
+     "nullable": true
     }
    }
   },
@@ -25823,7 +25910,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-9+30d730d2",
+   "SCHEMA_MAP_VERSION": "o19map-9+a0c2c525",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -26149,7 +26236,8 @@
      "adaptive": {
       "transactionType": {
        "origin": "update-2020-04-24.sql",
-       "type": "varchar(25)"
+       "type": "varchar(25)",
+       "nullable": true
       }
      }
     },
@@ -26169,27 +26257,33 @@
      "adaptive": {
       "createdBy": {
        "origin": "update-2019-03-07.sql",
-       "type": "varchar(100)"
+       "type": "varchar(100)",
+       "nullable": true
       },
       "scope": {
        "origin": "update-2019-03-07.sql",
-       "type": "varchar(100)"
+       "type": "varchar(100)",
+       "nullable": true
       },
       "scopeProviderNo": {
        "origin": "update-2019-03-07.sql",
-       "type": "varchar(100)"
+       "type": "varchar(100)",
+       "nullable": true
       },
       "scopeDemographicNo": {
        "origin": "update-2019-03-07.sql",
-       "type": "int(10)"
+       "type": "int(10)",
+       "nullable": true
       },
       "template": {
        "origin": "update-2019-03-07.sql",
-       "type": "varchar(100)"
+       "type": "varchar(100)",
+       "nullable": true
       },
       "xmlContent": {
        "origin": "update-2019-03-07.sql",
-       "type": "text"
+       "type": "text",
+       "nullable": true
       }
      }
     },
@@ -26283,43 +26377,53 @@
      "adaptive": {
       "formattedName": {
        "origin": "update-2019-03-11.sql",
-       "type": "varchar(100)"
+       "type": "varchar(100)",
+       "nullable": true
       },
       "dob": {
        "origin": "update-2019-03-11.sql",
-       "type": "varchar(10)"
+       "type": "varchar(10)",
+       "nullable": true
       },
       "gender": {
        "origin": "update-2019-03-11.sql",
-       "type": "varchar(1)"
+       "type": "varchar(1)",
+       "nullable": true
       },
       "hcn": {
        "origin": "update-2019-03-11.sql",
-       "type": "varchar(20)"
+       "type": "varchar(20)",
+       "nullable": true
       },
       "recipientId": {
        "origin": "update-2019-03-11.sql",
-       "type": "varchar(15)"
+       "type": "varchar(15)",
+       "nullable": true
       },
       "recipientName": {
        "origin": "update-2019-03-11.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       },
       "recipientProviderNo": {
        "origin": "update-2019-03-11.sql",
-       "type": "varchar(25)"
+       "type": "varchar(25)",
+       "nullable": true
       },
       "className": {
        "origin": "update-2019-03-11.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       },
       "subClassName": {
        "origin": "update-2019-03-11.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       },
       "sourceFacilityReportNo": {
        "origin": "update-2019-03-11.sql",
-       "type": "varchar(100)"
+       "type": "varchar(100)",
+       "nullable": true
       }
      }
     },
@@ -26348,7 +26452,8 @@
      "adaptive": {
       "sendingFacilityId": {
        "origin": "update-2020-06-26.sql",
-       "type": "varchar(50)"
+       "type": "varchar(50)",
+       "nullable": true
       }
      }
     },
@@ -26377,7 +26482,8 @@
      "adaptive": {
       "filed": {
        "origin": "update-2021-09-03.sql",
-       "type": "tinyint(1)"
+       "type": "tinyint(1)",
+       "nullable": true
       }
      },
      "held": {
@@ -26620,11 +26726,13 @@
      "adaptive": {
       "defaultBillingLocation": {
        "origin": "update-2024-01-31.sql",
-       "type": "varchar(4)"
+       "type": "varchar(4)",
+       "nullable": true
       },
       "defaultSliCode": {
        "origin": "update-2024-01-31.sql",
-       "type": "varchar(4)"
+       "type": "varchar(4)",
+       "nullable": true
       }
      }
     },
@@ -26637,7 +26745,8 @@
      "adaptive": {
       "eFormName": {
        "origin": "update-2023-02-20.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       }
      }
     },
@@ -26696,11 +26805,13 @@
      "adaptive": {
       "update_date": {
        "origin": "update-2017-10-24.sql",
-       "type": "datetime"
+       "type": "datetime",
+       "nullable": true
       },
       "reference_date": {
        "origin": "update-2017-10-24.sql",
-       "type": "datetime"
+       "type": "datetime",
+       "nullable": true
       }
      }
     },
@@ -26845,15 +26956,18 @@
      "adaptive": {
       "atc": {
        "origin": "update-2021-06-03.sql",
-       "type": "varchar(55)"
+       "type": "varchar(55)",
+       "nullable": true
       },
       "reaction_type": {
        "origin": "update-2021-06-03.sql",
-       "type": "varchar(20)"
+       "type": "varchar(20)",
+       "nullable": true
       },
       "nonDrug": {
        "origin": "update-2019-03-02.sql",
-       "type": "tinyint(1)"
+       "type": "tinyint(1)",
+       "nullable": true
       }
      }
     },
@@ -28045,7 +28159,8 @@
      "adaptive": {
       "demographicContactId": {
        "origin": "update-2020-04-13.sql",
-       "type": "int(10)"
+       "type": "int(10)",
+       "nullable": true
       }
      }
     },
@@ -28447,51 +28562,63 @@
      "adaptive": {
       "roster_enrolled_to": {
        "origin": "update-2019-02-22.sql",
-       "type": "varchar(20)"
+       "type": "varchar(20)",
+       "nullable": true
       },
       "consentToUseEmailForCare": {
        "origin": "update-2019-10-30.sql",
-       "type": "tinyint(1)"
+       "type": "tinyint(1)",
+       "nullable": true
       },
       "middleNames": {
        "origin": "update-2019-02-22.sql",
-       "type": "varchar(100)"
+       "type": "varchar(100)",
+       "nullable": true
       },
       "residentialAddress": {
        "origin": "update-2019-07-12.sql",
-       "type": "varchar(60)"
+       "type": "varchar(60)",
+       "nullable": true
       },
       "residentialCity": {
        "origin": "update-2019-07-12.sql",
-       "type": "varchar(50)"
+       "type": "varchar(50)",
+       "nullable": true
       },
       "residentialProvince": {
        "origin": "update-2019-07-12.sql",
-       "type": "varchar(20)"
+       "type": "varchar(20)",
+       "nullable": true
       },
       "residentialPostal": {
        "origin": "update-2019-07-12.sql",
-       "type": "varchar(9)"
+       "type": "varchar(9)",
+       "nullable": true
       },
       "genderId": {
        "origin": "update-2024-01-09.sql",
-       "type": "int(11)"
+       "type": "int(11)",
+       "nullable": true
       },
       "pronoun": {
        "origin": "update-2024-01-09.sql",
-       "type": "varchar(25)"
+       "type": "varchar(25)",
+       "nullable": true
       },
       "pronounId": {
        "origin": "update-2024-01-09.sql",
-       "type": "int(11)"
+       "type": "int(11)",
+       "nullable": true
       },
       "gender": {
        "origin": "update-2024-01-09.sql",
-       "type": "varchar(25)"
+       "type": "varchar(25)",
+       "nullable": true
       },
       "pref_name": {
        "origin": "update-2024-01-30.sql",
-       "type": "varchar(30)"
+       "type": "varchar(30)",
+       "nullable": false
       }
      },
      "held": {
@@ -28553,47 +28680,58 @@
      "adaptive": {
       "roster_enrolled_to": {
        "origin": "update-2019-02-22.sql",
-       "type": "varchar(20)"
+       "type": "varchar(20)",
+       "nullable": true
       },
       "middleNames": {
        "origin": "update-2019-02-22.sql",
-       "type": "varchar(100)"
+       "type": "varchar(100)",
+       "nullable": true
       },
       "residentialAddress": {
        "origin": "update-2019-07-12.sql",
-       "type": "varchar(60)"
+       "type": "varchar(60)",
+       "nullable": true
       },
       "residentialCity": {
        "origin": "update-2019-07-12.sql",
-       "type": "varchar(50)"
+       "type": "varchar(50)",
+       "nullable": true
       },
       "residentialProvince": {
        "origin": "update-2019-07-12.sql",
-       "type": "varchar(20)"
+       "type": "varchar(20)",
+       "nullable": true
       },
       "residentialPostal": {
        "origin": "update-2019-07-12.sql",
-       "type": "varchar(9)"
+       "type": "varchar(9)",
+       "nullable": true
       },
       "pref_name": {
        "origin": "update-2024-01-30.sql",
-       "type": "varchar(30)"
+       "type": "varchar(30)",
+       "nullable": false
       },
       "genderId": {
        "origin": "update-2024-01-09.sql",
-       "type": "int(11)"
+       "type": "int(11)",
+       "nullable": true
       },
       "pronoun": {
        "origin": "update-2024-01-09.sql",
-       "type": "varchar(25)"
+       "type": "varchar(25)",
+       "nullable": true
       },
       "pronounId": {
        "origin": "update-2024-01-09.sql",
-       "type": "int(11)"
+       "type": "int(11)",
+       "nullable": true
       },
       "gender": {
        "origin": "update-2024-01-09.sql",
-       "type": "varchar(25)"
+       "type": "varchar(25)",
+       "nullable": true
       }
      }
     },
@@ -28638,7 +28776,8 @@
      "adaptive": {
       "consentToContact": {
        "origin": "update-2020-04-13.sql",
-       "type": "tinyint(1)"
+       "type": "tinyint(1)",
+       "nullable": true
       }
      }
     },
@@ -28802,19 +28941,24 @@
      "adaptive": {
       "abnormal": {
        "origin": "update-2019-02-26.sql",
-       "type": "int(1)"
+       "type": "int(1)",
+       "nullable": false,
+       "primitive": true
       },
       "receivedDate": {
        "origin": "update-2019-02-26.sql",
-       "type": "date"
+       "type": "date",
+       "nullable": true
       },
       "report_media": {
        "origin": "update-2022-01-03.sql",
-       "type": "int(11)"
+       "type": "int(11)",
+       "nullable": true
       },
       "sent_date_time": {
        "origin": "update-2022-01-03.sql",
-       "type": "datetime"
+       "type": "datetime",
+       "nullable": true
       }
      },
      "held": {
@@ -28923,19 +29067,23 @@
      "adaptive": {
       "demographic_contact_id": {
        "origin": "update-2022-05-13.sql",
-       "type": "int(10)"
+       "type": "int(10)",
+       "nullable": true
       },
       "protocol": {
        "origin": "update-2019-03-04.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       },
       "priorRxProtocol": {
        "origin": "update-2019-03-04.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       },
       "pharmacyId": {
        "origin": "update-2019-03-04.sql",
-       "type": "int(11)"
+       "type": "int(11)",
+       "nullable": true
       }
      },
      "held": {
@@ -29041,11 +29189,14 @@
      "adaptive": {
       "stable": {
        "origin": "update-2024-04-30.sql",
-       "type": "tinyint(1)"
+       "type": "tinyint(1)",
+       "nullable": false,
+       "primitive": true
       },
       "errorLog": {
        "origin": "update-2024-04-30.sql",
-       "type": "tinyblob"
+       "type": "tinyblob",
+       "nullable": true
       }
      }
     },
@@ -29219,11 +29370,13 @@
      "adaptive": {
       "recipient": {
        "origin": "",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       },
       "sender": {
        "origin": "",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       }
      },
      "held": {
@@ -41140,15 +41293,19 @@
      "adaptive": {
       "facilityId": {
        "origin": "update-2019-03-28.sql",
-       "type": "int(6)"
+       "type": "int(6)",
+       "nullable": true,
+       "primitive": true
       },
       "destinationFacilityId": {
        "origin": "update-2019-03-28.sql",
-       "type": "int(6)"
+       "type": "int(6)",
+       "nullable": true
       },
       "clinicLocationNo": {
        "origin": "update-2019-03-28.sql",
-       "type": "int(11)"
+       "type": "int(11)",
+       "nullable": true
       }
      }
     },
@@ -41533,11 +41690,13 @@
      "adaptive": {
       "metricSetName": {
        "origin": "update-2018-01-31.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       },
       "metricLabel": {
        "origin": "update-2018-01-31.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       }
      }
     },
@@ -42129,11 +42288,15 @@
      "adaptive": {
       "destinationFacilityId": {
        "origin": "update-2019-03-28.sql",
-       "type": "int(6)"
+       "type": "int(6)",
+       "nullable": true,
+       "primitive": true
       },
       "sourceFacilityId": {
        "origin": "update-2019-03-28.sql",
-       "type": "int(6)"
+       "type": "int(6)",
+       "nullable": true,
+       "primitive": true
       }
      }
     },
@@ -42289,7 +42452,8 @@
      "adaptive": {
       "digital_signature_id": {
        "origin": "update-2024-12-04.sql",
-       "type": "int(11)"
+       "type": "int(11)",
+       "nullable": true
       }
      },
      "held": {
@@ -42318,7 +42482,8 @@
      "adaptive": {
       "snomedId": {
        "origin": "update-2018-01-08.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       }
      }
     },
@@ -42364,11 +42529,14 @@
      "adaptive": {
       "deleted": {
        "origin": "",
-       "type": "tinyint(1)"
+       "type": "tinyint(1)",
+       "nullable": false,
+       "primitive": true
       },
       "province": {
        "origin": "update-2023-12-13.sql",
-       "type": "varchar(55)"
+       "type": "varchar(55)",
+       "nullable": true
       }
      }
     },
@@ -42591,7 +42759,8 @@
      "adaptive": {
       "practitionerNoType": {
        "origin": "update-2018-01-15.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       }
      }
     },
@@ -42629,7 +42798,8 @@
      "adaptive": {
       "practitionerNoType": {
        "origin": "update-2018-01-15.sql",
-       "type": "varchar(255)"
+       "type": "varchar(255)",
+       "nullable": true
       }
      }
     },
@@ -43288,15 +43458,18 @@
      "adaptive": {
       "period": {
        "origin": "update-2017-10-24.sql",
-       "type": "int(10)"
+       "type": "int(10)",
+       "nullable": true
       },
       "randomness": {
        "origin": "update-2017-10-24.sql",
-       "type": "int(10)"
+       "type": "int(10)",
+       "nullable": true
       },
       "version": {
        "origin": "update-2017-10-24.sql",
-       "type": "int(10)"
+       "type": "int(10)",
+       "nullable": true
       }
      }
     },
@@ -43688,7 +43861,8 @@
      "adaptive": {
       "providerNo": {
        "origin": "update-2018-05-31.sql",
-       "type": "varchar(6)"
+       "type": "varchar(6)",
+       "nullable": true
       }
      }
     },

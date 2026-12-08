@@ -3,16 +3,16 @@
   "update-2008-02-21.sql",
   "update-2008-04-06.sql",
   "update-2008-04-22.sql",
+  "update-2008-08-28.sql",
   "update-2008-12-16.sql",
   "update-2009-01-14.sql",
   "update-2009-01-26.sql",
+  "update-2012-02-16.sql",
   "update-2012-05-29.sql",
   "update-2015-01-26.sql",
   "update-2015-10-23.sql",
   "update-2015-11-12.sql",
-  "update-2015-11-26.sql",
-  "update-2015-12-01.sql",
-  "... 3 more"
+  "... 5 more"
  ],
  "later_line_present": [
   "update-2017-04-04.sql",
@@ -33,14 +33,15 @@
   "present": 11
  },
  "oscar_scripts": {
-  "absent": 25,
+  "absent": 27,
   "partial": 1,
-  "present": 283
+  "present": 292
  },
  "partial": [
   "update-2016-08-30.sql"
  ],
  "patch_level": "update-2016-03-30.sql",
+ "patch_level_estimated": false,
  "present_after_level": [
   "update-2016-06-06.sql",
   "update-2016-07-15.sql",
@@ -48,5 +49,5 @@
   "update-2017-01-31.sql",
   "update-2017-03-09.sql"
  ],
- "scripts_without_markers": 271
+ "scripts_without_markers": 260
 }

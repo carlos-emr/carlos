@@ -66,8 +66,51 @@ class TestOscar15SiteFixture(unittest.TestCase):
         self.assertEqual(len(re.findall(r"^  PRIMARY KEY \(", ddl, re.MULTILINE)),
                          len(keyed | {c["TABLE_NAME"] for c in self.columns
                                       if c["COLUMN_KEY"] == "PRI"}))
-        self.assertIn("CREATE DATABASE `fixture_db` DEFAULT CHARACTER SET latin1;",
-                      ddl)
+        # the DDL fills a database the caller created, and creates none:
+        # reproduce.py drops only a database its own run created
+        self.assertTrue(ddl.startswith("USE `fixture_db`;\n"))
+        self.assertNotIn("CREATE DATABASE", ddl)
+
+    def test_a_declaration_outside_the_grammar_never_reaches_the_ddl(self):
+        accepted = self.reproduce.COLUMN_TYPE_RE
+        for declared in ("int(11)", "int(10) unsigned zerofill",
+                         "varchar(255)", "decimal(10,2)", "longtext",
+                         "enum('Y','N')", "set('a','it''s','back\\\\slash')"):
+            self.assertTrue(accepted.fullmatch(declared), declared)
+        for declared in ("int(11); DROP DATABASE mysql", "int(11) -- x",
+                         "varchar(20) DEFAULT 'x'", "enum('a')) ENGINE=x",
+                         "enum('a\nb')", "geometry", ""):
+            self.assertIsNone(accepted.fullmatch(declared), declared)
+        row = {"TABLE_NAME": "t", "COLUMN_NAME": "c", "IS_NULLABLE": "YES",
+               "EXTRA": "", "COLUMN_TYPE": "int(1); DROP TABLE t"}
+        with self.assertRaises(SystemExit):
+            self.reproduce.column_line(row)
+
+    def test_client_arguments_put_option_files_first_and_refuse_passwords(self):
+        args = type("Args", (), {"socket": "/s.sock", "user": "root",
+                                 "mysql_arg": ["--protocol=socket",
+                                               "--defaults-extra-file=/c.cnf"]})
+        self.assertEqual(self.reproduce.client_args(args), [
+            "--defaults-extra-file=/c.cnf", "--socket=/s.sock", "--user=root",
+            "--protocol=socket"])
+        refused = self.reproduce.refused_client_arg
+        for given in (["-p"], ["--password"], ["--pass"], ["-psecret"],
+                      ["--password=secret"], ["--passw=secret"]):
+            shape = refused(given)
+            self.assertIsNotNone(shape, given)
+            self.assertNotIn("secret", shape)
+        for given in (["--port=3307"], ["--pager=less"], ["--protocol=tcp"],
+                      ["--defaults-extra-file=/c.cnf"], ["-uroot"], []):
+            self.assertIsNone(refused(given), given)
+
+    def test_a_run_never_writes_into_expected(self):
+        under, expected = self.reproduce.under, self.reproduce.EXPECTED
+        self.assertTrue(under(expected, expected))
+        self.assertTrue(under(expected / "run", expected))
+        self.assertTrue(under(expected / ".." / "expected", expected))
+        self.assertFalse(under(expected.parent / "expected-run", expected))
+        self.assertTrue(self.reproduce.DATABASE_RE.fullmatch("carlos_o15_x1"))
+        self.assertIsNone(self.reproduce.DATABASE_RE.fullmatch("x`; DROP"))
 
     def test_the_recorded_ledger_was_built_from_this_export(self):
         ledger = json.loads((SITE / "expected" / "adaptation-ledger.json").read_text())
@@ -85,9 +128,12 @@ class TestOscar15SiteFixture(unittest.TestCase):
             self.assertIn((table, column.get("source_column", column["column"])),
                           self.declared, name)
             if "source_type" in column:
+                # an adaptive row names the dump's spelling apart from
+                # CARLOS's; any other row's column IS the dump's
+                source = column.get("source_column", column["column"])
                 self.assertEqual(column["source_type"],
-                                 self.declared[(table, column["source_column"])], name)
-        self.assertEqual(counts, {"adaptive": 13, "needs-ruling": 5,
+                                 self.declared[(table, source)], name)
+        self.assertEqual(counts, {"adaptive": 11, "needs-ruling": 7,
                                   "dropped": 13, "absent": 4})
 
 

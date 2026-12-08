@@ -2189,11 +2189,16 @@ def schema_patch_files(oscar: Path, before: str
             for name in sorted(found, key=when)]
 
 
-def _alter_objects(table: str, clause_text: str
-                   ) -> Tuple[List[str], List[str]]:
-    """(added, removed) `table.column` names of one ALTER's clauses."""
-    added: List[str] = []
-    removed: List[str] = []
+#: what a dated script does to a table or column (patch_schema_events)
+INTRODUCED = "introduced"
+REMOVED = "removed"
+
+
+def _alter_events(table: str, clause_text: str) -> List[Tuple[str, str]]:
+    """(INTRODUCED or REMOVED, `table.column`) for each column one ALTER's
+    clauses add or remove, in clause order: `DROP x, ADD x` leaves x and
+    `ADD x, DROP x` does not."""
+    events: List[Tuple[str, str]] = []
     for clause in _split_top_level(clause_text):
         clause = clause.strip().rstrip(";").strip()
         many = _PATCH_ADD_MANY_RE.match(clause)
@@ -2202,58 +2207,74 @@ def _alter_objects(table: str, clause_text: str
                 m = re.match(rf"\s*({_COLUMN_IDENTIFIER})\s+\S", part, re.S)
                 if m and (m.group(1).startswith("`")
                           or m.group(1).lower() not in COLUMN_KEYWORDS):
-                    added.append(table + "." + unquote_identifier(
-                        m.group(1)).lower())
+                    events.append((INTRODUCED, table + "."
+                                   + unquote_identifier(m.group(1)).lower()))
             continue
         m = _PATCH_ADD_RE.match(clause)
         if m and (m.group(1).startswith("`")
                   or m.group(1).lower() not in COLUMN_KEYWORDS):
-            added.append(table + "." + unquote_identifier(m.group(1)).lower())
+            events.append((INTRODUCED, table + "." + unquote_identifier(
+                m.group(1)).lower()))
             continue
         m = _PATCH_DROP_RE.match(clause)
         if m and (m.group(1).startswith("`") or m.group(1).lower() not in (
                 "primary", "index", "key", "foreign", "constraint")):
-            removed.append(table + "." + unquote_identifier(
-                m.group(1)).lower())
+            events.append((REMOVED, table + "." + unquote_identifier(
+                m.group(1)).lower()))
             continue
         m = _PATCH_CHANGE_RE.match(clause)
         if m:
             old = unquote_identifier(m.group(1)).lower()
             new = unquote_identifier(m.group(2)).lower()
             if old != new:
-                removed.append(table + "." + old)
-                added.append(table + "." + new)
-    return added, removed
+                events.append((REMOVED, table + "." + old))
+                events.append((INTRODUCED, table + "." + new))
+    return events
 
 
-def patch_schema_objects(text: str) -> Tuple[List[str], List[str]]:
-    """(introduced, removed) by one dated script, lower-cased, in
-    statement order: tables as `table`, columns as `table.column`.
+def patch_schema_events(text: str) -> List[Tuple[str, str]]:
+    """(INTRODUCED or REMOVED, object) for each table and column one dated
+    script creates or removes, lower-cased, in the order the script runs
+    them: tables as `table`, columns as `table.column`.
+
+    The order is what decides an object's origin when one script both
+    removes and creates it: update-2011-04-01.sql drops DemographicContact
+    and creates it again, and is the origin of the table it leaves.
 
     A CREATE introduces its table AND its columns, so that a later
     script re-adding one of them is not taken for its origin."""
-    introduced: List[str] = []
-    removed: List[str] = []
+    events: List[Tuple[str, str]] = []
     for st in walk_ddl(strip_line_comments(text)):
         t = st.table.lower()
         if st.kind == "create":
-            introduced.append(t)
+            events.append((INTRODUCED, t))
             for part in _split_top_level(st.body):
                 m = re.match(rf"\s*({_COLUMN_IDENTIFIER})", part)
                 if m and (m.group(1).startswith("`")
                           or m.group(1).lower() not in COLUMN_KEYWORDS):
-                    introduced.append(
-                        t + "." + unquote_identifier(m.group(1)).lower())
+                    events.append((INTRODUCED, t + "." + unquote_identifier(
+                        m.group(1)).lower()))
         elif st.kind == "drop":
-            removed.append(t)
+            events.append((REMOVED, t))
         elif st.kind == "rename":
-            removed.append(t)
-            introduced.append(st.new_name.lower())
+            events.append((REMOVED, t))
+            events.append((INTRODUCED, st.new_name.lower()))
         else:
-            added, gone = _alter_objects(t, st.body)
-            introduced.extend(added)
-            removed.extend(gone)
-    return introduced, removed
+            events.extend(_alter_events(t, st.body))
+    return events
+
+
+
+def spread_markers(markers: List[str],
+                   limit: int = PATCH_MARKER_LIMIT) -> Tuple[str, ...]:
+    """At most `limit` of a script's markers, evenly spaced from its first
+    object to its last, in script order. A script a clinic ran only partway
+    (MySQL stops a script at its first error) left its early objects and
+    not its late ones; the first few markers alone would call it whole."""
+    if len(markers) <= limit:
+        return tuple(markers)
+    last = len(markers) - 1
+    return tuple(markers[(i * last) // (limit - 1)] for i in range(limit))
 
 
 def schema_patch_history(oscar: Path, ov,
@@ -2269,7 +2290,8 @@ def schema_patch_history(oscar: Path, ov,
     dropped or renamed away, so an object a script removed and a later
     one restored belongs to the later one. A script's MARKERS are the
     objects it is the origin of, except that a new table speaks for its
-    own columns -- at most PATCH_MARKER_LIMIT of them. An object some
+    own columns -- at most PATCH_MARKER_LIMIT of them, spread from the
+    script's first object to its last (spread_markers). An object some
     later script removes is nobody's marker: its absence at a source
     could mean either script ran. A script left with no marker (data
     only, or wholly undone later) is counted in `unmarked`.
@@ -2287,32 +2309,39 @@ def schema_patch_history(oscar: Path, ov,
     not told it lacks it."""
     before = getattr(ov, "CARLOS_LEGACY_PATCHES_FROM", "9999-12-31")
     files = schema_patch_files(oscar, before)
-    intros: Dict[str, List[int]] = {}
-    removals: Dict[str, List[int]] = {}
+    # every creation and removal by its position: (the script's index,
+    # the step within it), so that the order inside one script counts as
+    # much as the order between scripts. A script that drops a table and
+    # creates it again is the origin of the one it leaves; one that
+    # creates a table and drops it is the origin of nothing.
+    intros: Dict[str, List[Tuple[int, int]]] = {}
+    removals: Dict[str, List[Tuple[int, int]]] = {}
     per_patch: List[List[str]] = []
     for i, (_name, _origin, _province, path) in enumerate(files):
-        introduced, removed = patch_schema_objects(read_sql(path))
         ordered = []
-        for obj in introduced:
-            if obj not in ordered:
-                ordered.append(obj)
-            intros.setdefault(obj, []).append(i)
-        for obj in removed:
-            removals.setdefault(obj, []).append(i)
+        for step, (kind, obj) in enumerate(patch_schema_events(
+                read_sql(path))):
+            if kind == INTRODUCED:
+                if obj not in ordered:
+                    ordered.append(obj)
+                intros.setdefault(obj, []).append((i, step))
+            else:
+                removals.setdefault(obj, []).append((i, step))
         per_patch.append(ordered)
 
     def last_removal(obj):
         hits = list(removals.get(obj, ()))
         if "." in obj:
             hits.extend(removals.get(obj.split(".", 1)[0], ()))
-        return max(hits) if hits else -1
+        return max(hits) if hits else (-1, -1)
 
     origin_index: Dict[str, int] = {}
     for obj, hits in intros.items():
         gone = last_removal(obj)
-        standing = [i for i in hits if i > gone]
+        # strictly after: a creation the same step removes is not standing
+        standing = [pos for pos in hits if pos > gone]
         if standing:
-            origin_index[obj] = standing[0]
+            origin_index[obj] = standing[0][0]
     patches = []
     unmarked = 0
     for i, (name, origin, province, _path) in enumerate(files):
@@ -2331,8 +2360,7 @@ def schema_patch_history(oscar: Path, ov,
                      if touched & names]
             if len(homes) == 1 and touched <= province_tables[homes[0]]:
                 province = homes[0]
-        patches.append((name, origin, province,
-                        tuple(markers[:PATCH_MARKER_LIMIT])))
+        patches.append((name, origin, province, spread_markers(markers)))
     return {"patches": patches,
             "origin": {o: files[i][0] for o, i in origin_index.items()},
             "unmarked": unmarked}
@@ -2354,9 +2382,14 @@ def schema_patch_history(oscar: Path, ov,
 #             table's ids by the FK convention, and came to CARLOS from OSCAR's
 #             lineage rather than from a CARLOS migration. Recorded as
 #             {column: {"origin": dated script or "", "type": CARLOS's
-#             COLUMN_TYPE}}: the CLI also requires the source column's type
-#             to fill that one unchanged (adaptive_type_ok), so a same-named
-#             column of another type is archived as before;
+#             COLUMN_TYPE, "nullable": CARLOS's declaration (None when the
+#             server decides it), "primitive": true when an entity reads it
+#             as a Java primitive}}: the CLI also requires every value the
+#             source declaration allows to arrive unchanged -- a type that
+#             holds them all (adaptive_type_ok), no NULL where CARLOS's
+#             column cannot keep one, and no date whose zero the copy would
+#             store as NULL (adaptive_value_refusal) -- so any other
+#             same-named column is archived as before;
 #   held      anything else, with the reason: the source column keeps today's
 #             treatment and the operator report lists it as needing a ruling.
 #
@@ -2441,6 +2474,29 @@ def _value_list(definition: str, i: int) -> Optional[str]:
         i += 1
     return "(" + ",".join("'" + m.replace("\\", "\\\\").replace("'", "''")
                           + "'" for m in members) + ")"
+
+
+def column_nullable(definition: str) -> Optional[bool]:
+    """Whether a column definition lets the column hold NULL: False for
+    one declared NOT NULL (or PRIMARY KEY), True otherwise, read with its
+    string literals blanked so a DEFAULT or COMMENT text that says "not
+    null" is not taken for the attribute. None for a TIMESTAMP that says
+    neither NULL nor NOT NULL: the server's explicit_defaults_for_timestamp
+    decides that one, so the manifest cannot.
+
+    carlos-ctl copies an adaptive column only when every value its source
+    declaration allows arrives unchanged (adaptive_value_refusal): a NULL
+    into a NOT NULL column, or a zero date into a nullable DATE, DATETIME or
+    TIMESTAMP, would not, and a ruling of None is read the way that
+    refuses."""
+    bare = _SQL_STRING_RE.sub("''", definition)
+    if re.search(r"\bnot\s+null\b", bare, re.I) or \
+            re.search(r"\bprimary\s+key\b", bare, re.I):
+        return False
+    if column_base_type(definition).startswith("timestamp") and \
+            not re.search(r"\bnull\b", bare, re.I):
+        return None
+    return True
 
 
 def column_base_type(definition: str) -> str:
@@ -2560,17 +2616,26 @@ def ids_not_carried(tables: Dict[str, dict], carlos: Schema
 
 def classify_unfilled_columns(tables: Dict[str, dict], carlos: Schema,
                               carlos_files: List[Path],
-                              origins: Dict[str, str], ov) -> None:
+                              origins: Dict[str, str], ov,
+                              primitives: Optional[Dict[str, List[str]]] = None
+                              ) -> None:
     """Rule every CARLOS column a copy or merge table's map leaves unfilled
-    (module comment above): write `adaptive` {column: {origin, type}} and
-    `held` {column: reason} into the entry, both keyed by CARLOS's
-    spelling.
+    (module comment above): write `adaptive` {column: {origin, type,
+    nullable[, primitive]}} and `held` {column: reason} into the entry,
+    both keyed by CARLOS's spelling.
 
     `origin` is the dated script that created the column ("" when none
     does: it came with an install script); the operator ledger cites it.
-    A column the map fills, by copy or by value expression, is not
-    unfilled and gets neither; nor does one whose same-named source
-    column the map already reads under another name or drops."""
+    `type` and `nullable` are CARLOS's declaration (column_base_type,
+    column_nullable), and `primitive: true` marks a column a CARLOS entity
+    reads as a Java primitive (`primitives`, the scan_primitive_columns
+    result): carlos-ctl copies the dump's column only when CARLOS's keeps
+    every value it can hold, NULL and the zero date included. A column the
+    map fills, by copy or by value expression, is not unfilled and gets
+    neither; nor does one whose same-named source column the map already
+    reads under another name or drops."""
+    primitive = dict((t.lower(), {c.lower() for c in cols})
+                     for t, cols in (primitives or {}).items())
     login = dict(getattr(ov, "ADAPTIVE_LOGIN_TABLES", {}))
     for t in getattr(ov, "CREDENTIAL_TABLES", ()):
         login.setdefault(t, "API credentials")
@@ -2617,7 +2682,10 @@ def classify_unfilled_columns(tables: Dict[str, dict], carlos: Schema,
             else:
                 adaptive[col] = {
                     "origin": origins.get(t.lower() + "." + low, ""),
-                    "type": column_base_type(ctype)}
+                    "type": column_base_type(ctype),
+                    "nullable": column_nullable(ctype)}
+                if low in primitive.get(t.lower(), ()):
+                    adaptive[col]["primitive"] = True
         if adaptive:
             entry["adaptive"] = adaptive
         if held:
@@ -3214,6 +3282,33 @@ def marked_block(text: str, begin: str = MARKER_BEGIN,
     return text[b:e + len(end)]
 
 
+def replace_marked(text: str, block: str, begin: str = MARKER_BEGIN,
+                   end: str = MARKER_END, where: object = "text") -> str:
+    """`text` with the span between one pair of generated markers replaced
+    by `block`. Missing or malformed markers are fatal -- writing the block
+    somewhere else would corrupt the file `where` names."""
+    current = marked_block(text, begin, end)
+    if not current:
+        raise SystemExit("{}: generated markers {!r} missing or malformed"
+                         .format(where, begin))
+    b = text.find(begin)
+    return text[:b] + block + text[b + len(current):]
+
+
+def write_atomically(path: Path, text: str) -> None:
+    """Write `text` to `path` through a sibling temporary file and one
+    rename, keeping the file's mode: a run stopped partway leaves the old
+    file or the new one, never a mixture."""
+    tmp = path.with_name("." + path.name + ".generating")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.chmod(tmp, path.stat().st_mode & 0o7777)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
 def rewrite_markers(path: Path, block: str, begin: str = MARKER_BEGIN,
                     end: str = MARKER_END) -> bool:
     """Replace the text between one pair of generated markers in `path`
@@ -3221,14 +3316,9 @@ def rewrite_markers(path: Path, block: str, begin: str = MARKER_BEGIN,
     changed. Missing or malformed markers are fatal -- writing the block
     somewhere else would corrupt the file."""
     text = path.read_text(encoding="utf-8")
-    current = marked_block(text, begin, end)
-    if not current:
-        raise SystemExit("{}: generated markers {!r} missing or malformed"
-                         .format(path, begin))
-    b = text.find(begin)
-    new = text[:b] + block + text[b + len(current):]
+    new = replace_marked(text, block, begin, end, path)
     if new != text:
-        path.write_text(new, encoding="utf-8")
+        write_atomically(path, new)
         return True
     return False
 
@@ -3355,7 +3445,8 @@ def schema_objects(schema: Schema) -> frozenset:
 
 def build_profile(oscar: Path, province: str, ov_schema,
                   origins: Optional[Dict[str, str]] = None,
-                  o19: Optional[Schema] = None) -> Dict:
+                  o19: Optional[Schema] = None,
+                  primitives: Optional[Dict[str, List[str]]] = None) -> Dict:
     """Everything that differs between provinces: the classified tables,
     the CARLOS columns behind them, the seed floors P0 sweeps against and
     the stock role names.
@@ -3363,7 +3454,9 @@ def build_profile(oscar: Path, province: str, ov_schema,
     `origins` maps a lower-cased `table.column` to the dated script that
     created it (`schema_patch_history`); the adaptive rulings cite it.
     `o19` is the province's OSCAR 19 schema when the caller has already
-    read it (load_o19_schema); it is only read here, never changed."""
+    read it (load_o19_schema); it is only read here, never changed.
+    `primitives` is the JPA entity scan (scan_primitive_columns), which
+    the adaptive rulings mark."""
     o19_sources = expand_sources(oscar, o19_sql_sources(province))
     if o19 is None:
         o19 = load_o19_schema(oscar, province)
@@ -3423,7 +3516,7 @@ def build_profile(oscar: Path, province: str, ov_schema,
     # last: the rulings read the finished entries (a clinic-wins column
     # or a value expression is filled, not unfilled)
     classify_unfilled_columns(tables, carlos, carlos_files, origins or {},
-                              ov_schema)
+                              ov_schema, primitives)
     return {"province": province, "o19": o19, "carlos": carlos,
             "tables": tables, "seed_counts": seed_counts,
             "stock_role_names": sorted(set(stock_role_names)),
@@ -3527,8 +3620,11 @@ def main() -> int:
         oscar, ov_schema, install_objects,
         {p: frozenset(t.lower() for t in o19_schemas[p].tables)
          for p in PROVINCES})
+    # read before the profiles: the adaptive rulings mark the columns an
+    # entity reads as a primitive, and the manifest ships the same scan
+    primitive_scan = scan_primitive_columns(JAVA_ROOT)
     profiles = {p: build_profile(oscar, p, ov_schema, history["origin"],
-                                 o19_schemas[p])
+                                 o19_schemas[p], primitive_scan)
                 for p in PROVINCES}
     default = profiles[PROVINCES[0]]
     carlos = default["carlos"]
@@ -3539,7 +3635,7 @@ def main() -> int:
         # emitters stamp it so the import can refuse a host configured
         # for a different one (o19import.run_p0, o19_preflight)
         "province": PROVINCES[0],
-        "primitive_columns": scan_primitive_columns(JAVA_ROOT),
+        "primitive_columns": primitive_scan,
         "stock_role_names": sorted(set(stock_role_names)),
         "prevention_type_map": parse_prevention_type_map(
             read_sql(PREVENTION_TYPE_SCRIPT)),
@@ -3638,20 +3734,29 @@ def main() -> int:
         print("wrote {}".format(path))
 
     if preflight is not None:
-        if rewrite_markers(preflight, preflight_block):
-            print("rewrote generated-data block in {}".format(preflight))
-        else:
-            print("generated-data block in {} already current"
-                  .format(preflight))
-        if not patch_block_expected(preflight.read_text(encoding="utf-8")):
+        # both blocks are replaced in memory and written in one rename:
+        # a malformed second block must not leave the first rewritten
+        text = preflight.read_text(encoding="utf-8")
+        new = replace_marked(text, preflight_block, where=preflight)
+        data_changed = new != text
+        patch_changed = False
+        has_patch_block = patch_block_expected(text)
+        if has_patch_block:
+            patched = replace_marked(new, patch_block, PATCH_MARKER_BEGIN,
+                                     PATCH_MARKER_END, preflight)
+            patch_changed = patched != new
+            new = patched
+        if new != text:
+            write_atomically(preflight, new)
+        print("{} generated-data block in {}".format(
+            "rewrote" if data_changed else "already current:", preflight))
+        if not has_patch_block:
             print("note: {} predates the schema-patch block (an older "
                   "carlos-ctl); not written".format(preflight))
-        elif rewrite_markers(preflight, patch_block, PATCH_MARKER_BEGIN,
-                             PATCH_MARKER_END):
-            print("rewrote schema-patch block in {}".format(preflight))
         else:
-            print("schema-patch block in {} already current"
-                  .format(preflight))
+            print("{} schema-patch block in {}".format(
+                "rewrote" if patch_changed else "already current:",
+                preflight))
     else:
         print("note: no --ctl-src given — the generated-data block in the "
               "carlos-ctl checkout's o19_preflight.py was not refreshed")

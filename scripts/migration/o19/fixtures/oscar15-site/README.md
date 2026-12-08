@@ -1,4 +1,6 @@
-# OSCAR 15 site schema
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (C) 2026 CARLOS Contributors -->
+# CARLOS EMR test fixture: one OSCAR 15 site's schema
 
 This directory holds the schema of one clinic's OSCAR 15 database: every table, column, index and
 foreign key that the clinic's schema export lists. It holds no rows. carlos-ctl 1.4.0's
@@ -68,19 +70,19 @@ You need the following:
 
 - A MariaDB server reachable over a local socket. The recorded run used MariaDB 10.11.14.
 - Python 3. The recorded run used 3.13.
-- A carlos-ctl tree. The recorded outputs come from carlos-ctl `4893134`, the `fallback=` in
+- A carlos-ctl tree. The recorded outputs come from carlos-ctl `a8e17d1`, the `fallback=` in
   `debian/carlos-ctl.pin`. Use a checkout at that commit, or `/usr/lib/carlos-ctl` of an
   installed package built from it.
 
 The script imports nothing from outside the standard library and carlos-ctl.
 
 ```bash
-# start a server if none is running (a disposable one: the script drops and recreates
-# the database carlos_oscar15_site_fixture)
+# start a server if none is running; the script creates its own scratch database
+# (carlos_oscar15_site_<random>) and drops only that one
 service mariadb start
 
 git clone https://github.com/carlos-emr/carlos-ctl /tmp/carlos-ctl
-git -C /tmp/carlos-ctl checkout 4893134dce2267f625ca19be88fef3304c92326d
+git -C /tmp/carlos-ctl checkout a8e17d1179c40bdf5e430b70d9210447217608ba
 
 python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
     --carlos-ctl /tmp/carlos-ctl --check
@@ -88,7 +90,9 @@ python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
 
 ### Steps
 
-1. Load the schema. The script writes `schema.sql` and loads it through the `mariadb` client.
+1. Load the schema. The script checks every declaration in `columns.tsv` against a strict grammar
+   of the types this export uses, writes `schema.sql`, creates a new scratch database and loads
+   the schema into it through the `mariadb` client.
 2. Run source mode. This is the standalone `carlos_ctl/o19_preflight.py` that a clinic runs on its
    own OSCAR server. It runs as `python3 -I <ctl>/carlos_ctl/o19_preflight.py --db …`.
 3. Run import mode in the same process. This is the check that `carlos-ctl import-o19 --dry-run`
@@ -96,7 +100,8 @@ python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
    `debian/assets/o19-manifest`.
 4. Build the adaptation ledger from the copy's columns. P2 writes the same ledger as
    `adaptation-ledger.txt` and `adaptation-ledger.json`.
-5. Drop the database (`--keep` keeps it), then compare five outputs byte for byte with `expected/`:
+5. Drop the scratch database it created (`--keep` keeps it), then compare five outputs byte for
+   byte with `expected/`:
 
    - `adaptation-ledger.txt`
    - `adaptation-ledger.json`
@@ -107,17 +112,24 @@ python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
 ### Exit status and options
 
 `--check` prints a diff and exits 1 on any difference. When every output matches it prints
-`check: every compared output matches expected/` and exits 0.
+`check: every compared output matches expected/` and exits 0. A run that cannot drop its scratch
+database says so and exits 2. A source-mode tool error (exit 3) or a missing source-mode report
+stops the run before any comparison.
 
 Every run leaves its files in the run directory that it names: the DDL, both reports as JSON, and
-the source-mode report as a clinic reads it.
+the source-mode report as a clinic reads it. It first removes any of those files that an earlier
+run left in the same `--out`.
 
 The client options are `--socket`, `--user` (default `root`) and `--mysql-arg`, which repeats. For
-example, `--mysql-arg=--defaults-extra-file=/path/to/client.cnf` connects with a password. Other
-options are `--province on|bc` (default `on`), `--database` and `--out`. Use `--write-expected`
-only after a deliberate change to the manifests or to carlos-ctl. It records the run in
-`expected/`, with the run directory written as `<run directory>`; review that diff before you
-commit it.
+example, `--mysql-arg=--defaults-extra-file=/path/to/client.cnf` connects with a password; an
+option-file argument is passed first, where the client reads it. A password on the command line
+(`-pSECRET`, `--password=SECRET`) or a prompt for one (`-p`, `--password`) is refused before any
+client starts, as the standalone preflight refuses it. Other options are
+`--province on|bc` (default `on`), `--database`, which names the scratch database and must not
+exist yet, and `--out`, which must not be `expected/`. Use `--write-expected` only after a
+deliberate change to the manifests or to carlos-ctl. It replaces `expected/` as one set, with the
+run directory written as `<run directory>`, and refuses to run beside another `--write-expected`;
+review that diff before you commit it.
 
 ### Assumptions
 
@@ -129,6 +141,9 @@ assumptions:
   than utf8 or utf8mb4 at four utf8mb4 bytes for each byte it stores.
 - **MyISAM.** This keeps the widest form tables under InnoDB's row-size limit. No compared check
   reads the engine of an empty table.
+- **Declarations as exported.** Each `COLUMN_TYPE` goes into the CREATE TABLE as the export
+  spells it, and only after it matches the script's grammar of the types this export uses
+  (`COLUMN_TYPE_RE`); one that does not stops the run before the server is touched.
 - **Keys and nullability.** Each table keeps its column order, `NOT NULL`, `AUTO_INCREMENT` and
   primary key, in the export's `SEQ_IN_INDEX` order. A table without a `PRIMARY` index row takes
   its `COLUMN_KEY = 'PRI'` columns instead. An `AUTO_INCREMENT` column outside the primary key
@@ -141,21 +156,24 @@ assumptions:
 
 ## What the run reports
 
-The figures below come from carlos-ctl `4893134`, manifest `o19map-9+785e465d`, province `on`.
+The figures below come from carlos-ctl `a8e17d1`, manifest `o19map-9+0d112e86`, province `on`.
 
 ### Ledger summary
 
-`adaptation ledger: 524 table(s) (13 unknown to the manifest); columns: 13 adaptive, 5
+`adaptation ledger: 524 table(s) (13 unknown to the manifest); columns: 11 adaptive, 7
 needs-ruling, 0 archived, 13 dropped, 4 absent`
 
 Tables: 89 archive, 338 copy, 27 drop, 40 merge, 17 reference, 13 unknown. Another 69 manifest
-tables are not in this schema, so CARLOS's own empty or seeded tables stand in for them.
+tables are not in this schema, so CARLOS's own empty or seeded tables stand in for them; none of
+them is one whose rows P4 would clear instead.
 
-### Adaptive columns (13 in 9 tables)
+### Adaptive columns (11 in 8 tables)
 
-The OSCAR 19 map does not carry these columns, but CARLOS has each under the same name. The
-source's type holds every value of the column, so the import copies the column into CARLOS's
-instead of archiving it. The ledger names the dated OSCAR script that each one came with.
+The OSCAR 19 map does not carry these columns, but CARLOS has each under the same name. CARLOS's
+declaration takes every value the source declaration allows, unchanged: its type can hold each
+one, it keeps a NULL wherever the source can hold one, and it is no date type whose zero date the
+copy would store as NULL. So the import copies the column into CARLOS's instead of archiving it.
+The ledger names the dated OSCAR script that each one came with.
 
 | Column | Type |
 |---|---|
@@ -166,21 +184,21 @@ instead of archiving it. The ledger names the dated OSCAR script that each one c
 | `provider.practitionerNoType` | `varchar(255)` |
 | `providerArchive.practitionerNoType` | `varchar(255)` |
 | `ProviderPreferenceAppointmentScreenEForm.eFormName` | `varchar(255)` |
-| `ResourceStorage.reference_date` | `datetime` |
-| `ResourceStorage.update_date` | `datetime` |
 | `surveyData.period` | `int(10)` |
 | `surveyData.randomness` | `int(10)` |
 | `surveyData.version` | `int(10)` |
 | `view.providerNo` | `varchar(6)` |
 
-### Columns needing a ruling (5)
+### Columns needing a ruling (7)
 
 CARLOS has a column of the same name but does not fill it from these. Each is kept as
-`import_archived_<column>`. These are also the five columns of `B2-unknown-columns`.
+`import_archived_<column>`. These are also the seven columns of `B2-unknown-columns`.
 
 | Column | Reason |
 |---|---|
 | `HRMCategory.sendingFacilityId` | merge table |
+| `ResourceStorage.reference_date` | a `datetime` can hold a zero date, which the copy would store as NULL in CARLOS's nullable `datetime` |
+| `ResourceStorage.update_date` | the same |
 | `lst_discharge_reason.id` | primary key |
 | `security.delegateOneIdEmail` | login table |
 | `security.oneIdEmail` | login table |
@@ -216,9 +234,9 @@ These are kept whole in `o19_archive` and as `import_archived_<table>` once
 ### Source fingerprint
 
 The schema matches OSCAR's dated scripts through `update-2016-03-30.sql`. Against OSCAR's own
-scripts it counts 283 present, 25 absent and 1 partial (`update-2016-08-30.sql`).
+scripts it counts 292 present, 27 absent and 1 partial (`update-2016-08-30.sql`).
 
-- **Absent before that level:** 15 scripts.
+- **Absent before that level:** 17 scripts.
 - **Present after it:** 5 scripts.
 - **Later lines:** 11 scripts that only later lines (stable, Open-O) carry are present, from
   `update-2017-04-04.sql` to `update-2023-02-20.sql`. This is consistent with a site that took
@@ -235,7 +253,7 @@ Both modes return `no-go`, and each report's `exit_code` is 2.
 the site: on its own server these checks read its `Facility` and `clinic` rows and the
 `oscar.properties` it supplies.
 
-**Blockers that describe the schema.** Import mode also reports `B2-unknown-columns` (3 tables).
+**Blockers that describe the schema.** Import mode also reports `B2-unknown-columns` (4 tables).
 It requires `--accept unknown-as-archive`, the run's only required acceptance.
 
 **A blocker the copy cannot raise.** `B2-unknown-tables` counts only the unknown tables that hold
