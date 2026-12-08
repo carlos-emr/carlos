@@ -138,6 +138,11 @@ viewer's Sign-Off uses. Both hold the report lock and write no lab routing row. 
 viewer asks (`HRMReportAccess.requireWrite`: `_hrm` write, and read access to every patient the
 report is filed to), for the whole selection before anything is written; a refusal answers 403
 and the Inbox now tells the user instead of leaving the list unchanged without a word.
+Filing then commits one item at a time, and each HRM report checks access again under its lock.
+If access changes after an earlier item has committed, that recheck can refuse a later item:
+filing then answers 500 with `"accepted": true`, not 403, because part of the selection may
+already be filed. The Inbox says that some items may have been filed and asks the user to refresh
+before trying again, so a retry does not act on a list that no longer matches what was filed.
 `HrmInboxBulkActionIntegrationTest` reads each outcome back with the inbox's own query.
 
 The legacy `auto_link_to_mrp` enum key and `ProviderManager2` methods remain available and are

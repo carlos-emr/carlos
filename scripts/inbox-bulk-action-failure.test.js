@@ -68,6 +68,19 @@ test('shouldTellTheUser_whenABulkFileIsRefused', () => {
   assert.equal(seen.refreshed, 0);
 });
 
+test('shouldNotBlameTheAccountsAccess_whenA403CarriesNoAnswerFromTheAction', () => {
+  // CSRFGuard (a stale token) or a filter or proxy refuses before the action runs, with no JSON.
+  for (const url of ['/carlos/oscarMDS/FileLabs', '/carlos/oscarMDS/ReportReassign']) {
+    const seen = run(url, { status: 403, body: undefined });
+
+    assert.equal(seen.alerts.length, 1);
+    assert.match(seen.alerts[0], /were not (filed|forwarded)\. The request was blocked\./);
+    assert.match(seen.alerts[0], /Refresh the inbox before trying again\.$/);
+    assert.doesNotMatch(seen.alerts[0], /access/);
+    assert.deepEqual(seen.removed, []);
+  }
+});
+
 test('shouldTellTheUser_whenABulkForwardIsRefused', () => {
   const seen = run('/carlos/oscarMDS/ReportReassign', { status: 403, body: { success: false } });
 
