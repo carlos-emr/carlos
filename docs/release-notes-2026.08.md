@@ -477,6 +477,22 @@ report again. Downloads are never cached by the browser.
   site or team privacy restriction still lists and downloads them, and scoped readers no
   longer see them. Where a scoped provider needs a pre-upgrade file, an unrestricted
   billing administrator downloads it for them.
+- A new British Columbia install has its billing reference lists again (#6997,
+  migration `bc/V1.0.59.70`). Eight lists were created empty: claim status types and
+  bill types, MSP start-time codes, service code conditions, chronic disease
+  management service codes, service code age rules, and the Teleplan adjustment and
+  explanatory codes. Without them the claim status list on the billing pages offered
+  no statuses, the age, start-time and condition rules of a service code were not
+  applied when a claim was checked, and Teleplan explanatory and adjustment codes on
+  rejected claims and remittances showed without their meaning. The migration adds the rows of the
+  legacy BC build, and only the entries a clinic does not already hold: a status,
+  rule or code a clinic has entered or reworded is left exactly as it is, and nothing
+  is updated or deleted.
+- A clinic imported from OSCAR 19 keeps its own copies of those eight lists, as
+  before. The import replaces the seeded rows with the clinic's rows, so a claim is
+  checked against the same rules and codes the clinic used in OSCAR. A dump that does
+  not contain one of these tables leaves the CARLOS list in place; a table the clinic
+  kept empty in OSCAR stays empty.
 
 ### Laboratory results
 
