@@ -189,20 +189,15 @@ class BatchBillingSubmissionServiceUnitTest {
     }
 
     @Test
-    void shouldBillRow_whenServiceDateIsMissing() {
-        BatchBilling first = new BatchBilling();
-        first.setId(1);
-        first.setLastBilledDate(startOf(LocalDate.of(2026, 4, 29)));
-        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
-        when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", null, "999998"))
-                .thenReturn("12.34");
-
-        BatchBillingSubmissionService.SubmitResult result = service.submitAll(List.of(
+    void shouldRefuseSubmission_whenServiceDateIsMissing() {
+        // Without a date the same-date check could not refuse a repeat, and the bill would have no service date.
+        assertThatThrownBy(() -> service.submitAll(List.of(
                 new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998")),
-                "clinic-a", null, "999998");
+                "clinic-a", null, "999998"))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("service date");
 
-        assertThat(result.submittedCount()).isEqualTo(1);
-        verify(batchBillingDAO).merge(first);
+        verifyNoInteractions(headerCreationService, batchBillingDAO);
     }
 
     private static Date startOf(LocalDate day) {

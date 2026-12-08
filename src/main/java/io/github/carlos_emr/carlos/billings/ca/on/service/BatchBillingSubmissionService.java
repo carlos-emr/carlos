@@ -68,6 +68,11 @@ public class BatchBillingSubmissionService {
         if (currentUser == null || currentUser.isBlank()) {
             throw new SecurityException("missing current user for batch billing submission");
         }
+        if (billingDate == null) {
+            // The same-date check below could not refuse a repeat, and the bill would carry no service date.
+            // BatchBill2Action always supplies one (today when none was chosen).
+            throw new BillingValidationException("missing service date for batch billing submission");
+        }
         List<RowFailure> failures = validateRows(rows);
         if (!failures.isEmpty()) {
             return new SubmitResult(0, failures);
@@ -102,7 +107,7 @@ public class BatchBillingSubmissionService {
      * carries no time, while a submit without a chosen date bills "now".
      */
     private static boolean isSameServiceDay(Date lastBilledDate, Date billingDate) {
-        if (lastBilledDate == null || billingDate == null) {
+        if (lastBilledDate == null) {
             return false;
         }
         return toLocalDate(lastBilledDate).equals(toLocalDate(billingDate));
