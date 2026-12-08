@@ -164,6 +164,26 @@ class PortalMyCarlosDeliverySyncMariaIntegrationTest {
         assertExactPageRetained(h.exchange.response);
     }
 
+    @Test void shouldKeepAnExpiredCopyExpired_whenALaterEventForItFailsTheCheck() throws Exception {
+        var h = harness();
+        var p = pair();
+        h.sender.stage(staff(), p.copy(), p.snapshot());
+        long before = checkpoint(h).through();
+        var expired = event(p.snapshot(), before + 1, receipt(p.snapshot(), UUID.randomUUID().toString()));
+        expired.put("kind", "expired");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) expired.get("payload")).remove(List.of("receipt", "request_assertion"));
+        var tampered = expired.deepCopy();
+        tampered.put("sequence", Long.toString(before + 2));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) tampered.get("payload")).put("size", p.snapshot().sealedSize() + 1);
+        h.exchange.response = page(List.of(expired, tampered), before + 2);
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, h.sync.poll());
+        assertEquals(List.of(before + 2), h.exchange.acks);
+        // Staff keep seeing that the copy expired; the refused event changes nothing about it.
+        assertEquals(PortalMyCarlosDeliveryOutboxService.DeliveryStatus.EXPIRED,
+                h.sender.status(staff(), 123, p.snapshot().deliveryId(), p.snapshot().device().kid()));
+        assertEquals(List.of("expired:false", "expired:false"), eventRowsAfter(before));
+    }
+
     @Test void shouldMarkATamperedCopyNeedsChecking_afterAPassedOverPrefix() throws Exception {
         var h = harness();
         var p = pair();

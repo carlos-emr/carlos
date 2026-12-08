@@ -61,20 +61,21 @@ final class PortalMyCarlosDeliverySyncService {
         /** The patient's own stop or resume, applied for this patient's binding. */
         void sendingChoice(String clinic, long sequence, String kind, int demographicNo, String by);
         /**
-         * An event about a copy CARLOS holds whose receipt or details failed the check: that copy was marked
-         * "Needs checking" (unless already picked up) and the rest of the feed went on.
+         * An event about a copy CARLOS holds whose receipt or details failed the check; the rest of the feed went on.
+         * {@code marked} says whether the copy was marked "Needs checking" (it was still active) or kept its outcome.
          */
-        void receiptRefused(String clinic, long sequence, String kind, long outboxRowId);
+        void receiptRefused(String clinic, long sequence, String kind, long outboxRowId, boolean marked);
     }
 
     /** The audit log: entries carry the feed sequence, the patient number and a fixed word, nothing else. */
     private static final EventAudit LOG = new EventAudit() {
-        @Override public void receiptRefused(String clinic, long sequence, String kind, long outboxRowId) {
+        @Override public void receiptRefused(String clinic, long sequence, String kind, long outboxRowId, boolean marked) {
             // Ids only: the feed sequence and the outbox row. Nothing from the event's receipt, proof or payload.
-            String detail = "kind=" + LogSafe.sanitize(kind, 32) + " row=" + outboxRowId + " reason=invalid_receipt";
+            String detail = "kind=" + LogSafe.sanitize(kind, 32) + " row=" + outboxRowId + " reason=invalid_receipt"
+                    + " copy=" + (marked ? "needs_checking" : "unchanged");
             LogAction.addLog("-1", LogConst.UPDATE, "mycarlosDeliveryReceiptRefused", Long.toString(sequence), null, null, detail);
-            LOGGER.warn("myCarlos delivery feed: event {} failed its check; outbox row {} is marked Needs checking ({})",
-                    sequence, outboxRowId, detail);
+            LOGGER.warn("myCarlos delivery feed: event {} failed its check; outbox row {} {} ({})", sequence, outboxRowId,
+                    marked ? "is marked Needs checking" : "keeps the outcome it already had", detail);
         }
         @Override public void skipped(String clinic, long sequence, String kind) {
             LogAction.addLog("-1", LogConst.UPDATE, "mycarlosDeliveryEventSkipped",
@@ -120,12 +121,12 @@ final class PortalMyCarlosDeliverySyncService {
     /** A patient's stop or resume applied by this collection, audited after it commits. */
     private record Choice(long sequence, String kind, int demographicNo, String by) {}
     /** An event whose receipt or details failed the check for a copy CARLOS holds, audited after the collection commits. */
-    private record Refused(long sequence, String kind, long outboxRowId) {}
+    private record Refused(long sequence, String kind, long outboxRowId, boolean marked) {}
     /**
      * {@code choice} is read after {@code apply} runs: the stop or resume it applied, or null if it changed nothing.
-     * {@code refusedRow} is the outbox row marked "Needs checking" by {@code apply}, or null.
+     * {@code refused} is the copy whose event failed the check (with whether {@code apply} marks it), or null.
      */
-    private record Prepared(Runnable apply, boolean proofVerified, boolean skipped, Supplier<Choice> choice, Long refusedRow) {
+    private record Prepared(Runnable apply, boolean proofVerified, boolean skipped, Supplier<Choice> choice, Refused refused) {
         Prepared(Runnable apply, boolean proofVerified) { this(apply, proofVerified, false, null, null); }
         Prepared(Runnable apply, boolean proofVerified, boolean skipped) { this(apply, proofVerified, skipped, null, null); }
         Prepared(Runnable apply, boolean proofVerified, boolean skipped, Supplier<Choice> choice) {
@@ -195,14 +196,14 @@ final class PortalMyCarlosDeliverySyncService {
                 if (prepared.skipped()) skipped.add(new Skip(event.sequence(), event.kind()));
                 var applied = prepared.choice() == null ? null : prepared.choice().get();
                 if (applied != null) choices.add(applied);
-                if (prepared.refusedRow() != null) refused.add(new Refused(event.sequence(), event.kind(), prepared.refusedRow()));
+                if (prepared.refused() != null) refused.add(prepared.refused());
                 through = event.sequence();
             }
             if (failure != null) events.quarantinePage(pageId, failure);
             events.commitThrough(writer.clinic(), writer.token(), writer.through(), through);
             return new Collected(through, failure != null, List.copyOf(skipped), List.copyOf(choices), List.copyOf(refused));
         });
-        collected.refused().forEach(r -> audit.receiptRefused(writer.clinic(), r.sequence(), r.kind(), r.outboxRowId()));
+        collected.refused().forEach(r -> audit.receiptRefused(writer.clinic(), r.sequence(), r.kind(), r.outboxRowId(), r.marked()));
         collected.skipped().forEach(skip -> audit.skipped(writer.clinic(), skip.sequence(), skip.kind()));
         collected.choices().forEach(choice -> audit.sendingChoice(writer.clinic(), choice.sequence(), choice.kind(),
                 choice.demographicNo(), choice.by()));
@@ -285,10 +286,13 @@ final class PortalMyCarlosDeliverySyncService {
             }
         } catch (IllegalArgumentException | IllegalStateException failure) {
             // One copy's bad receipt or mismatched details no longer holds every later event of the clinic. The
-            // event is recorded unverified, only that copy is marked "Needs checking" for staff (a verified pickup
-            // is never undone), and the failure is audited after the collection commits. Nothing from the event
-            // is applied to the copy, so a forged event can do no more than ask staff to look at it.
-            return new Prepared(() -> outbox.needsChecking(row), false, false, null, row.id());
+            // event is recorded unverified, and only that copy, if still active, is marked "Needs checking" for
+            // staff; one that already reached an outcome keeps it (a verified pickup, or a stop with its reason).
+            // The failure is audited after the collection commits. Nothing from the event is applied to the copy,
+            // so a forged event can do no more than ask staff to look at it.
+            boolean marks = PortalMyCarlosDeliveryOutboxDao.marksNeedsChecking(row.state());
+            return new Prepared(marks ? () -> outbox.needsChecking(row) : () -> {}, false, false, null,
+                    new Refused(event.sequence(), event.kind(), row.id(), marks));
         }
         if ("picked_up".equals(event.kind())) return new Prepared(() -> sender.keepReceipt(row, event.receipt()), true);
         return new Prepared(() -> outbox.terminal(row, event.kind()), false);

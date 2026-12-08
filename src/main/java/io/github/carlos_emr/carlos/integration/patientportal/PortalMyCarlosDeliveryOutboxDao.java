@@ -184,15 +184,24 @@ final class PortalMyCarlosDeliveryOutboxDao {
     }
 
     /**
-     * Marks one copy "Needs checking" (state {@code error}, failure {@code invalid_receipt}) when Portal's feed reports
-     * it with a receipt or details that fail CARLOS's check. A copy already picked up with a verified receipt keeps that
-     * state: a later event that fails its check never undoes a proof CARLOS already holds.
+     * Whether a copy in this state is still active (staged or waiting for pickup), so an event that fails CARLOS's check
+     * may mark it "Needs checking". A copy that already reached an outcome keeps it: a verified pickup is never undone,
+     * and staff keep seeing that a copy expired, was removed, or was stopped (with its reason) rather than "Needs checking".
+     */
+    static boolean marksNeedsChecking(String state) {
+        return "staged".equals(state) || "waiting".equals(state);
+    }
+
+    /**
+     * Marks one active copy "Needs checking" (state {@code error}, failure {@code invalid_receipt}) when Portal's feed
+     * reports it with a receipt or details that fail CARLOS's check. Any other copy is left as it is
+     * ({@link #marksNeedsChecking}).
      */
     void needsChecking(Row row) {
-        if ("picked_up".equals(row.state())) return;
+        if (!marksNeedsChecking(row.state())) return;
         owned(c -> {
             nextVersion(row);
-            try (var q = c.prepareStatement("UPDATE mycarlos_delivery_outbox SET state='error',failure_code='invalid_receipt',lease_id=NULL,lease_until=NULL,row_version=row_version+1 WHERE id=? AND row_version=? AND state<>'picked_up'")) {
+            try (var q = c.prepareStatement("UPDATE mycarlos_delivery_outbox SET state='error',failure_code='invalid_receipt',lease_id=NULL,lease_until=NULL,row_version=row_version+1 WHERE id=? AND row_version=? AND state IN ('staged','waiting')")) {
                 q.setLong(1, row.id());
                 q.setLong(2, row.version());
                 changed(q.executeUpdate());

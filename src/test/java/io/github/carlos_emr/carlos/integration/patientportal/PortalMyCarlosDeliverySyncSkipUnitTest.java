@@ -159,8 +159,8 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
                     @Override public void sendingChoice(String clinic, long sequence, String kind, int demographicNo, String by) {
                         choices.add(clinic + ":" + sequence + ":" + kind + ":" + demographicNo + ":" + by);
                     }
-                    @Override public void receiptRefused(String clinic, long sequence, String kind, long outboxRowId) {
-                        refusedAudits.add(clinic + ":" + sequence + ":" + kind + ":" + outboxRowId);
+                    @Override public void receiptRefused(String clinic, long sequence, String kind, long outboxRowId, boolean marked) {
+                        refusedAudits.add(clinic + ":" + sequence + ":" + kind + ":" + outboxRowId + ":" + (marked ? "marked" : "kept"));
                     }
                 });
     }
@@ -388,6 +388,7 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         var row = mock(PortalMyCarlosDeliveryOutboxDao.Row.class);
         var snapshot = mock(PortalMyCarlosDeliverySnapshot.class);
         when(row.id()).thenReturn(rowId);
+        when(row.state()).thenReturn("waiting");
         when(outbox.find(CLINIC, delivery, KID)).thenReturn(Optional.of(row));
         when(outbox.findForDelivery(CLINIC, delivery)).thenReturn(List.of(row));
         when(sender.load(row)).thenReturn(snapshot);
@@ -417,7 +418,7 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         verify(outbox).terminal(good, "expired");
         verify(outbox, never()).needsChecking(good);
         // Audited after commit with the feed sequence and the outbox row id only.
-        assertEquals(List.of("clinic-a:1:picked_up:7"), refusedAudits);
+        assertEquals(List.of("clinic-a:1:picked_up:7:marked"), refusedAudits);
         assertTrue(audited.isEmpty());
     }
 
@@ -432,7 +433,32 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         verify(outbox).needsChecking(row);
         verify(outbox, never()).terminal(any(), anyString());
         assertEquals(List.of("1:expired:false"), recorded);
-        assertEquals(List.of("clinic-a:1:expired:7"), refusedAudits);
+        assertEquals(List.of("clinic-a:1:expired:7:marked"), refusedAudits);
+    }
+
+    @ParameterizedTest(name = "a copy in state {0} keeps it")
+    @CsvSource({"picked_up", "fenced", "removed", "expired", "error"})
+    @DisplayName("should leave a copy that already reached an outcome as it is, and audit the refusal as kept")
+    void shouldKeepTheCopysOutcome_whenAnEventForItFailsTheCheckAfterwards(String state) throws Exception {
+        var row = heldCopy(DELIVERY, 7L);
+        when(row.state()).thenReturn(state);
+        var tampered = expiredDelivery(1, NOW - 60, KNOWN_RECIPIENT, DELIVERY);
+        ((ObjectNode) tampered.get("payload")).put("size", 4097);
+        portalSends(tampered);
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
+        verify(outbox, never()).needsChecking(any());
+        verify(outbox, never()).terminal(any(), anyString());
+        assertEquals(List.of(1L), acks);
+        assertEquals(List.of("1:expired:false"), recorded);
+        assertEquals(List.of("clinic-a:1:expired:7:kept"), refusedAudits);
+    }
+
+    @ParameterizedTest(name = "state {0} may be marked: {1}")
+    @CsvSource({"staged, true", "waiting, true", "picked_up, false", "fenced, false", "removed, false", "expired, false",
+            "error, false"})
+    @DisplayName("should mark only an active copy Needs checking")
+    void shouldMarkOnlyAnActiveCopy_forEveryOutboxState(String state, boolean marks) {
+        assertEquals(marks, PortalMyCarlosDeliveryOutboxDao.marksNeedsChecking(state));
     }
 
     @Test
