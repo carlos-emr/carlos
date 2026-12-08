@@ -272,17 +272,18 @@ public class DocumentUploadServlet extends HttpServlet {
      */
     static String storeWithoutOverwriting(Path source, String requestedName, File directory) throws IOException {
         for (int number = 1; number <= MAX_NUMBERED_NAMES; number++) {
-            String candidate = numberedName(requestedName, number);
-            Path target = PathValidationUtils.validatePath(candidate, directory).toPath();
+            Path target = PathValidationUtils.validatePath(numberedName(requestedName, number), directory).toPath();
+            // The name of the file actually written: validation may have normalised the one asked for.
+            String storedName = target.getFileName().toString();
             if (source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
-                return candidate;
+                return storedName;
             }
             try {
                 Files.copy(source, target);
-                return candidate;
+                return storedName;
             } catch (FileAlreadyExistsException taken) {
                 if (Files.isRegularFile(target) && Files.mismatch(source, target) == -1L) {
-                    return candidate;
+                    return storedName;
                 }
             }
         }
