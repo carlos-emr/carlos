@@ -1094,12 +1094,14 @@ public class EForm extends EFormBase {
      * blank over the marker would leave the saved copy with nothing for {@link #setFdid(String)}
      * to fill in when it is reopened.
      *
-     * @param authored String the control's value or text in the template
+     * @param authored String the control's value or text in the template; the callers (an
+     *                 attribute value and a control's text) never pass null, but the guard stays
+     *                 null-safe, as release/2026.08 has it
      * @param submitted String the value the browser posted for the control
      * @return boolean true when the template content must be kept
      */
     private boolean keepsFdidMarker(String authored, String submitted) {
-        return submitted.isBlank() && authored.contains(fdidMarker);
+        return submitted.isBlank() && authored != null && authored.contains(fdidMarker);
     }
 
     private StringBuilder putValueUsingDocument(String fieldName, String type, String value) {
