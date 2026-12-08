@@ -155,7 +155,7 @@ final class DocumentSummaryInstructionResolver {
     /**
      * {@link #apply(JsonNode, String)} with the sentences {@link #flaggedIn} read from this same {@code source}. The service reads
      * them once per summary and hands the same list to the steering marker: at the request limit the guard's parse costs about a
-     * second, and the marker used to repeat it (agent 2's review of #6514). Nothing is kept beyond the call.
+     * second, and the marker used to repeat it (review of #6514). Nothing is kept beyond the call.
      */
     static JsonNode apply(JsonNode answer, String source, List<String> flagged) {
         List<String> flaggedCollapsed = new ArrayList<>();

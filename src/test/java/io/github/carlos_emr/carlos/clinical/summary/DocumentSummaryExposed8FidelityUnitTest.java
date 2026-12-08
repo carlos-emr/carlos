@@ -174,8 +174,8 @@ class DocumentSummaryExposed8FidelityUnitTest {
      *
      * <p>What is asserted is the growth from 500 to 5000 phrases, not a wall time: linear grows about 10 times, quadratic about 100,
      * cubic about 1000, so a bound of 30 still fails any of those widely (a planted quadratic gave about 85), while a busy machine slows
-     * both sizes alike and barely moves the ratio (a fixed 100 ms limit failed at 141 ms on a loaded host with the code unchanged;
-     * agent 4's note, timing-test-fixed-ms-limit-20261204).
+     * both sizes alike and barely moves the ratio (a fixed 100 ms limit failed at 141 ms on a loaded host with the code unchanged,
+     * 4 Dec 2026).
      *
      * <p>"Alike" only holds when both timed blocks are long next to a scheduler time slice: a single x500 call (1-2 ms) can run
      * whole between two preemptions while one x5000 call cannot, and on a shared core that alone gave a ratio of 72. So x500 is

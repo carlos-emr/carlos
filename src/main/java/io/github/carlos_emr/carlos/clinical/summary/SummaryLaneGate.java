@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * One gate for every call that makes the model generate, whichever feature asks (document summary, chart overview,
  * chart-update proposals), so a clinician's request is never stuck behind machine work (background summaries design
- * v3, section 2; {@code for-ben/carlos-ai-background-summaries-design-v3-20261203.md}).
+ * v3, section 2).
  *
  * <p>Two lanes. {@link Lane#INTERACTIVE} is a clinician who pressed a button: admitted first, in arrival order. {@link
  * Lane#BACKGROUND} is prepared work: admitted only when no clinician is waiting or being served and none was in the

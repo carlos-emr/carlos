@@ -85,7 +85,7 @@ class ScheduledSummaryListLoaderUnitTest {
 
     @Test
     void shouldLeaveOutARecordInAMerge_withoutReadingItsDocuments() {
-        // Agent 3's SHOULD on #6506: the FAKE patient opted out on the head record 990002, but an appointment booked
+        // Review of #6506: the FAKE patient opted out on the head record 990002, but an appointment booked
         // earlier under the merged record 990001 is still on the day. Neither side of the merge is planned.
         when(candidates.bookingsOn(DAY)).thenReturn(List.of(booking(990001, "08:30"), booking(990003, "09:15")));
         when(candidates.inMerge(990001)).thenReturn(true);
@@ -142,7 +142,7 @@ class ScheduledSummaryListLoaderUnitTest {
 
     @Test
     void shouldNotSayTheDayCapWasReached_whenTheListFillsExactlyAndTheRestHaveNoDocuments() {
-        // Agent 1's nit on #6506: a full list followed by bookings with nothing to summarise left nothing out.
+        // Review of #6506: a full list followed by bookings with nothing to summarise left nothing out.
         when(candidates.bookingsOn(DAY)).thenReturn(List.of(booking(990001, "08:00"), booking(990002, "09:00"),
                 booking(990003, "10:00")));
         when(candidates.documentsSince(eq(990001), any(), anyInt())).thenReturn(List.of(11, 12));

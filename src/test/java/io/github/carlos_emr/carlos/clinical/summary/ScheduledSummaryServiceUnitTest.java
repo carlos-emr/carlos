@@ -240,7 +240,7 @@ class ScheduledSummaryServiceUnitTest {
 
     @Test
     void shouldPutTheJobBack_whenTheAgentCannotBeReachedForTheKey() throws Exception {
-        // Agent 1's R1 on #6506: the key asks the agent which model it runs (Ollama: /api/show) before any summary call,
+        // Review of #6506: the key asks the agent which model it runs (Ollama: /api/show) before any summary call,
         // so an agent that is down fails there first. That is "later", not a failed document.
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"));
         at("2026-12-03T06:00");
@@ -259,7 +259,7 @@ class ScheduledSummaryServiceUnitTest {
 
     @Test
     void shouldPutTheJobBackAndRest_whenTheAgentIsSlowOrErroringForTheKey() throws Exception {
-        // Agent 3's MUST on #6506: a slow Ollama (still loading: a read timeout at /api/show) or one without the model
+        // Review of #6506: a slow Ollama (still loading: a read timeout at /api/show) or one without the model
         // (404) or erroring (500) failed every job at once, final for the day, with no rest. The key asks only for the
         // model, so any failure there is the agent not ready, never this document.
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"), job(503, "11:00"));
@@ -280,7 +280,7 @@ class ScheduledSummaryServiceUnitTest {
 
     @Test
     void shouldRestLongerAfterEachFailedCall_untilASummaryIsMade() throws Exception {
-        // Agent 3's MUST on #6506: a failed call is final for its document, but an agent that fails every call (say a
+        // Review of #6506: a failed call is final for its document, but an agent that fails every call (say a
         // misconfigured pre-screen) must not burn the day's list in seconds.
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"), job(503, "11:00"), job(504, "12:00"));
         at("2026-12-03T06:00");
@@ -300,7 +300,7 @@ class ScheduledSummaryServiceUnitTest {
 
     @Test
     void shouldLeaveARecordOut_whenItWentIntoAMergeSincePlanning() throws Exception {
-        // Agent 3's SHOULD on #6506: an opt-out made on the other record of a merge is not read here, so a merged
+        // Review of #6506: an opt-out made on the other record of a merge is not read here, so a merged
         // record gets no summary at all.
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"));
         at("2026-12-03T06:00");
@@ -316,7 +316,7 @@ class ScheduledSummaryServiceUnitTest {
 
     @Test
     void shouldKeepTheLongerRest_afterAJobThatMadeNoModelCall() throws Exception {
-        // Agent 1's N1 on #6506: only a summary made proves the agent is back; an already saved document does not.
+        // Review of #6506: only a summary made proves the agent is back; an already saved document does not.
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"));
         at("2026-12-03T06:00");
         when(saved.currentOrigin(key(502))).thenReturn(Optional.of(Origin.SCHEDULED));
@@ -428,7 +428,7 @@ class ScheduledSummaryServiceUnitTest {
 
     @Test
     void shouldCountAJobWithNoKeyAsNotSavable_notAsARefusal() throws Exception {
-        // Agent 1's nit on #6506: an agent that cannot name its model gives no key; S2 refused nothing.
+        // Review of #6506: an agent that cannot name its model gives no key; S2 refused nothing.
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"));
         at("2026-12-03T06:00");
         org.mockito.Mockito.doReturn(Optional.empty()).when(saved).currentKey(anyInt(), anyInt(), any());
@@ -457,7 +457,7 @@ class ScheduledSummaryServiceUnitTest {
 
     @Test
     void shouldNotMakeAWithdrawalWait_whileTheDayIsPlanned_andStillApplyIt() throws Exception {
-        // Agent 1's nit on #6506: planning reads the database; a clinician's delete must not wait for it, and a
+        // Review of #6506: planning reads the database; a clinician's delete must not wait for it, and a
         // withdrawal that lands meanwhile must not be lost.
         LocalDate day = LocalDate.parse("2026-12-03");
         at("2026-12-03T06:00");

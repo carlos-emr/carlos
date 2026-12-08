@@ -50,7 +50,7 @@ class SummaryLaneGateUnitTest {
         CompletableFuture<Void> background = waitAndRecord(gate, Lane.BACKGROUND, "background", order);
         awaitWaiting(gate, 0);
         CompletableFuture<Void> second = waitAndRecord(gate, Lane.INTERACTIVE, "second", order);
-        // "second" must be queued before "third" starts: their threads may start in either order (agent 2 saw third first on one core).
+        // "second" must be queued before "third" starts: their threads may start in either order (third was seen first on one core).
         awaitTrue(() -> gate.waitingInteractive() == 1);
         CompletableFuture<Void> third = waitAndRecord(gate, Lane.INTERACTIVE, "third", order);
         awaitWaiting(gate, 2);
