@@ -1,5 +1,5 @@
 # Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
-"""An independent, model-free check of the instruction check's failure behaviour (agent 2, written without reading
+"""An independent, model-free check of the instruction check's failure behaviour (written by a reviewer without reading
 ``test_instruction_check.py``): every answer that does not cover exactly the points asked about must refuse the document, a
 flagged point's text must not reach the notice or the trace, and with the check off nothing changes. FAKE text only."""
 import copy

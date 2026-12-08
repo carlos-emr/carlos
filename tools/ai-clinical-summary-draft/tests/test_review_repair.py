@@ -46,7 +46,7 @@ class RepairTest(unittest.TestCase):
         self.assertEqual(3, len(repaired['points']))
 
     def test_a_style_issue_is_recognised_by_kind_but_never_set_aside_by_the_repair(self):
-        # Decision after agent 2's review of #6452: every wording rule for "only style" accepted some wrong point, so the repair
+        # Decision after the review of #6452: every wording rule for "only style" accepted some wrong point, so the repair
         # no longer sets a style issue aside; `kind` still names it, for `copied_issues` (host-copied text, verified byte for byte).
         issues = ["Source 2: The draft includes a redundant, fragmented point that duplicates the earlier one.",
                   "Source 3: The draft includes the consultant's GMC number, which is not a clinical handover fact.",
@@ -110,7 +110,7 @@ class RepairTest(unittest.TestCase):
             both, ["Point citing ['19'] contains the error 'left' instead of 'right'; fix it."], sides)
         self.assertIsNone(repaired)
 
-    # ---- review of #6452 at 2e3860694e (agent 2): clinical opposites two letters apart were set aside as "the note's typo" ----
+    # ---- review of #6452 at 2e3860694e: clinical opposites two letters apart were set aside as "the note's typo" ----
 
     OPPOSITES = (
         ('Assessment\nSymptomatic hypoglycemia after insulin, treated with intravenous dextrose.',
@@ -163,7 +163,7 @@ class RepairTest(unittest.TestCase):
         repaired, counts = review_repair.repair(draft, [plain], context)
         self.assertIsNone(repaired)
         self.assertEqual({'review-style-refused': 1}, counts)
-        # agent 2's mixed forms (a staff or drug discrepancy worded as style or typo) are refused in every wording
+        # the review's mixed forms (a staff or drug discrepancy worded as style or typo) are refused in every wording
         for mixed in ("Source 3: redundant staff detail: Dr Smith in the draft vs Dr Jones in the source.",
                       "Source 3: redundant identity or staff detail; Dr Smith is not the surgeon, Dr Jones is.",
                       "Source 3: typo 'Star' should be 'Start'; the draft gives ceftriaxone where the plan gives cefuroxime."):
