@@ -168,6 +168,24 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalInvite2Action", "_portal.invite", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalBookingPrompt2Action", "_portal.booking_prompt", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalAccount2Action", "_portal.account", "w"),
+                // Ontario DHDR (issue #3983): a search logs a transaction and keeps a printable
+                // result, a printout reads that result, and saving a default writes a preference.
+                // Search and print check _rx read for the named patient before the method, so a
+                // GET without one is refused with SecurityException; the default checks _rx read
+                // and then _pref write, so its declared tuple is the second.
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdr2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistory2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefault2Action", "_pref", "w"),
+                // DHDR consent override: each checks _rx read for the named patient and then
+                // refuses any method but POST. The session check writes nothing, but it is POST
+                // only like the other four, so it is listed with them.
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecision2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContext2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletAttempt2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletOutcome2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSession2Action", "_rx", "r"),
+                // DHDR administration: saving the settings checks _admin.dhdr.config write first.
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettings2Action", "_admin.dhdr.config", "w"),
             Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUpload2Action",
@@ -1202,7 +1220,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     // restrictions. Read-only.
                     "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action",
                     // Inline PDF preview of a stored HTML letter template; reads no patient and writes nothing.
-                    "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action");
+                    "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action",
+                    // DHDR consent unblock report: reads only. It accepts POST so that a patient's
+                    // last name is posted, never put in an address; other methods get 405.
+                    "io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrConsentReport2Action");
 
     /**
      * Package prefixes for fully audited slices currently in scope for this
@@ -1225,6 +1246,11 @@ class MutatorActionGetRejectionContractUnitTest {
     private static final List<String> IN_SCOPE_PACKAGE_PREFIXES =
             List.of(
                     "io.github.carlos_emr.carlos.integration.patientportal.web.",
+                    // DHDR (issue #3983): new slice; its nine POST actions (the search and its
+                    // printout among them) are registered above, the consent report is a read-only
+                    // gate, and its GET pages (history, resume, settings, transaction log, Rx links)
+                    // change nothing.
+                    "io.github.carlos_emr.carlos.integration.dhdr.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.",
                     "io.github.carlos_emr.carlos.appointment.",
@@ -2091,6 +2117,21 @@ class MutatorActionGetRejectionContractUnitTest {
             Object[] arguments = new Object[types.length];
             for (int index = 0; index < types.length; index++) {
                 arguments[index] = autoMocks.computeIfAbsent(types[index], Mockito::mock);
+            }
+            return constructors[0].newInstance(arguments);
+        }
+        if ("io.github.carlos_emr.carlos.integration.dhdr.web".equals(actionClass.getPackageName())) {
+            // DHDR actions take one constructor. The shared granting SecurityInfoManager stands
+            // in for theirs, so the declared tuple is checked on it; every other dependency is an
+            // auto-mock that the reject path must not touch.
+            var constructors = actionClass.getConstructors();
+            assertThat(constructors).as("one constructor for the DHDR action").hasSize(1);
+            Class<?>[] types = constructors[0].getParameterTypes();
+            Object[] arguments = new Object[types.length];
+            for (int index = 0; index < types.length; index++) {
+                arguments[index] = types[index].equals(SecurityInfoManager.class)
+                        ? securityInfoManager
+                        : autoMocks.computeIfAbsent(types[index], Mockito::mock);
             }
             return constructors[0].newInstance(arguments);
         }

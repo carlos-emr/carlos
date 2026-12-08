@@ -82,6 +82,22 @@ public interface OneIdTokenCleanupQueueDao extends AbstractDao<OneIdTokenCleanup
     int transitionHeldToPendingByDeploymentAndSecurityNo(byte[] deploymentId, Integer securityNo, Instant now);
 
     /**
+     * Transitions to {@code PENDING_REVOKE} the {@code HELD_BY_ACTIVE_GRANT} access tokens of one
+     * provider's revoked grants for one organisation. Call it after
+     * {@link OneIdBrowserGrantDao#revokeByDeploymentProviderAndUao}: it selects the grants by
+     * the same three values and by their revoked status, so the tokens of other providers, and
+     * of this provider's grants for other organisations, are left alone.
+     *
+     * @param deploymentId byte[] UTF-8 deployment id
+     * @param providerNo   String CARLOS {@code provider_no} the grants belong to
+     * @param uaoUpi       String the organisation selected on the grants, as stored
+     * @param now          Instant transition timestamp
+     * @return int number of updated rows
+     */
+    int transitionHeldToPendingByRevokedProviderAndUao(
+            byte[] deploymentId, String providerNo, String uaoUpi, Instant now);
+
+    /**
      * Transitions all {@code HELD_BY_ACTIVE_GRANT} access tokens for a deployment to {@code PENDING_REVOKE}.
      *
      * @param deploymentId byte[] UTF-8 deployment id

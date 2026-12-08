@@ -2,7 +2,7 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "bea2d619164f9ab267fb8024973735c1b2a238a75b88ce89c924577059ce43c5"
+      "physicalContractSha256": "35643ef0b0aa55205de304e3db8c770baa30f96f620dd718a31ffb390bce4eee"
     },
     "bc": {
       "physicalContractSha256": "cf10a5c0bcf205c6794490ff1ae64d4ebdb581b6234b127e323e95ca5f88991a"
@@ -179,6 +179,8 @@
     "clinic": "REFERENCE",
     "clinic_location": "REFERENCE",
     "clinic_nbr": "REFERENCE",
+    "cms_context_log": "OPERATIONAL",
+    "cms_context_session": "OPERATIONAL",
     "config_Immunization": "REFERENCE",
     "consentType": "REFERENCE",
     "consultResponseDoc": "DOCUMENT",
@@ -228,6 +230,10 @@
     "demographicstudy": "LISTED",
     "desannualreviewplan": "DOCUMENT",
     "desaprisk": "DOCUMENT",
+    "dhdr_config": "OPERATIONAL",
+    "dhdr_consent_override": "OPERATIONAL",
+    "dhdr_transaction_log": "OPERATIONAL",
+    "dhdr_viewlet_attempt": "OPERATIONAL",
     "diagnosticcode": "REFERENCE",
     "diseases": "LISTED",
     "document": "MAPPED_SOURCE",
