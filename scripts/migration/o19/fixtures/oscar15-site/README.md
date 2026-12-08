@@ -70,7 +70,7 @@ You need the following:
 
 - A MariaDB server reachable over a local socket. The recorded run used MariaDB 10.11.14.
 - Python 3. The recorded run used 3.13.
-- A carlos-ctl tree. The recorded outputs come from carlos-ctl `a8e17d1`, the `fallback=` in
+- A carlos-ctl tree. The recorded outputs come from carlos-ctl `9988cc4`, the `fallback=` in
   `debian/carlos-ctl.pin`. Use a checkout at that commit, or `/usr/lib/carlos-ctl` of an
   installed package built from it.
 
@@ -82,7 +82,7 @@ The script imports nothing from outside the standard library and carlos-ctl.
 service mariadb start
 
 git clone https://github.com/carlos-emr/carlos-ctl /tmp/carlos-ctl
-git -C /tmp/carlos-ctl checkout a8e17d1179c40bdf5e430b70d9210447217608ba
+git -C /tmp/carlos-ctl checkout 9988cc4c18d52ad39c4085d0c6f901add3d7e036
 
 python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
     --carlos-ctl /tmp/carlos-ctl --check
@@ -128,8 +128,18 @@ client starts, as the standalone preflight refuses it. Other options are
 `--province on|bc` (default `on`), `--database`, which names the scratch database and must not
 exist yet, and `--out`, which must not be `expected/`. Use `--write-expected` only after a
 deliberate change to the manifests or to carlos-ctl. It replaces `expected/` as one set, with the
-run directory written as `<run directory>`, and refuses to run beside another `--write-expected`;
-review that diff before you commit it.
+run directory written as `<run directory>`; review that diff before you commit it.
+
+While a run reads or replaces `expected/`, it holds an advisory lock (`flock`) on this directory.
+`--check` holds it shared, so checks run side by side and wait while a set is being swapped in.
+`--write-expected` holds it alone and stops at once if another run holds it in either mode. The
+lock is not a file: the kernel releases it when the run ends, however it ends, so a killed run
+leaves nothing to remove by hand. A `--write-expected` stopped part way can leave a partial staged
+set (`.expected.*`) or the set it was replacing (`.expected.*.old`) in this directory. The next
+`--write-expected` first puts that set back if `expected/` is missing, then removes the rest, and
+prints what it did. If more than one set was left aside and `expected/` is missing, it touches
+nothing and names them, for you to move the right one back. `--check` reports a missing
+`expected/` and names any set left aside.
 
 ### Assumptions
 
@@ -156,7 +166,7 @@ assumptions:
 
 ## What the run reports
 
-The figures below come from carlos-ctl `a8e17d1` with this repository's manifest
+The figures below come from carlos-ctl `9988cc4` with this repository's manifest
 `o19map-9+ead76794`, province `on`. Source mode runs that commit's own standalone
 `o19_preflight.py`, so its report names the manifest the commit embeds, `o19map-9+0d112e86`.
 

@@ -1208,6 +1208,37 @@ class TestAdaptiveAndHeldColumns(unittest.TestCase):
                             self.assertEqual(rule["nullable"],
                                              row[3] == "YES")
 
+    def test_every_adaptive_text_rule_lands_in_utf8mb4(self):
+        # carlos-ctl measures a TEXT source in bytes once in utf8mb4 and
+        # copies text only into a utf8mb4 column, which stores any
+        # character of any source as it was: P4 refuses a target column
+        # in another character set (o19etl.adaptive_target_refusal). The
+        # physical contract records what a migrated database declares
+        # (CHARACTER_SET_NAME, the seventh field: scripts/schema-contract.py),
+        # so a ruling onto a column in another set would refuse every
+        # packaged import that carries the column.
+        root = Path(__file__).resolve().parents[4]
+        text = ("char", "varchar", "tinytext", "text", "mediumtext",
+                "longtext")
+        for province, data in self.profiles():
+            contract = json.loads(
+                (root / "database" / "mysql" / "schema-contract"
+                 / (province + ".json")).read_text(encoding="utf-8"))
+            physical = {(row[0], row[1]): row
+                        for row in contract["schema"]["columns"]}
+            ruled = 0
+            for table, entry in data["TABLES"].items():
+                for col, rule in (entry.get("adaptive") or {}).items():
+                    if rule["type"].split("(")[0].lower() not in text:
+                        continue
+                    ruled += 1
+                    with self.subTest(province=province,
+                                      column=table + "." + col):
+                        self.assertEqual(physical[(table, col)][6], "utf8mb4")
+            # the rule has text columns to fill in both provinces, so the
+            # check above is never vacuous
+            self.assertGreater(ruled, 0, province)
+
     def test_login_and_credential_tables_copy_nothing_new(self):
         for province, data in self.profiles():
             for table in (tuple(load_overrides().ADAPTIVE_LOGIN_TABLES)

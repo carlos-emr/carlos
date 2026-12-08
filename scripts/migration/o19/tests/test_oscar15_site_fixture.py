@@ -14,11 +14,19 @@ Run (from the repository root):
     python3 -m unittest scripts.migration.o19.tests.test_oscar15_site_fixture
 """
 
+import contextlib
+import fcntl
 import importlib.util
+import io
 import json
+import os
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SITE = Path(__file__).resolve().parents[1] / "fixtures" / "oscar15-site"
 
@@ -135,6 +143,157 @@ class TestOscar15SiteFixture(unittest.TestCase):
                                  self.declared[(table, source)], name)
         self.assertEqual(counts, {"adaptive": 11, "needs-ruling": 7,
                                   "dropped": 13, "absent": 4})
+
+
+class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
+    """--write-expected and --check against a scratch fixture directory:
+    the advisory lock, the swap, and the recovery of a set an interrupted
+    run left aside. Nothing here touches the real expected/."""
+
+    def setUp(self):
+        self.reproduce = load_reproduce()
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.here = Path(scratch.name) / "oscar15-site"
+        self.here.mkdir(mode=0o755)
+        self.expected = self.here / "expected"
+        for name, value in (("HERE", self.here), ("EXPECTED", self.expected)):
+            patcher = mock.patch.object(self.reproduce, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.out = Path(scratch.name) / "run"
+        self.out.mkdir()
+        self.write_set(self.out, "new")
+        (self.out / "preflight-source.txt").write_text(
+            f"report of {self.out}\n", encoding="utf-8")
+
+    def write_set(self, directory, marker):
+        directory.mkdir(exist_ok=True)
+        for name in self.reproduce.COMPARED:
+            (directory / name).write_text(marker + " " + name + "\n",
+                                          encoding="utf-8")
+
+    def held(self, mode):
+        """Another run's hold on the fixture directory, as a descriptor of
+        its own: flock locks belong to the open file, so two in one process
+        exclude each other as two processes would."""
+        fd = os.open(self.here, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        fcntl.flock(fd, mode)
+        return fd
+
+    def beside(self):
+        return sorted(p.name for p in self.here.iterdir() if p.name != "expected")
+
+    def quietly(self, function, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            result = function(*args)
+        return result, printed.getvalue()
+
+    def test_the_run_replaces_expected_as_one_set_and_leaves_nothing_beside(self):
+        self.write_set(self.expected, "old")
+        self.quietly(self.reproduce.write_expected, self.out)
+        for name in self.reproduce.COMPARED:
+            self.assertEqual((self.expected / name).read_text(encoding="utf-8"),
+                             "new " + name + "\n")
+        self.assertEqual((self.expected / "preflight-source.txt").read_text(
+            encoding="utf-8"), "report of <run directory>\n")
+        self.assertEqual(self.beside(), [])
+        self.assertEqual(self.expected.stat().st_mode & 0o777, 0o755)
+
+    def test_a_second_writer_is_refused_at_once_and_changes_nothing(self):
+        self.write_set(self.expected, "old")
+        for mode in (fcntl.LOCK_SH, fcntl.LOCK_EX):
+            with self.subTest(mode=mode):
+                fd = self.held(mode | fcntl.LOCK_NB)
+                with self.assertRaises(SystemExit) as refused:
+                    self.reproduce.write_expected(self.out)
+                self.assertIn("in use", str(refused.exception))
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        self.assertEqual((self.expected / "adaptation-ledger.txt").read_text(
+            encoding="utf-8"), "old adaptation-ledger.txt\n")
+        self.assertEqual(self.beside(), [])
+
+    def test_checks_share_the_lock_and_a_writer_holds_it_alone(self):
+        self.write_set(self.expected, "new")
+        self.held(fcntl.LOCK_SH | fcntl.LOCK_NB)
+        # another check does not wait for this one
+        code, printed = self.quietly(self.reproduce.check_expected, self.out)
+        self.assertEqual(code, 0, printed)
+        with (self.reproduce.expected_lock(exclusive=False),
+              self.assertRaises(SystemExit),
+              self.reproduce.expected_lock(exclusive=True)):
+            pass
+
+    def test_a_lock_holder_that_dies_leaves_nothing_to_remove(self):
+        # a writer killed mid-run used to leave its lock directory behind,
+        # refusing every later run until it was removed by hand
+        holder = ("import fcntl, os, sys\n"
+                  "fd = os.open(sys.argv[1], os.O_RDONLY)\n"
+                  "fcntl.flock(fd, fcntl.LOCK_EX)\n"
+                  "os._exit(0)\n")
+        subprocess.run([sys.executable, "-I", "-c", holder, str(self.here)],
+                       check=True)
+        self.quietly(self.reproduce.write_expected, self.out)
+        self.assertEqual(self.beside(), [])
+        self.assertTrue((self.expected / "adaptation-ledger.json").is_file())
+
+    def test_a_set_left_aside_between_the_renames_is_put_back_first(self):
+        # stopped after expected/ was set aside, before the new set took
+        # its place: expected/ is missing, and a partial staging is left
+        self.write_set(self.here / ".expected.abc123.old", "old")
+        self.write_set(self.here / ".expected.abc123", "partial")
+        code, printed = self.quietly(self.reproduce.check_expected, self.out)
+        self.assertEqual(code, 1)
+        self.assertIn("expected/ is missing", printed)
+        self.assertIn(".expected.abc123.old", printed)
+        with self.reproduce.expected_lock(exclusive=True):
+            done = self.reproduce.recover_expected()
+        self.assertEqual(done, [
+            ("put back .expected.abc123.old as expected/: an interrupted "
+             "--write-expected had set it aside"),
+            ("removed .expected.abc123, left by an interrupted "
+             "--write-expected")])
+        self.assertEqual((self.expected / "adaptation-ledger.txt").read_text(
+            encoding="utf-8"), "old adaptation-ledger.txt\n")
+        self.assertEqual(self.beside(), [])
+
+    def test_the_writer_clears_what_a_stopped_run_left_beside_expected(self):
+        # stopped after both renames (the set it replaced is still beside
+        # the new one), and another stopped while staging
+        self.write_set(self.expected, "current")
+        self.write_set(self.here / ".expected.zzz.old", "older")
+        self.write_set(self.here / ".expected.yyy", "partial")
+        _result, printed = self.quietly(self.reproduce.write_expected, self.out)
+        self.assertIn("removed .expected.yyy", printed)
+        self.assertIn("removed .expected.zzz.old", printed)
+        self.assertEqual(self.beside(), [])
+        self.assertEqual((self.expected / "adaptation-ledger.txt").read_text(
+            encoding="utf-8"), "new adaptation-ledger.txt\n")
+
+    def test_two_sets_aside_with_none_in_place_are_left_for_a_person(self):
+        self.write_set(self.here / ".expected.a.old", "one")
+        self.write_set(self.here / ".expected.b.old", "two")
+        with self.assertRaises(SystemExit) as refused:
+            self.quietly(self.reproduce.write_expected, self.out)
+        self.assertIn(".expected.a.old, .expected.b.old", str(refused.exception))
+        self.assertFalse(self.expected.exists())
+        self.assertEqual(self.beside(), [".expected.a.old", ".expected.b.old"])
+        code, printed = self.quietly(self.reproduce.check_expected, self.out)
+        self.assertEqual(code, 1)
+        self.assertIn("(.expected.a.old, .expected.b.old): move the right one "
+                      "back to expected/ by hand", printed)
+        self.assertNotIn("puts back", printed)
+
+    def test_a_check_reports_a_difference_against_the_recorded_set(self):
+        self.write_set(self.expected, "new")
+        self.assertEqual(self.quietly(self.reproduce.check_expected,
+                                      self.out)[0], 0)
+        (self.out / "adaptation-ledger.txt").write_text("changed\n",
+                                                       encoding="utf-8")
+        code, printed = self.quietly(self.reproduce.check_expected, self.out)
+        self.assertEqual(code, 1)
+        self.assertIn("DIFFERS: adaptation-ledger.txt", printed)
 
 
 if __name__ == "__main__":

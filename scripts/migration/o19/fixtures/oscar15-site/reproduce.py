@@ -23,7 +23,9 @@ difference; --write-expected replaces expected/ with the run, whole, after a
 deliberate change to the manifests or to carlos-ctl."""
 
 import argparse
+import contextlib
 import difflib
+import fcntl
 import json
 import os
 import re
@@ -48,6 +50,12 @@ COMPARED = ("adaptation-ledger.txt", "adaptation-ledger.json",
 #: this run's
 OUTPUTS = COMPARED + ("schema.sql", "preflight-source.txt",
                       "preflight-source.json", "preflight-import.json")
+
+#: beside expected/, a set --write-expected is writing is named
+#: `.expected.<random>`, and the set it replaces `<that name>.old` until the
+#: swap is done; either is left behind only by a run that was stopped
+STAGED_PREFIX = ".expected."
+RETIRED_SUFFIX = ".old"
 
 #: the standalone preflight's exit codes that carry a verdict (go, go with
 #: acknowledgements, no-go; this fixture's is no-go). 3 is a tool error,
@@ -234,55 +242,132 @@ def under(path, directory):
     return path == directory or directory in path.parents
 
 
+@contextlib.contextmanager
+def expected_lock(exclusive):
+    """Hold an advisory lock on the fixture directory itself (flock on its
+    descriptor) while expected/ is read or replaced. It creates no file, so
+    nothing is left to remove by hand: the kernel releases it when the
+    descriptor closes, however the process ends.
+
+    --check holds it shared while it reads expected/, so it waits for a
+    --write-expected that is swapping the set in. --write-expected holds it
+    exclusive and refuses at once, rather than wait, while another run
+    holds it in either mode."""
+    fd = os.open(HERE, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        if exclusive:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise SystemExit("expected/ is in use by another --check or "
+                                 "--write-expected run; let it finish, then "
+                                 "run this again") from None
+        else:
+            fcntl.flock(fd, fcntl.LOCK_SH)
+        yield
+    finally:
+        # closing the descriptor releases the lock
+        os.close(fd)
+
+
+def left_aside():
+    """The sets an interrupted --write-expected set aside (`*.old`)."""
+    return sorted(p for p in HERE.glob(STAGED_PREFIX + "*" + RETIRED_SUFFIX)
+                  if p.is_dir() and not p.is_symlink())
+
+
+def recover_expected():
+    """Undo what an interrupted --write-expected left, under the exclusive
+    lock (no other run is mid-swap), and return what was done.
+
+    A run stopped between its two renames leaves expected/ missing and the
+    set it was replacing as `.expected.*.old`: that set is put back. One
+    stopped after them leaves that `.old` beside the new expected/, and
+    one stopped while staging leaves a partial `.expected.*`: both are
+    removed. With expected/ missing and more than one set aside, which is
+    the right one cannot be told, so nothing is touched."""
+    done = []
+    retired = left_aside()
+    if not EXPECTED.exists() and retired:
+        if len(retired) > 1:
+            names = ", ".join(p.name for p in retired)
+            raise SystemExit("expected/ is missing and more than one earlier "
+                             f"set was left aside ({names}); move the right "
+                             "one back to expected/ by hand")
+        os.replace(retired[0], EXPECTED)
+        done.append(f"put back {retired[0].name} as expected/: an interrupted "
+                    "--write-expected had set it aside")
+    for path in sorted(HERE.glob(STAGED_PREFIX + "*")):
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+            done.append(f"removed {path.name}, left by an interrupted "
+                        "--write-expected")
+    return done
+
+
 def write_expected(out):
     """Replace expected/ with this run's outputs as one set: staged in a
-    sibling directory, then swapped in by two renames, under a lock that
-    refuses a second --write-expected running at the same time."""
-    lock = HERE / ".write-expected.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        raise SystemExit(f"another --write-expected is running (or one stopped: "
-                         f"remove {lock} if none is)")
-    staged = Path(tempfile.mkdtemp(prefix=".expected.", dir=HERE))
-    retired = None
-    try:
-        for name in COMPARED:
-            shutil.copyfile(out / name, staged / name)
-        # the report as a clinic reads it, without this run's directory
-        text = (out / "preflight-source.txt").read_text(encoding="utf-8")
-        (staged / "preflight-source.txt").write_text(
-            text.replace(str(out), "<run directory>"), encoding="utf-8")
-        # mkdtemp leaves the directory owner-only: give expected/ the mode
-        # of the fixture directory it sits in, not one of its own
-        shutil.copymode(HERE, staged)
-        if EXPECTED.exists():
-            retired = HERE / (staged.name + ".old")
-            os.replace(EXPECTED, retired)
-        os.replace(staged, EXPECTED)
-    finally:
-        if staged.exists():
-            shutil.rmtree(staged)
-        if retired is not None and retired.exists():
+    sibling directory, then swapped in by two renames, under the exclusive
+    lock (expected_lock), after undoing whatever an interrupted run left
+    (recover_expected)."""
+    with expected_lock(exclusive=True):
+        for line in recover_expected():
+            print(line)
+        staged = Path(tempfile.mkdtemp(prefix=STAGED_PREFIX, dir=HERE))
+        retired = None
+        try:
+            for name in COMPARED:
+                shutil.copyfile(out / name, staged / name)
+            # the report as a clinic reads it, without this run's directory
+            text = (out / "preflight-source.txt").read_text(encoding="utf-8")
+            (staged / "preflight-source.txt").write_text(
+                text.replace(str(out), "<run directory>"), encoding="utf-8")
+            # mkdtemp leaves the directory owner-only: give expected/ the
+            # mode of the fixture directory it sits in, not one of its own
+            shutil.copymode(HERE, staged)
             if EXPECTED.exists():
-                shutil.rmtree(retired)
-            else:
-                os.replace(retired, EXPECTED)
-        lock.rmdir()
+                retired = HERE / (staged.name + RETIRED_SUFFIX)
+                os.replace(EXPECTED, retired)
+            os.replace(staged, EXPECTED)
+        finally:
+            if staged.exists():
+                shutil.rmtree(staged)
+            if retired is not None and retired.exists():
+                if EXPECTED.exists():
+                    shutil.rmtree(retired)
+                else:
+                    os.replace(retired, EXPECTED)
 
 
 def check_expected(out):
-    """Compare the run with expected/; 1 on any difference, else 0."""
-    differ = False
-    for name in COMPARED:
-        want = (EXPECTED / name).read_text(encoding="utf-8")
-        got = (out / name).read_text(encoding="utf-8")
-        if want != got:
-            differ = True
-            print("DIFFERS: " + name)
-            sys.stdout.writelines(list(difflib.unified_diff(
-                want.splitlines(True), got.splitlines(True),
-                "expected/" + name, str(out / name)))[:80])
+    """Compare the run with expected/, under the shared lock; 1 on any
+    difference, else 0."""
+    with expected_lock(exclusive=False):
+        if not EXPECTED.is_dir():
+            aside = left_aside()
+            names = ", ".join(p.name for p in aside)
+            if len(aside) == 1:
+                why = ("; an interrupted --write-expected set the last set "
+                       f"aside as {names}, which the next --write-expected "
+                       "puts back before it writes")
+            elif aside:
+                why = ("; interrupted --write-expected runs set more than "
+                       f"one set aside ({names}): move the right one back "
+                       "to expected/ by hand")
+            else:
+                why = ""
+            print("check: FAILED: expected/ is missing" + why)
+            return 1
+        differ = False
+        for name in COMPARED:
+            want = (EXPECTED / name).read_text(encoding="utf-8")
+            got = (out / name).read_text(encoding="utf-8")
+            if want != got:
+                differ = True
+                print("DIFFERS: " + name)
+                sys.stdout.writelines(list(difflib.unified_diff(
+                    want.splitlines(True), got.splitlines(True),
+                    "expected/" + name, str(out / name)))[:80])
     print("check: " + ("FAILED" if differ else "every compared output "
                        "matches expected/"))
     return 1 if differ else 0
