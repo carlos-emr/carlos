@@ -24,6 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockPart;
 import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockServletContext;
 
@@ -147,6 +148,128 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
             restoreProperty("DOCUMENT_DIR", previousDocumentDir);
             restoreProperty("ONEDT_INBOX", previousInbox);
             restoreProperty("ONEDT_ARCHIVE", previousArchive);
+        }
+    }
+
+    @Test
+    @DisplayName("should store an upload under a numbered name when an older file has its name")
+    void shouldStoreUnderNumberedName_whenAnOlderFileHasTheUploadedName() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Files.writeString(documentDir.resolve("PA1234.001"), "older remittance", StandardCharsets.UTF_8);
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "newer remittance".getBytes(StandardCharsets.UTF_8)));
+
+        MockHttpServletResponse response = serviceWithDirectories(request, documentDir);
+
+        assertThat(Files.readString(documentDir.resolve("PA1234.001"), StandardCharsets.UTF_8))
+                .isEqualTo("older remittance");
+        assertThat(Files.readString(documentDir.resolve("PA1234.001-2"), StandardCharsets.UTF_8))
+                .isEqualTo("newer remittance");
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001-2");
+        assertThat(request.getAttribute("raImportFailed")).isNull();
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
+    }
+
+    @Test
+    @DisplayName("should keep the name when the same file is uploaded again")
+    void shouldKeepTheName_whenTheSameFileIsUploadedAgain() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Files.writeString(documentDir.resolve("PA1234.001"), "same remittance", StandardCharsets.UTF_8);
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "same remittance".getBytes(StandardCharsets.UTF_8)));
+
+        serviceWithDirectories(request, documentDir);
+
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001");
+        try (var stored = Files.list(documentDir)) {
+            assertThat(stored.map(path -> path.getFileName().toString())).containsExactly("PA1234.001");
+        }
+    }
+
+    @Test
+    @DisplayName("should not overwrite a stored file when an inbox file of that name is processed")
+    void shouldNotOverwriteStoredFile_whenAnInboxFileOfThatNameIsProcessed() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Path inboxDir = Files.createDirectories(tempDir.resolve("inbox"));
+        Files.writeString(documentDir.resolve("PA1234.001"), "older remittance", StandardCharsets.UTF_8);
+        Files.writeString(inboxDir.resolve("PA1234.001"), "newer remittance", StandardCharsets.UTF_8);
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addParameter("filename", "PA1234.001");
+
+        serviceWithDirectories(request, documentDir);
+
+        assertThat(Files.readString(documentDir.resolve("PA1234.001"), StandardCharsets.UTF_8))
+                .isEqualTo("older remittance");
+        assertThat(Files.readString(documentDir.resolve("PA1234.001-2"), StandardCharsets.UTF_8))
+                .isEqualTo("newer remittance");
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001-2");
+    }
+
+    @Test
+    @DisplayName("should name no file and flag the import when the upload cannot be stored")
+    void shouldNameNoFileAndFlagTheImport_whenTheUploadCannotBeStored() throws Exception {
+        Path missingDocumentDir = tempDir.resolve("no-such-directory");
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "newer remittance".getBytes(StandardCharsets.UTF_8)));
+
+        MockHttpServletResponse response = serviceWithDirectories(request, missingDocumentDir);
+
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEmpty();
+        assertThat(request.getAttribute("raImportFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
+    }
+
+    @Test
+    @DisplayName("should keep a numbered name within the stored RA file name width")
+    void shouldKeepNumberedName_withinTheStoredFileNameWidth() {
+        String longName = "P" + "x".repeat(29);
+
+        assertThat(DocumentUploadServlet.numberedName("PA1234.001", 1)).isEqualTo("PA1234.001");
+        assertThat(DocumentUploadServlet.numberedName("PA1234.001", 2)).isEqualTo("PA1234.001-2");
+        assertThat(DocumentUploadServlet.numberedName(longName, 12))
+                .hasSize(DocumentUploadServlet.MAX_STORED_NAME_LENGTH)
+                .startsWith("P")
+                .endsWith("-12");
+    }
+
+    private MockHttpServletRequest authorizedUploadRequest() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST",
+                "/servlet/io.github.carlos_emr.DocumentUploadServlet");
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(loggedInInfo);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        return request;
+    }
+
+    /**
+     * Runs the servlet with the document directory given and the inbox and archive under
+     * {@link #tempDir}, with Ministry file management off, restoring the properties after.
+     */
+    private MockHttpServletResponse serviceWithDirectories(MockHttpServletRequest request, Path documentDir)
+            throws Exception {
+        String[] keys = {"RA_FORWORD", "DOCUMENT_DIR", "ONEDT_INBOX", "ONEDT_ARCHIVE", "moh_file_management_enabled"};
+        String[] previous = new String[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            previous[i] = CarlosProperties.getInstance().getProperty(keys[i]);
+        }
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        DocumentUploadServlet servlet = new DocumentUploadServlet();
+        servlet.init(new MockServletConfig(new MockServletContext()));
+        try {
+            CarlosProperties.getInstance().setProperty("RA_FORWORD", "/WEB-INF/jsp/billing/ra-upload.jsp");
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+            CarlosProperties.getInstance().setProperty("ONEDT_INBOX", tempDir.resolve("inbox").toString());
+            CarlosProperties.getInstance().setProperty("ONEDT_ARCHIVE", tempDir.resolve("archive").toString());
+            CarlosProperties.getInstance().setProperty("moh_file_management_enabled", "false");
+
+            servlet.service(request, response);
+            return response;
+        } finally {
+            for (int i = 0; i < keys.length; i++) {
+                restoreProperty(keys[i], previous[i]);
+            }
         }
     }
 

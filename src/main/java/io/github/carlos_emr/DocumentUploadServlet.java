@@ -32,7 +32,10 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLDecoder;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
@@ -41,7 +44,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -74,10 +76,35 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p><strong>Security:</strong> Uses PathValidationUtils to prevent directory
  * traversal attacks. All uploaded files are validated before storage.</p>
  *
+ * <p><strong>File names are never reused for different content.</strong> The Ministry
+ * names a remittance advice (RA) after the month, group and a sequence, so a later RA
+ * can arrive under the name of one already stored, and the RA views read a stored RA's
+ * file again by name. A file is therefore stored under its own name only when that name
+ * is free or already holds the same bytes (a repeated upload, which the RA import then
+ * treats as already imported); otherwise it is stored as {@code name-2},
+ * {@code name-3}, and so on, and the import is told the name it was actually stored
+ * under. A stored file is never overwritten.</p>
+ *
  * @see PathValidationUtils
  * @see CarlosProperties
  */
 public class DocumentUploadServlet extends HttpServlet {
+
+    /**
+     * Width of {@code raheader.filename}, which records the stored name of an imported
+     * RA. A numbered name is kept within it so the recorded name still finds the file.
+     */
+    static final int MAX_STORED_NAME_LENGTH = 30;
+
+    /** Numbered names tried before an upload is refused. */
+    private static final int MAX_NUMBERED_NAMES = 999;
+
+    /**
+     * Request attribute the RA page ({@code onGenRA.jsp}) reads to warn that the file
+     * was not imported. Set here when an uploaded file could not be stored, so the
+     * operator is not shown the RA list as if the import had run.
+     */
+    static final String IMPORT_FAILED_ATTRIBUTE = "raImportFailed";
 
     /**
      * Handles HTTP requests for document uploads.
@@ -153,8 +180,7 @@ public class DocumentUploadServlet extends HttpServlet {
                     return;
                 }
 
-                FileUtils.copyFileToDirectory(providedFile, documentDirectory);
-                fileheader = sanitizedFilename;
+                fileheader = storeWithoutOverwriting(providedFile.toPath(), sanitizedFilename, documentDirectory);
 
             } catch (IOException e) {
                 MiscUtils.getLogger().error("Error processing file: {}", LogSafe.sanitize(sanitizedFilename), e);
@@ -162,6 +188,7 @@ public class DocumentUploadServlet extends HttpServlet {
             }
         } else {
 
+            boolean uploadNotStored = false;
             try {
                 for (Part part : request.getParts()) {
                     String submittedFilename = part.getSubmittedFileName();
@@ -172,28 +199,33 @@ public class DocumentUploadServlet extends HttpServlet {
                     try {
                         // Use PathValidationUtils to sanitize and validate the destination path
                         File documentDir = new File(foldername);
-                        File savedFile = PathValidationUtils.validatePath(submittedFilename, documentDir);
+                        String requestedName = PathValidationUtils.validatePath(submittedFilename, documentDir).getName();
 
-                        fileheader = savedFile.getName();
-
-                        try (InputStream in = part.getInputStream()) {
-                            Files.copy(in, savedFile.toPath());
-                        }
+                        // The name is recorded only once the file is stored under it: naming a
+                        // file that was not written would import whatever older file has it.
+                        String storedName = storeWithoutOverwriting(part, requestedName, documentDir);
+                        fileheader = storedName;
 
                         if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")) {
                             File inboxDir = new File(inboxFolder);
-                            FileUtils.copyFileToDirectory(savedFile, inboxDir);
+                            storeWithoutOverwriting(new File(documentDir, storedName).toPath(), storedName, inboxDir);
                         }
                     } catch (SecurityException e) {
                         MiscUtils.getLogger().error("Invalid uploaded filename: {}", LogSafe.sanitize(submittedFilename), e);
+                        uploadNotStored = true;
                         continue;
                     } catch (IOException e) {
                         MiscUtils.getLogger().error("Error processing file: {}", LogSafe.sanitize(submittedFilename), e);
+                        uploadNotStored = true;
                         continue;
                     }
                 }
             } catch (Exception e) {
                 MiscUtils.getLogger().error("Error", e);
+                uploadNotStored = true;
+            }
+            if (uploadNotStored && fileheader.isEmpty()) {
+                request.setAttribute(IMPORT_FAILED_ATTRIBUTE, Boolean.TRUE);
             }
         }
 
@@ -202,6 +234,74 @@ public class DocumentUploadServlet extends HttpServlet {
         documentBean.setFilename(fileheader);
         RequestDispatcher dispatch = getServletContext().getRequestDispatcher(forwardTo);
         dispatch.forward(request, response);
+    }
+
+    /**
+     * Stores an uploaded part in {@code directory} without overwriting a stored file.
+     * The part is spooled to a private temporary file first, because a taken name means
+     * its bytes have to be compared and then written again under another name.
+     */
+    private static String storeWithoutOverwriting(Part part, String requestedName, File directory)
+            throws IOException {
+        Path spool = Files.createTempFile("carlos-moh-upload-", ".tmp");
+        try {
+            try (InputStream in = part.getInputStream()) {
+                Files.copy(in, spool, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return storeWithoutOverwriting(spool, requestedName, directory);
+        } finally {
+            Files.deleteIfExists(spool);
+        }
+    }
+
+    /**
+     * Copies {@code source} into {@code directory} under {@code requestedName}, or under
+     * the first free numbered form of it, and returns the name it is stored under.
+     *
+     * <p>A name that already holds the same bytes is reused and nothing is written, so a
+     * repeated upload keeps its name. Each name is claimed by an exclusive create
+     * ({@link Files#copy(Path, Path, java.nio.file.CopyOption...)} without
+     * {@code REPLACE_EXISTING}), so two uploads at once cannot both take it.</p>
+     *
+     * @param source the file to store
+     * @param requestedName the validated file name the upload asked for
+     * @param directory the directory to store it in
+     * @return the name of the stored file in {@code directory}
+     * @throws IOException if the file cannot be written, or every numbered name is taken
+     * @throws SecurityException if a numbered name would leave {@code directory}
+     */
+    static String storeWithoutOverwriting(Path source, String requestedName, File directory) throws IOException {
+        for (int number = 1; number <= MAX_NUMBERED_NAMES; number++) {
+            String candidate = numberedName(requestedName, number);
+            Path target = PathValidationUtils.validatePath(candidate, directory).toPath();
+            if (source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
+                return candidate;
+            }
+            try {
+                Files.copy(source, target);
+                return candidate;
+            } catch (FileAlreadyExistsException taken) {
+                if (Files.isRegularFile(target) && Files.mismatch(source, target) == -1L) {
+                    return candidate;
+                }
+            }
+        }
+        throw new IOException("No free name left for the uploaded file");
+    }
+
+    /**
+     * Returns {@code name} for {@code number} 1, otherwise {@code name-number}, shortening
+     * the name so the result fits {@link #MAX_STORED_NAME_LENGTH}. The leading letter,
+     * which says what kind of Ministry file it is, is kept.
+     */
+    static String numberedName(String name, int number) {
+        if (number == 1) {
+            return name;
+        }
+        String suffix = "-" + number;
+        int room = MAX_STORED_NAME_LENGTH - suffix.length();
+        String base = name.length() > room ? name.substring(0, room) : name;
+        return base + suffix;
     }
 
     private boolean hasUploadPrivilege(LoggedInInfo loggedInInfo) {
