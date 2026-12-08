@@ -182,8 +182,9 @@
                 searching: true,
                 pageLength: 25,
                 order: [],
-                <%-- The select-all checkbox column, present on the same condition as its header cell. --%>
-                <c:if test="${hasLabsAndNoDemographicNo}">columnDefs: [{ orderable: false, targets: 0 }],</c:if>
+                <%-- The select-all checkbox column, present on the same condition as its header cell
+                     (hasLabsAndNoDemographicNo). A scriptlet, not c:if, keeps the script parseable. --%>
+                <% if (demographicNo == null && !labs.isEmpty()) { %>columnDefs: [{ orderable: false, targets: 0 }],<% } %>
                 language: {
                     emptyTable: '<carlos:encode value='${labEmptyTableMessage}' context="javaScript"/>',
                     url: '${ctx}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json'
