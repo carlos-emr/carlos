@@ -18,12 +18,15 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
@@ -140,7 +143,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             TeleplanResponse answer, AtomicInteger secondUploads) throws Exception {
         var uploading = new CountDownLatch(1);
         var teleplanAnswers = new CountDownLatch(1);
-        try (var lockWait = lockWaitOutlastingTheTest(); var threads = Executors.newFixedThreadPool(2)) {
+        try (var _ = lockWaitOutlastingTheTest(); var threads = Executors.newFixedThreadPool(2)) {
             var first = threads.submit(() -> sender.sendOnce(id, null, () -> {
                 firstUploads.incrementAndGet();
                 uploading.countDown();
@@ -322,6 +325,73 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             assertThat(sender.unconfirmedSends()).containsKey(id);
         } finally {
             delete(tx, id);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("a Send made while a commit fails, and one made the moment it has rolled back, upload nothing")
+    void shouldRefuseSendsMadeDuringAndRightAfterTheRollback_whenTheCommitFailsAfterTeleplanAcceptedTheBatch()
+            throws Exception {
+        var tx = new TransactionTemplate(transactions);
+        int id = insertUnsentBatch(tx);
+        var sender = newSender();
+        var uploads = new AtomicInteger();
+        var secondUploads = new AtomicInteger();
+        var duringCommit = new AtomicReference<Object>();
+        var afterRollback = new AtomicReference<Object>();
+        try (var _ = lockWaitOutlastingTheTest(); var threads = Executors.newSingleThreadExecutor()) {
+            Callable<SendResult> secondSend = () -> sender.sendOnce(id, null, () -> {
+                secondUploads.incrementAndGet();
+                return reply("SUCCESS");
+            });
+            assertThatThrownBy(() -> sender.sendOnce(id, null, () -> {
+                uploads.incrementAndGet();
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void beforeCommit(boolean readOnly) {
+                        // The failing commit still holds the batch: a Send now is refused at once.
+                        duringCommit.set(outcomeOf(threads.submit(secondSend)));
+                        throw new IllegalStateException("synthetic commit failure");
+                    }
+
+                    @Override
+                    public void afterCompletion(int status) {
+                        // Rolled back, the batch's lock released, and this Send's caller not yet told: the moment
+                        // a Send used to find the batch unsent with nothing recorded and upload it again.
+                        afterRollback.set(status == STATUS_ROLLED_BACK
+                                ? outcomeOf(threads.submit(secondSend)) : "not rolled back: " + status);
+                    }
+                });
+                return reply("SUCCESS");
+            })).isInstanceOf(IllegalStateException.class);
+        } finally {
+            try {
+                assertThat(duringCommit.get()).as("a Send while the commit fails")
+                        .isInstanceOf(RuntimeException.class);
+                assertThat(afterRollback.get()).as("a Send right after the rollback")
+                        .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+                assertThat(uploads).hasValue(1);
+                assertThat(secondUploads).hasValue(0);
+                assertThat(tx.execute(status -> entityManager.find(BillActivity.class, id)).getStatus())
+                        .isEqualTo("A");
+            } finally {
+                delete(tx, id);
+            }
+        }
+    }
+
+    /** The second Send's outcome, or what it threw; waits at most ten seconds, so a Send that waits shows. */
+    private static Object outcomeOf(Future<SendResult> send) {
+        try {
+            return send.get(10, TimeUnit.SECONDS).outcome();
+        } catch (ExecutionException thrown) {
+            return thrown.getCause();
+        } catch (TimeoutException | InterruptedException waited) {
+            if (waited instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return waited;
         }
     }
 
