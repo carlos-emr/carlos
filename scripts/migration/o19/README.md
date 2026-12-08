@@ -166,8 +166,8 @@ leaves unfilled, keyed by CARLOS's spelling:
   import plans. The copy writes what the target declares, so P4 also puts
   the target's own declaration of each column it fills through the same
   tests (`adaptive_target_refusal`) and requires its text in utf8mb4, as
-  CARLOS declares it. A target that would change a value is refused before
-  the first write.
+  CARLOS declares it. A target that would change a value, or that generates
+  the column itself, is refused before the first write.
 
   `type` and `nullable` are what a migrated CARLOS database declares, so
   `test_manifest_integrity` holds every ruling to the physical schema

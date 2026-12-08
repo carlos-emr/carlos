@@ -852,9 +852,10 @@ takes, so P4 also puts the target's own declaration of each column it
 fills through the same tests, and requires its text in utf8mb4. A target
 that would change a value (a narrower type, NOT NULL for a nullable
 source, a nullable date, text in another character set: a development
-target can) is refused among P4's pre-checks, before the first write, with
-both declarations. One that differs without changing a value gets a line
-of its own in `report.txt`. In `report.txt`, on the terminal, in the
+target can), or that generates the column itself, which no copy can
+write, is refused among P4's pre-checks, before the first write, with both
+declarations. One that differs without changing a value gets a line of
+its own in `report.txt`. In `report.txt`, on the terminal, in the
 preflight report and in `adaptation-ledger.txt`, an ENUM or SET is shown
 by its kind and member count, because its members can be values;
 `adaptation-ledger.json` keeps them. If a table copy fails, its record in
