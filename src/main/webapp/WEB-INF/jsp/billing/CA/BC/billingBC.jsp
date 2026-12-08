@@ -235,7 +235,11 @@
     // The commons code for a private billing form is PRI
     // Only once the form is chosen, and only when the chosen form is that PRI form: a PRI default this install does
     // not have is replaced by the fallback above, and must not leave a private billing type on the form that replaced it.
-    if ("PRI".equals(configuredBillingForm) && "PRI".equals(bean.getBillForm())) {
+    // A bill type the page carries wins: a WCB bill handed over by a WCB form's "Save and Bill" stays WCB when a
+    // physician who bills privately is chosen (#6938). MSP is the bill type list's resting value and does not count as
+    // a choice, so choosing such a physician for an MSP bill still makes it Private, as in OSCAR 19.
+    boolean billTypeChosen = frmType != null && !frmType.isBlank() && !"MSP".equals(frmType);
+    if (!billTypeChosen && "PRI".equals(configuredBillingForm) && "PRI".equals(bean.getBillForm())) {
         bean.setBillType("Pri");
     }
 
@@ -1021,8 +1025,9 @@
                 let url = '${pageContext.servletContext.contextPath}/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&billRegion=BC&xml_provider=' + encodeURIComponent(this.value) + '&billType=' + encodeURIComponent(jQuery('#xml_billtype').val() || '');
 
                 jQuery("#billingPatientInfoWrapper").load(url + " #billingPatientInfo", function () {
-                    // re-bind all the javascript
-                    jQuery("#selectBillingForm").trigger('change');
+                    // re-bind all the javascript. The reloaded bill type is already the server's answer for this
+                    // physician; the form change must not turn it Private again.
+                    jQuery("#selectBillingForm").trigger('change', ['physicianReload']);
                     getDxInformation();
                     bindDxJSONEvents();
                 })
@@ -1041,12 +1046,13 @@
             });
 
             /* New billing form selection method*/
-            jQuery(document).on('change', "#selectBillingForm", function () {
+            jQuery(document).on('change', "#selectBillingForm", function (event, origin) {
                 let selectedValue = this.value;
                 let url = ctx + '/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&xml_provider=none&billRegion=BC&billForm=' + encodeURIComponent(selectedValue);
                 jQuery("#billingFormTableWrapper").load(url + " #billingFormTable", function () {
-                    // if the selected billing type is private, then change the billing type to private
-                    if (selectedValue === 'PRI') {
+                    // if the selected billing type is private, then change the billing type to private. Not after a
+                    // physician reload: the server chose the bill type then, and kept one the page carried.
+                    if (selectedValue === 'PRI' && origin !== 'physicianReload') {
                         jQuery("#xml_billtype").val('Pri');
                     }
                     getDxInformation();

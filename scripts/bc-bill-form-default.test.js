@@ -37,6 +37,21 @@ test('a PRI default sets the private billing type only when PRI is the form the 
   assert.equal(src.indexOf('bean.setBillType("Pri");', privateType + 1), -1, 'the private billing type is set in more than one place');
   // It still reads the configured default, not the bill's own form that step 4 puts in its place on a reload.
   assert.match(src, /String configuredBillingForm = defaultBillingForm;\s*\/\/ 4\. logged in user is overriding/);
-  assert.match(src, /if \("PRI"\.equals\(configuredBillingForm\) && "PRI"\.equals\(bean\.getBillForm\(\)\)\) \{\s*bean\.setBillType\("Pri"\);/);
+  assert.match(src, /if \(!billTypeChosen && "PRI"\.equals\(configuredBillingForm\) && "PRI"\.equals\(bean\.getBillForm\(\)\)\) \{\s*bean\.setBillType\("Pri"\);/);
   assert.ok(privateType > src.indexOf('bean.setBillForm(installedForms[0].getFormCode());'), 'the billing type is set before the fallback chose the form');
+});
+
+test('a bill type the page carries wins over a physician\'s PRI default; MSP does not count as a choice', () => {
+  // Choosing the billing physician reloads the patient bar with the bill type shown. A WCB bill handed over by a WCB
+  // form's Save and Bill (#6938) turned Private when the physician's default form was PRI: the default replaced the
+  // carried type on the server, and the form change that follows the reload set Private again in the page.
+  const src = fs.readFileSync(PAGE, 'utf8');
+  assert.match(src, /boolean billTypeChosen = frmType != null && !frmType\.isBlank\(\) && !"MSP"\.equals\(frmType\);/);
+  assert.ok(src.indexOf('String frmType = request.getParameter("billType");') < src.indexOf('boolean billTypeChosen'),
+    'the carried bill type is read before the PRI default');
+  // The physician reload carries the bill type shown and tells the form change it came from the reload.
+  assert.match(src, /&billType=' \+ encodeURIComponent\(jQuery\('#xml_billtype'\)\.val\(\) \|\| ''\)/);
+  assert.match(src, /jQuery\("#selectBillingForm"\)\.trigger\('change', \['physicianReload'\]\);/);
+  assert.match(src, /on\('change', "#selectBillingForm", function \(event, origin\)/);
+  assert.match(src, /if \(selectedValue === 'PRI' && origin !== 'physicianReload'\) \{\s*jQuery\("#xml_billtype"\)\.val\('Pri'\);/);
 });

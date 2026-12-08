@@ -7,8 +7,10 @@
  * form, which in OSCAR 19 opened as a WCB bill with them filled in. CARLOS's bill form builds its own
  * form and never read the one the hand-off filled, so the bill opened as MSP with no codes and no
  * diagnosis, and the prescriber had to retype them (or billed MSP by mistake). Choosing the billing
- * physician also redrew the bill type, turning a WCB bill back into MSP. The bill form now shows the
- * handed-over values, and keeps the bill type when the physician changes.
+ * physician also redrew the bill type, turning a WCB bill back into MSP, or into Private for a
+ * physician whose default billing form is the private (PRI) one. The bill form now shows the
+ * handed-over values, and keeps the bill type when the physician changes. An MSP bill still turns
+ * Private when such a physician is chosen, as in OSCAR 19: MSP is the list's resting value.
  * BillingBCSetup2ActionUnitTest covers the hand-off without a browser.
  *
  * User path: E-Chart ▸ Forms ▸ BC-WCB (billing/CA/BC/viewformwcb, opened here by its URL, as the
@@ -21,11 +23,14 @@
  *      patient's WCB list has the saved form chosen.
  *   2. Choosing the billing physician keeps Bill WCB, the two service codes, the ICD9 and the chosen
  *      form.
- *   3. Continue (warnings ignored) reaches the review listing the WCB service code.
+ *   3. Choosing a physician whose default billing form is PRI keeps Bill WCB; the private form opens.
+ *   4. Continue (warnings ignored) reaches the review listing the WCB service code.
+ *   5. On a new bill form left at Bill MSP, choosing that physician makes the bill Private.
  *
- * Fixtures: one owned billing physician (bc.createBillingPhysician). Cleanup deletes the patient's wcb
- * rows and any BC billing rows, then the physician, and asserts each is gone. No bill is saved: the
- * check stops at the review. BC installs only (billregion=BC).
+ * Fixtures: two owned billing physicians (bc.createBillingPhysician), the second with its own
+ * default_billing_form property set to PRI. Cleanup deletes the patient's wcb rows and any BC billing
+ * rows, the property, then the physicians, and asserts each is gone. No bill is saved: the check
+ * stops at the review. BC installs only (billregion=BC, with the seeded PRI form).
  *
  * Expected: PASS. Without the fix step 1 fails: the bill form opens as Bill MSP with empty code boxes.
  */
@@ -42,6 +47,22 @@ const DX = '780';
 
 async function preflight({ sql }) {
   bc.requireBcBillingSchema(sql);
+  h.assert(Number(sql.value("SELECT COUNT(*) FROM ctl_billingservice WHERE servicetype='PRI' AND status='A'")) > 0,
+    'This install has no private (PRI) billing form');
+}
+
+/** A physician whose own default billing form is the private (PRI) one, removed by cleanup. */
+function createPrivatePhysician(s) {
+  const { sql } = s;
+  const q = h.sqlString;
+  const physician = bc.createBillingPhysician(s);
+  s.cleanup(() => {
+    sql.execute(`DELETE FROM property WHERE name='default_billing_form' AND provider_no=${q(physician.providerNo)}`);
+    h.assert(sql.value(`SELECT COUNT(*) FROM property WHERE provider_no=${q(physician.providerNo)}`) === '0',
+      'The owned physician\'s default billing form was not removed');
+  });
+  sql.execute(`INSERT INTO property (name, value, provider_no) VALUES ('default_billing_form', 'PRI', ${q(physician.providerNo)})`);
+  return physician;
 }
 
 async function workflow(s) {
@@ -51,6 +72,7 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE demographic_no=${patient}`) === '0', 'The owned WCB forms were not removed');
   });
   const physician = bc.createBillingPhysician(s);
+  const privatePhysician = createPrivatePhysician(s);
   bc.makeBcPatient(s);
   bc.registerOwnedBcBillCleanup(s);
 
@@ -117,6 +139,19 @@ async function workflow(s) {
       'Choosing the physician cleared the chosen WCB form');
   });
 
+  await s.step('choosing a physician who bills privately keeps Bill WCB and opens the private form', async () => {
+    await bc.changeBillFormSelect(page, '#xml_provider', privatePhysician.providerNo, 2, 'choosing a physician who bills privately');
+    const billType = await page.locator('#xml_billtype').inputValue();
+    h.assert(billType === 'WCB', `Choosing a physician who bills privately turned the bill into ${billType}`);
+    h.assert(await page.locator('#selectBillingForm').inputValue() === 'PRI',
+      'The physician\'s private billing form did not open');
+    // Back to the first physician and its form for Continue.
+    await bc.changeBillFormSelect(page, '#xml_provider', physician.providerNo, 2, 'choosing the billing physician again');
+    h.assert(await page.locator('#xml_billtype').inputValue() === 'WCB', 'Choosing the physician again changed the bill type');
+    h.assert(await page.locator(`#wcbForms input[name="WCBid"][value="${saved}"]`).isChecked(),
+      'Choosing the physicians cleared the chosen WCB form');
+  });
+
   await s.step('Continue reaches the review listing the WCB service code', async () => {
     await page.locator('input[name="xml_other1_unit"]').fill('1');
     await page.locator('#ignoreWarn').setChecked(true);
@@ -129,6 +164,23 @@ async function workflow(s) {
     await page.locator('form[action$="/billing/CA/BC/SaveBilling"]').waitFor({ state: 'attached', timeout: TIMEOUT });
     await h.assertNotErrorPage(page, 'BC bill review');
     h.assert((await page.locator('body').innerText()).includes(WCB_FORM_CODE), `The review does not list ${WCB_FORM_CODE}`);
+    await page.close();
+  });
+
+  await s.step('a new bill left at Bill MSP turns Private when a physician who bills privately is chosen', async () => {
+    page = await s.context.newPage();
+    await page.goto(h.appUrl(s.config.baseUrl, `/billing?billRegion=BC&demographic_no=${patient}&appointment_no=0`),
+      { timeout: 120000 });
+    await h.assertNotErrorPage(page, 'BC bill form');
+    await page.locator('#bcBillingForm').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await bc.changeBillFormSelect(page, '#xml_provider', physician.providerNo, 2, 'choosing the billing physician');
+    if (await page.locator('#xml_billtype').inputValue() !== 'MSP') {
+      await page.locator('#xml_billtype').selectOption('MSP');
+    }
+    await bc.changeBillFormSelect(page, '#xml_provider', privatePhysician.providerNo, 2, 'choosing a physician who bills privately');
+    const billType = await page.locator('#xml_billtype').inputValue();
+    h.assert(billType === 'Pri', `Choosing a physician who bills privately left an MSP bill as ${billType}, not Private`);
+    h.assert(await page.locator('#selectBillingForm').inputValue() === 'PRI', 'The physician\'s private billing form did not open');
     await page.close();
   });
 }
