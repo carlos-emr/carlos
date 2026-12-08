@@ -22,6 +22,16 @@
       "minimumAssertions": 47
     },
     {
+      "id": "server-table-page-playwright-checks",
+      "command": [
+        "node",
+        "scripts/server-table-page-playwright-checks.js"
+      ],
+      "source": "scripts/server-table-page-playwright-checks.js",
+      "sourceSha256": "c5a5b6535272a4ed5f19bdbbe78f0494434a256d086006a7de3c68e48c34767f",
+      "minimumAssertions": 64
+    },
+    {
       "id": "navigation-cancellation-browser-checks",
       "command": [
         "node",
@@ -67,7 +77,7 @@
         "scripts/rtl-measurement-browser-check.js"
       ],
       "source": "scripts/rtl-measurement-browser-check.js",
-      "sourceSha256": "c4f40caec250981165e96a9b886457455bffae80d1f928ac6316985dae9046b9",
+      "sourceSha256": "56b105440495989754cbdd25f84576e6870ddd5a952eda92083fae3fe1ca1c15",
       "minimumAssertions": 202
     },
     {
@@ -79,6 +89,16 @@
       "source": "scripts/eform-toolbar-browser-check.js",
       "sourceSha256": "85a7d84d9b9c1f2ef0a7ac447a2c821336161a5065b96cc1592245266f2e5890",
       "minimumAssertions": 1383
+    },
+    {
+      "id": "eform-select-prefill-fixture-check",
+      "command": [
+        "node",
+        "scripts/eform-select-prefill-fixture-check.js"
+      ],
+      "source": "scripts/eform-select-prefill-fixture-check.js",
+      "sourceSha256": "4df6caf619aae62aa43c28360207228479edd3d69d1e8c73acb61f031faecbf1",
+      "minimumAssertions": 87
     },
     {
       "id": "dashboard-tickler-picker-browser-check",
@@ -157,8 +177,8 @@
         "scripts/tickler-crud-browser-check.js"
       ],
       "source": "scripts/tickler-crud-browser-check.js",
-      "sourceSha256": "d9ce7b57af867d4fabad48cd8bf6f27e928c5def2724d1568406d0441fe3f4c9",
-      "minimumAssertions": 17
+      "sourceSha256": "d457413ad92911f10cbd7627de8d001e0fed4d63a5ee8fc8c86477600e077d69",
+      "minimumAssertions": 44
     },
     {
       "id": "ui-scroll-quick-pick-browser-check",
@@ -205,7 +225,7 @@
         "scripts/admin-jobs-save-browser-checks.js"
       ],
       "source": "scripts/admin-jobs-save-browser-checks.js",
-      "sourceSha256": "92df6f06adb6fc02679dece197b73656663e2152a13ee262995c18f2c131d5c6",
+      "sourceSha256": "50d5eb22654db38c45f578b2ead8bcd4eef96d5fce09d940c9c4ca83716b3ec8",
       "minimumAssertions": 98,
       "requiredCases": [
         "shouldKeepJobDialogOpen_whileItsSaveIsPending",
@@ -227,5 +247,5 @@
       ]
     }
   ],
-  "workflowSha256": "9076a414bc8b4f77d3b38b1fb5ab8acc74c1134082de795d72349e30ff948d23"
+  "workflowSha256": "2d006c3ceb08642ca0bfc50352de90ea2df19bb67decd3aa518bd7e2d26b5ae7"
 }

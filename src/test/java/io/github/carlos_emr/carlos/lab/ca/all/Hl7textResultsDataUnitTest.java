@@ -4,9 +4,12 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -28,6 +31,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Stream;
@@ -40,6 +44,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -52,9 +57,12 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -67,9 +75,26 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     private final Map<Field, Object> originalDaos = new LinkedHashMap<>();
     private MeasurementDao measurementDao;
+    private final java.util.concurrent.atomic.AtomicInteger storedIds = new java.util.concurrent.atomic.AtomicInteger();
+    /** Whether the one result {@code fileResult} reads is a blocked test result. */
+    private boolean blockedResult;
+
+    @ParameterizedTest
+    @CsvSource({"CML,100", "MDS,101"})
+    void shouldDetermineCurrentVersionFromTheStoredType_whenHistoryCannotBeParsed(String type, String expected) {
+        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var first = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        first.setType(type);
+        when(messages.find(101)).thenReturn(first);
+
+        assertThat(Hl7textResultsData.currentMeasurementVersion(new String[]{"101", "100"})).isEqualTo(expected);
+    }
 
     @BeforeEach
     void setUpDaos() throws Exception {
+        // Measurement mapping and stored HL7 messages are looked up through SpringUtils at call time.
+        createAndRegisterMock(MeasurementMapDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
         // Register all beans before the class initializes, then replace any cached by earlier tests.
         for (Field field : Hl7textResultsData.class.getDeclaredFields()) {
             if (Modifier.isStatic(field.getModifiers()) && field.getName().endsWith("Dao")) {
@@ -84,10 +109,41 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             }
         }
 
-        measurementDao = (MeasurementDao) mockedBeans.get(MeasurementDao.class);
+        // Filing is LabMeasurementFilingService's (#6391): built over these mocks, with a transaction
+        // manager that does nothing, and found by Hl7textResultsData through SpringUtils as in production.
+        measurementDao = createAndRegisterMock(MeasurementDao.class);
+        var chainLocks = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao.class);
+        var extensions = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class);
+        var deleted = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao.class);
+        var transactions = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        var status = mock(org.springframework.transaction.TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(status);
+        var routingLocks = createAndRegisterMock(ProviderLabRoutingDao.class);
+        var patientRoutings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        var route = new PatientLabRouting();
+        route.setDemographicNo(42);
+        lenient().when(patientRoutings.findByLabNoAndLabTypeForUpdate(anyInt(), eq("HL7"))).thenReturn(List.of(route));
+        registerMock(LabMeasurementFilingService.class, new LabMeasurementFilingService(
+                transactions, chainLocks, routingLocks, patientRoutings, measurementDao, extensions, deleted,
+                mock(io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao.class),
+                (lab, include) -> Hl7textResultsData.filterMatchingLabs(Hl7textResultsData.getMatchingLabs(lab), include)));
+        when(chainLocks.lockByLabNumber(anyInt())).thenReturn(new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo());
+        // The report's own row, which names the accession and filler number that lock its chain.
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        var report = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+        report.setAccessionNumber("SYNTHETIC-CHAIN");
+        when(infos.findLabId(anyInt())).thenReturn(report);
+        when(chainLocks.lockByAccession(report.getAccessionNumber())).thenReturn(
+                java.util.stream.IntStream.of(1111, 2222, 4616, 9999).mapToObj(id -> {
+                    var version = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+                    version.setLabNumber(id);
+                    return version;
+                }).toList());
         doAnswer(invocation -> {
             Measurement measurement = invocation.getArgument(0);
-            ReflectionTestUtils.setField(measurement, "id", 1);
+            // A different id for each stored measurement: an extension attached to the wrong one is noticed.
+            ReflectionTestUtils.setField(measurement, "id", storedIds.incrementAndGet());
             return null;
         }).when(measurementDao).persist(any(Measurement.class));
 
@@ -238,6 +294,218 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(measurementDao, mockedBeans.get(MeasurementsDeletedDao.class));
     }
 
+    @Test
+    @DisplayName("should refuse a report that is not stored, before anything is filed")
+    void shouldRefuse_whenTheReportIsNotStored() {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        when(infos.findLabId(4616)).thenReturn(null);
+        MessageHandler handler = mock(MessageHandler.class);
+        try (MockedStatic<Factory> factory = mockStatic(Factory.class)) {
+            factory.when(() -> Factory.getHandler("4616")).thenReturn(handler);
+
+            assertThatThrownBy(() -> Hl7textResultsData.populateMeasurementsTable("4616", "42"))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+        verifyNoInteractions(measurementDao);
+    }
+
+    @Test
+    @DisplayName("should ask the current context's DAO for the report's row, not one cached when the class loaded")
+    void shouldAskTheCurrentContextsDao_whenAStaleOneIsCachedInTheStaticField() throws Exception {
+        // What another test class leaves behind when it loaded Hl7textResultsData first (a mocked or
+        // another context's DAO): it knows no report. The report's row is read from the registered bean.
+        Field cached = Hl7textResultsData.class.getDeclaredField("hl7TxtInfoDao");
+        cached.setAccessible(true);
+        var stale = mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        cached.set(null, stale);
+        MessageHandler handler = mock(MessageHandler.class);
+        try (MockedStatic<Factory> factory = mockStatic(Factory.class);
+             var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
+            factory.when(() -> Factory.getHandler("4616")).thenReturn(handler);
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("4616");
+
+            Hl7textResultsData.populateMeasurementsTable(" 4616 ", "42");
+        }
+        // The stale DAO was never asked, and the report was filed (restoreDaos puts the original field back).
+        verifyNoInteractions(stale);
+        verify(measurementDao).findByValue("lab_no", "4616");
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.Hl7TextInfo infoOf(int labNumber, String fillerOrderNumber) {
+        var info = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+        info.setLabNumber(labNumber);
+        info.setFillerOrderNum(fillerOrderNumber);
+        return info;
+    }
+
+    @Test
+    @DisplayName("should list every version of a CLS report found by accession, in order, without the filler lookup")
+    void shouldListEveryVersionInOrder_whenAClsReportHasSeveralVersions() {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        when(infos.findByLabIdViaMagic(any())).thenReturn(java.util.List.of(
+                new Object[]{infoOf(30, "F1"), infoOf(30, "F1")}, new Object[]{infoOf(20, "F1"), infoOf(20, "F1")}));
+
+        assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("20,30");
+        verify(infos, never()).findByFillerOrderNumber(any());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    @DisplayName("should keep the accession match when the CLS report has no filler order number")
+    void shouldKeepTheAccessionMatch_whenTheClsFillerIsBlank(String fillerOrderNumber) {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        var report = infoOf(20, fillerOrderNumber);
+        report.setAccessionNumber("ACC-20");
+        when(infos.findByLabIdViaMagic(20)).thenReturn(Collections.singletonList(new Object[]{report, report}));
+
+        assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("20");
+        verify(infos, never()).findByFillerOrderNumber(any());
+    }
+
+    @Test
+    @DisplayName("should add the reports sharing the filler order number, when only the CLS report itself is found")
+    void shouldAddTheFillerOrderSiblings_whenOnlyTheClsReportItselfIsFound() {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        // singletonList: List.of(oneArray) would spread the array into the list's elements.
+        when(infos.findByLabIdViaMagic(any())).thenReturn(java.util.Collections.singletonList(
+                new Object[]{infoOf(20, "GTT-1"), infoOf(20, "GTT-1")}));
+        // The real query returns every row with that filler number, the report itself included.
+        when(infos.findByFillerOrderNumber("GTT-1")).thenReturn(
+                java.util.List.of(infoOf(20, "GTT-1"), infoOf(22, "GTT-1"), infoOf(21, "GTT-1")));
+
+        String chain = Hl7textResultsData.getMatchingLabs_CLS("20");
+        // What this test is about: the chain is exactly the reports 20, 21 and 22, whatever the repeats.
+        assertThat(new java.util.TreeSet<>(java.util.Arrays.asList(chain.split(",")))).containsExactly("20", "21", "22");
+        // KNOWN ISSUE (existing behaviour, not fixed here): the report is already in the list from the
+        // accession pass and the filler-order query returns it again, so it shows twice. #6391 does not
+        // change that; when it is de-duplicated, only this labelled line changes.
+        assertThat(chain).isEqualTo("20,20,21,22");
+    }
+
+    @Test
+    void shouldMatchOnlyTheSamePatientsClsGlucoseReports_whenFillerOrdersAreReused() {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        message.setType("CLS");
+        when(messages.find(20)).thenReturn(message);
+        var selected = infoOf(20, "GTT-1");
+        selected.setHealthNumber("9123456781AB");
+        var sibling = infoOf(21, "GTT-1");
+        sibling.setHealthNumber("9123456781CD");
+        var other = infoOf(22, "GTT-1");
+        other.setHealthNumber("9123456782AB");
+        var unidentified = infoOf(23, "GTT-1");
+        unidentified.setHealthNumber("UNKNOWN");
+        when(infos.findByLabIdViaMagic(20)).thenReturn(List.of(
+                new Object[]{selected, selected}, new Object[]{other, selected}));
+        when(infos.findByFillerOrderNumber("GTT-1")).thenReturn(List.of(selected, sibling, other, unidentified));
+
+        assertThat(Hl7textResultsData.getMatchingLabsForPatientMatch("20").split(",")).containsOnly("20", "21");
+    }
+
+    @Test
+    @DisplayName("should read the CLS chain from the current context's DAO, not one cached when the class loaded")
+    void shouldReadTheClsChainFromTheCurrentContext_whenAStaleDaoIsCached() throws Exception {
+        Field cached = Hl7textResultsData.class.getDeclaredField("hl7TxtInfoDao");
+        cached.setAccessible(true);
+        var stale = mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        cached.set(null, stale);
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        when(infos.findByLabIdViaMagic(any())).thenReturn(java.util.List.of(
+                new Object[]{infoOf(30, "F1"), infoOf(30, "F1")}, new Object[]{infoOf(20, "F1"), infoOf(20, "F1")}));
+
+        assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("20,30");
+        verifyNoInteractions(stale);
+    }
+
+    @Test
+    @DisplayName("should read the chain's stored message and rows from the current context, not a cached DAO")
+    void shouldReadTheChainFromTheCurrentContext_whenStaleDaosAreCached() throws Exception {
+        Field infoField = Hl7textResultsData.class.getDeclaredField("hl7TxtInfoDao");
+        infoField.setAccessible(true);
+        var staleInfo = mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        infoField.set(null, staleInfo);
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var clsMessage = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        clsMessage.setType("CLS");
+        when(messages.find(20)).thenReturn(clsMessage);
+        when(infos.findByLabIdViaMagic(any())).thenReturn(java.util.Collections.singletonList(
+                new Object[]{infoOf(20, "F1"), infoOf(20, "F1")}));
+        when(infos.findByFillerOrderNumber("F1")).thenReturn(java.util.List.of(infoOf(20, "F1")));
+
+        // A CLS report is routed to the CLS reader after the stored message is read from SpringUtils.
+        String chain = Hl7textResultsData.getMatchingLabs("20");
+        // What this test is about: the chain is exactly the report 20, read from the registered DAOs.
+        assertThat(new java.util.TreeSet<>(java.util.Arrays.asList(chain.split(",")))).containsExactly("20");
+        // KNOWN ISSUE (existing behaviour, not fixed here): the same repeat as in the CLS case above.
+        assertThat(chain).isEqualTo("20,20");
+        verifyNoInteractions(staleInfo);
+        verify(messages).find(20);
+    }
+
+    @Test
+    @DisplayName("should return the CLS report itself, when nothing else is found for it")
+    void shouldReturnTheReportItself_whenNothingIsFoundForAClsReport() {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        when(infos.findByLabIdViaMagic(any())).thenReturn(java.util.List.<Object[]>of());
+
+        assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("20");
+        var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        message.setType("CLS");
+        when(messages.find(20)).thenReturn(message);
+        assertThat(Hl7textResultsData.getMatchingLabs("20", version -> false)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(strings = {"abc", "0", "-3", " "})
+    @DisplayName("should replace only the report's own values, when the patient number is not usable")
+    void shouldReplaceOnlyTheReportsOwnValues_whenThePatientNumberIsNotUsable(String patient) {
+        MessageHandler handler = mock(MessageHandler.class);
+        var patientRoutings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(4616, "HL7")).thenReturn(List.of());
+        try (MockedStatic<Factory> factory = mockStatic(Factory.class);
+             var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
+            factory.when(() -> Factory.getHandler("4616")).thenReturn(handler);
+            versions.when(() -> Hl7textResultsData.getMatchingLabs("4616")).thenReturn("4616");
+
+            Hl7textResultsData.populateMeasurementsTable("4616", patient);
+        }
+        verify(measurementDao).findByValue("lab_no", "4616");
+    }
+
+    @Test
+    @DisplayName("should file the blocked marker with the result's other values")
+    void shouldFileTheBlockedMarker_whenTheResultIsBlocked() {
+        blockedResult = true;
+        assertThat(fileResult("6.1", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00")))
+                .isNotNull();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.List<io.github.carlos_emr.carlos.commn.model.MeasurementsExt>> filed =
+                ArgumentCaptor.forClass(java.util.List.class);
+        verify((io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class))
+                .batchPersistAtomically(filed.capture(), org.mockito.ArgumentMatchers.anyInt());
+        assertThat(filed.getValue()).extracting(io.github.carlos_emr.carlos.commn.model.MeasurementsExt::getKeyVal)
+                .contains("blocked");
+    }
+
     private static Date inDefaultTimeZone(LocalDateTime timestamp) {
         return Date.from(timestamp.atZone(ZoneId.systemDefault()).toInstant());
     }
@@ -317,10 +585,10 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 ArgumentCaptor.forClass(java.util.List.class);
         verify((MeasurementsDeletedDao) mockedBeans.get(MeasurementsDeletedDao.class)).batchPersistAtomically(archived.capture());
         assertThat(archived.getValue()).hasSize(1);
+        // Every version's values are looked up, the report's own included (#6391: a repeat must not double them).
         for (String other : chain.split(",")) {
-            if (!other.equals("4616")) verify(measurementDao).findByValue("lab_no", other);
+            verify(measurementDao).findByValue("lab_no", other);
         }
-        verify(measurementDao, never()).findByValue("lab_no", "4616");
     }
 
     @Test
@@ -328,6 +596,8 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     void shouldReplaceThePartial_whenTheFinalFollowsIt() {
         Measurement partial = new Measurement();
         partial.setDataField("5.1");
+        // This patient's value: a value with no patient is never replaced (#6391).
+        partial.setDemographicId(42);
         when(measurementDao.findByValue("lab_no", "1111")).thenReturn(java.util.List.of(partial));
         Measurement filed;
         try (var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
@@ -348,8 +618,53 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             assertThat(fileResult("6.1", ".*", "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00")))
                     .isNotNull();
         }
-        verify(measurementDao, never()).findByValue(any(), any());
-        verifyNoInteractions(mockedBeans.get(MeasurementsDeletedDao.class));
+        // Only the report's own values are looked up (a repeat must not double them), and none is archived.
+        verify(measurementDao).findByValue("lab_no", "4616");
+        verify(measurementDao, never()).findByValue("lab_no", "1111");
+        verify(measurementDao).batchRemoveAtomically(java.util.List.of());
+        verify((MeasurementsDeletedDao) mockedBeans.get(MeasurementsDeletedDao.class))
+                .batchPersistAtomically(java.util.List.of());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" \t "})
+    void shouldFileAMatchedClsMeasurementWithoutAnAccessionExtension(String accession) throws Exception {
+        var report = org.mockito.Mockito.spy(new io.github.carlos_emr.carlos.lab.ca.all.parsers.CLSHandler());
+        report.init("MSH|^~\\&|Reports|CLS|||20260310120000||ORU^R01|SYNTHETIC|P|2.3\r"
+                + "PID|1||||Synthetic^Workflow||19800102|F\r"
+                + "OBR|1|SYNTHETIC||A1C^Synthetic result|||20260310120000\r"
+                + "OBX|1|NM|3767^Glucose||4.3|mmol/L|||||F\r");
+        if (accession != null) org.mockito.Mockito.doReturn(accession).when(report).getAccessionNum();
+        assertThat(report.getAccessionNum()).isEqualTo(accession);
+        assertThat(report.getOBXName(0, 0)).isEqualTo("Glucose");
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+        var mapping = new MeasurementMap();
+        mapping.setIdentCode("GLU");
+        var type = new MeasurementType();
+        type.setMeasuringInstruction("Lab");
+        when(mappings.findMeasurements("FLOWSHEET", report.getOBXIdentifier(0, 0), "%"))
+                .thenReturn(Collections.singletonList(new Object[]{null, mapping, type}));
+        var properties = mock(CarlosProperties.class);
+        when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(".*");
+        try (var factory = mockStatic(Factory.class); var configuration = mockStatic(CarlosProperties.class)) {
+            factory.when(() -> Factory.getHandler("4616")).thenReturn(report);
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            Hl7textResultsData.populateMeasurementsTable("4616", "42");
+        }
+
+        ArgumentCaptor<Measurement> measurement = ArgumentCaptor.forClass(Measurement.class);
+        verify(measurementDao).persist(measurement.capture());
+        assertThat(measurement.getValue().getDataField()).isEqualTo("4.3");
+        assertThat(measurement.getValue().getType()).isEqualTo("GLU");
+        assertThat(measurement.getValue().getDemographicId()).isEqualTo(42);
+        ArgumentCaptor<List<io.github.carlos_emr.carlos.commn.model.MeasurementsExt>> extensions =
+                ArgumentCaptor.captor();
+        verify((io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class))
+                .batchPersistAtomically(extensions.capture(), anyInt());
+        assertThat(extensions.getValue()).extracting(io.github.carlos_emr.carlos.commn.model.MeasurementsExt::getKeyVal)
+                .contains("lab_no").doesNotContain("accession");
     }
 
     @Test
@@ -392,6 +707,29 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should treat an Ontario resend as the same report when only its transmission fields differ")
+    void shouldIdentifyTheSameOntarioReport_whenOnlyTheTransmissionFieldsDiffer() {
+        String sent = "MSH|^~\\&|LAB|FAC^1^ISO|EMR||20260312130000||ORU^R01|CTRL-1|P|2.3.1\r"
+                + "PID|1||9999999998^^^^JHN||FAKE^Patient||19800102|F\r"
+                + "OBR|1||ACC|P1^Panel|||20260312120000||||||||||||||||||F\r"
+                + "OBX|1|NM|4548-4^Hemoglobin A1c||5.7|%|||||F\r";
+        String resent = sent.replace("20260312130000", "20260313090000").replace("CTRL-1", "CTRL-2").replace('\r', '\n');
+        assertThat(ontarioIdentity(resent)).isEqualTo(ontarioIdentity(sent));
+        // Anything else is a different report: a corrected value, a status, the event or a PID field.
+        for (String changed : List.of(sent.replace("|5.7|", "|5.9|"), sent.replace("|F\rOBX", "|C\rOBX"),
+                sent.replace("ORU^R01", "ORU^R03"), sent.replace("19800102", "19800103"))) {
+            assertThat(ontarioIdentity(changed)).isNotEqualTo(ontarioIdentity(sent));
+        }
+        assertThatThrownBy(() -> Hl7textResultsData.ontarioReportIdentity("A"))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    private static String ontarioIdentity(String message) {
+        return Hl7textResultsData.ontarioReportIdentity(
+                java.util.Base64.getEncoder().encodeToString(message.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
     @DisplayName("should file the newest delivery when a patient match names the last version of the display order")
     void shouldFileTheNewestDelivery_whenAPatientMatchNamesAnotherVersion() {
         // The display order ends with the original (2222: five final results); the correction (4616) is current.
@@ -408,7 +746,8 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(filed).isNotNull();
         assertThat(filed.getDataField()).isEqualTo("12.7");
         verify(measurementDao).findByValue("lab_no", "2222");
-        verify(measurementDao, never()).findByValue("lab_no", "4616");
+        // The report's own values are looked up too, so that a repeat does not double them (#6391).
+        verify(measurementDao).findByValue("lab_no", "4616");
     }
 
     @Test
@@ -517,10 +856,13 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             assertThat(fileResult("4.3", ".*", "2026-03-10 07:00:00",
                     LocalDateTime.parse("2026-03-10T14:00:00"))).isNull();
         }
+        // The rows are built before the chain is read under the lock, so the measurement map is read; nothing is
+        // archived or filed.
+        verify((MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class), org.mockito.Mockito.atLeastOnce())
+                .findMeasurements(any(), any(), any());
         org.mockito.Mockito.verifyNoInteractions(measurementDao,
                 mockedBeans.get(io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao.class),
-                mockedBeans.get(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class),
-                mockedBeans.get(MeasurementMapDao.class));
+                mockedBeans.get(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class));
     }
 
     /**
@@ -553,6 +895,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(handler.getOBXName(0, 0)).thenReturn("Hemoglobin A1C");
         when(handler.getOBXIdentifier(0, 0)).thenReturn("3767");
         when(handler.getOBXReferenceRange(0, 0)).thenReturn("");
+        when(handler.isTestResultBlocked(0, 0)).thenReturn(blockedResult);
         when(handler.getTimeStamp(0, 0)).thenReturn(observationTimestamp);
 
         CarlosProperties properties = mock(CarlosProperties.class);

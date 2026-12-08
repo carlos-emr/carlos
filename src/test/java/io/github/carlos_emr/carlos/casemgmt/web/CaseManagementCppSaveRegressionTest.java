@@ -237,12 +237,14 @@ class CaseManagementCppSaveRegressionTest {
     void shouldDecodeRenderedNote_whenReopenedForEditing() throws IOException {
         // editNote() used to take the view's innerHTML into the textarea, so a note holding
         // "A&B" (or, once the view escapes, "<") came back as literal "&amp;B" and was resaved
-        // corrupted. It now reads the text of the rendered note with <br> as newlines.
+        // corrupted. The editor uses the fetched note text when available and decodes the
+        // fallback from the rendered note, preserving <br> as newlines.
         String js = Files.readString(CASE_MGMT_VIEW_JS_JSP, StandardCharsets.UTF_8);
 
         assertThat(js)
                 .contains("function renderedNoteText(el)")
-                .contains("payload = renderedNoteText($(txtId));")
+                .contains("fetchNote(nId, el, function (text) { editNote(e, text); });")
+                .contains("var payload = typeof storedText === \"string\" ? storedText : renderedNoteText($(txtId));")
                 .doesNotContain("payload = $(txtId).innerHTML;");
     }
 
@@ -268,7 +270,7 @@ class CaseManagementCppSaveRegressionTest {
         // and Chromium checks exercise literal closing tags, leading newlines and submission.
         String js = Files.readString(CASE_MGMT_VIEW_JS_JSP, StandardCharsets.UTF_8);
         int createTextarea = js.indexOf("function createNoteTextarea(id, value, editing)");
-        int editNote = js.indexOf("function editNote(e)");
+        int editNote = js.indexOf("function editNote(", createTextarea);
         assertThat(createTextarea).as("the shared editor builder is defined").isGreaterThanOrEqualTo(0);
         assertThat(editNote).as("editNote() follows the builder").isGreaterThan(createTextarea);
         assertThat(js.substring(createTextarea, editNote))

@@ -65,7 +65,7 @@
 	        	sex
 	        </span>
                 <span>
-                        ${ param.sex }
+                        <carlos:encode value="${param.sex}"/>
                 </span>
             </core:if>
 
@@ -74,7 +74,7 @@
 	        	age
 	        </span>
                 <span>
-                        ${ param.age }
+                        <carlos:encode value="${param.age}"/>
                 </span>
             </core:if>
 
@@ -83,7 +83,7 @@
 	        	home
 	        </span>
                 <span>
-                        ${ param.phone }
+                        <carlos:encode value="${param.phone}"/>
                 </span>
             </core:if>
 

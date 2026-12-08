@@ -28,6 +28,11 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.stream.Stream;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.struts2.ActionSupport;
@@ -38,7 +43,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -47,27 +56,33 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
  * Measurement data ({@code encounter/MeasurementData}): its two saves come only as the measurement form's POST, and
- * its reads stay open to GET.
+ * its reads stay open to GET. Every read refuses a caller without a session or without read access to the patient,
+ * and every save one without write access, before it touches the measurement table. Each judges the patient number
+ * it then reads or stores, never the parameter's spelling.
  *
  * @since 2026-10-20
  */
 @Tag("unit")
 @Tag("measurement")
-@DisplayName("Measurement data saves accept only POST")
+@DisplayName("Measurement data saves accept only POST and reads require patient read access")
 class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final MeasurementDao measurements = mock(MeasurementDao.class);
+    private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
     private Object previousMeasurementDao;
     private SecurityInfoManager security;
     private MockedStatic<ServletActionContext> servlet;
@@ -77,7 +92,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     void setUp() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         registerMock(MeasurementDao.class, measurements);
-        registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
+        registerMock(OscarAppointmentDao.class, appointments);
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
@@ -85,6 +100,12 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
+        // The patient's measurements are also under the patient-scoped _measurement privilege and the chart's own
+        // access restriction. Both are granted here so each test below judges the check it names; the tests that
+        // deny them say so.
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), any(String.class), any(String.class)))
+                .thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any(Integer.class))).thenReturn(true);
         // The DAO is held in a static field bound once per JVM; point it at this test's mock and put it back after.
         previousMeasurementDao = ReflectionTestUtils.getField(MeasurementData2Action.class, "measurementDao");
         ReflectionTestUtils.setField(MeasurementData2Action.class, "measurementDao", measurements);
@@ -143,5 +164,567 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(200);
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"));
+    }
+
+    /**
+     * Sets only the parameters the named lookup reads: getDataByType names the patient {@code demoNo} and its types
+     * {@code typeList}, getMeasurementsByType {@code demographicNo} and {@code measurementType}. Setting both pairs
+     * would let a lookup that read the other endpoint's parameter pass.
+     */
+    private void lookupByType(String action, String patient) {
+        request.setMethod("GET");
+        request.setParameter("action", action);
+        if ("getDataByType".equals(action)) {
+            request.setParameter("demoNo", patient);
+            request.setParameter("typeList", "WT");
+        } else {
+            request.setParameter("demographicNo", patient);
+            request.setParameter("measurementType", "WT");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"getDataByType", "getMeasurementsByType"})
+    @DisplayName("should refuse a lookup by type without a session before any rights lookup or measurement read")
+    void shouldRefuseLookupByType_whenThereIsNoSession(String action) {
+        lookupByType(action, "1373");
+        loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
+        // A signed-in caller would be granted; the anonymous request still must not be.
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+
+        assertThatThrownBy(() -> new MeasurementData2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        // A null identity never reaches the rights manager, which would log it as an unexpected error.
+        verifyNoInteractions(security, measurements);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"getDataByType", "getMeasurementsByType"})
+    @DisplayName("should refuse a lookup by type for a caller who may not read the patient")
+    void shouldRefuseLookupByType_whenPatientReadIsDenied(String action) {
+        lookupByType(action, "1373");
+
+        assertThatThrownBy(() -> new MeasurementData2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"));
+        verifyNoInteractions(measurements);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    /**
+     * The lookup reads the number {@code Integer.parseInt} makes of the parameter, so the rights check must judge that
+     * same number: {@code 0123} or {@code +123} has no patient-specific row of its own and would otherwise fall back
+     * to the general privilege of a caller whom {@code _demographic$123} refuses.
+     */
+    @ParameterizedTest
+    @CsvSource({"getDataByType,0123", "getDataByType,+123", "getMeasurementsByType,0123",
+            "getMeasurementsByType,+123"})
+    @DisplayName("should judge the patient number the lookup reads, not its spelling in the request")
+    void shouldRefuseLookupByType_whenAliasNamesARestrictedPatient(String action, String alias) {
+        lookupByType(action, alias);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), any(String.class)))
+                .thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("123"))).thenReturn(false);
+
+        assertThatThrownBy(() -> new MeasurementData2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("123"));
+        verifyNoInteractions(measurements);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"getDataByType,abc", "getDataByType,''", "getDataByType,0", "getDataByType,-5",
+            "getDataByType,2147483648", "getMeasurementsByType,abc", "getMeasurementsByType,''",
+            "getMeasurementsByType,0", "getMeasurementsByType,-5", "getMeasurementsByType,2147483648"})
+    @DisplayName("should refuse a lookup by type that names no valid patient before any rights lookup")
+    void shouldRefuseLookupByType_whenPatientNumberIsInvalid(String action, String patient) {
+        lookupByType(action, patient);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), any(String.class)))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> new MeasurementData2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        verifyNoInteractions(security, measurements);
+    }
+
+    @Test
+    @DisplayName("should return the latest value of each type to a caller who may read the patient")
+    void shouldReturnLatestValueByType_whenPatientReadIsGranted() throws Exception {
+        lookupByType("getDataByType", "1373");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+        Measurement weight = new Measurement();
+        weight.setDataField("70");
+        when(measurements.findMeasurementByTypeAndDate(1373, "WT", null, null)).thenReturn(List.of(weight));
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(response.getContentAsString()).isEqualTo("{\"WT\":\"70\"}");
+    }
+
+    @Test
+    @DisplayName("should return the patient's measurements of a type to a caller who may read the patient")
+    void shouldReturnMeasurementsOfType_whenPatientReadIsGranted() throws Exception {
+        lookupByType("getMeasurementsByType", "1373");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+        Measurement weight = new Measurement(41);
+        weight.setType("WT");
+        weight.setDataField("70");
+        weight.setDateObserved(new Date());
+        when(measurements.findByType(1373, "WT")).thenReturn(List.of(weight));
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(response.getContentAsString()).contains("\"41\"", "\"dataField\":\"70\"");
+    }
+
+    /** The reads and saves that name their patient {@code demographicNo}, other than the lookup by type. */
+    private static final List<String> PATIENT_REQUESTS =
+            List.of("getLatestValues", "getMeasurementsGroupByDate", "saveMeasurement", "saveValues");
+
+    private static boolean isSave(String action) {
+        return action.startsWith("save");
+    }
+
+    /** The saves store measurements in the patient's chart and need write access; the reads need read access. */
+    private static String privilegeFor(String action) {
+        return isSave(action) ? SecurityInfoManager.WRITE : SecurityInfoManager.READ;
+    }
+
+    /**
+     * Sets the request the named action reads: a save comes as the form's POST, a read as GET. saveValues stores
+     * every parameter other than action, demographicNo and appointmentNo as a measurement, so it gets the one type it
+     * saves and nothing else. A null patient leaves the parameter out.
+     */
+    private void patientRequest(String action, String patient) {
+        request.setMethod(isSave(action) ? "POST" : "GET");
+        request.setParameter("action", action);
+        if (patient != null) {
+            request.setParameter("demographicNo", patient);
+        }
+        request.setParameter("appointmentNo", "0");
+        if ("saveValues".equals(action)) {
+            request.setParameter("WT", "70");
+        } else if ("saveMeasurement".equals(action)) {
+            request.setParameter("type", "WT");
+            request.setParameter("value", "70");
+            request.setParameter("dateObserved", "2026-10-20");
+        } else {
+            request.setParameter("types", "WT");
+            request.setParameter("json", "true");
+        }
+    }
+
+    /**
+     * Calls the named action the way it can be reached. No route reaches getMeasurementsGroupByDate: execute() sends
+     * an action it does not recognise, that name included, to getLatestValues, and the clinical package's strict
+     * method invocation refuses a "!method" URL. It is still public, so its own gate is pinned by calling it directly;
+     * the other three go through execute() as the mapped encounter/MeasurementData route does.
+     */
+    private String run(String action) throws Exception {
+        MeasurementData2Action dispatcher = new MeasurementData2Action();
+        return "getMeasurementsGroupByDate".equals(action) ? dispatcher.getMeasurementsGroupByDate()
+                : dispatcher.execute();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"getLatestValues", "getMeasurementsGroupByDate", "saveMeasurement", "saveValues"})
+    @DisplayName("should refuse a patient read or save without a session before any rights lookup")
+    void shouldRefusePatientRequest_whenThereIsNoSession(String action) {
+        patientRequest(action, "1373");
+        loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(privilegeFor(action)), eq("1373")))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> run(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        verifyNoInteractions(security, measurements, appointments);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    /**
+     * Each read or save works on the number {@code Integer.parseInt} makes of the parameter, so the rights check must
+     * judge that same number: {@code 0123} or {@code +123} has no patient-specific row of its own and would otherwise
+     * fall back to the general privilege of a caller whom {@code _demographic$123} refuses.
+     */
+    @ParameterizedTest
+    @CsvSource({"getLatestValues,0123", "getLatestValues,+123", "getMeasurementsGroupByDate,0123",
+            "getMeasurementsGroupByDate,+123", "saveMeasurement,0123", "saveMeasurement,+123", "saveValues,0123",
+            "saveValues,+123"})
+    @DisplayName("should judge the patient number a read or save uses, not its spelling in the request")
+    void shouldRefusePatientRequest_whenAliasNamesARestrictedPatient(String action, String alias) {
+        patientRequest(action, alias);
+        String privilege = privilegeFor(action);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(privilege), any(String.class)))
+                .thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(privilege), eq("123")))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> run(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(privilege), eq("123"));
+        verifyNoInteractions(measurements, appointments);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    /** Every read and save the route serves, the two lookups by type included. */
+    private static final List<String> EVERY_REQUEST = List.of("getLatestValues", "getMeasurementsGroupByDate",
+            "getDataByType", "getMeasurementsByType", "saveMeasurement", "saveValues");
+
+    static Stream<String> everyRequest() {
+        return EVERY_REQUEST.stream();
+    }
+
+    /** Sets the request the named read or save takes, the lookups by type naming their patient their own way. */
+    private void anyRequest(String action, String patient) {
+        if (action.endsWith("ByType")) {
+            lookupByType(action, patient);
+        } else {
+            patientRequest(action, patient);
+        }
+    }
+
+    /**
+     * A chart can be closed to a provider who otherwise has demographic access (a patient-specific restriction), and
+     * the measurements are part of that chart: the same refusal as the REST measurement read and the Health Tracker
+     * save, before any measurement or appointment is read or stored.
+     */
+    @ParameterizedTest
+    @MethodSource("everyRequest")
+    @DisplayName("should refuse a read or save of a chart closed to the caller although demographic access is granted")
+    void shouldRefusePatientRequest_whenChartAccessIsDenied(String action) {
+        anyRequest(action, "1373");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(privilegeFor(action)), eq("1373")))
+                .thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(false);
+
+        assertThatThrownBy(() -> run(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_measurement)");
+
+        verify(security).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373));
+        verifyNoInteractions(measurements, appointments);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("everyRequest")
+    @DisplayName("should refuse a read or save to a caller without the patient's measurement privilege")
+    void shouldRefusePatientRequest_whenMeasurementPrivilegeIsDenied(String action) {
+        anyRequest(action, "1373");
+        String privilege = privilegeFor(action);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(privilege), eq("1373")))
+                .thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq(privilege), eq("1373")))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> run(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_measurement)");
+
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq(privilege), eq("1373"));
+        verifyNoInteractions(measurements, appointments);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    static Stream<Arguments> patientRequestsNamingNoValidPatient() {
+        return PATIENT_REQUESTS.stream().flatMap(action -> Stream.of(null, "abc", "", "0", "-5", "2147483648")
+                .map(patient -> Arguments.of(action, patient)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("patientRequestsNamingNoValidPatient")
+    @DisplayName("should refuse a patient read or save that names no valid patient before any rights lookup")
+    void shouldRefusePatientRequest_whenPatientNumberIsInvalid(String action, String patient) {
+        patientRequest(action, patient);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(privilegeFor(action)),
+                any(String.class))).thenReturn(true);
+
+        assertThatThrownBy(() -> run(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        verifyNoInteractions(security, measurements, appointments);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"getLatestValues", "getMeasurementsGroupByDate", "saveMeasurement", "saveValues"})
+    @DisplayName("should read or store the patient whose rights were checked when the request spells the number "
+            + "differently")
+    void shouldUseCheckedPatientNumber_whenAliasIsGranted(String action) throws Exception {
+        patientRequest(action, "0123");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(privilegeFor(action)), eq("123")))
+                .thenReturn(true);
+
+        run(action);
+
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq(privilegeFor(action)), eq("123"));
+        verify(security).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
+        switch (action) {
+            case "getLatestValues" -> verify(measurements).getMeasurements(eq(123), any(String[].class));
+            case "getMeasurementsGroupByDate" ->
+                    verify(measurements).getDatesForMeasurements(eq(123), any(String[].class));
+            case "saveValues" -> assertThat(savedBatch()).singleElement()
+                    .extracting(Measurement::getDemographicId).isEqualTo(123);
+            default -> {
+                ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class);
+                verify(measurements).persist(saved.capture());
+                assertThat(saved.getValue().getDemographicId()).isEqualTo(123);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should return the latest values to a caller who may read the patient")
+    void shouldReturnLatestValues_whenPatientReadIsGranted() throws Exception {
+        patientRequest("getLatestValues", "1373");
+        request.setParameter("appointmentNo", "41");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+        Measurement weight = new Measurement();
+        weight.setType("WT");
+        weight.setDataField("70");
+        weight.setAppointmentNo(41);
+        weight.setCreateDate(new Date());
+        weight.setDateObserved(new Date());
+        HashMap<String, Measurement> latest = new HashMap<>();
+        latest.put("WT", weight);
+        when(measurements.getMeasurements(eq(1373), any(String[].class))).thenReturn(latest);
+
+        assertThat(run("getLatestValues")).isNull();
+
+        verify(appointments).getAppointmentHistory(1373);
+        assertThat(response.getContentType()).startsWith("application/javascript");
+        assertThat(response.getContentAsString()).contains("jQuery(\"[measurement='WT']\").val(\"70\")",
+                "current_appt");
+    }
+
+    @Test
+    @DisplayName("should return the measurements grouped by date to a caller who may read the patient")
+    void shouldReturnMeasurementsByDate_whenPatientReadIsGranted() throws Exception {
+        patientRequest("getMeasurementsGroupByDate", "1373");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+        Date observed = new Date(1_760_000_000_000L);
+        when(measurements.getDatesForMeasurements(eq(1373), any(String[].class))).thenReturn(List.of(observed));
+        Measurement weight = new Measurement(41);
+        weight.setType("WT");
+        weight.setDataField("70");
+        HashMap<String, Measurement> prior = new HashMap<>();
+        prior.put("WT", weight);
+        when(measurements.getMeasurementsPriorToDate(1373, observed)).thenReturn(prior);
+
+        assertThat(run("getMeasurementsGroupByDate")).isNull();
+
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(response.getContentAsString()).contains("\"" + observed.getTime() + "\"", "\"dataField\":\"70\"");
+    }
+
+    @Test
+    @DisplayName("should refuse malicious measurement type on saveMeasurement without persisting")
+    void shouldRejectInvalidType_whenSavingSingleMeasurement() throws Exception {
+        request.setMethod("POST");
+        measurement("saveMeasurement");
+        request.setParameter("type", "WT']\");alert(1);//");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        verifyNoInteractions(measurements);
+        assertThat(response.getContentAsString()).contains("\"success\":false");
+    }
+
+    @Test
+    @DisplayName("should refuse a batch with invalid measurement keys before writing any values")
+    void shouldRejectInvalidTypes_whenSavingBatchValues() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("json", "true");
+        request.setParameter("CSRF-TOKEN", "tok-123");
+        request.setParameter("WT", "72");
+        request.setParameter("O2/SAT", "99");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"O2/SAT\"]");
+        verify(measurements, never()).persist(any(Measurement.class));
+        verify(measurements, never()).batchPersistAtomically(anyList());
+    }
+
+    @Test
+    void shouldPersistTheFirstSuppliedValue_whenSavingABatch() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("WT", "72", "99");
+        request.setParameter("HT", new String[0]);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        List<Measurement> batch = savedBatch();
+        assertThat(batch).hasSize(1);
+        Measurement saved = batch.get(0);
+        assertThat(saved.getType()).isEqualTo("WT");
+        assertThat(saved.getDataField()).isEqualTo("72");
+        verify(measurements, never()).persist(any(Measurement.class));
+    }
+
+    @Test
+    @DisplayName("should save a batch in one atomic call and report a failure when it is rolled back")
+    void shouldSaveBatchAtomically_whenOneRowFailsToPersist() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("json", "true");
+        request.setParameter("WT", "72");
+        request.setParameter("HT", "180");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+        doThrow(new IllegalStateException("simulated rollback")).when(measurements).batchPersistAtomically(anyList());
+
+        new MeasurementData2Action().execute();
+
+        assertThat(savedBatch()).extracting(Measurement::getType).containsExactly("WT", "HT");
+        verify(measurements, never()).persist(any(Measurement.class));
+        assertThat(response.getContentAsString()).contains("\"success\":false");
+    }
+
+    @Test
+    @DisplayName("should report success without opening a write when a save carries no measurement values")
+    void shouldWriteNothing_whenASaveCarriesNoMeasurementValues() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("json", "true");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        new MeasurementData2Action().execute();
+
+        verify(measurements, never()).batchPersistAtomically(anyList());
+        verify(measurements, never()).persist(any(Measurement.class));
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+    }
+
+    /** The single list saveValues handed to the atomic batch write. */
+    @SuppressWarnings("unchecked")
+    private List<Measurement> savedBatch() {
+        ArgumentCaptor<List<Measurement>> batch = ArgumentCaptor.forClass(List.class);
+        verify(measurements).batchPersistAtomically(batch.capture());
+        return batch.getValue();
+    }
+
+    @Test
+    @DisplayName("should skip invalid stored measurement keys and encode values in getLatestValues")
+    void shouldSkipInvalidKeys_whenRenderingLatestValuesScript() throws Exception {
+        patientRequest("getLatestValues", "1373");
+        request.setParameter("appointmentNo", "41");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+        Measurement valid = new Measurement();
+        valid.setType("WT");
+        valid.setDataField("70\";alert(1);//");
+        valid.setAppointmentNo(41);
+        valid.setCreateDate(new Date());
+        valid.setDateObserved(new Date());
+        Measurement poisoned = new Measurement();
+        poisoned.setType("x']\");alert(document.domain);//");
+        poisoned.setDataField("1");
+        poisoned.setAppointmentNo(41);
+        poisoned.setCreateDate(new Date());
+        HashMap<String, Measurement> latest = new HashMap<>();
+        latest.put("WT", valid);
+        latest.put("x']\");alert(document.domain);//", poisoned);
+        when(measurements.getMeasurements(eq(1373), any(String[].class))).thenReturn(latest);
+
+        assertThat(run("getLatestValues")).isNull();
+
+        String body = response.getContentAsString();
+        assertThat(body).contains("jQuery(\"[measurement='WT']\")");
+        assertThat(body).doesNotContain("alert(document.domain)");
+        assertThat(body).contains("70\\\";alert(1)");
+    }
+
+    @Test
+    @DisplayName("should mark previous appointment measurements and apply fresh filter in getLatestValues")
+    void shouldMarkPreviousAppointmentAndFilterFresh_whenRenderingLatestValuesScript() throws Exception {
+        patientRequest("getLatestValues", "1373");
+        request.setParameter("appointmentNo", "41");
+        request.setParameter("fresh", "WT,BP");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+        io.github.carlos_emr.carlos.commn.model.Appointment current = new io.github.carlos_emr.carlos.commn.model.Appointment();
+        current.setId(41);
+        io.github.carlos_emr.carlos.commn.model.Appointment prior = new io.github.carlos_emr.carlos.commn.model.Appointment();
+        prior.setId(40);
+        when(appointments.getAppointmentHistory(1373)).thenReturn(List.of(current, prior));
+
+        Measurement priorBp = new Measurement();
+        priorBp.setType("BP");
+        priorBp.setDataField("120/80");
+        priorBp.setAppointmentNo(40);
+        priorBp.setCreateDate(new Date());
+        Measurement priorHr = new Measurement();
+        priorHr.setType("HR");
+        priorHr.setDataField("72");
+        priorHr.setAppointmentNo(40);
+        priorHr.setCreateDate(new Date());
+        Measurement currentWt = new Measurement();
+        currentWt.setType("WT");
+        currentWt.setDataField("70");
+        currentWt.setAppointmentNo(41);
+        currentWt.setCreateDate(new Date());
+
+        HashMap<String, Measurement> latest = new HashMap<>();
+        latest.put("BP", priorBp);
+        latest.put("HR", priorHr);
+        latest.put("WT", currentWt);
+        when(measurements.getMeasurements(eq(1373), any(String[].class))).thenReturn(latest);
+
+        assertThat(run("getLatestValues")).isNull();
+
+        String body = response.getContentAsString();
+        assertThat(body).contains("jQuery(\"[measurement='WT']\").val(\"70\")");
+        assertThat(body).contains("jQuery(\"[measurement='HR']\").attr('prev_appt','true')");
+        assertThat(body).doesNotContain("measurement='BP'");
+        assertThat(MeasurementData2Action.isValidMeasurementType(null)).isFalse();
+        assertThat(MeasurementData2Action.isValidMeasurementType("   ")).isFalse();
+        assertThat(MeasurementData2Action.isValidMeasurementType("BP 1")).isTrue();
+        assertThat(MeasurementData2Action.isValidMeasurementType("A,B?")).isTrue();
+        assertThat(MeasurementData2Action.isValidMeasurementType("BP'];alert(1)//")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should handle missing and empty types parameter cleanly on getLatestValues")
+    void shouldReturnEmptyScript_whenTypesParameterIsMissing() throws Exception {
+        request.setMethod("GET");
+        request.setParameter("action", "getLatestValues");
+        request.setParameter("demographicNo", "1373");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+
+        assertThat(run("getLatestValues")).isNull();
+        assertThat(response.getContentType()).startsWith("application/javascript");
+        assertThat(response.getContentAsString()).isEmpty();
+
+        request.setParameter("types", "");
+        assertThat(run("getLatestValues")).isNull();
+        assertThat(response.getContentAsString()).isEmpty();
     }
 }

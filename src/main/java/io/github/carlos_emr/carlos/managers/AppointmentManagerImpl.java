@@ -298,8 +298,12 @@ public class AppointmentManagerImpl implements AppointmentManager {
      * @param year         the calendar year
      * @param month        the zero-based calendar month ({@code 0} = January)
      * @return the matching appointments, or an empty list when none are found
+     * @throws SecurityException if the caller lacks {@code _appointment} read
      */
     public List<Appointment> findMonthlyAppointments(LoggedInInfo loggedInInfo, String providerNo, int year, int month) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
+            throw new SecurityException("missing required sec object (_appointment)");
+        }
 
         Calendar cal = Calendar.getInstance();
         cal.set(Calendar.YEAR, year);

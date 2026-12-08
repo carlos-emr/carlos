@@ -1,8 +1,10 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 import importlib.util
 import json
+import os
 import re
 from pathlib import Path
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -145,6 +147,85 @@ class ResultInventoryTest(unittest.TestCase):
         self.assertEqual(result["runnerFailures"], ["residue-audit", "application-identity"])
         self.assertNotIn("private synthetic", json.dumps(result))
 
+    def test_explicit_installed_cases_cannot_disappear_in_province_filtering(self):
+        checks = [{"name": "health", "provinces": ["all"]}, {"name": "cpp", "provinces": ["ON"]}]
+        (self.root / "scripts/playwright-suite.json").write_text(json.dumps({"checks": checks}))
+        path = self.root / "browser.xml"
+        path.write_text('<testsuites><testsuite name="carlos-playwright-suite" tests="1" failures="0" skipped="0">'
+                        '<testcase name="health" classname="playwright-suite"/></testsuite></testsuites>')
+        check = {"selectedProfile": "BC", "selection": ["health", "cpp"]}
+        self.assertTrue(gate.browser_results(path, check, self.root)["ready"])
+        with self.assertRaisesRegex(EvidenceError, "eligible for BC"):
+            gate.browser_results(path, check, self.root, require_all_selected=True)
+        self.assertTrue(gate.browser_results(path, {**check, "selection": ["health"]}, self.root,
+                                             require_all_selected=True)["ready"])
+        for invalid in ([], ["health", "health"], ["health", "unknown"]):
+            with self.subTest(invalid=invalid), self.assertRaises(EvidenceError):
+                gate.browser_results(path, {**check, "selection": invalid}, self.root, require_all_selected=True)
+
+    def test_installed_junit_requires_matching_names_counters_and_plain_passes(self):
+        checks = [{"name": name, "provinces": ["all"]} for name in ("health", "drug")]
+        (self.root / "scripts/playwright-suite.json").write_text(json.dumps({"checks": checks}))
+        path = self.root / "browser.xml"
+        first = '<testcase name="health" classname="playwright-suite"/>'
+        second = '<testcase name="drug" classname="playwright-suite"/>'
+        xml = ('<testsuites><testsuite name="carlos-playwright-suite" tests="2" failures="0" skipped="0">'
+               + first + second + '</testsuite></testsuites>')
+        check = {"selectedProfile": "ON", "selection": ["drug", "health"]}
+        path.write_text(xml)
+        result = gate.browser_results(path, check, self.root, require_all_selected=True)
+        self.assertTrue(result["ready"])
+        self.assertEqual(result["tests"], 2)
+        for old, new in ((second, ""), (second, first), (second, second.replace("drug", "unrequested")),
+                         ('tests="2"', 'tests="3"'), ('failures="0"', 'failures="1"'),
+                         ('skipped="0"', 'skipped="1"'), ('skipped="0"', 'skipped="0" errors="1"'),
+                         ('classname="playwright-suite"', 'classname="other"'), ('</testsuite>', '</testsuite><testsuite/>'),
+                         ('testsuites', 'report'), ('/>', '><failure/></testcase>'),
+                         ('/>', '><error/></testcase>'), ('/>', '><skipped/></testcase>'),
+                         ('/>', '><system-out>unexpected-pass</system-out></testcase>')):
+            with self.subTest(old=old, new=new):
+                path.write_text(xml.replace(old, new))
+                with self.assertRaises(EvidenceError):
+                    gate.browser_results(path, check, self.root, require_all_selected=True)
+
+    def test_packaged_entry_point_checks_the_same_report_and_propagates_failure(self):
+        docker = self.root / "docker"
+        docker.write_text("""#!/bin/sh
+if [ "$1" = cp ]; then exit 0; fi
+case "$5" in
+  *CARLOS_SUITE_PROVINCE*) printf %s BC ;;
+  *run-playwright-suite.js*) printf '%s\\n' "$5" > "$RUNNER_CALL" ;;
+  *verify-browser-selection*) printf '%s\\n' "$5" > "$CHECK_CALL"; exit "$CHECK_STATUS" ;;
+  *NRestarts*) echo 0 ;;
+esac
+""")
+        docker.chmod(0o755)
+        runner, verifier = self.root / "runner", self.root / "verifier"
+        script = gate.ROOT / "scripts/deb-docker-validation.sh"
+        env = {**os.environ, "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
+               "LOG_DIR": str(self.root), "CARLOS_DISPOSABLE_HOST": "true",
+               "RUNNER_CALL": str(runner), "CHECK_CALL": str(verifier)}
+        selection = ["--only", "application-health", "--only", "drug-search"]
+        def run(args, status="0"):
+            return subprocess.run(["bash", str(script), "suite", *args], capture_output=True, text=True,
+                                  env={**env, "CHECK_STATUS": status})
+        result = run(["--expect-all", *selection])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        job = shlex.split(runner.read_text().split("; ", 1)[1])
+        check = shlex.split(verifier.read_text().split("; ", 1)[1])
+        report = job[job.index("--junit") + 1]
+        self.assertEqual(check[check.index("--junit") + 1], report)
+        self.assertEqual(check[check.index("--province") + 1], "BC")
+        self.assertEqual(check[check.index("--") + 1:], ["application-health", "drug-search"])
+        self.assertNotEqual(run(["--expect-all", *selection], status="1").returncode, 0)
+        self.assertNotIn(report, runner.read_text())
+        verifier.unlink()
+        for args in (["--expect-all", "--tier", "smoke"], ["--expect-all", "--province", "ON", *selection]):
+            self.assertNotEqual(run(args).returncode, 0)
+            self.assertFalse(verifier.exists())
+        self.assertEqual(run(selection, status="1").returncode, 0)
+        self.assertFalse(verifier.exists())
+
     def test_browser_names_navigation_failure_even_when_the_check_could_not_start(self):
         (self.root / "scripts/playwright-suite.json").write_text(json.dumps({"checks": [
             {"name": "required", "provinces": ["all"]}]}))
@@ -212,6 +293,16 @@ class ScopeInventoryTest(unittest.TestCase):
             result = gate.read_json(output / 'scope-result.json')
             self.assertTrue(result['assertions']['complete-production-ownership'])
             self.assertFalse(result['assertions']['published-migrations-byte-identical'])
+            (output / 'scope-result.json').unlink()
+            with patch.object(scope, 'load_plan', return_value=plan), patch.object(scope, 'inventory',
+                    side_effect=lambda p: inventory(p, root)):
+                self.assertEqual(scope.main(['--migration-integrity-only',
+                    '--output', str(output / 'scope.json'),
+                    '--result-output', str(output / 'scope-result.json')]), 1)
+            result = gate.read_json(output / 'scope-result.json')
+            self.assertNotIn('complete-production-ownership', result['assertions'])
+            self.assertFalse(result['assertions']['published-migrations-byte-identical'])
+            self.assertFalse(gate.read_json(output / 'scope.json')['ready'])
 
     def test_scope_command_retains_real_unowned_paths_and_cannot_qualify_inventory_only(self):
         scope = module_from("scope_command", "release-scope-audit.py")
@@ -240,6 +331,23 @@ class ScopeInventoryTest(unittest.TestCase):
                     "assertions": ["complete-production-ownership", "main-only-migration-dispositions", "published-migrations-byte-identical"]}}
                 self.assertFalse(gate.summarize(contract, out, 0)["ready"])
                 self.assertEqual(gate.read_json(details)["unownedProductionPaths"], ["src/main/java/example/Guard.java"])
+                result.unlink()
+                self.assertEqual(scope.main(["--migration-integrity-only", "--output", str(details),
+                    "--result-output", str(result)]), 0)
+                report = gate.read_json(details)
+                self.assertFalse(report['ownershipRequired'])
+                self.assertTrue(report['ready'])
+                self.assertEqual(report['unownedProductionPaths'], ['src/main/java/example/Guard.java'])
+                self.assertNotIn('complete-production-ownership', gate.read_json(result)['assertions'])
+                registered = {row['id']: row for row in gate.load_plan()['checks']}
+                for name in ('scope-and-main-disposition', 'scope-inventory'):
+                    self.assertIn('--migration-integrity-only', registered[name]['command'])
+                self.assertTrue(gate.summarize(registered['scope-and-main-disposition'], out, 0)['ready'])
+                with self.assertRaisesRegex(EvidenceError, 'omitted or added assertions'):
+                    gate.summarize(contract, out, 0)
+                inventory_report = out / 'scope.json'
+                self.assertEqual(scope.main(['--migration-integrity-only', '--output', str(inventory_report)]), 0)
+                self.assertTrue(gate.summarize(registered['scope-inventory'], out, 0, root)['ready'])
                 result.unlink()
                 self.assertEqual(scope.main(["--output", str(details), "--result-output", str(result), "--inventory-only"]), 1)
                 self.assertFalse(result.exists())
@@ -272,6 +380,11 @@ class ScopeInventoryTest(unittest.TestCase):
             plan["pathBindings"][migration]["workstreams"] = ["T01"]
             report = scope.inventory(plan, root)
             sha256 = report["mainOnlyMigrations"][0]["sha256"]
+            inventory = scope.inventory
+            with patch.object(scope, 'load_plan', return_value=plan), patch.object(scope, 'inventory',
+                    side_effect=lambda p: inventory(p, root)):
+                self.assertEqual(scope.main(['--migration-integrity-only',
+                    '--output', str(root / 'migration-audit.json')]), 1)
             for disposition in (None, "TODO", {}, {"reason": "reviewed"},
                                 {"sha256": "0" * 64, "reason": "reviewed"},
                                 {"sha256": sha256, "reason": "  "}):
@@ -280,6 +393,10 @@ class ScopeInventoryTest(unittest.TestCase):
                     self.assertEqual(scope.inventory(plan, root)["unresolvedMainOnlyMigrations"], [migration])
             plan["mainOnlyMigrationDispositions"][migration] = {"sha256": sha256, "reason": "reviewed exclusion"}
             self.assertTrue(scope.inventory(plan, root)["ready"])
+            with patch.object(scope, 'load_plan', return_value=plan), patch.object(scope, 'inventory',
+                    side_effect=lambda p: inventory(p, root)):
+                self.assertEqual(scope.main(['--migration-integrity-only',
+                    '--output', str(root / 'migration-audit.json')]), 0)
         with tempfile.TemporaryDirectory() as temporary:
             document = gate.read_json(gate.DEFAULT_PLAN)
             document.pop('lifecycleBaselineManifest')

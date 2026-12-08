@@ -522,11 +522,15 @@
                     // This ensures compatibility with reports uploaded before UTF-8 encoding migration
                     String noMessageIdHash = document.getReportHash();
 
-                    if (hrmReport.getFileExtension() != null && (".gif".equals(hrmReport.getFileExtension()) || ".jpg".equals(hrmReport.getFileExtension()) || ".png".equals(hrmReport.getFileExtension()))) {
+                    String fileExtension = hrmReport.getFileExtension();
+                    String format = fileExtension == null ? "" : fileExtension.strip().toLowerCase(java.util.Locale.ROOT);
+                    boolean inlineImage = java.util.Set.of(".gif", ".jpg", ".jpeg", ".png").contains(format);
+                    boolean inlinePdf = ".pdf".equals(format);
+                    if (inlineImage) {
             %><img
                 src="<%=request.getContextPath() %>/hospitalReportManager/HRMDownloadFile?hash=<%=noMessageIdHash%>"/><br/><%
             }
-            if (hrmReport.getFileExtension() != null && ".pdf".equals(hrmReport.getFileExtension())) {
+            if (inlinePdf) {
         %>
             <%-- The packaged CSP intentionally blocks object/embed (object-src 'none').
                  A same-origin frame allows the browser's PDF viewer without weakening it. --%>
@@ -537,11 +541,11 @@
             <%
                 }
             %><a
-                href="<%=request.getContextPath() %>/hospitalReportManager/HRMDownloadFile?hash=<%=noMessageIdHash%>"><%=(hrmReport.getLegalLastName() + "-" + hrmReport.getLegalFirstName() + "-" + hrmReport.getFirstReportClass() + hrmReport.getFileExtension()).replaceAll("\\s", "_") %>
+                href="<%=request.getContextPath() %>/hospitalReportManager/HRMDownloadFile?hash=<%=noMessageIdHash%>"><%=SafeEncode.forHtml((hrmReport.getLegalLastName() + "-" + hrmReport.getLegalFirstName() + "-" + hrmReport.getFirstReportClass() + (fileExtension == null ? "" : fileExtension)).replaceAll("\\s", "_")) %>
         </a>&nbsp;&nbsp;
             <br/>
             <%
-                if (hrmReport.getFileExtension() != null && (".pdf".equals(hrmReport.getFileExtension()) || ".gif".equals(hrmReport.getFileExtension()) || ".jpg".equals(hrmReport.getFileExtension()) || ".png".equals(hrmReport.getFileExtension()))) {
+                if (inlinePdf || inlineImage) {
             %>
             <span>(Please use the link above to download the attachement.)</span>
             <%

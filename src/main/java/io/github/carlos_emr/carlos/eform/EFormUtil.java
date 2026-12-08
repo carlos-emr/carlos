@@ -239,8 +239,8 @@ public class EFormUtil {
                     // ojectName: "_admin,_admin.eform"
                     // roleName: "doctor,admin"
                     String objectName = "_eform." + curForm.get("roleType");
-                    Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) v.get(0), (Vector) v.get(1))) {
+                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, v, SecurityInfoManager.READ)) {
                         continue;
                     }
                 }
@@ -318,8 +318,8 @@ public class EFormUtil {
                     // ojectName: "_admin,_admin.eform"
                     // roleName: "doctor,admin"
                     String objectName = "_eform." + tempRole;
-                    Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) v.get(0), (Vector) v.get(1))) {
+                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, v, SecurityInfoManager.READ)) {
                         continue;
                     }
                 }
@@ -343,6 +343,13 @@ public class EFormUtil {
 
     @Deprecated
     public static ArrayList<HashMap<String, ? extends Object>> listPatientEForms(String sortBy, String deleted, String demographic_no, String userRoles) {
+        return listUngroupedPatientEForms(sortBy, deleted, demographic_no, role -> userRoles == null
+                || OscarRoleObjectPrivilege.checkPrivilege(userRoles, OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + role),
+                        SecurityInfoManager.READ));
+    }
+
+    private static ArrayList<HashMap<String, ? extends Object>> listUngroupedPatientEForms(
+            String sortBy, String deleted, String demographic_no, Predicate<String> canReadRole) {
 
         Boolean current = null;
         if (deleted.equals("deleted")) current = false;
@@ -359,14 +366,8 @@ public class EFormUtil {
             for (EFormData eFormData : allEformDatas) {
                 // filter eform by role type
                 String tempRole = StringUtils.trimToNull(eFormData.getRoleType());
-                if (userRoles != null && tempRole != null) {
-                    // ojectName: "_admin,_admin.eform"
-                    // roleName: "doctor,admin"
-                    String objectName = "_eform." + tempRole;
-                    Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) v.get(0), (Vector) v.get(1))) {
-                        continue;
-                    }
+                if (tempRole != null && !canReadRole.test(tempRole)) {
+                    continue;
                 }
                 HashMap<String, Object> curht = new HashMap<String, Object>();
                 curht.put("fdid", eFormData.getId().toString());
@@ -421,6 +422,19 @@ public class EFormUtil {
     }
 
     public static ArrayList<HashMap<String, ? extends Object>> listPatientEFormsNoData(String demographic_no, String userRoles) {
+        return listPatientEFormsNoData(demographic_no, role -> userRoles == null
+                || OscarRoleObjectPrivilege.checkPrivilege(userRoles, OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + role),
+                        SecurityInfoManager.READ));
+    }
+
+    public static ArrayList<HashMap<String, ? extends Object>> listPatientEFormsNoData(LoggedInInfo login, String demographicNo) {
+        if (login == null || StringUtils.isBlank(login.getLoggedInProviderNo())) {
+            return new ArrayList<>();
+        }
+        return listPatientEFormsNoData(demographicNo, currentRoleAccess(login));
+    }
+
+    private static ArrayList<HashMap<String, ? extends Object>> listPatientEFormsNoData(String demographic_no, Predicate<String> mayReadRole) {
 
         Boolean current = true;
 
@@ -431,14 +445,8 @@ public class EFormUtil {
             for (Map<String, Object> eFormData : allEformDatas) {
                 // filter eform by role type
                 String tempRole = StringUtils.trimToNull((String) eFormData.get("roleType"));
-                if (userRoles != null && tempRole != null) {
-                    // ojectName: "_admin,_admin.eform"
-                    // roleName: "doctor,admin"
-                    String objectName = "_eform." + tempRole;
-                    Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) v.get(0), (Vector) v.get(1))) {
-                        continue;
-                    }
+                if (tempRole != null && !mayReadRole.test(tempRole)) {
+                    continue;
                 }
                 HashMap<String, Object> curht = new HashMap<String, Object>();
                 curht.put("fdid", String.valueOf(eFormData.get("id")));
@@ -813,8 +821,8 @@ public class EFormUtil {
 
     private static boolean canListRole(String role, String userRoles, boolean patient) {
         if (role.isEmpty() || (patient && "null".equals(role))) return true;
-        Vector privileges = OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + role);
-        return OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) privileges.get(0), (Vector) privileges.get(1));
+        Vector<Object> privileges = OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + role);
+        return OscarRoleObjectPrivilege.checkPrivilege(userRoles, privileges, SecurityInfoManager.READ);
     }
 
     public static ArrayList<HashMap<String, ? extends Object>> listPatientEForms(LoggedInInfo loggedInInfo, String sortBy, String deleted, String demographic_no, String groupName, int offset, int numToReturn) {
@@ -854,12 +862,42 @@ public class EFormUtil {
 
     @Deprecated
     public static ArrayList<HashMap<String, ? extends Object>> listPatientEForms(String sortBy, String deleted, String demographic_no, String groupName, String userRoles) {
+        return listGroupedPatientEForms(sortBy, deleted, demographic_no, groupName,
+                role -> canListRole(role, userRoles, true));
+    }
+
+    /** Lists a patient's forms using the authenticated provider and the roles currently assigned to them. */
+    public static ArrayList<HashMap<String, ? extends Object>> listPatientEForms(
+            LoggedInInfo login, String sortBy, String deleted, String demographicNo, String groupName) {
+        String providerNo = login == null ? null : login.getLoggedInProviderNo();
+        if (StringUtils.isBlank(providerNo)) {
+            return new ArrayList<>();
+        }
+        Predicate<String> mayReadRole = currentRoleAccess(login);
+        if (StringUtils.isEmpty(groupName)) {
+            return listUngroupedPatientEForms(sortBy, deleted, demographicNo, mayReadRole);
+        }
+        return listGroupedPatientEForms(sortBy, deleted, demographicNo, groupName,
+                role -> StringUtils.isBlank(role) || "null".equals(role) || mayReadRole.test(role));
+    }
+
+    private static Predicate<String> currentRoleAccess(LoggedInInfo login) {
+        String providerNo = login.getLoggedInProviderNo();
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        List<String> roles = OscarRoleObjectPrivilege.resolveActiveRoleNames(security, login);
+        return role -> OscarRoleObjectPrivilege.checkPrivilege(
+                providerNo, roles, OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + role),
+                SecurityInfoManager.READ);
+    }
+
+    private static ArrayList<HashMap<String, ? extends Object>> listGroupedPatientEForms(
+            String sortBy, String deleted, String demographicNo, String groupName, Predicate<String> canReadRole) {
         validateSortBy(sortBy);
         var results = new ArrayList<HashMap<String, ? extends Object>>();
         try {
             for (EFormListingRow row : eFormDataDao().findLegacyPatientFormsInGroup(
-                    legacyStatus(deleted), Integer.parseInt(demographic_no), groupName, sortBy)) {
-                if (canListRole(row.roleType(), userRoles, true)) results.add(row.toLegacyMap(true));
+                    legacyStatus(deleted), Integer.parseInt(demographicNo), groupName, sortBy)) {
+                if (canReadRole.test(row.roleType())) results.add(row.toLegacyMap(true));
             }
         } catch (RuntimeException e) {
             logger.error("Patient eForm lookup failed (causeType={})", e.getClass().getName());
@@ -1277,17 +1315,34 @@ public class EFormUtil {
         if (files == null) {
             files = new ArrayList<String>();
         }
-        if (dir.isDirectory()) {
-            for (String fileName : dir.list()) {
-                if (fileName.toLowerCase().matches(ext)) {
-                    files.add(fileName);
-                }
+        if (!dir.isDirectory()) return files;
+        String[] names = dir.list();
+        if (names == null) {
+            logger.warn("Unable to list the eForm template directory");
+            return files;
+        }
+        for (String fileName : names) {
+            if (fileName.toLowerCase(Locale.ROOT).matches(ext)) {
+                files.add(fileName);
             }
         }
         return files;
     }
 
     public static ArrayList<HashMap<String, ? extends Object>> getFormsSameFidSamePatient(String fdid, String sortBy, String userRoles) {
+        return getFormsSameFidSamePatient(fdid, sortBy, role -> userRoles == null
+                || OscarRoleObjectPrivilege.checkPrivilege(userRoles, OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + role),
+                        SecurityInfoManager.READ));
+    }
+
+    public static ArrayList<HashMap<String, ? extends Object>> getFormsSameFidSamePatient(LoggedInInfo login, String fdid, String sortBy) {
+        if (login == null || StringUtils.isBlank(login.getLoggedInProviderNo())) {
+            return new ArrayList<>();
+        }
+        return getFormsSameFidSamePatient(fdid, sortBy, currentRoleAccess(login));
+    }
+
+    private static ArrayList<HashMap<String, ? extends Object>> getFormsSameFidSamePatient(String fdid, String sortBy, Predicate<String> mayReadRole) {
         List<EFormData> allEformDatas = eFormDataDao().getFormsSameFidSamePatient(Integer.valueOf(fdid));
 
         if (SUBJECT.equals(sortBy)) Collections.sort(allEformDatas, EFormData.FORM_SUBJECT_COMPARATOR);
@@ -1298,14 +1353,8 @@ public class EFormUtil {
             for (EFormData eFormData : allEformDatas) {
                 // filter eform by role type
                 String tempRole = StringUtils.trimToNull(eFormData.getRoleType());
-                if (userRoles != null && tempRole != null) {
-                    // ojectName: "_admin,_admin.eform"
-                    // roleName: "doctor,admin"
-                    String objectName = "_eform." + tempRole;
-                    Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) v.get(0), (Vector) v.get(1))) {
-                        continue;
-                    }
+                if (tempRole != null && !mayReadRole.test(tempRole)) {
+                    continue;
                 }
                 HashMap<String, Object> curht = new HashMap<String, Object>();
                 curht.put("fdid", eFormData.getId().toString());

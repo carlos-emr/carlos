@@ -175,32 +175,12 @@ public class RptDemographicQueryBuilder {
 
         boolean getprovider = false;
         for (int i = 0; i < select.length; i++) {
-            if (select[i].equalsIgnoreCase("provider_name")) {
-                stringBuffer.append(" concat(p.last_name,', ',p.first_name) " + select[i] + " ");
-                getprovider = true;
-                if (i < (select.length - 1)) {
-                    stringBuffer.append(", ");
-                }
-                continue;
+            if (i > 0) {
+                stringBuffer.append(", ");
             }
-            if (i == (select.length - 1)) {
-
-                if (select[i].equalsIgnoreCase("ver")) {
-                    stringBuffer.append(" CAST(d." + select[i] + " as CHAR) ");
-                } else {
-                    stringBuffer.append(" d." + select[i] + " ");
-                }
-
-            } else {
-
-
-                if (select[i].equalsIgnoreCase("ver")) {
-                    stringBuffer.append(" CAST(d." + select[i] + " as CHAR) " + ", ");
-                } else {
-                    stringBuffer.append(" d." + select[i] + ", ");
-                }
-            }
-
+            String key = select[i];
+            stringBuffer.append(DemographicReportColumns.projection(key));
+            getprovider |= "provider_name".equals(key);
         }
 
         if (historicalRoster) {
@@ -292,13 +272,13 @@ public class RptDemographicQueryBuilder {
                 MiscUtils.getLogger().debug("age style " + ageStyle);
                 if (!ageStyle.equals("2")) {
                     // stringBuffer.append(" ( ( YEAR("+asofDateSql+") -YEAR (DATE_FORMAT(CONCAT((year_of_birth), '-', (month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'))) - (RIGHT("+asofDateSql+",5)<RIGHT(DATE_FORMAT(CONCAT((year_of_birth),'-',(month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'),5)) >  "+startYear+" and ( YEAR("+asofDateSql+") -YEAR (DATE_FORMAT(CONCAT((year_of_birth), '-', (month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'))) - (RIGHT("+asofDateSql+",5)<RIGHT(DATE_FORMAT(CONCAT((year_of_birth),'-',(month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'),5)) <  "+endYear+"  ) ");
-                    MiscUtils.getLogger().debug("VERIFYING INT" + startYear);
+
                     //check to see if its a number
                     if (verifyInt(startYear)) {
                         params.put("startYear4", startYear);
                         stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) >  :startYear4 ) ");
                     } else {
-                        // Note: MySQL INTERVAL syntax cannot be parameterized, but getInterval() validates the input
+                        // The interval quantity is a parsed integer.
                         String interval = getInterval(startYear);
                         stringBuffer.append(" ( date_sub(" + asofDateSql + ",interval " + interval + ") >= DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d')   ) ");
                     }
@@ -307,7 +287,7 @@ public class RptDemographicQueryBuilder {
                         params.put("endYear4", endYear);
                         stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) <  :endYear4  ) ");
                     } else {
-                        // Note: MySQL INTERVAL syntax cannot be parameterized, but getInterval() validates the input
+                        // The interval quantity is a parsed integer.
                         String interval = getInterval(endYear);
                         stringBuffer.append(" ( date_sub(" + asofDateSql + ",interval " + interval + ") < DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d')   ) ");
                     }
@@ -555,13 +535,7 @@ public class RptDemographicQueryBuilder {
         return verify;
     }
 
-    String getInterval(String startYear) {
-        MiscUtils.getLogger().debug("in getInterval startYear " + startYear);
-        String str = "";
-        if (startYear.charAt(startYear.length() - 1) == 'm') {
-            str = startYear.substring(0, (startYear.length() - 1)) + " month";
-        }
-        MiscUtils.getLogger().debug(str);
-        return str;
+    String getInterval(String value) {
+        return AgeMonthsParser.parseMonths(value) + " month";
     }
 }

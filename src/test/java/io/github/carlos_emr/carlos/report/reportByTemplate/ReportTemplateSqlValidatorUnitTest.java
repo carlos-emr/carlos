@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import java.io.StringReader;
+import java.util.Properties;
 
 import org.jdom2.Element;
 import org.jdom2.input.SAXBuilder;
@@ -43,6 +44,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("security")
 class ReportTemplateSqlValidatorUnitTest {
 
+    private static final Properties PROPERTIES = new Properties();
+
+    static {
+        PROPERTIES.setProperty("db_name", "carlos");
+    }
+
     private static Element report(String xml) throws Exception {
         return new SAXBuilder().build(new StringReader(xml)).getRootElement();
     }
@@ -58,7 +65,7 @@ class ReportTemplateSqlValidatorUnitTest {
                 + "<param-query>SELECT provider_no, last_name FROM provider</param-query></param>"
                 + "</report>");
 
-        assertThat(ReportTemplateSqlValidator.validateReport(report)).isNull();
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES)).isNull();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -76,7 +83,7 @@ class ReportTemplateSqlValidatorUnitTest {
         Element report = report("<report title='FAKE' description='FAKE'><query/></report>");
         report.getChild("query").setText(sql);
 
-        assertThat(ReportTemplateSqlValidator.validateReport(report))
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES))
                 .startsWith("Error: The <query> was refused: ")
                 .doesNotContain(sql);
     }
@@ -88,7 +95,7 @@ class ReportTemplateSqlValidatorUnitTest {
                 + "<param id='who' type='list' description='Who'>"
                 + "<param-query>DELETE FROM provider</param-query></param></report>");
 
-        assertThat(ReportTemplateSqlValidator.validateReport(report))
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES))
                 .isEqualTo("Error: The <param-query> of parameter 'who' was refused: Only SELECT statements are allowed");
     }
 
@@ -100,8 +107,8 @@ class ReportTemplateSqlValidatorUnitTest {
         Element bad = report("<report title='FAKE' description='FAKE' sequence='true'>"
                 + "<query>SELECT 1; UPDATE provider SET status = '0'</query></report>");
 
-        assertThat(ReportTemplateSqlValidator.validateReport(ok)).isNull();
-        assertThat(ReportTemplateSqlValidator.validateReport(bad))
+        assertThat(ReportTemplateSqlValidator.validateReport(ok, PROPERTIES)).isNull();
+        assertThat(ReportTemplateSqlValidator.validateReport(bad, PROPERTIES))
                 .startsWith("Error: The <query> (statement 2) was refused:");
     }
 
@@ -111,7 +118,7 @@ class ReportTemplateSqlValidatorUnitTest {
         Element report = report("<report title='FAKE' description='FAKE'>"
                 + "<query>SELECT 1; SELECT 2</query></report>");
 
-        assertThat(ReportTemplateSqlValidator.validateReport(report)).startsWith("Error: The <query> was refused:");
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES)).startsWith("Error: The <query> was refused:");
     }
 
     @Test
@@ -119,7 +126,7 @@ class ReportTemplateSqlValidatorUnitTest {
     void shouldRefuseBlankQuery_forSqlTemplate() throws Exception {
         Element report = report("<report title='FAKE' description='FAKE'><query>   </query></report>");
 
-        assertThat(ReportTemplateSqlValidator.validateReport(report))
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES))
                 .isEqualTo("Error: The <query> was refused: SQL query must not be empty");
     }
 
@@ -129,16 +136,16 @@ class ReportTemplateSqlValidatorUnitTest {
         Element report = report("<report title='FAKE' description='FAKE'>"
                 + "<query>SELECT 'load_file' AS label, 'into outfile' AS other FROM demographic</query></report>");
 
-        assertThat(ReportTemplateSqlValidator.validateReport(report)).isNull();
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES)).isNull();
     }
 
     @Test
     @DisplayName("should accept identifiers that only contain a file-access word")
     void shouldAcceptIdentifiers_whenTheyOnlyContainFileAccessWords() throws Exception {
         Element report = report("<report title='FAKE' description='FAKE'>"
-                + "<query>SELECT reload_file_count, upload_data, into_outfile_path FROM fake_stats</query></report>");
+                + "<query>SELECT reload_file_count, upload_data, into_outfile_path FROM demographic</query></report>");
 
-        assertThat(ReportTemplateSqlValidator.validateReport(report)).isNull();
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES)).isNull();
     }
 
     @Test
@@ -146,7 +153,7 @@ class ReportTemplateSqlValidatorUnitTest {
     void shouldAccept_whenNonSqlTypeHasBlankQuery() throws Exception {
         Element report = report("<report title='FAKE' description='FAKE'><type>inr</type><query> </query></report>");
 
-        assertThat(ReportTemplateSqlValidator.validateReport(report)).isNull();
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES)).isNull();
     }
 
     @Test
@@ -154,15 +161,26 @@ class ReportTemplateSqlValidatorUnitTest {
     void shouldRefuseMissingQuery_forDefaultTypeTemplate() throws Exception {
         Element report = report("<report title='FAKE' description='FAKE'></report>");
 
-        assertThat(ReportTemplateSqlValidator.validateReport(report))
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES))
                 .isEqualTo("Error: The <query> was refused: SQL query must not be empty");
     }
 
     @Test
-    @DisplayName("should expose the same rule for a single stored statement")
-    void shouldMatchRunTimeRule_forSingleStatement() {
-        assertThat(ReportTemplateSqlValidator.isAllowedStatement("SELECT provider_no FROM provider")).isTrue();
-        assertThat(ReportTemplateSqlValidator.isAllowedStatement("UPDATE provider SET status='0'")).isFalse();
-        assertThat(ReportTemplateSqlValidator.isAllowedStatement(null)).isFalse();
+    void shouldRecognizeListAndQuotedParameters_whenValidatingAUnion() throws Exception {
+        Element report = report("<report><query>SELECT last_name FROM demographic"
+                + " WHERE provider_no IN ({providers}) AND last_name LIKE '%{name}%'"
+                + " UNION ALL SELECT last_name FROM provider WHERE provider_no = '{provider}'</query></report>");
+
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES)).isNull();
+        assertThat(ReportTemplateSqlValidator.executableShape("SELECT '{label}' WHERE 1 IN ({items})"))
+                .isEqualTo("SELECT ? WHERE 1 IN (?)");
+    }
+
+    @Test
+    void shouldRefuseUnclosedPlaceholder_whenSavingAReport() throws Exception {
+        Element report = report("<report><query>SELECT 1 WHERE 1 = {value</query></report>");
+
+        assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES))
+                .isEqualTo("Error: The <query> was refused: A parameter placeholder is not closed");
     }
 }

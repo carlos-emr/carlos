@@ -67,7 +67,9 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.BeanUtils;
@@ -88,6 +90,7 @@ public class Contact2Action extends ActionSupport {
     private static final String CONTACT_ROLE_SUFFIX = ".role";
     private static final String CONTACT_TYPE_SUFFIX = ".type";
     private static final String CONTACT_NOTE_SUFFIX = ".note";
+    private static final String CONTACT_WRITE_ACCESS_REQUIRED = "missing required sec object (_demographic)";
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -154,13 +157,17 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String manage() {
-        String demographicNo = request.getParameter("demographic_no");
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demographicNo)) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String rawDemographicNo = request.getParameter("demographic_no");
+        String demographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(rawDemographicNo);
+        if (demographicNo == null) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
-        List<DemographicContact> dcs = demographicContactDao.findByDemographicNoAndCategory(Integer.parseInt(demographicNo), DemographicContact.CATEGORY_PERSONAL);
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_demographic", "r");
+
+        int demographicId = Integer.parseInt(demographicNo);
+        List<DemographicContact> dcs = demographicContactDao.findByDemographicNoAndCategory(demographicId, DemographicContact.CATEGORY_PERSONAL);
         for (DemographicContact dc : dcs) {
             if (dc.getType() == (DemographicContact.TYPE_DEMOGRAPHIC)) {
                 dc.setContactName(demographicDao.getClientByDemographicNo(Integer.parseInt(dc.getContactId())).getFormattedName());
@@ -232,6 +239,9 @@ public class Contact2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private String saveManagedContacts() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
+        }
 
         int demographicNo = authorizedContactPatientId(loggedInInfo, request.getParameter("demographic_no"));
         String forward = "windowClose";
@@ -271,7 +281,7 @@ public class Contact2Action extends ActionSupport {
 
     private void requireContactWriteAccess(LoggedInInfo loggedInInfo, String demographicNo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+            throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
         }
     }
 
@@ -495,7 +505,25 @@ public class Contact2Action extends ActionSupport {
         return false;
     }
 
+    /**
+     * Refuses a directory view, search or form before it reads a contact row. The views and search
+     * need patient-directory read; the add and edit forms lead only to {@link #saveContact()} or
+     * {@link #saveProContact()}, so they need the write those saves check, as
+     * {@link #editHealthCareTeam()} does. A request without a session is refused with the same
+     * exception before the rights lookup, which would otherwise log the missing identity as an error.
+     *
+     * @param right {@code r} or {@code w}
+     * @throws SecurityException when there is no session or the caller lacks the right on {@code _demographic}
+     */
+    private void requireDirectoryRight(String right) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", right, null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+    }
+
     public String addContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         CtlRelationshipsDao relationshipDao = SpringUtils.getBean(CtlRelationshipsDao.class);
         CarlosProperties prop = CarlosProperties.getInstance();
         List<CtlRelationships> relationships = relationshipDao.findAllActive();
@@ -506,6 +534,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String addProContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         ContactSpecialtyDao specialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
         List<ContactSpecialty> specialties = specialtyDao.findAll();
         CarlosProperties prop = CarlosProperties.getInstance();
@@ -582,6 +611,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String editContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         String id = request.getParameter("contact.id");
         String demographicContactId = request.getParameter("demographicContactId");
         Contact contact = null;
@@ -590,9 +620,24 @@ public class Contact2Action extends ActionSupport {
 
         if (StringUtils.isNotBlank(demographicContactId)) {
 
-            DemographicContact demographicContact = demographicManager.getPersonalEmergencyContactById(
-                    LoggedInInfo.getLoggedInInfoFromSession(request),
-                    Integer.parseInt(demographicContactId));
+            // The row belongs to one patient, and this form leads only to saveContact, which needs write on that
+            // patient: check it here, against the stored row, before its details are read. A row that does not
+            // exist is refused the same way, so the answer does not tell an existing row from a forbidden one.
+            // An id that is not a number names no row and is refused like a missing one.
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            int associationId;
+            try {
+                associationId = Integer.parseInt(demographicContactId.trim());
+            } catch (NumberFormatException e) {
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            DemographicContact owned = demographicContactDao.find(associationId);
+            if (owned == null) {
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            requireContactWriteAccess(loggedInInfo, Integer.toString(owned.getDemographicNo()));
+            DemographicContact demographicContact =
+                    demographicManager.getPersonalEmergencyContactById(loggedInInfo, associationId);
             contact = demographicContact.getDetails();
             request.setAttribute("ecRelationship", demographicContact.getRole());
             request.setAttribute("demographicContactId", demographicContact.getId());
@@ -610,6 +655,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String viewContact() {
+        requireDirectoryRight(SecurityInfoManager.READ);
         String id = request.getParameter("contact.id");
         Contact contact = null;
         if (StringUtils.isNotBlank(id)) {
@@ -621,6 +667,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String editProContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         String id = request.getParameter("pcontact.id");
         ProfessionalContact contact = null;
 
@@ -879,6 +926,7 @@ public class Contact2Action extends ActionSupport {
      * based on the "searchMode" request parameter.
      */
     public String searchAllContacts() {
+        requireDirectoryRight(SecurityInfoManager.READ);
 
         String searchMode = request.getParameter("searchMode");
         String orderBy = request.getParameter("orderBy");

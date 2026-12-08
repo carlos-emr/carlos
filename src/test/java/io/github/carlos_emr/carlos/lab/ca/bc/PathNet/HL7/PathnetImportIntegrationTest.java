@@ -26,13 +26,23 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.*;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.OBR;
+import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.OBX;
+import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.ORC;
+import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.PID;
+import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.PIDContainer;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +58,20 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
     @Autowired private DemographicDao demographics;
     @Autowired private PatientLabRoutingDao routing;
     @PersistenceContext private EntityManager em;
+    private Object previousPatientRoutingDao;
+
+    @BeforeEach
+    void bindCommonLabResultDataDao() {
+        // Production caches this DAO when the class loads. A unit test in the
+        // same Surefire fork can initialize it under a mocked Spring context.
+        previousPatientRoutingDao = ReflectionTestUtils.getField(CommonLabResultData.class, "patientLabRoutingDao");
+        ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", routing);
+    }
+
+    @AfterEach
+    void restoreCommonLabResultDataDao() {
+        ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", previousPatientRoutingDao);
+    }
 
     private Demographic patient(String phn, String status) {
         Demographic demo = new Demographic();
@@ -78,6 +102,8 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
         Message message = new Message("now");
         message.Parse("MSH|^~\\&|FAKE|PATHNET|CARLOS|TEST|20261023090000||ORU^R01|FAKE5052|P|2.3\n"
                 + "PID|1|" + phn + "|||DIFFERENT^NAME||" + dob + "|F\n"
+                + "NTE|1|L|First patient comment. \n"
+                + "NTE|2|L|Second patient comment.\n"
                 + "ORC|RE||" + filler + "\n"
                 + String.join("|", obr) + "\n"
                 + "OBX|1|NM|GLU^Glucose||5.2|mmol/L|3.6-6.0|N|||F\n");
@@ -91,7 +117,13 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
     @ValueSource(strings = {"19800115", "1980011512", "198001151230", "19800115123000", "19800115123000.1234-0800"})
     void shouldStoreConnectedSegmentsAndBothPatientLinks_whenPhnAndDateMatch(String birthDate) throws Exception {
         Demographic demo = patient("5052000001", "AC");
-        Hl7Pid pid = upload("5052000001", birthDate);
+        Hl7Pid pid;
+        try (LogCapture log = LogCapture.forLogger(Message.class)) {
+            pid = upload("5052000001", birthDate);
+            assertThat(log.messages()).contains("Parsing 7 lines")
+                    .allSatisfy(message -> assertThat(message).doesNotContain("5052000001", "patient comment", "Glucose"));
+        }
+        assertThat(pid.getNote()).containsSubsequence("First patient comment.", "Second patient comment.");
         assertThat(pid.getMessageId()).isPositive();
         assertThat(pid.getDateOfBirth()).hasYear(1980).hasMonth(1).hasDayOfMonth(15);
         Hl7Obr obr = obrs.findByPid(pid.getId()).get(0);
@@ -104,6 +136,20 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
         assertThat(links.findLabs()).noneSatisfy(row -> assertThat(((Hl7Pid) row[0]).getId()).isEqualTo(pid.getId()));
         assertThat(routing.findByLabNoAndLabType(pid.getMessageId(), "BCP")).singleElement()
                 .satisfies(route -> assertThat(route.getDemographicNo()).isEqualTo(demo.getDemographicNo()));
+    }
+
+    @Test
+    void shouldLogOnlySegmentLength_whenALabParserCannotRecognizeTheSegment() {
+        String marker = "SYNTHETIC-PATIENT-MARKER";
+        String segment = "ZZZ|1|" + marker;
+        for (Node parser : List.of(new PID(), new PIDContainer(), new ORC(), new OBR(), new OBX())) {
+            try (LogCapture log = LogCapture.forLogger(parser.getClass())) {
+                assertThat(parser.Parse(segment)).isNull();
+                assertThat(log.messages()).as(parser.getClass().getSimpleName())
+                        .contains("Unrecognized HL7 segment (" + segment.length() + " characters)")
+                        .allSatisfy(message -> assertThat(message).doesNotContain(marker));
+            }
+        }
     }
 
     @ParameterizedTest

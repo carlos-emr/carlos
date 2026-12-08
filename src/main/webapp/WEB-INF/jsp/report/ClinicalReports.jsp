@@ -48,8 +48,9 @@
 
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@page import="io.github.carlos_emr.carlos.utility.SpreadsheetCsv" %>
 <%@page import="io.github.carlos_emr.carlos.report.data.DemographicSets, io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.providers.data.*, io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.report.ClinicalReports.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.*" %>
-<%@page import="org.apache.commons.csv.CSVFormat,org.apache.commons.csv.CSVPrinter,java.io.*" %>
+<%@page import="org.apache.commons.csv.CSVFormat,org.apache.commons.csv.CSVPrinter" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean" %>
@@ -364,7 +365,7 @@
                         ReportEvaluator re = arrList.get(i);
                     %>
                     <li title="<carlos:encode value='<%= re.getName() %>' context="htmlAttribute"/>"><%=re.getNumeratorCount()%> / <%=re.getDenominatorCount()%>&nbsp;
-                        <a style="text-decoration:none;" target="_blank" href="<%= request.getContextPath() %>/report/ViewReportExport?id=<%=i%>"><fmt:message key="report.ClinicalReports.msgCSV"/></a>&nbsp;
+                        <a style="text-decoration:none;" target="_blank" href="<carlos:encode value='<%= request.getContextPath() + "/report/ViewReportExport?key=" + re.getKey() %>' context="htmlAttribute"/>"><fmt:message key="report.ClinicalReports.msgCSV"/></a>&nbsp;
                         <form method="post" action="<%= request.getContextPath() %>/report/RemoveClinicalReport" style="display:inline;">
                             <input type="hidden" name="key" value="<carlos:encode value='<%= re.getKey() %>' context="htmlAttribute"/>"/>
                             <a style="text-decoration:none;" href="javascript:void(0);" onclick="this.closest('form').submit();"><fmt:message key="report.ClinicalReports.msgDel"/></a>
@@ -381,6 +382,9 @@
                     <%-- A numerator or denominator that is not in the list: a stale page, or a changed report file. --%>
                     <% if (Boolean.TRUE.equals(request.getAttribute("clinicalReportUnknown"))) { %>
                     <p class="clinical-report-unknown" role="alert"><fmt:message key="report.ClinicalReports.unknownReport"/></p>
+                    <% } %>
+                    <% if (Boolean.TRUE.equals(request.getAttribute("clinicalReportInvalidValue"))) { %>
+                    <p class="clinical-report-invalid-value" role="alert"><fmt:message key="report.ClinicalReports.invalidValue"/></p>
                     <% } %>
                     <fieldset>
                         <form action="${pageContext.request.contextPath}/RunClinicalReport" method="post">
@@ -655,10 +659,18 @@
                         }
                     }
 
+                    String clinicalExportToken = null;
+                    boolean clinicalExportOversized = false;
                     if (request.getAttribute("list") != null) {
                         DemographicNameAgeString deName = DemographicNameAgeString.getInstance();
                         DemographicData demoData = new DemographicData();
-                        StringWriter swr = new StringWriter();
+                        io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.BoundedCsvWriter swr =
+                                io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.newClinicalCsvWriter();
+                        // Every header and data cell goes through SpreadsheetCsv.sanitizeCell (issue #5846):
+                        // patient names, addresses and measurement text are free text, and a leading = + - @
+                        // would run as a formula when the CSV is opened in Excel or LibreOffice. A guarded
+                        // cell gains a leading tab; ClinicalExport.jsp removes it again for the XLSX copy,
+                        // where strings stay strings. The on-screen table is encoded separately, below.
                         CSVPrinter csvp = new CSVPrinter(swr, CSVFormat.DEFAULT);
                 %>
 
@@ -667,7 +679,7 @@
                     <tr>
                         <%
                             for (String heading : headings) {
-                                csvp.print(head(heading));
+                                csvp.print(SpreadsheetCsv.sanitizeCell(head(heading)));
                         %>
                         <th><carlos:encode value='<%= head(heading) %>'/>
                         </th>
@@ -675,7 +687,7 @@
 
                         <%
                             for (int i = 0; i < outputfields.length; i++) {
-                                csvp.print(replaceHeading(outputfields[i], forView, measurementTitles));
+                                csvp.print(SpreadsheetCsv.sanitizeCell(replaceHeading(outputfields[i], forView, measurementTitles)));
                         %>
                         <th><carlos:encode value='<%= replaceHeading(outputfields[i], forView, measurementTitles) %>'/>
                         </th>
@@ -698,14 +710,14 @@
                     <tr <%=colour%> >
 
                          <%for(String heading:headings){
-                             csvp.print(commonRow(heading,demoHash, demoObj));
+                             csvp.print(SpreadsheetCsv.sanitizeCell(commonRow(heading,demoHash, demoObj)));
                         %>
                            <td><carlos:encode value='<%= commonRow(heading,demoHash, demoObj) %>' context="html"/></td>
                         <%}%>
 
                         <%
                             for (String outputfield : outputfields) {
-                                csvp.print("" + display(h.get(outputfield)));
+                                csvp.print(SpreadsheetCsv.sanitizeCell("" + display(h.get(outputfield))));
                         %>
                         <td><carlos:encode value='<%= String.valueOf(display(h.get(outputfield))) %>'/>
                         </td>
@@ -716,16 +728,33 @@
                         }%>
                 </table>
                 <%
-
-                        session.setAttribute("clinicalReportCSV", swr.toString());
+                        session.removeAttribute("clinicalReportCSV");
+                        if (swr.isExceeded()) {
+                            clinicalExportOversized = true;
+                        } else {
+                            String generatedCsv = swr.toString();
+                            LoggedInInfo clinicalLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
+                            String clinicalProviderNo = clinicalLogin != null ? clinicalLogin.getLoggedInProviderNo() : (String) session.getAttribute("user");
+                            clinicalExportToken = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts
+                                    .putClinicalCsv(session, clinicalProviderNo, generatedCsv).orElse(null);
+                            clinicalExportOversized = clinicalExportToken == null && !generatedCsv.isEmpty();
+                        }
                     }
                 %>
-                <form target="_new" action="<%= request.getContextPath() %>/report/ViewClinicalExport">
+                <% if (clinicalExportToken != null) { %>
+                <form method="post" action="<%= request.getContextPath() %>/report/ViewClinicalExport">
+                    <input type="hidden" name="exportToken"
+                           value="<carlos:encode value='<%= clinicalExportToken %>' context="htmlAttribute"/>">
                     <input type="submit" name="getCSV"
                            value="<fmt:message key="report.ClinicalReports.msgExporttoCSV"/>">
                     <input type="submit" name="getXLS"
                            value="<fmt:message key="report.ClinicalReports.msgExporttoXLS"/>">
                 </form>
+                <% } else if (clinicalExportOversized) { %>
+                <div class="alert alert-warning" role="alert">
+                    Report export exceeds the configured download size limit. Narrow the report criteria to export.
+                </div>
+                <% } %>
             </td>
         </tr>
         <tr>

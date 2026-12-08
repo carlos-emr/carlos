@@ -31,11 +31,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Query;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Integration tests for {@link UserPropertyDAO} covering property lookups
@@ -58,6 +66,9 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
     @Autowired
     private UserPropertyDAO userPropertyDAO;
 
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
     private UserProperty createProperty(String providerNo, String name, String value) throws Exception {
         UserProperty prop = new UserProperty();
         EntityDataGenerator.generateTestDataForModelClass(prop);
@@ -74,6 +85,47 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
 
     private String uniqueName(String prefix) {
         return prefix + "-" + UNIQUE_SEQUENCE.incrementAndGet();
+    }
+
+    @Test
+    void shouldReturnTheFirstMatchingRow_whenLegacySingleLineSettingsAreDuplicated() throws Exception {
+        String provider = uniqueProviderNo();
+        createProperty(provider, UserProperty.CPP_SINGLE_LINE, "yes");
+        createProperty(provider, UserProperty.CPP_SINGLE_LINE, "no");
+        userPropertyDAO.flush();
+        List<UserProperty> rows = new ArrayList<>();
+        UserProperty selected = observeQueryRows(rows).getProp(provider, UserProperty.CPP_SINGLE_LINE);
+        assertThat(rows).extracting(UserProperty::getValue).containsExactlyInAnyOrder("yes", "no");
+        assertThat(selected.getId()).isEqualTo(rows.getFirst().getId());
+    }
+
+    @Test
+    void shouldKeepTheLastValueInTheProviderScan_whenLegacyDisplaySettingsAreDuplicated() throws Exception {
+        String provider = uniqueProviderNo();
+        createProperty(provider, UserProperty.CPP_SINGLE_LINE, "yes");
+        createProperty(provider, UserProperty.CPP_SINGLE_LINE, "no");
+        userPropertyDAO.flush();
+        List<UserProperty> rows = new ArrayList<>();
+        Map<String, String> properties = observeQueryRows(rows).getProviderPropertiesAsMap(provider);
+        assertThat(rows).extracting(UserProperty::getValue).containsExactlyInAnyOrder("yes", "no");
+        assertThat(properties).containsOnly(entry(UserProperty.CPP_SINGLE_LINE, rows.getLast().getValue()));
+    }
+
+    // Record the list returned to the DAO. Repeating an unordered query could produce a different order.
+    private UserPropertyDAO observeQueryRows(List<UserProperty> rows) {
+        UserPropertyDAOImpl dao = new UserPropertyDAOImpl();
+        dao.entityManager = mock(EntityManager.class);
+        when(dao.entityManager.createQuery(anyString())).thenAnswer(call -> {
+            Query query = entityManager.createQuery(call.getArgument(0, String.class));
+            return mock(Query.class, invocation -> {
+                Object result = delegatesTo(query).answer(invocation);
+                if ("getResultList".equals(invocation.getMethod().getName())) {
+                    ((List<?>) result).forEach(row -> rows.add(UserProperty.class.cast(row)));
+                }
+                return result == query ? invocation.getMock() : result;
+            });
+        });
+        return dao;
     }
 
     @Nested

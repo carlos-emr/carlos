@@ -1,0 +1,65 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "8d2ebcb2136705309a5e7a72ab861b89fe7c6ca5",
+  "baselineLane": "Java 25 prescribing and clinical import and export tests, including the original UTF-16 and Unicode-code-point CDS 4 name abbreviations, exact historical names through a real XML document, and reconciliation of conflicting or damaged names. All 4,281 tests in 92 suites passed with zero skips. The two changed readers matched independent compilations. Higher existing thresholds are retained.",
+  "baselineReportSha256": "46f600c0d32cb4b3c31d3c361614f2cce51337f83be870a41070f39c5314a713",
+  "baselineSourceTree": "04caa5e8e7ccb06b83d7c81fba09201792d0def5",
+  "baselineTestSourceTree": "684dbf611e4535e6f0b7e3162985298037a18fe3",
+  "comparisonSha256": "0d87ccde493bbe07b420c009f6139b70167041b0ddc153e61a8c0841f7721b76",
+  "exclusions": {},
+  "executionDataSha256": "184e4fbdfc3c14fbab957a7e341ec7e80e63c38b4f217960db30b6c8eac13a1b",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "branches": 85.01805054151625,
+      "instructions": 96.72312223858616,
+      "lines": 97.58241758241758,
+      "sourceBlob": "c42851291071f7fa768789e0c81205ef672307cf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": {
+      "branches": 82.64840182648402,
+      "instructions": 92.67734553775743,
+      "lines": 89.65517241379311,
+      "sourceBlob": "9e62038c60a778837810f507da2b72b509ffea42"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "previousEvidenceSha256": "e9eb5e919192c537a20a2366b8be628b56c2282c1a4c1f5dd169a6b00aaa7f0c",
+      "previousSourceBlob": "f8c0c587053b8f7a11f5aa5323e5fb6964e5fdfa",
+      "previouslyRequired": {
+        "branches": 84.86238532110092,
+        "instructions": 95.70853822083147,
+        "lines": 95.822454308094
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": {
+      "previousEvidenceSha256": "b231f05687ea42dba038a4975eee68fdfb6270367b0b88e85ce462eb63e6cf82",
+      "previousSourceBlob": "77699443d48ee4885960886d47b78faa86ac2739",
+      "previouslyRequired": {
+        "branches": 80.0,
+        "instructions": 91.56722354813047,
+        "lines": 88.83248730964468
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "04caa5e8e7ccb06b83d7c81fba09201792d0def5",
+  "verificationInputs": [
+    {
+      "name": "Prescribing, historical medication archives, clinical normalization and exchange tests",
+      "selectedProductionClassCount": 5,
+      "selectedProductionClassSetSha256": "5159e82b71d36816b76298a88350805223feedb2c8db5a463220ccc7907f0d8b",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 4281
+      },
+      "surefireReportSetSha256": "530667dba252907001b263d74d1675e181bd9c758bb61cb16f0d62be71816433",
+      "surefireXmlFiles": 92
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

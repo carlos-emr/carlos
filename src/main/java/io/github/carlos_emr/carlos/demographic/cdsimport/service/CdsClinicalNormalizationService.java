@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import com.google.common.base.Ascii;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsAllergyDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsClinicalDiagnosticDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImmunizationDto;
@@ -36,6 +37,8 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationDo
 import java.io.IOException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsInputException;
+import io.github.carlos_emr.carlos.utility.DoseText;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,10 +50,6 @@ import org.springframework.stereotype.Service;
 /** Pure clinical interpretation of one bounded source occurrence; never performs a database write. */
 @Service
 public class CdsClinicalNormalizationService {
-    private static final Set<String> RX_STATUSES =
-            Set.of("New", "Active", "Suspended", "Aborted", "Completed", "Obsolete", "Nullified");
-    private static final Set<String> TREATMENTS =
-            Set.of("CHRON", "ACU", "ONET", "PRN Long-term", "PRN Short-term");
     private static final Pattern MEDICATION_DURATION = Pattern.compile(
             "([0-9]+)\\s*(D|DAYS?|W|WEEKS?|M|MONTHS?|Y|YEARS?)?", Pattern.CASE_INSENSITIVE);
     /** The native {@code drugs.unitName} capacity, and the exporter's DosageUnitOfMeasure bound. */
@@ -76,11 +75,11 @@ public class CdsClinicalNormalizationService {
         requireSection(record, "MedicationsAndTreatments");
         List<CdsClinicalDiagnosticDto> diagnostics = new ArrayList<>();
         String status = text(record, "PrescriptionStatus", 10);
-        if (status != null && !RX_STATUSES.contains(status)) {
+        if (status != null && !CdsNativeExtensionContract.PRESCRIPTION_STATUSES.contains(status)) {
             throw new CdsClinicalException("CDS_RX_STATUS_UNRECOGNIZED", "PrescriptionStatus");
         }
         String treatment = text(record, "TreatmentType", 50);
-        if (treatment != null && !TREATMENTS.contains(treatment)) {
+        if (treatment != null && !CdsNativeExtensionContract.MEDICATION_TREATMENTS.contains(treatment)) {
             throw new CdsClinicalException("CDS_TREATMENT_TYPE_UNRECOGNIZED", "TreatmentType");
         }
         Boolean past = indicator(record, "PastMedications", false);
@@ -106,18 +105,62 @@ public class CdsClinicalNormalizationService {
         // exporter wrote from the same row agree with it.
         var nativeState = new CdsMedicationResidualReader(fields).read(record);
         var carried = nativeState.source();
-        String standardQuantity = text(record, "Quantity", 1024);
-        String quantity, quantityUnit = null;
-        if (carried != null && carried.quantityUnit() != null) {
-            quantityUnit = carried.quantityUnit();
-            quantity = carriedQuantity(standardQuantity, carried);
-        } else quantity = numericText(standardQuantity, "Quantity", false);
+        String standardQuantity;
+        try {
+            standardQuantity = text(record, "Quantity", 1024);
+        } catch (CdsInputException invalid) {
+            if (!"CDS_TARGET_TEXT_CAPACITY_EXCEEDED".equals(invalid.code())) throw invalid;
+            throw new CdsInputException(invalid.code(), "MedicationsAndTreatments/Quantity", invalid.protectedDetail());
+        }
+        var dispensing = nativeState.dispensing();
+        String sourceQuantityUnit = dispensing == null ? null : dispensing.quantityUnit(standardQuantity);
+        String quantityUnit = RxUtil.hasUnitName(sourceQuantityUnit) ? sourceQuantityUnit : null;
+        var archive = nativeState.archiveRegimen();
+        String quantity;
+        if (archive == null) {
+            // Other receivers may write the dispensing unit directly in the standard Quantity.
+            // Accept only an unambiguous amount followed by a recognized dispensing unit.
+            var written = dispensing == null && standardQuantity != null ? WRITTEN_QUANTITY.matcher(standardQuantity) : null;
+            if (written != null && written.matches() && io.github.carlos_emr.carlos.prescript.util.RxUtil.isDispenseUnit(written.group(2))) {
+                quantity = written.group(1);
+                quantityUnit = written.group(2);
+                if (quantityUnit.codePointCount(0, quantityUnit.length()) > QUANTITY_UNIT_CAPACITY)
+                    throw new CdsClinicalException("CDS_TARGET_TEXT_CAPACITY_EXCEEDED", "Quantity");
+            } else if (dispensing != null && (quantityUnit != null || dispensing.quantity() != null
+                    && (standardQuantity != null || !fitsStandardQuantity(dispensing.quantity(), null)))) {
+                quantity = carriedQuantity(standardQuantity, dispensing.quantity(), sourceQuantityUnit);
+            } else {
+                quantity = numericText(standardQuantity, "Quantity", false);
+            }
+        } else {
+            if (carried != null || dispensing != null && (!java.util.Objects.equals(dispensing.quantity(), archive.quantity())
+                    || !java.util.Objects.equals(quantityUnit, archive.dispenseUnit())
+                    || archive.unconfirmedDispenseUnit() != null && !blank(dispensing.unitName())
+                            && !archive.unconfirmedDispenseUnit().equals(dispensing.unitName()))
+                    || archive.unconfirmedDispenseUnit() != null && (archive.dispenseUnit() != null
+                    || archive.unconfirmedDispenseUnit().isBlank()
+                    || archive.unconfirmedDispenseUnit().codePointCount(0, archive.unconfirmedDispenseUnit().length()) > QUANTITY_UNIT_CAPACITY)
+                    || archive.dispenseUnit() != null && archive.dispenseUnit().codePointCount(0, archive.dispenseUnit().length()) > QUANTITY_UNIT_CAPACITY
+                    || archive.quantity() != null && archive.quantity().codePointCount(0, archive.quantity().length()) > 1024) {
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW", "ResidualInfo");
+            }
+            quantity = archive.quantity();
+            quantityUnit = archive.dispenseUnit();
+            String printed = io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseText(quantity, quantityUnit);
+            if (!CdsNativeExtensionContract.ArchiveRegimen.matchesElement(printed, standardQuantity, 1024)) {
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Quantity");
+            }
+        }
         String dose = text(record, "Dosage", 120);
         if (dose != null && CdsMedicationDose.parse(dose).isEmpty()) {
             diagnostics.add(new CdsClinicalDiagnosticDto("CDS_DOSE_PRESERVED_AS_TEXT", "Dosage"));
         }
         String name = text(record, "DrugName", 120);
         String din = text(record, "DrugIdentificationNumber", 20);
+        if (archive == null && name != null && (name.endsWith(CdsMedicationResidualReader.HISTORICAL_NAME_SUFFIX)
+                || nativeState.hasRecordedName() && name.codePointCount(0, name.length()) == 120)) {
+            throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "DrugName");
+        }
         if ((name == null || name.isBlank()) && (din == null || din.isBlank())) {
             throw new CdsClinicalException("CDS_RX_IDENTITY_REQUIRES_REVIEW", "DrugName");
         }
@@ -152,7 +195,16 @@ public class CdsClinicalNormalizationService {
                 route = text(record, "Route", 120),
                 frequency = text(record, "Frequency", 120);
         Integer repeats = integer(text(record, "NumberOfRefills", 100), "NumberOfRefills");
-        Boolean asNeeded = carried == null ? null : carriedAsNeeded(carried, frequency, treatment);
+        Boolean asNeeded = dispensing == null ? null : carriedAsNeeded(dispensing);
+        boolean conflictingPrn = Boolean.TRUE.equals(asNeeded)
+                && !(frequency != null && Ascii.toUpperCase(frequency).contains("PRN")
+                        || treatment != null && treatment.startsWith("PRN "));
+        if (conflictingPrn) {
+            if (dispensing == carried) {
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Frequency");
+            }
+            diagnostics.add(new CdsClinicalDiagnosticDto("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Frequency"));
+        }
         String description = text(record, "DrugDescription", 2000);
         // M6: the native strength column holds only the standard Strength. A description naming
         // other strengths (a combination product such as "875 mg / 125 mg", where Strength is
@@ -195,11 +247,82 @@ public class CdsClinicalNormalizationService {
         name = exact.get("DrugName");
         dose = exact.get("Dosage");
         doseUnit = exact.get("DosageUnitOfMeasure");
+        if (!RxUtil.hasUnitName(doseUnit)) doseUnit = null;
         form = exact.get("Form");
         route = exact.get("Route");
         frequency = exact.get("Frequency");
+        String notes = exact.get("Notes");
+        String pharmacyInstructions = exact.get("PrescriptionInstructions");
+        CdsMedicationDto.WrittenDirections writtenDirections = null;
+        if (archive != null) {
+            if (!archiveNameMatches(archive, name, shown.get("Notes")))
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "DrugName");
+            if (!archiveIdentityMatches(archive.din(), din, 20))
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "DrugIdentificationNumber");
+            if (!CdsNativeExtensionContract.ArchiveRegimen.matchesDirections(
+                            archive.patientDirections(), shown.get("PrescriptionInstructions"))
+                    && !(shown.get("PrescriptionInstructions") != null && CdsNativeExtensionContract.ArchiveRegimen.matchesDirections(
+                            CdsNativeExtensionContract.ArchiveRegimen.combinedDirections(archive.patientDirections(), archive.pharmacyInstructions()),
+                            shown.get("PrescriptionInstructions")))) {
+                throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "PrescriptionInstructions");
+            }
+            if (archive.recordedStrength() != null) {
+                var projection = CdsNativeExtensionContract.ArchiveStrength.from(archive.recordedStrength(), form);
+                if (strengthSourceOnly || !java.util.Objects.equals(strengthAmount, projection == null ? null : projection.amount())
+                        || !java.util.Objects.equals(strengthUnit, projection == null ? null : projection.unit())) {
+                    throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Strength");
+                }
+                strengthText = archive.recordedStrength();
+            }
+            if (CdsNativeExtensionContract.MEDICATION_LONG_NAME.equals(name)
+                    && archive.name().codePointCount(0, archive.name().length()) > 120) {
+                String heading = java.util.Objects.equals(notes, shown.get("Notes")) ? archiveNameHeading(archive.name())
+                        : CdsNativeExtensionContract.MEDICATION_LONG_NAME_LABEL + archive.name();
+                if (heading.equals(notes)) notes = null;
+                else if (notes.startsWith(heading + "\n")) notes = notes.substring(heading.length() + 1);
+                else throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Notes");
+            }
+            name = archive.name();
+            din = archive.din();
+            if (archive.frequency() != null) {
+                var schedule = archive.frequency();
+                if (schedule.recorded() != null && (!CdsNativeExtensionContract.storable(schedule.recorded())
+                        || schedule.recorded().codePointCount(0, schedule.recorded().length()) > 120)
+                        || !CdsNativeExtensionContract.ArchiveRegimen.matchesElement(schedule.standard(), frequency, 120))
+                    throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Frequency");
+                frequency = schedule.recorded();
+                asNeeded = schedule.asNeeded();
+            }
+            pharmacyInstructions = archive.pharmacyInstructions();
+            writtenDirections = new CdsMedicationDto.WrittenDirections(archive.patientDirections());
+        }
+        String ingredients = nativeState.medicationComponents();
+        if (blank(ingredients)) ingredients = null;
+        boolean unprovenIngredients = nativeState.invalidCurrentComponents() || ingredients != null && (strengthSourceOnly
+                || !provenIngredients(record, nativeState, shown.get("DrugName"), din, description, strengthAmount, strengthUnit));
+        if (archive != null && archive.medicationComponents() != null) {
+            String archivedComponents = archive.medicationComponents();
+            var details = MedicationDetails.read(null, null, null, archivedComponents);
+            unprovenIngredients |= details.isComponentDataInvalid() || strengthSourceOnly
+                    || archive.recordedStrength() == null && (strengthAmount != null || strengthUnit != null)
+                            && !firstIngredientMatches(details, strengthAmount, strengthUnit)
+                    || ingredients != null && !ingredients.equals(archivedComponents);
+            ingredients = archivedComponents;
+        }
+        if (unprovenIngredients) {
+            ingredients = null;
+            diagnostics.add(new CdsClinicalDiagnosticDto("CDS_RX_COMPONENTS_REQUIRE_REVIEW", "ResidualInfo"));
+        }
+        boolean unknownUnitOrigin = archive != null && archive.unconfirmedDispenseUnit() != null;
+        if (dispensing != null && quantityUnit == null && RxUtil.hasUnitName(dispensing.unitName())) {
+            boolean matchesDoseUnit = dispensing.unitName().equals(dispensing.unit());
+            unknownUnitOrigin |= dispensing.unconfirmedUnit() || (matchesDoseUnit ? dispensing.copied() == null : "1".equals(dispensing.copied()));
+        }
+        if (unknownUnitOrigin) diagnostics.add(new CdsClinicalDiagnosticDto(CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT, "Quantity"));
         boolean requiresReconciliation =
-                strengthSourceOnly
+                conflictingPrn || unknownUnitOrigin || archive != null && archive.requiresReconciliation() || dispensing != null && dispensing.incomplete()
+                        || archive != null && archive.recordedStrength() != null && strengthAmount == null
+                        || unprovenIngredients || strengthSourceOnly
                         || otherStrengths
                         || blank(name)
                         || strengthText == null
@@ -207,7 +330,7 @@ public class CdsClinicalNormalizationService {
                         || blank(dose)
                         || blank(doseUnit)
                         || blank(route)
-                        || blank(frequency)
+                        || blank(frequency) && !Boolean.TRUE.equals(asNeeded)
                         || blank(quantity)
                         || repeats == null;
         if (requiresReconciliation)
@@ -245,8 +368,8 @@ public class CdsClinicalNormalizationService {
                 text(record, "PrescribedBy/OHIPPhysicianId", 20),
                 first,
                 last,
-                exact.get("Notes"),
-                exact.get("PrescriptionInstructions"),
+                notes,
+                pharmacyInstructions,
                 exact.get("DispenseInterval"),
                 exact.get("ProtocolIdentifier"),
                 exact.get("PriorPrescriptionReferenceIdentifier"),
@@ -258,7 +381,57 @@ public class CdsClinicalNormalizationService {
                 diagnostics,
                 quantityUnit,
                 asNeeded,
-                strengthText);
+                strengthText,
+                ingredients,
+                writtenDirections);
+    }
+
+    /** Attach ingredients to a native row only when the standard medication still identifies the carried product. */
+    private boolean provenIngredients(CdsRecordDto record, CdsMedicationResidualReader.NativeState nativeState,
+            String name, String din, String description, String amount, String unit) throws IOException {
+        var ingredients = MedicationDetails.read(
+                null, null, null, nativeState.medicationComponents());
+        if (nativeState.currentRow() == null || ingredients.isComponentDataInvalid()) return false;
+        CdsCarriedValuesReader.Values source;
+        try {
+            source = CdsCarriedValuesReader.read(() -> fields.openToken(record, nativeState.currentRow()),
+                    java.util.Map.of("fields/customName", 2048, "fields/BN", 2048, "fields/regional_identifier", 100,
+                            "fields/dosage", 2 * STRENGTH_TEXT_BUDGET, "reference/regional_identifier", 100,
+                            "medicationProduct/fingerprint", 64), 0);
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
+        var row = source.values();
+        String fingerprint = row.get("medicationProduct/fingerprint");
+        if (source.longer().contains("medicationProduct/fingerprint")) return false;
+        if (fingerprint != null) return fingerprint.equals(CdsNativeExtensionContract.ingredientFingerprint(
+                name, din, description, amount, unit, nativeState.medicationComponents()));
+        boolean hasReference = row.get("reference/regional_identifier") != null
+                || source.longer().contains("reference/regional_identifier");
+        String carriedName = org.apache.commons.lang3.StringUtils.firstNonBlank(row.get("fields/customName"), row.get("fields/BN"));
+        if (name == null && din == null
+                || name != null && !java.util.Objects.equals(name, carriedName)
+                    && !CdsNativeExtensionContract.isElementTextOf(name, carriedName)
+                || din != null && !din.equals(row.get("fields/regional_identifier"))
+                || din == null && hasReference) return false;
+        String dosage = row.get("fields/dosage");
+        if (description != null) {
+            if (!CdsNativeExtensionContract.isElementTextOf(description, dosage)) return false;
+        } else if (dosage != null && !dosage.isEmpty() && dosage.codePointCount(0, dosage.length()) <= DRUG_DESCRIPTION_LENGTH) {
+            return false;
+        }
+        if (amount == null && unit == null) return !hasReference;
+        return firstIngredientMatches(ingredients, amount, unit);
+    }
+
+    private static boolean firstIngredientMatches(
+            MedicationDetails ingredients, String amount, String unit) {
+        if (ingredients.getComponents() == null || ingredients.getComponents().isEmpty()) return false;
+        var first = ingredients.getComponents().getFirst();
+        return amount != null && unit != null
+                && CdsNativeExtensionContract.isElementTextOf(DoseText.ofNumericText(amount),
+                        DoseText.ofNumericText(first.getStrength()))
+                && CdsNativeExtensionContract.isElementTextOf(unit, first.getUnit());
     }
 
     /**
@@ -324,31 +497,62 @@ public class CdsClinicalNormalizationService {
     /** DrugDescription's length as the CARLOS exporter keeps it. */
     private static final int DRUG_DESCRIPTION_LENGTH = 2000;
 
-    /**
-     * The native quantity behind a standard Quantity that the CARLOS exporter wrote as the amount
-     * followed by the carried quantity unit ("100 mL"). The carrier and the standard element must
-     * agree exactly: a bare amount, another amount or unit, or a Quantity without the carried
-     * amount (or the reverse) is contradictory and requires review, never a guess.
-     */
-    // FindSecBugs REDOS: Whole-value match of a digit run with one optional fraction; digits and the dot are disjoint and nothing is repeated around a group, so matching is linear.
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "REDOS", justification = "whole-value match of a digit run with one optional fraction; digits and the dot are disjoint and nothing is repeated around a group, so matching is linear")
-    private static String carriedQuantity(
-            String standard, CdsMedicationResidualReader.SourceContext carried) {
-        String amount = carried.quantity(), unit = carried.quantityUnit();
-        if (unit.codePointCount(0, unit.length()) > QUANTITY_UNIT_CAPACITY)
-            throw new CdsClinicalException(
-                    "CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW", "ResidualInfo");
-        boolean recorded = amount != null && !amount.isEmpty();
-        if (standard == null && !recorded) return null;
-        // The exporter writes a unit holding a character XML cannot carry with U+FFFD in its
-        // place; the carried unit is the one Quantity shows by that rule.
-        if (standard == null
-                || !recorded
-                || !amount.matches("[0-9]+(?:\\.[0-9]+)?")
-                || !io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract
-                        .isElementTextOf(standard, amount + " " + unit.strip()))
-            throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Quantity");
-        return amount;
+    private static final java.util.regex.Pattern WRITTEN_QUANTITY = writtenQuantityPattern();
+
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "REDOS",
+            justification = "Full match on a capacity-checked Quantity. Decimal digits, the optional decimal point and horizontal separator are disjoint and possessive.")
+    private static java.util.regex.Pattern writtenQuantityPattern() {
+        return java.util.regex.Pattern.compile("([0-9]++(?:\\.[0-9]++)?+)\\h++(\\S.*+)");
+    }
+
+    private static String archiveNameHeading(String name) {
+        return CdsNativeExtensionContract.MEDICATION_LONG_NAME_LABEL
+                + CdsNativeExtensionContract.xmlElementText(name).replace("\r\n", "\n").replace('\r', '\n');
+    }
+
+    private static boolean archiveNameMatches(CdsNativeExtensionContract.ArchiveRegimen archive, String published, String notes) {
+        String name = archive.name();
+        if (name == null) return published == null && !archive.longBrandName();
+        int length = name.codePointCount(0, name.length());
+        if (!CdsNativeExtensionContract.storable(name) || name.indexOf('\0') >= 0
+                || length > (archive.longBrandName() ? 255 : 120)
+                || name.endsWith(CdsMedicationResidualReader.HISTORICAL_NAME_SUFFIX)) return false;
+        if (length > 120 && CdsNativeExtensionContract.MEDICATION_LONG_NAME.equals(published)) {
+            String heading = archiveNameHeading(name);
+            return heading.equals(notes) || notes != null && notes.startsWith(heading + "\n");
+        }
+        String projection = CdsNativeExtensionContract.ArchiveRegimen.displayedName(name, 120);
+        if (CdsNativeExtensionContract.ArchiveRegimen.matchesElement(projection, published, 120)) return true;
+        return archive.longBrandName() && CdsMedicationResidualReader.matchesHistoricalBrandName(name, published);
+    }
+
+    private static boolean archiveIdentityMatches(String recorded, String published, int capacity) {
+        return recorded == null ? published == null
+                : recorded.codePointCount(0, recorded.length()) <= capacity
+                        && CdsNativeExtensionContract.storable(recorded)
+                        && CdsNativeExtensionContract.ArchiveRegimen.matchesElement(recorded, published, capacity)
+                        && (published != null || recorded.isBlank());
+    }
+
+    private static boolean fitsStandardQuantity(String amount, String unit) {
+        if (!isUnsignedNumber(amount, false)) return false;
+        String shown = unit == null ? amount : amount + " " + unit.strip();
+        return shown.codePointCount(0, shown.length()) <= CdsNativeExtensionContract.MEDICATION_QUANTITY_MAXIMUM;
+    }
+
+    /** A missing element can carry a stored amount only when the sender could not project it. */
+    private static String carriedQuantity(String standard, String amount, String unit) {
+        if (unit != null && (unit.codePointCount(0, unit.length()) > QUANTITY_UNIT_CAPACITY
+                        || !CdsNativeExtensionContract.storable(unit))
+                || amount != null && (amount.codePointCount(0, amount.length()) > 1024 || !CdsNativeExtensionContract.storable(amount)))
+            throw new CdsClinicalException("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW", "ResidualInfo");
+        if (standard == null && (amount == null || amount.isEmpty())) return null;
+        if (amount != null) {
+            if (standard == null && !fitsStandardQuantity(amount, unit)) return amount;
+            String shown = unit == null ? amount : amount + " " + unit.strip();
+            if (isUnsignedNumber(amount, false) && CdsNativeExtensionContract.isElementTextOf(standard, shown)) return amount;
+        }
+        throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Quantity");
     }
 
     /**
@@ -358,23 +562,15 @@ public class CdsClinicalNormalizationService {
      * flag beside a PRN frequency is an ordinary saved prescription (the box left unticked) and
      * is restored as recorded. A captured SQL NULL restores nothing.
      */
-    private static Boolean carriedAsNeeded(
-            CdsMedicationResidualReader.SourceContext carried, String frequency, String treatment) {
+    private static Boolean carriedAsNeeded(CdsMedicationResidualReader.SourceContext carried) {
         if (carried.prn() == null) return null;
-        boolean flagged =
-                switch (carried.prn()) {
+        return switch (carried.prn()) {
                     case "1" -> true;
                     case "0" -> false;
                     default ->
                             throw new CdsClinicalException(
                                     "CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW", "ResidualInfo");
                 };
-        boolean named =
-                frequency != null && Ascii.toUpperCase(frequency).contains("PRN")
-                        || treatment != null && treatment.startsWith("PRN ");
-        if (flagged && !named)
-            throw new CdsClinicalException("CDS_MEDICATION_NATIVE_FIELD_REQUIRES_REVIEW", "Frequency");
-        return flagged;
     }
 
     private static boolean blank(String value) {
@@ -619,19 +815,13 @@ public class CdsClinicalNormalizationService {
 
     /** CT035 and PastMedications are independent; missing dates are deliberately irrelevant. */
     public static Currentness currentness(String status, Boolean past) {
-        if ("Active".equals(status)) {
-            if (Boolean.TRUE.equals(past)) {
-                throw new CdsClinicalException("CDS_MEDICATION_STATE_CONFLICT", "PastMedications");
-            }
-            return Currentness.CURRENT;
-        }
+        if (CdsNativeExtensionContract.conflictingMedicationStatus(status, past))
+            throw new CdsClinicalException("CDS_MEDICATION_STATE_CONFLICT", "PastMedications");
+        if ("Active".equals(status)) return Currentness.CURRENT;
         if ("Suspended".equals(status)) return Currentness.SUSPENDED;
         if ("New".equals(status)) return Currentness.NEW;
         if (Set.of("Aborted", "Completed", "Obsolete", "Nullified")
                 .contains(status == null ? "" : status)) {
-            if (Boolean.FALSE.equals(past)) {
-                throw new CdsClinicalException("CDS_MEDICATION_STATE_CONFLICT", "PastMedications");
-            }
             return Currentness.HISTORICAL;
         }
         return Boolean.TRUE.equals(past) ? Currentness.HISTORICAL : Currentness.UNKNOWN;
@@ -781,9 +971,21 @@ public class CdsClinicalNormalizationService {
         }
     }
 
+    /** CDS quantities use ASCII digits. A decimal quantity may have one point between digits. */
+    private static boolean isUnsignedNumber(String value, boolean integral) {
+        boolean pointAllowed = !integral;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch >= '0' && ch <= '9') continue;
+            if (!pointAllowed || ch != '.' || i == 0 || i + 1 == value.length()) return false;
+            pointAllowed = false;
+        }
+        return !value.isEmpty();
+    }
+
     private static String numericText(String value, String field, boolean integral) {
         if (value == null) return null;
-        if (!value.matches(integral ? "[0-9]+" : "[0-9]+(?:\\.[0-9]+)?")) {
+        if (!isUnsignedNumber(value, integral)) {
             throw new CdsClinicalException("CDS_NUMERIC_VALUE_REQUIRES_REVIEW", field);
         }
         return value;

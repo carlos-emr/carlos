@@ -43,6 +43,7 @@ import java.util.GregorianCalendar;
 public final class LoginInfoBean {
     private GregorianCalendar starttime = null;
     private int times = 1;
+    private int pending = 0;
     private int status = 1; // 1 - normal, 0 - block out
 
     private int maxtimes = 3;
@@ -55,6 +56,29 @@ public final class LoginInfoBean {
         starttime = starttime1;
         maxtimes = maxtimes1 - 1;
         maxduration = maxduration1;
+        if (times > maxtimes) {
+            status = 0; // 1 - normal, 0 - block out
+        }
+    }
+
+    /**
+     * Creates a tracking entry with zero committed failures and one in-flight attempt reserved,
+     * used when reserving an attempt slot atomically before password verification executes.
+     *
+     * @param starttime1 GregorianCalendar start of the tracking window
+     * @param maxtimes1 int configured {@code login_max_failed_times}
+     * @param maxduration1 int configured {@code login_max_duration} in minutes
+     * @return LoginInfoBean entry holding one reserved pending attempt
+     */
+    static LoginInfoBean forPendingReservation(GregorianCalendar starttime1, int maxtimes1, int maxduration1) {
+        LoginInfoBean bean = new LoginInfoBean();
+        bean.starttime = starttime1;
+        bean.times = 0;
+        bean.pending = 1;
+        bean.status = 1;
+        bean.maxtimes = maxtimes1 - 1;
+        bean.maxduration = maxduration1;
+        return bean;
     }
 
     /**
@@ -130,5 +154,74 @@ public final class LoginInfoBean {
 
     public int getStatus() {
         return (status);
+    }
+
+    /**
+     * Reports whether this entry is currently blocked, either because committed failures already
+     * tripped the lockout or because committed plus in-flight attempts fill the configured budget.
+     *
+     * @return boolean {@code true} when no further concurrent attempt may start
+     */
+    boolean isBlocked() {
+        return status == 0 || (times + pending) > maxtimes;
+    }
+
+    /**
+     * Reserves one in-flight attempt slot if the budget permits. Must be invoked while holding
+     * the shared {@link LoginList} monitor.
+     *
+     * @param now GregorianCalendar current timestamp
+     * @param maxtimes1 int configured {@code login_max_failed_times}
+     * @param maxduration1 int configured {@code login_max_duration} in minutes
+     * @return boolean {@code true} if a slot was reserved; {@code false} if blocked
+     */
+    boolean tryReservePending(GregorianCalendar now, int maxtimes1, int maxduration1) {
+        if (pending == 0 && getTimeOutStatus(now)) {
+            initialLoginInfoBean(now);
+            maxtimes = maxtimes1 - 1;
+            maxduration = maxduration1;
+        }
+        if (isBlocked()) {
+            return false;
+        }
+        pending++;
+        return true;
+    }
+
+    /**
+     * Converts a previously reserved in-flight slot into a committed failed attempt and trips
+     * lockout once {@code times > maxtimes}. Must be invoked under the {@link LoginList} monitor.
+     *
+     * @param now GregorianCalendar current timestamp
+     */
+    void commitPendingFailure(GregorianCalendar now) {
+        if (pending > 0) {
+            pending--;
+        }
+        if (getTimeOutStatus(now)) {
+            initialLoginInfoBean(now);
+        }
+        ++times;
+        if (times > maxtimes) {
+            status = 0; // 1 - normal, 0 - block out
+        }
+    }
+
+    /**
+     * Releases a previously reserved in-flight slot after authentication succeeded or completed
+     * without counting as a failure. Must be invoked under the {@link LoginList} monitor.
+     */
+    void releasePending() {
+        if (pending > 0) {
+            pending--;
+        }
+    }
+
+    int getPending() {
+        return pending;
+    }
+
+    boolean isEmpty() {
+        return times <= 0 && pending <= 0;
     }
 }

@@ -113,7 +113,7 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(favoritesDao.findByProvider("999998")).thenReturn(Collections.emptyList());
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(true);
 
         previousEnabled = CarlosProperties.getInstance().getProperty(RptByExample2Action.ENABLED_PROPERTY);
         CarlosProperties.getInstance().setProperty(RptByExample2Action.ENABLED_PROPERTY, "true");
@@ -234,6 +234,18 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
         }
 
         logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRejectBareReportReadPrivilege_whenAdminReportingIsMissing() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
+        RptByExample2Action action = new RptByExample2Action(securityInfoManager);
+        action.setSql(SQL);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin or _admin.reporting)");
     }
 
     private String runReturning(RptByExampleData.QueryResult queryResult) throws Exception {

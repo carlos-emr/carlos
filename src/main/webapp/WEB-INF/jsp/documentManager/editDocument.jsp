@@ -129,7 +129,8 @@
         formdata.setContentDateTime(currentDoc.getContentDateTimeDisplay(EDocUtil.CONTENT_DATETIME_FORMAT));
         formdata.setRestrictToProgram(currentDoc.isRestrictToProgram());
         lastUpdate = currentDoc.getDateTimeStamp();
-        fileName = currentDoc.getFileName();
+        // A filed incoming PDF is stored under a unique name; show the name it arrived with.
+        fileName = io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName.displayName(currentDoc.getFileName());
         formdata.setAbnormal((currentDoc.getAbnormal().equals("true")) ? "checked" : "");
         formdata.setReceivedDate(currentDoc.getReceivedDate());
 
@@ -287,8 +288,10 @@
         }
 
         var docSubClassList = [
+            <%-- Issue #3057 (#2656): stored sub-classes are JavaScript-string encoded, as in
+                 documentReport.jsp and addedithtmldocument.jsp. --%>
             <% for (int i=0; i<subClasses.size(); i++) { %>
-            "<%=subClasses.get(i)%>"<%=(i<subClasses.size()-1)?",":""%>
+            "<carlos:encode value='<%= subClasses.get(i) %>' context='javaScript'/>"<%=(i<subClasses.size()-1)?",":""%>
             <% } %>
         ];
     </script>
@@ -392,7 +395,7 @@
                         String selected = "";
                         if (formdata.getResponsibleId().equals(pd.get("providerNo"))) selected = "selected";
                     %>
-                    <option value="<%=pd.get("providerNo")%>" <%=selected%>><carlos:encode value='<%= pd.get("lastName") %>' context="html"/>
+                    <option value="<carlos:encode value='<%= pd.get("providerNo") %>' context="htmlAttribute"/>" <%=selected%>><carlos:encode value='<%= pd.get("lastName") %>' context="html"/>
                         , <carlos:encode value='<%= pd.get("firstName") %>' context="html"/>
                     </option>
                     <% } %>

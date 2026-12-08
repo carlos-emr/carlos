@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -55,6 +56,13 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 @Tag("prescription")
 @DisplayName("RxUtil.instrucParser unit tests")
 class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "then resume", "bottle (unknown)"})
+    void shouldRejectMissingOrUnrecognizedUnits_whenReadingRecordedDispenseText(String unit) {
+        assertThat(RxUtil.isDispenseUnit(unit)).isFalse();
+    }
+
 
     // -------------------------------------------------------------------------
     // helpers
@@ -63,6 +71,12 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     private static RxPrescriptionData.Prescription prescriptionWithSpecial(String special) {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
         rx.setSpecial(special);
+        return rx;
+    }
+
+    private static RxPrescriptionData.Prescription stagedDispense(String quantity) {
+        RxPrescriptionData.Prescription rx = prescriptionWithSpecial("");
+        RxUtil.applyQuantityText(rx, quantity);
         return rx;
     }
 
@@ -185,7 +199,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 5 mL tid x 7 days | 5 | 5 | 105",
             "1/2mL po tid x 8 days | 0.5 | 0.5 | 12",
             "5-10mL po tid x 7 days | 5 | 10 | 210",
-            "10-5mL po tid x 7 days | 5 | 10 | 210",
             "20 units po tid x 7 days | 20 | 20 | 420",
             "20units po tid x 7 days | 20 | 20 | 420",
             "Apply 2 g BID x 7 days | 2 | 2 | 28",
@@ -197,7 +210,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Apply 0.5g BID x 7 days | 0.5 | 0.5 | 7",
             "Apply 1/2g BID x 7 days | 0.5 | 0.5 | 7",
             "Apply 2-5g BID x 7 days | 2 | 5 | 70",
-            "Apply 5-2g BID x 7 days | 2 | 5 | 70",
             "Apply 5mg BID x 7 days | 1 | 1 | 14",
             "2 g TOP. BID x 7 days | 2 | 2 | 28",
             "2g top. BID x 7 days | 2 | 2 | 28",
@@ -231,7 +243,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "0.5IU SC BID x 8 days | 0.5 | 0.5 | 8",
             "1/2IU SC BID x 8 days | 0.5 | 0.5 | 8",
             "10-20IU SC BID x 7 days | 10 | 20 | 280",
-            "20-10IU IM BID x 7 days | 10 | 20 | 280",
             "0IU SC BID x 7 days | 0 | 0 | 0",
             "100IU/mL SC 2 tid x 7 days | 2 | 2 | 42",
             "20IU/dose SC BID x 7 days | 20 | 20 | 280",
@@ -298,6 +309,34 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertParsedDose(instructions, minimum, maximum, quantity);
         }
 
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(ints = {0, -3})
+        void shouldPreserveTheStagedFraction_whenAnInvalidDenominatorIsSubmitted(int denominator) {
+            var rx = prescriptionWithSpecial("1/3 tab PO daily x 90 days");
+            RxUtil.instrucParser(rx);
+            var invalid = java.math.BigDecimal.valueOf(denominator);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> rx.setTakeMin(java.math.BigDecimal.ONE, invalid))
+                    .isInstanceOf(IllegalArgumentException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> rx.setTakeMax(java.math.BigDecimal.ONE, invalid))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(rx.getExactTakeMin()).isEqualTo("1/3");
+            assertThat(rx.getExactTakeMax()).isEqualTo("1/3");
+            assertThat(rx.getQuantity()).isEqualTo("30");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {"10-5mL po tid x 7 days | 10 | 5", "Apply 5-2g BID x 7 days | 5 | 2",
+                "20-10IU IM BID x 7 days | 20 | 10", "Take 2-1 tab | 2 | 1"})
+        void shouldKeepTheWrittenRangeForReview_whenTheUpperDoseIsSmaller(String instructions, float lower, float upper) {
+            var rx = prescriptionWithSpecial(instructions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(instructions);
+            assertThat(rx.getTakeMin()).isEqualTo(lower);
+            assertThat(rx.getTakeMax()).isEqualTo(upper);
+            assertThat(rx.getPolicyViolations()).anyMatch(issue -> issue.contains("below the minimum"));
+            org.assertj.core.api.Assertions.assertThatThrownBy(rx::requireOrderedDose).isInstanceOf(IllegalArgumentException.class);
+        }
+
         /**
          * A fraction keeps its numerator and denominator until the final division, so an
          * exact course total is not pushed over the next whole unit by a decimal approximation.
@@ -313,6 +352,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1/2 tab PO daily x 7 days | 1 | 2 | 4",
             "1/3 tab PO Q1Week x 3 weeks | 1 | 3 | 1",
             "1/3 tab PO daily x 7 days | 1 | 3 | 3",
+            "1/3 tab PO daily x 90 days | 1 | 3 | 30",
             "1/4 tab PO daily x 9 days | 1 | 4 | 3",
             "2/3 tab PO Q1Week x 6 weeks | 2 | 3 | 4"
         })
@@ -324,6 +364,13 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             float dose = (float) numerator / denominator;
             assertThat(rx.getTakeMin()).isCloseTo(dose, within(1e-6f));
             assertThat(rx.getTakeMax()).isCloseTo(dose, within(1e-6f));
+            var staged = rx.copyForCalculation();
+            assertThat(staged.getExactTakeMin()).isEqualTo(numerator + "/" + denominator);
+            assertThat(staged.getExactTakeMax()).isEqualTo(staged.getExactTakeMin());
+            staged.setTakeMin(2f);
+            staged.setTakeMax(3f);
+            assertThat(staged.getExactTakeMin()).isNull();
+            assertThat(staged.getExactTakeMax()).isNull();
             assertThat(rx.getQuantity()).isEqualTo(quantity);
         }
 
@@ -634,6 +681,34 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         /**
+         * Product strengths are staged without a trailing zero since #6185 ("500mg", "500 mg",
+         * "5 mg / 325 mg"), while prescriptions written before it keep "500.0mg". The typed strength
+         * is divided by the product strength the same way in both shapes.
+         */
+        @ParameterizedTest(name = "{0} with {1} {2} gives {3}-{4}, quantity {5}")
+        @CsvSource(delimiter = '|', value = {
+            "1000 mg po tid x 7 days | 500mg | TABLET | 2 | 2 | 42",
+            "1000 mg po tid x 7 days | 500 mg | TABLET | 2 | 2 | 42",
+            "Take 1 g po tid x 7 days | 500mg | CAPSULE | 2 | 2 | 42",
+            "Take 0.5 mg po qhs x 30 days | 1mg | TABLET | 0.5 | 0.5 | 15",
+            "Take 250 mg po daily x 30 days | 500mg | TABLET | 0.5 | 0.5 | 15",
+            "Take 20 mg po daily x 30 days | 20mg tablet | TABLET | 1 | 1 | 30",
+            "Take 2000 IU po daily x 90 days | 1000unit | TABLET | 2 | 2 | 180",
+            "Take 325 mg po q4h x 5 days | 325mg 30mg | TABLET | 1 | 1 | 30",
+            "Take 5 mg po q4h prn x 5 days | 5 mg / 325 mg | TABLET | 1 | 1 | 30",
+            "Take 250 mg po tid x 10 days | 250mg/5ml | SUSPENSION | 0 | 0 | 0",
+            "Take 5 mL po tid x 7 days | 250mg/5ml | SUSPENSION | 5 | 5 | 105",
+            "Take 25 mcg daily x 30 days | 25mcg/hr | PATCH | 0 | 0 | 0",
+            "Take 100 mcg INH BID x 30 days | 50mcg/act | METERED-DOSE AEROSOL | 2 | 2 | 120",
+            "Take 125 mg po tid x 10 days | 125 mg / 31.25 mg | SUSPENSION | 0 | 0 | 0",
+            "Apply 50 mg bid x 14 days | 50mg/1g | CREAM | 0 | 0 | 0"
+        })
+        void shouldDivideByProductStrength_whenStrengthHasNoTrailingZero(String instructions,
+                String dosage, String drugForm, float minimum, float maximum, String quantity) {
+            assertParsedDose(instructions, dosage, drugForm, minimum, maximum, quantity);
+        }
+
+        /**
          * IU taken by mouth is a strength even when no PO/SL token is parsed ("by mouth", "orally",
          * or the method Take with no other route), the vitamin D form of issue #3876. IU with no
          * route at all, or given by injection, stays the administered amount (insulin).
@@ -897,7 +972,11 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @CsvSource(delimiter = '|', value = {
             "Take 1 tab po tid x 7 days | 21 | 7",
             "Take 1 tab po tid | 21 | 7",
-            "Take 2 tabs po bid | 28 | 7"
+            "Take 0.5 tab po tid | 7.5 | 5",
+            "Take 1 tab po tid | 0.5 | 0",
+            "Take 2 tabs po bid | 28 | 7",
+            "Take 1/3 tab po od | 30 | 90",
+            "Take 2/3 tab po od | 30 | 45"
         })
         @DisplayName("should return the stated duration or derive it by dividing the quantity by the daily amount")
         void shouldFindDuration_fromStatedDurationOrQuantity(String instructions, String quantity, String duration) {
@@ -916,6 +995,174 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
             assertThat(RxUtil.findDuration(rx)).isEqualTo("7");
             assertThat(rx.getQuantity()).isEqualTo("30");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1,000 mL", "1/2 bottle", "2–4 bottles", "1 bottle (120 mL)", "2.5 mL"})
+        void shouldKeepUnavailableDurationAndOriginalQuantity(String quantity) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 0.5 tab po tid");
+            rx.setQuantity(quantity);
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getDispenseQuantityText()).isEqualTo(quantity);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"7 dispense weekly", "7 hold", "7 then stop", "7 tablets (1 daily)", "7 tablets (1 day)", "7 days (10 tablets)", "7 tablets (5 mg) daily"})
+        void shouldKeepClinicalProseInTheRecordedQuantity(String text) {
+            assertThat(stagedDispense(text).getRecordedQuantity()).isEqualTo(text);
+            assertThat(stagedDispense(text).getRecordedUnitName()).isNull();
+        }
+
+        @Test
+        void shouldSplitACompleteDecimalAndKeepThePackagingDetail() {
+            assertThat(stagedDispense("2.5 mL").getRecordedQuantity()).isEqualTo("2.5");
+            assertThat(stagedDispense("2.5 mL").getRecordedUnitName()).isEqualTo("mL");
+            assertThat(stagedDispense("1 bottle (120 mL)").getRecordedQuantity()).isEqualTo("1");
+            assertThat(stagedDispense("1 bottle (120 mL)").getRecordedUnitName()).isEqualTo("bottle (120 mL)");
+        }
+
+        /**
+         * The typed quantity was split at its first run of digits, so "2.5" was read as the amount 2
+         * with the unit ".5": the duration was left unset and ".5" was saved as the quantity's unit,
+         * which printed as {@code Qty:2.5 .5} (#6185).
+         */
+        @Test
+        @DisplayName("should derive the duration from a decimal quantity without inventing a unit")
+        void shouldDeriveDuration_whenTypedQuantityIsADecimal() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 0.5 tab po bid");
+            rx.setQuantity("2.5");
+
+            // Half a tablet twice a day is one a day: two and a half tablets last two whole days.
+            assertThat(RxUtil.findDuration(rx)).isEqualTo("2");
+            assertThat(rx.getUnitName()).isNull();
+            assertThat(rx.getQuantity()).isEqualTo("2.5");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"7.5, 75", "12.5, 125", "7.49, 74", "7.49999999, 74"})
+        void shouldFloorDurationAfterDecimalDivision_whenDoseAndQuantityAreDecimal(String quantity, String days) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 0.1 tab po od");
+            rx.setQuantity(quantity);
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo(days);
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+        }
+
+        @Test
+        void shouldUseExactParsedFraction_whenDerivingDurationFromQuantity() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 2/3 tab po daily");
+            rx.setQuantity("2");
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo("3");
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "NULL", value = {
+            "NaN, OD, D", "Infinity, OD, D", "0.1, NULL, D", "0.1, OD, NULL", "0.1, PRN, D", "0, OD, D"
+        })
+        void shouldLeaveDurationUnknown_whenDoseOrScheduleCannotDetermineIt(String dose, String frequency, String unit) {
+            assertThat(RxUtil.wholeDurationUnits("7.5", Float.parseFloat(dose), frequency, unit)).isNull();
+        }
+
+        /** Without a number in the typed quantity there is nothing to divide; no unit is invented. */
+        @ParameterizedTest(name = "typed quantity \"{0}\"")
+        @ValueSource(strings = {"as directed", "one bottle"})
+        @DisplayName("should derive no duration from a quantity that states no number")
+        void shouldDeriveNoDuration_whenTypedQuantityHasNoNumber(String typed) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity(typed);
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getUnitName()).isNull();
+        }
+
+        /** A quantity typed with its own unit leaves the duration incalculable; the unit is split off cleanly. */
+        @Test
+        @DisplayName("should separate the plain amount and unit when a decimal quantity is typed with a unit")
+        void shouldKeepOnlyTheUnit_whenDecimalQuantityIsTypedWithUnit() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 2.5 mL po bid");
+            rx.setQuantity("2.5 mL");
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getQuantity()).isEqualTo("2.5");
+            assertThat(rx.getUnitName()).isEqualTo("mL");
+        }
+
+        @ParameterizedTest(name = "ambiguous quantity \"{0}\"")
+        @ValueSource(strings = {"1/2", "1 to 2 bottles", "1 tab to 2 tabs"})
+        @DisplayName("should derive no duration or invented unit for bare fractional or range quantities")
+        void shouldLeaveAmbiguousQuantityUnmodified_whenDerivingDuration(String typed) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity(typed);
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getQuantity()).isEqualTo(typed);
+            assertThat(rx.getUnitName()).isNull();
+        }
+
+        @Test
+        @DisplayName("should split fractional dispense quantity and unit when deriving duration")
+        void shouldSplitFractionAndUnit_whenDerivingDuration() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity("1/2 bottle");
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getQuantity()).isEqualTo("1/2");
+            assertThat(rx.getUnitName()).isEqualTo("bottle");
+        }
+
+        @ParameterizedTest(name = "unitless quantity \"{0}\" -> \"{1}\" (duration {2})")
+        @CsvSource({"30.0, 30, 15", ".5, 0.5, 0"})
+        @DisplayName("should normalize unitless decimal quantity on the staged card when deriving duration")
+        void shouldNormalizeUnitlessQuantity_whenDerivingDuration(String typed, String expectedQuantity, String expectedDuration) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity(typed);
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo(expectedDuration);
+            assertThat(rx.getQuantity()).isEqualTo(expectedQuantity);
+            assertThat(rx.getUnitName()).isNull();
+        }
+
+        @ParameterizedTest(name = "applyQuantityText(\"{0}\") -> quantity=\"{1}\", unitName={2}")
+        @CsvSource(nullValues = "NULL", value = {
+                "'', 0, NULL",
+                "'  ', 0, NULL",
+                "30.0, 30, NULL",
+                ".5, 0.5, NULL",
+                "2.5 mL, 2.5, mL",
+                "1 bottle (120 mL), 1, bottle (120 mL)",
+                "1/2 bottle, 1/2, bottle",
+                "1/2, 1/2, NULL",
+                "1/2/3, 1/2/3, NULL",
+                "1/2.5 bottle, 1/2.5 bottle, NULL",
+                "1.5/2 mL, 1.5/2 mL, NULL",
+                "1/ bottle, 1/ bottle, NULL",
+                "one bottle, one bottle, NULL",
+                "1 tab to 2 tabs, 1 tab to 2 tabs, NULL"
+        })
+        @DisplayName("should split clean dispense units and preserve ambiguous quantities unsplit")
+        void shouldApplyQuantityTextSafely_forCleanAndAmbiguousValues(String input, String expectedQuantity, String expectedUnit) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setUnitName("oldUnit");
+
+            RxUtil.applyQuantityText(rx, input);
+
+            assertThat(rx.getQuantity()).isEqualTo(expectedQuantity);
+            assertThat(rx.getUnitName()).isEqualTo(expectedUnit);
+        }
+
+        @Test
+        @DisplayName("should strip duplicate embedded unit while keeping distinct stored unitName")
+        void shouldNormalizeCarriedQuantity_withoutDroppingDistinctUnit() {
+            RxPrescriptionData.Prescription sameUnit = prescriptionWithSpecial("Take 5 mL po bid");
+            RxUtil.normalizeCarriedQuantity(sameUnit, "100.0 mL", "mL");
+            assertThat(sameUnit.getQuantity()).isEqualTo("100");
+            assertThat(sameUnit.getUnitName()).isEqualTo("mL");
+
+            RxPrescriptionData.Prescription distinctUnit = prescriptionWithSpecial("Take 5 mL po bid");
+            RxUtil.normalizeCarriedQuantity(distinctUnit, "100 mL", "bottle");
+            assertThat(distinctUnit.getQuantity()).isEqualTo("100 mL");
+            assertThat(distinctUnit.getUnitName()).isEqualTo("bottle");
         }
 
         /** Periodic frequencies divide by their exact interval, so three doses every three months last nine months. */
@@ -1332,5 +1579,345 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getPrn()).isTrue();
             assertThat(rx.getQuantity()).isEqualTo("26");
         }
+
+        @Test
+        @DisplayName("should treat legacy null unitName as absent in findDuration while excluding real units")
+        void shouldTreatLegacyNullUnitAsAbsent_whenFindingDuration() {
+            RxPrescriptionData.Prescription withNullUnit = prescriptionWithSpecial("Take 1 tab BID");
+            withNullUnit.setQuantity("30");
+            withNullUnit.setUnitName("null");
+
+            assertThat(RxUtil.findDuration(withNullUnit)).isEqualTo("15");
+
+            RxPrescriptionData.Prescription withRealUnit = prescriptionWithSpecial("Take 1 tab BID");
+            withRealUnit.setQuantity("30");
+            withRealUnit.setUnitName("mL");
+
+            assertThat(RxUtil.findDuration(withRealUnit)).isNull();
+
+            assertThat(RxUtil.wholeDurationUnits("9", 0.1f, "OD", "D")).isEqualTo("90");
+            RxPrescriptionData.Prescription pointOneDaily = prescriptionWithSpecial("Take 0.1 mL PO OD");
+            pointOneDaily.setQuantity("9");
+            assertThat(RxUtil.findDuration(pointOneDaily)).isEqualTo("90");
+        }
     }
+
+    @Nested
+    @DisplayName("discontinued medication matching (#6403)")
+    class DiscontinuedMedicationMatching {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"allergy", "cds:Aborted", "stopped for dizziness"})
+        void shouldShowRecentDiscontinuation_whenHigherIdCourseExpiredAndSourceLacksDin(String reason) {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            var stopped = new io.github.carlos_emr.carlos.commn.model.Drug();
+            stopped.setId(100);
+            stopped.setBrandName("Synthetic brand");
+            stopped.setDrugForm("Tablet");
+            stopped.setDosage("5 mg");
+            stopped.archive(reason, new java.util.Date());
+            var expired = new io.github.carlos_emr.carlos.commn.model.Drug();
+            expired.setId(200);
+            expired.setRegionalIdentifier("01234567");
+            expired.setEndDate(RxUtil.StringToDate("2020-01-01", "yyyy-MM-dd"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(java.util.List.of(expired, stopped));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            rx.setBrandName("Synthetic brand");
+            rx.setGenericName("Synthetic ingredient");
+            rx.setDrugForm("TAB");
+            rx.setDosage("5 mg");
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo(reason);
+        }
+
+        @Test
+        void shouldUseTheDatedDiscontinuation_whenAnOlderLongTermOrderHasNoEventDate() {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            var undated = new io.github.carlos_emr.carlos.commn.model.Drug();
+            undated.setId(20);
+            undated.setRegionalIdentifier("01234567");
+            undated.setLongTerm(true);
+            undated.setCreateDate(null);
+            undated.setWrittenDate(null);
+            undated.setRxDate(null);
+            undated.setEndDate(RxUtil.StringToDate("2000-01-01", "yyyy-MM-dd"));
+            var withdrawn = new io.github.carlos_emr.carlos.commn.model.Drug();
+            withdrawn.setId(10);
+            withdrawn.setRegionalIdentifier("01234567");
+            withdrawn.archive("allergy", RxUtil.StringToDate("2025-05-01", "yyyy-MM-dd"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001))
+                    .thenReturn(java.util.List.of(undated, withdrawn), java.util.List.of(withdrawn, undated));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo("allergy");
+            assertThat(undated.getCreateDate()).isNull();
+        }
+
+        @Test
+        @DisplayName("should match discontinued custom drugs when staged dosage and form are blank strings")
+        void shouldMatchDiscontinuedCustomDrug_whenStagedDosageAndFormAreBlank() {
+            io.github.carlos_emr.carlos.commn.dao.DrugDao dao =
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            io.github.carlos_emr.carlos.commn.model.Drug discontinued = new io.github.carlos_emr.carlos.commn.model.Drug();
+            discontinued.setId(41);
+            discontinued.setCustomName("Magic Mouthwash");
+            discontinued.setArchived(true);
+            discontinued.setArchivedReason("allergy");
+            discontinued.setArchivedDate(RxUtil.StringToDate("2026-03-10", "yyyy-MM-dd"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(java.util.List.of(discontinued));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+
+            RxPrescriptionData.Prescription customRx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            customRx.setCustomName("Magic Mouthwash");
+            customRx.setDosage("");
+            customRx.setDrugForm("");
+            customRx.setGCN_SEQNO("0");
+
+            assertThat(RxUtil.checkDiscontinuedBefore(customRx)).isTrue();
+            assertThat(customRx.getLastArchReason()).isEqualTo("allergy");
+            assertThat(customRx.getLastArchDate()).isNotBlank();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"extended release tablet,extended release tablet", "TAB,tablet", "caps,capsule"})
+        void shouldMatchTheRecordedIngredient_whenTheCatalogueAddsADosageForm(String suffix, String form) {
+            var staged = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            staged.setGenericName("Test ingredient 50 mg " + suffix);
+            staged.setDosage("50 mg");
+            staged.setDrugForm(form);
+            var source = new io.github.carlos_emr.carlos.commn.model.Drug();
+            source.setGenericName("Test ingredient");
+            source.setDosage("50 mg");
+            source.setDrugForm(form);
+            assertThat(RxUtil.sameMedicationProduct(staged, source)).isTrue();
+            source.setGenericName("Different ingredient");
+            assertThat(RxUtil.sameMedicationProduct(staged, source)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should match legacy DIN-less discontinued drug by strength and form while distinguishing different strengths")
+        void shouldMatchLegacyDinlessDiscontinuedDrug_byStrengthAndFormOnlyWhenIdentical() {
+            io.github.carlos_emr.carlos.commn.model.Drug legacySameStrength = new io.github.carlos_emr.carlos.commn.model.Drug();
+            legacySameStrength.setRegionalIdentifier("null");
+            legacySameStrength.setGenericName("AMOXICILLIN 500 MG");
+            legacySameStrength.setBrandName("AMOXIL");
+            legacySameStrength.setDosage("500.0 mg");
+            legacySameStrength.setDrugForm("Capsule");
+
+            RxPrescriptionData.Prescription staged = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            staged.setRegionalIdentifier("02242964");
+            staged.setGenericName("Amoxicillin 500 mg");
+            staged.setBrandName("Amoxil");
+            staged.setDosage("500 mg");
+            staged.setDrugForm("Capsule");
+
+            assertThat(RxUtil.sameMedicationProduct(staged, legacySameStrength)).isTrue();
+
+            io.github.carlos_emr.carlos.commn.model.Drug differentStrength = new io.github.carlos_emr.carlos.commn.model.Drug();
+            differentStrength.setGenericName("AMOXICILLIN 250 MG");
+            differentStrength.setBrandName("AMOXIL");
+            differentStrength.setDosage("250 mg");
+            differentStrength.setDrugForm("Capsule");
+            assertThat(RxUtil.sameMedicationProduct(staged, differentStrength)).isFalse();
+
+            io.github.carlos_emr.carlos.commn.model.Drug differentDin = new io.github.carlos_emr.carlos.commn.model.Drug();
+            differentDin.setRegionalIdentifier("99999999");
+            differentDin.setGenericName("AMOXICILLIN 500 MG");
+            differentDin.setBrandName("AMOXIL");
+            differentDin.setDosage("500 mg");
+            differentDin.setDrugForm("Capsule");
+            assertThat(RxUtil.sameMedicationProduct(staged, differentDin)).isFalse();
+        }
+
+        @Test
+        void shouldOrderDiscontinuationsAtTheirRecordedPrecisionAndAvoidInventingAnArchiveDate() {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            var archived = new io.github.carlos_emr.carlos.commn.model.Drug();
+            archived.setId(20);
+            archived.setRegionalIdentifier(rx.getRegionalIdentifier());
+            archived.setArchived(true);
+            archived.setArchivedReason("cds:Aborted");
+            archived.setArchivedDate(java.sql.Timestamp.valueOf("2026-11-29 09:30:00"));
+            var active = new io.github.carlos_emr.carlos.commn.model.Drug();
+            active.setRegionalIdentifier(rx.getRegionalIdentifier());
+            active.setCdsCurrentness("CURRENT");
+            active.setId(21);
+            active.setWrittenDate(java.sql.Date.valueOf("2026-11-29"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(java.util.List.of(archived, active));
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isFalse();
+            active.setId(19);
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            active.setWrittenDate(null);
+            active.setRxDate(null);
+            active.setCreateDate(java.sql.Timestamp.valueOf("2026-11-29 10:30:00"));
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isFalse();
+            active.setWrittenDate(java.sql.Date.valueOf("2020-05-10"));
+            archived.setArchivedDate(null);
+            archived.setWrittenDate(java.sql.Date.valueOf("2026-11-29"));
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo("cds:Aborted");
+            assertThat(rx.getLastArchDate()).isNull();
+        }
+
+        @Test
+        void shouldChooseTheSameDiscontinuation_whenEventsHaveMixedDatePrecision() {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            var rows = new java.util.ArrayList<io.github.carlos_emr.carlos.commn.model.Drug>();
+            for (int id : new int[]{30, 10, 20}) {
+                var row = new io.github.carlos_emr.carlos.commn.model.Drug();
+                row.setId(id);
+                row.setRegionalIdentifier(rx.getRegionalIdentifier());
+                row.setArchived(true);
+                row.setArchivedReason(id == 30 ? io.github.carlos_emr.carlos.commn.model.Drug.ALLERGY : id == 10
+                        ? io.github.carlos_emr.carlos.commn.model.Drug.COST : "cds:Aborted");
+                row.setWrittenDate(java.sql.Date.valueOf("2026-11-29"));
+                if (id != 20) row.setArchivedDate(java.sql.Timestamp.valueOf(id == 30 ? "2026-11-29 09:00:00" : "2026-11-29 17:00:00"));
+                rows.add(row);
+            }
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(rows);
+            for (int order = 0; order < 6; order++) {
+                java.util.Collections.swap(rows, order % 2, order % 2 + 1);
+                assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+                assertThat(rx.getLastArchReason()).isEqualTo(io.github.carlos_emr.carlos.commn.model.Drug.ALLERGY);
+            }
+            rows.removeIf(row -> row.getId() == 20);
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo(io.github.carlos_emr.carlos.commn.model.Drug.COST);
+        }
+
+        @Test
+        @DisplayName("should suppress discontinued warning when a newer active prescription exists for the same DIN")
+        void shouldSuppressDiscontinuedWarning_whenNewerActiveOrderExists() {
+            io.github.carlos_emr.carlos.commn.dao.DrugDao dao =
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            io.github.carlos_emr.carlos.commn.model.Drug oldDiscontinued = new io.github.carlos_emr.carlos.commn.model.Drug();
+            oldDiscontinued.setId(10);
+            oldDiscontinued.setRegionalIdentifier("02242964");
+            oldDiscontinued.setArchived(true);
+            oldDiscontinued.setArchivedReason("ineffective");
+
+            io.github.carlos_emr.carlos.commn.model.Drug newerActive = new io.github.carlos_emr.carlos.commn.model.Drug();
+            newerActive.setId(25);
+            newerActive.setRegionalIdentifier("02242964");
+            newerActive.setArchived(false);
+
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(java.util.List.of(oldDiscontinued, newerActive));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+
+            RxPrescriptionData.Prescription staged = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            staged.setRegionalIdentifier("02242964");
+
+            assertThat(RxUtil.checkDiscontinuedBefore(staged)).isFalse();
+            assertThat(staged.getLastArchReason()).isNull();
+            assertThat(staged.getLastArchDate()).isNull();
+        }
+
+        @Test
+        void shouldCalculatePositiveCreatinineClearance_forBothSexFactors() throws Exception {
+            assertThat(RxUtil.getClcr(60, 70.0, 80.0, false)).isPositive();
+            assertThat(RxUtil.getClcr(60, 70.0, 80.0, true)).isPositive();
+
+        }
+
+        @Test
+        void shouldRetainAmbiguousQuantities_andExtractOnlyAnUnambiguousDispenseAmount() throws Exception {
+            assertThat(RxUtil.getQuantityFromQuantityText(null)).isNull();
+            assertThat(RxUtil.getQuantityFromQuantityText("   ")).isNull();
+            assertThat(stagedDispense("as directed").getRecordedQuantity()).isEqualTo("as directed");
+            assertThat(stagedDispense("30 tabs) bad").getRecordedQuantity()).isEqualTo("30 tabs) bad");
+            assertThat(stagedDispense("30 tabs 5").getRecordedQuantity()).isEqualTo("30 tabs 5");
+            assertThat(stagedDispense("30 (120 mL)").getRecordedQuantity()).isEqualTo("30 (120 mL)");
+            assertThat(stagedDispense("30 bottles (120 mL)").getRecordedQuantity()).isEqualTo("30");
+
+        }
+
+        @Test
+        void shouldCalculateOnlyWholeDurationPeriods_whenTheAmountAndDoseAreUsable() throws Exception {
+            assertThat(RxUtil.wholeDurationUnits(30.0, 1.0, "OD", "D")).isEqualTo("30");
+            assertThat(RxUtil.wholeDurationUnits(Double.NaN, 1.0, "OD", "D")).isNull();
+            assertThat(RxUtil.wholeDurationUnits(-1.0, 1.0, "OD", "D")).isNull();
+            assertThat(RxUtil.wholeDurationUnits(30.0, 0.0, "OD", "D")).isNull();
+            RxPrescriptionData.Prescription fracRx = new RxPrescriptionData.Prescription(0, "999998", 1002);
+            fracRx.setTakeMax(java.math.BigDecimal.ONE, java.math.BigDecimal.valueOf(3));
+            fracRx.setFrequencyCode("OD");
+            assertThat(RxUtil.wholeDurationUnits("not-a-number", fracRx, "D")).isNull();
+
+        }
+
+        @Test
+        void shouldKeepTheFirstWholeDoseAndTotalQuantity_whenParsingATaper() throws Exception {
+            // Non-fractional taper segment 1 keeps whole takeMax via float setter branch.
+            RxPrescriptionData.Prescription taper = prescriptionWithSpecial("Take 2 tabs daily x 5 days then 1 tab daily x 5 days");
+            RxUtil.instrucParser(taper);
+            assertThat(taper.getTakeMin()).isEqualTo(2f);
+            assertThat(taper.getTakeMax()).isEqualTo(2f);
+            assertThat(taper.getQuantity()).isEqualTo("15");
+
+        }
+
+        @Test
+        void shouldSelectTheLatestDiscontinuedPrescription_forTheSameCustomProduct() throws Exception {
+            // Custom vs non-custom product matching and multiple discontinued orders picking highest id.
+            io.github.carlos_emr.carlos.commn.dao.DrugDao dao =
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            io.github.carlos_emr.carlos.commn.model.Drug disc1 = new io.github.carlos_emr.carlos.commn.model.Drug();
+            disc1.setId(5);
+            disc1.setCustomName("Custom Cream");
+            disc1.setArchived(true);
+            disc1.setArchivedReason("allergy");
+            disc1.setArchivedDate(new java.util.Date(1704067200000L));
+
+            io.github.carlos_emr.carlos.commn.model.Drug disc2 = new io.github.carlos_emr.carlos.commn.model.Drug();
+            disc2.setId(12);
+            disc2.setCustomName("Custom Cream");
+            disc2.setArchived(true);
+            disc2.setArchivedReason("ineffectiveTreatment");
+            disc2.setArchivedDate(new java.util.Date(1704153600000L));
+
+            io.github.carlos_emr.carlos.commn.model.Drug nonCustom = new io.github.carlos_emr.carlos.commn.model.Drug();
+            nonCustom.setId(20);
+            nonCustom.setGenericName("Standard Drug");
+            nonCustom.setArchived(true);
+            nonCustom.setArchivedReason("cost");
+
+            org.mockito.Mockito.when(dao.findByDemographicId(1002)).thenReturn(java.util.List.of(disc1, disc2, nonCustom));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+
+            RxPrescriptionData.Prescription customRx = new RxPrescriptionData.Prescription(0, "999998", 1002);
+            customRx.setCustomName("Custom Cream");
+            assertThat(RxUtil.checkDiscontinuedBefore(customRx)).isTrue();
+            assertThat(customRx.getLastArchReason()).isEqualTo("ineffectiveTreatment");
+            assertThat(RxUtil.sameMedicationProduct(customRx, nonCustom)).isFalse();
+        }
+    }
+
+    @Test
+    void shouldRecognizeTheDrugRefIngredientInAnOtherwiseMatchingLegacyDiscontinuation() {
+        var staged = new RxPrescriptionData.Prescription(0, null, 0);
+        staged.setGenericName("amoxicillin 500mg capsule");
+        staged.setDosage("500 mg");
+        staged.setDrugForm("capsule");
+        var legacy = new io.github.carlos_emr.carlos.commn.model.Drug();
+        legacy.setCustomName("Amoxicillin");
+        legacy.setDosage("500mg");
+        legacy.setDrugForm("CAP");
+        assertThat(RxUtil.sameMedicationProduct(staged, legacy)).isTrue();
+        legacy.setCustomName("Amoxicillin / clavulanate");
+        assertThat(RxUtil.sameMedicationProduct(staged, legacy)).isFalse();
+        legacy.setCustomName("Amoxicillin");
+        legacy.setDosage("250mg");
+        assertThat(RxUtil.sameMedicationProduct(staged, legacy)).isFalse();
+    }
+
 }

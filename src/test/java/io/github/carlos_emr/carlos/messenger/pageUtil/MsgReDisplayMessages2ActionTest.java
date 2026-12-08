@@ -29,6 +29,8 @@ import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
 
 import java.util.List;
@@ -69,6 +71,7 @@ class MsgReDisplayMessages2ActionTest extends CarlosWebTestBase {
         setSessionAttribute(loggedInInfoKey, mockLoggedInInfo);
         setSessionAttribute("user", TEST_PROVIDER);
 
+        getMockRequest().setMethod("POST");
         action = new MsgReDisplayMessages2Action();
 
         injectField("securityInfoManager", mockSecurityInfoManager);
@@ -142,8 +145,22 @@ class MsgReDisplayMessages2ActionTest extends CarlosWebTestBase {
         String result = executeAction(action);
 
         // Then
-        assertThat(result).isNull();
+        assertThat(result).isEqualTo("none");
         assertThat(getMockResponse().getRedirectedUrl()).contains("index");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    void shouldRejectRestore_whenRequestIsNotPost(String verb) throws Exception {
+        getMockRequest().setMethod(verb);
+        allowPrivilege("_msg", "w");
+        setUpValidSession();
+        action.setMessageNo(new String[] {"100"});
+
+        assertThat(executeAction(action)).isEqualTo("none");
+        assertThat(getMockResponse().getStatus()).isEqualTo(405);
+        assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(mockMessageListDao);
     }
 
     @Test

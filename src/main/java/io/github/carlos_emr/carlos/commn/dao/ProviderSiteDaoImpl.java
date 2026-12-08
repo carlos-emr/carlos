@@ -76,7 +76,8 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
         String sql = "FROM Provider p where p.status = '1' " +
                 "AND p.providerNo NOT LIKE '-%' " +
                 "AND EXISTS( " +
-                "   FROM ProviderSite s WHERE p.providerNo = s.id.providerNo " +
+                "   FROM ProviderSite s, Site st WHERE p.providerNo = s.id.providerNo " +
+                "   AND st.siteId = s.id.siteId AND st.status = 1 " +
                 "   AND s.id.siteId IN ( " +
                 "       SELECT ss.id.siteId FROM ProviderSite ss WHERE ss.id.providerNo = ?1 " +
                 "   )" +

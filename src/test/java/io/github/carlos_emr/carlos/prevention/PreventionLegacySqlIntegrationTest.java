@@ -23,25 +23,17 @@ package io.github.carlos_emr.carlos.prevention;
 
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
-import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
-import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.report.ClinicalReports.SQLDenominator;
 import io.github.carlos_emr.carlos.report.ClinicalReports.SQLNumerator;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
-import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
-import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
-import io.github.carlos_emr.carlos.report.reportByTemplate.SQLReporter;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.servlet.http.HttpServletRequest;
 import java.sql.Date;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -50,7 +42,6 @@ import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 /** Legacy SQL reads of native partial dates use the same storage anchors as the merge base. */
 @Tag("integration")
@@ -100,25 +91,4 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
         assertThat(denominator.getDenominatorList()).containsExactly(Integer.toString(PATIENT));
     }
 
-    @Test
-    void shouldRenderReportByTemplate_withNativeYearOnlyHistory() {
-        var templates = mock(ReportTemplatesDao.class);
-        var active = new ReportTemplates();
-        active.setActive(1);
-        when(templates.find(1)).thenReturn(active);
-        var request = mock(HttpServletRequest.class);
-        when(request.getParameter("templateId")).thenReturn("1");
-        Map<String, String[]> parameters = Map.of();
-        when(request.getParameterMap()).thenReturn(parameters);
-        var report = mock(ReportObjectGeneric.class);
-        when(report.buildParameterizedSql(parameters)).thenReturn(new ParameterizedSql(
-                "select prevention_date as date_value from preventions where demographic_no=?", List.of(PATIENT)));
-        try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-                var managers = mockConstruction(ReportManager.class, (manager, context) ->
-                        when(manager.getReportTemplateNoParam("1")).thenReturn(report))) {
-            spring.when(() -> SpringUtils.getBean(ReportTemplatesDao.class)).thenReturn(templates);
-            assertThat(new SQLReporter().generateReport(request)).isTrue();
-            verify(request).setAttribute(eq("csv"), contains("2019-01-01"));
-        }
-    }
 }

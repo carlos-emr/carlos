@@ -108,8 +108,8 @@ Principles:
 | Class | Handling |
 |---|---|
 | `copy` | Shared table, clinic data → copy shared columns; CARLOS-added columns take their defaults |
-| `reference` | Shared table, CARLOS-seeded reference data → keep CARLOS rows, ignore dump (e.g. `icd9`, `icd10`, `secPrivilege`; the full list is `CLASS_REFERENCE` in `overrides_schema.py`) |
-| `merge` | Shared table containing both seed and clinic rows → anti-join on a natural key: CARLOS seed rows win, clinic rows append (e.g. `property`, `encounterForm`, private billing codes in `billingservice`, the role matrix `secObjPrivilege`/`secObjectName`, `lst_gender`) |
+| `reference` | Shared table, CARLOS-seeded reference data → keep CARLOS rows, ignore dump (e.g. `secPrivilege`, `diagnosticcode`; the full list is `CLASS_REFERENCE` in `overrides_schema.py`) |
+| `merge` | Shared table containing both seed and clinic rows → anti-join on a natural key: CARLOS seed rows win, clinic rows append (e.g. `property`, `encounterForm`, private billing codes in `billingservice`, the role matrix `secObjPrivilege`/`secObjectName`, `lst_gender`, the diagnosis code tables `icd9`/`icd10`/`ichppccode`/`OscarCode`, `measurementMap`). `appointment_status` is the exception to "seed wins": a clinic row that is not a stock OSCAR row wins on its code (`CLINIC_WINS`, issue #6479) |
 | `archive` | O19-only table with patient/clinic data → copy into `o19_archive` + CSV export (see §5) |
 | `drop` | O19-only table from removed infrastructure with no clinical value → **preserved, not discarded**: copied to `o19_archive.<table>` and to `<target>.import_archived_<table>`, and named in the report (Integrator, sharing/XDS, `cr_*` cookie-revolver, report-runner templates, temp tables) |
 
@@ -129,8 +129,13 @@ Principles:
 ### 4.3 Column-level rules
 
 - **CARLOS-added columns**: rely on schema defaults; where semantics need a value
-  (`document.receivedDate` ≈ `observationdate`, `tickler.creation_date` ≈
-  legacy update timestamp) the manifest carries a per-column SQL expression.
+  (`tickler.creation_date` ≈ legacy update timestamp) the manifest carries a
+  per-column SQL expression. `document.receivedDate` (Date Received) is
+  deliberately left empty (#6477): OSCAR 19 never recorded when a document was
+  received, and the observation date is the date of the clinical event, so an
+  empty value ("not recorded") is the accurate one. CDS export then falls back
+  to the copied `contentdatetime` (the filing time), as it does for any undated
+  CARLOS document.
 - **O19-dropped columns** (39 tables): logged per-table with a non-null/non-default
   row count. Ones worth an explicit implementation decision:
   `demographic.preferred_lang`, `document.fileSignature`,
@@ -297,8 +302,8 @@ importer therefore reconciles the role matrix instead of choosing one side:
   `RptByExample.do` sink, or a dead attach route; a clinic copy with none of
   those is a clinic form and is reported (privately, by fid), never
   disabled.
-- `value_exprs` now also cover `document.receivedDate` (= `observationdate`) and
-  `tickler.creation_date` (= legacy `update_date`, else `service_date`, else the
+- `value_exprs` now also cover `document.receivedDate` (= `observationdate`;
+  withdrawn by #6477, which leaves it empty) and `tickler.creation_date` (= legacy `update_date`, else `service_date`, else the
   fixed `UNKNOWN_DATE_SENTINEL` `1970-01-02 00:00:00` rather than the import time,
   so a re-import is reproducible and the value is visibly unknown; O19's
   `0001-01-01` column default and MySQL zero dates count as absent), and a
@@ -628,11 +633,15 @@ have no CARLOS counterpart at all.
    `TOMCAT_KEYSTORE_*`/`TOMCAT_TRUSTSTORE_*`, `BASE_DOCUMENT_DIR`/`DOCUMENT_DIR`
    (set by the CARLOS deployment), `backup_path`, `buildtag`/`version*`.
    These belong to carlos-podman provisioning, and copying an O19 value would
-   break or weaken the new install. (`login_local_ip` — the local-network
-   ranges exempt from the failed-login lockout — is carried, as is
-   `resource_base_url`, the clinic's provider-menu link target; the URL is
-   validated as a plain http(s) URL because the provider JSPs render it into
-   script.)
+   break or weaken the new install. (`login_local_ip` — the address prefix
+   treated as the clinic's own network, which follows the local PIN setting
+   and is exempt from the failed-login lockout — carries when the clinic set
+   its own value. O19's stock `192.168` is not carried: CARLOS ships no
+   prefix, so that whole private range loses the exemption at cutover, and
+   report.txt names the change in a `carlos-default` row.
+   `resource_base_url`, the clinic's provider-menu link target, carries the
+   same way; the URL is validated as a plain http(s) URL because the provider
+   JSPs render it into script.)
 6. **`dropped-flag`** — O19 keys for modules CARLOS removed are *not* carried but
    are itemized in the report so nobody assumes the feature still works:
    BORN (`born*`), Integrator (`INTEGRATOR_*`), MyOSCAR/PHR (`MY_OSCAR`,
@@ -709,7 +718,7 @@ checks, UI smoke — before clinical use.
   CalVer-shaped). `test_manifest_integrity.py` (stdlib unittest, in
   `scripts/migration/o19/tests/`) refuses any unclassified table.
 - Current classification (580 O19 tables at commit `a7900d5`): 338 copy /
-  36 merge / 23 reference / 155 archive (patient-data subset flagged for the
+  41 merge / 18 reference / 155 archive (patient-data subset flagged for the
   B1 blocker; includes security/session tokens and unfinished OAuth handshakes, which
   remain archived; established OAuth access tokens are copied live) / 28 drop / 0 unknown. Four
   copy-class credential tables (`ServiceClient`, `ServiceAccessToken`, `oscarKeys`, `publicKeys`)
@@ -726,11 +735,13 @@ checks, UI smoke — before clinical use.
     `report_filter`) are archived, and twins O19's own updates already dropped
     (`facility`, `Vacancy`) fall to the unknown-table flow on unpatched sites.
 - Seeded shared tables get three explicit treatments: `reference` (CARLOS
-  wins: ICD, `secPrivilege`, error codes…), **`replace_seed`** (seed rows
+  wins: `secPrivilege`, error codes…), **`replace_seed`** (seed rows
   deleted, clinic rows copied id-intact because clinic data references those
   ids: `issue`, `program`, `clinic`, schedule config, role matrix), and
   `merge` on a natural key with surrogate-id reassignment flagged for the ETL
-  (`measurementType`, `billingservice`, lookup lists…).
+  (`measurementType`, `billingservice`, lookup lists…). Issue #6479 moved
+  `measurementMap`, `icd9`, `icd10`, `ichppccode`, and `OscarCode` from
+  `reference` to `merge`.
 - Vendored fixtures (`scripts/migration/o19/fixtures/`, provenance in
   `PROVENANCE.md`): O19 `release/demo.sql` (GPL v2 header preserved), stock
   `oscar_mcmaster.properties`, a synthetic clinic-example properties file

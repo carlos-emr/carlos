@@ -72,10 +72,19 @@ public final class MariaDbCompatibilityDriver implements Driver {
 
     /** Opens MariaDB transport and retains the installed Connector/J conversion policy for every derived JDBC object. */
     @Override public Connection connect(String url, Properties info) throws SQLException {
+        return connect(url, info, 0);
+    }
+
+    /** Opens a reporting connection using positive transport limits bounded by its request budget. */
+    public Connection connect(String url, Properties info, int maxWaitMillis) throws SQLException {
         if (!acceptsURL(url)) return null;
         var settings = MariaDbJdbcCompatibility.settings(url, info == null ? new Properties() : info);
         Properties properties = settings.properties();
         properties.putIfAbsent("connectTimeout", "0");
+        if (maxWaitMillis > 0) {
+            capTimeout(properties, "connectTimeout", maxWaitMillis);
+            capTimeout(properties, "socketTimeout", maxWaitMillis);
+        }
         Connection connection = delegate.connect(settings.url(), properties);
         if (connection == null) throw new SQLException("Database driver rejected configured URL", "08001");
         var nativeConnection = connection.unwrap(org.mariadb.jdbc.Connection.class);
@@ -87,6 +96,16 @@ public final class MariaDbCompatibilityDriver implements Driver {
                 TimeZone.getDefault(), nativeConnection.getContext().getConnectionTimeZone(),
                 Boolean.parseBoolean(properties.getProperty("preserveInstants", TRUE_OPTION)));
         return (Connection) wrap(connection, Connection.class, null, null, policy);
+    }
+
+    private static void capTimeout(Properties properties, String key, int maxMillis) throws SQLException {
+        int configured;
+        try {
+            configured = Integer.parseInt(properties.getProperty(key, "0"));
+        } catch (NumberFormatException e) {
+            throw new SQLException("Invalid reporting transport timeout", "08001", e);
+        }
+        properties.setProperty(key, Integer.toString(configured > 0 ? Math.min(configured, maxMillis) : maxMillis));
     }
 
     /** Accepts both existing MySQL URLs and MariaDB URLs handled by the configuration adapter. */

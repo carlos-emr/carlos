@@ -85,15 +85,22 @@ public class MsgSendDemographicMessage2Action extends ActionSupport {
     /**
      * Security manager for enforcing write permissions on messaging operations.
      */
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
     /**
-     * Default constructor for MsgSendDemographicMessage2Action.
-     * 
-     * <p>Creates a new instance of the action. No initialization is required
-     * as all dependencies are injected via Spring.</p>
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
      */
     public MsgSendDemographicMessage2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public MsgSendDemographicMessage2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**

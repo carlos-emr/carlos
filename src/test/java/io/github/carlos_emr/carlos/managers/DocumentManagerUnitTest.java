@@ -62,6 +62,24 @@ import static org.mockito.Mockito.*;
 @SuppressWarnings("java:S8692")
 class DocumentManagerUnitTest extends CarlosUnitTestBase {
 
+    @Test
+    void shouldReturnOnlyReadableRecords_fromAnOrderedSyncBatch() {
+        Date after = new Date(1000);
+        Document first = mock(Document.class);
+        Document second = mock(Document.class);
+        when(first.getId()).thenReturn(1);
+        when(second.getId()).thenReturn(2);
+        when(first.getUpdatedatetime()).thenReturn(new Date(2000));
+        when(second.getUpdatedatetime()).thenReturn(new Date(2000));
+        when(mockDocumentDao.findByUpdateDateAndId(after, Integer.MAX_VALUE, 3)).thenReturn(List.of(first, second));
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", "")).thenReturn(true);
+
+        List<Document> visible = manager.getDocumentsUpdateAfterDateForSync(loggedInInfo, after, 2,
+                rows -> rows.stream().filter(row -> row == second).toList());
+
+        assertThat(visible).containsExactly(second);
+    }
+
     @Mock private DocumentDao mockDocumentDao;
     @Mock private CtlDocumentDao mockCtlDocumentDao;
     @Mock private NioFileManager mockNioFileManager;
@@ -415,6 +433,45 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("getDocumentsByProgramProviderDemographicDate")
     class GetDocumentsByProgramProviderDemographicDate {
+
+        @Test
+        void shouldFillScopedPageAfterFilteringAndKeepItsVisibleTimestampGroup() {
+            Date after = new Date(1_000);
+            Date shared = new Date(2_000);
+            Document deniedFirst = new Document(1);
+            deniedFirst.setUpdatedatetime(shared);
+            Document deniedSecond = new Document(2);
+            deniedSecond.setUpdatedatetime(shared);
+            Document readableFirst = new Document(3);
+            readableFirst.setUpdatedatetime(shared);
+            Document readableSecond = new Document(4);
+            readableSecond.setUpdatedatetime(shared);
+            when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_edoc", "r", null))
+                    .thenReturn(true);
+            when(mockDocumentDao.findByProgramProviderDemographicUpdateDateAndId(
+                    5, "999998", 100, after, Integer.MAX_VALUE, 2))
+                    .thenReturn(List.of(deniedFirst, deniedSecond));
+            when(mockDocumentDao.findByProgramProviderDemographicUpdateDateAndId(
+                    5, "999998", 100, shared, 2, 2))
+                    .thenReturn(List.of(readableFirst, readableSecond));
+            when(mockDocumentDao.findByProgramProviderDemographicUpdateDateAndId(
+                    eq(5), eq("999998"), eq(100), eq(shared), eq(3), anyInt()))
+                    .thenReturn(List.of(readableSecond));
+
+            assertThat(manager.getDocumentsByProgramProviderDemographicDateForSync(
+                    loggedInInfo, 5, "999998", 100, after, 1,
+                    rows -> rows.stream().filter(row -> row.getDocumentNo() >= 3).toList()))
+                    .containsExactly(readableFirst, readableSecond);
+        }
+
+        @Test
+        void shouldRequireDocumentReadPrivilegeBeforeOpeningAScopedPage() {
+            assertThatThrownBy(() -> manager.getDocumentsByProgramProviderDemographicDateForSync(
+                    loggedInInfo, 5, "999998", 100, new Date(1_000), 1, List::copyOf))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("_edoc");
+            verifyNoInteractions(mockDocumentDao);
+        }
 
         @Test
         @DisplayName("should return documents for program-provider-demographic-date criteria")

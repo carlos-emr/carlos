@@ -49,6 +49,7 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.time.DateUtils;
 import org.openpdf.text.DocumentException;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -230,19 +231,13 @@ public class ConsultationManagerImpl implements ConsultationManager {
         filter.setSortDir(SORTDIR.asc);
 
         List<ConsultationRequestSearchResult> results = search(loggedInInfo, filter);
-        boolean outstanding = false;
-        for (ConsultationRequestSearchResult result : results) {
-            if (result.getReferralDate() != null) {
-                Calendar cal = Calendar.getInstance();
-                cal.setTime(result.getReferralDate());
-                cal.roll(Calendar.MONTH, true);
-                if (new Date().after(cal.getTime())) {
-                    outstanding = true;
-                    break;
-                }
-            }
-        }
-        return outstanding;
+        Date now = new Date();
+        return results.stream().map(ConsultationRequestSearchResult::getReferralDate)
+                .anyMatch(referralDate -> isOutstandingReferral(referralDate, now));
+    }
+
+    static boolean isOutstandingReferral(Date referralDate, Date asOf) {
+        return referralDate != null && asOf.after(DateUtils.addMonths(referralDate, 1));
     }
 
     @Override
@@ -604,7 +599,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
         result.setLastFollowUp(consultRequest.getFollowUpDate());
         result.setMrpSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.provider(loggedInInfo, provider));
         result.setReferralDate(consultRequest.getReferralDate());
-        result.setServiceName(consultationServices.getServiceDesc());
+        result.setServiceName(consultationServices == null ? null : consultationServices.getServiceDesc());
         result.setStatus(consultRequest.getStatus());
         result.setUrgency(consultRequest.getUrgency());
 

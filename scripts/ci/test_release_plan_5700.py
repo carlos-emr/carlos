@@ -13,6 +13,15 @@ import release_verification as gate
 from junit_evidence import EvidenceError, display_literal
 
 
+def native_family_selected(family, required_cases, selectors):
+    if any(fnmatch.fnmatchcase(family, selector) for selector in selectors):
+        return True
+    # Surefire checks execution counts, including each invocation of a parameterized method.
+    # A method-only selection must include every specifically required method.
+    return bool(required_cases) and all(
+        f'{family}#{case}' in selectors for case in required_cases)
+
+
 class RequiredExecutionsTest(unittest.TestCase):
     def test_permission_skips_require_a_real_covered_unprivileged_lane(self):
         plan = gate.load_plan()
@@ -91,9 +100,24 @@ class RequiredExecutionsTest(unittest.TestCase):
                              if value.startswith('-Dtest=')).split(',')
             for family, count in contract.REQUIRED[mode].items():
                 with self.subTest(mode=mode, family=family):
-                    self.assertGreaterEqual(check['requiredFamilies'].get(family, 0), count)
-                    self.assertTrue(any(fnmatch.fnmatchcase(family, selector) for selector in selectors),
-                                    'Required native family omitted from Maven selection: ' + family)
+                    minimum_cases = check['requiredFamilies'].get(family, 0)
+                    self.assertGreaterEqual(minimum_cases, count)
+                    self.assertTrue(native_family_selected(family,
+                                                          contract.REQUIRED_CASES.get(family, set()), selectors),
+                                    'Required native cases omitted from Maven selection: ' + family)
+
+    def test_method_selections_must_cover_the_named_contract(self):
+        family = 'DrugDaoIntegrationTest'
+        name = 'shouldScopeScriptLookup_toPersistedPatientOwnership'
+        selector = f'{family}#{name}'
+        self.assertTrue(native_family_selected(family, {name}, [selector]))
+        self.assertTrue(native_family_selected(family, {name}, [selector, selector]))
+        self.assertTrue(native_family_selected(family, {name}, ['*DaoIntegrationTest']))
+        for required, selectors in (({name}, []), ({name}, [f'{family}#differentTest']),
+                                    ({name}, [f'OtherIntegrationTest#{name}']),
+                                    ({name, 'otherTest'}, [selector]), (set(), [selector])):
+            with self.subTest(cases=required, selectors=selectors):
+                self.assertFalse(native_family_selected(family, required, selectors))
 
     def test_removing_one_manual_province_is_rejected(self):
         plan = gate.read_json(gate.DEFAULT_PLAN)

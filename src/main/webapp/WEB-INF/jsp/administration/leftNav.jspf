@@ -29,6 +29,10 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="java.util.Properties" %>
@@ -303,21 +307,20 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						<li><a href="${ctx}/form/formXmlUpload" class="contentLink"><fmt:message key="admin.admin.btnImportFormData"/></a></li>
 						</security:oscarSec>
 					
-					<li><a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms">
-						<fmt:message key="eform.showmyform.msgManageEFrm"/>
-					</a></li>
+					<% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
+					        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
+						<li><a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms">
+							<fmt:message key="eform.showmyform.msgManageEFrm"/>
+						</a></li>
+						<li><a href="javascript:void(0);" onclick="window.open('${ctx}/eform/visualEformEditor', '_blank'); return false;"><fmt:message key="eform.visual.editor.title"/></a></li>
+						<li><a href="${ctx}/eform/efmimagemanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultImageUpload">
+							<fmt:message key="admin.admin.btnUploadImage"/>
+						</a></li>
+						<li><a href="${ctx}/eform/efmmanageformgroups${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultFormsGroups">
+							<fmt:message key="admin.admin.frmGroups"/>
+						</a></li>
+					<% } %>
 
-					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.eform" rights="w" reverse="<%=false%>">
-				<li><a href="javascript:void(0);" onclick="window.open('${ctx}/eform/visualEformEditor', '_blank'); return false;"><fmt:message key="eform.visual.editor.title"/></a></li>
-				</security:oscarSec>
-
-				<li><a href="${ctx}/eform/efmimagemanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}"  class="contentLink defaultImageUpload">
-						<fmt:message key="admin.admin.btnUploadImage"/>
-					</a></li>
-					<li><a href="${ctx}/eform/efmmanageformgroups${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultFormsGroups">
-						<fmt:message key="admin.admin.frmGroups"/>
-					</a></li>
-		
 					<li><a href="${ctx}/eform/efmmanageindependent" class="contentLink">
 						<fmt:message key="admin.admin.frmIndependent"/>
 					</a></li>
@@ -348,7 +351,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			
 				<ul>
 				
-				<security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardManager" rights="w" reverse="<%=false%>" >
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardManager" rights="r" reverse="<%=false%>" >
 					<li>
 						<a href="javascript:void(0);" class="xlink" rel="${ctx}/web/dashboard/admin/DashboardManager" >
 							<fmt:message key="dashboard.dashboardmanager.title"/>
@@ -590,6 +593,16 @@ Properties oscarVariables = CarlosProperties.getInstance();
 	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.flowsheet" rights="r">
 		<c:set var="canSeeSystemManagement" value="${true}" />
 	</security:oscarSec>
+	<%
+		LoggedInInfo flowsheetLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
+		SecurityInfoManager flowsheetSecurity = SpringUtils.getBean(SecurityInfoManager.class);
+		pageContext.setAttribute("canCreateFlowsheet", flowsheetLogin != null
+				&& (flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin", SecurityInfoManager.WRITE, null)
+						|| flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin.flowsheet", SecurityInfoManager.WRITE, null)));
+	%>
+	<c:if test="${canCreateFlowsheet}">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</c:if>
 	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.misc" rights="r">
 		<c:set var="canSeeSystemManagement" value="${true}" />
 	</security:oscarSec>
@@ -693,8 +706,10 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewKeygenKeyManager"><fmt:message key="admin.admin.keyPairGen"/></a></li>
 <%--					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/FacilityManager"><fmt:message key="admin.admin.manageFacilities"/></a></li>--%>
-					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet"><fmt:message key="admin.admin.newFlowsheet"/></a></li>
 					</security:oscarSec>
+					<c:if test="${canCreateFlowsheet}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet"><fmt:message key="admin.admin.newFlowsheet"/></a></li>
+					</c:if>
 					<%-- Same objects and right as ManageFlowsheets2Action's view gate: read on any one
 					     opens the list, and the page offers enable/disable and upload only to a writer
 					     (issue #4623). One tag per object, as combined tags collapse each role's grants. --%>

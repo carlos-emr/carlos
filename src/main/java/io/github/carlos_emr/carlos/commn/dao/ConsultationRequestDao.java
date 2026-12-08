@@ -152,6 +152,9 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
      * @since 2026-04-11
      */
     List<ConsultationRequestListItemDTO> findConsultationDTOsByDemographicId(Integer demographicId);
+    /** Gets the current consultation patient for attachment authorization without locking the row. */
+    Integer findAttachmentPatient(Integer id);
+
     ConsultationRequest lockForAttachmentSync(Integer id);
 
 }

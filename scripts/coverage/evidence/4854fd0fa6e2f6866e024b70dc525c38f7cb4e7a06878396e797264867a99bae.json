@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e4784e45fdd9ecd6634fe4c85516fd571b1b9062",
+  "comparisonSha256": "3dd8724a431e2f75a508d95940a7432f1caa054d843d3ae916354ba88b1d1f92",
+  "baselineCommit": "7dedd95b2ffce85f6e79ec8b720185299eb884d7",
+  "baselineSourceTree": "e4784e45fdd9ecd6634fe4c85516fd571b1b9062",
+  "baselineTestSourceTree": "8768407d54ce59ccbbbfa01c8198769f461eea46",
+  "baselineReportSha256": "8f3209e0cca0242a9039851981b6bc56b2391885a432653fbc8e6fcc9748a587",
+  "baselineLane": "Ubuntu 26.04 reporting and JDBC lane including real JPA report-template upload rollback and Jasper rendering. The native-only statement-limit case is routed to physical MariaDB.",
+  "baselineTestCounts": {
+    "tests": 684,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "c47120dc7a3461cfe2777bf911255354d02b42dab146446eeefcf920a0d247d7",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.ReportConfigurationDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.db.LegacyJdbcQueryUnitTest",
+    "io.github.carlos_emr.carlos.db.ReportAbortRequestCleanupUnitTest",
+    "io.github.carlos_emr.carlos.db.ReportQueryDeadlineUnitTest",
+    "io.github.carlos_emr.carlos.report.ReportActionSecurityMigrationUnitTest",
+    "io.github.carlos_emr.carlos.report.ReportByTemplateLayoutJspIntegrationTest",
+    "io.github.carlos_emr.carlos.report.ReportByTemplateLayoutJspRegressionUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptByExampleDataReportingAccountIntegrationTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportBinaryReadersUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportByTemplateLimitMessagesUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportConnectionLeaseIntegrationTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloadsUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportManagerReportingUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGenericUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportResultBudgetUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoringUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateEmptyParameterUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateReportingAccountIntegrationTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.SQLReporterCsvUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.SQLReporterSessionStorageTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.actions.ManageTemplates2ActionUnitTest",
+    "io.github.carlos_emr.carlos.utility.MariaDbCompatibilityDriverNumberUnitTest",
+    "io.github.carlos_emr.carlos.utility.MariaDbCompatibilityDriverUnitTest",
+    "io.github.carlos_emr.carlos.utility.MariaDbLegacyBooleanOptionUnitTest"
+  ],
+  "baselineExecutionDataSha256": "c59731806fdd1f4193e40a9ed701dc6c1f3e954deefdd0a634a94e8ef9e05308",
+  "baselineRun": {
+    "kind": "focused",
+    "pullRequest": 6529,
+    "pullRequestHeadBeforeMeasurement": "7eb0df0cbe595f51d998e07576c592a17ab85e80",
+    "os": "Ubuntu 26.04.1 LTS",
+    "jdk": "OpenJDK 25.0.5.1+2-1-26.04.1-Ubuntu",
+    "maven": "Apache Maven 3.9.12",
+    "command": [
+      "mvn -B -o -s /maven-settings.xml -Dmaven.repo.local=/m2 -DbuildNumber=<measured test commit> -Dtest=<selected whole classes> -Dtest.forkCount=1 -Dtest.reportsDirectory=/src/target/surefire-reports-reviewed-candidate jacoco:prepare-agent surefire:test",
+      "mvn -B -o -s /maven-settings.xml -Dmaven.repo.local=/m2 -DbuildNumber=<measured test commit> -Dtest=RptByExampleDataReportingAccountIntegrationTest#shouldGrantOnlyReportableTables_whenProvisionedFromShippedList+shouldReturnRows_whenQueryReadsReportableTable -Dtest.forkCount=1 -Dtest.reportsDirectory=/src/target/surefire-reports-reviewed-candidate jacoco:prepare-agent surefire:test jacoco:report"
+    ],
+    "scope": "Source rows listed here. This focused run does not qualify the release coverage union.",
+    "measuredTestCommit": "7dedd95b2ffce85f6e79ec8b720185299eb884d7",
+    "productionBuild": {
+      "reusedSourceCommit": "a0f0c50546a785a7a594810ee58c6bec2651b117",
+      "recompile": "Reused the exact Ubuntu production output and recompiled the four modified Java sources with javac --release 25 -g -parameters -proc:none and the resolved Maven classpath."
+    },
+    "testRecompile": "Recompiled the edited test sources with javac --release 25 -g -parameters -proc:none and the resolved Surefire classpath. Standalone budget probe compilation also passed.",
+    "expectedSkips": [
+      "ReportConnectionLeaseIntegrationTest.shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection runs on the physical MariaDB lane."
+    ]
+  },
+  "productionClasses": {
+    "count": 7851,
+    "manifestSha256": "8d9d91a05e28c9f23f9b61f851743899282576e27f9d1df5e2dcb620ea8476de",
+    "manifestFormat": "SHA-256 of sorted compact JSON mapping compiled class paths to byte SHA-256, followed by LF."
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/db/LegacyJdbcQuery.java": {
+      "coveredLines": 55,
+      "missedLines": 6,
+      "coveredInstructions": 252,
+      "missedInstructions": 28,
+      "coveredBranches": 28,
+      "missedBranches": 9
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ViewReport2Action.java": {
+      "coveredLines": 10,
+      "missedLines": 0,
+      "coveredInstructions": 50,
+      "missedInstructions": 0,
+      "coveredBranches": 9,
+      "missedBranches": 3
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportManager.java": {
+      "coveredLines": 188,
+      "missedLines": 22,
+      "coveredInstructions": 896,
+      "missedInstructions": 112,
+      "coveredBranches": 120,
+      "missedBranches": 24
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportTemplateAuthoring.java": {
+      "coveredLines": 6,
+      "missedLines": 0,
+      "coveredInstructions": 42,
+      "missedInstructions": 0,
+      "coveredBranches": 12,
+      "missedBranches": 0
+    }
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/db/LegacyJdbcQuery.java": {
+      "lines": 90.1639344262295,
+      "instructions": 90.0,
+      "branches": 75.67567567567568,
+      "sourceBlob": "25448e4b6950689e67e89b5957613fbaf56d600a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ViewReport2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "sourceBlob": "1261ea2531677e35b6523c7ce1f326f04e48f0be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportManager.java": {
+      "lines": 89.52380952380952,
+      "instructions": 88.88888888888889,
+      "branches": 83.33333333333333,
+      "sourceBlob": "5353a6e104201a87bb5465938fdf7ccdadec7a3e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportTemplateAuthoring.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f6dc3aee42826849f3b66a308b390514b9e0f766"
+    }
+  },
+  "baselinePriorEvidenceSha256": "76e0bf8415f293c98b806ea6c14db045d73b0efed76c277898b9c45a65c1e819"
+}

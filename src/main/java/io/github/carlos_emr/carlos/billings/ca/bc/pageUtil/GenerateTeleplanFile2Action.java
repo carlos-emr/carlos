@@ -49,7 +49,9 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -101,6 +103,17 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
             return SUCCESS;
         }
 
+        // The _billing w gate above admits every billing writer, but generating marks the selected
+        // providers' claims billed. Hold this route to the same provider/site/team scope as the legacy
+        // generator (ViewGenTeleplanGroupReport2Action): the selection is checked here, before anything
+        // is read, and every practitioner the files cover is checked before the batch is committed.
+        String selection = request.getParameter("providers");
+        ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
+        BcTeleplanAccessValidator.requireGeneratePrivilege(securityInfoManager, loggedInInfo, selection,
+                providerDataDao, null, null);
+        BcTeleplanAccessValidator.Scope writeScope = BcTeleplanAccessValidator.resolveGenerateScope(
+                securityInfoManager, loggedInInfo, providerDataDao, null, null);
+
         String home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
         String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
 
@@ -133,6 +146,16 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
                 teleplanWr.setDemographicManager(demographicManager);
                 TeleplanSubmission submission = teleplanWr.getSubmission(LoggedInInfo.getLoggedInInfoFromSession(request), testRun, pdArr, dataCenterId);
 
+                if (submission.getNumClaims() == 0) {
+                    throw new IllegalStateException("No eligible claims in the selected Teleplan batch");
+                }
+                // A corrected invoice can carry claim lines of a practitioner outside the selection, so
+                // refuse before any file is written or claim marked billed.
+                for (String practitioner : submission.getCoveredPractitioners()) {
+                    if (!writeScope.permitsOhipNo(practitioner)) {
+                        throw new SecurityException("missing required sec object (_admin.billing)");
+                    }
+                }
                 BillActivityDAO bActDao = new BillActivityDAO();
                 String batchCount = bActDao.getNextMonthlySequence("");
 
@@ -141,7 +164,7 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
                 String filename = "H" + bActDao.getMonthCode() + UtilDateUtilities.getToday("yyMMdd_HHmmss") + "_" + Misc.forwardZero(batchCount, 3);
 
                 MiscUtils.getLogger().debug("filename: " + filename + " home_dir " + home_dir);
-                MiscUtils.getLogger().debug(submission.toString());
+                MiscUtils.getLogger().debug("Preparing Teleplan batch with {} claims", submission.getNumClaims());
             
             
             /*
@@ -155,6 +178,9 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
 
                 return null;
             });
+        } catch (SecurityException refused) {
+            // An out-of-scope practitioner is an authorization failure, not an export error.
+            throw refused;
         } catch (Exception failure) {
             var error = io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors.describe(failure);
             MiscUtils.getLogger().error("BC Teleplan generation failed: " + error.message(),

@@ -72,7 +72,7 @@ function add_team(form) {
 
 
     <td>
-		<a onclick="deleteTeam('${carlos:forJavaScript(team.id)}');return false;" href="javascript:void(0);"> Delete </a>
+		<a onclick="deleteTeam('${carlos:forJavaScriptAttribute(team.id)}');return false;" href="javascript:void(0);"> Delete </a>
     </td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(team.name))}" data-sort-type="${carlos:tableSortType(team.name)}">${carlos:forHtml(team.name)}</td>
     <td>

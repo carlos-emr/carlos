@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
+import java.util.List;
 
 import jakarta.ws.rs.core.Response;
 
@@ -33,8 +34,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 
+import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
@@ -186,7 +190,7 @@ class PersonaServiceEndpointTest extends CarlosRestTestBase {
                 .thenReturn(0);
             when(mockConsultationManager.isConsultResponseEnabled()).thenReturn(false);
             when(mockConsultationManager.isConsultRequestEnabled()).thenReturn(false);
-            when(mockDashboardManager.getDashboards(any(LoggedInInfo.class)))
+            when(mockDashboardManager.getActiveDashboards(any(LoggedInInfo.class)))
                 .thenReturn(Collections.emptyList());
 
             Response response = request().path("/persona/navbar").get();
@@ -220,5 +224,27 @@ class PersonaServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/program").isArray()).isTrue();
             assertThat(wireJson.at("/program")).hasSize(0);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"navbar, Dashboard - Synthetic dashboard", "dashboardMenu, Synthetic dashboard"})
+    void shouldShowActiveDashboard_whenProviderOpensMenu(String endpoint, String label) {
+        Provider provider = new Provider();
+        provider.setProviderNo("100");
+        when(mockLoggedInInfo.getLoggedInProvider()).thenReturn(provider);
+        Dashboard dashboard = new Dashboard();
+        dashboard.setId(123);
+        dashboard.setName("Synthetic dashboard");
+        dashboard.setActive(true);
+        when(mockDashboardManager.getActiveDashboards(any(LoggedInInfo.class))).thenReturn(List.of(dashboard));
+
+        Response response = request().path("/persona/" + endpoint).get();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(responseJson(response).at("/menus/menu/items").findValues("dropdownItems"))
+                .anySatisfy(items -> assertThat(items).anySatisfy(item -> {
+                    assertThat(item.path("id").intValue()).isEqualTo(123);
+                    assertThat(item.path("label").textValue()).isEqualTo(label);
+                }));
     }
 }

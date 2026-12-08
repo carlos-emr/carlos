@@ -141,6 +141,7 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action", "setAddUploadFile", File.class),
                 binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action", "setAddUploadFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action", "setAddUploadFileFileName", String.class),
+                binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action", "setFileName", String.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUpload2Action", "setImportFiles", List.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUpload2Action", "setImportFilesContentType", List.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUpload2Action", "setImportFilesFileName", List.class),

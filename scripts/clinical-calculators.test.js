@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const {
   ARITHMETIC_CASES, CORONARY_OUTSIDE_TABLE_AGES, FRACTURE_BELOW_TABLE_AGE, FRACTURE_CASES, INVALID_AGE_CASES,
@@ -297,6 +298,55 @@ test('the coronary point-count parser reads the page\'s actual output format', (
   assert.equal(parsePointCount("Enter the patient's age as a whole number from 20 to 79 before calculating."), '');
 });
 
+test('coronary calculator keeps its prediction until the encounter editor inserts it', () => {
+  let editor = {value: 'Existing note', disabled: true};
+  const chart = vm.createContext({
+    caseNote: 'caseNote',
+    document: {forms: {caseManagementEntryForm: {}}, getElementById: () => editor},
+    adjustCaseNote() {}, setCaretPosition() {},
+  });
+  const chartSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+  vm.runInContext(chartSource.slice(chartSource.indexOf('var noteSignPreflightPending'), chartSource.indexOf('function writeToEncounterNote(')), chart);
+  function popup(jsp, end, result) {
+    const context = vm.createContext({
+      closeCount: 0,
+      document: {second: {prediction: {value: result}}},
+      window: {opener: chart, close() { context.closeCount++; }},
+    });
+    vm.runInContext(jsp.slice(jsp.indexOf('var pastewin;'), jsp.indexOf(end)), context);
+    return context;
+  }
+  const coronary = popup(CORONARY_JSP, 'function setChart(', 'Coronary risk');
+  const fracture = popup(FRACTURE_JSP, 'function QueryString(', 'Fracture risk');
+
+  coronary.write2Parent();
+  assert.equal(coronary.closeCount, 0, 'an ordinary save refused the paste');
+  assert.equal(editor.value, 'Existing note');
+
+  editor.disabled = false;
+  chart.noteSignPreflightPending = true;
+  coronary.write2Parent();
+  editor = {value: 'Replacement note'};
+  chart.releaseHeldNoteInsertions();
+  assert.equal(coronary.closeCount, 0, 'a discarded editor leaves the popup available for retry');
+  assert.equal(editor.value, 'Replacement note');
+
+  chart.noteSignPreflightPending = true;
+  for (const calculator of [coronary, fracture]) {
+    calculator.write2Parent();
+    calculator.write2Parent();
+    assert.equal(calculator.closeCount, 0, 'the signing check has held the paste');
+  }
+  coronary.document.second.prediction.value = 'Recalculated coronary risk';
+  coronary.write2Parent();
+  coronary.document.second.prediction.value = 'Unsubmitted calculation';
+  assert.equal(editor.value, 'Replacement note');
+  assert.equal(chart.releaseHeldNoteInsertions(), 2);
+  assert.equal(editor.value, 'Replacement note\nRecalculated coronary risk\nFracture risk');
+  assert.equal(coronary.closeCount, 1);
+  assert.equal(fracture.closeCount, 1);
+});
+
 test('the calculators are reached by clicking, never by their URL', () => {
   assert.ok(SOURCE.includes('a[onclick*="ViewCalculators"]'));
   const navigation = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/navigation.jsp'), 'utf8');
@@ -342,9 +392,9 @@ test('the run refuses to report success having computed nothing', () => {
   assert.match(SOURCE, /fracture\.computed\.length >= 5/);
   assert.match(SOURCE, /fracture\.refused\.length >= 6 && coronary\.refused\.length >= 7/);
   assert.match(SOURCE, /arithmetic\.length >= 4/);
-  assert.match(SOURCE, /risk\.refused\.length >= 8/);
-  const { FRAMINGHAM_REFUSALS, UKPDS_REFUSALS } = require('./clinical-calculators-playwright-checks');
-  assert.ok(FRAMINGHAM_REFUSALS.length + UKPDS_REFUSALS.length >= 8, 'the risk-calculator floor must be reachable');
+  assert.match(SOURCE, /await assertRetiredRiskBookmarks\(context, config.baseUrl\)/);
+  assert.match(SOURCE, /\['index.html', 'diabetic.html'\]/);
+  assert.match(SOURCE, /response.status\(\) === 403/);
   assert.ok(FRACTURE_CASES.length >= 5, 'the floor must be reachable');
   // The fracture page refuses INVALID_AGE_CASES plus the below-table age.
   assert.ok(INVALID_AGE_CASES.length + 1 >= 6 && INVALID_AGE_CASES.length >= 5, 'the floor must be reachable');

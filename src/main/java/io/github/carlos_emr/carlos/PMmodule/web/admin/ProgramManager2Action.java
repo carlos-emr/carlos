@@ -27,15 +27,16 @@
 
 package io.github.carlos_emr.carlos.PMmodule.web.admin;
 
-import java.io.IOException;
 import java.text.SimpleDateFormat;
 
+import java.io.IOException;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -82,6 +83,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.match.IMatchManager;
 import io.github.carlos_emr.carlos.match.MatchManager;
 import io.github.carlos_emr.carlos.match.MatchManagerException;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -121,6 +123,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @since 2005-10-01
  */
 public class ProgramManager2Action extends ActionSupport {
+    private static final Set<String> POST_ONLY_METHODS = Set.of(
+            "assign_role", "assign_team", "assign_team_client", "assign_status_client",
+            "delete", "delete_access", "delete_function", "delete_provider", "delete_team", "delete_status",
+            "remove_queue", "remove_team", "save", "save_restriction_settings", "save_vacancy",
+            "save_vacancy_template", "save_access", "save_function", "save_provider", "save_team", "save_status",
+            "saveVacancyStatus", "disable_restriction", "enable_restriction", "activeTmplStatus", "inactiveTmplStatus");
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -139,10 +148,10 @@ public class ProgramManager2Action extends ActionSupport {
     //private RoleManager roleManager;
     private RolesManager roleManager = SpringUtils.getBean(RolesManager.class);
     private FunctionalCentreDao functionalCentreDao = SpringUtils.getBean(FunctionalCentreDao.class);
-    private static VacancyTemplateDao vacancyTemplateDAO = SpringUtils.getBean(VacancyTemplateDao.class);
-    private static CriteriaDao criteriaDAO = SpringUtils.getBean(CriteriaDao.class);
+    private final VacancyTemplateDao vacancyTemplateDAO = SpringUtils.getBean(VacancyTemplateDao.class);
+    private final CriteriaDao criteriaDAO = SpringUtils.getBean(CriteriaDao.class);
     //private static CriteriaTypeDao criteriaTypeDAO = SpringUtils.getBean(CriteriaTypeDao.class);
-    private static CriteriaTypeOptionDao criteriaTypeOptionDAO = SpringUtils.getBean(CriteriaTypeOptionDao.class);
+    private final CriteriaTypeOptionDao criteriaTypeOptionDAO = SpringUtils.getBean(CriteriaTypeOptionDao.class);
     //private static CriteriaSelectionOptionDao criteriaSelectionOptionDAO = (CriteriaSelectionOptionDao) SpringUtils.getBean(CriteriaSelectionOptionDao.class);
 
     private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
@@ -291,11 +300,18 @@ public class ProgramManager2Action extends ActionSupport {
      *
      * @return String result name for Struts 2 result mapping
      */
-    public String execute() {
+    @Override
+    public String execute() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String method = request.getParameter("method");
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pmm_management", "w", null)) {
             throw new SecurityException("missing required sec object (_pmm_management)");
+        }
+
+        if (method != null && POST_ONLY_METHODS.contains(method) && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
         }
 
         if ("edit".equals(method)) {
@@ -388,21 +404,14 @@ public class ProgramManager2Action extends ActionSupport {
             searchFacilityId = "0";
         }
 
-        String providerNo = (String) request.getSession().getAttribute("user");
-        String userrole = (String) request.getSession().getAttribute("userrole");
-        if (userrole == null) {
-            userrole = "";
-        }
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String providerNo = loggedInInfo != null && loggedInInfo.getLoggedInProviderNo() != null
+                ? loggedInInfo.getLoggedInProviderNo()
+                : (String) request.getSession().getAttribute("user");
 
         List<Program> list = null;
         if ("".equals(searchStatus) || "Any".equals(searchStatus)) {
-            // what is 'any' used for? Temporarily commented them out.
-            // when click 'program list' on PMM, it will not display community programs, only display bed and service programs.
-            // searchStatus = "Any";
-            // searchType = "Any";
-            // searchFacilityId = "0";
-
-            if (userrole.indexOf("admin") != -1) {
+            if (OscarRoleObjectPrivilege.hasExactActiveRole(securityInfoManager, loggedInInfo, "admin")) {
                 list = programManager.getAllPrograms();
             } else {
                 list = programManager.getProgramDomain(providerNo);
@@ -1347,7 +1356,10 @@ public class ProgramManager2Action extends ActionSupport {
 
         if (StringUtils.isNotEmpty(programId)) {
             request.setAttribute("id", programId);
-            request.setAttribute("programName", programManager.getProgram(programId).getName());
+            Program editProgram = programManager.getProgram(programId);
+            if (editProgram != null) {
+                request.setAttribute("programName", editProgram.getName());
+            }
             request.setAttribute("providers", programManager.getProgramProviders(programId));
             if ("Staff".equals(request.getParameter("view.tab"))) {
                 request.setAttribute("availableProviders", providerManager.getActiveProviders());
@@ -1519,7 +1531,8 @@ public class ProgramManager2Action extends ActionSupport {
     }
 
     public String saveVacancyStatus() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = java.util.Objects.requireNonNull(
+                LoggedInInfo.getLoggedInInfoFromSession(request), "LoggedInInfo is required");
         String vacancyId = request.getParameter("vacancyId");
         String status = request.getParameter("status");
         boolean success = true;

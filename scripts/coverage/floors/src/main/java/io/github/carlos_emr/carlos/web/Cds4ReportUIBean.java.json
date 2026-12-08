@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/web/Cds4ReportUIBean.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 18.75,
+    "instructions": 16.872427983539094,
+    "branches": 100.0,
+    "sourceBlob": "1b9674b0eab60efaf7b1e1ca97bccac11ab93a8b"
+  },
+  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+}
