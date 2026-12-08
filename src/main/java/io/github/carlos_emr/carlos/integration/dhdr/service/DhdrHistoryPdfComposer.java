@@ -29,6 +29,8 @@ import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrSearchResultViewModel;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.logging.log4j.Logger;
 import org.openpdf.text.Document;
 import org.openpdf.text.DocumentException;
 import org.openpdf.text.Element;
@@ -72,10 +74,18 @@ import java.util.function.Supplier;
 @Lazy
 public class DhdrHistoryPdfComposer {
 
+    private static final Logger logger = MiscUtils.getLogger();
     private static final String KEY = "dhdr.history.";
     private static final float MARGIN = 36f;
     private static final float HEADER_HEIGHT = 150f;
     private static final float FOOTER_HEIGHT = 60f;
+    /** The most the statement may take from each page, so the list keeps most of the page. */
+    private static final float MAX_FOOTER_HEIGHT = 160f;
+    /** Room between the statement and the list above it. */
+    private static final float FOOTER_GAP = 6f;
+    /** The statement's type sizes, largest first: a long statement is set smaller before it is shortened. */
+    private static final float[] STATEMENT_SIZES = {7.5f, 7f, 6.5f, 6f};
+    private static final String ELLIPSIS = "\u2026";
     private static final Color RULE = new Color(0x99, 0x99, 0x99);
     private static final Color LABEL_BACKGROUND = new Color(0xF0, 0xF0, 0xF0);
     /** Letter, landscape, drawn unrotated so both passes share one coordinate system. */
@@ -110,9 +120,9 @@ public class DhdrHistoryPdfComposer {
             // The requirement is unconditional: a clinic with no statement of its own prints the standard one.
             statement = text(bundle, "print.confidentiality");
         }
-        Header header = new Header(view.identity(), disclaimer(disclaimerUrl), statement,
-                text(bundle, "print.printedAt", printedAt), bundle);
         try {
+            Header header = new Header(view.identity(), disclaimer(disclaimerUrl), footer(statement),
+                    text(bundle, "print.printedAt", printedAt), bundle);
             byte[] body = body(view, header, bundle);
             return withPageNumbers(body, bundle);
         } catch (DocumentException | IOException failure) {
@@ -123,7 +133,7 @@ public class DhdrHistoryPdfComposer {
     private byte[] body(DhdrSearchResultViewModel view, Header header, ResourceBundle bundle)
             throws DocumentException {
         Document document = new Document(LANDSCAPE_LETTER, MARGIN, MARGIN,
-                MARGIN + HEADER_HEIGHT, MARGIN + FOOTER_HEIGHT);
+                MARGIN + HEADER_HEIGHT, MARGIN + header.footer.height());
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         PdfWriter writer = PdfWriter.getInstance(document, out);
         writer.setPageEvent(header);
@@ -263,6 +273,54 @@ public class DhdrHistoryPdfComposer {
     }
 
     /** Stamps "Page X of Y" once the number of pages is known. */
+    /**
+     * Lays out the confidentiality statement for the foot of every page. The footer grows to
+     * hold the statement, up to {@link #MAX_FOOTER_HEIGHT}; past that the type is set smaller.
+     * A statement too long even then is shortened visibly, ending in an ellipsis, and a warning
+     * is logged so the clinic can shorten it: it is never cut off without a mark.
+     *
+     * @param statement String the clinic's statement, or the standard one
+     * @return Footer the text to print, its type size and the footer's height
+     * @throws DocumentException when the statement cannot be laid out
+     */
+    static Footer footer(String statement) throws DocumentException {
+        for (float size : STATEMENT_SIZES) {
+            float used = statementHeight(statement, size);
+            if (used >= 0) {
+                return new Footer(statement, size, Math.max(FOOTER_HEIGHT, used + FOOTER_GAP + 1f));
+            }
+        }
+        float size = STATEMENT_SIZES[STATEMENT_SIZES.length - 1];
+        int fits = 0;
+        int tooLong = statement.length();
+        while (tooLong - fits > 1) {
+            int middle = (fits + tooLong) >>> 1;
+            if (statementHeight(statement.substring(0, middle).stripTrailing() + ELLIPSIS, size) >= 0) {
+                fits = middle;
+            } else {
+                tooLong = middle;
+            }
+        }
+        logger.warn("The clinic confidentiality statement ({} characters) is too long for the DHDR printout"
+                + " footer; it is printed shortened", statement.length());
+        return new Footer(statement.substring(0, fits).stripTrailing() + ELLIPSIS, size, MAX_FOOTER_HEIGHT);
+    }
+
+    /**
+     * @return float the height the text takes in the footer at this size, or -1 when it does not fit
+     */
+    private static float statementHeight(String text, float size) throws DocumentException {
+        float top = MAX_FOOTER_HEIGHT - FOOTER_GAP;
+        ColumnText column = new ColumnText(null);
+        column.setSimpleColumn(0f, 0f, LANDSCAPE_LETTER.getWidth() - 2 * MARGIN, top);
+        column.addElement(PdfFonts.paragraph(text, PdfFonts.getFont(BaseFont.HELVETICA, size)));
+        return ColumnText.hasMoreText(column.go(true)) ? -1f : top - column.getYLine();
+    }
+
+    /** The statement as it is printed on every page. */
+    record Footer(String text, float fontSize, float height) {
+    }
+
     private static byte[] withPageNumbers(byte[] body, ResourceBundle bundle) throws IOException, DocumentException {
         PdfReader reader = new PdfReader(body);
         try {
@@ -297,15 +355,15 @@ public class DhdrHistoryPdfComposer {
     private static final class Header extends PdfPageEventHelper {
         private final DhdrIdentityComparison identity;
         private final String disclaimer;
-        private final String statement;
+        private final Footer footer;
         private final String printedAt;
         private final ResourceBundle bundle;
 
-        private Header(DhdrIdentityComparison identity, String disclaimer, String statement, String printedAt,
+        private Header(DhdrIdentityComparison identity, String disclaimer, Footer footer, String printedAt,
                 ResourceBundle bundle) {
             this.identity = identity;
             this.disclaimer = disclaimer;
-            this.statement = statement;
+            this.footer = footer;
             this.printedAt = printedAt;
             this.bundle = bundle;
         }
@@ -329,8 +387,9 @@ public class DhdrHistoryPdfComposer {
             goQuietly(top);
 
             ColumnText bottom = new ColumnText(writer.getDirectContent());
-            bottom.setSimpleColumn(left, MARGIN, right, MARGIN + FOOTER_HEIGHT - 6f);
-            bottom.addElement(PdfFonts.paragraph(statement, normal));
+            bottom.setSimpleColumn(left, MARGIN, right, MARGIN + footer.height() - FOOTER_GAP);
+            bottom.addElement(PdfFonts.paragraph(footer.text(),
+                    PdfFonts.getFont(BaseFont.HELVETICA, footer.fontSize())));
             goQuietly(bottom);
         }
 

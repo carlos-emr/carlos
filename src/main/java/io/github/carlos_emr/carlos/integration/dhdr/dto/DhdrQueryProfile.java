@@ -41,6 +41,15 @@ public enum DhdrQueryProfile {
     MEDICATION_DISPENSE_LEGACY;
 
     /**
+     * @return boolean whether this shape asks DHDR for the most recent events first
+     *         ({@code _sort=-whenprepared}). The older shapes name no sort, so when a search stops
+     *         early the events it did not read may be recent ones.
+     */
+    public boolean asksNewestFirst() {
+        return this == DOCUMENT_BUNDLE_2025;
+    }
+
+    /**
      * @param code String a stored profile name
      * @return Optional&lt;DhdrQueryProfile&gt; the profile, or empty for a name this release does not know
      */

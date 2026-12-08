@@ -46,7 +46,9 @@ public record DhdrAmount(BigDecimal value, String unit) {
      */
     public static String plainText(BigDecimal number) {
         BigDecimal stripped = number.stripTrailingZeros();
-        return Math.abs(stripped.scale()) > PLAIN_SCALE_LIMIT ? stripped.toString() : stripped.toPlainString();
+        int scale = stripped.scale();
+        // Two comparisons rather than Math.abs, which leaves Integer.MIN_VALUE negative.
+        return scale > PLAIN_SCALE_LIMIT || scale < -PLAIN_SCALE_LIMIT ? stripped.toString() : stripped.toPlainString();
     }
 
     /**

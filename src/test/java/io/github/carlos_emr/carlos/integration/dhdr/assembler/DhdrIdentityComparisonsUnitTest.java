@@ -65,6 +65,17 @@ class DhdrIdentityComparisonsUnitTest {
     }
 
     @Test
+    @DisplayName("should mark DHDR's side missing when the search listed events but DHDR returned no patient")
+    void shouldMarkMissing_whenEventsCameWithoutPatient() {
+        DhdrIdentityComparison comparison = DhdrIdentityComparisons.compare(emr(), null, true, BUNDLE, TODAY);
+
+        assertThat(comparison.items()).extracting(DhdrIdentityComparison.Item::state).containsOnly(State.MISSING);
+        assertThat(comparison.items()).extracting(DhdrIdentityComparison.Item::dhdr).containsOnly("");
+        assertThat(comparison.items()).extracting(DhdrIdentityComparison.Item::emr).contains("Ann", "FAKE-Patient");
+        assertThat(comparison.dhdrAge()).isEmpty();
+    }
+
+    @Test
     @DisplayName("should mark every item not searched before a search, and still give the CARLOS age")
     void shouldMarkNotSearched_beforeSearch() {
         DhdrIdentityComparison comparison = DhdrIdentityComparisons.compare(emr(), null, BUNDLE, TODAY);

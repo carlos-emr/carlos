@@ -43,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
@@ -137,7 +138,11 @@ class DhdrSearchServiceUnitTest {
     }
 
     private static DhdrSettings settings(int maxEvents, int deadlineSeconds) {
-        return new DhdrSettings(true, "DHDR", DhdrQueryProfile.DOCUMENT_BUNDLE_2025, "dhdr/Bundle",
+        return settings(DhdrQueryProfile.DOCUMENT_BUNDLE_2025, maxEvents, deadlineSeconds);
+    }
+
+    private static DhdrSettings settings(DhdrQueryProfile profile, int maxEvents, int deadlineSeconds) {
+        return new DhdrSettings(true, "DHDR", profile, "dhdr/Bundle",
                 "fhir_iss", "PCOI_url", "cms", List.of("https://cms.example.test"), DhdrSearchDefault.STANDARD,
                 LocalDate.of(2000, 1, 1), 50, maxEvents, deadlineSeconds, 300, null, null, null, 1L);
     }
@@ -353,7 +358,22 @@ class DhdrSearchServiceUnitTest {
         assertThat(result.events()).hasSize(3);
         assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.EVENT_LIMIT);
         assertThat(result.isTruncated()).isTrue();
+        assertThat(result.newestFirst()).isTrue();
         loggedRows(2);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DhdrQueryProfile.class, names = "DOCUMENT_BUNDLE_2025", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("should say the events did not come newest first on a profile that names no sort")
+    void shouldMarkUnordered_forProfileWithoutSort(DhdrQueryProfile profile) {
+        replyPage(NEXT, "FAKE-Tester", "2026-11-01", "2026-11-02");
+        replyPage(NEXT, "FAKE-Tester", "2026-11-03", "2026-11-04");
+
+        DhdrSearchResult result = service.search(request, "999998",
+                DhdrAvailability.available(settings(profile, 3, 240)), command());
+
+        assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.EVENT_LIMIT);
+        assertThat(result.newestFirst()).isFalse();
     }
 
     @Test

@@ -524,7 +524,8 @@ public class DhdrSearchService {
                     transactionId,
                     connection == null ? null : connection.context().uaoName(),
                     clock.instant(),
-                    null);
+                    null,
+                    settings.queryProfile() == null || settings.queryProfile().asksNewestFirst());
         }
     }
 }

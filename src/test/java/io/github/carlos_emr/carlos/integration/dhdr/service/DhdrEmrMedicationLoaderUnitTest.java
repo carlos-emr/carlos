@@ -171,6 +171,25 @@ class DhdrEmrMedicationLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should take an imported medication's currentness from its CDS file, as the rest of CARLOS does")
+    void shouldMarkCurrent_byCdsCurrentnessForImportedRows() {
+        Drug importedCurrent = drug("2026-01-04", null);
+        importedCurrent.setCdsCurrentness("CURRENT");
+        Drug suspended = drug("2026-01-03", null);
+        suspended.setCdsCurrentness("SUSPENDED");
+        Drug unknownLongTerm = drug("2026-01-02", null);
+        unknownLongTerm.setCdsCurrentness("UNKNOWN");
+        unknownLongTerm.setLongTerm(Boolean.TRUE);
+        Drug fresh = drug("2026-01-01", null);
+        fresh.setCdsCurrentness("NEW");
+        when(drugDao.findByDemographicIdOrderByDate(PATIENT, null))
+                .thenReturn(List.of(importedCurrent, suspended, unknownLongTerm, fresh));
+
+        assertThat(loader.load(PATIENT)).extracting(EmrMedicationRecord::current)
+                .containsExactly(true, false, false, false);
+    }
+
+    @Test
     @DisplayName("should look each prescriber up once however many prescriptions name them")
     void shouldCachePrescriberNames_acrossPrescriptions() {
         List<Drug> drugs = new ArrayList<>();

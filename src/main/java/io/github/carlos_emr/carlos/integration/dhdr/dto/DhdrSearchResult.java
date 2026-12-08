@@ -58,6 +58,8 @@ import java.util.Objects;
  * @param organisationName    String the ONE ID organisation the search ran under, or {@code null}
  * @param completedAt         Instant when the search ended
  * @param printToken          String the key of the cached result for printing, or {@code null}
+ * @param newestFirst         boolean whether DHDR was asked for the most recent events first; when
+ *                            it was not, a truncated list may be missing recent events
  * @since 2026-12-08
  */
 public record DhdrSearchResult(
@@ -81,7 +83,8 @@ public record DhdrSearchResult(
         Long transactionId,
         String organisationName,
         Instant completedAt,
-        String printToken) {
+        String printToken,
+        boolean newestFirst) {
 
     /** Why a list of events is incomplete. A truncated result is always labelled. */
     public enum Truncation {
@@ -112,6 +115,22 @@ public record DhdrSearchResult(
     }
 
     /**
+     * A result whose events, if any, came newest first: every result but a search on a query
+     * profile that names no sort.
+     */
+    @SuppressWarnings("java:S107") // the record's own components, less the one it defaults
+    public DhdrSearchResult(DhdrSearchOutcome outcome, DhdrSearchPeriod period, LocalDate from, LocalDate to,
+            List<DhdrDispenseEvent> events, DhdrPatientIdentity dhdrPatient, boolean patientsDiffer,
+            List<DhdrOutcomeIssue> issues, Truncation truncation, List<DhdrPatientIdentity.Item> missingPatientItems,
+            List<String> missingSetup, List<String> invalidFields, DhdrSearchOutcome pageFailure, String reasonCode,
+            boolean connectUnasked, Integer httpStatus, String supportRef, Long transactionId,
+            String organisationName, Instant completedAt, String printToken) {
+        this(outcome, period, from, to, events, dhdrPatient, patientsDiffer, issues, truncation,
+                missingPatientItems, missingSetup, invalidFields, pageFailure, reasonCode, connectUnasked,
+                httpStatus, supportRef, transactionId, organisationName, completedAt, printToken, true);
+    }
+
+    /**
      * A search whose period was not accepted: nothing was sent and nothing is logged.
      *
      * @param invalidFields List&lt;String&gt; the validator's codes for what was not accepted
@@ -131,7 +150,8 @@ public record DhdrSearchResult(
     public DhdrSearchResult withPrintToken(String printToken) {
         return new DhdrSearchResult(outcome, period, from, to, events, dhdrPatient, patientsDiffer, issues,
                 truncation, missingPatientItems, missingSetup, invalidFields, pageFailure, reasonCode,
-                connectUnasked, httpStatus, supportRef, transactionId, organisationName, completedAt, printToken);
+                connectUnasked, httpStatus, supportRef, transactionId, organisationName, completedAt, printToken,
+                newestFirst);
     }
 
     /**

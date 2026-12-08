@@ -61,33 +61,48 @@ public final class DhdrIdentityComparisons {
      */
     public static DhdrIdentityComparison compare(
             DhdrPatientIdentity emr, DhdrPatientIdentity dhdr, ResourceBundle bundle, LocalDate today) {
-        boolean searched = dhdr != null;
+        return compare(emr, dhdr, false, bundle, today);
+    }
+
+    /**
+     * @param emr          DhdrPatientIdentity the CARLOS patient, or {@code null} when the record cannot be read
+     * @param dhdr         DhdrPatientIdentity the DHDR patient, or {@code null} when DHDR returned none
+     * @param eventsListed boolean whether the search listed dispense events: then a DHDR patient that
+     *                     is absent is marked missing, so the list never stands beside an identity
+     *                     that reads as not yet searched
+     * @param bundle       ResourceBundle the page's language bundle, for the gender's wording
+     * @param today        LocalDate today's date at the clinic, for the ages
+     * @return DhdrIdentityComparison the two side by side
+     */
+    public static DhdrIdentityComparison compare(DhdrPatientIdentity emr, DhdrPatientIdentity dhdr,
+            boolean eventsListed, ResourceBundle bundle, LocalDate today) {
+        boolean searched = dhdr != null || eventsListed;
         List<Item> items = new ArrayList<>();
 
         String emrFirst = emr == null || emr.givenNames().isEmpty() ? null : emr.givenNames().get(0);
-        String dhdrGiven = searched ? dhdr.givenNamesJoined() : null;
-        String dhdrFirstGiven = searched && !dhdr.givenNames().isEmpty() ? dhdr.givenNames().get(0) : null;
+        String dhdrGiven = dhdr != null ? dhdr.givenNamesJoined() : null;
+        String dhdrFirstGiven = dhdr != null && !dhdr.givenNames().isEmpty() ? dhdr.givenNames().get(0) : null;
         items.add(item("FIRST_NAME", emrFirst, dhdrGiven, searched,
                 sameName(emrFirst, dhdrGiven) || sameName(emrFirst, dhdrFirstGiven)));
 
         String emrLast = emr == null ? null : emr.familyName();
-        String dhdrLast = searched ? dhdr.familyName() : null;
+        String dhdrLast = dhdr != null ? dhdr.familyName() : null;
         items.add(item("LAST_NAME", emrLast, dhdrLast, searched, sameName(emrLast, dhdrLast)));
 
         String emrCard = emr == null ? null : emr.healthCardNumber();
-        String dhdrCard = searched ? dhdr.healthCardNumber() : null;
+        String dhdrCard = dhdr != null ? dhdr.healthCardNumber() : null;
         String emrDigits = DhdrPatientIdentity.ontarioHealthCardDigits(emrCard);
         String dhdrDigits = DhdrPatientIdentity.ontarioHealthCardDigits(dhdrCard);
         items.add(item("HEALTH_CARD_NUMBER", emrCard, dhdrCard, searched,
                 emrDigits != null && emrDigits.equals(dhdrDigits)));
 
         String emrGender = emr == null ? null : emr.gender();
-        String dhdrGender = searched ? dhdr.gender() : null;
+        String dhdrGender = dhdr != null ? dhdr.gender() : null;
         items.add(new Item("GENDER", genderText(emrGender, bundle), genderText(dhdrGender, bundle),
                 state(emrGender, dhdrGender, searched, DhdrGenders.matches(emrGender, dhdrGender))));
 
         LocalDate emrBirth = emr == null ? null : emr.birthDate();
-        LocalDate dhdrBirth = searched ? dhdr.birthDate() : null;
+        LocalDate dhdrBirth = dhdr != null ? dhdr.birthDate() : null;
         items.add(new Item("BIRTH_DATE", DhdrDisplayDates.date(emrBirth), DhdrDisplayDates.date(dhdrBirth),
                 state(emrBirth, dhdrBirth, searched, emrBirth != null && emrBirth.equals(dhdrBirth))));
 

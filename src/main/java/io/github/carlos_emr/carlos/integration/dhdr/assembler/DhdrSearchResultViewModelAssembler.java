@@ -88,6 +88,8 @@ public class DhdrSearchResultViewModelAssembler {
     private static final String DRUG_CATEGORY = "drug";
     private static final String SERVICE_CATEGORY = "service";
     private static final String JOINER = "; ";
+    /** Holds the place of a value one of several dosage instructions lacks. */
+    private static final String NO_VALUE = "\u2014";
 
     private final DhdrPatientIdentityLoader identityLoader;
     private final DhdrEmrMedicationLoader medicationLoader;
@@ -145,7 +147,8 @@ public class DhdrSearchResultViewModelAssembler {
                 at,
                 Objects.toString(result.organisationName(), ""),
                 notices(result, at, bundle),
-                DhdrIdentityComparisons.compare(emrPatient, result.dhdrPatient(), bundle, today),
+                DhdrIdentityComparisons.compare(emrPatient, result.dhdrPatient(), !result.events().isEmpty(),
+                        bundle, today),
                 drugs,
                 services,
                 filters(drugs),
@@ -172,18 +175,26 @@ public class DhdrSearchResultViewModelAssembler {
             notices.add(main);
         }
         if (result.isTruncated()) {
+            List<String> why = new ArrayList<>();
+            why.add(text(bundle, "msg.partial." + result.truncation().name()));
+            if (!result.newestFirst()) {
+                // The query profile names no sort, so the part not read may be the recent part.
+                why.add(text(bundle, "msg.partial.unordered"));
+            }
             notices.add(new DhdrNotice("PARTIAL", DhdrNotice.WARNING,
                     text(bundle, "msg.partial", String.valueOf(result.events().size())),
-                    "", "", Objects.toString(result.supportRef(), ""), at,
-                    List.of(text(bundle, "msg.partial." + result.truncation().name())), List.of()));
+                    "", "", Objects.toString(result.supportRef(), ""), at, why, List.of()));
         }
         if (result.patientsDiffer()) {
             notices.add(new DhdrNotice("PATIENTS_DIFFER", DhdrNotice.WARNING, text(bundle, "msg.patientsDiffer"),
                     "", "", "", at, List.of(), List.of()));
         }
         for (DhdrOutcomeIssue issue : result.issues()) {
-            if (issue.kind() == DhdrOutcomeIssue.Kind.CONSENT_BLOCK) {
-                continue; // carried by the consent notice
+            // A consent block is carried by the consent notice. One that came with another outcome,
+            // such as an error status, has no such notice and is shown as an ordinary issue.
+            if (issue.kind() == DhdrOutcomeIssue.Kind.CONSENT_BLOCK
+                    && result.outcome() == DhdrSearchOutcome.CONSENT_BLOCKED) {
+                continue;
             }
             boolean unblock = issue.kind() == DhdrOutcomeIssue.Kind.TEMPORARY_UNBLOCK;
             String description = blank(issue.description())
@@ -305,6 +316,7 @@ public class DhdrSearchResultViewModelAssembler {
         String first = prescriber == null ? "" : clean(prescriber.firstName());
         String last = prescriber == null ? "" : clean(prescriber.lastName());
         List<String> rxNumbers = event.rxNumbers();
+        List<List<String>> dosageLines = dosageLines(dosages, bundle);
         return new DhdrEventRow(
                 id,
                 Objects.toString(event.groupKey(), id),
@@ -319,9 +331,9 @@ public class DhdrSearchResultViewModelAssembler {
                 clean(event.strength()),
                 event.strengthIsProductDescription(),
                 clean(event.dosageForm()),
-                joined(dosages.stream().map(DhdrDosage::dose).toList()),
-                joined(dosages.stream().map(dosage -> frequencyText(dosage.frequency(), bundle)).toList()),
-                joined(dosages.stream().map(DhdrDosage::text).toList()),
+                dosageColumn(dosageLines, 0),
+                dosageColumn(dosageLines, 1),
+                dosageColumn(dosageLines, 2),
                 daysSupply(event.daysSupply(), bundle),
                 amount(event.quantity()),
                 clean(event.refillsRemaining()),
@@ -462,6 +474,36 @@ public class DhdrSearchResultViewModelAssembler {
             return last + ", " + first;
         }
         return last.isEmpty() ? first : last;
+    }
+
+    /**
+     * Each dosage instruction as its dose, frequency and directions, in that order. An instruction
+     * with none of the three is left out, and so is an exact repeat of an earlier one.
+     */
+    private static List<List<String>> dosageLines(List<DhdrDosage> dosages, ResourceBundle bundle) {
+        Set<List<String>> lines = new LinkedHashSet<>();
+        for (DhdrDosage dosage : dosages) {
+            List<String> line = List.of(clean(dosage.dose()), clean(frequencyText(dosage.frequency(), bundle)),
+                    clean(dosage.text()));
+            if (line.stream().anyMatch(value -> !value.isEmpty())) {
+                lines.add(line);
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    /**
+     * One column of the dosage instructions. With several instructions the values keep their
+     * positions, so the n-th dose, frequency and directions belong to one instruction: a value an
+     * instruction lacks is shown as a dash, and nothing is merged. A column no instruction fills
+     * is empty.
+     */
+    private static String dosageColumn(List<List<String>> lines, int field) {
+        if (lines.stream().allMatch(line -> line.get(field).isEmpty())) {
+            return "";
+        }
+        return lines.stream().map(line -> line.get(field).isEmpty() ? NO_VALUE : line.get(field))
+                .collect(Collectors.joining(JOINER));
     }
 
     private static String joined(List<String> values) {

@@ -205,6 +205,47 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     }
 
     @Test
+    @DisplayName("should add that recent events may be missing when DHDR was not asked for them first")
+    void shouldWarnRecentMayBeMissing_whenPartialAndUnordered() {
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.of("es"), Locale.of("pl"),
+                Locale.of("pt", "BR"))) {
+            assertThat(ResourceBundle.getBundle("oscarResources", locale)
+                    .containsKey("dhdr.history.msg.partial.unordered")).as("%s", locale).isTrue();
+        }
+        DhdrSearchResult ordered = result(DhdrSearchOutcome.RESULTS, List.of(), List.of(),
+                Truncation.EVENT_LIMIT, false, false, 77L);
+        DhdrSearchResult unordered = new DhdrSearchResult(ordered.outcome(), ordered.period(), ordered.from(),
+                ordered.to(), ordered.events(), ordered.dhdrPatient(), ordered.patientsDiffer(), ordered.issues(),
+                ordered.truncation(), ordered.missingPatientItems(), ordered.missingSetup(),
+                ordered.invalidFields(), ordered.pageFailure(), ordered.reasonCode(), ordered.connectUnasked(),
+                ordered.httpStatus(), ordered.supportRef(), ordered.transactionId(), ordered.organisationName(),
+                ordered.completedAt(), ordered.printToken(), false);
+
+        DhdrNotice partial = assemble(unordered).notices().stream()
+                .filter(notice -> "PARTIAL".equals(notice.kind())).findFirst().orElseThrow();
+
+        assertThat(partial.items()).hasSize(2);
+        assertThat(partial.items().get(1)).contains("most recent").doesNotContain("dhdr.history.");
+        assertThat(unordered.withPrintToken("token-2").newestFirst()).isFalse();
+        assertThat(assemble(ordered).notices()).filteredOn(notice -> "PARTIAL".equals(notice.kind()))
+                .singleElement().extracting(DhdrNotice::items).asList().hasSize(1);
+    }
+
+    @Test
+    @DisplayName("should show a consent block as an ordinary issue when the search ended with another outcome")
+    void shouldShowConsentBlockAsIssue_whenOutcomeIsNotConsentBlocked() {
+        DhdrOutcomeIssue block = new DhdrOutcomeIssue(DhdrOutcomeIssue.Kind.CONSENT_BLOCK, "error",
+                "suppressed", "ERR_CONSENT", "FAKE consent text from DHDR");
+
+        DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.NOT_AVAILABLE, List.of(),
+                List.of(block), Truncation.NONE, false, false, 77L));
+
+        assertThat(view.notices()).extracting(DhdrNotice::kind).containsExactly("NOT_AVAILABLE", "ISSUE");
+        assertThat(view.notices().get(1).text()).isEqualTo("FAKE consent text from DHDR");
+        assertThat(view.consentBlocked()).isFalse();
+    }
+
+    @Test
     @DisplayName("should use the mandated wording when DHDR holds no records")
     void shouldUseMandatedWording_forNoRecords() {
         when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
@@ -353,6 +394,30 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     }
 
     @Test
+    @DisplayName("should keep each dosage instruction's dose, frequency and directions in the same position")
+    void shouldPairDosageColumns_forSeveralInstructions() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
+        DhdrFrequency daily = new DhdrFrequency(1, null, BigDecimal.ONE, null, "d", "QD");
+        DhdrFrequency twice = new DhdrFrequency(2, null, BigDecimal.ONE, null, "d", "BID");
+        DhdrDispenseEvent doseThenFrequency = DhdrDispenseEvent.builder().genericName("FAKEDRUGINE")
+                .dosages(List.of(new DhdrDosage("1 TAB", null, null), new DhdrDosage(null, daily, null)))
+                .build();
+        DhdrDispenseEvent sameDoseTwoFrequencies = DhdrDispenseEvent.builder().genericName("FAKEDRUGINE")
+                .dosages(List.of(new DhdrDosage("1 TAB", daily, null), new DhdrDosage("1 TAB", twice, null)))
+                .build();
+
+        List<DhdrEventRow> rows = assemble(result(DhdrSearchOutcome.RESULTS,
+                List.of(doseThenFrequency, sameDoseTwoFrequencies), List.of(), Truncation.NONE, false, false, null))
+                .drugEvents();
+
+        assertThat(rows.get(0).dose()).isEqualTo("1 TAB; \u2014");
+        assertThat(rows.get(0).frequency()).isEqualTo("\u2014; once per day (QD)");
+        assertThat(rows.get(0).instructions()).isEmpty();
+        assertThat(rows.get(1).dose()).isEqualTo("1 TAB; 1 TAB");
+        assertThat(rows.get(1).frequency()).isEqualTo("once per day (QD); 2 times per day (BID)");
+    }
+
+    @Test
     @DisplayName("should fill every column of a drug row from the dispense event")
     void shouldFillRow_fromDispenseEvent() {
         when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
@@ -365,7 +430,8 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 .dosageForm("CAP")
                 .dosages(List.of(
                         new DhdrDosage("1 CAP", new DhdrFrequency(3, null, BigDecimal.ONE, null, "d", "TID"), "with food"),
-                        new DhdrDosage("1 CAP", null, "with food")))
+                        new DhdrDosage(" 1 CAP ", new DhdrFrequency(3, null, BigDecimal.ONE, null, "d", "TID"),
+                                "with food")))
                 .daysSupply(new DhdrAmount(new BigDecimal("10.0"), null))
                 .quantity(new DhdrAmount(new BigDecimal("30"), "CAP"))
                 .refillsRemaining(" 1 ")

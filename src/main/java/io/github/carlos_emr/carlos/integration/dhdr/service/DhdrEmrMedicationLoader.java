@@ -120,8 +120,23 @@ public class DhdrEmrMedicationLoader {
                 drug.getRefillDuration(),
                 drug.getRefillQuantity() == null ? null : joined(drug.getRefillQuantity().toString(), unitName),
                 prescriber,
-                !drug.isArchived() && (Boolean.TRUE.equals(drug.getLongTerm()) || !drug.isExpired()),
+                current(drug),
                 drug.isArchived());
+    }
+
+    /**
+     * Whether the prescription is current. A medication imported from a CDS file is current as
+     * its file said ({@link Drug#isCurrent()} reads {@code cdsCurrentness}), as everywhere else in
+     * CARLOS: the import archives only historical rows, so a suspended, new or unknown one is not
+     * archived. Any other is current while it is not archived and is long-term or not yet expired.
+     */
+    private static boolean current(Drug drug) {
+        if (drug.isArchived()) {
+            return false;
+        }
+        return drug.getCdsCurrentness() == null
+                ? Boolean.TRUE.equals(drug.getLongTerm()) || !drug.isExpired()
+                : drug.isCurrent();
     }
 
     private String prescriberName(Drug drug, Map<String, String> known) {

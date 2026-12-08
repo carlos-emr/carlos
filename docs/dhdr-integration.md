@@ -55,7 +55,9 @@ The migration grants both administration objects to the `admin` role.
    - The clinic **default search period**: days back, a range given as "from N days ago to M
      days ago" (so it never goes stale), or all available events from the **early date**.
    - **Page size**, **event limit** and **search deadline** (30 to 180 seconds). Reaching the
-     limit or the deadline is always shown as partial results.
+     limit or the deadline is always shown as partial results. Only the default query profile
+     asks DHDR for the most recent events first; on the 2023 and legacy profiles a partial result
+     also says that the events not shown may include recent ones.
    - **Minimum token life for an override** (90 to 480 seconds): a consent override is not
      started with less ONE ID token left than this.
    - The **disclaimer**, **ODB Formulary** and **Exceptional Access Program** links, each

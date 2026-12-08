@@ -1246,8 +1246,10 @@ class MutatorActionGetRejectionContractUnitTest {
     private static final List<String> IN_SCOPE_PACKAGE_PREFIXES =
             List.of(
                     "io.github.carlos_emr.carlos.integration.patientportal.web.",
-                    // DHDR (issue #3983): new slice; its three POST routes are registered above and
-                    // its two GET pages (history, resume) answer 405 to anything but GET.
+                    // DHDR (issue #3983): new slice; its nine POST actions (the search and its
+                    // printout among them) are registered above, the consent report is a read-only
+                    // gate, and its GET pages (history, resume, settings, transaction log, Rx links)
+                    // change nothing.
                     "io.github.carlos_emr.carlos.integration.dhdr.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.",

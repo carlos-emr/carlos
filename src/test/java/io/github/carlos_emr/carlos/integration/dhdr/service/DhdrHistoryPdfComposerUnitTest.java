@@ -125,6 +125,54 @@ class DhdrHistoryPdfComposerUnitTest {
     }
 
     @Test
+    @DisplayName("should print a long clinic statement in full on every page, growing the footer to hold it")
+    void shouldPrintLongStatementInFull_onEveryPage() throws Exception {
+        String statement = ("FAKE clinic confidentiality statement in two languages, repeated to make it long. ")
+                .repeat(30) + "FAKE-END-OF-STATEMENT";
+        DhdrHistoryPdfComposer composer = new DhdrHistoryPdfComposer(() -> statement);
+
+        byte[] pdf = composer.compose(view(30, 3), null, "2026-12-08 10:05", EN);
+
+        assertThat(statement.length()).isGreaterThan(2_000);
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            int pages = reader.getNumberOfPages();
+            assertThat(pages).isGreaterThan(1);
+            for (int p = 1; p <= pages; p++) {
+                assertThat(page(reader, p)).contains("FAKE-END-OF-STATEMENT").contains("Page " + p + " of " + pages);
+            }
+        } finally {
+            reader.close();
+        }
+        DhdrHistoryPdfComposer.Footer footer = DhdrHistoryPdfComposer.footer(statement);
+        assertThat(footer.text()).isEqualTo(statement);
+        assertThat(footer.height()).isGreaterThan(60f).isLessThanOrEqualTo(160f);
+    }
+
+    @Test
+    @DisplayName("should keep the standard footer, and shorten visibly only a statement too long for any footer")
+    void shouldShortenStatementVisibly_whenTooLongForFooter() throws Exception {
+        DhdrHistoryPdfComposer.Footer standard = DhdrHistoryPdfComposer.footer("FAKE short statement");
+        assertThat(standard.height()).isEqualTo(60f);
+        assertThat(standard.fontSize()).isEqualTo(7.5f);
+
+        String huge = "FAKE statement far too long for any footer. ".repeat(400);
+        DhdrHistoryPdfComposer.Footer footer = DhdrHistoryPdfComposer.footer(huge);
+
+        assertThat(footer.text()).endsWith("\u2026").hasSizeLessThan(huge.length());
+        assertThat(huge).startsWith(footer.text().substring(0, footer.text().length() - 1));
+        assertThat(footer.fontSize()).isEqualTo(6f);
+        assertThat(footer.height()).isEqualTo(160f);
+        byte[] pdf = new DhdrHistoryPdfComposer(() -> huge).compose(view(0, 0), null, "2026-12-08 10:05", EN);
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            assertThat(page(reader, 1)).contains("\u2026").contains("Records: 0").contains("Page 1 of 1");
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test
     @DisplayName("should print the standard confidentiality statement when the clinic has none")
     void shouldPrintStandardStatement_whenClinicHasNone() throws Exception {
         DhdrHistoryPdfComposer composer = new DhdrHistoryPdfComposer(() -> "  ");

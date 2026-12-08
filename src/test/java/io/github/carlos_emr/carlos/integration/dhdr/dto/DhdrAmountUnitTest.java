@@ -53,5 +53,7 @@ class DhdrAmountUnitTest {
         assertThat(DhdrAmount.plainText(new BigDecimal("1e999999999"))).isEqualTo("1E+999999999");
         assertThat(DhdrAmount.plainText(new BigDecimal("1e-999999999"))).isEqualTo("1E-999999999");
         assertThat(new DhdrAmount(new BigDecimal("2.5e40"), "mg").display()).isEqualTo("2.5E+40 mg");
+        // The scale of this one is Integer.MIN_VALUE, whose absolute value is still negative.
+        assertThat(DhdrAmount.plainText(new BigDecimal("1E+2147483648"))).isEqualTo("1E+2147483648");
     }
 }
