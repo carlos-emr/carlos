@@ -537,7 +537,8 @@ public class OneAccessGatewayClient implements Closeable {
                 reauthRequired = true;
             } else {
                 Duration effectiveRead = resolveReadTimeout(gwConfig, gatewayRequest);
-                Duration wallClockDeadline = gwConfig.getConnectTimeout().plus(effectiveRead).plusSeconds(2);
+                Duration wallClockDeadline = gwConfig.getConnectTimeout().plus(effectiveRead)
+                        .plus(OneAccessGatewayConfig.WALL_CLOCK_MARGIN);
 
                 // Invalidate rejected tokens immediately when HTTP 401 headers arrive (before reading body).
                 Runnable on401Headers = () -> {
