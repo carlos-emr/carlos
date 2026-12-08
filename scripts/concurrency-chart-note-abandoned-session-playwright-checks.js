@@ -23,7 +23,7 @@
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
-const { openSecondSession } = require('./lib/concurrency-support');
+const { openSecondSession, watchLockReports } = require('./lib/concurrency-support');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 
 const isEntry = method => response => response.request().method() === 'POST'
@@ -55,6 +55,7 @@ async function workflow(s) {
   const editorOf = chart => chart.locator('#encMainDiv textarea[name="caseNote_note"]');
 
   const aChart = await s.chart();
+  const aReports = watchLockReports(aChart);
   let abandoned;
   await s.step('session A opens the chart on a new note and holds its lock', async () => {
     await editorOf(aChart).waitFor({ state: 'visible', timeout: 20000 });
@@ -64,12 +65,8 @@ async function workflow(s) {
   });
   await s.step('session A is abandoned with the editor open, and its lease runs out', async () => {
     // No exit, no logout: the window's timers stop, so nothing renews the lock, and time passes.
-    // A build without the editor's report has no such timer; the check must then fail on what the
-    // provider sees, not here.
-    await aChart.evaluate(() => {
-      clearAutoSaveTimer();
-      if (typeof noteLockRenewalTimer !== 'undefined') clearInterval(noteLockRenewalTimer);
-    });
+    // A report already on its way is let through first, so it cannot renew the aged row below.
+    await aReports.stop();
     sql.execute(`UPDATE casemgmt_note_lock SET lock_acquired = lock_acquired - INTERVAL 25 HOUR WHERE id=${abandoned[0]}`);
     h.assert(locks().length === 1, 'The abandoned session\'s lock row is gone before anyone came back for it');
   });

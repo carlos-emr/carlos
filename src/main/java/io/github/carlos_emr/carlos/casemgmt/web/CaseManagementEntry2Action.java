@@ -63,6 +63,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartPrintDateRange;
@@ -796,44 +797,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         /* set issue checked list */
 
         // get issues for current demographic, based on providers rights
-        Boolean useNewCaseMgmt = Boolean.valueOf((String) session.getAttribute("newCaseManagement"));
-
-                List<CheckBoxBean> checkedList = null;
-        if (useNewCaseMgmt) {
-
-            CaseManagementView2Action caseManagementViewAction = new CaseManagementView2Action();
-            ArrayList<CheckBoxBean> checkBoxBeanList = new ArrayList<CheckBoxBean>();
-            caseManagementViewAction.addLocalIssues(providerNo, checkBoxBeanList, demographicNo, false, programId);
-
-            caseManagementViewAction.sortIssuesByOrderId(checkBoxBeanList);
-
-                        checkedList = checkBoxBeanList;
-            Iterator itr = note.getIssues().iterator();
-            while (itr.hasNext()) {
-                int id = ((CaseManagementIssue) itr.next()).getId().intValue();
-                SetChecked(checkedList, id);
-            }
-
-        } else // old CME
-        {
-            CaseManagementView2Action caseManagementViewAction = new CaseManagementView2Action();
-            ArrayList<CheckBoxBean> checkBoxBeanList = new ArrayList<CheckBoxBean>();
-            caseManagementViewAction.addLocalIssues(providerNo, checkBoxBeanList, demographicNo, false, programId);
-
-                        checkedList = checkBoxBeanList;
-
-            for (CaseManagementIssue cmi : note.getIssues()) {
-                setChecked_oldCme(checkedList, cmi);
-            }
-        }
+        boolean useNewCaseMgmt = Boolean.parseBoolean((String) session.getAttribute("newCaseManagement"));
 
         current = System.currentTimeMillis();
 
-        cform.setIssueCheckList(checkedList);
+        cform.setIssueCheckList(issueCheckList(useNewCaseMgmt, note, providerNo, demographicNo, programId));
 
         cform.setSign("off");
-        if (!note.isIncludeissue()) cform.setIncludeIssue("off");
-        else cform.setIncludeIssue("on");
+        cform.setIncludeIssue(note.isIncludeissue() ? "on" : "off");
 
         String chain = request.getParameter("chain");
 
@@ -872,7 +843,15 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 // the new note, as is done for a draft whose note no longer exists.
                 note.setNote(restoredDraft);
             }
+            // Everything the form was given above described the note that is being edited
+            // elsewhere. The new note is saved now, so it must not carry that note's ticked
+            // issues or its include-issues setting, and the page has to treat it as a new note.
+            caseManagementMgr.getEditors(note);
             cform.setCaseNote(note);
+            cform.setIssueCheckList(issueCheckList(useNewCaseMgmt, note, providerNo, demographicNo, programId));
+            cform.setIncludeIssue(note.isIncludeissue() ? "on" : "off");
+            request.setAttribute("newNote", "true"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a literal, not user input
+            request.setAttribute("issueStatusChanged", "false"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a literal, not user input
             note_id = 0L;
             casemgmtNoteLock = isNoteEdited(note_id, demographicNo, providerNo, ipAddress, session.getId());
             session.setAttribute(ChartSessionKeys.noteLockedElsewhere(demono), Boolean.TRUE); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a constant under a digits-only patient key
@@ -1174,12 +1153,21 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return NONE;
         }
         // A provider may recover their own editor from another session, never another provider's.
+        // The row above was this provider's when it was read. If it had gone idle, another
+        // provider asking for the note can be handed it before the write below; writing the whole
+        // row would then take the note back from them unseen. Move it only while it is still the
+        // row that was read, and answer as for any other lock that changed hands.
+        Date now = new Date();
+        if (casemgmtNoteLockDao.moveToSession(casemgmtNoteLock.getId(), casemgmtNoteLock.getProviderNo(),
+                casemgmtNoteLock.getSessionId(), request.getRemoteAddr(), session.getId(), now) != 1) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         casemgmtNoteLock.setIpAddress(request.getRemoteAddr());
         casemgmtNoteLock.setSessionId(session.getId());
         // This window is the editor from now on; its lease starts here.
-        casemgmtNoteLock.setLockAcquired(new Date());
+        casemgmtNoteLock.setLockAcquired(now);
         logger.debug("UPDATING LOCK DEMO {} LOCK IP {}", LogSafe.sanitize(demoNo), LogSafe.sanitize(casemgmtNoteLock.getIpAddress()));
-        casemgmtNoteLockDao.merge(casemgmtNoteLock);
         storeCachedNoteLock(session, "casemgmtNoteLock" + demoNo, casemgmtNoteLock);
         return null;
     }
@@ -1206,6 +1194,35 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         boolean renewed = ownedNoteLock(demoNo, noteId, true) != null;
         response.setStatus(renewed ? HttpServletResponse.SC_NO_CONTENT : HttpServletResponse.SC_OK);
         return NONE;
+    }
+
+    /**
+     * The patient's issues as the editor's check list, with the issues of one note ticked.
+     *
+     * @param useNewCaseMgmt whether the session uses the current chart (issues in their display
+     *        order, matched by id) or the old one (matched by issue code)
+     * @param note the note the editor is about to show; a new note ticks nothing
+     * @param providerNo the signed-in provider, whose rights decide which issues are listed
+     * @param demographicNo the patient
+     * @param programId the chart's program, or null
+     * @return a new list on every call, so a second note never inherits the first one's ticks
+     */
+    private List<CheckBoxBean> issueCheckList(boolean useNewCaseMgmt, CaseManagementNote note, String providerNo,
+                                              Integer demographicNo, Integer programId) {
+        CaseManagementView2Action caseManagementViewAction = new CaseManagementView2Action();
+        ArrayList<CheckBoxBean> checkedList = new ArrayList<CheckBoxBean>();
+        caseManagementViewAction.addLocalIssues(providerNo, checkedList, demographicNo, false, programId);
+        if (useNewCaseMgmt) {
+            caseManagementViewAction.sortIssuesByOrderId(checkedList);
+            for (CaseManagementIssue cmi : note.getIssues()) {
+                SetChecked(checkedList, cmi.getId().intValue());
+            }
+        } else { // old CME
+            for (CaseManagementIssue cmi : note.getIssues()) {
+                setChecked_oldCme(checkedList, cmi);
+            }
+        }
+        return checkedList;
     }
 
     private void setChecked_oldCme(List<CheckBoxBean> checkedList, CaseManagementIssue cmi) {
@@ -2105,13 +2122,25 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         note.setUpdate_date(now);
 
         try {
-            note = removedIssue == null
-                    ? caseManagementMgr.saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify,
-                        request.getLocale(), now, userName, providerNo, request.getRemoteAddr(), lastSavedNoteString,
-                        ChartProgramContext.resolve(request))
-                    : caseManagementMgr.saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify,
-                        request.getLocale(), now, userName, providerNo, request.getRemoteAddr(), lastSavedNoteString,
-                        ChartProgramContext.resolve(request), removedIssue);
+            // The lock found above is checked again inside the save's transaction and held until
+            // it commits, so a save that was overtaken by a takeover stores nothing.
+            CaseManagementNote submitted = note;
+            CaseManagementCPP chartSummary = cpp;
+            String ongoingIssues = ongoing;
+            boolean verified = verify;
+            String draftProgram = ChartProgramContext.resolve(request);
+            note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, () -> removedIssue == null
+                    ? caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
+                        verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
+                        lastSavedNoteString, draftProgram)
+                    : caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
+                        verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
+                        lastSavedNoteString, draftProgram, removedIssue),
+                    CaseManagementNote::getId);
+        } catch (NoteLockLostException lost) {
+            response.setHeader("X-Carlos-Note-Lock-Lost", "true");
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return -1;
         } catch (RuntimeException e) {
             if (!StaleNoteRevisionException.isConflict(e)) throw e;
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -2132,10 +2161,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         this.setCaseNote(note);
         sessionFrm.setCaseNote(note);
 
-        // Another program window can own the patient's cached lock. Update only the
-        // exact target lock authorized before this full save, without moving its lock.
+        // Another program window can own the patient's cached lock. Only the exact lock this
+        // full save ran under follows the note to its new revision; its stored row was pointed
+        // there inside the save's transaction.
         selectedLock.setNoteId(note.getId());
-        casemgmtNoteLockDao.merge(selectedLock);
         CasemgmtNoteLock cached = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + demo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- own-session lock keyed by validated patient
         if (cached != null && Objects.equals(cached.getId(), selectedLock.getId())) {
             // Do not reinstall an older editor's cache over one published during this read.
@@ -2505,7 +2534,15 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         CaseManagementManager.CompactSaveResult saved;
         try {
-            saved = caseManagementMgr.saveCompactNoteRevision(loggedInInfo, note, issues, program);
+            // As for the full form: the lock is checked again inside the save's transaction.
+            CaseManagementNote submitted = note;
+            saved = caseManagementMgr.saveWithOwnedNoteLock(selectedLock,
+                    () -> caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program),
+                    result -> result.note().getId());
+        } catch (NoteLockLostException lost) {
+            response.setHeader("X-Carlos-Note-Lock-Lost", "true");
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return null;
         } catch (RuntimeException error) {
             if (!StaleNoteRevisionException.isConflict(error)) throw error;
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -2516,8 +2553,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         caseManagementMgr.getEditors(note);
         sessionFrm.setCaseNote(note);
         sessionFrm.setIssueCheckList(stagedCheckboxes);
+        // The stored lock row followed the note to this revision inside the save's transaction.
         selectedLock.setNoteId(note.getId());
-        casemgmtNoteLockDao.merge(selectedLock);
         CasemgmtNoteLock cachedLock = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + demo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- own-session patient lock cache
         if (cachedLock != null && Objects.equals(cachedLock.getId(), selectedLock.getId())) {
             // Update the captured cache object without reinstalling it over a newer editor's cache.

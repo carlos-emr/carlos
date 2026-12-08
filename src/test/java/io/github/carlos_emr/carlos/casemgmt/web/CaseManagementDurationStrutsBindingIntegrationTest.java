@@ -88,6 +88,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
     void prepareFullSave() throws Exception {
         manager = mock(CaseManagementManager.class);
         locks = mock(CasemgmtNoteLockDao.class);
+        OwnedNoteLockSaves.runWhileHeld(manager, locks);
         // These are resolved by field initializers before Struts can inject the action.
         // Register all collaborators first; the full save itself uses only manager/locks.
         replaceSpringUtilsBean(CaseManagementNoteDAO.class, mock(CaseManagementNoteDAO.class));
@@ -189,7 +190,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         FIELDS.forEach(field -> assertThat(duration(form.getCaseNote(), field)).isNull());
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
-        verify(locks).merge(lock);
+        verify(locks).pointAtRevision(lock.getId(), lock.getProviderNo(), lock.getSessionId(), 600L);
         assertActualResultExists(result.code());
     }
 
@@ -224,7 +225,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         assertThat(lock.getNoteId()).isEqualTo(501L);
         verify(manager, never()).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         assertActualResultExists(result.code());
     }
 
@@ -287,7 +288,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         assertThat(FIELDS.stream().map(name -> duration(note, name)).toList()).containsExactly(5, 6, 7, 8);
         assertThat(lock.getNoteId()).isEqualTo(501L);
         verifyNoInteractions(manager);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     private void setPatientParameters(String[] camelCase, String[] legacy) {

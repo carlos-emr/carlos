@@ -100,4 +100,51 @@ async function waitUntil(read, description, timeout = 15000) {
   throw new Error(`timed out waiting for ${description}`);
 }
 
-module.exports = { openSecondSession, failureMark, consumeExpectedFailure, consumeAbortedFetch, consumeKnownConsole, waitUntil };
+/**
+ * Watch an open chart's own reports that its editor is still there: the session heartbeat a
+ * report asks first and the renewNoteLock post that follows it. Attach it when the chart opens,
+ * before a report can be due.
+ *
+ * `stop()` ends the editor's timers, as a closed laptop does, and returns once no report is on
+ * its way. Clearing the timers stops new reports only: one already waiting for its heartbeat
+ * answer still posts renewNoteLock when the answer arrives, and would renew a lock the check is
+ * about to age by hand.
+ */
+function watchLockReports(chart) {
+  const pending = new Set();
+  const isReport = request => {
+    const path = h.pathOnly(request.url());
+    return path.endsWith('/status/SessionHeartbeat')
+      || (request.method() === 'POST' && path.endsWith('/CaseManagementEntry')
+        && new URLSearchParams(request.postData() || '').get('method') === 'renewNoteLock');
+  };
+  chart.on('request', request => { if (isReport(request)) pending.add(request); });
+  const settled = request => pending.delete(request);
+  chart.on('requestfinished', settled);
+  chart.on('requestfailed', settled);
+  return {
+    async stop() {
+      await chart.evaluate(() => {
+        clearAutoSaveTimer();
+        // A build without the editor's report has no such timer; the check must then fail on
+        // what the provider sees, not here.
+        if (typeof noteLockRenewalTimer !== 'undefined') clearInterval(noteLockRenewalTimer);
+      });
+      // The post starts in the page task that ends its heartbeat, so "nothing pending" is only
+      // believed once it still holds after the page has run its queued work.
+      const deadline = Date.now() + 20000;
+      for (;;) {
+        h.assert(Date.now() < deadline, 'A chart lock report was still on its way 20 seconds after the editor\'s timers stopped');
+        if (pending.size === 0) {
+          await chart.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
+          if (pending.size === 0) return;
+        } else {
+          await chart.waitForTimeout(50);
+        }
+      }
+    },
+  };
+}
+
+module.exports = { openSecondSession, failureMark, consumeExpectedFailure, consumeAbortedFetch, consumeKnownConsole, waitUntil,
+  watchLockReports };

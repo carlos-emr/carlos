@@ -869,6 +869,119 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).getLastSaved(any(), any(), any());
     }
 
+    /**
+     * The new note opened in place of a note another provider is editing can be saved (#6992), so
+     * it must not carry that note's ticked issues or its include-issues setting, and the page has
+     * to be told it is a new note. The form is filled from the requested note before the lock is
+     * checked; everything that described that note has to be replaced.
+     */
+    @ParameterizedTest
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void shouldTickTheIssuesOfTheNoteInTheEditor_whenTheRequestedNoteIsFreeOrBeingEditedElsewhere(
+            boolean locked, boolean currentChart) throws Exception {
+        MockHttpServletRequest request = request("101");
+        ChartProgramContext.remember(request, "11");
+        request.setParameter("noteId", "501");
+        session.setAttribute("newCaseManagement", String.valueOf(currentChart));
+        Issue hypertension = new Issue();
+        hypertension.setId(9L);
+        hypertension.setCode("HTN");
+        CaseManagementIssue patientIssue = new CaseManagementIssue();
+        patientIssue.setId(7L);
+        patientIssue.setIssue(hypertension);
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Existing unsigned clinical note");
+        original.setHistory("Existing history");
+        original.setIncludeissue(true);
+        original.getIssues().add(patientIssue);
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        if (locked) {
+            io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock otherLock =
+                    new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+            otherLock.setId(55L);
+            otherLock.setNoteId(501L);
+            otherLock.setProviderNo("888888");
+            otherLock.setSessionId("another-session");
+            otherLock.setLockAcquired(new java.util.Date());
+            when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+        }
+        // The patient's issue list, as the chart's issue query answers it: one check box per
+        // issue, none ticked, a new list on every call.
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class, (view, context) -> doAnswer(call -> {
+                 ArrayList<CheckBoxBean> issues = call.getArgument(1);
+                 CheckBoxBean box = new CheckBoxBean();
+                 box.setIssue(patientIssue);
+                 box.getIssueDisplay().code = "HTN";
+                 issues.add(box);
+                 return null;
+             }).when(view).addLocalIssues(any(), any(), any(), anyBoolean(), any()))) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        assertThat(rendered.getIssueCheckList()).singleElement()
+                .satisfies(box -> assertThat(box.getChecked()).isEqualTo(locked ? "off" : "on"));
+        assertThat(rendered.getCaseNote().getIssues()).hasSize(locked ? 0 : 1);
+        // A new note includes its issues by default; nothing of the locked note decides this.
+        assertThat(rendered.getIncludeIssue()).isEqualTo("on");
+        assertThat(request.getAttribute("newNote")).isEqualTo(locked ? "true" : "false");
+        if (locked) {
+            assertThat(request.getAttribute("issueStatusChanged")).isEqualTo("false");
+            assertThat(request.getAttribute("noteId")).isEqualTo("0");
+            // The new note lists its author as the normal new-note path does.
+            verify(manager).getEditors(rendered.getCaseNote());
+        }
+        assertThat(original.getIssues()).as("the note being edited elsewhere keeps its issues").containsExactly(patientIssue);
+    }
+
+    /** The include-issues setting of the locked note does not follow into the new note. */
+    @Test
+    void shouldResetIncludeIssues_whenANewNoteReplacesANoteBeingEditedElsewhere() throws Exception {
+        MockHttpServletRequest request = request("101");
+        ChartProgramContext.remember(request, "11");
+        request.setParameter("noteId", "501");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Existing unsigned clinical note");
+        original.setHistory("Existing history");
+        original.setIncludeissue(false);
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock otherLock =
+                new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+        otherLock.setId(55L);
+        otherLock.setNoteId(501L);
+        otherLock.setProviderNo("888888");
+        otherLock.setSessionId("another-session");
+        otherLock.setLockAcquired(new java.util.Date());
+        when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        assertThat(rendered.getCaseNote().getId()).isNull();
+        assertThat(rendered.getIncludeIssue()).isEqualTo("on");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"foreign", "missing", "module", "hidden"})
     void shouldRefuseExplicitNoteBeforeInitializingItsHistory_whenItIsOutsideTheChartReadBoundary(String boundary) throws Exception {

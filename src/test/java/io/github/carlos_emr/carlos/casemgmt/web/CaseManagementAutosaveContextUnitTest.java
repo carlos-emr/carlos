@@ -274,6 +274,52 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(locks);
     }
 
+    /**
+     * The row was this provider's when it was read. Another provider, asking for the note after
+     * its lease ran out, was handed it before the move was written: the move leaves it with them.
+     */
+    @Test
+    void shouldRefuseTheMove_whenTheLockChangedHandsAfterItWasRead() {
+        when(security.hasPrivilege(user, "_demographic", "w", null)).thenReturn(true);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        submittedLock.setSessionId("another-window");
+        submittedLock.setIpAddress("192.0.2.9");
+        java.util.Date acquired = submittedLock.getLockAcquired();
+        when(locks.moveToSession(any(), any(), any(), any(), any(), any())).thenReturn(0);
+
+        assertThat(action.updateNoteLock()).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(locks).moveToSession(eq(10L), eq("999998"), eq("another-window"), eq(request.getRemoteAddr()),
+                eq(request.getSession().getId()), any(java.util.Date.class));
+        verify(locks, never()).merge(any());
+        assertThat(submittedLock.getSessionId()).isEqualTo("another-window");
+        assertThat(submittedLock.getIpAddress()).isEqualTo("192.0.2.9");
+        assertThat(submittedLock.getLockAcquired()).isSameAs(acquired);
+    }
+
+    @Test
+    void shouldMoveTheLockToThisWindow_whenItIsStillTheRowThatWasRead() {
+        when(security.hasPrivilege(user, "_demographic", "w", null)).thenReturn(true);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        submittedLock.setSessionId("another-window");
+        java.util.Date quiet = new java.util.Date(System.currentTimeMillis() - 120_000L);
+        submittedLock.setLockAcquired(quiet);
+        String session = request.getSession().getId();
+        when(locks.moveToSession(eq(10L), eq("999998"), eq("another-window"), eq(request.getRemoteAddr()),
+                eq(session), any(java.util.Date.class))).thenReturn(1);
+
+        assertThat(action.updateNoteLock()).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        // The row is written by the one conditional statement and never as a whole.
+        verify(locks, never()).merge(any());
+        assertThat(submittedLock.getSessionId()).isEqualTo(session);
+        assertThat(submittedLock.getIpAddress()).isEqualTo(request.getRemoteAddr());
+        assertThat(submittedLock.getLockAcquired()).isAfter(quiet);
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(submittedLock);
+    }
+
     @Test
     void shouldMarkConfirmedLockLoss_whenTheSelectedEditorsCachedLockNoLongerExists() {
         when(locks.find(10L)).thenReturn(null);

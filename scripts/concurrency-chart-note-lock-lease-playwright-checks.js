@@ -30,7 +30,7 @@
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
-const { openSecondSession, failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
+const { openSecondSession, failureMark, consumeExpectedFailure, watchLockReports } = require('./lib/concurrency-support');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 
 const isEntry = method => response => response.request().method() === 'POST'
@@ -87,6 +87,7 @@ async function workflow(s) {
   const BEING_EDITED = /being edited by another user/i;
 
   const aChart = await s.chart();
+  const aReports = watchLockReports(aChart);
   let lockId;
   await s.step('provider A opens the note for editing and takes its lock', async () => {
     await aChart.locator(`#edit${noteId}`).click();
@@ -114,12 +115,8 @@ async function workflow(s) {
   });
   await s.step('once provider A\'s window has stopped reporting for longer than the lease, provider B opens the note without a prompt', async () => {
     // A closed laptop: the window's timers stop, so nothing renews the lock, and time passes.
-    // A build without the editor's report has no such timer; the check must then fail on what the
-    // provider sees, not here.
-    await aChart.evaluate(() => {
-      clearAutoSaveTimer();
-      if (typeof noteLockRenewalTimer !== 'undefined') clearInterval(noteLockRenewalTimer);
-    });
+    // A report already on its way is let through first, so it cannot renew the aged row below.
+    await aReports.stop();
     sql.execute(`UPDATE casemgmt_note_lock SET lock_acquired = lock_acquired - INTERVAL 25 HOUR WHERE id=${lockId}`);
     const [aged] = lockOf(noteId);
     const dialogs = await h.withExpectedDialogs(bChart, async () => {

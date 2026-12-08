@@ -102,6 +102,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         action.caseManagementMgr = manager;
         locks = mock(CasemgmtNoteLockDao.class);
         injectDependency(action, "casemgmtNoteLockDao", locks);
+        OwnedNoteLockSaves.runWhileHeld(manager, locks);
         lock = new CasemgmtNoteLock();
         lock.setId(10L);
         lock.setNoteId(501L);
@@ -152,7 +153,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession().getAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, "101"))).isSameAs(form);
         assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(lock);
         assertThat(lock.getNoteId()).isEqualTo(501L);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         verify(manager, never()).deleteTmpSave(any(), any(), any());
         verify(manager, never()).getEditors(any(CaseManagementNote.class));
     }
@@ -227,6 +228,39 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(action.ajaxsave()).isNull();
         assertDraftRetained("Original");
         assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+    }
+
+    @Test
+    void shouldReportALostLockAndKeepTheEditor_whenTheCompactSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
+        // doThrow: re-stubbing with when() would first run the pass-through answer from prepare().
+        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
+                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
+
+        assertThat(action.ajaxsave()).isNull();
+
+        assertDraftRetained("Original");
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "saveAndExit"})
+    void shouldReportALostLockAndKeepTheTypedText_whenTheFullSaveLosesItsLockInsideTheSaveTransaction(String operation) throws Exception {
+        String rawDraft = "  Typed while the lock was handed to another editor\n";
+        request.setParameter("caseNote_note", rawDraft);
+        // doThrow: re-stubbing with when() would first run the pass-through answer from prepare().
+        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
+                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
+
+        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(rawDraft);
+        assertDraftRetained();
+        verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any());
+        verify(locks, never()).removeForSession(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -410,7 +444,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
         assertThat(note.getNote()).isEqualTo("Original");
         assertThat(stored.getNote()).isEqualTo("Original");
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -1000,7 +1034,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(lock.getNoteId()).isEqualTo(502L);
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -1045,7 +1079,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).removeIssueFromCPP(any(), any());
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -1062,7 +1096,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(note.getNote()).isEqualTo("Original");
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -1085,7 +1119,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(note.getNote()).isEqualTo("Original");
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -1114,8 +1148,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(lock.getNoteId()).isEqualTo(600L);
         assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(other);
         assertThat(other.getNoteId()).isEqualTo(502L);
-        verify(locks).merge(lock);
-        verify(locks, never()).merge(other);
+        verify(locks).pointAtRevision(lock.getId(), lock.getProviderNo(), lock.getSessionId(), 600L);
+        verify(locks, never()).pointAtRevision(eq(other.getId()), any(), any(), any());
         if ("saveAndExit".equals(operation)) verify(locks).removeForSession("999998", 101, 600L, request.getSession().getId());
     }
 

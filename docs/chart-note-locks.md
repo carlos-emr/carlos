@@ -11,7 +11,8 @@ The prompts are the ones OSCAR 19 shows.
 | Situation | What happens |
 |-----------|--------------|
 | Another provider has the note open for editing | "This note is being edited by another user.  Try again later". The note does not open for editing. |
-| The chart would open on a note another provider is editing | "Another user is currently editing this note.  Please try again later.", once, and the chart opens on a new note instead. Text restored from an unsaved draft is carried into that new note. |
+| The chart would open on a note another provider is editing | "Another user is currently editing this note.  Please try again later.", once, and the chart opens on a new note instead. Text restored from an unsaved draft is carried into that new note. Nothing else of the locked note is: its issues are not ticked, and saving the new note assigns none of them. |
+| The same, and the provider already has that new note open in another browser | The message above, then the "continue?" question of the next row. Continuing moves the new note to this browser. |
 | The same provider has the note open in another window or browser | "You have started to edit this note in another window. Do you wish to continue?" Continuing moves the note to this window. |
 | The other editor is gone (closed laptop, crashed browser, lost connection) | After the lease (five minutes by default) the note opens normally, with no prompt, for whoever asks next. |
 | A window whose note was moved or taken over saves, or saves a draft | The save is refused and the page says the note is being edited in another window. The text stays on screen, and the last draft stored before the takeover is kept. |
@@ -48,6 +49,19 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   and an editor whose computer slept and woke with nobody else wanting the note carries on.
 - **The holder is not held to the lease.** A save is checked against the row's provider and
   session only. A holder who was never displaced saves normally however long the editor sat.
+- **A save holds its lock until it commits.** A note save (the full form, the compact save and
+  an issue deletion that saves the note) runs inside
+  `CaseManagementManager.saveWithOwnedNoteLock`: the lock row is read for update first, then
+  the note is stored, then the row is pointed at the new revision
+  (`CasemgmtNoteLockDao.pointAtRevision`), all in one transaction. A takeover of an idle lock
+  that arrives while the save is running waits for the commit; one that got in first ends the
+  save before it writes anything, and the editor is told as for any displaced window. Draft
+  saves use the same check (`replaceTmpSaveWithOwnedLock`).
+- **A lock row is never written whole.** Renewing, moving a note to another window of the same
+  provider (`moveToSession`) and advancing to a saved revision are single conditional
+  `UPDATE`s that name the provider and session the row was read with, like `claimIdle`. A
+  write of the whole row from a copy read earlier would take the note back from someone it was
+  handed to in between.
 - **New notes.** A note that has not been saved has no id, so each provider writing one holds a
   lock on note id 0 of the patient. Those rows are looked up per provider
   (`findNewNoteLocks`): the session's own row, else one another session of the same provider
@@ -85,18 +99,24 @@ that is still open.
 |-------|----------|
 | Lease rules | `casemgmt/web/NoteLockLease.java` |
 | Lock endpoints (`isNoteEdited`, `updateNoteLock`, `renewNoteLock`) and the lock check on save | `casemgmt/web/CaseManagementEntry2Action.java` |
+| The lock held across a save | `saveWithOwnedNoteLock` in `casemgmt/service/CaseManagementManagerImpl.java`, `NoteLockLostException` |
 | Queries | `commn/dao/CasemgmtNoteLockDao.java` |
 | Editor report | `renewNoteLock()` in `src/main/webapp/js/newCaseManagementView.js.jsp` |
 | Chart-open message | `WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp`, `ChartSessionKeys.noteLockedElsewhere` |
 
 Tests: `NoteLockLeaseUnitTest`, `CasemgmtNoteLockDaoIntegrationTest`,
-`CaseManagementCompactSaveTransactionIntegrationTest` (lease renewal cases),
+`CaseManagementOwnedNoteLockSaveIntegrationTest` (a takeover waits for a running save; a save
+that lost its lock stores nothing), `CaseManagementCompactSaveTransactionIntegrationTest`
+(lease renewal cases, and a takeover between the action's check and the save),
 `CaseManagementAutosaveContextUnitTest`, and `scripts/echart-autosave-status.test.js`.
 
 Browser checks, against a running application and a disposable database:
 
 - `scripts/concurrency-chart-note-locked-on-open-playwright-checks.js`: the chart opens beside
   a note another provider is editing, and the new note saves.
+- `scripts/concurrency-chart-note-locked-on-open-second-browser-playwright-checks.js`: that new
+  note shows none of the locked note's issues ticked; the provider's second browser is asked
+  whether to continue, takes the new note and saves it; the first has its draft save refused.
 - `scripts/concurrency-chart-note-lock-lease-playwright-checks.js`: a live lock blocks, an
   expired one is handed over, the returning window's report takes nothing back and its draft
   save is refused.

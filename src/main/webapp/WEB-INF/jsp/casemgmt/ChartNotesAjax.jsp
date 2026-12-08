@@ -879,9 +879,12 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
         noteLocked = session.getAttribute(noteLockedElsewhere) != null;
         session.removeAttribute(noteLockedElsewhere);
     }
+    // Asked whatever the marker says. The new note opened beside a locked note has a lock of its
+    // own, and this provider may already hold that one in another browser. Without the question
+    // the lock is never moved here and every save of the new note is refused.
     boolean noteLockedBySameUser = false;
     String noteLockIpAddress = "";
-    if (renderMoreNotesScript && hasNoteLock && !noteLocked) {
+    if (renderMoreNotesScript && hasNoteLock) {
         noteLockedBySameUser = casemgmtNoteLock.isLockedBySameUser()
                 && !Objects.equals(casemgmtNoteLock.getSessionId(), request.getRequestedSessionId());
         if (noteLockedBySameUser) {

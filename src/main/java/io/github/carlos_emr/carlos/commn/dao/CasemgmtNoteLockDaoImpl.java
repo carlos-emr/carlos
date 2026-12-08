@@ -100,6 +100,47 @@ public class CasemgmtNoteLockDaoImpl extends AbstractDaoImpl<CasemgmtNoteLock> i
     }
 
     @Override
+    public int moveToSession(Long id, String providerNo, String heldBySessionId, String ipAddress, String sessionId,
+                             Date now) {
+        if (id == null || providerNo == null || sessionId == null || sessionId.isBlank()) {
+            return 0;
+        }
+        // Like claimIdle: the ownership that was read is checked by the UPDATE itself, so a lock
+        // handed to another editor in between is left with them.
+        Query query;
+        if (heldBySessionId == null) {
+            query = entityManager.createQuery("update CasemgmtNoteLock lock set lock.ipAddress = :ip,"
+                    + " lock.sessionId = :session, lock.lockAcquired = :now"
+                    + " where lock.id = :id and lock.providerNo = :provider and lock.sessionId is null");
+        } else {
+            query = entityManager.createQuery("update CasemgmtNoteLock lock set lock.ipAddress = :ip,"
+                    + " lock.sessionId = :session, lock.lockAcquired = :now"
+                    + " where lock.id = :id and lock.providerNo = :provider and lock.sessionId = :held")
+                    .setParameter("held", heldBySessionId);
+        }
+        return query.setParameter("ip", ipAddress)
+                .setParameter("session", sessionId)
+                .setParameter("now", now)
+                .setParameter("id", id)
+                .setParameter("provider", providerNo)
+                .executeUpdate();
+    }
+
+    @Override
+    public int pointAtRevision(Long id, String providerNo, String sessionId, Long noteId) {
+        if (id == null || noteId == null || sessionId == null || sessionId.isBlank()) {
+            return 0;
+        }
+        return entityManager.createQuery("update CasemgmtNoteLock lock set lock.noteId = :note"
+                + " where lock.id = :id and lock.providerNo = :provider and lock.sessionId = :session")
+                .setParameter("note", noteId)
+                .setParameter("id", id)
+                .setParameter("provider", providerNo)
+                .setParameter("session", sessionId)
+                .executeUpdate();
+    }
+
+    @Override
     public void remove(String providerNo, Integer demographicNo, Long note_id) {
         Query query = entityManager.createQuery("select lock from CasemgmtNoteLock lock where lock.demographicNo = :demo and lock.providerNo = :providerNo" +
                 " and lock.noteId = :note_id");

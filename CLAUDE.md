@@ -135,6 +135,10 @@ The save and execution paths validate report criteria, including criteria loaded
 - An idle lock is only ever handed over, in one conditional `UPDATE` (`claimIdle`), to whoever
   asks for that note. Never sweep idle rows or clear the table at startup: a second server on
   the same database would lose live locks.
+- Never `merge` a lock row from a copy read earlier: it takes the note back from whoever was
+  handed it in between. Renew, move and advance a lock with the conditional updates
+  (`renewForSession`, `moveToSession`, `pointAtRevision`). A note save runs inside
+  `CaseManagementManager.saveWithOwnedNoteLock`, which holds the lock row until the commit.
 - The prompts are OSCAR 19's. The editor's report must stay silent: it asks the session
   heartbeat first and is answered 2xx whether or not the lock is still held, because any error
   from a request every open chart sends fails unrelated browser checks. See

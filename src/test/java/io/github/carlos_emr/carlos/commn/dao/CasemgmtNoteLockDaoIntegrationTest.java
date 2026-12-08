@@ -315,6 +315,131 @@ class CasemgmtNoteLockDaoIntegrationTest {
         assertThat(stored(id).getLockAcquired()).hasSameTimeAs(now);
     }
 
+    @Test
+    void shouldMoveTheLock_onlyWhileItNamesTheProviderAndSessionItWasReadWith() {
+        Date acquired = new Date(1_800_000_000_000L);
+        Date now = new Date(acquired.getTime() + 60_000L);
+        Long id = seed("1001", 1, 42, "first-window", acquired);
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            var dao = dao(em);
+            // Read as another session's, as another provider's, or with nowhere to move it to.
+            assertThat(dao.moveToSession(id, "1001", "some-other-window", "192.0.2.7", "second-window", now)).isZero();
+            assertThat(dao.moveToSession(id, "1001", null, "192.0.2.7", "second-window", now)).isZero();
+            assertThat(dao.moveToSession(id, "2002", "first-window", "192.0.2.7", "second-window", now)).isZero();
+            assertThat(dao.moveToSession(null, "1001", "first-window", "192.0.2.7", "second-window", now)).isZero();
+            assertThat(dao.moveToSession(id, null, "first-window", "192.0.2.7", "second-window", now)).isZero();
+            assertThat(dao.moveToSession(id, "1001", "first-window", "192.0.2.7", null, now)).isZero();
+            assertThat(dao.moveToSession(id, "1001", "first-window", "192.0.2.7", " ", now)).isZero();
+            em.getTransaction().commit();
+        }
+        assertThat(stored(id).getSessionId()).isEqualTo("first-window");
+        assertThat(stored(id).getLockAcquired()).hasSameTimeAs(acquired);
+
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).moveToSession(id, "1001", "first-window", "192.0.2.7", "second-window", now)).isEqualTo(1);
+            em.getTransaction().commit();
+        }
+        CasemgmtNoteLock moved = stored(id);
+        assertThat(moved.getProviderNo()).isEqualTo("1001");
+        assertThat(moved.getSessionId()).isEqualTo("second-window");
+        assertThat(moved.getIpAddress()).isEqualTo("192.0.2.7");
+        assertThat(moved.getLockAcquired()).hasSameTimeAs(now);
+        assertThat(moved.getNoteId()).isEqualTo(42L);
+    }
+
+    /** The race the conditional move exists for: the idle row is handed over between read and write. */
+    @Test
+    void shouldLeaveTheLockWithItsNewHolder_whenItWasHandedOverAfterItWasRead() {
+        Date cutoff = new Date(1_800_000_000_000L);
+        Date now = new Date(cutoff.getTime() + 300_000L);
+        Long id = seed("1001", 1, 42, "first-window", new Date(cutoff.getTime() - 1_000L));
+        CasemgmtNoteLock read = stored(id);
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).claimIdle(id, cutoff, new Date(now.getTime() + 300_000L), "2002", "192.0.2.8",
+                    "their-window", now)).isEqualTo(1);
+            em.getTransaction().commit();
+        }
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).moveToSession(read.getId(), read.getProviderNo(), read.getSessionId(), "192.0.2.7",
+                    "second-window", new Date(now.getTime() + 1_000L))).isZero();
+            em.getTransaction().commit();
+        }
+        CasemgmtNoteLock kept = stored(id);
+        assertThat(kept.getProviderNo()).isEqualTo("2002");
+        assertThat(kept.getSessionId()).isEqualTo("their-window");
+        assertThat(kept.getIpAddress()).isEqualTo("192.0.2.8");
+        assertThat(kept.getLockAcquired()).hasSameTimeAs(now);
+    }
+
+    @Test
+    void shouldPointTheLockAtTheSavedRevision_onlyForTheProviderAndSessionThatHoldIt() {
+        Date renewed = new Date(1_800_000_000_000L);
+        Long id = seed("1001", 1, 42, "this-window", renewed);
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).pointAtRevision(id, "2002", "this-window", 43L)).isZero();
+            assertThat(dao(em).pointAtRevision(id, "1001", "another-window", 43L)).isZero();
+            assertThat(dao(em).pointAtRevision(id + 1, "1001", "this-window", 43L)).isZero();
+            assertThat(dao(em).pointAtRevision(null, "1001", "this-window", 43L)).isZero();
+            assertThat(dao(em).pointAtRevision(id, "1001", " ", 43L)).isZero();
+            assertThat(dao(em).pointAtRevision(id, "1001", "this-window", null)).isZero();
+            em.getTransaction().commit();
+        }
+        assertThat(stored(id).getNoteId()).isEqualTo(42L);
+
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).pointAtRevision(id, "1001", "this-window", 43L)).isEqualTo(1);
+            em.getTransaction().commit();
+        }
+        CasemgmtNoteLock advanced = stored(id);
+        assertThat(advanced.getNoteId()).isEqualTo(43L);
+        // Only the note changes: the lease, the holder and the address are the renewals' to write.
+        assertThat(advanced.getProviderNo()).isEqualTo("1001");
+        assertThat(advanced.getSessionId()).isEqualTo("this-window");
+        assertThat(advanced.getDemographicNo()).isEqualTo(1);
+        assertThat(advanced.getLockAcquired()).hasSameTimeAs(renewed);
+    }
+
+    @Test
+    void shouldLeaveTheNewHoldersNoteAlone_whenTheLockWasHandedOverBeforeTheSaveFinished() {
+        Date cutoff = new Date(1_800_000_000_000L);
+        Date now = new Date(cutoff.getTime() + 300_000L);
+        Long id = seed("1001", 1, 42, "first-window", new Date(cutoff.getTime() - 1_000L));
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).claimIdle(id, cutoff, new Date(now.getTime() + 300_000L), "2002", "192.0.2.8",
+                    "their-window", now)).isEqualTo(1);
+            em.getTransaction().commit();
+        }
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).pointAtRevision(id, "1001", "first-window", 43L)).isZero();
+            em.getTransaction().commit();
+        }
+        CasemgmtNoteLock kept = stored(id);
+        assertThat(kept.getNoteId()).isEqualTo(42L);
+        assertThat(kept.getProviderNo()).isEqualTo("2002");
+        assertThat(kept.getSessionId()).isEqualTo("their-window");
+    }
+
+    @Test
+    void shouldMoveALockThatNamesNoSession_whenItWasReadThatWay() {
+        Date now = new Date(1_800_000_000_000L);
+        Long id = seed("1001", 1, 42, null, new Date(now.getTime() - 1_000L));
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).moveToSession(id, "1001", "first-window", "192.0.2.7", "second-window", now)).isZero();
+            assertThat(dao(em).moveToSession(id, "1001", null, "192.0.2.7", "second-window", now)).isEqualTo(1);
+            em.getTransaction().commit();
+        }
+        assertThat(stored(id).getSessionId()).isEqualTo("second-window");
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = " ")

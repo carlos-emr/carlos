@@ -251,6 +251,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         ReflectionTestUtils.setField(action, "securityInfoManager", security);
         locks = mock(CasemgmtNoteLockDao.class);
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", locks);
+        when(locks.lockOwnedNote(any(), any(), any(), any(), any())).thenReturn(true);
         lock = new CasemgmtNoteLock();
         lock.setId(10L);
         lock.setNoteId(originalId);
@@ -370,7 +372,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(form.getIssueCheckList().getFirst()).isSameAs(retained);
         assertThat(retained.getChecked()).isEqualTo("off");
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         verify(target, never()).saveAndUpdateCaseIssues(anyList());
     }
 
@@ -412,7 +414,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                     .setParameter("id", id.toString()).getSingleResult());
             assertThat(orphanHashes).isZero();
         }
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         target.setCaseManagementTmpSaveDao(drafts);
 
         assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
@@ -444,7 +446,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(form.getIssueCheckList().getFirst().getChecked()).isEqualTo("off");
         verify(target, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -573,7 +575,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(form.getIssueCheckList().getFirst().getChecked()).isEqualTo("off");
         verify(target, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     private void assertTimes(CaseManagementNote note) {
@@ -633,7 +635,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(request.getAttribute("observationDateRejected")).isNull();
         verify(target, never()).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -687,7 +689,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             assertThat(snapshot()).isEqualTo(before);
             assertThat(input.getIssue()).isSameAs(inputIssue);
             assertThat(inputIssue.getId()).isEqualTo(freshIssue ? null : caseIssueId);
-            verify(locks, never()).merge(any());
+            verify(locks, never()).pointAtRevision(any(), any(), any(), any());
             return;
         }
 
@@ -862,7 +864,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getIssueCheckList()).isSameAs(originalIssues).containsExactly(checkbox);
         assertThat(original.getNote()).isEqualTo(marker + " original");
         verify(target, never()).deleteIssueById(any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @Test
@@ -879,7 +881,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getIssueCheckList()).containsExactly(selected);
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(submittedText);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @Test
@@ -900,7 +902,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getIssueCheckList()).isSameAs(current).containsExactly(other, selected);
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(submittedText);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @Test
@@ -953,7 +955,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(snapshot()).isEqualTo(before);
         assertThat(form.getIssueCheckList()).isSameAs(current).containsExactly(other, selected);
         assertThat(form.getCaseNote()).isSameAs(original);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @Test
@@ -978,7 +980,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(submittedText);
         verify(target, never()).deleteIssueById(any());
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @Test
@@ -1005,7 +1007,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(form.getIssueCheckList()).isSameAs(originalIssues).containsExactly(checkbox);
         assertThat(original.getNote()).isEqualTo(marker + " original");
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
     @Test
@@ -1056,7 +1058,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(original.getNote()).isEqualTo(marker + " original");
         assertThat(lock.getNoteId()).isEqualTo(originalId);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         verify(target, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
     }
@@ -1083,7 +1085,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(original.getNote()).isEqualTo(marker + " original");
         assertThat(lock.getNoteId()).isEqualTo(originalId);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         verify(target, never()).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
     }
@@ -1102,7 +1104,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(after.notes()).hasSize(before.notes().size() + 1);
         assertThat(after.notes().getFirst()).isEqualTo(before.notes().getFirst());
         assertThat(after.drafts()).containsExactlyElementsOf(otherDrafts(before));
-        verify(locks).merge(lock);
+        verify(locks).pointAtRevision(lock.getId(), lock.getProviderNo(), lock.getSessionId(), form.getCaseNote().getId());
     }
 
     @ParameterizedTest
@@ -1132,7 +1134,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(original.getNote()).isEqualTo(marker + " original");
         assertThat(lock.getNoteId()).isEqualTo(originalId);
-        verify(locks, never()).merge(any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         verify(target, never()).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
     }
@@ -1155,8 +1157,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(lock.getNoteId()).isEqualTo(form.getCaseNote().getId());
         assertThat(otherWindow.getNoteId()).isEqualTo(originalId + 1000);
         assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isSameAs(otherWindow);
-        verify(locks).merge(lock);
-        verify(locks, never()).merge(otherWindow);
+        verify(locks).pointAtRevision(lock.getId(), lock.getProviderNo(), lock.getSessionId(), form.getCaseNote().getId());
+        verify(locks, never()).pointAtRevision(eq(otherWindow.getId()), any(), any(), any());
         Snapshot after = snapshot();
         assertThat(after.notes()).hasSize(before.notes().size() + 1);
         assertThat(after.notes().getFirst()).isEqualTo(before.notes().getFirst());
@@ -1170,6 +1172,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         lock = storeLock(originalId, "999998", request.getSession().getId());
         CasemgmtNoteLock otherLock = storeLock(other.getId(), "999998", request.getSession().getId());
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         request.getSession().setAttribute("casemgmtNoteLock1", otherLock);
         request.setParameter("numIssues", "0");
         form.setIssueCheckList(new ArrayList<>());
@@ -1214,6 +1217,49 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"compact", "full"})
+    void shouldStoreNothingAndReportALostLock_whenAnotherProviderIsHandedTheLockAfterTheSaveWasAdmitted(String path) throws Exception {
+        lock = storeLock(originalId, "999998", request.getSession().getId());
+        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        request.getSession().setAttribute("casemgmtNoteLock1", lock);
+        if ("full".equals(path)) {
+            prepareFullSave(submittedText);
+        } else {
+            request.setParameter("numIssues", "0");
+            form.setIssueCheckList(new ArrayList<>());
+            request.setParameter("renderedIssueIdentity", "");
+        }
+        // The action has already found its lock when it calls the manager. Hand the row to another
+        // provider at exactly that point, in a transaction of its own, the way a takeover of an
+        // idle lock commits while a stalled save is still on its way to the database.
+        TransactionTemplate takeover = tx();
+        takeover.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        doAnswer(call -> {
+            takeover.executeWithoutResult(status -> entityManager.createQuery("update CasemgmtNoteLock l"
+                    + " set l.providerNo = '999997', l.sessionId = 'FAKE-other-provider' where l.id = :id")
+                    .setParameter("id", lock.getId()).executeUpdate());
+            return call.callRealMethod();
+        }).when(target).saveWithOwnedNoteLock(any(), any(), any());
+        Snapshot before = snapshot();
+
+        if ("full".equals(path)) assertThat(action.save()).isEqualTo("windowCloseError");
+        else assertThat(action.ajaxsave()).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(form.getCaseNote()).isSameAs(original);
+        CasemgmtNoteLock after = tx().execute(status -> storedLocks.find(lock.getId()));
+        assertThat(after.getProviderNo()).isEqualTo("999997");
+        assertThat(after.getSessionId()).isEqualTo("FAKE-other-provider");
+        assertThat(after.getNoteId()).isEqualTo(originalId);
+        verify(target, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
+        verify(target, never()).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"missing", "other-session", "other-provider"})
     void shouldRefuseTheCompactWrite_whenOnlyAnotherEditorsStoredLockIsOwned(String boundary) throws Exception {
         CaseManagementNote other = anotherStoredNote();
@@ -1223,6 +1269,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 "other-session".equals(boundary) ? "another-login" : request.getSession().getId());
         CasemgmtNoteLock otherLock = storeLock(other.getId(), "999998", request.getSession().getId());
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         request.getSession().setAttribute("casemgmtNoteLock1", otherLock);
         Snapshot before = snapshot();
         List<List<String>> locksBefore = storedLockRows(ownedLockIds.toArray(Long[]::new));
@@ -1255,6 +1302,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         foreignPatientCache.setSessionId(request.getSession().getId());
         foreignPatientCache.setLockAcquired(new java.util.Date());
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         Object cached = switch (cache) {
             case "missing" -> null;
             case "matching" -> selected;
@@ -1288,6 +1336,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("noteId", originalId.toString());
         if (force) request.setParameter("force", "true");
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         Snapshot before = snapshot();
         List<List<String>> locksBefore = storedLockRows(foreignSession.getId(), foreignProvider.getId());
 
@@ -1306,6 +1355,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.getSession().setAttribute("casemgmtNoteLock1", selected);
         request.setParameter("noteId", Long.toString(noteId));
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         Snapshot before = snapshot();
 
         String result = tx().execute(status -> action.releaseNoteLock());
@@ -1324,6 +1374,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.getSession().setAttribute("casemgmtNoteLock1", cached);
         request.setParameter("noteId", Long.toString(selectedId));
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         List<List<String>> cachedBefore = storedLockRows(cached.getId());
         Snapshot before = snapshot();
 
@@ -1342,6 +1393,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CasemgmtNoteLock selected = storeLock(originalId, "999998", request.getSession().getId());
         request.getSession().setAttribute("casemgmtNoteLock1", selected);
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         String context = ChartProgramContext.token(request);
         if ("foreign-patient".equals(boundary)) {
             MockHttpServletRequest otherPatient = new MockHttpServletRequest("POST", "/CaseManagementEntry");
@@ -1379,6 +1431,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("method", "releaseNoteLock");
         request.setParameter("noteId", originalId.toString());
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
@@ -1415,6 +1468,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("method", "releaseNoteLock");
         request.setParameter("noteId", originalId.toString());
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
@@ -1456,6 +1510,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         lock = storeLock(originalId, "999998", request.getSession().getId());
         CasemgmtNoteLock otherLock = storeLock(other.getId(), "999998", request.getSession().getId());
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         request.getSession().setAttribute("casemgmtNoteLock1", lock);
         request.getSession().setAttribute("newCaseManagement", "true");
         request.setParameter("ajax", "true");
@@ -1488,6 +1543,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
         ReflectionTestUtils.setField(editor, "securityInfoManager", security);
         ReflectionTestUtils.setField(editor, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(security.hasPrivilege(login, "_eChart", "r", "1")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "r", "1")).thenReturn(true);
@@ -1676,6 +1732,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(security.hasPrivilege(login, "_demographic", "w", (String) null)).thenReturn(true);
         target.setAdmissionManager(admissions);
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         beans.when(() -> SpringUtils.getBean(CasemgmtNoteLockDao.class)).thenReturn(storedLocks);
         long selectedId = originalId;
         if ("foreign-note".equals(boundary)) {
@@ -1827,6 +1884,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(security.hasPrivilege(login, "_demographic", "w", (String) null)).thenReturn(true);
         target.setAdmissionManager(admissions);
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         beans.when(() -> SpringUtils.getBean(CasemgmtNoteLockDao.class)).thenReturn(storedLocks);
         boolean newNote = "held-new-note".equals(boundary);
         long selectedId = newNote ? 0L : originalId;
