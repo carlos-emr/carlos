@@ -42,6 +42,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -69,18 +70,20 @@ public class SendMostResponProv2Action extends ActionSupport {
     private final DemographicManager demographicManager;
     private final SecurityInfoManager securityInfoManager;
     private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private final ProviderDao providerDao;
 
     /** Struts builds this action with its no-arg constructor; the beans are resolved here once. */
     public SendMostResponProv2Action() {
         this(SpringUtils.getBean(DemographicManager.class), SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class));
+                SpringUtils.getBean(HRMDocumentToDemographicDao.class), SpringUtils.getBean(ProviderDao.class));
     }
 
     SendMostResponProv2Action(DemographicManager demographicManager, SecurityInfoManager securityInfoManager,
-                              HRMDocumentToDemographicDao hrmDocumentToDemographicDao) {
+                              HRMDocumentToDemographicDao hrmDocumentToDemographicDao, ProviderDao providerDao) {
         this.demographicManager = demographicManager;
         this.securityInfoManager = securityInfoManager;
         this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+        this.providerDao = providerDao;
     }
 
     public String execute()
@@ -133,9 +136,11 @@ public class SendMostResponProv2Action extends ActionSupport {
                     return NONE;
                 }
             }
-            if (StringUtils.isBlank(mrp)) {
-                // No MRP to send to. Routing anyway writes a row for no provider and takes the
-                // item out of the unclaimed inbox, so it is then in nobody's. The page shows its
+            if (StringUtils.isBlank(mrp) || !providerDao.providerExists(mrp)) {
+                // No MRP to send to, or a number on the patient record that names no provider
+                // (imported or typed data). Routing anyway writes a row for no provider and takes
+                // the item out of the unclaimed inbox, so it is then in nobody's. Forward refuses
+                // such a recipient the same way (ReportReassign2Action). The page shows its
                 // "could not send" marker for any answer that is not a success.
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;

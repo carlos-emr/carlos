@@ -128,9 +128,10 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
             documents.persist(document);
             return document.getId();
         });
-        // Forward refuses a recipient no provider has, so the providers it routes to are real rows.
+        // Forward and Send to MRP refuse a provider number no provider has, so the providers they
+        // route to are real rows.
         tx.executeWithoutResult(status -> {
-            for (String providerNo : new String[]{ACTING_PROVIDER, RECIPIENT}) {
+            for (String providerNo : new String[]{ACTING_PROVIDER, RECIPIENT, MRP}) {
                 if (em.find(Provider.class, providerNo) == null) {
                     Provider provider = new Provider(providerNo, "Synthetic", "doctor", "F", "", "Hrm" + providerNo);
                     provider.setStatus("1");
@@ -217,16 +218,21 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
 
     /** The Inbox's Send to MRP for the report, naming {@link #PATIENT}, whose MRP is {@link #MRP}. */
     private void sendToMrp() throws Exception {
+        sendToMrp(MRP);
+    }
+
+    /** The Inbox's Send to MRP for the report, naming {@link #PATIENT}, whose record has {@code mrp}. */
+    private void sendToMrp(String mrp) throws Exception {
         DemographicManager demographics = mock(DemographicManager.class);
         Demographic patient = new Demographic();
         patient.setDemographicNo(PATIENT);
-        patient.setProviderNo(MRP);
+        patient.setProviderNo(mrp);
         when(demographics.getDemographic(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(patient);
         request.setRequestURI("/carlos/oscarMDS/SendMostResponProv");
         request.setParameter("demoId", String.valueOf(PATIENT));
         request.setParameter("docLabId", String.valueOf(reportId));
         request.setParameter("docLabType", "HRM");
-        new SendMostResponProv2Action(demographics, security, patientLinks).execute();
+        new SendMostResponProv2Action(demographics, security, patientLinks, providerDao).execute();
     }
 
     /** Lets the user read {@link #OTHER_PATIENT}'s chart, so a relink is a conflict, not a refusal. */
@@ -434,6 +440,20 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(inInboxOf(MRP)).isTrue();
         assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo).containsExactly(MRP);
+        assertThat(hasLabRoutingRow()).as("a lab routing row for a hospital report").isFalse();
+    }
+
+    @Test
+    @DisplayName("Send to MRP answers 409 and leaves the report unclaimed when the patient's MRP number names no provider")
+    void shouldKeepReportUnclaimed_whenTheMrpNumberNamesNoProvider() throws Exception {
+        routedTo(UNCLAIMED);
+        filedToPatient(true);
+
+        sendToMrp(NO_SUCH_PROVIDER);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo).containsExactly(UNCLAIMED);
+        assertThat(inInboxOf(UNCLAIMED)).as("the report is still in the unclaimed inbox").isTrue();
         assertThat(hasLabRoutingRow()).as("a lab routing row for a hospital report").isFalse();
     }
 

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.mds.pageUtil;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -78,6 +79,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
     private DemographicManager demographics;
     private SecurityInfoManager security;
     private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao reportLinks;
+    private ProviderDao providers;
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedStatic<CommonLabResultData> routing;
@@ -97,6 +99,8 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         patient.setDemographicNo(42);
         patient.setProviderNo("999001");
         when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
+        providers = createAndRegisterMock(ProviderDao.class);
+        when(providers.providerExists("999001")).thenReturn(true);
         // CommonLabResultData looks these up when its class initializes.
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
@@ -168,6 +172,45 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
         routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String.class), any()), never());
         routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DOC", "HL7", "HRM"})
+    @DisplayName("should answer 409 and route nothing when the patient's MRP number names no provider")
+    void shouldAnswerConflictAndRouteNothing_whenTheMrpIsNotAProvider(String type) throws Exception {
+        // An imported or typed provider number on the patient record. Routing to it would take
+        // the item out of the unclaimed inbox and put it in an inbox nobody signs in to.
+        request.setMethod("POST");
+        request.setParameter("docLabType", type);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(42);
+        patient.setProviderNo("880404");
+        when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
+
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(providers).providerExists("880404");
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String.class), any()), never());
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
+    }
+
+    @Test
+    @DisplayName("should still check HRM write access before saying the patient's MRP is no provider")
+    void shouldRefuseHospitalReportFirst_whenHrmWriteIsMissingAndTheMrpIsNotAProvider() {
+        request.setMethod("POST");
+        request.setParameter("docLabType", "HRM");
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(42);
+        patient.setProviderNo("880404");
+        when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SendMostResponProv2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_hrm)");
+        verify(providers, never()).providerExists(anyString());
     }
 
     @Test
