@@ -74,9 +74,9 @@
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     boolean authed = true;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin" rights="r" reverse="<%=true%>">
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.reporting,_admin" rights="r" reverse="<%=true%>">
     <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin");%>
+    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.reporting&type=_admin");%>
 </security:oscarSec>
 <%
     if (!authed) {

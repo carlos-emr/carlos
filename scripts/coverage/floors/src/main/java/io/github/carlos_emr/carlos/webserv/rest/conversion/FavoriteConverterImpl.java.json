@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
     "lines": 100.0,
-    "sourceBlob": "c7097d4b8ddc86b53b5015f1c40409eba1c77d00"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "527b61949e28e18c62d8678f4a81fea82e0fef14"
   },
-  "evidenceSha256": "239b8c2a078acf947137ba2fd1b85c3ded439050c7d9a7925bd63bd96534cb8f"
+  "evidenceSha256": "592e7ea78541ccb33e930bf0c62dc6c0d0db70478a073534e471a52974a1e1ea"
 }

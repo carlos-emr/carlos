@@ -42,6 +42,7 @@
     - carlosMessengerAttachmentUnavailable: request flag set by Messenger when a selection has gone stale (optional)
   @since 2026-03
 --%>
+<%@ page session="false" %>
 <%@ page isErrorPage="true" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%-- Struts exception mappings dispatch this JSP as a normal result, leaving the
      response at 200 with no servlet error status. Preserve an

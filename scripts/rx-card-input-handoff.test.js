@@ -637,6 +637,8 @@ test('inline Min edit clamping Max updates both dose fields before accepting cal
   s.requests[0].options.onSuccess({ status: 200, responseText: '{"calculationSequence":2,"takeMin":"2","takeMax":"2"}' });
   assert.equal(min.value, '2');
   assert.equal(max.value, '2');
+  assert.equal(min.dataset.storedDose, '2');
+  assert.equal(max.dataset.storedDose, '2');
   assert.equal(max.attributes['aria-invalid'], undefined);
   assert.equal(max._rxInvalidMessage, undefined);
   assert.equal(Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, 'maximum'), false);

@@ -15,6 +15,7 @@ import os
 import re
 import runpy
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -261,7 +262,8 @@ class TestGenerator(unittest.TestCase):
                 "(2,'Site Manager','Site Manager'),\n(3,'O\\'Neil','x'),"
                 "(4,'O''Brien','x'),(5,'back\\\\slash','x');\n"
                 "INSERT INTO `other` VALUES (9,'nope','n');\n")
-        self.assertEqual(self.gen.seed_string_column(text, "secRole", 1),
+        self.assertEqual(self.gen.seed_string_column(
+            text, "secRole", ["role_no", "role_name", "description"], "role_name"),
                          ["doctor", "Site Manager", "O'Neil", "O'Brien",
                           "back\\slash"])
 
@@ -380,6 +382,112 @@ class TestGenerator(unittest.TestCase):
             self.assertNotIn("GENERATED_AT", text)
             self.assertNotIn("generated_at", text)
 
+    def test_seed_rows_fill_listed_or_positional_columns(self):
+        """Read INSERT tuples by their column list, or by position."""
+        text = ("insert into appointment_status (status, description) "
+                "values ('a', 'One'),('b','Two');\n"
+                "INSERT INTO `appointment_status` VALUE ('f','Six',NULL,3);")
+        rows = self.gen.seed_rows(text, "appointment_status",
+                                  ["status", "description", "color", "n"])
+        self.assertEqual(rows, [
+            {"status": "a", "description": "One"},
+            {"status": "b", "description": "Two"},
+            {"status": "f", "description": "Six", "color": None, "n": 3}])
+
+    def test_seed_rows_refuse_what_they_cannot_read_exactly(self):
+        """A stock value must be exact, never approximated."""
+        with self.assertRaises(SystemExit):
+            self.gen.seed_rows("insert into t values (now());", "t", ["a"])
+        with self.assertRaises(SystemExit):
+            self.gen.seed_rows("insert into t values (1, 2);", "t", ["a"])
+
+    def test_seed_literals_decode_mariadb_string_escapes(self):
+        self.assertEqual(self.gen.sql_scalar(r"'a\0\b\n\r\t\Z\\\'\"\%\_''b'"),
+                         "a\0\b\n\r\t\x1a\\'\"\\%\\_'b")
+        self.assertEqual(self.gen.sql_scalar('"double""quote"'), 'double"quote')
+        with self.assertRaises(SystemExit):
+            self.gen.sql_scalar(r"'unknown\q'")
+        with self.assertRaises(SystemExit):
+            self.gen.sql_scalar("'one' 'two'")
+
+    def test_seed_string_column_honors_reordered_named_columns(self):
+        sql = ("INSERT INTO appointment_status (`description`, `STATUS`) "
+               "VALUES ('Confirmed','h');\n"
+               "INSERT INTO appointment_status (description) VALUES ('No code');\n"
+               "INSERT INTO appointment_status VALUES ('A','Active');")
+        self.assertEqual(self.gen.seed_string_column(
+            sql, "appointment_status", ["status", "description"], "status"), ["h", "A"])
+        with self.assertRaises(SystemExit):
+            self.gen.seed_string_column(
+                "INSERT INTO appointment_status VALUES (LOWER('A'));",
+                "appointment_status", ["status", "description"], "status")
+
+    def test_stock_rows_detect_updates_relative_to_the_checkout(self):
+        schema = self.gen.Schema()
+        schema.apply_create("appointment_status", "status CHAR(1), description VARCHAR(20)")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "updates" / "oscar"
+            (root / "updates").mkdir(parents=True)
+            seed = root / "seed.sql"
+            update = root / "updates" / "add_status.sql"
+            seed.write_text("INSERT INTO appointment_status VALUES ('a','Active');")
+            update.write_text("INSERT INTO appointment_status VALUE ('f','Future');")
+            rows, fresh = self.gen.stock_rows(
+                root, [seed, update], schema, "appointment_status", ["status", "description"])
+        self.assertEqual(rows, [["a", "Active"], ["f", "Future"]])
+        self.assertEqual(fresh, ["a"])
+
+    def test_column_default_reads_the_declared_default(self):
+        """An omitted column takes its default, or NULL if nullable."""
+        self.assertEqual(self.gen.column_default(
+            "t", "c", "int(1) NOT NULL default 0"), 0)
+        self.assertEqual(self.gen.column_default(
+            "t", "c", "varchar(5) default 'x'"), "x")
+        self.assertIsNone(self.gen.column_default("t", "c", "varchar(5)"))
+        with self.assertRaises(SystemExit):
+            self.gen.column_default("t", "c", "char(1) NOT NULL")
+
+    def test_shipped_status_rules_hold_both_stock_generations(self):
+        """Issue #6479 A: upgraded and fresh OSCAR rows both count as
+        stock, and CARLOS's own additions are named."""
+        import json
+        data = json.loads((self.gen.MANIFEST_DIR / "o19map_schema.json")
+                          .read_text(encoding="utf-8"))
+        rules = data["APPOINTMENT_STATUS_RULES"]
+        self.assertEqual(rules["columns"][0], "status")
+        self.assertEqual(rules["carlos_added"], ["f", "h"])
+        stock = {tuple(r) for r in rules["stock"]}
+        cols = rules["columns"]
+        here = [r for r in stock if r[0] == "H"]
+        self.assertEqual(len(here), 2, here)
+        self.assertIn(None, {r[cols.index("short_letters")] for r in here})
+        self.assertIn(("f", "Custumized 6"), {r[:2] for r in stock})
+        entry = data["TABLES"]["appointment_status"]
+        self.assertEqual(entry["exact_keys"], ["status"])
+        self.assertEqual(entry["clinic_wins"]["cols"], cols[1:])
+        self.assertEqual(entry["clinic_wins"]["stock"], rules["stock"])
+        preflight = json.loads((self.gen.MANIFEST_DIR / "o19_preflight.json")
+                               .read_text(encoding="utf-8"))
+        self.assertEqual(preflight["APPOINTMENT_STATUS_RULES"], rules)
+
+    def test_shipped_code_tables_are_merged_and_checked(self):
+        """Issue #6479 B/C: lab mappings and code tables carry the
+        clinic's own rows, and every registry code table is checked."""
+        import json
+        data = json.loads((self.gen.MANIFEST_DIR / "o19map_schema.json")
+                          .read_text(encoding="utf-8"))
+        self.assertEqual(data["DX_CODE_TABLES"], {
+            "icd9": "icd9", "icd10": "icd10", "ichppccode": "ichppccode"})
+        profiles = [data] + list(data["PROFILES"].values())
+        for profile in profiles:
+            tables = profile["TABLES"]
+            for name in ("icd9", "icd10", "ichppccode", "OscarCode",
+                         "measurementMap"):
+                with self.subTest(province=profile["O19_PROFILE"], table=name):
+                    self.assertEqual(tables[name]["class"], "merge")
+            self.assertEqual(tables["measurementMap"]["merge_keys"],
+                             ["lab_type", "ident_code", "loinc_code"])
+
     def test_shipped_manifests_carry_the_format_and_kind(self):
         """Require the supported envelope format and kind for every shipped manifest."""
         # the loader in carlos-ctl refuses anything else before reading a
@@ -388,8 +496,8 @@ class TestGenerator(unittest.TestCase):
         for kind, name in self.gen.MANIFEST_FILES.items():
             data = json.loads((self.gen.MANIFEST_DIR / name).read_text(
                 encoding="utf-8"))
-            self.assertEqual(data["format"], self.gen.SCHEMA_MANIFEST_FORMAT
-                             if data["kind"] == "o19map-schema" else self.gen.MANIFEST_FORMAT, name)
+            self.assertEqual(data["format"], self.gen.manifest_format(kind),
+                             name)
             self.assertEqual(data["kind"], kind, name)
 
     def test_shipped_manifests_are_what_the_emitter_writes(self):

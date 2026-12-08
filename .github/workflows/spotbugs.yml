@@ -98,17 +98,11 @@ jobs:
       - name: Build and run SpotBugs
         id: run_spotbugs
         run: |
-          docker exec carlos-tomcat-dev bash -c "
-            echo '========================================='
-            echo 'Compiling and running SpotBugs analysis'
-            echo '========================================='
-            export MAVEN_OPTS=\"-Xmx4g\"
-            mvn -B compile spotbugs:spotbugs \
-              -Pspotbugs,skip-dependency-lock \
-              -Dspotbugs.maxHeapMb=4096 \
-              -DskipTests \
-              -T 1C
-          "
+          # Qualified plugin coordinates avoid plugin-prefix metadata lookups.
+          docker exec -e MAVEN_OPTS=-Xmx4g carlos-tomcat-dev \
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp -V \
+            compile com.github.spotbugs:spotbugs-maven-plugin:spotbugs \
+            -Pspotbugs,skip-dependency-lock -Dspotbugs.maxHeapMb=4096 -DskipTests -T 1C
 
       - name: Resolve SpotBugs XML report path
         id: resolve_spotbugs_report
@@ -162,7 +156,7 @@ jobs:
         run: python3 scripts/summarize_security_locations.py spotbugs-security-report.sarif
 
       - name: Upload security SARIF to GitHub Code Scanning
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
         if: >
           always() &&
           hashFiles('spotbugs-security-report.sarif') != '' &&

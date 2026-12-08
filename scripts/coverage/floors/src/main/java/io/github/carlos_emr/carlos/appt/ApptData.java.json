@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appt/ApptData.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "bdf2f090c2b86cc5ed8a50d8450862cc03e28d6f"
+  },
+  "evidenceSha256": "fc225a0e5f98f46cf7199eb98d028bb61e1e93823e7212c7cb62401ad7b16e38"
+}

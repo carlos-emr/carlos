@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "fb35473cf680e282f00ed28266ddc1ee1ae63008e151eb5d318e9728ee9ac701",
+ "migration_sha256": "cf5a1b04c936fa0126aafb53eb541b713f90ad51c868bebd2dee683912eaa258",
  "province": "on",
  "schema": {
   "checks": [
@@ -9062,6 +9062,30 @@
    ],
    [
     "billactivity",
+    "teleplan_html_practitioners",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    17
+   ],
+   [
+    "billactivity",
+    "teleplan_msp_practitioners",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    16
+   ],
+   [
+    "billactivity",
     "total",
     "varchar(20)",
     "YES",
@@ -9831,7 +9855,7 @@
    [
     "billing_on_cheader1",
     "hin",
-    "char(10)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -10875,7 +10899,7 @@
    [
     "billing_on_filename",
     "providerohipno",
-    "varchar(6)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -11067,7 +11091,7 @@
    [
     "billing_on_header",
     "provider_reg_num",
-    "varchar(6)",
+    "varchar(255)",
     "YES",
     "''",
     "",
@@ -11115,7 +11139,7 @@
    [
     "billing_on_header",
     "specialty",
-    "char(2)",
+    "varchar(255)",
     "YES",
     "'00'",
     "",
@@ -115023,7 +115047,7 @@
    [
     "hl7TextInfo",
     "discipline",
-    "varchar(100)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -116399,6 +116423,66 @@
     null,
     null,
     3
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lab_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    "'system'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "next_attempt_at",
+    "timestamp",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "patient_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
    ],
    [
     "labPatientPhysicianInfo",
@@ -118887,7 +118971,7 @@
    [
     "measurementMap",
     "lab_type",
-    "varchar(10)",
+    "varchar(255)",
     "NO",
     null,
     "",
@@ -136820,6 +136904,17 @@
     "NO"
    ],
    [
+    "labMeasurementFilingQueue",
+    "PRIMARY",
+    0,
+    1,
+    "lab_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "labPatientPhysicianInfo",
     "PRIMARY",
     0,
@@ -139508,6 +139603,50 @@
     "PRIMARY",
     0,
     1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    3,
+    "date_time",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    4,
     "id",
     "A",
     null,
@@ -143899,6 +144038,24 @@
     null
    ],
    [
+    "labMeasurementFilingQueue",
+    "PRIMARY",
+    1,
+    "lab_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "fk_lab_measurement_filing_message",
+    1,
+    "lab_no",
+    "$self",
+    "hl7TextMessage",
+    "lab_id"
+   ],
+   [
     "labPatientPhysicianInfo",
     "PRIMARY",
     1,
@@ -145717,6 +145874,13 @@
     "incomingLabRulesType_ibfk_1",
     "incomingLabRules",
     "CASCADE",
+    "CASCADE"
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "fk_lab_measurement_filing_message",
+    "hl7TextMessage",
+    "RESTRICT",
     "CASCADE"
    ],
    [
@@ -147719,6 +147883,12 @@
    ],
    [
     "joint_admissions",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "labMeasurementFilingQueue",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

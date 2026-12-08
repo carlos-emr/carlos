@@ -18,7 +18,6 @@
  * This software was written for
  * Centre for Research on Inner City Health, St. Michael's Hospital,
  * Toronto, Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -28,21 +27,26 @@
 
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
-import java.sql.ResultSet;
+import java.util.Date;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.apache.commons.text.StringEscapeUtils;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
+import io.github.carlos_emr.carlos.utility.SpreadsheetCsv;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import io.github.carlos_emr.carlos.util.ConversionUtils;
-
 /**
- * @author rjonasz
+ * Generates the INR lab measurement report with OWASP HTML encoding and spreadsheet-safe
+ * CSV formula neutralization (source #6628).
+ *
+ * @since 2005-01-01
  */
 public class INRReporter implements Reporter {
 
@@ -52,6 +56,7 @@ public class INRReporter implements Reporter {
     public INRReporter() {
     }
 
+    @Override
     public boolean generateReport(HttpServletRequest request) {
         String templateId = request.getParameter("templateId");
         ReportObject curReport = (new ReportManager()).getReportTemplateNoParam(templateId);
@@ -65,10 +70,10 @@ public class INRReporter implements Reporter {
         StringBuilder body = new StringBuilder();
         int numHeaders = 1;
         int curHeader = 0;
-        ResultSet rs;
-        long demographicNo;
 
-        if (fromDate == null || toDate == null) {
+        Date start = ConversionUtils.fromDateString(fromDate);
+        Date end = ConversionUtils.fromDateString(toDate);
+        if (fromDate == null || toDate == null || start == null || end == null) {
             rsHtml.append("from_date and to_date must be set in template");
             request.setAttribute("errormsg", rsHtml.toString());
             request.setAttribute("templateid", templateId);
@@ -80,16 +85,19 @@ public class INRReporter implements Reporter {
         String cssCurrent = "";
         boolean firstRow = true;
         try {
-
             DxresearchDAO dao = SpringUtils.getBean(DxresearchDAO.class);
-            demographicNo = -1;
+            long demographicNo = -1;
             rsHtml.append("<table class=\"reportTable\">\n");
             header.append("<th class=\"reportHeader\">Last Name</th><th class=\"reportHeader\">First Name</th><th class=\"reportHeader\">DOB</th><th class=\"reportHeader\">MRP</th><th class=\"reportHeader\">INR</th><th class=\"reportHeader\">Observation Date</th><th class=\"reportHeader\">DX Code</th>");
             csvHeader.append("Last Name,First Name,DOB,MRP,INR,Observation Date,Dx Code");
-            for (Object[] o : dao.getDataForInrReport(ConversionUtils.fromDateString(fromDate), ConversionUtils.fromDateString(toDate))) {
+            for (Object[] o : dao.getDataForInrReport(start, end)) {
                 Demographic d = (Demographic) o[0];
                 Measurement m = (Measurement) o[1];
                 Dxresearch dx = (Dxresearch) o[2];
+
+                String inrValue = m.getDataField();
+                String observedDate = ConversionUtils.toDateString(m.getDateObserved());
+                String dxCode = dx.getDxresearchCode();
 
                 if (demographicNo == d.getDemographicNo().longValue()) {
                     ++curHeader;
@@ -98,9 +106,13 @@ public class INRReporter implements Reporter {
                         header.append("<th class=\"reportHeader\">INR</th><th class=\"reportHeader\">Observation Date</th><th class=\"reportHeader\">Dx Code</th>");
                         csvHeader.append(",INR,Observation Date,Dx Code");
                     }
-                    body.append("<td>" + m.getDataField() + "</td><td>" + ConversionUtils.toDateString(m.getDateObserved()) + "</td><td>"
-                            + dx.getDxresearchCode() + "</td>");
-                    csvBody.append("," + m.getDataField() + "," + ConversionUtils.toDateString(m.getDateObserved()) + "," + dx.getDxresearchCode());
+                    body.append("<td>").append(SafeEncode.forHtmlContent(inrValue))
+                            .append("</td><td>").append(SafeEncode.forHtmlContent(observedDate))
+                            .append("</td><td>").append(SafeEncode.forHtmlContent(dxCode))
+                            .append("</td>");
+                    csvBody.append(',').append(escapeCsvCell(inrValue))
+                            .append(',').append(escapeCsvCell(observedDate))
+                            .append(',').append(escapeCsvCell(dxCode));
                 } else {
                     if (firstRow) {
                         firstRow = false;
@@ -116,10 +128,27 @@ public class INRReporter implements Reporter {
                     curHeader = 1;
                     demographicNo = d.getDemographicNo().longValue();
                     cssCurrent = cssCurrent.equals(cssRow2) ? cssRow1 : cssRow2;
-                    body.append("<tr class=\"" + cssCurrent + "\">");
-                    body.append("<td>" + d.getLastName() + "</td><td>" + d.getFirstName() + "</td><td>" + d.getBirthDayAsString() + "</td><td>" + d.getProviderNo() + "</td><td>" + m.getDataField() + "</td><td>" + ConversionUtils.toDateString(m.getDateObserved()) + "</td><td>" + dx.getDxresearchCode() + "</td>");
-                    csvBody.append(d.getLastName() + "," + d.getFirstName() + "," + d.getBirthDayAsString() + "," + d.getProviderNo() + "," + m.getDataField() + "," + ConversionUtils.toDateString(m.getDateObserved()) + "," + dx.getDxresearchCode());
+                    String lastName = d.getLastName();
+                    String firstName = d.getFirstName();
+                    String dob = d.getBirthDayAsString();
+                    String providerNo = d.getProviderNo();
 
+                    body.append("<tr class=\"").append(cssCurrent).append("\">");
+                    body.append("<td>").append(SafeEncode.forHtmlContent(lastName))
+                            .append("</td><td>").append(SafeEncode.forHtmlContent(firstName))
+                            .append("</td><td>").append(SafeEncode.forHtmlContent(dob))
+                            .append("</td><td>").append(SafeEncode.forHtmlContent(providerNo))
+                            .append("</td><td>").append(SafeEncode.forHtmlContent(inrValue))
+                            .append("</td><td>").append(SafeEncode.forHtmlContent(observedDate))
+                            .append("</td><td>").append(SafeEncode.forHtmlContent(dxCode))
+                            .append("</td>");
+                    csvBody.append(escapeCsvCell(lastName)).append(',')
+                            .append(escapeCsvCell(firstName)).append(',')
+                            .append(escapeCsvCell(dob)).append(',')
+                            .append(escapeCsvCell(providerNo)).append(',')
+                            .append(escapeCsvCell(inrValue)).append(',')
+                            .append(escapeCsvCell(observedDate)).append(',')
+                            .append(escapeCsvCell(dxCode));
                 }
             }
             if (firstRow) {
@@ -139,18 +168,23 @@ public class INRReporter implements Reporter {
                 csv.append(csvHeader);
                 csv.append(csvBody);
             }
-
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
         }
 
         request.setAttribute("csv", csv.toString());
-        String sql = "select demographic.demographic_no, last_name,first_name,concat(date_of_birth,'-',month_of_birth,'-',year_of_birth) as DOB, demographic.provider_no, dataField as INR, measurements.dateObserved, dx.dxresearch_code from demographic, measurements, dxresearch dx where measurements.demographicNo = dx.demographic_no and dx.status != 'D' and dx.coding_system = 'icd9' and (dx.dxresearch_code = '42731' or dx.dxresearch_code = 'V5861' or dx.dxresearch_code = 'V1251') and measurements.demographicNo = demographic.demographic_no and type = 'INR'   and measurements.dateObserved >= '" + fromDate + "' and measurements.dateObserved <= '" + toDate + "' order by demographic.last_name,demographic.first_name, measurements.dateObserved";
-        request.setAttribute("sql", sql);
+        request.setAttribute("sql", " -- MIGRATED TO JPA -- ");
         request.setAttribute("reportobject", curReport);
         request.setAttribute("resultsethtml", rsHtml.toString());
 
         return true;
     }
 
+    private static String escapeCsvCell(String value) {
+        String safe = SpreadsheetCsv.sanitizeCell(value);
+        if (safe.startsWith("\t")) {
+            return "\"" + safe.replace("\"", "\"\"") + "\"";
+        }
+        return StringEscapeUtils.escapeCsv(safe);
+    }
 }

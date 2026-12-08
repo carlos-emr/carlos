@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "58a52fb77a3530756dabcd2ef68a0b2af38bf2c3",
+  "comparisonSha256": "d272abef48b62c43ec8d1e498cf6f653da50caab606849b19d97079c6b2b599c",
+  "baselineCommit": "b923122ba4ca0f46ec2735af4d31deb8954a6081",
+  "baselineSourceTree": "58a52fb77a3530756dabcd2ef68a0b2af38bf2c3",
+  "baselineReportSha256": "5cee012594cd8f491bbf8eca6f25bc262ee254c45be86b0f5384d84f7070ad5b",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 566,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.utility.ResponseDefaultsFilterUnitTest",
+    "io.github.carlos_emr.carlos.utility.ResponseFilterLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.StandaloneCspIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "13c0bc65e16552dfa28d762c79ce218c3361bb78c0364cd9d42976c0fac7c875",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1801657f14e6b37a64de147c1c4d666780a9798a"
+    }
+  }
+}

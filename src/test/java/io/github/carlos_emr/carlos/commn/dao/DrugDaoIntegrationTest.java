@@ -131,6 +131,26 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void mergedPrescriptionOverloadsReturnEachSourceRowOnce() {
+        int head = 73110, child = 73111, unrelated = 73112;
+        var first = createAndPersist(head, "Synthetic linked medication", "X", false);
+        var second = createAndPersist(child, "Synthetic linked medication", "X", false);
+        first.setGcnSeqNo("101");
+        second.setGcnSeqNo("102");
+        createAndPersist(unrelated, "Synthetic unrelated", "X", false);
+        MergedClinicHistoryFixture.link(entityManager, head, child);
+        entityManager.flush();
+        var merged = new DrugMergedDemographicDaoImpl();
+        merged.entityManager = entityManager;
+        assertThat(merged.findByDemographicId(head)).containsExactlyInAnyOrder(first, second);
+        assertThat(merged.getPrescriptions(String.valueOf(head))).containsExactlyInAnyOrder(first, second);
+        assertThat(merged.getPrescriptions(String.valueOf(head), true)).containsExactlyInAnyOrder(first, second);
+        assertThat(merged.getPrescriptions(String.valueOf(head), false)).containsExactlyInAnyOrder(first, second);
+        assertThat(merged.findByDemographicIdSimilarDrugOrderByDate(head, null, null, "Synthetic linked medication"))
+                .containsExactlyInAnyOrder(first, second);
+    }
+
+    @Test
     void shouldReadOnlySelectedPatientRows_whenIdsRepeatOrSpanTwoBatches() {
         Drug first = createAndPersist(DEMO_NO, "First", "", false);
         Drug last = createAndPersist(DEMO_NO, "Last", "", false);
@@ -351,6 +371,21 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         assertThat(history[0]).isEqualTo(false);
         assertThat(((Date) history[1]).getTime()).isEqualTo(sourceDate.getTime());
         assertThat(history[2]).isEqualTo("source history");
+    }
+
+    /** Issue #6480: a replaced row is archived at its replacement's creation time. */
+    @Test
+    void shouldRecordTheArchiveTimeAndTheUpdateTimeSeparately_whenAReplacedRowIsArchived() {
+        Drug drug = createAndPersist(DEMO_NO, "Synthetic medication", "J01CA04", false);
+        int id = drug.getId();
+        entityManager.clear();
+
+        assertThat(drugDao.archiveIfActive(id, DEMO_NO, "represcribed", today, tomorrow)).isOne();
+
+        entityManager.clear();
+        Drug stored = drugDao.find(id);
+        assertThat(stored.getArchivedDate().getTime()).isEqualTo(today.getTime());
+        assertThat(stored.getLastUpdateDate().getTime()).isEqualTo(tomorrow.getTime());
     }
 
     @Test

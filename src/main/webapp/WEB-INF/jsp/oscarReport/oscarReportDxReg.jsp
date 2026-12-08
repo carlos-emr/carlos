@@ -142,14 +142,16 @@
         if (useProviderPreference && providerPreference != null) mygroupno = providerPreference.getMyGroupNo();
         if (mygroupno == null || mygroupno.isBlank()) mygroupno = "*";
         pageContext.setAttribute("mygroupno", mygroupno);
-        String radiostatus = (String) session.getAttribute("radiovaluestatus");
+        String radiostatus = (String) request.getAttribute("radiovaluestatus");
+        if (radiostatus == null || radiostatus.isEmpty()) {
+            radiostatus = (String) session.getAttribute("radiovaluestatus");
+        }
         if (radiostatus == null || radiostatus.isEmpty()) {
             radiostatus = "patientRegistedAll";
             session.setAttribute("radiovaluestatus", radiostatus);
         }
-        String formAction = request.getContextPath() + "/report/DxresearchReport?method=" + radiostatus;
+        String formAction = request.getContextPath() + "/report/DxresearchReport?method=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(radiostatus);
         request.setAttribute("radiostatus", radiostatus);
-        request.setAttribute("listview", request.getSession().getAttribute("listview"));
         request.setAttribute("codeSearch", request.getSession().getAttribute("codeSearch"));
         //request.setAttribute("editingCode", request.getSession().getAttribute("editingCode"));
         String editingCodeType = (String) session.getAttribute("editingCodeType");
@@ -188,7 +190,7 @@
                     <select name="codesystem" class="sel" id="codingSystem">
                         <option value="">Select Coding System</option>
                         <c:forEach var="codingSys" items="${codingSystem.codingSystems}">
-                            <option value="${codingSys}">${codingSys}</option>
+                            <option value="${carlos:forHtmlAttribute(codingSys)}">${carlos:forHtml(codingSys)}</option>
                         </c:forEach>
                     </select>
                     <input type="text" id="codesearch" placeholder="search description" name="codesearch"
@@ -206,7 +208,7 @@
             <strong>Search all patients with disease codes:</strong>
         </div>
 
-        <form action="<%=formAction%>" method="post" class="d-flex flex-wrap align-items-center gap-2" accept-charset="UTF-8">
+        <form action="<carlos:encode value='<%= formAction %>' context="htmlAttribute"/>" method="post" class="d-flex flex-wrap align-items-center gap-2" accept-charset="UTF-8">
 
             <div class="row">
                 <c:if test="${not empty codeSearch}">
@@ -268,8 +270,8 @@
                         <%
                             for (Provider p : providerDao.getActiveProviders()) {
                         %>
-                        <option value="<%=p.getProviderNo()%>" <%=mygroupno.equals(p.getProviderNo()) ? "selected" : ""%>>
-                            <%=p.getFormattedName()%>
+                        <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>" <%=mygroupno.equals(p.getProviderNo()) ? "selected" : ""%>>
+                            <carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
                         </option>
                         <%
                             }
@@ -282,15 +284,15 @@
                             for (MyGroup g : myGroupDao.searchmygroupno()) {
 
                         %>
-                        <option value="<%="_grp_"+g.getId().getMyGroupNo()%>" <%=(mygroupno.equals("_grp_" + g.getId().getMyGroupNo())
-                                || (useProviderPreference && mygroupno.equals(g.getId().getMyGroupNo()))) ? "selected" : ""%>><%=g.getId().getMyGroupNo()%>
+                        <option value="<carlos:encode value='<%= "_grp_" + g.getId().getMyGroupNo() %>' context="htmlAttribute"/>" <%=(mygroupno.equals("_grp_" + g.getId().getMyGroupNo())
+                                || (useProviderPreference && mygroupno.equals(g.getId().getMyGroupNo()))) ? "selected" : ""%>><carlos:encode value='<%= g.getId().getMyGroupNo() %>' context="html"/>
                         </option>
                         <%
                             }
 
                             for (Provider p : providerDao.getActiveProviders()) {
                         %>
-                        <option value="<%=p.getProviderNo()%>" <%=mygroupno.equals(p.getProviderNo()) ? "selected" : ""%>><%=p.getFormattedName()%>
+                        <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>" <%=mygroupno.equals(p.getProviderNo()) ? "selected" : ""%>><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
                         </option>
                         <%
                             }
@@ -337,8 +339,18 @@
 
 
             <c:if test="${not empty listview}">
-                <input type="button" class="btn btn-secondary" value="Download Excel"
-                       onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=patientExcelReport';this.form.submit()">
+                <c:choose>
+                    <c:when test="${not empty dxExportToken}">
+                        <input type="hidden" name="exportToken" value="${carlos:forHtmlAttribute(dxExportToken)}"/>
+                        <input type="button" class="btn btn-secondary" value="Download Excel"
+                               onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=patientExcelReport';this.form.submit()">
+                    </c:when>
+                    <c:otherwise>
+                        <div class="alert alert-warning" role="alert">
+                            Report export exceeds the configured download size limit. Narrow the report criteria to export.
+                        </div>
+                    </c:otherwise>
+                </c:choose>
             </c:if>
 
         </form>

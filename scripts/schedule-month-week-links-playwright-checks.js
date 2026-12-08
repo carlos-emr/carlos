@@ -64,6 +64,68 @@ function isoDate(date) {
   return date.toISOString().slice(0, 10);
 }
 
+async function verifyScheduleTheme(page) {
+  const viewport = page.viewportSize();
+  const network = await page.context().newCDPSession(page);
+  try {
+    await network.send('Network.enable');
+    await network.send('Network.setCacheDisabled', {cacheDisabled: true});
+    await page.reload({waitUntil: 'load'});
+    const sheets = await page.evaluate(() => performance.getEntriesByType('resource')
+      .filter(entry => entry.initiatorType === 'link')
+      .map(entry => new URL(entry.name).pathname.split('/').pop())
+      .filter(name => /^jquery-ui(?:\.theme|\.structure)?-1\.14\.2\.min\.css$/.test(name)));
+    h.assert(sheets.length === 1 && sheets[0] === 'jquery-ui-1.14.2.min.css',
+      'An uncached schedule must request exactly one copy of its jQuery UI stylesheet');
+    // The schedule opens its own calendar popup. Load the packaged widget script for this CSS fixture only.
+    const sheet = page.locator('link[href$="/library/jquery/jquery-ui-1.14.2.min.css"]');
+    const widgetScript = await sheet.evaluate(link => link.href.replace(/\.css$/, '.js'));
+    await page.addScriptTag({url: widgetScript});
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({width, height: 900});
+      h.assert(await page.locator('span.dateAppointment').first().isVisible(), 'The schedule date is hidden');
+      const styled = await page.evaluate(async () => {
+        const dialog = window.jQuery('<div>').appendTo(document.body).dialog({title: 'Theme check'});
+        const calendar = window.jQuery('<div>').appendTo(dialog).datepicker();
+        try {
+          const box = dialog.dialog('widget')[0];
+          const picker = calendar.find('.ui-datepicker')[0];
+          const arrow = calendar.find('.ui-datepicker-next .ui-icon')[0];
+          if (!picker || !arrow) return false;
+          const sprite = getComputedStyle(arrow).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/);
+          if (!sprite) return false;
+          const image = new Image();
+          image.src = sprite[1];
+          await image.decode();
+          return getComputedStyle(box).position === 'absolute' && box.getBoundingClientRect().width > 0
+            && picker.getBoundingClientRect().width > 0 && arrow.getBoundingClientRect().width > 0;
+        } finally {
+          calendar.datepicker('destroy');
+          dialog.dialog('destroy').remove();
+        }
+      });
+      h.assert(styled, 'The schedule must display the themed dialog, date picker and navigation icon');
+    }
+  } finally {
+    if (viewport) await page.setViewportSize(viewport);
+    await network.detach();
+  }
+}
+
+async function verifyNativeCalendar(page) {
+  const [calendar] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.locator('a.clickable-date').click(),
+  ]);
+  try {
+    await calendar.locator('a[onclick^="typeInDate("]').first().waitFor();
+    h.assert(new URL(calendar.url()).pathname.endsWith('/share/CalendarPopup'),
+      'Clicking the schedule date must open the native calendar');
+  } finally {
+    await calendar.close();
+  }
+}
+
 async function workflow(s) {
   const {sql, provider, patient, marker} = s;
   const providerKey = h.sqlString(provider);
@@ -225,7 +287,8 @@ async function workflow(s) {
 
   let wednesday = null;
   await s.step('Month offers week-number links to the provider and none targets the retired week mode', async () => {
-    await schedule.reload({waitUntil: 'domcontentloaded'});
+    await verifyScheduleTheme(schedule);
+    await verifyNativeCalendar(schedule);
     await schedule.waitForLoadState('networkidle', {timeout: 20000}).catch(() => {});
     await openMonth('Month');
     await chooseProvider(provider, 'Month of the signed-in provider');
@@ -237,6 +300,8 @@ async function workflow(s) {
       const seeded = other && linksExpectedFor(other) ? [provider, other] : [provider];
       seedWeek(isoDate(wednesday), seeded);
       await followLastWeekNumber(provider, seeded.length > 1 ? other : null, wednesday, 'week number');
+      await verifyScheduleTheme(schedule);
+      await verifyNativeCalendar(schedule);
     });
   }
 

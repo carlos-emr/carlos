@@ -28,7 +28,7 @@
 # Usage:
 #   build-o19-fixture.sh --oscar-src /path/to/oscar --out /path/out \
 #       [--province on|bc] [--db o19_fixture] [--with-olis] \
-#       [--with-updates] \
+#       [--with-beta10-width-canary] [--with-updates] \
 #       [--carlos-ctl-dir /path/to/carlos-ctl] \
 #       [--mysql-cmd mariadb] \
 #       [--mysql-arg -uroot] [--mysql-arg --host=127.0.0.1] ... \
@@ -53,7 +53,7 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-OSCAR_SRC="" OUT="" DB="o19_fixture" WITH_OLIS=0 WITH_UPDATES=0 MYSQL_CMD="mariadb"
+OSCAR_SRC="" OUT="" DB="o19_fixture" WITH_OLIS=0 WITH_UPDATES=0 WIDTH_CANARY=0 MYSQL_CMD="mariadb"
 PROVINCE="on"
 CARLOS_CTL_DIR="${CARLOS_CTL_SRC:-}"
 MYSQL_ARGS=()
@@ -64,6 +64,7 @@ while [ $# -gt 0 ]; do
     --db) DB="$2"; shift 2 ;;
     --province) PROVINCE="$2"; shift 2 ;;
     --with-olis) WITH_OLIS=1; shift ;;
+    --with-beta10-width-canary) WIDTH_CANARY=1; shift ;;
     --with-updates) WITH_UPDATES=1; shift ;;
     --carlos-ctl-dir) CARLOS_CTL_DIR="$2"; shift 2 ;;
     --mysql-cmd) MYSQL_CMD="$2"; shift 2 ;;
@@ -81,6 +82,11 @@ SQLDIR="$OSCAR_SRC/database/mysql"
   echo "ERROR: $OSCAR_SRC is not an OSCAR checkout (no database/mysql/oscarinit.sql)" >&2
   exit 1
 }
+EDITOR_ASSET="$OSCAR_SRC/src/main/webapp/share/javascript/eforms/editControl.js"
+if [[ ! -f "$EDITOR_ASSET" || ! -r "$EDITOR_ASSET" || ! -s "$EDITOR_ASSET" ]]; then
+  echo "ERROR: the OSCAR checkout must contain a readable, non-empty $EDITOR_ASSET" >&2
+  exit 1
+fi
 for a in ${MYSQL_ARGS+"${MYSQL_ARGS[@]}"}; do
   case "$a" in
     -p?*|--password=*)
@@ -154,12 +160,10 @@ def digest_format(path: Path):
             and node.target.id == "DIGEST_FORMAT"
         ):
             value = node.value
-        if (
-            isinstance(value, ast.Constant)
-            and isinstance(value.value, int)
-            and not isinstance(value.value, bool)
-        ):
+        if isinstance(value, ast.Constant) and type(value.value) is int:
             return value.value
+        if isinstance(value, getattr(ast, "Num", ())) and type(value.n) is int:
+            return value.n
     return None
 
 
@@ -301,6 +305,16 @@ load "fixture clinical.sql" "$SCRIPT_DIR/fixtures/demo-data/clinical.sql" \
 load "fixture clinical-$PROVINCE.sql" \
      "$SCRIPT_DIR/fixtures/demo-data/clinical-$PROVINCE.sql" utf8mb4
 
+# A clinic-adopted lab type that beta10 cannot copy. Add it before either the
+# dump or the standalone source digests are taken.
+if [ "$WIDTH_CANARY" = 1 ]; then
+  run_sql "$DB" <<'SQL'
+ALTER TABLE measurementMap MODIFY lab_type VARCHAR(255) NOT NULL;
+INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)
+VALUES ('QUAL6954','QUAL6954','Synthetic upgrade fixture','OSCAR19 retained lab label');
+SQL
+fi
+
 mkdir -p "$OUT"
 # mariadb pairs with mariadb-dump (mariadbdump nowhere); mysql pairs with
 # mysqldump, which older MariaDB hosts ship under that name only
@@ -321,17 +335,20 @@ echo "dumping to $OUT/o19-fixture.sql.gz (via $DUMP_CMD) ..."
 float_args=()
 for option in ${MYSQL_ARGS+"${MYSQL_ARGS[@]}"}; do float_args+=("--mysql-arg=$option"); done
 dump_tmp=$(mktemp "$OUT/.o19-dump.XXXXXX")
+trap 'rm -f -- "$dump_tmp"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 if "$DUMP_CMD" ${MYSQL_ARGS+"${MYSQL_ARGS[@]}"} --single-transaction --quick --skip-triggers \
      --default-character-set=latin1 "$DB" |
    python3 "$SCRIPT_DIR/export-medication-floats.py" --complete-dump --mysql-cmd "$MYSQL_CMD" --db "$DB" ${float_args+"${float_args[@]}"} |
    gzip > "$dump_tmp"; then
   mv "$dump_tmp" "$OUT/o19-fixture.sql.gz"
 else
-  rm -f "$dump_tmp"
   exit 1
 fi
+trap - EXIT INT TERM
 
-"$SCRIPT_DIR/fixtures/documents/make-documents-tar.sh" "$OUT"
+"$SCRIPT_DIR/fixtures/documents/make-documents-tar.sh" "$OUT" "$EDITOR_ASSET"
 cp "$SCRIPT_DIR/fixtures/properties/oscar-clinic-example.properties" \
    "$OUT/oscar.properties"
 

@@ -756,9 +756,11 @@ class MedicationDetailsUnitTest {
         loggedInInfo.setLoggedInProvider(provider);
 
         // Single-ingredient topical favorite ("1 g/100 g") preserves its concentration basis through legacy FavoriteTo1 round-trip.
-        var favoriteConverter = new FavoriteConverterImpl(mock(FavoriteDao.class));
+        var favoriteDao = mock(FavoriteDao.class);
+        var favoriteConverter = new FavoriteConverterImpl(favoriteDao);
         var singleTopicalFavorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
         singleTopicalFavorite.setId(51);
+        org.mockito.Mockito.when(favoriteDao.find(singleTopicalFavorite.getId())).thenReturn(singleTopicalFavorite);
         singleTopicalFavorite.setProviderNo("999998");
         singleTopicalFavorite.setName("Topical Cream 1%");
         singleTopicalFavorite.setDosage("1 g/100 g");
@@ -788,7 +790,11 @@ class MedicationDetailsUnitTest {
         var combinationDto = favoriteConverter.getAsTransferObject(loggedInInfo, singleTopicalFavorite);
         assertThat(combinationDto.getStrengthUnit()).isEqualTo("g/100 g");
         combination.validateStrength(combinationDto.getStrength(), combinationDto.getStrengthUnit());
-        assertThat(favoriteConverter.getAsDomainObject(loggedInInfo, combinationDto).getDosage()).isEqualTo("1 g/100 g");
+        var combinationCopy = favoriteConverter.getAsDomainObject(loggedInInfo, combinationDto);
+        assertThat(combinationCopy.getDosage()).isEqualTo(combination.getDosageText());
+        assertThat(combinationCopy.getMedicationComponents()).isEqualTo(combination.encodeComponents());
+        assertThat(favoriteConverter.getAsTransferObject(loggedInInfo, combinationCopy).getStrength())
+                .isEqualTo(combinationDto.getStrength());
 
         singleTopicalFavorite.setMedicationComponents(null);
         singleTopicalFavorite.setDosage("10 mg/2 tablets");
@@ -1061,6 +1067,39 @@ class MedicationDetailsUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> converter.getAsDomainObject(null, wire).validateRestStrengthEcho())
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRejectConflictingIngredientStrengthEvenWhenTheReplacementOmitsComponents() {
+        var original = new Drug();
+        original.setId(5);
+        original.setProviderNo("12345");
+        original.setGenericName("Synthetic product");
+        var details = new MedicationDetails();
+        details.setComponents(List.of(new MedicationDetails.Component("Ingredient", "10", "mg")));
+        original.setExactMedicationDetails("30", "tablet", "5 mg", details.encodeComponents());
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        var wire = converter.getAsTransferObject(null, original);
+        wire.setStrength(null);
+        wire.setStrengthUnit(null);
+        wire.setQuantity(60);
+        details.setQuantityText("60");
+        details.setDispenseUnit("tablet");
+        details.setDosageText("5 mg");
+        wire.setMedicationDetails(details);
+
+        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Ingredient and product strengths disagree");
+        var omitted = new MedicationDetails();
+        omitted.setQuantityText("60");
+        omitted.setDispenseUnit("tablet");
+        omitted.setDosageText("5 mg");
+        wire.setMedicationDetails(omitted);
+
+        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire).prepareForReplacement(original))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Ingredient and product strengths disagree");
+        assertThat(original.getQuantity()).isEqualTo("30");
+        assertThat(original.isArchived()).isFalse();
     }
 
     @Test

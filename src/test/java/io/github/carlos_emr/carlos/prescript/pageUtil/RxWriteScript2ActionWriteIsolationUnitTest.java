@@ -1034,7 +1034,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
                     .when(card).Save("9001");
         } else {
             doReturn(!"refused".equals(failure)).when(card).Save("9001");
-            when(mockRxManager.archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), anyString()))
+            when(mockRxManager.archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), anyString(), any()))
                     .thenThrow(new IllegalStateException("archive unavailable"));
         }
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
@@ -1053,6 +1053,69 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(data.constructed()).hasSize(2);
             verify(data.constructed().getLast()).saveScript(mockLoggedInInfo, bean);
         }
+    }
+
+    /** Issue #6480: CDS renewal history pairs a replacement with its source by second. */
+    @Test
+    void shouldArchiveTheRenewedSourceAtTheCardsCreationTime_whenTheStashIsSaved() throws Exception {
+        bean.clearStash();
+        RxPrescriptionData.Prescription card = spy(draft(1, "first"));
+        card.setDrugReferenceId(55);
+        bean.getStashList().add(card);
+        bean.addReRxDrugIdList("55");
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("drugName_1", "first");
+        request.setParameter("clearSaved", "true");
+        submitDraftRevision("1");
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class));
+        java.util.Date created = new java.util.Date(1767225599999L);
+        doReturn(true).when(card).Save("9001");
+        doReturn(created).when(card).getSavedCreateDate();
+        // Stop the save at the archive so the fixture needs no audit or print collaborators.
+        when(mockRxManager.archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), anyString(), any()))
+                .thenThrow(new IllegalStateException("archive observed"));
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
+                (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
+            action.updateSaveAllDrugs();
+        }
+        verify(mockRxManager).archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), eq(created));
+    }
+
+    /** Issue #6480: each source of a multi-card save is archived at its own card's creation time. */
+    @Test
+    void shouldArchiveEachRenewedSourceAtItsOwnCardsCreationTime_whenAMultiCardStashIsSaved() throws Exception {
+        bean.clearStash();
+        RxPrescriptionData.Prescription first = spy(draft(1, "first"));
+        first.setDrugReferenceId(55);
+        RxPrescriptionData.Prescription second = spy(draft(2, "second"));
+        second.setDrugReferenceId(56);
+        bean.getStashList().add(first);
+        bean.getStashList().add(second);
+        bean.addReRxDrugIdList("55");
+        bean.addReRxDrugIdList("56");
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("drugName_1", "first");
+        request.setParameter("drugName_2", "second");
+        request.setParameter("clearSaved", "true");
+        submitDraftRevision("1");
+        submitDraftRevision("2");
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class));
+        java.util.Date firstCreated = new java.util.Date(1767225599999L);
+        java.util.Date secondCreated = new java.util.Date(1767225601000L);
+        doReturn(true).when(first).Save("9001");
+        doReturn(firstCreated).when(first).getSavedCreateDate();
+        doReturn(true).when(second).Save("9001");
+        doReturn(secondCreated).when(second).getSavedCreateDate();
+        // Stop each archive so the fixture needs no audit or print collaborators; a refused
+        // archive is counted and the next staged source is still attempted.
+        when(mockRxManager.archiveDrug(any(), anyInt(), eq(DEMOGRAPHIC_NO), anyString(), any()))
+                .thenThrow(new IllegalStateException("archive observed"));
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
+                (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
+            action.updateSaveAllDrugs();
+        }
+        verify(mockRxManager).archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), eq(firstCreated));
+        verify(mockRxManager).archiveDrug(any(), eq(56), eq(DEMOGRAPHIC_NO), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), eq(secondCreated));
     }
 
     /** Runs the real Spring completion callbacks for mocked database writes. */
@@ -1439,6 +1502,96 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(card.getDrugId()).isEqualTo(77);
             assertThat(card.getScript_no()).isEqualTo("9001");
         }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
+        "1.5,W,NONE,2026-10-09", "until reviewed,NONE,2026-10-10,2026-10-10"
+    })
+    void shouldIssueTheUnchangedFavoriteCourseFromTheLegacyForm(String duration, String unit, String end, String expectedEnd)
+            throws Exception {
+        var card = legacyFavoriteCard(1, duration, unit);
+        bean.clearStash();
+        bean.getStashList().add(card);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        submitDraftRevision("1");
+        action.setAction("updateAndPrint");
+        action.setGCN_SEQNO("0");
+        action.setCustomName("Synthetic favorite");
+        action.setRxDate("2026-09-28");
+        action.setWrittenDate("2026-09-28");
+        action.setDuration(duration);
+        action.setDurationUnit(unit == null ? "" : unit);
+        action.setEndDate(end);
+        action.setQuantity("30");
+        action.setSpecial("Take daily");
+        var drugDao = mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, drugDao);
+        doAnswer(invocation -> {
+            io.github.carlos_emr.carlos.commn.model.Drug drug = invocation.getArgument(0);
+            assertThat(drug.getDuration()).isEqualTo(duration);
+            assertThat(drug.getDurUnit()).isEqualTo(unit);
+            assertThat(drug.getEndDate()).isEqualTo(java.sql.Date.valueOf(expectedEnd));
+            drug.setId(77);
+            return null;
+        }).when(drugDao).persist(any());
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
+                (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
+            assertThat(action.execute()).isEqualTo("viewScript");
+            verify(drugDao).persist(any());
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "NONE", value = {
+        "true,NONE,NONE", "true,2026-09-27,NONE", "true,2026-02-31,NONE", "false,NONE,NONE",
+        "true,NONE,months"
+    })
+    void shouldKeepEveryDraftUnchanged_whenALegacyFavoriteStillNeedsAnEndDate(boolean selected, String end, String supplyUnit) throws Exception {
+        bean.clearStash();
+        var favorite = legacyFavoriteCard(selected ? 1 : 2, "until reviewed", null);
+        var current = selected ? favorite : draft(1, "Other drug");
+        bean.getStashList().add(current);
+        if (!selected) bean.getStashList().add(favorite);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", current.getDraftRevision());
+        submitDraftRevision("1");
+        if (!selected) submitDraftRevision("2");
+        action.setAction("updateAndPrint");
+        action.setRxDate("2026-09-28");
+        action.setDuration(selected ? "until reviewed" : "7");
+        action.setDurationUnit(selected ? "" : "D");
+        if (supplyUnit != null) {
+            action.setRxDate("9999-12-01");
+            action.setDuration("");
+            action.setQuantity("30");
+            action.setUnitName(supplyUnit);
+        }
+        action.setSpecial("Updated directions");
+        action.setEndDate(end);
+        action = spy(action);
+        String originalDirections = current.getSpecial();
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getErrorMessage()).contains("end date");
+        assertThat(current.getSpecial()).isEqualTo(originalDirections);
+        assertThat(favorite.getEndDate()).isNull();
+        verify(action, never()).persistStash(any(), any());
+    }
+
+    private RxPrescriptionData.Prescription legacyFavoriteCard(int key, String duration, String unit) {
+        var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getDuration()).thenReturn(duration);
+        when(favorite.getDurationUnit()).thenReturn(unit);
+        when(favorite.getQuantity()).thenReturn("30");
+        when(favorite.getSpecial()).thenReturn("Take daily");
+        when(favorite.getCustomName()).thenReturn("Synthetic favorite");
+        var card = new RxPrescriptionData().newPrescription("999998", DEMOGRAPHIC_NO, favorite);
+        card.setRandomId(key);
+        return card;
     }
 
 }

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * ISMP Canada's <i>Do Not Use</i> list bans a trailing zero ("1.0 mg" is read as 10 mg) and a
@@ -172,6 +173,13 @@ class DoseTextUnitTest {
         @DisplayName("should write the plain decimal with a leading zero and no trailing zero")
         void shouldWritePlainDecimal_forExactDecimal(String decimal, String expected) {
             assertThat(DoseText.of(new BigDecimal(decimal))).isEqualTo(expected);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1E2147483647", "1E-2147483647"})
+        void shouldRefuseUnboundedExpansion_forExtremeDecimalScale(String value) {
+            org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+                    .isThrownBy(() -> DoseText.of(new BigDecimal(value)));
         }
 
         @Test

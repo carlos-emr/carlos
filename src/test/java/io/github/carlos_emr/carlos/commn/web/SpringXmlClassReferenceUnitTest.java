@@ -6,14 +6,18 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.test.support.ProjectTestPaths;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.xml.XMLConstants;
@@ -22,12 +26,22 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 /**
@@ -46,15 +60,18 @@ import org.w3c.dom.NodeList;
  *       handlers stay prototype-scoped.</li>
  * </ul>
  *
- * <p>Only bean definitions are registered; no context is refreshed, so no database is needed.</p>
+ * <p>Only the scheduler test starts a context, with the production task declarations and a test
+ * recovery worker. No database is needed.</p>
  */
 @Tag("unit")
 @Tag("config")
+@Isolated("Observes idle expiry in the scheduled process-wide CSV store")
 @DisplayName("Spring XML class references and removed dead code")
 class SpringXmlClassReferenceUnitTest {
 
-    private static final Path RESOURCES = Path.of("src/main/resources");
-    private static final Pattern CARLOS_CLASS = Pattern.compile("io\\.github\\.carlos_emr\\.[\\w.]*\\.[A-Z][\\w$]*");
+    private static final Path MAIN = ProjectTestPaths.directory("src/main");
+    private static final Path RESOURCES = MAIN.resolve("resources");
+    private static final Pattern CARLOS_CLASS = Pattern.compile("io\\.github\\.carlos_emr\\.(?:\\w+\\.)*[A-Z][\\w$]*");
 
     private static List<Path> springFiles() throws IOException {
         try (Stream<Path> files = Files.list(RESOURCES)) {
@@ -87,10 +104,10 @@ class SpringXmlClassReferenceUnitTest {
         return null;
     }
 
-    private static List<Path> sourceFiles(String... roots) throws IOException {
+    private static List<Path> sourceFiles() throws IOException {
         List<Path> files = new ArrayList<>();
-        for (String root : roots) {
-            try (Stream<Path> walk = Files.walk(Path.of(root))) {
+        for (Path root : List.of(RESOURCES, MAIN.resolve("webapp/WEB-INF"), MAIN.resolve("java"))) {
+            try (Stream<Path> walk = Files.walk(root)) {
                 walk.filter(Files::isRegularFile).filter(p -> {
                     String name = p.getFileName().toString();
                     return name.endsWith(".java") || name.endsWith(".xml") || name.endsWith(".jsp")
@@ -143,15 +160,15 @@ class SpringXmlClassReferenceUnitTest {
         // Removed with commit ae9da405e99a (#5479) as unused dead code.
         for (String type : List.of("PreparedTickler", "PreparedTicklerManager", "PreparedTicklerManagerImpl")) {
             String name = "io.github.carlos_emr.carlos.wl.prepared." + type;
-            assertThat(Path.of("src/main/java/" + name.replace('.', '/') + ".java")).doesNotExist();
+            assertThat(MAIN.resolve("java/" + name.replace('.', '/') + ".java")).doesNotExist();
             ClassLoader loader = Thread.currentThread().getContextClassLoader();
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> Class.forName(name, false, loader))
                     .isInstanceOf(ClassNotFoundException.class);
         }
-        assertThat(Path.of("src/main/java/io/github/carlos_emr/carlos/wl/prepared")).doesNotExist();
+        assertThat(MAIN.resolve("java/io/github/carlos_emr/carlos/wl/prepared")).doesNotExist();
 
         List<String> offenders = new ArrayList<>();
-        for (Path file : sourceFiles("src/main/resources", "src/main/webapp/WEB-INF", "src/main/java")) {
+        for (Path file : sourceFiles()) {
             String text = Files.readString(file, StandardCharsets.UTF_8);
             if (text.contains("carlos.wl.prepared") || text.contains("preparedTicklerManagerT")) {
                 offenders.add(file.toString());
@@ -180,12 +197,116 @@ class SpringXmlClassReferenceUnitTest {
                 "classpath:applicationContextJobs.xml");
 
         List<String> offenders = new ArrayList<>();
-        for (Path file : sourceFiles("src/main/resources", "src/main/webapp/WEB-INF", "src/main/java")) {
+        for (Path file : sourceFiles()) {
             if (Files.readString(file, StandardCharsets.UTF_8).contains("oscarJobTypes")) {
                 offenders.add(file.toString());
             }
         }
         assertThat(offenders).as("files still referencing the removed oscarJobTypes list").isEmpty();
+    }
+
+    @Test
+    @DisplayName("should run Oscar jobs and idle CSV expiry while lab recovery is busy and stop both registrations on shutdown")
+    void shouldRunConfiguredJobsWhileLabRecoveryIsBusy() throws Exception {
+        String taskNamespace = "http://www.springframework.org/schema/task";
+        Document document = parse(RESOURCES.resolve("applicationContext.xml"));
+        Element root = document.getDocumentElement();
+        for (Node child = root.getFirstChild(); child != null;) {
+            Node next = child.getNextSibling();
+            boolean expiryFactory = child instanceof Element element
+                    && ("reportCsvExpiry".equals(element.getAttribute("id"))
+                    || "scopedExportDraftsExpiry".equals(element.getAttribute("id")));
+            if (!taskNamespace.equals(child.getNamespaceURI()) && !expiryFactory) root.removeChild(child);
+            child = next;
+        }
+        // Start the actual fixed-delay registration immediately to hold a recovery batch in flight.
+        Element task = (Element) document.getElementsByTagNameNS(taskNamespace, "scheduled").item(0);
+        assertThat(task.getAttribute("method")).isEqualTo("recoverPendingFilings");
+        task.setAttribute("initial-delay", "0");
+        Element expiry = (Element) document.getElementsByTagNameNS(taskNamespace, "scheduled").item(1);
+        assertThat(expiry).as("idle CSV expiry is registered").isNotNull();
+        assertThat(expiry.getAttribute("ref")).isEqualTo("reportCsvExpiry");
+        assertThat(expiry.getAttribute("fixed-delay")).isEqualTo("60000");
+        expiry.setAttribute("initial-delay", "0");
+        expiry.setAttribute("fixed-delay", "10");
+        Element scopedExpiry = (Element) document.getElementsByTagNameNS(taskNamespace, "scheduled").item(2);
+        assertThat(scopedExpiry).as("idle scoped export draft expiry is registered").isNotNull();
+        assertThat(scopedExpiry.getAttribute("ref")).isEqualTo("scopedExportDraftsExpiry");
+        assertThat(scopedExpiry.getAttribute("fixed-delay")).isEqualTo("60000");
+        scopedExpiry.setAttribute("initial-delay", "0");
+        scopedExpiry.setAttribute("fixed-delay", "10");
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var oscarJobRan = new CountDownLatch(1);
+        var csvSwept = new CountDownLatch(1);
+        var scopedSwept = new CountDownLatch(1);
+        List<ScheduledTask> registered = new ArrayList<>();
+        var idleSession = new MockHttpSession();
+        try (var context = new GenericApplicationContext()) {
+            // Seed the real factories' stores before starting Spring. Reading the token would itself purge it.
+            Object store = ReflectionTestUtils.getField(ReportCsvDownloads.class, "PROCESS");
+            long expiredAtStart = System.nanoTime() - TimeUnit.MINUTES.toNanos(ReportCsvDownloads.LIFETIME_MINUTES);
+            ReflectionTestUtils.invokeMethod(ReportCsvDownloads.class, "keep", store, idleSession,
+                    "synthetic", List.of("abc"), 3, expiredAtStart);
+            Object sessionResults = idleSession.getAttribute("carlos.reportByTemplate.csvDownloads");
+            assertThat(sessionResults).isNotNull();
+            assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).isEqualTo(3L);
+
+            Object scopedStore = ReflectionTestUtils.getField(
+                    io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.class, "PROCESS");
+            long scopedExpiredAtStart = System.nanoTime()
+                    - TimeUnit.MINUTES.toNanos(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.LIFETIME_MINUTES);
+            ReflectionTestUtils.invokeMethod(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.class,
+                    "putClinicalCsv", scopedStore, idleSession, "999998", "abc", 1024L, scopedExpiredAtStart);
+            Object scopedSessionDrafts = idleSession.getAttribute("carlos.report.scopedExportDrafts");
+            assertThat(scopedSessionDrafts).isNotNull();
+            assertThat(ReflectionTestUtils.getField(scopedSessionDrafts, "bytes")).isEqualTo(3L);
+
+            context.getBeanFactory().registerSingleton("labMeasurementFilingService", new Object() {
+                public void recoverPendingFilings() throws InterruptedException {
+                    started.countDown();
+                    release.await();
+                }
+            });
+            context.getBeanFactory().addBeanPostProcessor(new BeanPostProcessor() {
+                @Override
+                public Object postProcessAfterInitialization(Object bean, String name) {
+                    if ("reportCsvExpiry".equals(name)) {
+                        Runnable sweep = (Runnable) bean;
+                        return (Runnable) () -> {
+                            sweep.run();
+                            if (started.getCount() == 0) csvSwept.countDown();
+                        };
+                    }
+                    if ("scopedExportDraftsExpiry".equals(name)) {
+                        Runnable sweep = (Runnable) bean;
+                        return (Runnable) () -> {
+                            sweep.run();
+                            if (started.getCount() == 0) scopedSwept.countDown();
+                        };
+                    }
+                    return bean;
+                }
+            });
+            new XmlBeanDefinitionReader(context).registerBeanDefinitions(document, null);
+            context.refresh();
+            try {
+                assertThat(started.await(5, TimeUnit.SECONDS)).as("recovery began").isTrue();
+                context.getBean(TaskScheduler.class).schedule(oscarJobRan::countDown, Instant.now());
+                assertThat(oscarJobRan.await(5, TimeUnit.SECONDS)).as("Oscar job ran during recovery").isTrue();
+                assertThat(csvSwept.await(5, TimeUnit.SECONDS)).as("real report store swept during recovery").isTrue();
+                assertThat(scopedSwept.await(5, TimeUnit.SECONDS)).as("real scoped export store swept during recovery").isTrue();
+                assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).as("scheduled removal of idle bytes").isEqualTo(0L);
+                assertThat(ReflectionTestUtils.getField(scopedSessionDrafts, "bytes")).as("scheduled removal of idle scoped draft bytes").isEqualTo(0L);
+                context.getBeansOfType(ScheduledTaskRegistrar.class).values()
+                        .forEach(registrar -> registered.addAll(registrar.getScheduledTasks()));
+            } finally {
+                release.countDown();
+            }
+        } finally {
+            idleSession.invalidate();
+        }
+        assertThat(registered).hasSize(3).allMatch(scheduled -> scheduled.nextExecution() == null);
     }
 
     @Test
@@ -214,9 +335,9 @@ class SpringXmlClassReferenceUnitTest {
     void shouldKeepQuatroShelterBundleGone_withoutReferences() throws Exception {
         // Deleted in ae9da405e99a (#5479). The word survives only as a UI label value in the
         // oscarResources_*.properties bundles, so only code and descriptors are scanned.
-        assertThat(Path.of("src/main/webapp/WEB-INF/QuatroShelter.properties")).doesNotExist();
+        assertThat(MAIN.resolve("webapp/WEB-INF/QuatroShelter.properties")).doesNotExist();
         List<String> offenders = new ArrayList<>();
-        for (Path file : sourceFiles("src/main/resources", "src/main/webapp/WEB-INF", "src/main/java")) {
+        for (Path file : sourceFiles()) {
             String name = file.getFileName().toString();
             if (name.endsWith(".properties")) {
                 continue;

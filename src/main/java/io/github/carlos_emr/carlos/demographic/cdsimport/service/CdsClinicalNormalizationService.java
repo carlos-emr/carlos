@@ -313,9 +313,11 @@ public class CdsClinicalNormalizationService {
             ingredients = null;
             diagnostics.add(new CdsClinicalDiagnosticDto("CDS_RX_COMPONENTS_REQUIRE_REVIEW", "ResidualInfo"));
         }
-        boolean unknownUnitOrigin = archive != null && archive.unconfirmedDispenseUnit() != null
-                || dispensing != null && dispensing.copied() == null && quantityUnit == null && RxUtil.hasUnitName(dispensing.unitName())
-                        && dispensing.unitName().equals(dispensing.unit());
+        boolean unknownUnitOrigin = archive != null && archive.unconfirmedDispenseUnit() != null;
+        if (dispensing != null && quantityUnit == null && RxUtil.hasUnitName(dispensing.unitName())) {
+            boolean matchesDoseUnit = dispensing.unitName().equals(dispensing.unit());
+            unknownUnitOrigin |= dispensing.unconfirmedUnit() || (matchesDoseUnit ? dispensing.copied() == null : "1".equals(dispensing.copied()));
+        }
         if (unknownUnitOrigin) diagnostics.add(new CdsClinicalDiagnosticDto(CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT, "Quantity"));
         boolean requiresReconciliation =
                 conflictingPrn || unknownUnitOrigin || archive != null && archive.requiresReconciliation() || dispensing != null && dispensing.incomplete()

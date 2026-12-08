@@ -28,8 +28,11 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Comment;
+import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.FormElement;
@@ -52,7 +55,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * browser would submit as exactly the database output. Where an option is, what it submits and which select
  * owns it are the HTML parser's answers, not a text search's: an end tag written {@code </select >}, a
  * {@code </select>} or an option-looking string inside a comment, a {@code script}, a {@code style}, an
- * attribute or an {@code optgroup} label, an option inside inert {@code template} content, text on both sides
+ * attribute or an {@code optgroup} label, an option in an inert template or noscript fallback, text on both sides
  * of a comment in an option, and a bare {@code value} attribute are all read as a browser reads them. The
  * parser reports where each tag starts, so the edit is still a minimal change to the template's own text:
  * {@code " selected"} put in after {@code <option}, and the {@code selected} attribute taken out of the other
@@ -61,13 +64,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>What a select submits is also the value a database tag that names the field ({@code {name}}) binds
  * ({@link #submittedValues}): the option a browser shows as selected for the select's display size (a drop-down
  * with none marked shows its first enabled option), never a disabled one, and nothing for a select a save does not
- * submit (inert {@code template} content, a disabled select, or a select that does not belong to the saved
+ * submit (an inert template or noscript fallback, a disabled select, or a select that does not belong to the saved
  * form).</p>
  *
  * <p>Anything that cannot be resolved with certainty (the select is not found, a start tag cannot be read)
  * changes nothing: the template's own default stays.</p>
  */
-final class EFormSelectMarkup {
+public final class EFormSelectMarkup {
 
     /** Length of {@code "<option"}. */
     private static final int OPTION_OPEN = 7;
@@ -77,6 +80,7 @@ final class EFormSelectMarkup {
     private static final String DISABLED_ATTRIBUTE = "disabled";
     private static final String SELECT_TAG = "select";
     private static final String TEMPLATE_TAG = "template";
+    private static final String NOSCRIPT_TAG = "noscript";
     private static final String FORM_TAG = "form";
     /**
      * HTML's white space in a tag and in option text: tab, line feed, form feed, carriage return and space. A
@@ -199,7 +203,8 @@ final class EFormSelectMarkup {
      * is then left as it is).
      *
      * <p>Candidates are the options the select owns (its own, and those in its option groups; never an option in
-     * a nested select or in {@code template} content). The wanted text is compared with each option's submitted
+     * a nested select or inert content). When multiple options match a nonempty value, an enabled match wins.
+     * The wanted text is compared with each option's submitted
      * value (its {@code value} attribute, which may be a bare attribute and then submits an empty string, or its
      * text as {@link #optionText} reads it). The whole value is compared, never a
      * prefix, and nothing is built into a pattern from it. An <em>exact</em> submitted value anywhere in the
@@ -226,11 +231,10 @@ final class EFormSelectMarkup {
         if (wanted == null) return null;
         String source = form.source;
         Element select = selectHolding(form.selects, pointer);
-        if (select == null) return null;
-        String inside = markupInside(select, source);
-        if (inside == null || holdsStyleElement(inside)) return null;
+        if (select == null || isInert(select)) return null;
+        if (markupInside(select, source) == null) return null;
         List<Element> options = ownedOptions(select);
-        Element chosen = chosenOption(options, source, wanted);
+        Element chosen = chosenOption(options, select, source, wanted);
         Integer start = chosen == null ? null : tagStart(chosen);
         if (start == null) return null;
         SelectEdit edit = new SelectEdit(start + OPTION_OPEN);
@@ -296,13 +300,13 @@ final class EFormSelectMarkup {
      * with {@code multiple} submits each selected option that is not disabled; its first one is the value. Any
      * other select shows its last selected option or, as a drop-down with none marked, its first option that is not
      * disabled, and submits it unless it is disabled; a list box with none marked submits nothing. The options of a
-     * select that holds a style element are those a browser lists (see {@link #holdsStyleElement}).
+     * select are those the browser lists, including when inline CSS contains option-looking text.
      */
     private static String valueSubmittedBy(Element select, String source, Document document, FormElement savedForm,
             Set<Element> savedFormControls) {
         String inside = markupInside(select, source);
         if (inside == null || !submittedWith(select, document, savedForm, savedFormControls)) return null;
-        List<Element> options = holdsStyleElement(inside) ? optionsOutsideSelect(inside) : ownedOptions(select);
+        List<Element> options = ownedOptions(select);
         if (select.hasAttr(MULTIPLE_ATTRIBUTE)) {
             return firstSelectedEnabledValue(options, select);
         }
@@ -339,16 +343,16 @@ final class EFormSelectMarkup {
 
     /**
      * Whether a save submits {@code select} with {@code savedForm}, the page's first live form (the one
-     * {@code EForm.setAction} makes the save form). Never a select in inert {@code template} content, nor a disabled
+     * {@code EForm.setAction} makes the save form). Never a select inside an inert template or noscript fallback, nor a disabled
      * one (see {@link #isDisabledControl}), nor one whose {@code form} attribute names another element or nothing, nor
      * one inside another form or unowned outside {@code savedForm}. A control outside the form subtree that the HTML
      * parser associates with {@code savedForm} (such as a {@code <form>} written between {@code <table>} and
-     * {@code <tr>}) is still submitted with it. When the page has no live form, every non-template select is still
+     * {@code <tr>}) is still submitted with it. When the page has no live form, every live select is still
      * read as before.
      */
     private static boolean submittedWith(Element select, Document document, FormElement savedForm,
             Set<Element> savedFormControls) {
-        if (ancestorNamed(select, TEMPLATE_TAG, null) != null) return false;
+        if (isInert(select)) return false;
         if (savedForm == null) return true;
         if (isDisabledControl(select)) return false;
         if (select.hasAttr(FORM_TAG)) {
@@ -358,24 +362,43 @@ final class EFormSelectMarkup {
         return form == savedForm || (form == null && savedFormControls.contains(select));
     }
 
-    /** The first {@code <form>} outside inert {@code <template>} content, or null. */
-    private static FormElement firstLiveForm(Document document) {
+    /** The first form outside inert templates and noscript fallbacks, or null. */
+    static FormElement firstLiveForm(Document document) {
         for (FormElement form : document.forms()) {
-            if (ancestorNamed(form, TEMPLATE_TAG, null) == null) return form;
+            if (!isInert(form)) return form;
         }
         return null;
     }
 
+    /** Source offsets of the save form's opening tag, or null when no live form exists. */
+    static Range firstLiveFormStartTag(String source) {
+        FormElement form = firstLiveForm(parse(source));
+        if (form == null || !form.sourceRange().isTracked()) return null;
+        return form.sourceRange();
+    }
+
     /**
-     * Whether {@code id} resolves to {@code savedForm} in the live document (outside inert {@code <template>}
-     * content), matching HTML's {@code form} attribute lookup.
+     * Whether {@code id} resolves to {@code savedForm} outside inert templates and noscript
+     * fallbacks, matching HTML's {@code form} attribute lookup.
      */
     private static boolean targetsForm(Document document, String id, Element savedForm) {
         if (id.isEmpty() || !id.equals(savedForm.id())) return false;
         return document.getElementsByAttribute("id").stream()
-                .filter(element -> id.equals(element.id()) && ancestorNamed(element, TEMPLATE_TAG, null) == null)
+                .filter(element -> id.equals(element.id()) && !isInert(element))
                 .findFirst()
                 .orElse(null) == savedForm;
+    }
+
+    /** The application saves eForms with scripting enabled, so these subtrees supply no controls. */
+    private static boolean isInert(Element element) {
+        for (Element ancestor = element.parent(); ancestor != null; ancestor = ancestor.parent()) {
+            if (isInertContainer(ancestor)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isInertContainer(Element element) {
+        return TEMPLATE_TAG.equals(element.normalName()) || NOSCRIPT_TAG.equals(element.normalName());
     }
 
     /** The nearest ancestor of {@code element} named {@code name} below {@code stop} (null: anywhere), or null. */
@@ -411,7 +434,7 @@ final class EFormSelectMarkup {
     }
 
     /** Whether a browser treats the option as disabled: its own {@code disabled}, or that of its option group. */
-    private static boolean isDisabled(Element option, Element select) {
+    static boolean isDisabled(Element option, Element select) {
         Element group = ancestorNamed(option, "optgroup", select);
         return option.hasAttr(DISABLED_ATTRIBUTE) || group != null && group.hasAttr(DISABLED_ATTRIBUTE);
     }
@@ -446,7 +469,7 @@ final class EFormSelectMarkup {
      * references decoded, HTML white space stripped from both ends and every run of it collapsed to one space. Any
      * other space, such as a no-break space ({@code &nbsp;}) or an em space, is text and stays, so the value read
      * here is the value posted. A comment's text is left out (the text on both sides is joined), and so is the text
-     * of a script and of template content.
+     * of a script or template. Text in a noscript element within an option contributes to its value.
      */
     static String optionText(Element option) {
         StringBuilder text = new StringBuilder();
@@ -454,8 +477,10 @@ final class EFormSelectMarkup {
             @Override
             public FilterResult head(Node node, int depth) {
                 if (node instanceof TextNode textNode) text.append(textNode.getWholeText());
+                if (node instanceof DataNode data && data.parent() instanceof Element parent
+                        && parent.normalName().equals("style")) text.append(data.getWholeData());
                 return node instanceof Element element
-                        && (element.normalName().equals("script") || element.normalName().equals(TEMPLATE_TAG))
+                        && (element.normalName().equals("script") || TEMPLATE_TAG.equals(element.normalName()))
                         ? FilterResult.SKIP_ENTIRELY : FilterResult.CONTINUE;
             }
 
@@ -483,7 +508,51 @@ final class EFormSelectMarkup {
         return HTML_SPACE.indexOf(c) >= 0;
     }
 
+    private static final Pattern SELECT_NAME = Pattern.compile("(?i)(</?)select(?=[ />\\t\\r\\n\\f])");
+
+    /** Parses an interactive eForm for DOM updates, preserving authored CSS inside selects across serialization. */
+    public static Document parseForRendering(String html) {
+        String lower = Ascii.toLowerCase(html);
+        return lower.contains("<select") && lower.contains("<style") ? parse(html) : Jsoup.parse(html);
+    }
+
     private static Document parse(String html) {
+        Document document = trackedHtml(html);
+        if (!Ascii.toLowerCase(html).contains("<style")) return document;
+        boolean styleInSelect = document.getElementsByTag(SELECT_TAG).stream().anyMatch(select -> {
+            String inside = markupInside(select, html);
+            return inside != null && Ascii.toLowerCase(inside).contains("<style");
+        });
+        if (!styleInSelect) return document;
+
+        // jsoup's select insertion mode ignores <style> and tokenizes its CSS as HTML. Parse a
+        // separate view with select names neutralized to find the actual raw-text spans, even
+        // when the CSS contains a literal </select>. The equal-length tag name keeps offsets.
+        Document outside = trackedHtml(SELECT_NAME.matcher(html).replaceAll("$1x-pick"));
+        Map<Integer, Element> styles = new HashMap<>();
+        StringBuilder masked = new StringBuilder(html);
+        for (Element style : outside.getElementsByTag("style")) {
+            boolean inSelect = style.parents().stream().anyMatch(ancestor -> ancestor.normalName().equals("x-pick")
+                    && html.regionMatches(true, ancestor.sourceRange().start().pos(), "<select", 0, 7));
+            if (!inSelect || isInert(style)) continue;
+            int start = style.sourceRange().start().pos();
+            int end = style.endSourceRange().end().pos();
+            // Reparse only this raw-text element from the original, including its attributes and CSS literals.
+            Element original = Jsoup.parseBodyFragment(html.substring(start, end)).expectFirst("style");
+            styles.put(start, original);
+            // A comment keeps the select parser in the same state and every real option at its source offset.
+            masked.replace(start, end, "<!--" + " ".repeat(end - start - 7) + "-->");
+        }
+        if (styles.isEmpty()) return document;
+        Document corrected = trackedHtml(masked.toString());
+        for (Comment marker : corrected.nodeStream(Comment.class).toList()) {
+            Element original = styles.get(marker.sourceRange().start().pos());
+            if (original != null) marker.replaceWith(original);
+        }
+        return corrected;
+    }
+
+    private static Document trackedHtml(String html) {
         return Parser.htmlParser().setTrackPosition(true).parseInput(html, "");
     }
 
@@ -530,37 +599,8 @@ final class EFormSelectMarkup {
         return from < 0 || to > source.length() || from > to ? null : source.substring(from, to);
     }
 
-    /**
-     * Whether a select's own markup holds a live style element (outside inert {@code <template>} content). A live
-     * style element inside a select is raw text to current browsers, but jsoup's parser (like older browsers) drops
-     * the start tag and reads the style's text as markup, so an option-looking string in it would be taken for an
-     * option: such a select is never edited (the template's own default stays), and its options are read outside a
-     * select ({@link #optionsOutsideSelect}). Text that only looks like a style tag (in a comment, in an attribute
-     * value such as an option group's label, in a script) or a style inside inert template content is not a live
-     * style element of the select.
-     */
-    private static boolean holdsStyleElement(String markup) {
-        if (!Ascii.toLowerCase(markup).contains("<style")) return false;
-        for (Element style : Jsoup.parseBodyFragment(markup).getElementsByTag("style")) {
-            if (ancestorNamed(style, TEMPLATE_TAG, null) == null) return true;
-        }
-        return false;
-    }
-
-    /**
-     * The options of a select's own markup read outside a select, where the parser keeps a style element's text as
-     * text, as a browser does inside a select; not those in template content.
-     */
-    private static List<Element> optionsOutsideSelect(String markup) {
-        List<Element> options = new ArrayList<>();
-        for (Element option : Jsoup.parseBodyFragment(markup).getElementsByTag("option")) {
-            if (ancestorNamed(option, TEMPLATE_TAG, null) == null) options.add(option);
-        }
-        return options;
-    }
-
-    /** Options in tree order that this select owns: not those of a nested select, not those in a template. */
-    private static List<Element> ownedOptions(Element select) {
+    /** Options in tree order that this select owns, skipping nested selects and inert content. */
+    static List<Element> ownedOptions(Element select) {
         List<Element> owned = new ArrayList<>();
         for (Element option : select.getElementsByTag("option")) {
             if (isOwnedOption(option, select)) owned.add(option);
@@ -570,19 +610,25 @@ final class EFormSelectMarkup {
 
     private static boolean isOwnedOption(Element option, Element select) {
         for (Element ancestor = option.parent(); ancestor != null && ancestor != select; ancestor = ancestor.parent()) {
-            String tag = ancestor.normalName();
-            if (tag.equals(SELECT_TAG) || tag.equals(TEMPLATE_TAG)) return false;
+            if (SELECT_TAG.equals(ancestor.normalName()) || isInertContainer(ancestor)) return false;
         }
         return true;
     }
 
-    private static Element chosenOption(List<Element> options, String source, String wanted) {
+    private static Element chosenOption(List<Element> options, Element select, String source, String wanted) {
         if (wanted.isEmpty()) {
             return firstOptionWithValueAttr(options);
         }
-        Element match = firstOptionBySubmittedValue(options, wanted, false);
+        List<Element> enabled = options.stream().filter(option -> !isDisabled(option, select)).toList();
+        Element match = firstOptionBySubmittedValue(enabled, wanted, false);
+        if (match != null) return match;
+        match = firstOptionBySubmittedValue(options, wanted, false);
+        if (match != null) return match;
+        match = firstOptionBySubmittedValue(enabled, wanted, true);
         if (match != null) return match;
         match = firstOptionBySubmittedValue(options, wanted, true);
+        if (match != null) return match;
+        match = firstOptionByRawValue(enabled, source, wanted);
         return match != null ? match : firstOptionByRawValue(options, source, wanted);
     }
 

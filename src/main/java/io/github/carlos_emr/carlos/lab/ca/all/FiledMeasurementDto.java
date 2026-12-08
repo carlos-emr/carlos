@@ -51,6 +51,12 @@ public record FiledMeasurementDto(Measurement measurement, Map<String, String> e
         return copyTransient(measurement);
     }
 
+    /** Returns a defensive copy of the measurement template. */
+    @Override
+    public Measurement measurement() {
+        return newTransientMeasurement();
+    }
+
     private static Measurement copyTransient(Measurement source) {
         Measurement copy = new Measurement();
         copy.setType(source.getType());

@@ -23,6 +23,10 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
 import io.github.carlos_emr.carlos.commn.model.Icd9Synonym;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -61,42 +65,44 @@ import static org.mockito.Mockito.when;
 @Tag("form")
 class BpmhForm2HandlerUnitTest {
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-    void shouldPopulateANewHistoryFromTheChart_whenChoosingBetweenPatientAndAppointmentProviders(
-            boolean hasPatientProvider) {
-        var patientProvider = new Provider();
-        patientProvider.setProviderNo("A001B2");
-        var appointmentProvider = new Provider();
-        appointmentProvider.setProviderNo("000101");
-        var appointment = new io.github.carlos_emr.carlos.commn.model.Appointment();
-        appointment.setProviderNo(appointmentProvider.getProviderNo());
-        appointment.setAppointmentDate(java.sql.Date.valueOf("2026-08-15"));
+    @Test
+    void shouldRetainThePreparerOnADraftWithoutUsingChartProviderOrAppointment() {
+        var clinician = new Provider();
+        clinician.setProviderNo("000102");
         var providers = mock(ProviderDao.class);
-        when(providers.getProviderByPatientId(1001)).thenReturn(hasPatientProvider ? List.of(patientProvider) : List.of());
-        when(providers.getProvider(appointmentProvider.getProviderNo())).thenReturn(appointmentProvider);
-        var appointments = mock(io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.class);
-        when(appointments.getAppointmentHistory(1001, 0, 3)).thenReturn(List.of(appointment));
         var demographics = mock(DemographicDao.class);
         var patient = new Demographic();
+        patient.setProviderNo("000101");
         when(demographics.getDemographicById(1001)).thenReturn(patient);
         var handler = new BpmhForm2Handler();
         handler.setDemographicNo(1001);
         handler.setProviderDao(providers);
-        handler.setAppointmentDao(appointments);
         handler.setDemographicDao(demographics);
         handler.setDemographicContactDao(mock(io.github.carlos_emr.carlos.commn.dao.DemographicContactDao.class));
         handler.setDemographicCustDao(mock(DemographicCustDao.class));
         handler.setDrugDao(mock(DrugDao.class));
         handler.setAllergyDao(mock(AllergyDao.class));
 
-        handler.populateFormBean(new BpmhForm2Bean());
+        var draft = new BpmhForm2Bean();
+        draft.setProvider(clinician);
+        handler.populateFormBean(draft);
 
         var form = handler.getBpmhFormBean();
         assertThat(form.getDemographic()).isSameAs(patient);
-        assertThat(form.getProvider()).isSameAs(hasPatientProvider ? patientProvider : appointmentProvider);
-        assertThat(form.getFormDate()).isEqualTo(appointment.getAppointmentDate());
+        assertThat(form.getProvider()).isSameAs(clinician);
+        assertThat(form.getFormDate()).isNull();
+        assertThat(form.getEditDate()).isNull();
         assertThat(form.isConfirm()).isFalse();
+        org.mockito.Mockito.verify(providers, org.mockito.Mockito.never()).getProviderByPatientId(1001);
+    }
+
+    @Test
+    void shouldFormatPreparationAndSaveDatesDayFirst() {
+        var form = new BpmhForm2Bean();
+        form.setFormDate(java.sql.Date.valueOf("2026-07-08"));
+        form.setEditDate(java.sql.Date.valueOf("2026-08-07"));
+        assertThat(form.getFormDateFormatted()).isEqualTo("08/07/2026");
+        assertThat(form.getEditDateFormatted()).isEqualTo("07/08/2026");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -108,12 +114,54 @@ class BpmhForm2HandlerUnitTest {
         var result=org.mockito.Mockito.mock(CdsImportedDispenseUnitResolver.class);
         when(result.state(drug)).thenReturn(state);
         try(var service=org.mockito.Mockito.mockStatic(CdsImportedDispenseUnitResolver.class)) {
-            service.when(()->CdsImportedDispenseUnitResolver.resolve(List.of(drug))).thenReturn(result);
+            service.when(() -> CdsImportedDispenseUnitResolver.resolveWithHistory(eq(List.of(drug)),
+                    org.mockito.ArgumentMatchers.any())).thenReturn(result);
             var row=formRowFor(drug);
             assertThat(row.getConflictingChartQuantity()).isEqualTo(state==CdsImportedDispenseUnitResolver.State.CONFIRMED ? "1 puff" : "1");
             assertThat(row.getConflictingWrittenQuantity()).isEqualTo("2 puff");
             assertThat(row.isDispenseUnitUnconfirmed()).isEqualTo(state==CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
             if (row.isDispenseUnitUnconfirmed()) assertThat(row.getHowForPrint()).contains("original prescription");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCheckArchivedImportEvidence_whenAddingANativeRenewalToBpmh(boolean hasReceipt) throws Exception {
+        Drug archived = structuredDrug(1, 1);
+        archived.setId(55);
+        archived.setDemographicId(1001);
+        archived.setUnit("puff");
+        archived.setUnitName("puff");
+        archived.setCdsCurrentness("CURRENT");
+        archived.archive(Drug.REPRESCRIBED, new java.util.Date());
+        Drug renewal = structuredDrug(1, 1);
+        renewal.setCreateDate(archived.getArchivedDate());
+        renewal.setDemographicId(1001);
+        renewal.setUnit("puff");
+        renewal.setUnitName("puff");
+        renewal.setQuantity("1");
+        renewal.setRepeat(0);
+        renewal.setSpecial("Take daily\nQty:2 puff Repeats:0");
+
+        var receipts = mock(CdsImportPreparationDao.class);
+        if (hasReceipt) {
+            var receipt = CdsMedicationReceiptFixture.receipt(archived, "puff", null, true, "puff");
+            org.mockito.Mockito.doAnswer(call -> {
+                call.<java.util.function.Consumer<CdsImportPreparationDao.MedicationReceipt>>getArgument(2).accept(receipt);
+                return null;
+            }).when(receipts).forEachMedicationReceipt(eq(1001), eq(java.util.Set.of("drugs/55")),
+                    org.mockito.ArgumentMatchers.any());
+        }
+        var config = mock(CdsImportConfigurationService.class);
+        when(config.nativeBaselineKeys()).thenReturn(CdsMedicationReceiptFixture.KEYS);
+        try (var beans = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
+            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(config);
+            BpmhDrug row = formRowFor(renewal, archived);
+            assertThat(row.getConflictingWrittenQuantity()).isEqualTo("2 puff");
+            assertThat(row.getConflictingChartQuantity()).isEqualTo("1");
+            assertThat(row.isDispenseUnitUnconfirmed()).isEqualTo(!hasReceipt);
+            assertThat(row.getHowForPrint().contains("original prescription")).isEqualTo(!hasReceipt);
         }
     }
 
@@ -138,6 +186,7 @@ class BpmhForm2HandlerUnitTest {
         Drug drug = new Drug();
         drug.setId(55);
         drug.setCustomName("FAKE atorvastatin");
+        drug.setDosage("20 mg");
         drug.setSpecial("FAKE atorvastatin 20 mg\nTake 1 tablet daily");
         DrugDao drugDao = mock(DrugDao.class);
         when(drugDao.findByDemographicId(1001, false)).thenReturn(List.of(drug));
@@ -273,6 +322,8 @@ class BpmhForm2HandlerUnitTest {
     @Test
     void shouldUseRecordedDoseUnit_whenProductFormDiffers() {
         Drug drug = structuredDrug(5, 5);
+        drug.setDosage(null);
+        drug.setSpecial(drug.getCustomName());
         drug.setUnit("mg");
         assertThat(formRowFor(drug).getHow()).isEqualTo("Take 5 mg BID PO");
     }
@@ -329,6 +380,7 @@ class BpmhForm2HandlerUnitTest {
     void shouldUseTheRecordedCdsUnit_whenProductFormAndStrengthDiffer() {
         Drug drug = structuredDrug(5, 5);
         drug.setDosage("10 mg");
+        drug.setSpecial("FAKE metoprolol 10 mg");
         drug.setUnit("mL");
         drug.setCdsDoseText("5 mL");
         assertThat(formRowFor(drug).getHow()).isEqualTo("Take 5 mL BID PO");
@@ -349,6 +401,74 @@ class BpmhForm2HandlerUnitTest {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "10 mg/mL", "50 mg / 5 mL", "50 mg per 5 mL", "10 Μg/mL", "10 mg/ΜL"})
+    void shouldKeepRecordedDoseAndPrn_whenOnlyTheHeadingCarriesTheLiquidStrength(String strength) {
+        Drug drug = structuredDrug(0, 0);
+        drug.setCustomName(null);
+        drug.setBrandName("Synthetic oral liquid");
+        drug.setDosage(null);
+        drug.setDrugForm("oral liquid");
+        drug.setUnit("mL");
+        drug.setCdsDoseText("5");
+        drug.setPrn(true);
+        String heading = drug.getBrandName() + " " + strength;
+        drug.setSpecial(heading);
+
+        BpmhDrug row = formRowFor(drug);
+        assertThat(row.getWhat()).contains(strength);
+        assertThat(row.getHowForPrint()).isEqualTo("Take 5 mL BID PO as needed (PRN)");
+
+        drug.setSpecial(heading + " with food");
+        assertThat(formRowFor(drug).getHowForPrint()).isEqualTo(heading + " with food");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "100 mcg/actuation", "100 mcg per 2 metered doses", "100 mcg / metered actuation"})
+    void shouldKeepInhalerDoseOnScreenAndPrint_whenOnlyTheHeadingCarriesStrength(String strength) {
+        Drug drug = structuredDrug(1, 2);
+        drug.setCustomName(null);
+        drug.setBrandName("Synthetic inhaler");
+        drug.setDosage(null);
+        drug.setDrugForm("inhaler");
+        drug.setUnit("puffs");
+        drug.setCdsDoseText("1 to 2");
+        drug.setMethod("Inhale");
+        drug.setFreqCode("Q4H");
+        drug.setRoute("INH");
+        drug.setPrn(true);
+        String heading = drug.getBrandName() + " " + strength;
+        drug.setSpecial(heading);
+
+        BpmhDrug row = formRowFor(drug);
+        assertThat(row.getWhat()).contains(strength);
+        String directions = "Inhale 1 to 2 puffs Q4H INH as needed (PRN)";
+        assertThat(row.getHow()).isEqualTo(directions);
+        assertThat(row.getHowForPrint()).isEqualTo(directions);
+
+        String authored = heading + " before exercise";
+        drug.setSpecial(authored);
+        BpmhDrug withDirections = formRowFor(drug);
+        assertThat(withDirections.getHow()).isEqualTo(authored);
+        assertThat(withDirections.getHowForPrint()).isEqualTo(authored);
+
+        drug.setCdsDoseText(null);
+        String written = "Inhale 1 or 2 puffs every four hours as needed.";
+        drug.setSpecial(heading + "\n" + written);
+        BpmhDrug nativeOrder = formRowFor(drug);
+        assertThat(nativeOrder.getHow()).isEqualTo(written);
+        assertThat(nativeOrder.getHowForPrint()).isEqualTo(written);
+
+        // On a native custom order the chart's administered unit identifies the structured bounds.
+        drug.setCustomName(drug.getBrandName());
+        drug.setSpecial(heading);
+        BpmhDrug nativeBounds = formRowFor(drug);
+        assertThat(nativeBounds.getHow()).isEqualTo(directions);
+        assertThat(nativeBounds.getHowForPrint()).isEqualTo(directions);
+    }
+
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "0.1, mL, Take 0.1 mL BID PO",
             "1/2, tablet, Take 1/2 tablet BID PO",
@@ -358,6 +478,7 @@ class BpmhForm2HandlerUnitTest {
     void shouldFallbackToCdsDoseText_whenFloatDoseIsAbsent(String cdsDose, String unit, String expectedHow) {
         Drug drug = structuredDrug(0, 0);
         drug.setDosage("10 mg");
+        drug.setSpecial("FAKE metoprolol 10 mg");
         drug.setUnit(unit);
         drug.setCdsDoseText(cdsDose);
         assertThat(formRowFor(drug).getHow()).isEqualTo(expectedHow);
@@ -579,6 +700,7 @@ class BpmhForm2HandlerUnitTest {
         Drug drug = new Drug();
         drug.setId(56);
         drug.setCustomName("FAKE metoprolol");
+        drug.setDosage("25 mg");
         // One line only: no direction line for "How I take it" to read.
         drug.setSpecial("FAKE metoprolol 25 mg");
         drug.setMethod("Take");
@@ -591,9 +713,11 @@ class BpmhForm2HandlerUnitTest {
         return drug;
     }
 
-    private static BpmhDrug formRowFor(Drug drug) {
+    private static BpmhDrug formRowFor(Drug drug, Drug... archived) {
         DrugDao drugDao = mock(DrugDao.class);
         when(drugDao.findByDemographicId(1001, false)).thenReturn(List.of(drug));
+        when(drugDao.findByDemographicId(1001)).thenReturn(java.util.stream.Stream.concat(
+                java.util.stream.Stream.of(archived), java.util.stream.Stream.of(drug)).toList());
         DrugReasonDao drugReasonDao = mock(DrugReasonDao.class);
         when(drugReasonDao.getReasonsForDrugID(anyInt(), eq(true))).thenReturn(List.of());
 
@@ -615,6 +739,7 @@ class BpmhForm2HandlerUnitTest {
         Drug drug = new Drug();
         drug.setId(55);
         drug.setCustomName("FAKE atorvastatin");
+        drug.setDosage("20 mg");
         drug.setSpecial("FAKE atorvastatin 20 mg\nTake 1 tablet daily");
         DrugDao drugDao = mock(DrugDao.class);
         when(drugDao.findByDemographicId(1001, false)).thenReturn(List.of(drug));

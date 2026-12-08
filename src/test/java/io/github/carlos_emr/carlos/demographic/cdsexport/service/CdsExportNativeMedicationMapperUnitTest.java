@@ -25,12 +25,15 @@ import static org.assertj.core.api.Assertions.*;
 import static io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportMedicationMapperUnitTest.medication;
 import static io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeHistoryMapperUnitTest.render;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @Tag("unit")
 @Tag("cds-export")
@@ -581,7 +584,7 @@ class CdsExportNativeMedicationMapperUnitTest {
         fields.put("takemax", "1.0");
         return new CdsExportCapturedTextRowDto(
                 "drugs",
-                CdsExportPatientTableSourceReader.key(51),
+                CdsExportPatientTableSourceReader.key(Integer.parseInt(fields.get("drugid"))),
                 fields,
                 Map.of("takemin", one, "takemax", one));
     }
@@ -658,6 +661,20 @@ class CdsExportNativeMedicationMapperUnitTest {
             assertThat(received.doseUnit()).isEqualTo("tablet");
         }
         render(CdsCategory.MEDICATIONS_AND_TREATMENTS, xml -> mapper.write(mitte, xml));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,true", "30,true", "12.50,true", ".5,false", "5.,false",
+            "1.2.3,false", "-1,false", "1e2,false", "３０,false", "1 bottle,false"})
+    void shouldProjectQuantity_onlyForUnsignedDecimalText(String quantity, boolean numeric) throws Exception {
+        var fields = source();
+        fields.put("unitName", null);
+        fields.put("quantity", quantity);
+
+        var result = mapper.map(27, prescribed(fields), List.of(), Map.of());
+
+        if (numeric) assertThat(result.value().fields()).containsEntry(Field.Quantity, quantity);
+        else assertThat(result.value().fields()).doesNotContainKey(Field.Quantity);
     }
 
     @Test
@@ -848,6 +865,80 @@ class CdsExportNativeMedicationMapperUnitTest {
         assertThat(unticked.asNeeded()).isFalse();
         assertThat(unticked.quantityUnit()).isNull();
         assertThat(unticked.quantity()).isEqualTo("100");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        Drug.REPRESCRIBED + ",mg," + Drug.REPRESCRIBED + ",false",
+        Drug.REPRESCRIBED + ",tablets,,false",
+        Drug.REPRESCRIBED + ",mg," + Drug.REPRESCRIBED + ",true",
+        Drug.ARCHIVED_REASON_LT_ENABLED + ",,,false",
+        Drug.ARCHIVED_REASON_LT_DISABLED + ",,,false",
+        Drug.REPRESCRIBED + ",mg," + Drug.ARCHIVED_REASON_LT_ENABLED + ",false",
+        Drug.REPRESCRIBED + ",mg," + Drug.ARCHIVED_REASON_LT_DISABLED + ",false"
+    })
+    void shouldRoundTripTheAmountWithoutPromotingAnInheritedDoseUnit(
+            String originalReason, String interveningUnit, String interveningReason, boolean alsoImported)
+            throws Exception {
+        var original = source();
+        original.put("drugid", "1");
+        original.put("create_date", "2026-01-01 10:00:00");
+        original.put("archived_date", "2026-01-03 10:00:00");
+        original.put("dosage", "10 mcg/mL");
+        original.put("quantity", "30");
+        original.put("unit", "mg");
+        original.put("unitName", "mg");
+        original.put("cds_currentness", "CURRENT");
+        original.put("archived", "1");
+        original.put("archived_reason", originalReason);
+        var chart = new ArrayList<CdsExportCapturedTextRowDto>();
+        boolean chained = !alsoImported && interveningReason != null;
+        chart.add(prescribed(original));
+        if (interveningUnit != null) {
+            var first = new LinkedHashMap<>(original);
+            first.put("drugid", "2");
+            first.put("create_date", interveningReason == null ? "2026-01-02 10:00:00" : original.get("archived_date"));
+            if (chained) first.put("archived_date", "2026-01-04 10:00:00");
+            first.put("cds_currentness", alsoImported ? "CURRENT" : null);
+            first.put("unitName", interveningUnit);
+            first.put("archived", interveningReason == null ? "0" : "1");
+            first.put("archived_reason", interveningReason);
+            chart.add(prescribed(first));
+        }
+        var second = new LinkedHashMap<>(original);
+        second.put("drugid", "3");
+        second.put("create_date", chained ? "2026-01-04 10:00:00" : original.get("archived_date"));
+        second.put("archived_date", null);
+        second.put("cds_currentness", null);
+        second.put("unitName", "mg");
+        second.put("archived", "0");
+        second.put("unit", alsoImported ? "mg" : "puff");
+        second.put("archived_reason", null);
+
+        var current = prescribed(second);
+        var events = new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationRenewalHistory.ArchiveEvents();
+        chart.add(current);
+        for (var row : chart) events.observeOrder(CdsExportMedicationRenewalHistory.order(27, row));
+        var history = new CdsExportMedicationRenewalHistory(events.history());
+        for (var row : chart.subList(0, chart.size() - 1)) history.recordOrder(27, row);
+        var inherited = history.recordOrder(27, current);
+        var state = history.dispensingUnitState(null, Map.of(), "3", inherited);
+
+        var exported = mapper.map(27, current, List.of(), Map.of(), null, List.of(), state);
+        assertThat(exported.value().fields())
+                .containsEntry(Field.Quantity, "30")
+                .containsEntry(Field.DosageUnitOfMeasure, second.get("unit"));
+        assertThat(exported.metadata()).contains("\"quantityUnit\":null", "\"unitName\":\"mg\"",
+                "\"cds_dispense_unit_copied\":\"UNCONFIRMED\"");
+        var received = receive(exported);
+        assertThat(received.quantity()).isEqualTo("30");
+        assertThat(received.doseUnit()).isEqualTo(second.get("unit"));
+        assertThat(received.quantityUnit()).isNull();
+        assertThat(received.diagnostics()).extracting(diagnostic -> diagnostic.code())
+                .contains(io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT);
+        assertThat(received.sourceRequiresReconciliation()).isTrue();
+        assertThat(inherited.ambiguous()).isEqualTo(alsoImported);
+        if (!alsoImported) assertThat(inherited.source()).isNotNull().extracting(Drug::getId).isEqualTo(1);
     }
 
     /** Writes one prescription with its residual, validates it and reads it with the importer. */

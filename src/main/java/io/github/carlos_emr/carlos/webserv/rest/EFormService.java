@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormTo1;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -54,8 +55,8 @@ import java.io.IOException;
  * REST service for managing individual eForms in CARLOS EMR.
  *
  * <p>Provides endpoints to load, create, and update eForm templates.
- * All endpoints require valid OAuth authentication and {@code _eform} privilege
- * via {@link SecurityInfoManager}. eForm HTML content may be large; callers
+ * Reads require {@code _eform} read and template writes require {@link EFormLibraryAccess}.
+ * eForm HTML content may be large; callers
  * should handle responses accordingly.</p>
  *
  * <p>Base path: {@code /eform}</p>
@@ -123,7 +124,7 @@ public class EFormService extends AbstractServiceImpl {
 	@Consumes("application/json")
 	@Produces(MediaType.APPLICATION_JSON)
 	public RestResponse<EFormTo1> saveEForm(EFormTo1 eformTo1) {
-		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", "w", null)) {
+		if (!EFormLibraryAccess.canWrite(securityInfoManager, getLoggedInInfo())) {
 			return RestResponse.errorResponse("Access Denied");
 		}
 
@@ -175,7 +176,7 @@ public class EFormService extends AbstractServiceImpl {
 	@Consumes("application/json")
 	@Produces(MediaType.APPLICATION_JSON)
 	public RestResponse<EFormTo1> saveEForm(String jsonString) {
-		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", "w", null)) {
+		if (!EFormLibraryAccess.canWrite(securityInfoManager, getLoggedInInfo())) {
 			return RestResponse.errorResponse("Access Denied");
 		}
 
@@ -256,7 +257,7 @@ public class EFormService extends AbstractServiceImpl {
 	@Consumes("application/json")
 	@Produces(MediaType.APPLICATION_JSON)
 	public RestResponse<EFormTo1> updateEForm(@PathParam("dataId") Integer dataId, EFormTo1 eformTo1) {
-		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", "w", null)) {
+		if (!EFormLibraryAccess.canWrite(securityInfoManager, getLoggedInInfo())) {
 			return RestResponse.errorResponse("Access Denied");
 		}
 
@@ -308,7 +309,7 @@ public class EFormService extends AbstractServiceImpl {
 	@Produces(MediaType.APPLICATION_JSON)
 	public RestResponse<EFormTo1> updateEFormJson(@PathParam("dataId") Integer dataId, String jsonString) {
 
-		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", "w", null)) {
+		if (!EFormLibraryAccess.canWrite(securityInfoManager, getLoggedInInfo())) {
 			return RestResponse.errorResponse("Access Denied");
 		}
 

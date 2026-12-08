@@ -68,6 +68,41 @@ class FavoriteConverterQuantityUnitTest {
     }
 
     @org.junit.jupiter.api.Test
+    void shouldCopyAnOwnedHistoricalMaximumOnlyFavorite() throws Exception {
+        var source = favoriteWithQuantity("30");
+        source.setId(77);
+        source.setProviderNo("999998");
+        source.setTakeMin(-1f);
+        source.setTakeMax(3f);
+        var actor = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        actor.setLoggedInProvider(provider);
+        var dao = org.mockito.Mockito.mock(FavoriteDao.class);
+        org.mockito.Mockito.when(dao.find(source.getId())).thenReturn(source);
+        var converter = new FavoriteConverterImpl(dao);
+        var transfer = converter.getAsTransferObject(actor, source);
+        transfer.setProviderIdentifier(null);
+        transfer.setFavoriteName("Copied range");
+
+        var copy = converter.getAsDomainObject(actor, transfer);
+
+        assertThat(copy.getName()).isEqualTo("Copied range");
+        assertThat(copy.recordedTakeMin()).isEqualTo(-1f);
+        assertThat(copy.recordedTakeMax()).isEqualTo(3f);
+        transfer.setTakeMax(2f);
+        var adjustedCopy = converter.getAsDomainObject(actor, transfer);
+        assertThat(adjustedCopy.recordedTakeMin()).isEqualTo(-1f);
+        assertThat(adjustedCopy.recordedTakeMax()).isEqualTo(2f);
+        assertThat(adjustedCopy.getQuantity()).isEqualTo(source.getQuantity());
+        assertThat(source.recordedTakeMax()).isEqualTo(3f);
+
+        transfer.setInstructions("Other instructions");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(actor, transfer))
+                .isInstanceOf(io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException.class);
+    }
+
+    @org.junit.jupiter.api.Test
     void shouldKeepTheRecordedStrengthUnit_whenALegacyFavouriteOmitsTheAmount() {
         var transfer = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
         transfer.setFavoriteName("Synthetic favourite");
@@ -134,6 +169,151 @@ class FavoriteConverterQuantityUnitTest {
         var dto = converter.getAsTransferObject(info, source);
         assertThat(dto.getRepeats()).isEqualTo(repeats);
         assertThat(converter.getAsDomainObject(info, dto).getRecordedRepeat()).isEqualTo(repeats);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "ABSENT", value = {
+            "1.50,ABSENT,1.50", "7.00,7,7.00", "until reviewed,ABSENT,until reviewed"})
+    void shouldKeepTheExactCourse_whenTheLegacyProjectionAgrees(String text, Integer whole, String expected) {
+        var submitted = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        submitted.setFavoriteName("Exact course");
+        submitted.setDurationText(text);
+        submitted.setDuration(whole);
+        submitted.setDurationUnit("W");
+        var result = converter.getAsDomainObject(new LoggedInInfo(), submitted);
+        assertThat(result.getDuration()).isEqualTo(expected);
+        assertThat(result.getDurationUnit()).isEqualTo("W");
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldPreserveTheExactCourse_whenCopyingAHistoricalOneSidedDose() {
+        var source = favoriteWithQuantity("30");
+        source.setId(77);
+        source.setTakeMin(2f);
+        source.setTakeMax(0f);
+        source.setDuration("1.50");
+        source.setDurationUnit("W");
+        org.mockito.Mockito.when(favoriteDao.find(source.getId())).thenReturn(source);
+        var actor = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        actor.setLoggedInProvider(provider);
+        var submitted = converter.getAsTransferObject(actor, source);
+        submitted.setDurationText("1.50");
+        submitted.setMedicationDetails(io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.read(
+                source.getQuantity(), source.getUnitName(), source.getDosage(), source.getMedicationComponents()));
+        submitted.setFavoriteName("Renamed");
+        assertThat(converter.getAsDomainObject(actor, submitted).getDuration()).isEqualTo("1.50");
+        submitted.setDurationText("2.50");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(actor, submitted))
+                .isInstanceOf(io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException.class);
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldRefuseAnInconsistentOrOversizedExactCourse_beforeCreatingAFavorite() {
+        var submitted = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        submitted.setFavoriteName("Exact course");
+        submitted.setDurationText("1.5");
+        submitted.setDuration(2);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(new LoggedInInfo(), submitted))
+                .isInstanceOf(IllegalArgumentException.class);
+        submitted.setDurationText("1".repeat(1025));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(new LoggedInInfo(), submitted))
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing source", "foreign source", "no provider", "changed unit", "changed product"})
+    void shouldRefuseAnAmbiguousCopy_whenItsOriginalCannotEstablishTheCourse(String scenario) {
+        var original = favoriteWithQuantity("30");
+        original.setId(77);
+        original.setDuration("1.5");
+        original.setDurationUnit("W");
+        var actor = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        actor.setLoggedInProvider(provider);
+        var submitted = converter.getAsTransferObject(actor, original);
+        submitted.setFavoriteName("New favourite");
+        if (!scenario.equals("missing source")) org.mockito.Mockito.when(favoriteDao.find(submitted.getId())).thenReturn(original);
+        switch (scenario) {
+            case "no provider" -> actor.setLoggedInProvider(null);
+            case "foreign source" -> original.setProviderNo("other");
+            case "changed unit" -> submitted.setDurationUnit("D");
+            case "changed product" -> submitted.setBrandName("Another product");
+        }
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(actor, submitted))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "ABSENT", value = {"ABSENT,ABSENT", "0,ABSENT", "77,ABSENT", "77,7"})
+    void shouldKeepAnOptionalCourseBlank_whenTheLegacyFavoriteOnlySpecifiesItsDefaultUnit(Integer id, String previous) {
+        var actor = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        actor.setLoggedInProvider(provider);
+        if (id != null && id > 0) {
+            var original = favoriteWithQuantity("30");
+            original.setId(id);
+            original.setDuration(previous);
+            original.setDurationUnit("W");
+            org.mockito.Mockito.when(favoriteDao.find(id)).thenReturn(original);
+        }
+        var submitted = new io.github.carlos_emr.carlos.webserv.rest.to.model.FavoriteTo1();
+        submitted.setFavoriteName("Optional course");
+        submitted.setId(id);
+        submitted.setDurationUnit("W");
+        var result = converter.getAsDomainObject(actor, submitted);
+        assertThat(result.getDuration()).isNull();
+        assertThat(result.getDurationUnit()).isEqualTo("W");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"changed product", "foreign source"})
+    void shouldRefuseAnAmbiguousLegacyCopy_ofAFractionalDispensingQuantity(String scenario) {
+        var source = favoriteWithQuantity("2.5");
+        source.setId(77);
+        source.setUnitName("mL");
+        var actor = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo(source.getProviderNo());
+        actor.setLoggedInProvider(provider);
+        var submitted = converter.getAsTransferObject(actor, source);
+        submitted.setProviderIdentifier(null);
+        submitted.setFavoriteName("Renamed");
+        org.mockito.Mockito.when(favoriteDao.find(source.getId())).thenReturn(source);
+
+        if ("changed product".equals(scenario)) submitted.setBrandName("Different medication");
+        else source.setProviderNo("other");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> converter.getAsDomainObject(actor, submitted))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldHonorExplicitDispensingQuantityEdits_whenTheCourseIsRepresented() {
+        var source = favoriteWithQuantity("2.5");
+        source.setId(77);
+        source.setUnitName("mL");
+        var actor = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo(source.getProviderNo());
+        actor.setLoggedInProvider(provider);
+        var submitted = converter.getAsTransferObject(actor, source);
+        org.mockito.Mockito.when(favoriteDao.find(source.getId())).thenReturn(source);
+        submitted.setQuantity(3);
+        var adjusted = converter.getAsDomainObject(actor, submitted);
+        assertThat(adjusted.getQuantity()).isEqualTo("3");
+        assertThat(adjusted.getUnitName()).isEqualTo("mL");
+
+        submitted.setQuantity(null);
+        submitted.setMedicationDetails(io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.read(
+                "1.75", "mL", null, null));
+        var detailed = converter.getAsDomainObject(actor, submitted);
+        assertThat(detailed.getQuantity()).isEqualTo("1.75");
+        assertThat(detailed.getUnitName()).isEqualTo("mL");
+        verify(favoriteDao).find(source.getId());
+        org.mockito.Mockito.verifyNoMoreInteractions(favoriteDao);
     }
 
     private static Favorite favoriteWithQuantity(String quantity) {

@@ -157,6 +157,25 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
                 }
             }
         }
+        var older = receipt(drug(1234567, patient, "puff", "puff"), "puff", null, false, null);
+        for (int i = 0; i < 65; i++) {
+            String key = hash("unrelated-" + i);
+            var unit = new CdsImportUnit();
+            // These unrelated receipts sort before the requested drug and fill the first page.
+            unit.setId(String.format("%064x", i + 1));
+            unit.setRunId(run);
+            unit.setPatientKey(patientKey);
+            unit.setUnitKey(key);
+            unit.setLineageKey(key);
+            unit.setCategory("MedicationsAndTreatments");
+            unit.setOrdinal(10 + i);
+            unit.setSourceDigest(older.unitSource());
+            unit.setSpoolLocation("synthetic");
+            unit.setState("COMMITTED");
+            unit.setTargetReferences(older.references());
+            unit.setTargetDigest(older.targetDigest());
+            em.persist(unit);
+        }
         em.flush();
         // Historical edits changed only the administration unit after the import receipt was sealed.
         originals.get(0).setUnit("mg");
@@ -167,14 +186,18 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
         em.clear();
         var dao = new CdsImportPreparationDao();
         ReflectionTestUtils.setField(dao, "entityManager", em);
+        var loaded = new ArrayList<MedicationReceipt>();
+        dao.forEachMedicationReceipt(patient, java.util.Set.of("drugs/" + originals.getFirst().getId()), loaded::add);
+        assertThat(loaded).hasSize(2).allSatisfy(row ->
+                assertThat(row.references()).isEqualTo(receipts.getFirst().references()));
         var receiptDao = Mockito.spy(dao);
         var count = new AtomicInteger();
         var resolved =
                 CdsImportedDispenseUnitResolver.resolve(
                         originals,
-                        (id, rows) -> {
+                        (id, targets, rows) -> {
                             count.incrementAndGet();
-                            dao.forEachMedicationReceipt(id, rows);
+                            dao.forEachMedicationReceipt(id, targets, rows);
                         },
                         () -> KEYS);
         assertThat(count.get()).isOne();
@@ -210,7 +233,7 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             assertThat(selected.get(ids.get(1)).getUnconfirmedDispenseUnit()).isNull();
             assertThat(selected.get(ids.get(2)).getRecordedUnitName()).isEqualTo("tablet");
             assertThat(selected.get(ids.get(3)).getUnconfirmedDispenseUnit()).isEqualTo("puff");
-            Mockito.verify(receiptDao).forEachMedicationReceipt(Mockito.eq(patient), Mockito.any());
+            Mockito.verify(receiptDao).forEachMedicationReceipt(Mockito.eq(patient), Mockito.anySet(), Mockito.any());
             Mockito.verifyNoMoreInteractions(receiptDao);
             // Every sealed receipt, including the replay of the confirmed unit, is authenticated.
             Mockito.verify(configuration, Mockito.times(3)).nativeBaselineKeys();

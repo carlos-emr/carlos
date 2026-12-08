@@ -303,6 +303,23 @@
       ]
     },
     {
+      "name": "oauth-consent-facility",
+      "script": "scripts/oauth-consent-facility-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "notes": "#6861: a consent-page sign-in by a provider with two facilities offers the facility choices on the consent page, refuses approval (the pending-facility gate redirects it to /select_facility; nonce kept) until one is chosen, then binds the request token to the provider, audits the facility once and completes consent. Credentials are never logged.",
+      "fixtures": "Throwaway login (copied credential, own provider row), one owned cloned facility linked to it with an existing one, one owned OAuth client with its request/access tokens and nonces; all removed on cleanup. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "mutates": [
+        "ServiceClient"
+      ]
+    },
+    {
       "name": "oauth-rest-surfaces",
       "script": "scripts/oauth-rest-surfaces-playwright-checks.js",
       "tiers": [
@@ -360,6 +377,25 @@
       "notes": "Issue #4429: anonymous /ws/services rejections write a bounded number of OAUTH_LOGIN_FAILURE audit rows; with EXPECT_FRONT_DOOR=true the packaged nginx answers 429 for a /ws/services and /ws/oauth/authorize burst without throttling /login. Creates no fixture; trips the rate limit for the caller briefly."
     },
     {
+      "name": "preauth-dos-hardening",
+      "script": "scripts/preauth-dos-hardening-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "PREAUTH_DOS_SCREENSHOT_DIR",
+        "PREAUTH_DOS_MONITORING_URL",
+        "PREAUTH_DOS_MONITORING_USER",
+        "PREAUTH_DOS_MONITORING_PASSWORD"
+      ],
+      "notes": "Umbrella #6854 (#6563, #6587, #6588, #6592, #6676, #6677): verifies anonymous ?request_locale= creates no session cookie, anonymous POST /ws/oauth/authorize fails closed, multipart/gzip SOAP POSTs are refused, an unprotected multipart GET that reaches CSRFGuard (/logoutPage) passes, and normal clinician login and heartbeat remain healthy. With PREAUTH_DOS_MONITORING_URL (the loopback Tomcat /monitoring URL) and a monitoring-role Tomcat account in PREAUTH_DOS_MONITORING_USER/PASSWORD, it also verifies that opening the signed-in schedule raises JavaMelody's hit count for that view's JSP."
+    },
+    {
       "name": "application-health",
       "script": "scripts/application-health-playwright-checks.js",
       "tiers": [
@@ -370,6 +406,15 @@
         "all"
       ],
       "timeoutSec": 300
+    },
+    {
+      "name": "application-health-routes",
+      "script": "scripts/application-health-routes-playwright-checks.js",
+      "tiers": ["core"],
+      "assertsDatabase": false,
+      "provinces": ["all"],
+      "timeoutSec": 300,
+      "notes": "The package lifecycle explicitly runs these shared route checks before and after each transition. The full candidate smoke runs application-health, including heartbeat navigation and its network-failure control."
     },
     {
       "name": "appointment-lifecycle",
@@ -1348,6 +1393,30 @@
         "eform"
       ],
       "fixtures": "Creates, edits and deletes one uniquely named library eForm ('Playwright Admin CRUD <timestamp>'); the delete only sets eform.status to 0, so an inactive row remains (a failing run leaves it active). The eForm library is clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
+      "name": "eform-library-privilege",
+      "script": "scripts/eform-library-privilege-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "mutates": [
+        "demographic",
+        "provider",
+        "security",
+        "secRole",
+        "secObjPrivilege",
+        "secUserRole",
+        "eform",
+        "eform_data",
+        "eform_values"
+      ],
+      "fixtures": "Owns and removes one patient, five role logins, one eForm template and its saved instances. The library and role tables are shared, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "eform-admin-schedule-navigation",
@@ -2383,11 +2452,12 @@
       "tiers": [
         "core"
       ],
-      "assertsDatabase": false,
+      "assertsDatabase": true,
       "provinces": [
         "all"
       ],
-      "timeoutSec": 300
+      "timeoutSec": 300,
+      "fixtures": "Owns one synthetic patient and HTML document to verify the Documents list popup closes on logout."
     },
     {
       "name": "logout-redirect",
@@ -4374,12 +4444,30 @@
       "provinces": [
         "BC"
       ],
+      "profile": "legacy-teleplan",
       "timeoutSec": 300,
       "env": [
         "HOME_DIR"
       ],
       "fixtures": "Owned FAKE patient, billing physician and claim; deletes only its own activities/files and the new export logs on an exclusive disposable BC installation. No transmission to MSP.",
       "notes": "Issue #6002: actual legacy Administration menu and form with NEW_BC_TELEPLAN=no; GET refusal, complete file/activity/log/status commit, authenticated creator despite a forged hidden value, and idempotent retry. Requires runner access to HOME_DIR and exclusive execution."
+    },
+    {
+      "name": "billing-bc-legacy-teleplan-scope",
+      "script": "scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "BC"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "HOME_DIR"
+      ],
+      "fixtures": "Owned FAKE patient, billing physician, _billing-w role and login with FAKE practitioner numbers, invoice, and two billactivity rows with their HOME_DIR files; deletes only its own rows, files and the new export logs on an exclusive disposable BC installation. No transmission to MSP.",
+      "notes": "PR #6960: a provider-scoped login's legacy generation is refused (403, nothing written or marked) when a corrected claim line belongs to another practitioner, and succeeds once that line is gone; a claim file shared with another physician is neither linked nor served while the login's own report is. Requires runner access to HOME_DIR and exclusive execution."
     },
     {
       "name": "billing-bc-teleplan-file",
@@ -5026,7 +5114,7 @@
         "MYSQL_PASSWORD"
       ],
       "profile": "caisi-admin",
-      "fixtures": "Three marker-owned issue codes; native Save creates one row, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
+      "fixtures": "Three marker-owned issue codes; native Save creates one row, Edit (opened by URL) updates that row in place, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
       "notes": "Release repair for #6078, adapted from #6116: the real add form loads the CSRFGuard client, sends its token for Save and Cancel, and still refuses a token-less POST. Kept separate from the broader chart/duplicate-message workflow."
     },
     {
@@ -5058,8 +5146,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Seeds and removes one marker-named provider, its security row (hash/PIN copied from the test login) and a doctor role; edits, deletes and re-logs-in through Administration > User Management.",
-      "notes": "Fails on 2026.08: the edit page loads a missing admin/bcArStyle.css (console MIME error) and Delete Record throws DetachedObjectException, leaving the login in place."
+      "fixtures": "A synthetic ordinary provider and login, one delegated staff login with a run-specific role and one synthetic clinic administrator. Cleanup removes their owned logins, roles and audit rows.",
+      "notes": "The full clinic administrator sees the protected login in search. Delegated staff can find, edit and remove the ordinary account and cannot see the protected account. The renamed ordinary login signs in with the same credentials until deletion."
     },
     {
       "name": "provider-record-admin",
@@ -5365,7 +5453,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owns one synthetic patient and one marker-labelled LookupListItem on consultApptInst, added and removed through the UI and then deleted. A run that fails before the UI removal first removes the item through Manage Lookup Lists (best effort, evicting the lookup-list cache) before the SQL teardown.",
-      "notes": "Fails at its last step on 2026.08: lookupListManagerAction accepts GET for its mutating methods."
+      "notes": "Verifies lookup list add/remove propagation to consultation instructions, tokenless POST refusal, and HTTP 405 GET refusal on lookupListManagerAction."
     },
     {
       "name": "reference-data-cache",
@@ -5509,6 +5597,24 @@
       ]
     },
     {
+      "name": "report-by-template-least-privilege",
+      "script": "scripts/report-by-template-least-privilege-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "TEST_PASSWORD",
+        "TEST_PIN",
+        "MYSQL_PASSWORD"
+      ],
+      "fixtures": "Owns a synthetic patient, a doctor-only login and report templates. Restores the dedicated reporting account after testing temporary unavailability. Requires a disposable installation."
+    },
+    {
       "name": "report-by-template",
       "script": "scripts/report-by-template-playwright-checks.js",
       "tiers": [
@@ -5524,8 +5630,7 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Owns the runWorkflow patient plus a second FAKE patient (same marker surname) and marker-titled reportTemplates rows; cleanup deletes only marker rows and asserts they are gone.",
-      "notes": "Fails on 2026.08: Delete Template submits a runtime-built form without a CSRF token (403), and the WAF blocks saving a template with <param> (CRS 941160)."
+      "fixtures": "Owns the runWorkflow patient plus a second FAKE patient (same marker surname) and marker-titled reportTemplates rows; cleanup deletes only marker rows and asserts they are gone."
     },
     {
       "name": "admin-facility-messages",
@@ -5543,7 +5648,7 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Seeds four marker facility_message rows (active, expired, other facility, other program) and deletes them by id. The active one shows briefly on same-facility day sheets.",
+      "fixtures": "Seeds five marker facility_message rows (active, expired, other facility, other program, and an already-expired all-facilities row that the editor saves in place and a malformed-expiry POST must leave unchanged) and deletes them by id. The active one shows briefly on same-facility day sheets.",
       "profile": "caisi-admin"
     },
     {
@@ -6376,10 +6481,12 @@
       "timeoutSec": 240,
       "env": [
         "SHARED_OUTCOMES_TEST_FIXTURE",
-        "SHARED_OUTCOMES_SEND_PORT"
+        "SHARED_OUTCOMES_SEND_PORT",
+        "SHARED_OUTCOMES_TLS_CERT",
+        "SHARED_OUTCOMES_TLS_KEY"
       ],
       "notes": "Schedule Common Dashboard launches an encrypted payload with the external provider role (#5053); Playwright stubs all dashboard requests. The refresh the dashboard window requests (#5335) posts to /web/dashboard/OutcomesDashboard and publishes the owned indicator's metric set to a loopback listener standing in for shared_outcomes_dashboard_send_url: payload, a rejected delivery answered 502 and not reported as done, foreign-origin messages ignored, GET and token-less POST refused, the old /OutcomesDashboard URL gone. Optional SHARED_OUTCOMES_SEND_PORT (default 18335) must match the configured send URL.",
-      "fixtures": "Disposable install with the synthetic Shared Outcomes properties documented in the script, including a shared_outcomes_dashboard_send_url on the loopback listener the script starts. Owned throwaway login, dashboard grants, one synthetic shared indicator template with its dashboard, and three owned patients are removed."
+      "fixtures": "Disposable install with the synthetic Shared Outcomes properties documented in the script. The send URL targets the loopback HTTPS listener, with its certificate trusted by the application's JVM. Cleanup removes the throwaway login, dashboard grants, sharing preference, indicator template, dashboard and three patients."
     },
     {
       "name": "measurement-group-entry",
@@ -9065,7 +9172,7 @@
       "timeoutSec": 600,
       "env": [],
       "notes": "Checks rejection of unrelated XML before persistence/import, visible escaped refusal feedback after the upload redirect, valid measurement import, enable/disable and GET refusal.",
-      "fixtures": "One owned FAKE-named flowsheet definition (dx trigger on a code no patient has, not universal) and its measurement type, plus the not-a-flowsheet file's row if the upload wrongly keeps it; all deleted in cleanup. The in-memory flowsheet registry is refreshed by the next flowsheet admin action."
+      "fixtures": "One owned FAKE-named flowsheet definition (dx trigger on a code no patient has, not universal), its measurement type and validation, plus the not-a-flowsheet file's row if the upload wrongly keeps it. Cleanup removes these rows and refreshes the flowsheet and measurement registries."
     },
     {
       "name": "gap-provider-messenger-write-to-encounter",
@@ -12236,11 +12343,7 @@
         "XSS_POISON_LEDGER_DIR"
       ],
       "fixtures": "Part 2 of the Administration walk (scripts/lib/xss-poison-admin-walk.js, payload numbers from 101): the same poisoned row set as part 1. Inserts GLOBALLY VISIBLE poisoned rows while it runs (all of them, including an active provider): other checks run in parallel would see them, and forms that echo them back are refused by the WAF, so run it alone (the suite runner is sequential). Waits five minutes for the active-provider cache. Seeded by SQL (bypassing the WAF, like imported data) and recorded by key in a per-run ledger (scripts/lib/xss-poison-helpers.js Seeder); cleanup deletes exactly those keys and asserts each gone, including after a failed run; a run killed outright is recovered by key from its ledger by the next xss-poison run, and when no other xss-poison run is alive a sweep removes any row carrying '<i data-xp=' and asserts none is left. ",
-      "notes": "Stored-markup walk of Administration reports, schedule, system and data pages. The final no-output-encoding-defect assertion retains the expected failure for the remaining finding 122 / #4185 surfaces: six pages print the seeded provider or role name raw, Age-Sex Report (oscarReport/oscarReportAgeSex.jsp), Disease Registry (oscarReport/oscarReportDxReg.jsp), Access Control (admin/groupnoacl.jsp), Manage Faxes (admin/manageFaxes.jsp), Demographic Export (demographic/demographicExport.jsp) and Fix notes with invalid role (admin/fixRolesOnNotes.jsp), 11 defects in all on the 72c9a836 package. Document Description Template and Report by Template outputs are now encoded (#5170 and da424f76e0e); they remain covered rather than listed as current defects. Manage Lookup Lists, Jobs Management and REST Clients must show their seeded rows; Appointment Type List (30-minute cache) and the panel's own Messages item must open. Every required surface must show its seeded fields (MISSING otherwise), and an unreachable link is NOT-OPENED. Jobs Management is separately tracked as finding 63.",
-      "expectedFailure": {
-        "finding": 122,
-        "step": "the walk found no output-encoding defect"
-      }
+      "notes": "Stored-markup walk of Administration reports, schedule, system and data pages. Finding 122 / #4185 is fixed (#3056 encoded the remaining provider/role outputs across Age-Sex Report, Disease Registry, Manage Faxes, Demographic Export, Fix notes with invalid role, and Report by Template; Access Control groupnoacl.jsp was already encoded by #6527), so the final no-output-encoding-defect assertion now enforces zero defects across all 56 opened surfaces. Manage Lookup Lists, Jobs Management and REST Clients must show their seeded rows; Appointment Type List (30-minute cache) and the panel's own Messages item must open. Every required surface must show its seeded fields (MISSING otherwise), and an unreachable link is NOT-OPENED. Jobs Management is separately tracked as finding 63."
     },
     {
       "name": "messenger-pdf-attachments-server-render",
@@ -13237,10 +13340,11 @@
       "timeoutSec": 180,
       "env": [
         "ONEDT_INBOX",
+        "OHIP_DISK_DIR",
         "DOCUMENT_DIR"
       ],
-      "fixtures": "No file or patient fixtures. Uses the authenticated workflow session and requires both configured directories to exist; the random missing basename must not exist.",
-      "notes": "Issue #4569. Arms the BackupDownload and OscarDownload session directories through their real MOH and OBEC pages, then requires an application HTTP 404 with no attachment for a missing basename."
+      "fixtures": "No file or patient fixtures. Uses the authenticated workflow session and requires configured directories to exist; the random missing basename must not exist.",
+      "notes": "Issue #4569 and #6604. Arms BackupDownload via MOH and OscarDownload via ViewBillingONMRI (ohipdownload) to require HTTP 404 for a missing basename, and verifies OscarDownload OBEC refuses an unissued missing basename with HTTP 403."
     },
     {
       "name": "direct-response-contract",
@@ -13265,11 +13369,7 @@
       "mutates": [
         "file:download-marker-files"
       ],
-      "notes": "The direct responses outside the Struts route measurement: /servlet/BackupDownload, /servlet/OscarDownload, admin/ViewAdminBackupDownload and admin/ViewOscarLogging. The administrator is served the EXACT bytes of a seeded marker file (not valid UTF-8) with Content-Disposition attachment, nosniff and a matching Content-Length by BackupDownload (armed through billing/CA/ON/moveMOHFiles, the one readable directory a BackupDownload session can have on the packaged install), by OscarDownload's obecdownload key (DOCUMENT_DIR, armed by oscarReport/obec; the marker is named in the shape the application writes, OBECE + 13 digits + .TXT) and ohipdownload key (HOME_DIR, armed by ViewBillingONMRI; marker H + month letter + 6 digits + .999). Doctor, nurse and receptionist (authz-read-fixture logins) are refused by every route with the application's own 403 (h.assertRefused: its header or error page, never the front door's page) and nothing is served; OscarDownload checks no privilege and serves only a session that opened its page, so it refuses a cold session, serves a role that opened a page its role may open (doctor: OBEC and OHIP; receptionist: OHIP) and refuses the roles whose page refuses them. A session without a login gets the application's 401 from the servlets and a redirect to /logoutPage from the pages. The log viewer's gate is the intended OR (ViewOscarLogging2Action admits _admin or _admin.reporting): a login holding only _admin.reporting r is served the viewer (200, #logForm) and refused by BackupDownload and the backup page, and a login holding neither object is refused; the gate action ignores SERVERLOGGING (only the Administration menu entry, admin.jsp:505, checks it). Traversal: the front door blocks the literal ../x forms before the application sees them (28 of 80 probes per run: reported as application not reached, never counted as the application's refusal; no direct Tomcat port exists to repeat them), so the check also sends the shapes the front door lets through (a nested marker file reached by /, %2f and %5c, a drive or absolute prefix, hidden and script file names, unknown homepath keys, a missing filename or key) and requires the application's 400 (not another refusal) for each, with a nested marker file in place to prove nothing below the served directory is read. Every attachment is the file and never an HTML page, and no error is sent as an attachment. The application reads its properties at start, so the check does not change them and does not restart: it seeds into the directories the installed configuration uses and records a SKIP line (the step still passes) for a row whose directory the service cannot use. On the packaged install two rows are skipped: admin/ViewAdminBackupDownload (backup_path=/home/mysql/ does not exist on the host and ProtectHome=yes hides /home from the service; the page says Backup directory not found) and the log viewer's content (LOGGING_PATH is not set; the page says Logging path is not configured). Their seeded-file branches (listing and exact bytes from backup_path, the log rendered HTML-encoded, an invalid report type) have not run against a live install. Ontario only for the OHIP and MOH rows (they skip when billregion is not ON); BC has not been run (issue #4439). Expected to FAIL at the last step 'OscarDownload (OBEC key) refuses a stored-document file to a login that holds no _edoc': a login holding only _report r (a role the check creates; it can open oscarReport/obec and nothing else, and cannot grant itself rights) opens the OBEC page and is served a stored-document marker from DOCUMENT_DIR (finding 202); every earlier step passes. The two least-privilege logins are created only after the steps that use the doctor on a multi-object page, because their role rows change the order in which the database returns the privilege rows and the doctor then loses the OBEC page (finding 205; not pinned by a check of its own). If finding 202 is fixed by limiting the key to the files the application generates, the controls stay valid; a fix of another kind (a per-file token, a privilege check) changes them. Not covered, logged as finding 203: a missing file answers HTTP 500 with an uncaught exception, which the check does not repeat so a run adds no ERROR stack to the journal.",
-      "expectedFailure": {
-        "finding": 202,
-        "step": "OscarDownload (OBEC key) refuses a stored-document file to a login that holds no _edoc"
-      },
+      "notes": "Direct-response contract for /servlet/BackupDownload, /servlet/OscarDownload, admin/ViewAdminBackupDownload and admin/ViewOscarLogging. Verifies exact bytes on authorized BackupDownload and OHIP downloads, 401/403 role enforcement, 400 traversal rejection, and finding 202 (#6604) resolution where OscarDownload OBEC refuses unissued OBEC markers and stored DOCUMENT_DIR files with 403 (session-issued OBEC downloads from DOCUMENT_DIR/obec are verified end-to-end by report-obec-file).",
       "fixtures": "Five throwaway logins (doctor, nurse, receptionist, and two holding a custom secRole the check creates, FAKEPW<hex>R1 with exactly _report r and FAKEPW<hex>R2 with exactly _admin.reporting r; own provider rows, lib/authz-read-fixture.js) and FAKE marker files written into server directories the application serves from: the EDT inbox (ONEDT_INBOX), DOCUMENT_DIR (an OBEC-shaped file, a stored-document-named file and a nested file in a marker sub-directory), the OHIP claim disk (OHIP_DISK_DIR / HOME_DIR, an OHIP-shaped file and a nested file) and, where the installed properties give the service a readable one, backup_path and LOGGING_PATH (never overwriting: a file that already exists fails the seed, and a file is removed only while it still holds the bytes the run wrote). Cleanup removes every file and sub-directory it created and asserts them gone, then the logins and the two roles with their privilege rows; the residue audit does not diff files, so list the directories after a run. A crash between the seed and the cleanup leaves marker files in those directories. It writes into directories every document and billing check shares, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). It never changes a property and never restarts the service."
     },
     {
@@ -15695,8 +15795,8 @@
       ],
       "timeoutSec": 180,
       "env": [],
-      "fixtures": "Owned marker-named lists in the login schedule group and two synthetic patients; no clinic preferences changed.",
-      "notes": "Manager row Update: multiline/quoted note and date, reprioritization, untouched control patient, history, clearing the note and unedited Update. Note limit (#6141): 255 characters as submitted (a line break as CR LF) are saved whole; one more is stopped in the browser with the limit message and nothing is sent; a crafted longer note past the browser is answered 400 with the refusal shown above the list, and no row changes."
+      "fixtures": "Owned marker-named lists in the login schedule group and two synthetic patients; a temporary per-patient lock (|o| on _demographic$N and _eChart$N for the login provider), removed and verified gone; no clinic preferences changed.",
+      "notes": "Manager row Update: multiline/quoted note and date, reprioritization, untouched control patient, history, clearing the note and unedited Update. Note limit (#6141): 255 characters as submitted (a line break as CR LF) are saved whole; one more is stopped in the browser with the limit message and nothing is sent; a crafted longer note past the browser is answered 400 with the refusal shown above the list, and no row changes. Patient lock (#6959): an Update on a patient locked while the manager is open is refused 403 and saves nothing, the reopened list hides that patient, and once unlocked the same Update saves."
     },
     {
       "name": "waiting-list-manager-remove",
@@ -15869,7 +15969,7 @@
         "report_letters"
       ],
       "fixtures": "Two UI-uploaded marker-named templates and an owned synthetic patient; any generated letter file, document, note and log rows removed and verified. The template library is shared; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Upload two owned Jasper templates through Manage Letters; download exact source bytes/name, archive only one through Delete, preserve its bytes, and verify the generation picker/control."
+      "notes": "Upload two owned HTML templates through Manage Letters; download exact source bytes/name, archive only one through Delete, preserve its bytes, and verify the generation picker/control."
     },
     {
       "name": "patient-letter-generation-ui",
@@ -19186,10 +19286,12 @@
         "EXPECT_OAUTH_MODE",
         "EXCLUSIVE"
       ],
-      "fixtures": "Owned registered OAuth client, request/access tokens/nonces and synthetic patient; actual ephemeral loopback callback receiver in the deployed browser namespace, with drained/verified shutdown. No receiver response reflects credentials. Exact owned SQL cleanup and immutable clinical controls. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "#5806: native consent/303 redirects for exact and extended callbacks, preserved query data and verifier exchange, provider/scope-bound signed reads and configured access mode; native Deny and denied exchange; application-origin host/scheme/lookalike-path refusals. Encoded query callback failure #5823 stays fatal, with refused authorization/exchange stages explicitly unreached. Existing oob and token-lifecycle checks remain registered.",
+      "fixtures": "Owned registered OAuth client, disposable MFA login, request/access tokens/nonces and synthetic patient; actual ephemeral loopback callback receiver in the deployed browser namespace, with drained/verified shutdown. No receiver response reflects credentials. Exact owned SQL cleanup and immutable clinical controls. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "#5806: native consent/303 redirects for exact and extended callbacks, inline MFA through the shipped consent page, preserved query data and verifier exchange, provider/scope-bound signed reads and configured access mode; native Deny and denied exchange; application-origin host/scheme/lookalike-path refusals. Encoded query callback failure #5823 stays fatal, with refused authorization/exchange stages explicitly unreached. Existing oob and token-lifecycle checks remain registered.",
       "mutates": [
-        "ServiceClient"
+        "ServiceClient",
+        "provider",
+        "security"
       ]
     },
     {
@@ -20018,6 +20120,18 @@
       "notes": "Visible incomplete-list notice with later valid rows, no fake clinical row, and a real HRM count SQL failure returning HTTP 500 without totals. Verifies recovery after restoring the table. Requires explicit CARLOS_DISPOSABLE_VM=true and EXCLUSIVE=1; never runs from a tier."
     },
     {
+      "name": "lab-excelleris-ontario",
+      "script": "scripts/lab-excelleris-ontario-playwright-checks.js",
+      "tiers": ["core"],
+      "assertsDatabase": true,
+      "provinces": ["all"],
+      "timeoutSec": 420,
+      "env": ["EXCLUSIVE", "LAB_UPLOAD_DOCUMENT_STORE"],
+      "mutates": ["providerLabRoutingLock"],
+      "fixtures": "Owned synthetic patient, Ontario lab messages and clinic measurement mapping. Deletes the receipt, archive, reports, measurements and mapping after the run. Requires the stock 4548-4 PATHL7 dictionary row and its single A1C flowsheet destination. The Ontario mapping rows are clinic-wide and filing takes report chain locks, so this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "Exercises rejected batches, exact retries, corrected results, full wire discipline on both report views, and Ontario measurement mapping administration."
+    },
+    {
       "name": "lab-measurement-filing",
       "script": "scripts/lab-measurement-filing-playwright-checks.js",
       "tiers": [
@@ -20036,6 +20150,349 @@
       ],
       "fixtures": "Owned FAKE- patient and two per-run multi-OBX CML accessions uploaded through the native HL7 uploader (original, correction, late older delivery, and an unmatched lab matched concurrently via PatientMatch). Cleanup removes all owned lab, routing, unshared providerLabRoutingLock, active/archived measurement, measurementsExt, fileUploadCheck, and archived upload files and asserts zero residue. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "#6391: end-to-end verification of atomic after-commit measurement filing, correction archival to measurementsDeleted without stale active rows, late older delivery protection, and serialized duplicate-free concurrent/repeated PatientMatch filing."
+    },
+    {
+      "name": "clinical-reports",
+      "script": "scripts/clinical-reports-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient with a spreadsheet-formula-prefixed first name and an owned demographicSets entry; cleanup deletes the demographicSets row and owned patient and asserts zero residue.",
+      "notes": "#6180, #6362: plain open of Clinical Reports, unknown numerator/denominator warning alert, zero-checkbox showfields default columns, CSV leading-tab formula guard and XLSX guard-tab stripping, GET 405 refusal on RemoveClinicalReport, and POST Del history removal."
+    },
+    {
+      "name": "daysheet-write-authz",
+      "script": "scripts/daysheet-write-authz-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient, one owned appointment, and two custom authzReadFixture roles/logins (reader without _appointment write; writer with _appointment write); cleanup deletes appointmentArchive, appointment, logins, custom roles, and owned patient.",
+      "notes": "#6294: read-only user previews new-mode Day Sheet without an acknowledgment form and receives HTTP 403 on direct acknowledgment POST without mutating status or archive; user with _appointment write acknowledges cleanly."
+    },
+    {
+      "name": "medication-graph-rx-privilege",
+      "script": "scripts/medication-graph-rx-privilege-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient with one owned drug row and one owned measurement row, plus two custom authzReadFixture roles/logins (lab-only without _rx; lab+rx with _rx); cleanup deletes drug, measurement, logins, roles, and owned patient.",
+      "notes": "#6325, #6322: user without _rx opens ViewLabValuesGraph without medication picker or drug overlay and receives HTTP 403 on ChartMeds, rxincl, and actualLab-with-drug endpoints while non-med actualLab succeeds; user with _rx sees picker and medication graph PNG."
+    },
+    {
+      "name": "lab-unlink-archive-measurements",
+      "script": "scripts/lab-unlink-archive-measurements-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient, owned synthetic HL7 lab report (fileUploadCheck, hl7TextMessage, hl7TextInfo, patientLabRouting, providerLabRouting), and one linked measurement via measurementsExt(lab_no); cleanup deletes all owned rows across active and deleted tables and asserts zero residue.",
+      "notes": "#6352 (#6214): GET UnlinkDemographic returns HTTP 405 without mutating routing or measurements; POST UnlinkDemographic via labDisplay UI returns archivedMeasurementCount=1, archives measurement into measurementsDeleted with originalId, resets routing to 0, and renders the archive alert."
+    },
+    {
+      "name": "master-record-full-values",
+      "script": "scripts/master-record-full-values-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient seeded with quote- and ampersand-bearing values across phone, phone2, postal, hin, address, city, and demographicExt (cytolNum, demo_cell); runWorkflow cleanup deletes demographicExt, demographicArchive, and demographic.",
+      "notes": "#6237, #6271, #6272: Master Record read view and edit form render quote/ampersand values whole and an unchanged Save preserves every stored column byte-for-byte."
+    },
+    {
+      "name": "pmm-program-edit-controls",
+      "script": "scripts/pmm-program-edit-controls-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient and custom authzReadFixture login lacking _pmm_management write privilege; reads the first active program in place and posts save_restriction_settings against a missing program ID derived above MAX(id); cleanup removes the custom login, role, and owned patient with zero residue.",
+      "notes": "#6298: user without _pmm_management write privilege is refused HTTP 403 on Program Manager edit; edit tabs (Staff, Teams, Access, Client Status, Service Restrictions) render real HTML controls without raw <html:*> Struts tags, populate request-scoped Staff options, and return cleanly to the program list when restriction saves target a missing program."
+    },
+    {
+      "name": "specialist-contact-conflict",
+      "script": "scripts/specialist-contact-conflict-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient, owned professionalSpecialists row keyed to the run marker, and an owned DemographicContact link; cleanup deletes all owned rows and asserts zero residue.",
+      "notes": "#6134: two-tab concurrent specialist edit triggers HTTP 409 conflict preserving Tab B form values and Tab A committed data; structured edit with a comma in street address returns HTTP 400 without mutating stored streetAddress."
+    },
+    {
+      "name": "echart-fault-recovery",
+      "script": "scripts/echart-fault-recovery-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owned FAKE- patient and one custom authzReadFixture role/login holding _casemgmt.notes and _newCasemgmt.otherMeds while lacking other CPP section privileges; Playwright route interception simulates HTTP 500 on Admin panel form POST and sign-in HTML response on E-Chart autoSave without server restarts or residual rows.",
+      "notes": "#6149, #6310, #6143: Administration panel displays .carlos-admin-request-failed on failed hijacked form POST while preserving input; permitted CPP section (OMeds) succeeds HTTP 200 while denied CPP sections (RiskFactors, FamHistory, MedHistory) return HTTP 403; E-Chart preserves typed draft when autoSave receives a sign-in page response."
+    },
+    {
+      "name": "consolidated-2action-di",
+      "script": "scripts/consolidated-2action-di-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "fixtures": "Owned FAKE-PW synthetic patient from runWorkflow; reads schedule, tickler, messenger inbox, eChart navbars, and prevention index without leaving rows.",
+      "notes": "#3043: Exercises Struts 2 actions, JSP MsgNewMessageTag, CaseManagementView2Action, EctDisplay* navbar modules, and prevention gate pages after migrating SpringUtils field shims to constructor injection."
+    },
+    {
+      "name": "xss-issue-3056",
+      "script": "scripts/xss-issue-3056-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "ISSUE_3056_SCREENSHOT_DIR",
+        "MYSQL_PASSWORD"
+      ],
+      "mutates": [
+        "property:resource_baseurl",
+        "property:resource_helpHtml"
+      ],
+      "fixtures": "Owned FAKE- patient, temporary encounterForm G36 registration, one throwawayLoginFixture login, synthetic formGrowth0_36 and desaprisk rows, and snapshotted/restored clinic property rows (resource_baseurl, resource_helpHtml); cleanup removes all owned rows and restores the property snapshot with zero residue. Clinic-wide property rows are shared, so this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "#3056 (#2766, #2775, #2773, #2778, #2776, #2426, #5837, #5962): exercises provider signature/address encoding, HelpHtmlSanitizer on clinic help HTML, ProviderView2Action POST/allowlist checks, preference_action 400 guard, swipe card encoding, Growth 0-36 form attribute encoding, and JSON-backed antenatal planner checkbox restoration."
+    },
+    {
+      "name": "front-door-context-isolation",
+      "script": "scripts/front-door-context-isolation-playwright-checks.js",
+      "tiers": [
+        "front-door"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "FRONT_DOOR_ISOLATION_SCREENSHOT_DIR"
+      ],
+      "notes": "Read-only #6679: verifies packaged nginx front door redirects / and /favicon.ico, serves /carlos and authenticated CARLOS login under hardened CATALINA_BASE and ReadWritePaths, returns 404 for unknown top-level paths outside /, /favicon.ico, and /carlos, and returns 400 on dot/matrix escape probes."
+    },
+    {
+      "name": "http-policy-csp",
+      "script": "scripts/http-policy-csp-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "CSP_SCREENSHOT_DIR"
+      ],
+      "notes": "#6642 / #6891: extracts shipped enforcing CSP policies from ResponseDefaultsFilter, EFormContentSecurityPolicy, and nginx carlos-emr-limits.conf and verifies real Chromium enforcement of form-action, base-uri, object-src, frame-ancestors, OAuth exact-origin callback redirects, and nonce script-src."
+    },
+    {
+      "name": "ws-rest-auth-csrf-path-hardening",
+      "script": "scripts/ws-rest-auth-csrf-path-hardening-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "WS_HARDENING_SCREENSHOT_DIR"
+      ],
+      "notes": "#6862 (#6567, #6589, #6591, #6801, #6776, #6655): read-only verification of Phase.READ /ws/rs early 401 auth, session REST CSRF protection, XML/JAXB error redaction, canonical context-path destinations, and ;jsessionid= POST enforcement on appointmentaddrecordprint."
+    },
+    {
+      "name": "login-oauth-session",
+      "script": "scripts/login-oauth-session-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "LOGIN_OAUTH_SESSION_SCREENSHOT_DIR"
+      ],
+      "notes": "#6861 (#6575, #6778, #6779, #6799, #6662, #6546): verifies shipped clients.jsp standalone OAuth token revocation UI and client-delete cascade, OAuth authorize MFA nonce preservation/cap=8/active-account refusal, LoginFilter 503 liveness resilience and revocation redirect, and atomic login lockout under concurrent bursts."
+    },
+    {
+      "name": "xss-output-encoding",
+      "script": "scripts/xss-output-encoding-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "XSS_SCREENSHOT_DIR",
+        "CHROME_PATH"
+      ],
+      "notes": "#6878: Standalone Chromium verification of text-safe Flowsheet/eForm DOM builders (#6608), eval() removal & DOM iframe assembly (#6644), delegated immunization edit handlers (#6717), CSP sandbox & meta-refresh link behavior (#6631), and CalendarPopup bracketed write-back (#6631). FormPropertyEncoder rendering is checked against the installed pages by form-property-encoding."
+    },
+    {
+      "name": "form-property-encoding",
+      "script": "scripts/form-property-encoding-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owns the synthetic patient (its address carries the hostile value) and one formGrowthChart row; deletes the row and asserts it is gone.",
+      "notes": "#6630/#6878: formInvoice.jsp and formGrowthChart.jsp render a stored value containing quotes, a textarea close and script-bearing elements as the exact literal text, with no element created and no script run."
+    },
+    {
+      "name": "flowsheet-print-out-of-range",
+      "script": "scripts/flowsheet-print-out-of-range-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owns the synthetic patient and three BP readings; deletes the readings and asserts none remain.",
+      "notes": "#6878: the CDM Indicators (diab3) print with show=outOfRange keeps a HIGH 1 BP reading although diab3 gives HIGH 1 no colour, keeps and colours a HIGH reading, and hides an in-range one."
+    },
+    {
+      "name": "edoc-legacy-charset",
+      "script": "scripts/edoc-legacy-charset-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "TEST_PASSWORD",
+        "TEST_PIN",
+        "MYSQL_PASSWORD",
+        "DOCUMENT_DIR"
+      ],
+      "fixtures": "Owns the synthetic patient and two windows-1252 HTML documents stored as bare text/html files in DOCUMENT_DIR (one with <meta charset=\"iso-8859-1\">, one with no declaration); removes the files, document and ctl_document rows and the views' read audit rows, and asserts them gone. SKIPs when DOCUMENT_DIR is not writable.",
+      "notes": "#6970 review: the sandboxed eDoc viewer passes the document as srcdoc text, so the server decodes stored bytes as a browser would; a legacy windows-1252 upload shows its accented letters, degree, micro and euro signs instead of U+FFFD."
+    },
+    {
+      "name": "delegated-admin-boundaries",
+      "script": "scripts/delegated-admin-boundaries-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "DELEGATED_ADMIN_SCREENSHOT_DIR"
+      ],
+      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): source-contract checks of the shipped JSP and Java boundaries (encoded setGenProperty options, ProviderPrivilegeService delegation, validator scoping, flat DTO binding, ClinicManage POST guard, UnLock write privilege) plus a loopback fixture that models the expected responses. It cannot detect a server regression; delegated-admin-installed proves the refusals on a real deployment."
+    },
+    {
+      "name": "delegated-admin-installed",
+      "script": "scripts/delegated-admin-installed-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "TEST_PASSWORD",
+        "TEST_PIN",
+        "MYSQL_PASSWORD"
+      ],
+      "fixtures": "Owns two roles (an _admin.userAdmin delegation and an _admin.unlockAccount read grant) and two throwaway logins; removes every owned role, grant, assignment and login row. The shared test login must hold admin. Requires a disposable installation.",
+      "notes": "Installed #6860 (#6546, #6602, #6603, #6570, #6649): a delegated user administrator is refused the admin role, the admin-holding login, login rebinding and secObjPrivilege writes, while still assigning an ordinary role; read-only unlock is refused; Manage Clinic refuses a GET update; the super-administrator keeps full reach."
+    },
+    {
+      "name": "authz-rbac-precedence",
+      "script": "scripts/authz-rbac-precedence-playwright-checks.js",
+      "tiers": [
+        "extended"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "fixtures": "Owned FAKE-PW synthetic patient plus throwaway doctor, admin and receptionist logins from authzReadFixture; temporary secObjPrivilege and secUserRole rows are scoped exclusively to the throwaway provider numbers and owned patient ID and deleted in cleanup with zero residue.",
+      "notes": "#6859 (#6601, #6609, #6610, #6611, #6636, #6816): verifies default clinician+admin Administration preservation, per-provider default priority-0 NORIGHTS override on _tickler, mixed-case padded role-row normalization on a patient object, priority-0 per-provider patient lockout over priority-1 role grant plus non-canonical numeric alias rejection (00<id>, +<id>), immediate mid-session role revocation on oscarSec-guarded pages, and an inactive role assignment that grants nothing until activated."
+    },
+    {
+      "name": "report-dashboard-scratch-security",
+      "script": "scripts/report-dashboard-scratch-security-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "REPORT_SECURITY_SCREENSHOT_DIR"
+      ],
+      "notes": "#6882 (#6570, #6628, #6659, #6660, #6680, #6805, #6820): verifies shipped scratchpad UTF-8 byte counter and paginated listVersions history, report form XSS encoding / literal Set field exclusion / POST-only gate, and INR/ThirdApptTime reporter HTML encoding in headless Chromium."
     }
   ]
 }

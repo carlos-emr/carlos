@@ -53,7 +53,23 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public abstract class AbstractPreventionGate2Action extends ActionSupport {
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Constructs an {@code AbstractPreventionGate2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    protected AbstractPreventionGate2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Constructs an {@code AbstractPreventionGate2Action} with an explicit {@link SecurityInfoManager}.
+     *
+     * @param securityInfoManager SecurityInfoManager used for patient and privilege checks
+     */
+    protected AbstractPreventionGate2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Returns the privilege type the subclass requires on {@code _prevention}.

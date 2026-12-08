@@ -45,7 +45,7 @@ public interface DashboardDao extends AbstractDao<Dashboard> {
     List<Dashboard> getDashboards();
 
     /**
-     * Update only editable metadata on an unlocked dashboard, preserving concurrent status changes.
+     * Updates metadata without a revision check while preserving concurrent status changes.
      *
      * @param id int identifier of the dashboard to update
      * @param name String dashboard display name
@@ -55,11 +55,20 @@ public interface DashboardDao extends AbstractDao<Dashboard> {
      */
     boolean updateMetadata(int id, String name, String description, Date edited);
 
-    /** Update metadata when the form revision is still current or the desired values are already stored. */
+    /**
+     * Updates metadata when the revision is current or the requested values already hold.
+     *
+     * @param id identifier of the dashboard to update
+     * @param name dashboard display name
+     * @param description dashboard description
+     * @param edited timestamp of the metadata edit
+     * @param revision the displayed administration revision, or null to skip the revision check
+     * @return true if the unlocked row matches or was updated, false if missing, locked or stale
+     */
     boolean updateMetadata(int id, String name, String description, Date edited, String revision);
 
     /**
-     * Update only status and edit time on an unlocked dashboard, preserving concurrent edits.
+     * Updates status and edit time without a revision check while preserving concurrent metadata edits.
      *
      * @param id int identifier of the dashboard to update
      * @param active boolean desired active state
@@ -68,6 +77,14 @@ public interface DashboardDao extends AbstractDao<Dashboard> {
      */
     boolean updateActive(int id, boolean active, Date edited);
 
-    /** Update the active flag when the form revision is still current or the desired flag is already stored. */
+    /**
+     * Updates status when the revision is current or the requested status already holds.
+     *
+     * @param id identifier of the dashboard to update
+     * @param active requested active state
+     * @param edited timestamp of the status change
+     * @param revision the displayed administration revision, or null to skip the revision check
+     * @return true if the unlocked row matches or was updated, false if missing, locked or stale
+     */
     boolean updateActive(int id, boolean active, Date edited, String revision);
 }

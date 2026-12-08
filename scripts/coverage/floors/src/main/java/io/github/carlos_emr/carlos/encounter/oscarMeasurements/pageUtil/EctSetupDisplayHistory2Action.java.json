@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctSetupDisplayHistory2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b511d1be5d49f1ad097fff5eba82331da2f7cc93"
+  },
+  "evidenceSha256": "8f9b29eec03ff5dfddffa29aadfbaa66876ac3767008061cdcd5a5052a054eff"
+}

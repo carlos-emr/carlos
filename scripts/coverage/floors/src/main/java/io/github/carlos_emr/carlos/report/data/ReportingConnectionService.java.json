@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ReportingConnectionService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 53.84615384615385,
+    "instructions": 47.286821705426355,
+    "branches": 60.0,
+    "sourceBlob": "51a81221754e10628edee36cabaff170de0400e6"
+  },
+  "evidenceSha256": "76e0bf8415f293c98b806ea6c14db045d73b0efed76c277898b9c45a65c1e819"
+}

@@ -40,6 +40,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -131,7 +132,18 @@ public class HttpMethodGuardFilter implements Filter {
             "forward",                // ReportReassign2Action (lab/MDS forwarding — same mutator class, 4 URLs)
             "rxinteractionwarninglevel",
             "demographicextservice",
-            "redisplaymessages"
+            "redisplaymessages",
+            "enableconrequestresponse",
+            "updateservicespecialists",
+            "updateinstitutiondepartment",
+            "uploadhtml",
+            "imageupload",
+            "restoreeform",
+            "unremoveeform",
+            "mergerecords",
+            "unlinkdemographic",
+            "clientimage",
+            "seteligibility"
     );
 
     /**
@@ -196,19 +208,45 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/admin/ViewKeygenCreateKey", Set.of("name")),
             // Dashboard administration renders on GET; operation is present only on its mutation forms.
             Map.entry("/web/dashboard/admin/DashboardManager", Set.of("operation")),
+            Map.entry("/RunClinicalReport", Set.of("numerator", "denominator",
+                    "numerator0", "numerator1", "numerator2", "numerator3", "numerator4", "numerator5",
+                    "numerator6", "numerator7", "numerator8", "numerator9", "numerator10")),
             Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
-            Map.entry("/EditAddress", Set.of("address", "city", "province", "postal"))
+            Map.entry("/EditAddress", Set.of("address", "city", "province", "postal")),
+            Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
+            Map.entry("/encounter/EditSpecialists", Set.of("delete")),
+            Map.entry("/encounter/EditInstitutions", Set.of("delete")),
+            Map.entry("/encounter/EditDepartments", Set.of("delete")),
+            Map.entry("/report/ViewReportFormConfig", Set.of("submit")),
+            Map.entry("/report/ViewReportFormDemoConfig", Set.of("submit")),
+            Map.entry("/report/ViewReportFormCaption", Set.of("submit")),
+            Map.entry("/report/ViewReportFormOrder", Set.of("submit")),
+            Map.entry("/report/ViewReportFormRecord", Set.of("submit"))
     );
 
+    /** Action routes whose write methods are identified by their exact dispatch values. */
+    public static final Map<String, Set<String>> MUTATOR_METHOD_VALUES_BY_ROUTE = Map.of(
+            "/admin/Flowsheet", Flowsheet2Action.MUTATING_METHODS,
+            "/lookupListManagerAction", Set.of("order", "add", "remove"),
+            "/eform/manageEForm", Set.of("importEForm")
+    );
+
+    private static final Map<String, Set<String>> MUTATOR_METHOD_LOOKUP =
+            lowerCaseRouteLookup(MUTATOR_METHOD_VALUES_BY_ROUTE);
+
     /** {@link #MUTATION_INTENT_PARAMS_BY_ROUTE} with every path and name lowercased, for lookup. */
-    private static final Map<String, Set<String>> MUTATION_INTENT_LOOKUP = MUTATION_INTENT_PARAMS_BY_ROUTE
-            .entrySet().stream()
-            .collect(Collectors.toUnmodifiableMap(
-                    e -> e.getKey().toLowerCase(Locale.ROOT),
-                    e -> e.getValue().stream()
-                            .map(name -> name.toLowerCase(Locale.ROOT))
-                            .collect(Collectors.toUnmodifiableSet())));
+    private static final Map<String, Set<String>> MUTATION_INTENT_LOOKUP =
+            lowerCaseRouteLookup(MUTATION_INTENT_PARAMS_BY_ROUTE);
+
+    private static Map<String, Set<String>> lowerCaseRouteLookup(Map<String, Set<String>> routes) {
+        return routes.entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        entry -> entry.getKey().toLowerCase(Locale.ROOT),
+                        entry -> entry.getValue().stream()
+                                .map(value -> value.toLowerCase(Locale.ROOT))
+                                .collect(Collectors.toUnmodifiableSet())));
+    }
 
     /**
      * Action names (lowercased) that match mutator prefixes but are actually read-only
@@ -361,11 +399,6 @@ public class HttpMethodGuardFilter implements Filter {
             // Decision support forms
             "checklistedit.jsp",
             "riskedit.jsp",
-            // Report forms
-            "reportformconfig.jsp",
-            "reportformdemoconfig.jsp",
-            "reportformorder.jsp",
-            "reportformrecord.jsp",
             // Other dual-purpose forms
             "patientlettermanager.jsp",
             "managepharmacy.jsp",
@@ -458,22 +491,21 @@ public class HttpMethodGuardFilter implements Filter {
             return;
         }
 
-        // Use getRequestURI() which is already URL-decoded by the container.
-        // Normalize the path to prevent encoding bypasses:
-        // - Reject null bytes (path traversal attack vector)
-        // - Normalize path separators and resolve /../ sequences
+        // Judge the path the container mapped and Struts dispatches, not the raw URI.
+        // getRequestURI() is NOT decoded: Tomcat keeps %61ddTickler, %2e%2e and ;params as sent,
+        // while it maps, and Struts (7.4 and 7.5 alike) selects the action from, the decoded,
+        // normalised servlet path. Matching the raw URI let GET /tickler/%61ddTickler pass as an unknown
+        // path and run addTickler. ContainerRequestPath gives the path that will actually run.
+        // - Reject null bytes (path traversal attack vector) in either form
+        // - normalizePath stays as defence in depth (dot segments, repeated slashes, ;params)
         String uri = httpRequest.getRequestURI();
-        if (uri.indexOf('\0') >= 0) {
+        String path = ContainerRequestPath.of(httpRequest);
+        if ((uri != null && uri.indexOf('\0') >= 0) || path.indexOf('\0') >= 0) {
             LOGGER.warn("Blocked request with null byte in URI: {} (remote: {})",
-                    LogSafe.sanitize(uri.replace('\0', '?')), LogSafe.sanitize(httpRequest.getRemoteAddr()));
+                    LogSafe.sanitize(String.valueOf(uri).replace('\0', '?')), LogSafe.sanitize(httpRequest.getRemoteAddr()));
             ((HttpServletResponse) response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid request URI");
             return;
         }
-        String contextPath = httpRequest.getContextPath();
-        // Strip context path for pattern matching
-        String path = uri.startsWith(contextPath) ? uri.substring(contextPath.length()) : uri;
-        // Normalize ../ sequences to prevent path traversal bypasses
-        // (e.g., /safe/../admin/mutator.jsp resolving to /admin/mutator.jsp)
         path = normalizePath(path);
 
         if (path.endsWith(".jsp")) {
@@ -531,8 +563,11 @@ public class HttpMethodGuardFilter implements Filter {
 
         // Check the 'method' request parameter for mixed-method actions
         String methodParam = request.getParameter("method");
-        if (methodParam != null && !methodParam.isEmpty() && isMutatorMethod(methodParam)) {
-            return true;
+        if (methodParam != null && !methodParam.isEmpty()) {
+            Set<String> routeMethods = MUTATOR_METHOD_LOOKUP.getOrDefault(path.toLowerCase(Locale.ROOT), Set.of());
+            if (isMutatorMethod(methodParam) || routeMethods.contains(methodParam.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
         }
 
         // Routes that dispatch their writes on another parameter name

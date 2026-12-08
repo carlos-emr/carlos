@@ -670,6 +670,10 @@ public class AbstractQueryHandlerIntegrationTest extends CarlosTestBase {
             // Using a self-contained query that does not require pre-existing test data,
             // since execute() opens its own session/transaction independent of @Transactional.
             String query = "SELECT 1 AS result";
+            queryHandler.configureExecutionSeams(
+                    (properties, deadline) -> java.sql.DriverManager.getConnection(
+                            "jdbc:h2:mem:dashboard_reporting;DATABASE_TO_LOWER=TRUE"),
+                    null, null, null);
 
             // When
             List<?> results = queryHandler.testExecute(query);

@@ -29,6 +29,9 @@
 
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import static io.github.carlos_emr.carlos.managers.PrescriptionWriteException.RENEWAL_END_DATE_PROMPT;
+
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.webserv.rest.to.*;
 import org.apache.commons.io.IOUtils;
@@ -50,6 +53,7 @@ import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.RxManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescription.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -83,7 +87,10 @@ import jakarta.ws.rs.core.StreamingOutput;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -164,13 +171,19 @@ public class RxWebService extends AbstractServiceImpl {
                             || io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationDose.parse(drug.getCdsDoseText()).isEmpty()
                             || !Boolean.FALSE.equals(drug.getCdsProjectionIncomplete())
                             || drug.getNoSubs() == null || !Boolean.FALSE.equals(drug.getNonAuthoritative()));
+        } else if (state != CdsImportedDispenseUnitResolver.State.CONFIRMED) {
+            details.recordImportContext(null, null, true);
         }
         return details;
     }
 
+    private CdsImportedDispenseUnitResolver resolveDispenseUnits(LoggedInInfo info, List<Drug> orders) {
+        return CdsImportedDispenseUnitResolver.resolveWithHistory(orders, patient -> rxManager.getDrugs(info, patient, RxStatus.ALL));
+    }
+
     private DrugTo1 transferDrug(LoggedInInfo info, Drug drug) {
         boolean details = includeMedicationDetails();
-        var state = details ? CdsImportedDispenseUnitResolver.resolve(List.of(drug)).state(drug)
+        var state = details ? resolveDispenseUnits(info, List.of(drug)).state(drug)
                 : CdsImportedDispenseUnitResolver.State.CONFIRMED;
         return transferDrug(info, drug, state, details);
     }
@@ -179,14 +192,25 @@ public class RxWebService extends AbstractServiceImpl {
         DrugTo1 result = details && drug.getCdsCurrentness() != null
                 ? drugConverter.getImportedMedication(drug) : drugConverter.getAsTransferObject(info, drug);
         if (includeRowVersion()) result.setRowVersion(drug.getRowVersion());
-        if (details) result.setMedicationDetails(medicationDetails(drug, state));
+        if (details) includeMedicationDetails(result, drug, state);
         return result;
     }
 
-    private List<DrugTo1> transferDrugs(LoggedInInfo info, List<Drug> drugs) {
+    private static void includeMedicationDetails(DrugTo1 transfer, Drug drug, CdsImportedDispenseUnitResolver.State state) {
+        transfer.setMedicationDetails(medicationDetails(drug, state));
+        // Native rows, including OSCAR 19 transfers, can store either NULL or a recorded zero.
+        // CDS projections already obtained their bounds from the recorded CDS dose.
+        if (drug.getCdsCurrentness() == null) {
+            transfer.setTakeMin(drug.recordedTakeMin());
+            transfer.setTakeMax(drug.recordedTakeMax());
+        }
+    }
+
+    private List<DrugTo1> transferDrugs(LoggedInInfo info, List<Drug> drugs, boolean includesEntireChart) {
         boolean details = includeMedicationDetails();
+        var dispensing = details ? CdsImportedDispenseUnitResolver.resolveWithHistory(drugs,
+                patient -> includesEntireChart ? drugs : rxManager.getDrugs(info, patient, RxStatus.ALL)) : null;
         if (details && drugs.stream().anyMatch(drug -> drug.getCdsCurrentness() != null)) {
-            var dispensing = CdsImportedDispenseUnitResolver.resolve(drugs);
             return drugs.stream().map(drug -> transferDrug(info, drug, dispensing.state(drug), true)).toList();
         }
         List<DrugTo1> result = drugConverter.getAllAsTransferObjects(info, drugs);
@@ -196,7 +220,7 @@ public class RxWebService extends AbstractServiceImpl {
                 Drug drug = drugs.get(index);
                 DrugTo1 transfer = result.get(index);
                 if (versions) transfer.setRowVersion(drug.getRowVersion());
-                if (details) transfer.setMedicationDetails(medicationDetails(drug, CdsImportedDispenseUnitResolver.State.CONFIRMED));
+                if (details) includeMedicationDetails(transfer, drug, dispensing.state(drug));
             }
         }
         return result;
@@ -260,7 +284,7 @@ public class RxWebService extends AbstractServiceImpl {
         }
 
         response.setCdsSourceFields(source);
-        response.setContent(transferDrugs(getLoggedInInfo(), drugList));
+        response.setContent(transferDrugs(getLoggedInInfo(), drugList, status == null));
 
         return response;
     }
@@ -317,7 +341,7 @@ public class RxWebService extends AbstractServiceImpl {
     public DrugSearchResponse getAllDrugs(@PathParam("demographicNo") int demographicNo) {
         String source = medicationListSource(demographicNo);
         List<Drug> drugList = rxManager.getDrugs(getLoggedInInfo(), demographicNo, RxStatus.ALL);
-        var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList));
+        var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList, true));
         response.setCdsSourceFields(source);
         return response;
     }
@@ -333,7 +357,7 @@ public class RxWebService extends AbstractServiceImpl {
     public DrugSearchResponse getCurrentDrugs(@PathParam("demographicNo") int demographicNo) {
         String source = medicationListSource(demographicNo);
         List<Drug> drugList = rxManager.getDrugs(getLoggedInInfo(), demographicNo, RxStatus.CURRENT);
-        var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList));
+        var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList, false));
         response.setCdsSourceFields(source);
         return response;
     }
@@ -349,7 +373,7 @@ public class RxWebService extends AbstractServiceImpl {
     public DrugSearchResponse getLongtermDrugs(@PathParam("demographicNo") int demographicNo) {
         String source = medicationListSource(demographicNo);
         List<Drug> drugList = rxManager.getLongTermDrugs(getLoggedInInfo(), demographicNo);
-        var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList));
+        var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList, false));
         response.setCdsSourceFields(source);
         return response;
     }
@@ -365,7 +389,7 @@ public class RxWebService extends AbstractServiceImpl {
     public DrugSearchResponse getArchivedDrugs(@PathParam("demographicNo") int demographicNo) {
         String source = medicationListSource(demographicNo);
         List<Drug> drugList = rxManager.getDrugs(getLoggedInInfo(), demographicNo, RxStatus.ARCHIVED);
-        var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList));
+        var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList, false));
         response.setCdsSourceFields(source);
         return response;
     }
@@ -424,6 +448,7 @@ public class RxWebService extends AbstractServiceImpl {
         try {
 
             requireRequestPatient(transferObject, demographicNo);
+            if (missingRenewalEndDate(transferObject)) return incompleteRenewalResponse();
             d = this.drugConverter.getAsDomainObject(info, transferObject);
             outgoingDrug = this.rxManager.addDrug(info, d);
 
@@ -469,6 +494,7 @@ public class RxWebService extends AbstractServiceImpl {
      * has the effect of:
      * a) setting the drug with transferObject.drugId to archived;
      * b) making a new entry that contains data from the transferObject.
+     * The replacement must supply both the archived and prn flags.
      *
      * @param transferObject the data to make the update based on.
      * @param demographicNo  the demographic this drug is for.
@@ -497,12 +523,25 @@ public class RxWebService extends AbstractServiceImpl {
             throw new AccessDeniedException("_rx", "w", demographicNo);
         }
 
+        List<String> missingFields = new ArrayList<>(2);
+        if (transferObject == null || transferObject.isArchived() == null) {
+            missingFields.add("archived");
+        }
+        if (transferObject == null || transferObject.isPrn() == null) {
+            missingFields.add("prn");
+        }
+        if (!missingFields.isEmpty()) {
+            resp.setMessage("Missing required boolean fields: " + String.join(", ", missingFields));
+            throw new BadRequestException(Response.status(Status.BAD_REQUEST).entity(resp).build());
+        }
+
         Drug incomingDrug;
         Drug outgoingDrug;
 
         try {
 
             requireRequestPatient(transferObject, demographicNo);
+            if (missingRenewalEndDate(transferObject)) return incompleteRenewalResponse();
             incomingDrug = this.drugConverter.getAsDomainObject(info, transferObject);
             outgoingDrug = this.rxManager.updateDrug(info, incomingDrug);
 
@@ -584,6 +623,18 @@ public class RxWebService extends AbstractServiceImpl {
             throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
     }
 
+    private static boolean missingRenewalEndDate(DrugTo1 transfer) {
+        var details = transfer.getMedicationDetails();
+        return transfer.getEndDate() == null && details != null && Boolean.TRUE.equals(details.getEndDateRequired());
+    }
+
+    private static DrugResponse incompleteRenewalResponse() {
+        var response = new DrugResponse();
+        response.setSuccess(false);
+        response.setMessage(RENEWAL_END_DATE_PROMPT);
+        return response;
+    }
+
     private static void requireRequestPatient(DrugTo1 transfer, int patient) {
         if (transfer == null || patient <= 0 || transfer.getDemographicNo() != null && transfer.getDemographicNo() != patient) {
             throw new BadRequestException("Prescription patient does not match the request");
@@ -620,24 +671,41 @@ public class RxWebService extends AbstractServiceImpl {
         }
         DrugResponse resp = new DrugResponse();
         Drug.requireOrderableDose(drug.getTakeMin(), drug.getTakeMax());
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(List.of(drug));
+        var dispensing = resolveDispenseUnits(info, List.of(drug));
         var state = dispensing.state(drug);
         state.requireSafeRenewal();
+        if (!includeDetails && state != CdsImportedDispenseUnitResolver.State.CONFIRMED) {
+            throw new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException();
+        }
+        var prescriptionData = new RxPrescriptionData();
+        RxPrescriptionData.Prescription sourceCard = null;
         DrugTo1 renewal;
         if (drug.getCdsCurrentness() != null) {
-            var card = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData()
-                    .toPrescription(drug, drug.getDemographicId(), dispensing);
-            card.requireSafeImportedRenewal();
+            sourceCard = prescriptionData.toPrescription(drug, drug.getDemographicId(), dispensing);
+            sourceCard.requireSafeImportedRenewal();
             renewal = transferDrug(info, drug, state, true);
-            renewal.setInstructions(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(card));
-            // A new prescription starts today. Source calendar anchors may represent a partial date.
-            var today = io.github.carlos_emr.carlos.prescript.util.RxUtil.Today();
-            renewal.setRxDate(today);
-            renewal.setWrittenDate(today);
+            renewal.setInstructions(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(sourceCard));
         } else {
-            PrescriptionDispensingFooter.requireConsistentDispensing(drug.getSpecial(), drug.getQuantity(), drug.getUnitName(), drug.getRepeat());
+            String effectiveUnit = state.effectiveUnit(drug);
+            PrescriptionDispensingFooter.requireConsistentDispensing(drug.getSpecial(), drug.getQuantity(), effectiveUnit, drug.getRepeat());
             renewal = transferDrug(info, drug, state, includeDetails);
-            renewal.setInstructions(RxUtil.trimSpecial(drug));
+            renewal.setInstructions(io.github.carlos_emr.carlos.prescript.util.RxUtil.renewalDirections(drug, effectiveUnit));
+        }
+        if (includeDetails) {
+            if (sourceCard == null) sourceCard = prescriptionData.toPrescription(drug, drug.getDemographicId(), dispensing);
+            var draft = prescriptionData.newPrescription(info.getLoggedInProviderNo(), drug.getDemographicId(), sourceCard);
+            renewal.setRxDate(draft.getRxDate());
+            renewal.setWrittenDate(draft.getWrittenDate());
+            if (drug.getCdsCurrentness() == null) {
+                draft.calcEndDate();
+                renewal.setEndDate(draft.getEndDate());
+            } else {
+                renewal.setEndDate(importedCourseEndDate(drug, draft.getRxDate()));
+                if (renewal.getEndDate() == null) {
+                    renewal.getMedicationDetails().requireEndDateSelection();
+                    resp.setMessage(RENEWAL_END_DATE_PROMPT);
+                }
+            }
         }
         renewal.setProviderNo(info.getLoggedInProviderNo());
         renewal.setExternalProvider(null);
@@ -647,6 +715,31 @@ public class RxWebService extends AbstractServiceImpl {
         return resp;
     }
 
+    /** Use only the recorded treatment course. An imported dispense quantity does not establish its duration. */
+    private static Date importedCourseEndDate(Drug source, Date start) {
+        if (source.getDuration() == null || source.getDurUnit() == null) return null;
+        try {
+            BigDecimal duration = new BigDecimal(source.getDuration().strip());
+            if (duration.signum() <= 0) return null;
+            int repeats = Math.max(0, Objects.requireNonNullElse(source.getRepeat(), 0));
+            int refillDays = Objects.requireNonNullElse(source.getRefillDuration(), 0);
+            // Without a separate refill length, each authorized repeat supplies the same course.
+            if (refillDays <= 0) duration = duration.multiply(BigDecimal.valueOf(1L + repeats));
+            var issued = start.toInstant().atZone(ZoneId.systemDefault());
+            var end = switch (Ascii.toUpperCase(source.getDurUnit().strip())) {
+                case "D" -> issued.plusDays(duration.intValueExact());
+                case "W" -> issued.plusDays(duration.multiply(BigDecimal.valueOf(7)).intValueExact());
+                case "M" -> issued.plusMonths(duration.intValueExact());
+                case "Y" -> issued.plusMonths(duration.multiply(BigDecimal.valueOf(12)).intValueExact());
+                default -> null;
+            };
+            if (end == null) return null;
+            if (refillDays > 0) end = end.plusDays(Math.multiplyExact(refillDays, repeats));
+            return end.getYear() <= 9999 ? Date.from(end.toInstant()) : null;
+        } catch (NumberFormatException | ArithmeticException unrepresentableCourse) {
+            return null;
+        }
+    }
 
     /**
      * Creates a prescription for the drugs that are provided.
@@ -687,7 +780,14 @@ public class RxWebService extends AbstractServiceImpl {
             return resp;
         }
 
-        for (DrugTo1 transfer : drugTransferObjects) requireRequestPatient(transfer, demographicNo);
+        for (DrugTo1 transfer : drugTransferObjects) {
+            requireRequestPatient(transfer, demographicNo);
+            if (missingRenewalEndDate(transfer)) {
+                resp.setSuccess(false);
+                resp.setMessage(RENEWAL_END_DATE_PROMPT);
+                return resp;
+            }
+        }
         List<Drug> drugs = new ArrayList<>();
 
         RxManagerImpl.PrescriptionDrugs pd;
@@ -731,7 +831,7 @@ public class RxWebService extends AbstractServiceImpl {
         if (pd != null) {
 
             // prescribe was success. We can now prepare the response.
-            resp.setDrugs(transferDrugs(info, pd.drugs));
+            resp.setDrugs(transferDrugs(info, pd.drugs, false));
             resp.setPrescription(this.prescriptionConverter.getAsTransferObject(info, pd.prescription));
             resp.setSuccess(true);
 
@@ -776,7 +876,7 @@ public class RxWebService extends AbstractServiceImpl {
         resp.setCdsSourceFields(source);
 
         List<Drug> drugs = rxManager.getHistory(id, info, demographicNo);
-        resp.setContent(transferDrugs(info, drugs));
+        resp.setContent(transferDrugs(info, drugs, false));
 
         return resp;
     }
@@ -836,6 +936,7 @@ public class RxWebService extends AbstractServiceImpl {
         for (int index = 0; index < favs.size(); index++) {
             if (includeDetails) {
                 Favorite favorite = favs.get(index);
+                transfers.get(index).setDurationText(favorite.getDuration());
                 transfers.get(index).setMedicationDetails(MedicationDetails.read(favorite.getQuantity(),
                         favorite.getUnitName(), favorite.getDosage(), favorite.getMedicationComponents()));
             } else {

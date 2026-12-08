@@ -50,6 +50,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -173,8 +175,9 @@ public class RxPrescriptionData {
     /** Resolve the import evidence once for all selected medications on the authorized patient. */
     public Map<Integer, Prescription> getRenewalSelection(int patient, Collection<Integer> ids) {
         if (ids.isEmpty()) return Map.of();
-        var selected = SpringUtils.getBean(DrugDao.class).findSelectedForPatient(patient, ids);
-        var evidence = CdsImportedDispenseUnitResolver.resolve(selected);
+        var dao = SpringUtils.getBean(DrugDao.class);
+        var selected = dao.findSelectedForPatient(patient, ids);
+        var evidence = CdsImportedDispenseUnitResolver.resolveWithHistory(selected, dao::findByDemographicId);
         var byId = new HashMap<Integer, Prescription>();
         for (Drug drug : selected) {
             byId.put(drug.getId(), prescriptionFromDrug(drug, evidence.state(drug)));
@@ -183,7 +186,16 @@ public class RxPrescriptionData {
     }
 
     private Prescription prescriptionFromDrug(Drug drug) {
-        return prescriptionFromDrug(drug, CdsImportedDispenseUnitResolver.resolve(List.of(drug)).state(drug));
+        return prescriptionFromDrug(drug, resolveDispenseUnit(drug).state(drug));
+    }
+
+    private static CdsImportedDispenseUnitResolver resolveDispenseUnit(Drug drug) {
+        return resolveDispenseUnits(List.of(drug));
+    }
+
+    private static CdsImportedDispenseUnitResolver resolveDispenseUnits(Collection<Drug> drugs) {
+        return CdsImportedDispenseUnitResolver.resolveWithHistory(drugs,
+                patient -> SpringUtils.getBean(DrugDao.class).findByDemographicId(patient));
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -283,8 +295,9 @@ public class RxPrescriptionData {
         // Create new prescription from favorite (only in memory)
         Prescription prescription = new Prescription(0, providerNo, demographicNo);
 
-        prescription.setRxDate(RxUtil.Today());
-        prescription.setWrittenDate(RxUtil.Today());
+        Date issued = RxUtil.Today();
+        prescription.setRxDate(issued);
+        prescription.setWrittenDate(new Date(issued.getTime()));
         prescription.setEndDate(null);
         prescription.setBrandName(favorite.getBN());
         prescription.setGCN_SEQNO(favorite.getGCN_SEQNO());
@@ -294,6 +307,7 @@ public class RxPrescriptionData {
         prescription.setFrequencyCode(favorite.getFrequencyCode());
         prescription.setDuration(favorite.getDuration());
         prescription.setDurationUnit(favorite.getDurationUnit());
+        prescription.favoriteCourse = prescription.hasRecordedDuration();
         prescription.setRepeat(favorite.getRepeat());
         if (favorite.getRecordedRepeat() == null) prescription.recordSourceNullDefaults(4);
         prescription.setNosubs(favorite.getNosubs());
@@ -312,6 +326,11 @@ public class RxPrescriptionData {
         prescription.recordStoredMedicationText(favorite.getQuantity(), favorite.getUnitName(), favorite.getDosage());
         prescription.setDispenseInternal(Boolean.TRUE.equals(favorite.getDispenseInternal()));
         RxUtil.normalizeCarriedQuantity(prescription, favorite.getQuantity(), favorite.getUnitName());
+        // A time-based supply cannot replace a fractional or textual treatment course.
+        if (prescription.favoriteCourse && (Drug.wholeQuantity(favorite.getDuration()) == null
+                || RxUtil.findNDays(favorite.getDurationUnit()) == 0)) {
+            prescription.setDurationSpecifiedByUser(true);
+        }
 
         return prescription;
     }
@@ -340,8 +359,9 @@ public class RxPrescriptionData {
         // Create new prescription
         Prescription prescription = new Prescription(0, providerNo, demographicNo);
 
-        prescription.setRxDate(RxUtil.Today());
-        prescription.setWrittenDate(RxUtil.Today());
+        Date issued = RxUtil.Today();
+        prescription.setRxDate(issued);
+        prescription.setWrittenDate(new Date(issued.getTime()));
         prescription.setEndDate(null);
         prescription.setBrandName(rePrescribe.getBrandName());
         prescription.setGCN_SEQNO(rePrescribe.getGCN_SEQNO());
@@ -410,16 +430,20 @@ public class RxPrescriptionData {
 
     public Prescription[] getPrescriptionsByPatientForExport(int demographicNo) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        return toPatientPrescriptions(demographicNo, dao.findByDemographicIdOrderByPositionForExport(demographicNo, null));
+        var chart = dao.findByDemographicIdOrderByPositionForExport(demographicNo, null);
+        return toPatientPrescriptions(demographicNo, chart, CdsImportedDispenseUnitResolver.resolveWithHistory(chart, patient -> chart));
     }
 
     private Prescription[] toPatientPrescriptions(int demographicNo, List<Drug> drugs) {
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(drugs);
+        return toPatientPrescriptions(demographicNo, drugs, resolveDispenseUnits(drugs));
+    }
+
+    private Prescription[] toPatientPrescriptions(int demographicNo, List<Drug> drugs, CdsImportedDispenseUnitResolver dispensing) {
         return drugs.stream().map(drug -> toPrescription(drug, demographicNo, dispensing)).toArray(Prescription[]::new);
     }
 
     public Prescription toPrescription(Drug drug, int demographicNo) {
-        return toPrescription(drug, demographicNo, CdsImportedDispenseUnitResolver.resolve(List.of(drug)));
+        return toPrescription(drug, demographicNo, resolveDispenseUnit(drug));
     }
 
     public Prescription toPrescription(Drug drug, int demographicNo, CdsImportedDispenseUnitResolver dispensing) {
@@ -559,7 +583,7 @@ public class RxPrescriptionData {
             Integer owner = drug.getDemographicId();
             return owner != null && owners.contains(owner) && owner.equals(script.getDemographicId());
         }).toList();
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(owned.stream().map(pair -> (Drug) pair[0]).toList());
+        var dispensing = resolveDispenseUnits(owned.stream().map(pair -> (Drug) pair[0]).toList());
         List<Prescription> prescriptions = new ArrayList<>(owned.size());
         for (Object[] pair : owned) {
             prescriptions.add(toPrescription(demographicNo, (Drug) pair[0],
@@ -573,7 +597,7 @@ public class RxPrescriptionData {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
 
         var drugs = dao.findByDemographicId(demographicNo);
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(drugs);
+        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> drugs);
         for (Drug drug : drugs) {
             if ((drug.isCurrent() && !drug.isArchived() && !drug.isDeleted() && !drug.isDiscontinued()) || drug.isLongTerm()) {
                 lst.add(toPrescription(drug, demographicNo, dispensing));
@@ -587,7 +611,7 @@ public class RxPrescriptionData {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
 
         var drugs = dao.findByDemographicId(demographicNo);
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(drugs);
+        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> drugs);
         for (Drug drug : drugs) {
             Prescription p = toPrescription(drug, demographicNo, dispensing);
             if (!p.isArchived() && !p.isDiscontinued() && p.isCurrent()) {
@@ -635,8 +659,9 @@ public class RxPrescriptionData {
     public Prescription[] getUniquePrescriptionsByPatient(int demographicNo) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
         List<Prescription> result = new ArrayList<>();
-        var drugs = UniqueMedicationList.select(dao.findByDemographicId(demographicNo));
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(drugs);
+        var chart = dao.findByDemographicId(demographicNo);
+        var drugs = UniqueMedicationList.select(chart);
+        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> chart);
         for (Drug drug : drugs) {
             Prescription prescription = toPrescription(drug, demographicNo, dispensing);
             prescription.setPosition(drug.getPosition());
@@ -758,6 +783,7 @@ public class RxPrescriptionData {
         private Long sourceRowVersion;
         public Long getSourceRowVersion() { return sourceRowVersion; }
         public void setSourceRowVersion(Long version) { sourceRowVersion = version; }
+        private Date savedCreateDate;
 
         private String draftRevision = java.util.UUID.randomUUID().toString();
         private int calculationSequence;
@@ -845,6 +871,8 @@ public class RxPrescriptionData {
             copy.rxCreatedDate = rxCreatedDate;
             copy.rxDate = rxDate;
             copy.endDate = endDate;
+            copy.favoriteCourse = favoriteCourse;
+            copy.authoredFavoriteEndDate = authoredFavoriteEndDate;
             copy.pickupDate = pickupDate;
             copy.pickupTime = pickupTime;
             copy.writtenDate = writtenDate;
@@ -1031,6 +1059,8 @@ public class RxPrescriptionData {
         java.util.Date rxCreatedDate = null;
         java.util.Date rxDate = null;
         java.util.Date endDate = null;
+        private boolean favoriteCourse;
+        private Date authoredFavoriteEndDate;
         java.util.Date pickupDate = null;
         java.util.Date pickupTime = null;
         java.util.Date writtenDate = null;
@@ -1491,6 +1521,7 @@ public class RxPrescriptionData {
 
         public void setEndDate(java.util.Date RHS) {
             this.endDate = RHS;
+            if (favoriteCourse) authoredFavoriteEndDate = RHS;
         }
 
         public java.util.Date getWrittenDate() {
@@ -1566,54 +1597,78 @@ public class RxPrescriptionData {
             return b;
         }
 
-        // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-        @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+        /** Whether this draft carries an explicitly recorded course from a prescription favorite. */
+        public boolean isFavoriteCourse() {
+            return favoriteCourse;
+        }
+
+        /** Blank and numeric zero both mark an unspecified course on a prescription favorite. */
+        public boolean hasRecordedDuration() {
+            return StringUtils.isNotBlank(duration) && !"0".equals(DoseText.ofNumericText(duration));
+        }
+
+        /** An unquantified or unrepresentable favorite course needs an end date chosen by the prescriber. */
+        public boolean isFavoriteEndDateRequired() {
+            return favoriteCourse && calculatedCourseEnd() == null;
+        }
+
+        public Date getAuthoredFavoriteEndDate() {
+            return authoredFavoriteEndDate;
+        }
+
+        public boolean hasValidFavoriteEndDate() {
+            return !isFavoriteEndDateRequired() || authoredFavoriteEndDate != null && getRxDate() != null
+                    && org.apache.commons.lang3.time.DateUtils.truncatedCompareTo(
+                            authoredFavoriteEndDate, getRxDate(), java.util.Calendar.DATE) >= 0;
+        }
+
         public void calcEndDate() {
             // Imported dispense duration/refills do not establish a treatment discontinuation date.
             if (cdsCurrentness != null) return;
             RxUtil.applyMitteDuration(this);
-            try {
-                GregorianCalendar cal = new GregorianCalendar(Locale.CANADA);
-                int days = 0;
+            Date calculated = calculatedCourseEnd();
+            if (calculated != null) endDate = calculated;
+            else if (favoriteCourse) endDate = authoredFavoriteEndDate;
+        }
 
-                //          p("this.getRxDate()", this.getRxDate().toString());
-                cal.setTime(this.getRxDate());
-
-                if (this.getDuration() != null && this.getDuration().length() > 0) {
-                    if (Integer.parseInt(this.getDuration()) > 0) {
-                        int i = Integer.parseInt(this.getDuration());
-                        //      p("i", Integer.toString(i));
-                        //      p("this.getDurationUnit()", this.getDurationUnit());
-                        if (this.getDurationUnit() != null && this.getDurationUnit().equalsIgnoreCase("D")) {
-                            days = i;
-                        }
-                        if (this.getDurationUnit() != null && this.getDurationUnit().equalsIgnoreCase("W")) {
-                            days = i * 7;
-                        }
-                        if (this.getDurationUnit() != null && this.getDurationUnit().equalsIgnoreCase("M")) {
-                            days = i * 30;
-                        }
-
-                        if (this.getRepeat() > 0) {
-                            int r = this.getRepeat();
-
-                            r++; // if we have a repeat of 1, multiply days by 2
-
-                            days = days * r;
-                        }
-                    }
-                } else {
-                    days = RxUtil.mitteEndDateDays(this);
+        /** End dates have day precision. Include every fill before rounding a partial day upward. */
+        private Date calculatedCourseEnd() {
+            if (getRxDate() == null) return null;
+            int days;
+            if (StringUtils.isBlank(duration)) {
+                days = RxUtil.mitteEndDateDays(this);
+            } else {
+                BigDecimal amount = numericCourse();
+                int daysPerUnit = (int) RxUtil.findNDays(durationUnit);
+                if (amount == null || favoriteCourse && amount.signum() > 0 && daysPerUnit == 0) return null;
+                try {
+                    long fills = 1L + Math.max(0, getRepeat());
+                    days = amount.multiply(BigDecimal.valueOf(daysPerUnit)).multiply(BigDecimal.valueOf(fills))
+                            .setScale(0, RoundingMode.CEILING).intValueExact();
+                } catch (ArithmeticException unrepresentable) {
+                    return null;
                 }
-
-                if (days > 0) {
-                    cal.add(GregorianCalendar.DATE, days);
-                }
-                this.endDate = cal.getTime();
-            } catch (Exception e) {
-                MiscUtils.getLogger().warn("Prescription end date could not be calculated ({})", e.getClass().getSimpleName());
             }
-            //     p("endDate", RxUtil.DateToString(this.endDate));
+            GregorianCalendar calendar = new GregorianCalendar(Locale.CANADA);
+            calendar.setTime(getRxDate());
+            calendar.add(java.util.Calendar.DATE, days);
+            return calendar.get(java.util.Calendar.YEAR) <= 9999 ? calendar.getTime() : null;
+        }
+
+        private BigDecimal numericCourse() {
+            String plain = DoseText.ofNumericText(duration);
+            // DoseText leaves unrepresentable exponents and historical prose unchanged.
+            if (StringUtils.isEmpty(plain)) return null;
+            boolean hasDecimalPoint = false;
+            for (int i = 0; i < plain.length(); i++) {
+                char ch = plain.charAt(i);
+                if (ch == '.' && !hasDecimalPoint && i > 0 && i < plain.length() - 1) {
+                    hasDecimalPoint = true;
+                } else if (ch < '0' || ch > '9') {
+                    return null;
+                }
+            }
+            return new BigDecimal(plain);
         }
 
         public String getBrandName() {
@@ -2057,7 +2112,7 @@ public class RxPrescriptionData {
                     extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() == null ? "Unknown" : getRefillQuantity())
                             + " Duration:" + (getRefillDuration() == null ? "Unknown" : getRefillDuration() + " Days");
                 } else {
-                    extra = "Refill: Qty:" + (getRefillQuantity() != null ? getRefillQuantity() : "0") + " Duration:" + (getRefillDuration() != null ? getRefillDuration() : "0") + " Days";
+                    extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() != null ? getRefillQuantity() : "0") + " Duration:" + (getRefillDuration() != null ? getRefillDuration() : "0") + " Days";
                 }
             }
             return (RxPrescriptionData.getFullOutLine(getSpecial() + "\n" + extra));
@@ -2174,21 +2229,19 @@ public class RxPrescriptionData {
         }
 
         public String getFullDuration() {
-            String ret = this.getDuration() + " ";
-            if (this.getDurationUnit().equals("D")) {
-                ret += "Day";
-            }
-            if (this.getDurationUnit().equals("W")) {
-                ret += "Week";
-            }
-            if (this.getDurationUnit().equals("M")) {
-                ret += "Month";
-            }
-
-            if (Integer.parseInt(this.getDuration()) > 1) {
-                ret += "s";
-            }
-            return ret;
+            String amount = StringUtils.defaultString(duration);
+            String unit = StringUtils.trimToEmpty(durationUnit);
+            if (amount.isEmpty() || unit.isEmpty()) return amount;
+            BigDecimal numeric = numericCourse();
+            if (numeric == null) return amount + " " + unit;
+            String label = switch (com.google.common.base.Ascii.toUpperCase(unit)) {
+                case "D" -> "Day";
+                case "W" -> "Week";
+                case "M" -> "Month";
+                default -> unit;
+            };
+            if (label.equals(unit)) return amount + " " + unit;
+            return amount + " " + label + (numeric.signum() > 0 && numeric.compareTo(BigDecimal.ONE) != 0 ? "s" : "");
         }
 
         public void Delete() {
@@ -2247,6 +2300,7 @@ public class RxPrescriptionData {
             PrescriptionDispensingFooter.requireConsistentDispensing(getSpecial(), getRecordedQuantity(),
                     getRecordedUnitName(), getRecordedRepeat());
             this.calcEndDate();
+            if (!hasValidFavoriteEndDate()) throw new IllegalArgumentException("Select an end date for this favorite course.");
             return saveRecordedCopy(scriptId);
         }
 
@@ -2267,8 +2321,17 @@ public class RxPrescriptionData {
             dao.persist(drug);
             drugId = drug.getId();
             sourceRowVersion = drug.getRowVersion();
+            savedCreateDate = drug.getCreateDate();
 
             return true;
+        }
+
+        /**
+         * The {@code create_date} of the row the last save of this card wrote, or {@code null}
+         * before it is saved. The row this save replaces is archived at this time (issue #6480).
+         */
+        public Date getSavedCreateDate() {
+            return savedCreateDate == null ? null : new Date(savedCreateDate.getTime());
         }
 
         private void syncDrug(Drug drug, Integer scriptId) {
@@ -3048,8 +3111,13 @@ public class RxPrescriptionData {
     }
 
     public static boolean addToFavorites(String providerNo, String favoriteName, Drug drug) {
-        var dispensing = CdsImportedDispenseUnitResolver.resolve(java.util.List.of(drug)).state(drug);
+        var resolution = resolveDispenseUnit(drug);
+        var dispensing = resolution.state(drug);
         dispensing.requireSafeRenewal();
+        if (drug.getCdsCurrentness() != null) {
+            new RxPrescriptionData().toPrescription(drug, drug.getDemographicId(), resolution)
+                    .requireSafeImportedRenewal();
+        }
         Favorite fav = new Favorite(0, providerNo, favoriteName, drug.getBrandName(), drug.getGcnSeqNo(), drug.getCustomName(), drug.getTakeMin(), drug.getTakeMax(), drug.getFreqCode(), drug.getDuration(), drug.getDurUnit(), drug.getQuantity(), drug.getRepeat() == null ? 0 : drug.getRepeat(), drug.isNoSubs(), drug.isPrn(), drug.getSpecial(), drug.getGenericName(), drug.getAtc(), drug.getRegionalIdentifier(), drug.getUnit(), dispensing.effectiveUnit(drug), drug.getMethod(), drug.getRoute(), drug.getDrugForm(), drug.isCustomInstructions(),
                 drug.getDosage());
         fav.setRecordedRepeat(drug.getRepeat());

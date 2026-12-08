@@ -226,21 +226,18 @@
 				</span>
 
 
-                <c:if test="${empty bpmh.formDateFormatted}">
-                    <span class="red">
-                </c:if>
                 <c:if test="${not empty bpmh.formDateFormatted}">
-                    <span>
+                    <span id="bpmhPreparedOn">
+                        <fmt:message key="colcamex.formBPMH.preparedon"/>
+                        ${carlos:forHtml(bpmh.formDateFormatted)}
+                    </span>
                 </c:if>
-
-					<fmt:message key="colcamex.formBPMH.preparedon"/>
-					${carlos:forHtml(bpmh.formDateFormatted)}
-				</span>
-									
-				<span>				
-					<fmt:message key="colcamex.formBPMH.printedon"/>
-					${carlos:forHtml(bpmh.editDateFormatted)}
-				</span>
+                <c:if test="${not empty bpmh.editDateFormatted}">
+                    <span id="bpmhSavedOn">
+                        <fmt:message key="colcamex.formBPMH.savedon"/>
+                        ${carlos:forHtml(bpmh.editDateFormatted)}
+                    </span>
+                </c:if>
 
             </div>
         </header>
@@ -458,7 +455,8 @@
                                 <c:when test="${bpmh.formId == 0}">
                                     <label><fmt:message key="colcamex.formBPMH.reported.use"/>
                                         <textarea name="bpmhReportedUse"
-                                                  rows="2">${carlos:forHtmlContent(drugs.patientReportedUse)}</textarea>
+                                                  rows="2">
+${carlos:forHtmlContent(drugs.patientReportedUse)}</textarea>
                                     </label>
                                 </c:when>
                                 <c:when test="${not empty drugs.patientReportedUse}">
@@ -482,7 +480,8 @@ ${carlos:forHtmlContent(drugs.patientReportedUse)}</div>
                             <c:choose>
                                 <c:when test="${bpmh.formId == 0}">
                                     <textarea name="bpmhInstruction" id="drugInstruction${status.index}"
-                                              aria-labelledby="drugInstructionsHeader drugWhat${status.index}" rows="2">${carlos:forHtmlContent(drugs.instruction)}</textarea>
+                                              aria-labelledby="drugInstructionsHeader drugWhat${status.index}" rows="2">
+${carlos:forHtmlContent(drugs.instruction)}</textarea>
                                 </c:when>
                                 <c:otherwise><div style="white-space:pre-wrap">${carlos:forHtmlContent(drugs.instruction)}</div></c:otherwise>
                             </c:choose>
@@ -533,7 +532,8 @@ ${carlos:forHtmlContent(drugs.patientReportedUse)}</div>
                         <c:choose>
                             <c:when test="${bpmh.formId == 0}">
                                 <%-- "note" is the section's id. --%>
-                                <textarea name="form.note" id="bpmhNote" aria-labelledby="bpmhNoteLabel" rows="4">${carlos:forHtml(bpmh.note)}</textarea>
+                                <textarea name="form.note" id="bpmhNote" aria-labelledby="bpmhNoteLabel" rows="4">
+${carlos:forHtml(bpmh.note)}</textarea>
                             </c:when>
                             <c:otherwise>
                                 <div style="white-space:pre-wrap">${carlos:forHtml(bpmh.note)}&nbsp;</div>

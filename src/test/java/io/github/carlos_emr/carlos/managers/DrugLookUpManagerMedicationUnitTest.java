@@ -2,12 +2,18 @@
 package io.github.carlos_emr.carlos.managers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
+import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Vector;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedConstruction;
 
 @Tag("unit")
 class DrugLookUpManagerMedicationUnitTest {
@@ -46,7 +52,7 @@ class DrugLookUpManagerMedicationUnitTest {
 
     @Test
     void shouldRejectNonPositiveOrUnderflowedComponentStrengths_whenPopulatingComponents() {
-        for (String badStrength : List.of("0", "0.0", "-5", "1e-400")) {
+        for (String badStrength : List.of("0", "0.0", "-5", "1e-400", "1e400")) {
             var searchTo = new DrugSearchTo1();
             DrugLookUpManager.populateComponents(
                     searchTo,
@@ -56,6 +62,73 @@ class DrugLookUpManagerMedicationUnitTest {
                 assertThat(component.getStrength()).isNull();
                 assertThat(component.getRawStrength()).isEqualTo(badStrength);
             });
+        }
+    }
+
+    @Test
+    void shouldLeaveCompletenessUnknown_whenComponentsPayloadIsNullOrNonIterable() {
+        var nullResult = new DrugSearchTo1();
+        DrugLookUpManager.populateComponents(nullResult, null);
+        assertThat(nullResult.getComponentDataComplete()).isNull();
+        assertThat(nullResult.getComponents()).isEmpty();
+
+        var scalarResult = new DrugSearchTo1();
+        DrugLookUpManager.populateComponents(scalarResult, "not-iterable");
+        assertThat(scalarResult.getComponentDataComplete()).isNull();
+        assertThat(scalarResult.getComponents()).isEmpty();
+    }
+
+    @Test
+    void shouldMarkIncomplete_whenComponentEntryIsNotMapOrHasBlankFields() {
+        var result = new DrugSearchTo1();
+        DrugLookUpManager.populateComponents(result, List.of(
+                "not-a-map",
+                Map.of("name", "   ", "strength", 5, "unit", "mg"),
+                Map.of("name", "ValidName", "strength", 10, "unit", "  "),
+                Map.of("name", 123, "strength", true, "unit", 456)));
+
+        assertThat(result.getComponentDataComplete()).isFalse();
+        assertThat(result.getComponents()).hasSize(4);
+        assertThat(result.getComponents().get(0).getName()).isNull();
+        assertThat(result.getComponents().get(1).getStrength()).isEqualTo(5.0d);
+        assertThat(result.getComponents().get(3).getRawStrength()).isNull();
+    }
+
+    @Test
+    void shouldResolveGenericNameFallbacks_whenExtractingDrugDetails() throws Exception {
+        DrugLookUpManager manager = new DrugLookUpManager();
+        Hashtable<String, Object> raw = new Hashtable<>();
+        raw.put("atc", "J01CA04");
+        raw.put("regional_identifier", "12345678");
+        raw.put("drugForm", "TABLET");
+        raw.put("product", "BRANDEX");
+        Vector<Map<String, Object>> components = new Vector<>();
+        components.add(Map.of("name", "   ", "strength", "250", "unit", "mg"));
+        components.add(Map.of("name", "AMOXICILLIN", "strength", "250", "unit", "mg"));
+        raw.put("components", components);
+
+        try (MockedConstruction<RxDrugRef> drugRef = mockConstruction(RxDrugRef.class, (mock, ctx) -> {
+            when(mock.getGenericName("1")).thenReturn(null);
+            Hashtable<String, Object> noneFound = new Hashtable<>();
+            noneFound.put("name", "None Found");
+            when(mock.getGenericName("2")).thenReturn(noneFound);
+            Hashtable<String, Object> valid = new Hashtable<>();
+            valid.put("name", "EXPLICIT GENERIC");
+            when(mock.getGenericName("3")).thenReturn(valid);
+        })) {
+            var fromNull = new DrugSearchTo1();
+            manager.extractAndPopulateDetails(fromNull, raw, "1");
+            assertThat(fromNull.getGenericName()).isEqualTo("AMOXICILLIN");
+
+            var noNamedComponents = new Hashtable<>(raw);
+            noNamedComponents.put("components", new Vector<>(List.of(Map.of("name", "  ", "strength", "10", "unit", "mg"))));
+            var fromProduct = new DrugSearchTo1();
+            manager.extractAndPopulateDetails(fromProduct, noNamedComponents, "2");
+            assertThat(fromProduct.getGenericName()).isEqualTo("BRANDEX");
+
+            var fromExplicit = new DrugSearchTo1();
+            manager.extractAndPopulateDetails(fromExplicit, raw, "3");
+            assertThat(fromExplicit.getGenericName()).isEqualTo("EXPLICIT GENERIC");
         }
     }
 }

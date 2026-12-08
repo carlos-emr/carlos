@@ -2,15 +2,24 @@
 package io.github.carlos_emr.carlos.commn.hl7.v2;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture.KEYS;
+import static io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture.receipt;
 
 import ca.uhn.hl7v2.model.v26.message.OMP_O09;
 import ca.uhn.hl7v2.parser.PipeParser;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.MedicationReceipt;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDrugReferenceDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,11 +31,14 @@ class OmpO09MedicationUnitTest {
     @ParameterizedTest
     @CsvSource({
             "CURRENT,10,,,",
+            "CURRENT,10,null,,",
             "CURRENT,1/2,,,Quantity as recorded: 1/2",
             "CURRENT,1/2 tablet,,,Quantity as recorded: 1/2 tablet",
-            "CURRENT,10,bottle,bottle,",
+            "CURRENT,10,bottle,,Dispensing unit unconfirmed. Review original prescription.",
             ",10,tablet,tablet,",
-            "CURRENT,10,tablet,tablet,"
+            ",0,tablet,,",
+            ",0.00,tablet,,",
+            "CURRENT,10,tablet,,Dispensing unit unconfirmed. Review original prescription."
     })
     void shouldKeepTheTwoRecordedUnitRoles_whenReadingTheWireMessage(
             String currentness, String quantity, String unitName, String expectedUnit, String expectedNote) throws Exception {
@@ -199,6 +211,22 @@ class OmpO09MedicationUnitTest {
     }
 
     @Test
+    void shouldEncodeFullLengthRecordedDecimals_whenBuildingAnOrder() throws Exception {
+        var drug = new Drug();
+        String quantity = "9".repeat(1024);
+        String duration = "0." + "0".repeat(1021) + "1";
+        drug.setQuantity(quantity);
+        drug.setDuration(duration);
+
+        var order = new OMP_O09().getORDER();
+        OmpO09Builder.fillRxo(order.getRXO(), drug);
+        OmpO09Builder.fillTq1(order, drug);
+
+        assertThat(order.getRXO().getRequestedDispenseAmount().getValue()).isEqualTo(quantity);
+        assertThat(order.getTIMING(0).getTQ1().getServiceDuration().getQuantity().getValue()).isEqualTo(duration);
+    }
+
+    @Test
     void shouldWriteDistinctQuantityDoseAndDuration_whenTheOrderHasARange() throws Exception {
         Drug rangeDrug = new Drug();
         rangeDrug.setUnit("tab");
@@ -303,6 +331,29 @@ class OmpO09MedicationUnitTest {
     }
 
     @Test
+    void shouldPreserveTheSeparateStrengthUnitAndAuthoredDuration_whenReadingTheQrMessage() throws Exception {
+        var drug = new Drug();
+        drug.setGenericName("Synthetic capsule");
+        drug.setDrugForm("capsule");
+        drug.setDosage("500");
+        drug.setUnit("mg");
+        drug.setDuration("1 month");
+        OMP_O09 message = new OMP_O09();
+        message.initQuickstart("OMP", "O09", "P");
+        message.getORDER().getORC().getOrderControl().setValue("NW");
+        OmpO09Builder.fillRxo(message.getORDER().getRXO(), drug);
+        OmpO09Builder.fillTq1(message.getORDER(), drug);
+
+        PipeParser parser = new PipeParser();
+        var order = ((OMP_O09) parser.parse(parser.encode(message))).getORDER();
+        assertThat(order.getRXO().getProviderSPharmacyTreatmentInstructions(1).getText().getValue())
+                .isEqualTo("Product strength as recorded: 500 mg");
+        var timing = order.getTIMING(0).getTQ1();
+        assertThat(timing.getServiceDuration().getQuantity().getValue()).isNull();
+        assertThat(timing.getTextInstruction().getValue()).isEqualTo("Duration as recorded: 1 month");
+    }
+
+    @Test
     void shouldHandleInvalidDinDoseBoundsUnstructuredQuantitySuffixAndNonNumericDuration_withoutInventingFields() throws Exception {
         // Non-8-digit DIN, non-numeric cdsDoseText with doseUnit, unstructured quantity already ending with unitName, non-numeric duration.
         Drug nonNumericDose = new Drug();
@@ -373,6 +424,201 @@ class OmpO09MedicationUnitTest {
         assertThat(built.getORDER(0).getRXO().getRequestedGiveCode().getText().getValue())
                 .isEqualTo("Compounded Hydrocortisone 1%");
         assertThat(built.getORDER(0).getNTE(0).getComment(0).getValue()).isNotBlank();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1-2,1-2 weeks", "1-2 weeks,1-2 weeks", "1/2,1/2 weeks", "1 / 2,1 / 2 weeks", "1/2 week,1/2 week",
+            "1 1/2,1 1/2 weeks", "1 1 / 2,1 1 / 2 weeks", "1 1/2 weeks,1 1/2 weeks"})
+    void shouldKeepTheRecordedDurationUnitInTheWireFallback_withoutDuplicatingIt(String duration, String expected) throws Exception {
+        var drug = new Drug();
+        drug.setDuration(duration);
+        drug.setDurUnit("W");
+        var parser = new PipeParser();
+
+        var tq1 = ((OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(drug)))))
+                .getORDER().getTIMING(0).getTQ1();
+        assertThat(tq1.getServiceDuration().getQuantity().getValue()).isNull();
+        assertThat(tq1.getServiceDuration().getUnits().getText().getValue()).isNull();
+        assertThat(tq1.getTextInstruction().getValue()).isEqualTo("Duration as recorded: " + expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"native,false", "unrelated,false", "overlapping-native,true", "unverified,true", "copied,true", "explicit,false",
+            "copied-twice,true", "explicit-twice,false"})
+    void shouldWithholdAnUnprovenDispensingUnit_whenReprintingAnExistingRenewal(String origin, boolean unconfirmed) throws Exception {
+        var renewal = new Drug();
+        renewal.setId(42);
+        renewal.setDemographicId(7);
+        renewal.setCustomName("Synthetic product");
+        renewal.setTakeMin(5f);
+        renewal.setTakeMax(5f);
+        renewal.setUnit("mg");
+        renewal.setQuantity("30");
+        renewal.setUnitName("mg");
+        renewal.setSpecial("Take as directed");
+        var old = new Drug();
+        old.setDemographicId(7);
+        old.setCustomName(renewal.getCustomName());
+        old.setUnit(renewal.getUnit());
+        old.setUnitName(renewal.getUnitName());
+        old.setId(40);
+        old.setCdsCurrentness("CURRENT");
+        var firstCopy = java.sql.Timestamp.valueOf("2026-01-02 10:00:00");
+        var secondCopy = java.sql.Timestamp.valueOf("2026-01-03 10:00:00");
+        if (!"unrelated".equals(origin)) old.archive(Drug.REPRESCRIBED, firstCopy);
+        renewal.setCreateDate(origin.endsWith("-twice") ? secondCopy : firstCopy);
+        var previousNative = new Drug();
+        previousNative.setId(41);
+        previousNative.setDemographicId(7);
+        previousNative.setCustomName(renewal.getCustomName());
+        previousNative.setUnitName(renewal.getUnitName());
+        previousNative.setCreateDate(origin.endsWith("-twice") ? firstCopy : java.sql.Timestamp.valueOf("2026-01-01 10:00:00"));
+        if (origin.endsWith("-twice")) previousNative.archive(Drug.REPRESCRIBED, secondCopy);
+        var drugs = Mockito.mock(DrugDao.class);
+        Mockito.when(drugs.findByDemographicId(7)).thenReturn(switch (origin) {
+            case "native" -> List.of(renewal);
+            case "overlapping-native", "copied-twice", "explicit-twice" -> List.of(old, previousNative, renewal);
+            default -> List.of(old, renewal);
+        });
+        var receipts = Mockito.mock(CdsImportPreparationDao.class);
+        var configuration = Mockito.mock(CdsImportConfigurationService.class);
+        Mockito.when(configuration.nativeBaselineKeys()).thenReturn(KEYS);
+        if (origin.startsWith("copied") || origin.startsWith("explicit")) {
+            var row = receipt(old, "mg", origin.startsWith("explicit") ? "mg" : null, true, "mg");
+            Mockito.doAnswer(call -> {
+                call.<Consumer<MedicationReceipt>>getArgument(2).accept(row);
+                return null;
+            }).when(receipts).forEachMedicationReceipt(Mockito.eq(7), Mockito.eq(Set.of("drugs/" + old.getId())), Mockito.any());
+        }
+
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
+            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
+            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(configuration);
+            var parser = new PipeParser();
+            var order = ((OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(renewal))))).getORDER();
+            assertThat(order.getRXO().getRequestedDispenseAmount().getValue()).isEqualTo("30");
+            assertThat(order.getRXO().getRequestedDispenseUnits().getText().getValue()).isEqualTo(unconfirmed ? null : "mg");
+            var instructions = java.util.Arrays.stream(order.getRXO().getProviderSPharmacyTreatmentInstructions())
+                    .map(field -> field.getText().getValue()).filter(java.util.Objects::nonNull).toList();
+            assertThat(instructions).containsExactlyElementsOf(unconfirmed
+                    ? List.of("Dispensing unit unconfirmed. Review original prescription.") : List.of());
+            var encodedText = order.getNTE(0).getComment(0).getValue();
+            assertThat(new String(java.util.Base64.getDecoder().decode(encodedText), java.nio.charset.StandardCharsets.UTF_8))
+                    .isEqualTo("Take as directed");
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"mL", "bottle"})
+    void shouldKeepAnEarlierOrdersUnit_whenACompatibleLaterOrderAccountsForTheArchive(String replacementUnit) throws Exception {
+        var imported = dispensingOrder(40, "2026-01-01 09:00:00");
+        imported.setCdsCurrentness("CURRENT");
+        var earlier = dispensingOrder(41, "2026-01-02 09:00:00");
+        var replacement = dispensingOrder(42, "2026-01-03 09:00:00");
+        replacement.setUnitName(replacementUnit);
+        var chart = new java.util.ArrayList<>(List.of(imported, earlier));
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            stubDispensingHistory(beans, chart);
+            assertReprintedQuantity(earlier, "mL", false);
+            imported.archive(Drug.REPRESCRIBED, replacement.getCreateDate());
+            chart.add(replacement);
+            boolean inherited = "mL".equals(replacementUnit);
+            // Without a same-unit replacement at the archive, the earlier row could have copied the import.
+            assertReprintedQuantity(earlier, inherited ? "mL" : null, !inherited);
+            assertReprintedQuantity(replacement, inherited ? null : replacementUnit, inherited);
+        }
+    }
+
+    @Test
+    void shouldWithholdAnInheritedDoseUnit_whenAnUnrelatedOrderWasCreatedInTheArchiveSecond() throws Exception {
+        var imported = dispensingOrder(40, "2026-01-01 09:00:00");
+        imported.setCdsCurrentness("CURRENT");
+        imported.setUnit("mg");
+        imported.setUnitName("mg");
+        var renewal = dispensingOrder(41, "2026-01-03 08:59:59");
+        renewal.setUnit("mg");
+        renewal.setUnitName("mg");
+        renewal.setQuantity("30");
+        var independent = dispensingOrder(42, "2026-01-03 09:00:00");
+        imported.archive(Drug.REPRESCRIBED, independent.getCreateDate());
+
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            stubDispensingHistory(beans, List.of(imported, renewal, independent));
+            assertReprintedQuantity(renewal, null, true);
+            assertReprintedQuantity(independent, "mL", false);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-01-03 08:59:59,false", "2026-01-03 09:00:00,true"})
+    void shouldKeepTheUnitUnconfirmed_whenTheArchiveCannotIdentifyItsReplacement(String created, boolean simultaneous) throws Exception {
+        var imported = dispensingOrder(40, "2026-01-01 09:00:00");
+        imported.setCdsCurrentness("CURRENT");
+        imported.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-03 09:00:00"));
+        var selected = dispensingOrder(41, created);
+        var chart = simultaneous ? List.of(imported, selected, dispensingOrder(42, created)) : List.of(imported, selected);
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            stubDispensingHistory(beans, chart);
+            var result = CdsImportedDispenseUnitResolver.resolveWithHistory(List.of(selected), patient -> chart);
+            assertThat(result.state(selected)).isEqualTo(CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-01-03 09:00:01,", "2026-01-01 09:00:00,2026-01-03 08:59:59"})
+    void shouldKeepAnOrdersUnit_whenItsLifetimeExcludesAnUnmatchedArchive(String created, String archived)
+            throws Exception {
+        var imported = dispensingOrder(40, "2026-01-01 08:00:00");
+        imported.setCdsCurrentness("CURRENT");
+        imported.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf("2026-01-03 09:00:00"));
+        var selected = dispensingOrder(41, created);
+        if (archived != null) selected.archive(Drug.REPRESCRIBED, java.sql.Timestamp.valueOf(archived));
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            stubDispensingHistory(beans, List.of(imported, selected));
+            assertReprintedQuantity(selected, "mL", false);
+        }
+    }
+
+    private static void stubDispensingHistory(org.mockito.MockedStatic<SpringUtils> beans, List<Drug> chart) throws Exception {
+        var drugs = Mockito.mock(DrugDao.class);
+        Mockito.when(drugs.findByDemographicId(7)).thenReturn(chart);
+        var receipts = Mockito.mock(CdsImportPreparationDao.class);
+        var configuration = Mockito.mock(CdsImportConfigurationService.class);
+        Mockito.when(configuration.nativeBaselineKeys()).thenReturn(KEYS);
+        var imported = chart.getFirst();
+        var oldReceipt = receipt(imported, imported.getUnit(), null, true, imported.getUnitName());
+        Mockito.doAnswer(call -> {
+            call.<Consumer<MedicationReceipt>>getArgument(2).accept(oldReceipt);
+            return null;
+        }).when(receipts).forEachMedicationReceipt(Mockito.eq(7), Mockito.eq(Set.of("drugs/40")), Mockito.any());
+        beans.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
+        beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
+        beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(configuration);
+    }
+
+    private static Drug dispensingOrder(int id, String created) {
+        var drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(7);
+        drug.setCustomName("Synthetic liquid");
+        drug.setUnit("mL");
+        drug.setUnitName("mL");
+        drug.setQuantity("100");
+        drug.setCreateDate(java.sql.Timestamp.valueOf(created));
+        return drug;
+    }
+
+    private static void assertReprintedQuantity(Drug drug, String expectedUnit, boolean unconfirmed) throws Exception {
+        var parser = new ca.uhn.hl7v2.parser.PipeParser();
+        var order = ((OMP_O09) parser.parse(parser.encode(buildPrescription(List.of(drug))))).getORDER();
+        var rxo = order.getRXO();
+        assertThat(rxo.getRequestedDispenseAmount().getValue()).isEqualTo(drug.getQuantity());
+        assertThat(rxo.getRequestedDispenseUnits().getText().getValue()).isEqualTo(expectedUnit);
+        assertThat(java.util.Arrays.stream(rxo.getProviderSPharmacyTreatmentInstructions())
+                .anyMatch(note -> "Dispensing unit unconfirmed. Review original prescription.".equals(note.getText().getValue())))
+                .isEqualTo(unconfirmed);
     }
 
     private static OMP_O09 buildPrescription(List<Drug> drugs) throws Exception {

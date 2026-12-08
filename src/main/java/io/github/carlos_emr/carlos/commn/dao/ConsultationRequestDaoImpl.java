@@ -455,6 +455,13 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
     }
 
     @Override
+    public Integer findAttachmentPatient(Integer id) {
+        return entityManager.createQuery(
+                "SELECT r.demographicId FROM ConsultationRequest r WHERE r.id = :id", Integer.class)
+                .setParameter("id", id).getSingleResultOrNull();
+    }
+
+    @Override
     public ConsultationRequest lockForAttachmentSync(Integer id) {
         return entityManager.find(ConsultationRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
     }

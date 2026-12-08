@@ -195,6 +195,41 @@ class CdsMedicationResidualReaderUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource(nullValues = "ABSENT", value = {"mg,mg", "ABSENT,ABSENT"})
+    void shouldRequireConsistentEvidence_whenTheDispenseUnitOriginIsUnconfirmed(String stored, String declared) throws Exception {
+        var document = new ObjectMapper().createObjectNode().put("version", 1).put("quantityUnit", declared);
+        document.putObject("fields").put("quantity", "30").put("unit", "mg").put("unitName", stored)
+                .putNull("prn").put("cds_dispense_unit_copied", CdsNativeExtensionContract.UNCONFIRMED_DISPENSE_UNIT_ORIGIN);
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", document.toString())
+                + "</ResidualInfo>");
+        assertThatThrownBy(() -> new CdsMedicationResidualReader(fields).read(record))
+                .hasMessageContaining("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldRequireReconciliation_whenAnInheritedUnitDiffersFromTheDoseUnit() throws Exception {
+        String carrier = """
+                {"version":1,"quantityUnit":null,"fields":{"quantity":"30","unit":"caplet",
+                "unitName":"tablet","prn":null,"cds_dispense_unit_copied":"1"}}
+                """;
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", carrier)
+                + "</ResidualInfo><DrugName>Synthetic medication</DrugName>"
+                + "<DosageUnitOfMeasure>caplet</DosageUnitOfMeasure><Quantity>30</Quantity>");
+
+        var retained = new CdsMedicationResidualReader(fields).read(record);
+        assertThat(retained.dispensing().unitName()).isEqualTo("tablet");
+        assertThat(retained.dispensing().quantityUnit("30")).isNull();
+        var imported = new CdsClinicalNormalizationService(fields).medication(record);
+        assertThat(imported.quantity()).isEqualTo("30");
+        assertThat(imported.quantityUnit()).isNull();
+        assertThat(imported.sourceRequiresReconciliation()).isTrue();
+        assertThat(imported.diagnostics()).extracting(diagnostic -> diagnostic.code())
+                .contains(io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT);
+    }
+
+    @ParameterizedTest
     @CsvSource({"30,30 tablet,true", "30,30 tablets,false", "30,30,false", "30,,false", ",30 tablet,false"})
     void shouldRequireIndependentQuantityEvidence_whenAHistoricalCarrierHasEqualUnits(
             String quantity, String publishedQuantity, boolean confirmed) throws Exception {

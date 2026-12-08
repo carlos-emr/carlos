@@ -2,6 +2,10 @@
 -- Older OSCAR installations can already have wider columns. Collect only required
 -- changes before rebuilding the table, preserving its defaults and existing values.
 DROP PROCEDURE IF EXISTS carlos_widen_favorite_field_59;
+DROP PROCEDURE IF EXISTS carlos_widen_favorites_59;
+-- Routines retain their creation mode. Reparse stored defaults with backslash escapes enabled.
+SET @carlos_widen_sql_mode = @@SESSION.sql_mode;
+SET SESSION sql_mode = TRIM(BOTH ',' FROM REPLACE(CONCAT(',', @carlos_widen_sql_mode, ','), ',NO_BACKSLASH_ESCAPES,', ','));
 DELIMITER $$
 CREATE PROCEDURE carlos_widen_favorite_field_59(
     IN field_name VARCHAR(64), IN required_type VARCHAR(32), IN required_length INT,
@@ -78,25 +82,34 @@ BEGIN
                 IF(COALESCE(old_comment, '') = '', '', CONCAT(' COMMENT ', QUOTE(old_comment)))));
     END IF;
 END$$
+
+CREATE PROCEDURE carlos_widen_favorites_59()
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE alterations LONGTEXT DEFAULT '';
+    CALL carlos_widen_favorite_field_59('customName', 'VARCHAR(120)', 120, alterations);
+    CALL carlos_widen_favorite_field_59('freqcode', 'VARCHAR(120)', 120, alterations);
+    CALL carlos_widen_favorite_field_59('duration', 'VARCHAR(1024)', 1024, alterations);
+    CALL carlos_widen_favorite_field_59('quantity', 'VARCHAR(1024)', 1024, alterations);
+    CALL carlos_widen_favorite_field_59('repeat', 'INT', 0, alterations);
+    CALL carlos_widen_favorite_field_59('special', 'MEDIUMTEXT', 0, alterations);
+    CALL carlos_widen_favorite_field_59('unit', 'VARCHAR(50)', 50, alterations);
+    CALL carlos_widen_favorite_field_59('method', 'VARCHAR(50)', 50, alterations);
+    CALL carlos_widen_favorite_field_59('route', 'VARCHAR(120)', 120, alterations);
+    CALL carlos_widen_favorite_field_59('drug_form', 'VARCHAR(120)', 120, alterations);
+    CALL carlos_widen_favorite_field_59('unitName', 'VARCHAR(50)', 50, alterations);
+    IF alterations <> '' THEN
+        SET @carlos_favorite_ddl = CONCAT('ALTER TABLE favorites ', alterations);
+        PREPARE carlos_favorite_stmt FROM @carlos_favorite_ddl;
+        EXECUTE carlos_favorite_stmt;
+        DEALLOCATE PREPARE carlos_favorite_stmt;
+    END IF;
+END$$
 DELIMITER ;
 
-SET @carlos_favorite_alterations = '';
-CALL carlos_widen_favorite_field_59('customName', 'VARCHAR(120)', 120, @carlos_favorite_alterations);
-CALL carlos_widen_favorite_field_59('freqcode', 'VARCHAR(120)', 120, @carlos_favorite_alterations);
-CALL carlos_widen_favorite_field_59('duration', 'VARCHAR(1024)', 1024, @carlos_favorite_alterations);
-CALL carlos_widen_favorite_field_59('quantity', 'VARCHAR(1024)', 1024, @carlos_favorite_alterations);
-CALL carlos_widen_favorite_field_59('repeat', 'INT', 0, @carlos_favorite_alterations);
-CALL carlos_widen_favorite_field_59('special', 'MEDIUMTEXT', 0, @carlos_favorite_alterations);
-CALL carlos_widen_favorite_field_59('unit', 'VARCHAR(50)', 50, @carlos_favorite_alterations);
-CALL carlos_widen_favorite_field_59('method', 'VARCHAR(50)', 50, @carlos_favorite_alterations);
-CALL carlos_widen_favorite_field_59('route', 'VARCHAR(120)', 120, @carlos_favorite_alterations);
-CALL carlos_widen_favorite_field_59('drug_form', 'VARCHAR(120)', 120, @carlos_favorite_alterations);
-CALL carlos_widen_favorite_field_59('unitName', 'VARCHAR(50)', 50, @carlos_favorite_alterations);
-SET @carlos_favorite_ddl = IF(@carlos_favorite_alterations = '', 'DO 0',
-    CONCAT('ALTER TABLE favorites ', @carlos_favorite_alterations));
-PREPARE carlos_favorite_stmt FROM @carlos_favorite_ddl;
-EXECUTE carlos_favorite_stmt;
-DEALLOCATE PREPARE carlos_favorite_stmt;
+SET SESSION sql_mode = @carlos_widen_sql_mode;
+SET @carlos_widen_sql_mode = NULL;
+CALL carlos_widen_favorites_59();
+DROP PROCEDURE carlos_widen_favorites_59;
 DROP PROCEDURE carlos_widen_favorite_field_59;
-SET @carlos_favorite_alterations = NULL;
 SET @carlos_favorite_ddl = NULL;

@@ -41,6 +41,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.LimitedUseCode" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.DoseText" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxDrugData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxCodesData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
@@ -200,6 +201,10 @@
                     (durationValid ? frm.quantity : durationControl).focus();
                     return;
                 }
+                if (frm.endDate && needsFavoriteEndDate()) {
+                    frm.endDate.min = frm.rxDate.value.trim();
+                    if (!frm.endDate.reportValidity()) return;
+                }
                 if ((Number(frm.takeMin?.value) > 0) !== (Number(frm.takeMax?.value) > 0) && !frm.special?.value.trim()) {
                     alert(frm.takeOther.placeholder);
                     frm.takeOther.focus();
@@ -252,7 +257,40 @@
                 document.getElementById(id).hidden = valid;
             }
 
+            function unchangedFavoriteCourse() {
+                const original = frm.duration.dataset;
+                return original?.favoriteDuration === frm.duration.value && original.favoriteUnit === frm.durationUnit.value;
+            }
+
+            function needsFavoriteEndDate() {
+                if (unchangedFavoriteCourse()) return true;
+                // An accepted positive replacement course has a calculated end. A cleared course
+                // can still exceed the date range when its time-based supply includes every fill.
+                if (Number(frm.duration.value) !== 0) return false;
+                const unit = (frm.unitName?.value || '').toLowerCase();
+                const daysPerUnit = {d: 1, day: 1, days: 1, w: 7, wk: 7, wks: 7, week: 7, weeks: 7,
+                    m: 30, mo: 30, mos: 30, month: 30, months: 30}[unit];
+                if (typeof daysPerUnit !== 'number') return false;
+                // The unchanged display may include its unit ("30 days"); the staged amount is "30".
+                const supply = frm.quantity.value === frm.quantity.defaultValue
+                        ? frm.endDate.dataset.stagedQuantity : frm.quantity.value;
+                const parts = /^\+?(?:(\d+)\/(\d+)|(\d*)(?:\.(\d*))?)$/.exec(supply.trim());
+                if (!parts) return false;
+                const decimals = parts[4] || '';
+                const numerator = BigInt(parts[1] || (parts[3] || '0') + decimals);
+                const denominator = parts[2] ? BigInt(parts[2]) : 10n ** BigInt(decimals.length);
+                const days = availableCourseDays();
+                const fills = 1 + Math.max(0, Number(frm.repeat.value));
+                return Number.isSafeInteger(days) && Number.isSafeInteger(fills) && denominator > 0n
+                        && numerator * BigInt(daysPerUnit) * BigInt(fills) > BigInt(days) * denominator;
+            }
+
+            function availableCourseDays() {
+                return (Date.UTC(9999, 11, 31) - Date.parse(frm.rxDate.value.trim())) / 86400000;
+            }
+
             function validCourse() {
+                if (unchangedFavoriteCourse()) return true;
                 var value = frm.duration.value.trim();
                 if (!value) return true;
                 var whole = /^(?:\d+(?:\.0*)?|\.0+)$/.test(value);
@@ -261,9 +299,7 @@
                 var course = Number(value);
                 if (course === 0) return true;
                 var daysPerUnit = {D: 1, W: 7, M: 30}[frm.durationUnit.value];
-                var start = Date.parse(frm.rxDate.value.trim());
-                var availableDays = (Date.UTC(9999, 11, 31) - start) / 86400000;
-                return course * daysPerUnit * (1 + Math.max(0, Number(frm.repeat.value))) <= availableDays;
+                return course * daysPerUnit * (1 + Math.max(0, Number(frm.repeat.value))) <= availableCourseDays();
             }
 
             function chkQty(value) {
@@ -271,7 +307,7 @@
                 // A missing historical amount is distinct from zero. Authored quantities can also be unchanged.
                 if (!amount) return value === '' && frm.quantity.defaultValue === '';
                 if (value === frm.quantity.defaultValue) return true;
-                return /^(?:(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|\d+\/0*[1-9]\d*)$/.test(amount);
+                return /^(?:\d+(?:\.\d*)?|\.\d+|\d+\/0*[1-9]\d*)$/.test(amount);
             }
 
             function changeDuration() {
@@ -1386,6 +1422,16 @@
                                 </tr>
 
 
+                                <% if (stagedDose != null && stagedDose.isFavoriteEndDateRequired()) { %>
+                                <tr>
+                                    <td colspan=2><label for="endDate"><fmt:message key="WriteScript.endDate"/></label>:</td>
+                                    <td colspan=2><input type="date" id="endDate" name="endDate" required
+                                            data-staged-quantity="<carlos:encode value='<%= DoseText.ofNumericText(stagedDose.getQuantity()) %>' context="htmlAttribute"/>"
+                                            aria-describedby="favoriteEndHelp" value="<carlos:encode value='<%= RxUtil.DateToString(stagedDose.getAuthoredFavoriteEndDate(), "yyyy-MM-dd") %>' context="htmlAttribute"/>"/>
+                                        <span id="favoriteEndHelp"><fmt:message key="WriteScript.favoriteCourseEndDate"/></span>
+                                    </td>
+                                </tr>
+                                <% } %>
                                 <tr>
                                     <td colspan=2><label class="rx-visually-hidden" for="legacyDoseMethod"><fmt:message key="WriteScript.method"/></label>
                                         <select id="legacyDoseMethod" name="method"
@@ -1519,10 +1565,18 @@
                                         <select
                                                 name="durationUnit" style="width:80px"
                                                 onchange="javascript:calcQty();">
+                                            <% if (stagedDose != null && stagedDose.isFavoriteCourse() && isEmpty(stagedDose.getDurationUnit())) { %>
+                                            <option value="" selected></option>
+                                            <% } %>
                                             <option value="D"><fmt:message key="WriteScript.msgDays"/></option>
                                             <option value="W"><fmt:message key="WriteScript.msgWeeks"/></option>
                                             <option value="M"><fmt:message key="WriteScript.msgMonths"/></option>
-                                        </select> <input type="hidden" name="duration" id="duration" value="<carlos:encode value='<%= thisForm.getDuration() %>' context="htmlAttribute"/>"/>
+                                        </select> <input type="hidden" name="duration" id="duration"
+                                                <% if (stagedDose != null && stagedDose.isFavoriteCourse()) { %>
+                                                data-favorite-duration="<carlos:encode value='<%= stagedDose.getDuration() %>' context="htmlAttribute"/>"
+                                                data-favorite-unit="<carlos:encode value='<%= stagedDose.getDurationUnit() %>' context="htmlAttribute"/>"
+                                                <% } %>
+                                                value="<carlos:encode value='<%= thisForm.getDuration() %>' context="htmlAttribute"/>"/>
                                         <span id="durationError" role="alert" hidden><fmt:message key="WriteScript.invalidCourseDuration"/></span>
                                         <script language=javascript>
                                             frm.txtDuration.value = frm.duration.value;

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentLink.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "13e18077ffdcb295ebe874b7582f848409eb64c8"
+  },
+  "evidenceSha256": "e1ced3f1f4aec68d5359d69f9cbfa2baef0e546c9c1df0c501c376e7e5acfb1c"
+}

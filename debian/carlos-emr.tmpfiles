@@ -20,14 +20,16 @@ d /run/carlos-emr                                 0750 carlos        carlos -
 
 # --- state ------------------------------------------------------------------
 d /var/lib/carlos-emr                             0755 root          root   -
-# Tomcat's writable state: the JSP work directory, the servlet temp directory,
-# a lib directory a site can drop a JDBC driver or JCE provider into, and the
-# java.util.prefs root (a JVM that cannot write one logs a warning per start).
-d /var/lib/carlos-emr/catalina                    0750 carlos        carlos -
-d /var/lib/carlos-emr/catalina/webapps            0750 carlos        carlos -
+# Tomcat's CATALINA_BASE layout: the base directory, empty appBase (webapps),
+# and operator-managed lib directory (for site JDBC drivers or JCE providers)
+# are root-owned so the `carlos` service account cannot plant exploded webapps,
+# Common-ClassLoader jars, bin/setenv.sh hooks, or replace the conf/logs
+# symlinks. Only work, temp, and prefs are writable by `carlos` at runtime.
+d /var/lib/carlos-emr/catalina                    0750 root          carlos -
+d /var/lib/carlos-emr/catalina/webapps            0550 root          carlos -
 d /var/lib/carlos-emr/catalina/work               0750 carlos        carlos -
 d /var/lib/carlos-emr/catalina/temp               0750 carlos        carlos -
-d /var/lib/carlos-emr/catalina/lib                0750 carlos        carlos -
+d /var/lib/carlos-emr/catalina/lib                0750 root          carlos -
 d /var/lib/carlos-emr/catalina/prefs              0750 carlos        carlos -
 # (The former /var/lib/carlos-emr/browser HOME for an in-JVM-spawned Chromium is
 # gone: the render browser now runs under carlos-emr-render-browser as

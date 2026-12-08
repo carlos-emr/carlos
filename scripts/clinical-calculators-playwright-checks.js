@@ -225,6 +225,8 @@ async function openCalculator(context, chartPage, linkText, recorder, timeout) {
     context, label: 'calculators-index', recorder, timeout,
   });
 
+  assert(await index.getByRole('link', {name: /Framingham.*UKPDS/i}).count() === 0,
+    'The retired Framingham/UKPDS calculator is still offered in this chart');
   const link = index.locator('a').filter({ hasText: linkText }).first();
   assert(await link.count() > 0, `The calculators index offers no "${linkText}" link`);
   // popperup() opens the calculator and then close()s the index window itself.
@@ -392,119 +394,17 @@ async function checkCoronaryRisk(context, chartPage, recorder, timeout) {
 }
 
 /** Every computed figure cell on the riskcalc page and which one is highlighted. */
-async function riskTable(page) {
-  return page.evaluate(() => {
-    const cells = Array.from(document.querySelectorAll('td[id]'))
-      .filter((cell) => /^(?:bp\d+c\d+|UKPDS_bp\d+c\d+h\d+)$/.test(cell.id));
-    return {
-      filled: cells.filter((cell) => /^≥?\d+%$/.test(cell.textContent.trim())).length,
-      empty: cells.filter((cell) => cell.textContent.trim() === '').length,
-      total: cells.length,
-      bold: cells.filter((cell) => cell.style.fontWeight === 'bold').map((cell) => cell.id),
-      nan: /NaN|Infinity/.test(document.body.innerText),
-      refused: (document.getElementById('riskInputRefused') || { textContent: '' }).textContent,
-    };
-  });
-}
-
-async function fillRiskInputs(page, values) {
-  for (const [field, value] of Object.entries(values)) {
-    await page.locator(`#${field}`).fill(value);
+/** Both saved calculator entry points must refuse the signed-in clinician before loading a risk figure. */
+async function assertRetiredRiskBookmarks(context, baseUrl) {
+  for (const file of ['index.html', 'diabetic.html']) {
+    const url = appCalculatorUrl(baseUrl, file);
+    const response = await context.request.get(url, {maxRedirects: 0});
+    assert(response.status() === 403, 'A saved Framingham/UKPDS bookmark still serves the calculator: ' + file);
   }
 }
 
-/** Compute a valid entry and assert a full table with exactly the expected cell highlighted. */
-async function assertRiskComputed(page, values, cell, label, timeout) {
-  await fillRiskInputs(page, values);
-  await page.locator('input.btn[value="Calculate"]').click({ timeout });
-  const table = await riskTable(page);
-  assert(table.refused === '', `${label}: a valid entry was refused: ${table.refused}`);
-  assert(table.total > 0 && table.filled === table.total,
-    `${label}: only ${table.filled} of ${table.total} risk cells show a percentage`);
-  assert(!table.nan, `${label}: the page shows NaN or Infinity for a valid entry`);
-  assert(table.bold.length === 1 && table.bold[0] === cell,
-    `${label}: expected ${cell} highlighted for ${JSON.stringify(values)}, found ${JSON.stringify(table.bold)}`);
-}
-
-/** Enter one unusable box and prove the page refused it and left no answer standing. */
-async function assertRiskRefused(page, valid, scenario, label, timeout) {
-  await fillRiskInputs(page, valid);
-  for (const [field, value] of Object.entries(scenario.values || {})) await page.locator(`#${field}`).fill(value);
-  await page.locator(`#${scenario.field}`).fill(scenario.value);
-  await page.locator('input.btn[value="Calculate"]').click({ timeout });
-  const table = await riskTable(page);
-  assert(scenario.says.test(table.refused) && /Nothing has been calculated/.test(table.refused),
-    `${label}, ${scenario.why}: ${scenario.field}=${JSON.stringify(scenario.value)} should be refused naming the `
-    + `box and its range; the page says ${JSON.stringify(table.refused)}`);
-  assert(table.empty === table.total && table.bold.length === 0,
-    `${label}, ${scenario.why}: refused, yet ${table.total - table.empty} risk cell(s) still show a figure `
-    + `and ${table.bold.length} are highlighted; a clinician would read them`);
-  assert(await page.locator(`#${scenario.field}`).getAttribute('aria-invalid') === 'true',
-    `${label}, ${scenario.why}: the box to correct is not marked invalid`);
-  assert(await page.locator(`#${scenario.field}`).inputValue() === scenario.value,
-    `${label}, ${scenario.why}: the typed value was rewritten instead of refused`);
-}
-
-/**
- * Framingham, then UKPDS through the page's own "Is the patient diabetic?"
- * link. The chart's patient must arrive in the form first.
- */
-async function checkFraminghamUkpds(context, chartPage, recorder, timeout) {
-  const page = await openCalculator(context, chartPage, 'Framingham/UKPDS', recorder, timeout);
-  try {
-    const params = new URL(page.url()).searchParams;
-    assert(params.has('age') && params.has('sex'),
-      `the Calculators index opened the risk calculator without the patient's sex and age: ${page.url()}`);
-    const age = params.get('age');
-    assert(await page.locator('#cAge').inputValue() === age,
-      `the chart passed age ${JSON.stringify(age)} but the calculator shows ${JSON.stringify(await page.locator('#cAge').inputValue())}`);
-    if (params.get('sex') === 'F' || params.get('sex') === 'M') {
-      const sexBox = params.get('sex') === 'F' ? '#cFemale' : '#cMale';
-      assert(await page.locator(sexBox).isChecked(), `the chart passed sex ${params.get('sex')} but it is not selected`);
-    }
-    const onLoad = await riskTable(page);
-    if (/^\d+$/.test(age) && Number(age) >= 30 && Number(age) <= 75) {
-      assert(onLoad.refused === '' && onLoad.filled === onLoad.total,
-        `the chart's age ${age} is inside the table yet the page did not compute on load: ${onLoad.refused}`);
-    } else {
-      assert(/age as a whole number from 30 to 75|covers ages 30 to 75/.test(onLoad.refused)
-        && onLoad.empty === onLoad.total,
-        `the chart's age ${JSON.stringify(age)} is outside the table, so the page must refuse it on load, `
-        + 'not answer for another age');
-    }
-
-    const refused = [];
-    await assertRiskComputed(page, FRAMINGHAM_VALID, FRAMINGHAM_VALID_CELL, 'Framingham', timeout);
-    for (const scenario of FRAMINGHAM_REFUSALS) {
-      await assertRiskRefused(page, FRAMINGHAM_VALID, scenario, 'Framingham', timeout);
-      refused.push(`Framingham: ${scenario.why}`);
-    }
-    await assertRiskComputed(page, FRAMINGHAM_VALID, FRAMINGHAM_VALID_CELL, 'Framingham after refusals', timeout);
-
-    // The switch link carries the patient as currently entered, not the chart's
-    // original query, so a corrected age or sex survives the switch.
-    const typedAge = await page.locator('#cAge').inputValue();
-    const typedSex = await page.locator('#cFemale').isChecked() ? 'F' : 'M';
-    await Promise.all([
-      page.waitForURL(/riskcalc\/diabetic\.html/, { timeout }),
-      page.locator('#otherCalculator').click({ timeout }),
-    ]);
-    await page.waitForLoadState('domcontentloaded', { timeout });
-    const switched = new URL(page.url()).searchParams;
-    assert(switched.get('age') === typedAge && switched.get('sex') === typedSex,
-      `the diabetic page did not receive the patient as entered (sex ${typedSex}, age ${typedAge}): ${page.url()}`);
-    assert(await page.locator('#cAge').inputValue() === typedAge,
-      'the diabetic page did not prefill the age it was given');
-    await assertRiskComputed(page, UKPDS_VALID, UKPDS_VALID_CELL, 'UKPDS', timeout);
-    for (const scenario of UKPDS_REFUSALS) {
-      await assertRiskRefused(page, UKPDS_VALID, scenario, 'UKPDS', timeout);
-      refused.push(`UKPDS: ${scenario.why}`);
-    }
-    await assertRiskComputed(page, UKPDS_VALID, UKPDS_VALID_CELL, 'UKPDS after refusals', timeout);
-    return { refused };
-  } finally {
-    await page.close().catch(() => {});
-  }
+function appCalculatorUrl(baseUrl, file) {
+  return String(baseUrl).replace(/\/$/, '') + '/encounter/calculators/riskcalc/' + file;
 }
 
 async function checkArithmetic(context, chartPage, recorder, timeout) {
@@ -550,7 +450,7 @@ async function main() {
     const fracture = await checkFractureRisk(context, chartPage, recorder, timeout);
     const coronary = await checkCoronaryRisk(context, chartPage, recorder, timeout);
     const arithmetic = await checkArithmetic(context, chartPage, recorder, timeout);
-    const risk = await checkFraminghamUkpds(context, chartPage, recorder, timeout);
+    await assertRetiredRiskBookmarks(context, config.baseUrl);
 
     // A floor, not a formality. Everything above is inside a loop over a table;
     // an empty table would leave every assertion unexecuted and the check would
@@ -563,14 +463,10 @@ async function main() {
       + 'the table holds more, so the loop did not execute');
     assert(arithmetic.length >= 4,
       `Only ${arithmetic.length} arithmetic sequence(s) ran; the table holds more, so the loop did not execute`);
-    assert(risk.refused.length >= 8,
-      `Only ${risk.refused.length} Framingham/UKPDS refusal(s) ran; the tables hold more, so the loop did not execute`);
-
     assertStrictPage(recorder);
     console.log(`  verified ${fracture.computed.length} fracture-risk scenario(s), refused ${fracture.refused.length} `
-      + `fracture and ${coronary.refused.length} coronary age(s), ${arithmetic.length} arithmetic sequence(s), `
-      + `and ${risk.refused.length} Framingham/UKPDS box(es)`);
-    return { fracture, coronary, arithmetic, risk };
+      + `fracture and ${coronary.refused.length} coronary age(s), ${arithmetic.length} arithmetic sequences and both retired bookmarks`);
+    return { fracture, coronary, arithmetic };
   } finally {
     await closeBrowserWithChartCleanup(browser, config.baseUrl);
   }
@@ -583,5 +479,5 @@ if (require.main === module) {
 module.exports = {
   ARITHMETIC_CASES, CORONARY_OUTSIDE_TABLE_AGES, FRACTURE_BELOW_TABLE_AGE, FRACTURE_CASES, FRAMINGHAM_REFUSALS,
   FRAMINGHAM_VALID, FRAMINGHAM_VALID_CELL, INVALID_AGE_CASES, REFUSED_AGE_TEXT, T_SCORES, UKPDS_REFUSALS, UKPDS_VALID,
-  UKPDS_VALID_CELL, main, openCalculator, parsePointCount, parsePrediction,
+  UKPDS_VALID_CELL, assertRetiredRiskBookmarks, main, openCalculator, parsePointCount, parsePrediction,
 };

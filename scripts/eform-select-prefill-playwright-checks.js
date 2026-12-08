@@ -44,6 +44,7 @@ const TEMPLATE = '<html><head><title>Select prefill fixture</title></head><body>
   + '</select>'
   + '<select name="NbspPick" id="NbspPick">'
   + '<option>Not done</option>'
+  + '<optgroup label="Archived" disabled><option>Not&nbsp;done</option></optgroup>'
   + '<option>Not&nbsp;done</option>'
   + '</select>'
   + '<input type="text" name="MatchCount" id="MatchCount" oscarDB="e$count#Choice" var$value="{Choice}">'
@@ -64,6 +65,7 @@ async function saveViaToolbar(page, label) {
 async function workflow(s) {
   const name = `${s.marker} select prefill`;
   s.cleanup(() => {
+    const savedIds = s.sql.rows('SELECT fdid FROM eform_data WHERE form_name=?', [name]).map(([id]) => id);
     s.sql.execute(`DELETE FROM EFormDocs WHERE fdid IN
       (SELECT fdid FROM eform_data WHERE fid IN (SELECT fid FROM eform WHERE form_name=?))`, [name]);
     s.sql.execute(`DELETE FROM eform_values WHERE fdid IN
@@ -72,6 +74,12 @@ async function workflow(s) {
     s.sql.execute('DELETE FROM eform WHERE form_name=?', [name]);
     h.assert(s.sql.value('SELECT COUNT(*) FROM eform WHERE form_name=?', [name]) === '0',
       'Owned select prefill template remains');
+    h.assert(s.sql.value('SELECT COUNT(*) FROM eform_data WHERE form_name=?', [name]) === '0',
+      'Owned select prefill revisions remain');
+    for (const id of savedIds) {
+      h.assert(s.sql.value('SELECT COUNT(*) FROM eform_values WHERE fdid=?', [id]) === '0',
+        'Owned select prefill values remain');
+    }
   });
 
   s.sql.execute(`INSERT INTO eform (form_name,file_name,subject,form_date,form_time,form_creator,status,
@@ -112,7 +120,7 @@ async function workflow(s) {
     const matchCount = await page.locator('#MatchCount').inputValue();
     h.assert(matchCount === '0', `Expected initial #MatchCount to be "0", got ${JSON.stringify(matchCount)}`);
 
-    await page.locator('#NbspPick').selectOption({ index: 1 });
+    await page.locator('#NbspPick').selectOption({ index: 2 });
     const nbspSelected = await page.locator('#NbspPick').inputValue();
     h.assert(nbspSelected === 'Not\u00a0done', `Expected #NbspPick to be "Not\\u00a0done", got ${JSON.stringify(nbspSelected)}`);
 
@@ -136,8 +144,10 @@ async function workflow(s) {
     const reopenedNbspIndex = await page.evaluate(() => document.getElementById('NbspPick').selectedIndex);
     const reopenedNbspVal = await page.locator('#NbspPick').inputValue();
     h.assert(reopenedChoice === 'Yes', `Reopened #Choice expected "Yes", got ${JSON.stringify(reopenedChoice)}`);
-    h.assert(reopenedNbspIndex === 1 && reopenedNbspVal === 'Not\u00a0done',
-      `Reopened #NbspPick expected index 1 ("Not\\u00a0done"), got index=${reopenedNbspIndex} value=${JSON.stringify(reopenedNbspVal)}`);
+    h.assert(reopenedNbspIndex === 2 && reopenedNbspVal === 'Not\u00a0done',
+      `Reopened #NbspPick expected enabled index 2, got index=${reopenedNbspIndex} value=${JSON.stringify(reopenedNbspVal)}`);
+    const resubmitted = await page.locator('#NbspPick').evaluate(select => new FormData(select.form).get(select.name));
+    h.assert(resubmitted === 'Not\u00a0done', 'A resubmission omitted the reopened NBSP choice');
 
     // Opening a new instance for the same patient now sees the 1 saved "Yes" row via dependent e$count.
     await openNew();

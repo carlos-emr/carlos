@@ -103,6 +103,8 @@ def fault_routes(webapp, token, compiled):
     try:
         classes.mkdir(mode=0o755)
         created = True
+        # The lifecycle controller uses umask 077. Tomcat runs as a separate user.
+        classes.chmod(0o755)
         shutil.copyfile(compiled, classes / compiled.name)
         (classes / compiled.name).chmod(0o644)
         replace_descriptor(descriptor, installed, metadata)

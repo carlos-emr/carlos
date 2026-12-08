@@ -294,32 +294,28 @@ public class EForm extends EFormBase {
     }
 
     public void setAction(boolean unset) {
-        // sets action= in the form
+        var startTag = EFormSelectMarkup.firstLiveFormStartTag(this.formHtml);
+        if (startTag == null) return;
         StringBuilder html = new StringBuilder(this.formHtml);
-        int index = StringBuilderUtils.indexOfIgnoreCase(html, "<form", 0);
-        int endtag = html.indexOf(">", index + 1);
-        // Remove existing action, method, and name attributes from the form tag.
-        if (index < 0) return;
+        int index = startTag.start().pos();
+        int endtag = startTag.end().pos() - 1;
 
         int pointer, pointer2;
         while (((pointer = StringBuilderUtils.indexOfIgnoreCase(html, " action=", index)) >= 0) && (pointer < endtag)) {
             pointer2 = nextSpot(html, pointer + 1);
             html = html.delete(pointer, pointer2);
-            endtag = html.indexOf(">", index + 1);
+            endtag -= pointer2 - pointer;
         }
         while (((pointer = StringBuilderUtils.indexOfIgnoreCase(html, " method=", index)) >= 0) && (pointer < endtag)) {
             pointer2 = nextSpot(html, pointer + 1);
             html = html.delete(pointer, pointer2);
-            endtag = html.indexOf(">", index + 1);
+            endtag -= pointer2 - pointer;
         }
         pointer = StringBuilderUtils.indexOfIgnoreCase(html, " name=", index);
         String name = "name=\"saveEForm\" ";
         if ((pointer >= 0) && (pointer < endtag)) {
-            pointer2 = nextSpot(html, pointer + 1);
-            endtag = html.indexOf(">", index + 1);
             name = "";
         }
-        if (index < 0) return;
         if (unset) {
             this.formHtml = html.toString();
             return;
@@ -340,7 +336,7 @@ public class EForm extends EFormBase {
     public void setSubmissionToken(String token) {
         String parameter = io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.PARAMETER;
         getDocument().select("input[name=" + parameter + "]").remove();
-        Element form = getDocument().selectFirst("form");
+        Element form = EFormSelectMarkup.firstLiveForm(getDocument());
         if (form != null) {
             form.appendElement(INPUT_TAG).attr("type", HIDDEN_INPUT_TYPE).attr("name", parameter).attr(VALUE_ATTRIBUTE, token);
         }
@@ -1155,12 +1151,12 @@ public class EForm extends EFormBase {
      * selects nothing: the template default it replaces is still cleared.</p>
      */
     private static void selectSubmittedOptions(Element select, List<String> submittedValues) {
-        List<Element> options = select.select("option");
+        List<Element> options = EFormSelectMarkup.ownedOptions(select);
         List<String> wanted = select.hasAttr("multiple") ? submittedValues : submittedValues.subList(0, 1);
         Set<Element> chosen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (String value : wanted) {
-            Element match = firstUnclaimedOption(options, value, chosen, true);
-            if (match == null) match = firstUnclaimedOption(options, value, chosen, false);
+            Element match = firstUnclaimedOption(select, options, value, chosen, true);
+            if (match == null) match = firstUnclaimedOption(select, options, value, chosen, false);
             if (match != null) chosen.add(match);
         }
         for (Element option : options) {
@@ -1172,9 +1168,10 @@ public class EForm extends EFormBase {
         }
     }
 
-    private static Element firstUnclaimedOption(List<Element> options, String value, Set<Element> claimed, boolean enabledOnly) {
+    private static Element firstUnclaimedOption(Element select, List<Element> options, String value,
+            Set<Element> claimed, boolean enabledOnly) {
         for (Element option : options) {
-            if (claimed.contains(option) || (enabledOnly && option.hasAttr("disabled"))) continue;
+            if (claimed.contains(option) || (enabledOnly && EFormSelectMarkup.isDisabled(option, select))) continue;
             if (submittedOptionValue(option).equals(value)) return option;
         }
         return null;
@@ -1313,8 +1310,8 @@ public class EForm extends EFormBase {
             // entity-encoded template value ("Smith &amp; Sons") matches the raw output ("Smith & Sons"), and
             // only the select that holds this database tag is touched. A single select shows the LAST option
             // marked selected, so the template's own default after the matching option would hide the stored
-            // value: it comes out, and only that attribute does. A select with multiple, one without a match
-            // and an empty output are left to the insert alone.
+            // value. Single selects with a non-empty value pick a matching option. For an empty
+            // value, the first option with a value attribute retains the legacy default behavior.
             EFormSelectMarkup.SelectEdit edit = selectEdit(html, pointer, output);
             if (edit == null) return html;
             edit.applyTo(html);
@@ -1768,7 +1765,7 @@ public class EForm extends EFormBase {
      * @param subject the subject to supply; {@code null} is treated as empty
      */
     public void ensureSubjectInput(String subject) {
-        Element form = getDocument().selectFirst("form");
+        Element form = EFormSelectMarkup.firstLiveForm(getDocument());
         if (form != null && form.selectFirst("[name=subject]") == null) {
             // Jsoup escapes attribute values when serializing; keep the original text here.
             form.appendElement(INPUT_TAG).attr("type", HIDDEN_INPUT_TYPE).attr("name", "subject")
@@ -1806,7 +1803,7 @@ public class EForm extends EFormBase {
      * a duplicate id.
      */
     public void ensureNewFormInput() {
-        Element form = getDocument().selectFirst("form");
+        Element form = EFormSelectMarkup.firstLiveForm(getDocument());
         if (form == null) {
             return;
         }

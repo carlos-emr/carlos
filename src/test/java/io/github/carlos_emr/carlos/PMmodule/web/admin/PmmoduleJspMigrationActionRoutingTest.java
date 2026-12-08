@@ -43,12 +43,14 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.FunctionalCentreDao;
+import io.github.carlos_emr.carlos.commn.dto.FacilityFormDto;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.services.LookupManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -548,7 +550,7 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
         facility.setId(5);
         when(facilityDao.find(any())).thenReturn(facility);
         FacilityManager2Action action = newFacilityManagerAction();
-        action.setFacility(facility);
+        action.setFacility(FacilityFormDto.from(facility));
 
         assertThat(executeAction(action)).isEqualTo("none");
         assertThat(getMockResponse().getStatus()).isEqualTo(405);
@@ -565,13 +567,36 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
         addRequestParameter("method", "save");
         Facility facility = new Facility("FAKE facility", "FAKE contact");
         facility.setId(5);
+        when(facilityDao.find((Object) Integer.valueOf(5))).thenReturn(facility);
         when(mockLoggedInInfo.getCurrentFacility()).thenReturn(facility);
         FacilityManager2Action action = newFacilityManagerAction();
-        action.setFacility(facility);
+        action.setFacility(FacilityFormDto.from(facility));
 
         assertThat(executeAction(action)).isEqualTo("list");
         verify(facilityDao).merge(facility);
         verifySecurityCheck("_admin", "w");
+    }
+
+    @Test
+    void shouldRefuseFacilityDispatch_whenThereIsNoSession() {
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+
+        assertThatThrownBy(() -> executeAction(newFacilityManagerAction()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(mockSecurityInfoManager, facilityDao);
+    }
+
+    @Test
+    void shouldRefuseFacilitySaveBeforeWriting_whenTheSessionIsMissing() {
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+        FacilityManager2Action action = newFacilityManagerAction();
+        action.setFacility(FacilityFormDto.from(new Facility("FAKE facility", "FAKE contact")));
+
+        assertThatThrownBy(action::save)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(facilityDao);
     }
 
     @Test

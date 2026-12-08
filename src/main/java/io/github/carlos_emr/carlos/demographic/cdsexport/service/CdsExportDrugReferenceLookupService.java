@@ -136,7 +136,12 @@ public class CdsExportDrugReferenceLookupService {
                     return null;
                 }
             } catch (NumberFormatException _) {
-                // Free-text strengths ("2.5 mg/mL") stay as authored.
+                try {
+                    double numeric = Double.parseDouble(text.strip());
+                    if (!Double.isFinite(numeric) || numeric < 0d) return null;
+                } catch (NumberFormatException notNumeric) {
+                    // Free-text strengths ("2.5 mg/mL") stay as authored.
+                }
             }
             return DoseText.ofNumericText(text);
         }

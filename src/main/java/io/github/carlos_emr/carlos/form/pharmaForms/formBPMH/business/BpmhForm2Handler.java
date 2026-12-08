@@ -120,7 +120,6 @@ public class BpmhForm2Handler {
     private DrugDao drugDao;
     private DrugReasonDao drugReasonDao;
     private ProviderDao providerDao;
-    private OscarAppointmentDao appointmentDao;
     private Icd9Dao icd9Dao;
     private Icd9SynonymDao dxCodeTranslationsDao;
     private FormBPMHDao formBPMHDao;
@@ -138,7 +137,6 @@ public class BpmhForm2Handler {
      * DrugDao drugDao;
      * DrugReasonDao drugReasonDao;
      * ProviderDao providerDao;
-     * OscarAppointmentDao appointmentDao;
      * Icd9Dao icd9Dao;
      * DxCodeTranslationsDao dxCodeTranslationsDao;
      * FormBPMHDao formBPMHDao;
@@ -163,7 +161,6 @@ public class BpmhForm2Handler {
         setDrugDao((DrugDao) SpringUtils.getBean(DrugDao.class));
         setDrugReasonDao((DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class));
         setProviderDao((ProviderDao) SpringUtils.getBean(ProviderDao.class));
-        setAppointmentDao((OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class));
         setIcd9Dao((Icd9Dao) SpringUtils.getBean(Icd9Dao.class));
         setDxCodeTranslationsDao((Icd9SynonymDao) SpringUtils.getBean(Icd9SynonymDao.class));
         setFormBPMHDao((FormBPMHDao) SpringUtils.getBean(FormBPMHDao.class));
@@ -189,7 +186,6 @@ public class BpmhForm2Handler {
         }
 
         Demographic formBeanDemographic = null;
-        Provider formBeanProvider = null;
         String familyDrName = "";
         String familyDrPhone = "";
         String familyDrFax = "";
@@ -207,8 +203,8 @@ public class BpmhForm2Handler {
             getBpmhFormBean().setEditDate(getFormHistory().getFormEdited());
             var history = medicationHistory(getFormHistory().getDrugs(), getFormHistory().getProviderNo());
             formBeanAllergyList = historyRows(readHistory(getFormHistory().getAllergies()), Allergy.class);
-            formBeanProvider = history.providerNo() == null ? historicalProvider(getFormHistory().getProviderNo())
-                    : getProviderDao().getProvider(history.providerNo());
+            getBpmhFormBean().setProvider(history.providerNo() == null ? historicalProvider(getFormHistory().getProviderNo())
+                    : getProviderDao().getProvider(history.providerNo()));
             formBeanDrugList = history.rows();
             familyDrName = getFormHistory().getFamilyDrName();
             familyDrPhone = getFormHistory().getFamilyDrPhone();
@@ -225,10 +221,6 @@ public class BpmhForm2Handler {
 
         setFormBeanDemographic(formBeanDemographic);
         logger.debug("Setting Demographic");
-
-        if (getFormHistory() == null) setFormBeanProvider(formBeanProvider);
-        else getBpmhFormBean().setProvider(formBeanProvider);
-        logger.debug("Setting Provider");
 
         setFormBeanFamilyDoctor(familyDrName, familyDrPhone, familyDrFax);
         logger.debug("Setting Family Doctor");
@@ -402,45 +394,6 @@ public class BpmhForm2Handler {
         getBpmhFormBean().setDemographic(demographic);
     }
 
-    public void setFormBeanProvider(Provider provider) {
-
-        List<Appointment> appointmentList = null;
-        List<Provider> providerList = null;
-        Appointment lastAppointment = null;
-
-        if (provider == null) {
-
-            appointmentList = getAppointmentDao().getAppointmentHistory(demographicNo, 0, 3);
-            providerList = getProviderDao().getProviderByPatientId(demographicNo);
-
-            logger.debug("Found " + appointmentList.size() + " appointments for this patient.");
-
-            if ((appointmentList != null) && (appointmentList.size() > 0)) {
-                lastAppointment = appointmentList.get(0);
-            }
-
-            if (providerList != null && providerList.size() > 0) {
-                provider = providerList.get(0);
-            }
-
-            // check other sources.
-            if ((provider == null) && (lastAppointment != null)) {
-                provider = getProviderDao().getProvider(lastAppointment.getProviderNo());
-            }
-
-            // the prepared-on date is the same as the last appointment
-            if (lastAppointment != null) {
-
-                logger.debug("Setting Form Prepared Date");
-                getBpmhFormBean().setFormDate(lastAppointment.getAppointmentDate());
-            }
-
-        }
-
-        getBpmhFormBean().setProvider(provider);
-
-    }
-
     /**
      * Sets the family Dr. Field of the BPMH form.
      * First checks the Demographic if FP is set, then checks the
@@ -586,7 +539,8 @@ public class BpmhForm2Handler {
 
             if (drugList != null) {
                 // Use the numeric source position, retaining DAO order among equal positions.
-                var dispensing = CdsImportedDispenseUnitResolver.resolve(drugList);
+                var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugList,
+                        getDrugDao()::findByDemographicId);
                 List<Drug> ordered = new ArrayList<>(drugList);
                 ordered.sort(Comparator.comparing(Drug::getPosition, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(Drug::getId));
@@ -824,14 +778,6 @@ public class BpmhForm2Handler {
 
     public void setProviderDao(ProviderDao providerDao) {
         this.providerDao = providerDao;
-    }
-
-    public OscarAppointmentDao getAppointmentDao() {
-        return appointmentDao;
-    }
-
-    public void setAppointmentDao(OscarAppointmentDao appointmentDao) {
-        this.appointmentDao = appointmentDao;
     }
 
     public Icd9Dao getIcd9Dao() {

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
+import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
 import java.nio.file.Files;
@@ -61,6 +62,24 @@ class ReportConnectionLeaseIntegrationTest {
     void cleanup() throws Exception {
         if (database != null) {
             database.close();
+        }
+    }
+
+    @Test
+    void shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(mariaDb);
+        var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> {
+            var connection = direct.getConnection();
+            try (var statement = connection.createStatement()) {
+                statement.execute("SET SESSION max_statement_time = 1");
+            }
+            return connection;
+        }, (sql, ignored) -> LegacyJdbcQuery.trustedReportSelectSql(sql), Properties::new);
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        try (var run = service.open(10);
+                var rows = run.query("SELECT @@SESSION.max_statement_time", new Object[0], 2, deadline)) {
+            assertTrue(rows.next());
+            assertEquals(10, rows.getInt(1));
         }
     }
 
@@ -174,13 +193,14 @@ class ReportConnectionLeaseIntegrationTest {
                 try (var statement = report.createStatement()) {
                     statement.setQueryTimeout(ReportResultBudget.TIMEOUT_SECONDS);
                     try (var rows = statement.executeQuery(mariaDb
-                            ? "SELECT SLEEP(20) AS report_delay" : "CALL QUALIFICATION_SLEEP(20000)")) {
+                            ? "SELECT SLEEP(25) AS report_delay" : "CALL QUALIFICATION_SLEEP(25000)")) {
                         return rows.next();
                     }
                 }
             });
             awaitExecuting(executor, session, query);
-            // Apply pressure after the former 15-second expiry and while the report is executing.
+            // Even with the five-second observation budget, this applies pressure during the
+            // 25-second query and after the former 15-second expiry.
             var pressure = executor.schedule(() -> {
                 assertFalse(query.isDone(), "Near-capacity pressure must occur during the report query");
                 return borrowAndCountActive(pool);

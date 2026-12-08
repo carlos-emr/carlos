@@ -196,8 +196,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     /** Verify after identifying the actual source product, and before writing a new order. */
     public void validateRestStrengthEcho() {
         if (pendingStrengthEcho != null) {
-            MedicationDetails.legacyStrength(dosage, medicationComponents, drugForm, genericName)
-                    .requireMatchingEcho(pendingStrengthEcho.amount(), pendingStrengthEcho.unit());
+            MedicationDetails.validateRecordedDrugStrength(dosage, medicationComponents, drugForm, genericName,
+                    pendingStrengthEcho.amount(), pendingStrengthEcho.unit());
         }
     }
 
@@ -240,6 +240,10 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
 
     /** Restores same-product detail, then reconciles the written dispensing values before saving a replacement. */
     public void prepareForReplacement(Drug original) {
+        prepareForReplacement(original, original.getUnitName());
+    }
+
+    public void prepareForReplacement(Drug original, String originalDispenseUnit) {
         if (!hasSameProduct(original)) {
             validateRestStrengthEcho();
             io.github.carlos_emr.carlos.prescript.util.RxUtil.validateWrittenDispensing(this);
@@ -247,7 +251,7 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         }
         preserveUnchangedMedicationValues(original);
         validateRestStrengthEcho();
-        special = io.github.carlos_emr.carlos.prescript.util.RxUtil.reconcileDispensingInstructions(original, this);
+        special = io.github.carlos_emr.carlos.prescript.util.RxUtil.reconcileDispensingInstructions(original, this, originalDispenseUnit);
     }
 
     /**
@@ -804,9 +808,9 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         String text = StringUtils.stripToEmpty(storedQuantity);
         int amountStart = text.startsWith("+") || text.startsWith("-") ? 1 : 0;
         int amountEnd = DoseText.numberEnd(text, amountStart);
-        String suffix = text.substring(amountEnd).stripLeading();
+        String suffix = text.substring(RxUtil.skipDispenseSpace(text, amountEnd));
         if (suffix.isEmpty()) return null;
-        if (amountEnd > amountStart && isEmbeddedDispenseUnit(suffix)) return suffix;
+        if (amountEnd > amountStart && isEmbeddedDispenseUnit(suffix) && RxUtil.isDispenseUnit(suffix)) return suffix;
         throw new IllegalArgumentException("The stored dispense unit could not be determined");
     }
 
@@ -818,11 +822,13 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
      * @param suffix String text immediately following the leading decimal amount, already stripped of leading blanks
      * @return boolean {@code true} when {@code suffix} is a bounded dispense unit name (optionally with a parenthesized container size)
      */
+    // FindSecBugs IMPROPER_UNICODE: NFC classifies unit syntax only. The original unit spelling is stored.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFC classifies unit syntax only. The original unit spelling is stored.")
     public static boolean isEmbeddedDispenseUnit(String suffix) {
         if (suffix == null || suffix.isEmpty() || suffix.length() > MAX_UNIT_NAME_LENGTH) {
             return false;
         }
-        String unit = java.text.Normalizer.normalize(suffix, java.text.Normalizer.Form.NFC);
+        String unit = RxUtil.normalizeDispenseSpacing(java.text.Normalizer.normalize(suffix, java.text.Normalizer.Form.NFC));
         int index = 0;
         int words = 0;
         while (index < unit.length()) {
@@ -889,6 +895,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         restQuantitySubmitted = quantitySubmitted;
         restMinimumOmitted = !minimumSubmitted;
         restMaximumOmitted = !maximumSubmitted;
+        if (restMinimumOmitted) takeMin = null;
+        if (restMaximumOmitted) takeMax = null;
     }
 
     /**
@@ -907,8 +915,14 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         float maximum = getTakeMax();
         if (Float.isFinite(minimum) && Float.isFinite(maximum)
                 && minimum >= 0f && maximum >= 0f && (maximum == 0f || minimum <= maximum)) return;
-        if (source != null && hasSameProduct(source)
-                && Objects.equals(takeMin, source.takeMin) && Objects.equals(takeMax, source.takeMax)) return;
+        if (source != null && hasSameProduct(source)) {
+            boolean sameMinimum = Objects.equals(takeMin, source.takeMin);
+            boolean sameMaximum = Objects.equals(takeMax, source.takeMax);
+            if (sameMinimum && sameMaximum) return;
+            // A recorded legacy sentinel remains unspecified when only the other bound changes.
+            if ((sameMinimum && minimum == -1f && RxUtil.isOnlyRecordedDoseBound(maximum, minimum))
+                    || (sameMaximum && maximum == -1f && RxUtil.isOnlyRecordedDoseBound(minimum, maximum))) return;
+        }
         throw new InvalidDoseRangeException();
     }
 
@@ -941,12 +955,22 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         return takeMin == null ? 0f : takeMin;
     }
 
+    /** Returns the stored minimum, including an unrecorded bound. */
+    public Float recordedTakeMin() {
+        return takeMin;
+    }
+
     public void setTakeMin(float takeMin) {
         this.takeMin = takeMin;
     }
 
     public float getTakeMax() {
         return takeMax == null ? 0f : takeMax;
+    }
+
+    /** Returns the stored maximum, including an unrecorded bound. */
+    public Float recordedTakeMax() {
+        return takeMax;
     }
 
     public void setTakeMax(float takeMax) {

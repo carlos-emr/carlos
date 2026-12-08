@@ -18,7 +18,6 @@ import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentExtraReviewerDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -82,7 +81,7 @@ class EditDocumentJspIntegrationTest {
                 .thenReturn(new DocumentReviewService.Baseline("", "FAKE-metadata-rev-43"));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .grantRole("doctor", "x")
                 .bean(DocumentReviewService.class, REVIEWS)
                 .bean(DocumentDao.class, documents)
                 .bean(DocumentExtraReviewerDao.class, mock(DocumentExtraReviewerDao.class))

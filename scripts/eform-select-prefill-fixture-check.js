@@ -38,12 +38,19 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { chromium } = require('playwright');
+const { getLaunchOptions } = require('./lib/playwright-harness');
 
-const { cases, reads } = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/eform/select-prefill-cases.json'), 'utf8'));
+const fixtures = fs.readFileSync(path.join(__dirname, 'fixtures/eform/select-prefill-cases.json'));
+// CI fingerprints this runner as evidence. Bind the shared case data to the same evidence.
+assert.equal(createHash('sha256').update(fixtures).digest('hex'),
+  '1387aa01070657f54052313201a589f31621985f18ef0408d00373a7b517f7f1', 'the reviewed select prefill cases changed');
+const { cases, reads } = JSON.parse(fixtures);
 
 (async () => {
-  const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+  const chromePath = process.env.CHROME_PATH || process.env.CHROME_BIN || process.env.CARLOS_SMOKE_CHROMIUM;
+  const browser = await chromium.launch(getLaunchOptions(chromePath));
   try {
     const page = await browser.newPage();
     for (const testCase of cases) {
@@ -53,6 +60,9 @@ const { cases, reads } = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtur
       await page.setContent(`<!doctype html><html><body><form id="f">${testCase.after}</form></body></html>`); // nosemgrep: javascript.playwright.security.audit.playwright-setcontent-injection.playwright-setcontent-injection -- the markup is this repository's own FAKE fixture, loaded into a local headless page with no server or network
       const submitted = await page.evaluate(() => new FormData(document.getElementById('f')).get('a'));
       assert.equal(submitted, testCase.submitted, testCase.name);
+      if (testCase.displayed !== undefined) {
+        assert.equal(await page.locator('select[name="a"] option:checked').innerText(), testCase.displayed, testCase.name);
+      }
       assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('select[name="a"] option')).map(option => [option.value, option.text])), before, `${testCase.name}: the edit changes no option's value or text`);
       console.log(`ok - ${testCase.name}: submits ${JSON.stringify(submitted)}`);
     }

@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
     "lines": 100.0,
-    "sourceBlob": "1cd823fc1e17f7bf0954383db8aef51c6e20ccff"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "28bec188f61e97e18b24bdb95026544c62409fb5"
   },
-  "evidenceSha256": "f57cedae81309681d9cbe3c7b8779afea00a25d8361c294ec0cd6441f1666d5f"
+  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
 }

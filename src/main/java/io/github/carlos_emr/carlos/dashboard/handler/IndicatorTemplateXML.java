@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.dashboard.handler;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.dashboard.query.Column;
@@ -399,54 +400,32 @@ public class IndicatorTemplateXML {
     }
 
     private List<RangeInterface> getRanges(NodeList rangeNodeList) {
-
-        List<RangeInterface> rangeList = null;
-        Element rangesNode = null;
-        NodeList upperLimits = null;
-        NodeList lowerLimits = null;
-
-        if (rangeNodeList != null && rangeNodeList.getLength() > 0) {
-            rangesNode = (Element) rangeNodeList.item(0);
+        if (rangeNodeList.getLength() == 0) {
+            return null;
         }
-
-        if (rangesNode != null) {
-            upperLimits = rangesNode.getElementsByTagName(RangeType.upperLimit.name());
-            lowerLimits = rangesNode.getElementsByTagName(RangeType.lowerLimit.name());
-        }
-
-        if (upperLimits != null) {
-            rangeList = createRangeList(upperLimits, RangeUpperLimit.class);
-        }
-
-        if (lowerLimits != null) {
-
-            if (rangeList != null) {
-                rangeList.addAll(createRangeList(lowerLimits, RangeLowerLimit.class));
-            } else {
-                rangeList = createRangeList(lowerLimits, RangeLowerLimit.class);
-            }
-        }
-
-        return rangeList;
+        Element rangesNode = (Element) rangeNodeList.item(0);
+        List<RangeInterface> rangeList = createRangeList(
+                rangesNode.getElementsByTagName(RangeType.upperLimit.name()), RangeUpperLimit.class);
+        rangeList.addAll(createRangeList(
+                rangesNode.getElementsByTagName(RangeType.lowerLimit.name()), RangeLowerLimit.class));
+        return rangeList.isEmpty() ? null : rangeList;
     }
 
     // helpers
     private static List<RangeInterface> createRangeList(NodeList ranges, Class<?> clazz) {
 
-        List<RangeInterface> rangeList = null;
+        List<RangeInterface> rangeList = new ArrayList<>();
 
         for (int i = 0; i < ranges.getLength(); i++) {
 
-            if (rangeList == null) {
-                rangeList = new ArrayList<RangeInterface>();
+            Element rangeNode = (Element) ranges.item(i);
+            String id = rangeNode.getAttribute(RangeAttribute.id.name());
+            String name = rangeNode.getAttribute(RangeAttribute.name.name());
+            String value = rangeNode.getAttribute(RangeAttribute.value.name());
+            String label = rangeNode.getAttribute(RangeAttribute.label.name());
+            if (id.isBlank() || value.isBlank()) {
+                throw new IllegalArgumentException("Dashboard range needs an id and a value");
             }
-
-            Node rangeNode = ranges.item(i);
-            NamedNodeMap rangeAttributes = rangeNode.getAttributes();
-            String id = rangeAttributes.getNamedItem(RangeAttribute.id.name()).getTextContent();
-            String name = rangeAttributes.getNamedItem(RangeAttribute.name.name()).getTextContent();
-            String value = rangeAttributes.getNamedItem(RangeAttribute.value.name()).getTextContent();
-            String label = rangeAttributes.getNamedItem(RangeAttribute.label.name()).getTextContent();
             RangeInterface range = null;
 
             try {
@@ -688,8 +667,37 @@ public class IndicatorTemplateXML {
         return providerNo;
     }
 
+    private static final Pattern PROVIDER_NO_PATTERN = Pattern.compile("^[A-Za-z0-9]{1,6}$");
+
+    /**
+     * Validates a dashboard provider identifier against the strict schema-width allowlist
+     * ({@code ^[A-Za-z0-9]{1,6}$}) or, when explicitly enabled for clinic-wide views,
+     * the exact wildcard literal {@code "%"}.
+     *
+     * @param providerNo    String the candidate provider number (may be {@code null})
+     * @param allowWildcard boolean whether the clinic-wide wildcard {@code "%"} is permitted
+     * @return String the validated provider number, or {@code null} when input is {@code null}
+     * @throws IllegalArgumentException if {@code providerNo} does not match the allowlist
+     */
+    public static String validateProviderNo(String providerNo, boolean allowWildcard) {
+        if (providerNo == null) {
+            return null;
+        }
+        if (allowWildcard && "%".equals(providerNo)) {
+            return providerNo;
+        }
+        if (!PROVIDER_NO_PATTERN.matcher(providerNo).matches()) {
+            throw new IllegalArgumentException("Invalid dashboard providerNo");
+        }
+        return providerNo;
+    }
+
+    public String getProviderNo() {
+        return providerNo;
+    }
+
     public void setProviderNo(String providerNo) {
-        this.providerNo = providerNo;
+        this.providerNo = validateProviderNo(providerNo, true);
     }
 
 

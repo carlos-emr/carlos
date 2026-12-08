@@ -18,7 +18,7 @@ const DRUG_SEARCH_TERM = process.env.DRUG_SEARCH_TERM || 'amox';
 // A product's name may state its strength with a trailing zero ("250.0MG"); the saved text never
 // does, so the number is compared as the plain decimal ("250", "2.5").
 const plainDecimalText = text => text.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
-// Every amount a strength text states in mg, each a whole number: "250mg" gives ["250"], and
+// Every amount a strength text states in mg, each in plain decimal notation: "250mg" gives ["250"], and
 // neither "1250mg" nor "0.250mg" gives "250".
 const mgAmounts = text => [...text.matchAll(/(?:^|[^\d.])(\d+(?:\.\d+)?)mg/gi)].map(match => match[1]);
 
@@ -98,13 +98,14 @@ async function workflow(s) {
     const [updated] = await Promise.all([
       rx.waitForResponse(response => isPost(response, '/rx/WriteScript')
         && new URLSearchParams(response.request().postData()).get('action') === 'updateQty'),
-      quantity.blur(),
+      // A clinician can click Save Only directly from Quantity. That single click
+      // must persist both the field edit and the prescription.
+      saveOnly(rx),
     ]);
     h.assert(updated.status() === 200, `The quantity was refused (HTTP ${updated.status()})`);
-    await rx.waitForLoadState('networkidle');
-    await saveOnly(rx);
-    const id = sql.value(`SELECT drugid FROM drugs WHERE demographic_no=${patient} AND customName=${q(marker + ' liquid')}`);
-    h.assert(/^[1-9]\d*$/.test(id), 'The liquid medication was not saved');
+    const saved = sql.rows(`SELECT drugid FROM drugs WHERE demographic_no=${patient} AND customName=${q(marker + ' liquid')}`);
+    h.assert(saved.length === 1 && /^[1-9]\d*$/.test(saved[0][0]), 'A single Save must create exactly one liquid medication');
+    const id = saved[0][0];
     const row = sql.rows(`SELECT quantity,unitName FROM drugs WHERE drugid=${id}`)[0];
     h.assert(JSON.stringify(row) === JSON.stringify(['2.5', 'mL']),
       `The quantity was not saved as the amount and its unit: ${JSON.stringify(row)}`);

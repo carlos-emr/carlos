@@ -746,7 +746,7 @@ class DrugConverterUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"1 g/0 g", "1 g/1E400 g"})
-        void shouldLeaveStrengthUnknown_whenSameMassDenominatorIsInvalid(String stored) {
+        void shouldRoundTripTheText_whenSameMassDenominatorIsInvalid(String stored) throws Exception {
             Drug source = new Drug();
             source.setDrugForm("CREAM");
             source.setDosage(stored);
@@ -754,7 +754,8 @@ class DrugConverterUnitTest {
             DrugTo1 dto = converter.getAsTransferObject(info, source);
 
             assertThat(dto.getStrength()).isNull();
-            assertThat(dto.getStrengthUnit()).isNull();
+            assertThat(dto.getStrengthUnit()).isEqualTo(stored);
+            assertThat(converter.getAsDomainObject(info, dto).getDosage()).isEqualTo(stored);
         }
 
         @ParameterizedTest(name = "dosage=\"{0}\", form=\"{1}\", generic=\"{2}\" -> {3} {4}")

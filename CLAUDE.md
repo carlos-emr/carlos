@@ -36,7 +36,7 @@
 ## Core Context
 
 **Domain**: Canadian healthcare EMR system with multi-jurisdictional compliance (BC, ON, generic)
-**Stack**: Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
+**Stack**: Java 25, Spring 7.0.11, Struts 7.5.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
 
@@ -92,18 +92,29 @@
   rules must stay identical: `scripts/fixtures/eform/data-uri-carrier-cases.json` drives both sides'
   tests, and `scripts/waf/check-clinical-policy.py` (`data-uri-*`) pins the real-engine behaviour.
 
+## eForm Library Privilege
+
+`EFormLibraryAccess` requires `_admin.eform` write or `_admin` write on library endpoints.
+Clinical `_eform` write covers patient forms. Stream clinic-disk editor documents with the
+no-script policy and the HTML injection skip attribute. Both patient form renderers use
+`EFormContentSecurityPolicy.RENDERED_FORM`. See [eForm library privilege](docs/eform-library-privilege.md).
+
 ## Query by Example Reporting Account
 
 - Query by Example runs every query as the read-only database account `carlos_report`
   (`db_reporting_username` / `db_reporting_password`), never as `db_username`, and refuses to run
-  without it (issue #3372). There is no fallback to the application account.
+  without it (issue #3372).
+- Report by Template uses the same account for report queries and parameter choices via
+  `ReportTemplateQueryService` (issue #6522). Both workflows fail closed if the reporting
+  account is unavailable. Saving, uploading and deleting templates requires write access
+  to `_admin` or `_admin.reporting`.
 - `src/main/resources/db/reporting/carlos_report_grants.sql` lists every table as `reportable` or
   `restricted` and rebuilds the account's grants. A migration that creates a table must add its
   row there; `QueryByExampleReportingClassificationUnitTest` fails the build until it does, and
   when the restricted rows differ from `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES`.
 - The application reads the same file from the WAR (`ReportingGrantList`) and refuses an account
   whose `SHOW GRANTS` reach past it, so keep its one-row-per-line format: a row the reader cannot
-  parse closes Query by Example rather than being skipped.
+  parse makes the reporting account unavailable to both workflows.
 - Provisioning: `carlos-ctl db-users` / `db-migrate` on packaged installs; `populate_db.sh` and
   the `qbe-reporting-account` helper in the devcontainer. See
   `docs/query-by-example-least-privilege.md`.
@@ -129,6 +140,24 @@ The save and execution paths validate report criteria, including criteria loaded
   JVMs. See `docs/pdf-font-policy.md`.
 - Non-scripted HTML-to-PDF (forms, HRM reports, email, Messenger) goes through
   `HtmlPdfRenderService`, never a new `ITextRenderer`; see `docs/html-pdf-rendering.md`.
+
+## Patient Letter Templates
+
+- A patient letter template is HTML data, never code (AUTH-CRIT-01). Uploaded and stored `.jrxml`
+  is never compiled: no class in `report.letter`, `PatientLetterBatchService`, `ManageLetters` or
+  the letter actions may reference `net.sf.jasperreports` (`PatientLetterArchitectureUnitTest`).
+- `PatientLetterTemplateParser` is the trust boundary: default-deny elements, attributes, styles
+  (`PatientLetterCss`), embedded images (`PatientLetterImage`) and `${token}` placeholders. Only its
+  canonical output is stored, and stored rows are parsed again on every use.
+- Patient values enter a letter only as DOM text nodes (`PatientLetterHtmlComposer`). Never build
+  letter markup from a value with `html()`, `append()` or string concatenation.
+- Letters print through `PatientLetterPdfService`, which gives `HtmlPdfRenderService` one empty
+  private directory and refuses a degraded render. Templates are never served as pages: downloads
+  are attachments, previews are PDFs.
+- Managing templates needs `_admin` or `_admin.reporting` write (`PatientLetterTemplateAccess`);
+  generating letters needs `_report` read. To extend the vocabulary, add the name, add it to
+  `accepted/every-name.html`, and add a refused fixture for what it must not allow. See
+  `docs/patient-letter-templates.md`.
 
 ## Container-Provided Jakarta APIs
 
@@ -489,7 +518,7 @@ legacy-heavy slice where one mutator is migrated first, add that specific
 class to `IN_SCOPE_EXPLICIT_CLASSES` and file/track the broader slice-audit
 work instead of sweeping unreviewed legacy actions into the manifest.
 
-### Struts 7.1.1 Notes
+### Struts 7.5.1 Notes
 
 `*2Action` files extend `org.apache.struts2.ActionSupport` (the Struts 7
 package location). The deprecated `com.opensymphony.xwork2.*` packages
@@ -501,7 +530,17 @@ default for new code.
 **Migration History**:
 - Struts 2.5.33 → 6.8.0 (January 2026, PR #88) — security fix for CVE-2025-64775
 - Struts 6.8.0 → 7.1.1 (March 2026) — Jakarta EE namespace migration, `com.opensymphony.xwork2.*` → `org.apache.struts2.*`
-- Caffeine 3.2.4 cache dependency required by Struts for internal caching
+- Struts 7.4.0 → 7.5.1 (December 2026) — CVE-2026-133642 (S2-086) and CVE-2026-133637.
+  Struts picks the action from the container-decoded `servletPath + pathInfo`, not the raw request URI. That was
+  already true of 7.4, so `/tickler/%61ddTickler` runs `addTickler` on both. Struts 7.5 routes on that decoded path
+  alone, so `/tickler/addTickler;.ico` now runs `addTickler` too; 7.4 answered it with 404.
+  A filter that decides by path must therefore use `ContainerRequestPath.of(request)`. `HttpMethodGuardFilter`,
+  `LoginFilter`, `RateLimitFilter`, `UserActivityFilter`, `ResponseDefaultsFilter` and the CSRF validation in
+  `CarlosCsrfGuardFilter` do.
+  The CARLOS stacks carry the new `actionExtension` interceptor after `httpMethod`. Fetch Metadata refuses cross-site
+  POST navigations by returning the result `"403"`, which `carlos-default` maps to an HTTP 403. A blank field binds
+  `null` to a boxed type. 7.5.0 is skipped (String-trim regression WW-5871).
+- Caffeine 3.3.1 cache dependency required by Struts for internal caching
 
 ### Direct Response Actions
 
@@ -717,6 +756,12 @@ exceptions. These conventions do not authorize rewriting existing call sites.
 - File upload filename validation
 - CodeQL security scanning must pass
 
+**Account Access Revocation** (see `docs/account-access-revocation.md`):
+- Every credential or account lifecycle change (password/PIN change, admin login edit/delete, MFA reset, provider deactivation) MUST call `AccountAccessRevocationService` to revoke browser sessions, SOAP tokens, OAuth grants, and liveness cache entries.
+- Per-request liveness is enforced by `AccountLivenessResolver` (30-second Caffeine cache) across `LoginFilter`, `OAuthInterceptor`, and `WsUtils`; transient lookup errors return 503 in `LoginFilter` without invalidating the session.
+- `Login2Action` and `WsUtils` reserve lockout slots atomically via `LoginCheckLogin#isBlockAndReserve` before BCrypt and release/commit in `finally`; expired/revoked `ct1.` SOAP tokens never increment password lockout.
+- Transparent password-hash upgrades run only after active-provider and caller-eligibility checks succeed, via `SecurityDao#upgradePasswordHashIfUnchanged` (never blind full-entity `merge()`).
+
 **Static analysis (Semgrep, SpotBugs + Find Security Bugs)**: these scanners run alongside
 CodeQL/PMD and upload SARIF to the Security tab (see `docs/static-analysis-workflows.md`).
 Keep real-defect detectors on and fix real flows first. Known false positives should be handled
@@ -802,6 +847,9 @@ public Example2Action(SomeManager someManager) {
 - `DroolsCompilationException` — checked exception for DRL compilation failures
 - `RuleBaseCreator` — generates DRL from `DSCondition` objects, compiles and caches
 - `TargetColour` / `Recommendation` — generate DRL from flowsheet XML for color indicators and clinical reminders
+- `DSCondition` / `DrlLiteral` — validate source fragments and render raw operands as literals.
+  The generated-rule boundary, compatibility fixture, and rejected-rule log are documented
+  in the Generated rule text boundary section of `docs/drools-decision-support-system.md`.
 - `WorkFlowDS` — wraps `KieBase` for workflow rule execution (e.g., Rh pregnancy management)
 
 **Test Coverage**: Tests under `src/test/` tagged `@Tag("drools")`. Run with `make install --run-unit-tests` or `mvn test -Dgroups="drools"`. See `docs/drools-decision-support-system.md#test-coverage` for details.
@@ -810,18 +858,19 @@ public Example2Action(SomeManager someManager) {
 
 ### Core Technologies
 - **Java 25** with modern language features and Jakarta XML Binding
-- **Spring Framework 7.0.6**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
-- **Spring Security 7.0.4**: Crypto module for password hashing
+- **Spring Framework 7.0.11**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
+- **Spring Security 7.1.3**: Crypto module for password hashing
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
 - **MariaDB/MySQL**: Database with custom connection tracking (`OscarTrackingBasicDataSource`)
 
 ### Web Technologies
-- **Struts 7.1.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
-  - Upgraded from 6.8.0 (March 2026) - Jakarta EE namespace migration
+- **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
+  - Upgraded from 7.4.0 (December 2026) for CVE-2026-133642 (S2-086) and CVE-2026-133637; see the Struts 7.5.1 notes
+  - Jakarta EE namespace migration came with the 6.8.0 → 7.1.1 upgrade (March 2026)
   - `*2Action` classes migrated from `com.opensymphony.xwork2.*` to `org.apache.struts2.*`
-  - Requires Caffeine 3.2.4 cache dependency for internal caching
+  - Requires Caffeine 3.3.1 cache dependency for internal caching
 - **Apache CXF 4.1.8**: Web services framework for healthcare integrations (Jakarta EE 10, upgrade to 4.2.x pending Jackson 3 migration)
 - **JSP/JSTL**: View layer with extensive medical form templates
 - **Bootstrap 5.3.0**: Modern UI framework loaded from CDN for responsive design

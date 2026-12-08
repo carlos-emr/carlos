@@ -81,7 +81,7 @@ EOF
 RUN /usr/local/bin/apt-install \
     dos2unix curl git wget apt-transport-https ca-certificates gnupg jq lsb-release \
     libjpeg-turbo8 \
-    locales iputils-ping gettext fontconfig libc6 libfreetype6 \
+    locales iputils-ping gettext fontconfig libc6 libfreetype6 libharfbuzz0b \
     libpng16-16t64 libssl-dev libstdc++6 libx11-6 libxcb1 libxext6 libxtst6 \
     libxrender1 libfontconfig1 libxi6 xfonts-75dpi xfonts-base zlib1g maven mariadb-client \
     nano openssh-client vim-tiny \

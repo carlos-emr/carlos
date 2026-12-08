@@ -50,7 +50,7 @@ public class IllegalArgumentExceptionMapper implements ExceptionMapper<IllegalAr
             case io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException _ ->
                     ErrorResponse.of("RX_FIELD_TOO_LONG", "Medication text exceeds its storage capacity.");
             case Drug.InvalidDoseRangeException _ -> ErrorResponse.of("INVALID_RX_DOSE_RANGE",
-                    "Dose bounds must be finite, and a minimum dose cannot exceed a recorded maximum.");
+                    "New dose bounds must be finite and non-negative. The minimum cannot exceed a recorded maximum.");
             case PrescriptionDispensingFooter.ConflictingInstructionsException _ -> ErrorResponse.of("CONFLICTING_RX_DISPENSING_FIELDS",
                     "Review the quantity and repeats in the written instructions before saving this prescription.");
             default -> ErrorResponse.of("VALIDATION_ERROR", "One or more request parameters are invalid or malformed.");

@@ -53,6 +53,14 @@ public interface DrugDao extends AbstractDao<Drug>, CdsExportPatientTableReadDao
     int archiveIfActive(int drugId, int demographicNo, String reason, Date archivedDate);
 
     /**
+     * As {@link #archiveIfActive(int, int, String, Date)}, but records {@code archivedDate} as the
+     * archive time and {@code updatedAt} as the row's last update. A replaced prescription is
+     * archived at its replacement's creation time (issue #6480), while {@code lastUpdateDate}
+     * keeps the real write time because "changed since" sync queries read it as a watermark.
+     */
+    int archiveIfActive(int drugId, int demographicNo, String reason, Date archivedDate, Date updatedAt);
+
+    /**
      * Copies active indications and the precision of unchanged dates in the caller's transaction.
      * Missing rows, different patients, and different products leave the replacement untouched.
      *

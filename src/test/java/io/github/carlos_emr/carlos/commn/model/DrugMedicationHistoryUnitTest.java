@@ -79,6 +79,45 @@ class DrugMedicationHistoryUnitTest {
                 .isInstanceOf(Drug.InvalidDoseRangeException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepAnUnspecifiedDoseBound_whenTheOtherBoundChangesOnAReplacement(boolean unknownMinimum) {
+        var source = new Drug();
+        source.setCustomName("FAKE medication");
+        source.setTakeMin(unknownMinimum ? -1 : 1);
+        source.setTakeMax(unknownMinimum ? 1 : -1);
+
+        var replacement = new Drug();
+        replacement.setCustomName(source.getCustomName());
+        replacement.recordRestFieldPresence(false, !unknownMinimum, unknownMinimum);
+        if (unknownMinimum) replacement.setTakeMax(2);
+        else replacement.setTakeMin(2);
+
+        replacement.preserveUnchangedMedicationValues(source);
+
+        assertThatCode(() -> replacement.requireValidRestDoseRange(source)).doesNotThrowAnyException();
+        assertThat(replacement.getTakeMin()).isEqualTo(unknownMinimum ? -1 : 2);
+        assertThat(replacement.getTakeMax()).isEqualTo(unknownMinimum ? 2 : -1);
+    }
+
+    @Test
+    void shouldKeepAuthoredQuantityText_whenALegacyRestEditOmitsTheAmount() {
+        var source = new Drug();
+        source.setCustomName("FAKE medication");
+        source.setQuantity("7 as directed");
+        var replacement = new Drug();
+        replacement.setCustomName(source.getCustomName());
+        replacement.recordRestFieldPresence(false, false, false);
+        replacement.preserveUnchangedMedicationValues(source);
+        assertThat(replacement.getQuantity()).isEqualTo("7 as directed");
+
+        replacement.recordRestFieldPresence(true, false, false);
+        replacement.setQuantity("9");
+        assertThatThrownBy(() -> replacement.preserveUnchangedMedicationValues(source))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("The stored dispense unit could not be determined");
+    }
+
     @Test
     void shouldRetainAlreadyAssignedReplacementIngredients_whenMergingTheOriginalPrescription() {
         var original = new Drug();

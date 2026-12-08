@@ -22,15 +22,21 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.ReportConfig;
+import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.RptReportConfigData;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +44,7 @@ import org.springframework.transaction.annotation.AnnotationTransactionAttribute
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -49,6 +56,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
     @Autowired private ReportConfigDao configurations;
+    @Autowired private ReportTemplatesDao templates;
     @Autowired private ReportTableFieldCaptionDao captions;
     @Autowired private ReportConfigurationService service;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -69,6 +77,123 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             for (ReportConfig r : configurations.findByReportId(5549)) configurations.remove(r.getId());
         });
+    }
+
+    @Test
+    void shouldRollbackTheFirstTemplate_whenTheSecondPersistenceCallFails() {
+        String prefix = "Report upload fixture " + UUID.randomUUID();
+        LoggedInInfo author = new LoggedInInfo();
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(author, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        String upload = "<report-list>" + templateXml(prefix + " first", "")
+                + templateXml(prefix + " second", "") + "</report-list>";
+        ReportTemplatesDao failing = mock(ReportTemplatesDao.class, delegatesTo(templates));
+        AtomicInteger inserts = new AtomicInteger();
+        doAnswer(call -> {
+            templates.persist(call.getArgument(0));
+            templates.flush();
+            if (inserts.incrementAndGet() == 2) {
+                throw new DataIntegrityViolationException("Synthetic failure during the second template save");
+            }
+            return null;
+        }).when(failing).persist(any(ReportTemplates.class));
+
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            beans.when(() -> SpringUtils.getBean(ReportTemplatesDao.class)).thenReturn(failing);
+            assertThat(new ReportManager().addTemplate(null, upload, author))
+                    .isEqualTo("Error: The report template could not be saved");
+            assertThat(inserts.get()).isEqualTo(2);
+            assertThat(templates.findAll()).noneMatch(row -> row.getTemplateTitle().startsWith(prefix));
+
+            beans.when(() -> SpringUtils.getBean(ReportTemplatesDao.class)).thenReturn(templates);
+            assertThat(new ReportManager().addTemplate(" ", upload, author))
+                    .isEqualTo("Saved Successfully");
+            var saved = templates.findAll().stream().filter(row -> row.getTemplateTitle().startsWith(prefix)).toList();
+            assertThat(saved).extracting(ReportTemplates::getTemplateTitle)
+                    .containsExactlyInAnyOrder(prefix + " first", prefix + " second");
+            assertThat(saved).extracting(ReportTemplates::getUuid).doesNotHaveDuplicates()
+                    .allSatisfy(uuid -> assertThat(uuid).isNotBlank());
+        } finally {
+            removeTemplatesWithTitlePrefix(prefix);
+        }
+    }
+
+    @Test
+    void shouldRejectOverlengthTemplateFields_beforeWritingAnyRow() {
+        String prefix = "Field length fixture " + UUID.randomUUID();
+        String title = prefix + "é".repeat(80 - prefix.length());
+        String first = templateXml(prefix + " first", "");
+        LoggedInInfo author = new LoggedInInfo();
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(author, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
+
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            ReportManager manager = new ReportManager();
+            assertThat(manager.addTemplate(null, "<report-list>" + first + templateXml(title + "é", "") + "</report-list>", author))
+                    .isEqualTo("Error: The report title must be at most 80 characters");
+            assertThat(manager.addTemplate(null, "<report-list>" + first + templateXml(title, "t".repeat(33)) + "</report-list>", author))
+                    .isEqualTo("Error: The report type must be at most 32 characters");
+            assertThat(manager.addTemplate("u".repeat(61), "<report-list>" + first + "</report-list>", author))
+                    .isEqualTo("Error: The template UUID must be at most 60 characters");
+            assertThat(templates.findAll()).noneMatch(row -> row.getTemplateTitle().startsWith(prefix));
+        } finally {
+            removeTemplatesWithTitlePrefix(prefix);
+        }
+    }
+
+    @Test
+    void shouldRetainReportContent_whenEditingATitleAtItsCharacterLimit() {
+        String prefix = "Field length fixture " + UUID.randomUUID();
+        // H2 VARCHAR counts UTF-16 code units. The production utf8mb4 column counts a supplementary character once.
+        String character = "true".equals(System.getenv("CARLOS_TEST_MARIADB_DAO")) ? "🧪" : "é";
+        String title = prefix + character.repeat(80 - prefix.length());
+        String type = "sql";
+        String uuid = UUID.randomUUID().toString() + "u".repeat(24);
+        String description = "Quarterly follow-up report. ".repeat(12).strip();
+        String query = "SELECT '" + "Follow-up ".repeat(30).strip() + "'";
+        LoggedInInfo author = new LoggedInInfo();
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(author, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
+
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            String report = """
+                    <report title="%s" description="%s"><type>%s</type><query>%s</query></report>
+                    """.formatted(title, description, type, query);
+            String upload = "<report-list>" + report + "</report-list>";
+            ReportManager manager = new ReportManager();
+            assertThat(manager.addTemplate(uuid, upload, author)).isEqualTo("Saved Successfully");
+            ReportTemplates saved = templates.findByUuid(uuid);
+            assertThat(saved).isNotNull();
+            assertThat(saved.getTemplateTitle()).isEqualTo(title);
+            assertThat(saved.getType()).isEqualTo(type);
+            assertThat(saved.getUuid()).isEqualTo(uuid);
+            assertThat(saved.getTemplateDescription()).isEqualTo(description);
+            assertThat(saved.getTemplateSql()).isEqualTo(query);
+            assertThat(saved.getTemplateXml()).isEqualTo(report.strip());
+
+            assertThat(manager.updateTemplate(uuid, saved.getId().toString(), saved.getTemplateXml(), author))
+                    .isEqualTo("Saved Successfully");
+            ReportTemplates edited = templates.findByUuid(uuid);
+            assertThat(edited.getId()).isEqualTo(saved.getId());
+            assertThat(edited.getTemplateTitle()).isEqualTo(title);
+            assertThat(edited.getTemplateXml()).isEqualTo(saved.getTemplateXml());
+        } finally {
+            removeTemplatesWithTitlePrefix(prefix);
+        }
+    }
+
+    private static String templateXml(String title, String type) {
+        return """
+                <report title="%s" description="Fixture"><type>%s</type><query>SELECT 1</query></report>
+                """.formatted(title, type);
+    }
+
+    private void removeTemplatesWithTitlePrefix(String prefix) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> templates.findAll().stream()
+                .filter(row -> row.getTemplateTitle().startsWith(prefix)).forEach(row -> templates.remove(row.getId())));
     }
 
     @Test

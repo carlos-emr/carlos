@@ -357,13 +357,13 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxManager.class, rxManager);
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.DemographicManager.class,
                 mock(io.github.carlos_emr.carlos.managers.DemographicManager.class));
-        when(rxManager.archiveDrug(mockLoggedInInfo, 5, 1, io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED))
+        when(rxManager.archiveDrug(eq(mockLoggedInInfo), eq(5), eq(1), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), any()))
                 .thenReturn(true);
         new RxWriteScript2Action(mock(
                 io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService.class))
-                .archiveReRxDrugs(mockLoggedInInfo, bean, java.util.Set.of(5), "127.0.0.1", "audit");
+                .archiveReRxDrugs(mockLoggedInInfo, bean, java.util.Set.of(5), java.util.Map.of(), "127.0.0.1", "audit");
 
-        verify(rxManager).archiveDrug(mockLoggedInInfo, 5, 1, io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED);
+        verify(rxManager).archiveDrug(eq(mockLoggedInInfo), eq(5), eq(1), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), any());
     }
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
@@ -468,13 +468,13 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.DemographicManager.class,
                 mock(io.github.carlos_emr.carlos.managers.DemographicManager.class));
         when(rxManager.archiveDrug(any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(),
-                any())).thenReturn(true);
+                any(), any())).thenReturn(true);
         new RxWriteScript2Action(mock(
                 io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService.class))
-                .archiveReRxDrugs(mockLoggedInInfo, bean, java.util.Set.of(5, 7), "127.0.0.1", "audit");
+                .archiveReRxDrugs(mockLoggedInInfo, bean, java.util.Set.of(5, 7), java.util.Map.of(), "127.0.0.1", "audit");
 
-        verify(rxManager).archiveDrug(mockLoggedInInfo, 5, 1, io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED);
-        verify(rxManager).archiveDrug(mockLoggedInInfo, 7, 1, io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED);
+        verify(rxManager).archiveDrug(eq(mockLoggedInInfo), eq(5), eq(1), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), any());
+        verify(rxManager).archiveDrug(eq(mockLoggedInInfo), eq(7), eq(1), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), any());
     }
 
     @Test

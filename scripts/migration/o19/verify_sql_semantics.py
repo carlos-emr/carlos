@@ -508,7 +508,7 @@ def check_medication_dump(client: Client, src: str, dst: str, fields: str) -> Li
         staged.write(exact)
         staged.flush()
         if set(o19sources.inventory(staged.name)) != {"drugs", "favorites"}:
-            raise ValueError("the medication dump failed the production staging inventory")
+            return ["the medication dump failed the production staging inventory"]
     expected = client.rows(fields, src)
     favorite_types = {"favoriteid": "int", "takemin": "float", "takemax": "float"}
     favorite_columns = list(favorite_types)

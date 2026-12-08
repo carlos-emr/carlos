@@ -31,6 +31,7 @@ public final class FaxStreamingMemoryProbe {
     public static void main(String[] args) throws Exception {
         Path directory = Path.of(args[0]);
         System.setProperty("carlos.fax.middleware.allowedHosts", "127.0.0.1");
+        System.setProperty("carlos.fax.middleware.allowLoopbackHttp", "true");
         AtomicReference<Path> currentFile = new AtomicReference<>();
         AtomicReference<byte[]> receivedDigest = new AtomicReference<>();
         AtomicReference<Throwable> serverFailure = new AtomicReference<>();

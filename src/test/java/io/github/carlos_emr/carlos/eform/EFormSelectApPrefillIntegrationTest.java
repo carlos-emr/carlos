@@ -86,8 +86,10 @@ class EFormSelectApPrefillIntegrationTest extends CarlosTestBase {
     @DisplayName("should select exact option and clear later template default from real patient_alias")
     void shouldSelectExactOptionAndClearLaterDefault_whenPrefilledFromRealPatientAlias() throws Exception {
         Demographic patient = persistPatient("Yes");
+        String style = "<style>.n{content:'</select><option>'}</style>";
         String templateHtml = "<form>"
                 + "<select name=\"Choice\" oscarDB=patient_alias>"
+                + style
                 + "<option value=\"Yes, with help\">Yes, with help</option>"
                 + "<option value=\"Yes\">Yes</option>"
                 + "<option value=\"No\" selected>No</option>"
@@ -100,7 +102,12 @@ class EFormSelectApPrefillIntegrationTest extends CarlosTestBase {
                         template.getId().toString(), patient.getDemographicNo().toString(), "999998");
         rendered.setDatabaseAPs();
 
-        Document page = Jsoup.parse(rendered.getFormHtml());
+        // Both interactive JSPs add a submission token before serializing the DOM back to the browser.
+        rendered.setSubmissionToken("test-token");
+        String html = rendered.getFormHtml();
+        assertThat(html).contains(style);
+        Document page = Jsoup.parse(html.replace(style, ""));
+        assertThat(page.select("select[name=Choice] option")).hasSize(3);
         assertThat(page.select("select[name=Choice] option[selected]").eachAttr("value"))
                 .containsExactly("Yes");
     }

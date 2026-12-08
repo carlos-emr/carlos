@@ -26,7 +26,8 @@ import java.util.List;
  * @param patient the matched patient, or {@code null} when none that can be compared was supplied
  * @param revisionOrdered true when the report's chain is ordered by the lab's own revision evidence
  *                        (a CML report), so its last version is current
- * @param accession the report's accession number, which locks the rows of its chain; may be blank
+ * @param ontario whether exact retransmissions must retain the first delivery of each Ontario report
+ * @param accession the report's accession number used to lock the rows of its chain, when supplied and non-blank
  * @param fillerOrderNumber the report's filler order number, which locks a glucose tolerance
  *                          series filed under several accession numbers; may be blank
  * @param measurements the viewable results, as they will be filed
@@ -35,9 +36,15 @@ public record LabMeasurementFilingDto(
         String labNo,
         Integer patient,
         boolean revisionOrdered,
+        boolean ontario,
         String accession,
         String fillerOrderNumber,
         List<FiledMeasurementDto> measurements) {
+
+    public LabMeasurementFilingDto(String labNo, Integer patient, boolean revisionOrdered, String accession,
+                                  String fillerOrderNumber, List<FiledMeasurementDto> measurements) {
+        this(labNo, patient, revisionOrdered, false, accession, fillerOrderNumber, measurements);
+    }
 
     public LabMeasurementFilingDto {
         measurements = List.copyOf(measurements);

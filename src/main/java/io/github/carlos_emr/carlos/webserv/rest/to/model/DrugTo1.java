@@ -39,6 +39,7 @@ import java.io.Serializable;
 import java.util.Date;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 @XmlAccessorType(XmlAccessType.FIELD)
 // Preserve the legacy XSD sequence when JAXB binds presence-aware properties through their setters.
@@ -237,9 +238,14 @@ public class DrugTo1 implements Serializable {
         this.providerNo = providerNo;
     }
 
+    private boolean exposesNativeDoseBounds() {
+        return medicationDetails != null && medicationDetails.getCdsCurrentness() == null;
+    }
+
     @XmlElement
-    public float getTakeMin() {
-        return takeMin;
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public Float getTakeMin() {
+        return exposesNativeDoseBounds() && !hasSubmittedTakeMin() ? null : takeMin;
     }
 
     /** @return true when the minimum dose member was supplied or the DTO predates presence tracking */
@@ -247,14 +253,15 @@ public class DrugTo1 implements Serializable {
         return !Boolean.FALSE.equals(minimumSubmitted);
     }
 
-    public void setTakeMin(float takeMin) {
-        this.takeMin = takeMin;
-        minimumSubmitted = true;
+    public void setTakeMin(Float takeMin) {
+        this.takeMin = takeMin == null ? 0f : takeMin;
+        minimumSubmitted = takeMin != null;
     }
 
     @XmlElement
-    public float getTakeMax() {
-        return takeMax;
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public Float getTakeMax() {
+        return exposesNativeDoseBounds() && !hasSubmittedTakeMax() ? null : takeMax;
     }
 
     /** @return true when the maximum dose member was supplied or the DTO predates presence tracking */
@@ -262,9 +269,9 @@ public class DrugTo1 implements Serializable {
         return !Boolean.FALSE.equals(maximumSubmitted);
     }
 
-    public void setTakeMax(float takeMax) {
-        this.takeMax = takeMax;
-        maximumSubmitted = true;
+    public void setTakeMax(Float takeMax) {
+        this.takeMax = takeMax == null ? 0f : takeMax;
+        maximumSubmitted = takeMax != null;
     }
 
     public Date getRxDate() {

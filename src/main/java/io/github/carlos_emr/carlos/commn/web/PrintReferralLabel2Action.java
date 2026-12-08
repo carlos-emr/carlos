@@ -106,14 +106,24 @@ public class PrintReferralLabel2Action extends ActionSupport {
         List<String> ids = new ArrayList<>();
         Object selected = null;
         if (checklist) {
-            selected = request.getSession().getAttribute(ReferralLabelChecklist.SELECTION);
-            if (selected instanceof List<?> entries) {
-                for (Object entry : entries) {
-                    if (entry instanceof ProfessionalSpecialist specialist) {
-                        ids.add(String.valueOf(specialist.getId()));
-                    } else {
-                        // A malformed cached selection must not silently print a partial batch.
-                        ids.add("");
+            var session = request.getSession();
+            synchronized (WebUtils.getSessionMutex(session)) {
+                String revision = Long.toString(ReferralLabelChecklist.revision(session));
+                if (!revision.equals(request.getParameter("revision"))) {
+                    response.setHeader(ReferralLabelChecklist.REVISION_HEADER, revision);
+                    response.sendError(HttpServletResponse.SC_CONFLICT,
+                            "The label selection has changed. Reload the checklist before printing.");
+                    return NONE;
+                }
+                selected = session.getAttribute(ReferralLabelChecklist.SELECTION);
+                if (selected instanceof List<?> entries) {
+                    for (Object entry : entries) {
+                        if (entry instanceof ProfessionalSpecialist specialist) {
+                            ids.add(String.valueOf(specialist.getId()));
+                        } else {
+                            // A malformed cached selection must not silently print a partial batch.
+                            ids.add("");
+                        }
                     }
                 }
             }

@@ -63,6 +63,7 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         var previous = List.of(new ProfessionalSpecialist());
         request.getSession().setAttribute("billingReferralAdminCheckList", previous);
+        request.setMethod("POST");
         request.setParameter("id", id);
         request.setParameter("checked", "true");
         try (var servlet = mockStatic(ServletActionContext.class)) {
@@ -72,6 +73,45 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
         }
         assertThat(response.getStatus()).isEqualTo("7".equals(id) ? 404 : 400);
         assertThat(request.getSession().getAttribute("billingReferralAdminCheckList")).isSameAs(previous);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD", "PUT"})
+    void shouldRefuseChecklistChanges_whenRequestIsNotPost(String method) throws Exception {
+        var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        var request = new MockHttpServletRequest();
+        request.setMethod(method);
+        request.setParameter("clear", "true");
+        var response = new MockHttpServletResponse();
+
+        assertThat(modifyLabels(request, response)).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        assertThat(request.getSession(false)).isNull();
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    void shouldPreserveChecklist_whenAnotherReferralExceedsPrintLimit() throws Exception {
+        var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
+        var specialist = new ProfessionalSpecialist();
+        ReflectionTestUtils.setField(specialist, "id", 7);
+        when(dao.find(7)).thenReturn(specialist);
+        var session = new MockHttpSession();
+        var previous = java.util.stream.IntStream.range(100, 100 + PrintReferralLabel2Action.MAX_LABELS_PER_BATCH)
+                .mapToObj(id -> {
+                    var selected = new ProfessionalSpecialist();
+                    ReflectionTestUtils.setField(selected, "id", id);
+                    return selected;
+                }).toList();
+        long revision = ReferralLabelChecklist.publish(session, previous);
+        assertThat(changeLabels(session, "7", true, Long.toString(revision), 400))
+                .containsExactlyElementsOf(previous.stream().map(ProfessionalSpecialist::getId).toList());
+        assertThat(session.getAttribute(ReferralLabelChecklist.SELECTION)).isEqualTo(previous);
+        assertThat(ReferralLabelChecklist.revision(session)).isEqualTo(revision);
     }
 
     @Test
@@ -92,6 +132,15 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(changeLabels(session, "7", true, "3", 200)).containsExactly(7);
     }
 
+    private String modifyLabels(MockHttpServletRequest request, MockHttpServletResponse response)
+            throws java.io.IOException {
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            return new BillingreferralEdit2Action().modifyBatch();
+        }
+    }
+
     private List<Integer> changeLabels(MockHttpSession session, String id, boolean checked) throws Exception {
         return changeLabels(session, id, checked, null, 200);
     }
@@ -99,6 +148,7 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
     private List<Integer> changeLabels(MockHttpSession session, String id, boolean checked, String revision, int status) throws Exception {
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
+        request.setMethod("POST");
         request.setSession(session);
         if (revision != null) request.setParameter("revision", revision);
         if (id == null) {

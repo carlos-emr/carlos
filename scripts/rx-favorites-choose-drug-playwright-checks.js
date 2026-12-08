@@ -124,6 +124,27 @@ async function workflow(session) {
     await rx.close();
   });
 
+  await session.step('renaming a favorite retains a recorded frequency outside the catalogue', async () => {
+    const favorite = insertFavorite(sql, provider, `${marker}-recorded-frequency`);
+    const name = `${marker}-recorded-frequency-renamed`;
+    const frequency = 'every other Tuesday';
+    sql.execute(`UPDATE favorites SET freqcode=${h.sqlString(frequency)} WHERE favoriteid=${favorite}`);
+    const editor = await session.context.newPage();
+    await h.gotoApp(editor, config.baseUrl, `/rx/ViewEditFavorites2?demographicNo=${patient}`);
+    const rowName = await editor.locator(`input[name^="fldFavoriteId"][value="${favorite}"]`).getAttribute('name');
+    const row = rowName.replace('fldFavoriteId', '');
+    const select = editor.locator(`#fldFrequencyCode${row}`);
+    h.assert(await select.inputValue() === frequency && await select.locator('option:checked').textContent() === frequency,
+      'the recorded frequency was not rendered as the selected option');
+    await editor.locator(`#fldFavoriteName${row}`).fill(name);
+    await editor.locator(`a[onclick="javascript:ajaxUpdateRow(${row});"]`).click();
+    await editor.locator(`#saveSuccess_${row}`).waitFor({ state: 'visible', timeout: 20000 });
+    h.assert(sql.value(`SELECT COUNT(*) FROM favorites WHERE favoriteid=${favorite}
+      AND favoritename=${h.sqlString(name)} AND freqcode=${h.sqlString(frequency)}`) === '1',
+    'saving the favorite name did not retain the recorded frequency');
+    await editor.close();
+  });
+
   await session.step('favorite delete and copy refresh retain their originating patient across tabs', async () => {
     const otherPatient = sql.value(`INSERT INTO demographic (last_name, first_name, year_of_birth,
       month_of_birth, date_of_birth, sex, patient_status, provider_no, hc_type, province,
@@ -473,7 +494,7 @@ async function workflow(session) {
     h.assert(/<p role="alert">An earlier version of this prescription was already saved\. The changes you entered afterwards were NOT saved\./.test(editedBody),
       'an edited re-save of a saved legacy Print is not told that its changes were not saved');
     h.assert(sql.value(`SELECT CONCAT(COUNT(*), ':', MAX(quantity)) FROM drugs WHERE demographic_no=${patient}
-      AND customName=${h.sqlString(legacyName)}`) === '1:37', 'the refused edited re-save changed or added a medication');
+      AND customName=${h.sqlString(legacyName)}`) === `1:${expectedFields.quantity}`, 'the refused edited re-save changed or added a medication');
     await page.close();
   });
 

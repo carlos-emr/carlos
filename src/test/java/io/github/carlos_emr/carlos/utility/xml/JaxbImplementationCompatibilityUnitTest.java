@@ -224,19 +224,31 @@ class JaxbImplementationCompatibilityUnitTest {
         }
     }
 
-    /** Optional RX concurrency tokens, medication details, and drug-lookup completeness/rawStrength fields
+    /** Optional RX concurrency tokens, medication details, favourite courses, and drug-lookup completeness/rawStrength fields
      * are explicit additive REST contracts. Keep the frozen corpus as legacy input and require every
      * other element to remain exactly unchanged. */
     private static String withoutOptionalRxVersion(Class<?> type, String xml, boolean populated) throws Exception {
         String name = type.getSimpleName();
         boolean hasRowVersion = java.util.Set.of("DrugTo1", "DrugResponse", "PrescriptionResponse").contains(name);
-        boolean hasMedicationDetails = hasRowVersion || java.util.Set.of("FavoriteTo1", "FavoriteResponse").contains(name);
+        boolean hasFavoriteCourse = java.util.Set.of("FavoriteTo1", "FavoriteResponse").contains(name);
+        boolean hasMedicationDetails = hasRowVersion || hasFavoriteCourse;
         boolean hasLookupCompleteness = java.util.Set.of("DrugSearchTo1", "DrugLookupResponse").contains(name);
         boolean hasRawStrength = hasLookupCompleteness || "DrugComponentTo1".equals(name);
         if (!hasMedicationDetails && !hasRawStrength) return xml;
         var factory = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureDocumentBuilderFactory();
         factory.setNamespaceAware(true);
         var document = factory.newDocumentBuilder().parse(new org.xml.sax.InputSource(new StringReader(xml)));
+        if (hasFavoriteCourse) {
+            var courses = document.getElementsByTagName("durationText");
+            assertThat(courses.getLength()).as("optional favourite durationText: " + type).isEqualTo(populated ? 1 : 0);
+            if (populated) {
+                var course = courses.item(0);
+                assertThat(course.getTextContent()).isEqualTo("7");
+                assertThat(course.getPreviousSibling().getLocalName()).isEqualTo("duration");
+                assertThat(course.getNextSibling().getLocalName()).isEqualTo("durationUnit");
+                course.getParentNode().removeChild(course);
+            }
+        }
         if (hasRowVersion) {
             var versions = document.getElementsByTagName("rowVersion");
             assertThat(versions.getLength()).as("optional RX versions: " + type).isEqualTo(populated ? 1 : 0);

@@ -38,7 +38,6 @@ import java.util.List;
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
 
-import org.apache.cxf.annotations.GZIP;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.Gender;
 import io.github.carlos_emr.carlos.commn.model.Consent;
@@ -55,9 +54,9 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class DemographicWs extends AbstractWs {
-    private static Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final String DEMOGRAPHIC_OBJECT = "_demographic";
 
     @Autowired
     private DemographicManager demographicManager;
@@ -66,19 +65,22 @@ public class DemographicWs extends AbstractWs {
     private PatientConsentManager patientConsentManager;
 
     public DemographicTransfer getDemographic(Integer demographicId) {
+        requirePatientAccess(DEMOGRAPHIC_OBJECT, "r", demographicId);
         Demographic demographic = demographicManager.getDemographicWithExt(getLoggedInInfo(), demographicId);
         return (DemographicTransfer.toTransfer(demographic));
     }
 
     public DemographicTransfer2 getDemographic2(Integer demographicId) {
+        requirePatientAccess(DEMOGRAPHIC_OBJECT, "r", demographicId);
         Demographic demographic = demographicManager.getDemographic(getLoggedInInfo(), demographicId);
         return (DemographicTransfer2.toTransfer(demographic));
     }
 
 
     public DemographicTransfer[] searchDemographicByName(String searchString, int startIndex, int itemsToReturn) {
+        requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
         List<Demographic> demographics = demographicManager.searchDemographicByName(getLoggedInInfo(), searchString, startIndex, itemsToReturn);
-        return (DemographicTransfer.toTransfers(demographics));
+        return (DemographicTransfer.toTransfers(filterReadableDemographics(demographics)));
     }
 
 
@@ -87,23 +89,30 @@ public class DemographicWs extends AbstractWs {
      * Searches demographics by various attributes. See DemographicManager for parameter details.
      */
     public DemographicTransfer[] searchDemographicsByAttributes(String hin, String firstName, String lastName, Gender gender, Calendar dateOfBirth, String city, String province, String phone, String email, String alias, int startIndex, int itemsToReturn) {
+        requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
         List<Demographic> demographics = demographicManager.searchDemographicsByAttributes(getLoggedInInfo(), hin, firstName, lastName, gender, dateOfBirth, city, province, phone, email, alias, startIndex, itemsToReturn);
-        return (DemographicTransfer.toTransfers(demographics));
+        return (DemographicTransfer.toTransfers(filterReadableDemographics(demographics)));
     }
 
     /**
      * @programId can be null for all / any program
      */
     public Integer[] getAdmittedDemographicIdsByProgramProvider(Integer programId, String providerNo) {
+        requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
         logger.debug("programId=" + programId + ", providerNo=" + providerNo);
         List<Integer> results = demographicManager.getAdmittedDemographicIdsByProgramAndProvider(getLoggedInInfo(), programId, providerNo);
-        return (results.toArray(new Integer[0]));
+        return results.stream().filter(patientRows(DEMOGRAPHIC_OBJECT, id -> id)).toArray(Integer[]::new);
     }
 
 
     public DemographicTransfer[] getDemographics(Integer[] demographicIds) {
+        requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
+        if (demographicIds == null || demographicIds.length == 0) {
+            return new DemographicTransfer[0];
+        }
         ArrayList<Integer> ids = new ArrayList<Integer>();
         for (Integer i : demographicIds) {
+            requirePatientAccess(DEMOGRAPHIC_OBJECT, "r", i);
             ids.add(i);
         }
 
@@ -111,9 +120,19 @@ public class DemographicWs extends AbstractWs {
         return (DemographicTransfer.toTransfers(demographics));
     }
 
+    /**
+     * Bulk export, filtered per patient like the search endpoints.
+     *
+     * <p>The unscoped check alone was not enough: {@code getActiveDemographicAfter} returns every
+     * matching patient, and a {@code _demographic$<id>} NORIGHTS override takes precedence over the
+     * general privilege only when the scoped check is actually made. Without the filter a caller
+     * holding general read plus a per-patient denial still received that patient's full record.</p>
+     */
     public DemographicTransfer[] getActiveDemographicsAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate, @WebParam(name = "fields") String fields) {
+        requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
         Date afterDateExclusive = lastUpdate != null ? lastUpdate.getTime() : null;
-        List<Demographic> demographics = demographicManager.getActiveDemographicAfter(getLoggedInInfo(), afterDateExclusive);
+        List<Demographic> demographics = filterReadableDemographics(
+                demographicManager.getActiveDemographicAfter(getLoggedInInfo(), afterDateExclusive));
 
         List<DemographicTransfer> result = new ArrayList<DemographicTransfer>();
         if (demographics != null) {
@@ -132,9 +151,12 @@ public class DemographicWs extends AbstractWs {
         return result.toArray(new DemographicTransfer[0]);
     }
 
+    /** Version-2 shape of {@link #getActiveDemographicsAfter}, filtered per patient identically. */
     public DemographicTransfer2[] getActiveDemographicsAfter2(@WebParam(name = "lastUpdate") Calendar lastUpdate, @WebParam(name = "fields") String fields) {
+        requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
         Date afterDateExclusive = lastUpdate != null ? lastUpdate.getTime() : null;
-        List<Demographic> demographics = demographicManager.getActiveDemographicAfter(getLoggedInInfo(), afterDateExclusive);
+        List<Demographic> demographics = filterReadableDemographics(
+                demographicManager.getActiveDemographicAfter(getLoggedInInfo(), afterDateExclusive));
 
         List<DemographicTransfer2> result = new ArrayList<DemographicTransfer2>();
         if (demographics != null) {
@@ -154,11 +176,24 @@ public class DemographicWs extends AbstractWs {
     }
 
 
+    /**
+     * Drops search hits the caller may not read, rather than failing the whole search.
+     *
+     * <p>Throwing on the first restricted hit would itself leak: "your search matched a patient you
+     * cannot see" is exactly what a {@code _demographic$<id>} override exists to hide. Callers reach
+     * this only after the coarse {@code _demographic r} check at the endpoint, so a caller with no
+     * demographic rights at all still gets a fault rather than a silently empty result list.</p>
+     */
+    private List<Demographic> filterReadableDemographics(List<Demographic> demographics) {
+        return demographics == null ? List.of()
+                : readableRows(DEMOGRAPHIC_OBJECT, demographics, Demographic::getDemographicNo);
+    }
+
     public Integer[] getConsentedDemographicIdsAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        var visibility = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        if (loggedInInfo == null || !visibility.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+        var visibility = loggedInInfo == null ? null : getSecurityInfoManager();
+        if (visibility == null || !visibility.hasPrivilege(loggedInInfo, DEMOGRAPHIC_OBJECT, "r", null)) {
+            auditDenial(loggedInInfo, DEMOGRAPHIC_OBJECT, "r", null);
             throw new SecurityException("Patient discovery is not authorized");
         }
         if (lastUpdate == null) throw new IllegalArgumentException("lastUpdate is required");

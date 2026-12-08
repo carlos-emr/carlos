@@ -28,7 +28,6 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
-import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.REQUEST_ATTR_KEY_RESOURCE_ID;
 
 import java.io.File;
 import java.math.BigInteger;
@@ -51,7 +50,6 @@ import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 import io.github.carlos_emr.carlos.integration.mcedt.ResourceForm;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.DetailData;
 import ca.ontario.health.edt.DownloadData;
@@ -360,17 +358,7 @@ public class Download2Action extends ActionSupport {
     }
 
     static List<BigInteger> getResourceIds(HttpServletRequest request) {
-        String[] resourceIds = request.getParameterValues(REQUEST_ATTR_KEY_RESOURCE_ID);
-
-        List<BigInteger> ids = new ArrayList<BigInteger>();
-        if (resourceIds == null) {
-            return ids;
-        }
-
-        for (String i : resourceIds) {
-            ids.add(BigInteger.valueOf(ConversionUtils.fromIntString(i)));
-        }
-        return ids;
+        return io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds(request);
     }
 
     public String cancel() throws Exception {
@@ -423,16 +411,16 @@ public class Download2Action extends ActionSupport {
     }
 
     public String changeDisplay() throws Exception {
-        List<DetailDataCustom> resourceList = getResourceList();
+        var resourceList = getResourceList();
 
-        request.getSession().setAttribute("resourceListSent", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
+        request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
 
         return SUCCESS;
     }
 
-    private List<DetailDataCustom> getResourceList() {
+    private ArrayList<DetailDataCustom> getResourceList() {
         Detail result = ActionUtils.getDetails(request);
-        List<DetailDataCustom> resourceList = new ArrayList<DetailDataCustom>();
+        var resourceList = new ArrayList<DetailDataCustom>();
 
         if (result == null) {
             try {
@@ -451,32 +439,27 @@ public class Download2Action extends ActionSupport {
                     this.setTypeListResult((TypeListResult) request.getSession().getAttribute("resourceTypeList"));
                 }
 
-                if (result != null && result.getData() != null && result.getResultSize() != null) {
-
-                    DetailDataCustom detailDataK;
-                    for (DetailData detailData : result.getData()) {
-                        detailDataK = new DetailDataCustom();
-                        ResourceForm resourceForm2 = new ResourceForm();
-                        resourceForm2.setTypeListResult(this.getTypeListResult());
-                        resourceForm2.setServiceIdSent(this.getServiceId());
-                        detailDataK = ActionUtils.mapDetailData(resourceForm2, detailDataK, detailData);
-                        resourceList.add(detailDataK);
-
+                request.getSession().setAttribute("resultSize", result == null ? null : result.getResultSize());
+                if (result == null) return resourceList;
+                if (result.getResultSize() == null) {
+                    // A denied list can contain a ministry message in the first row.
+                    if (!result.getData().isEmpty() && result.getData().getFirst().getResult() != null) {
+                        String message = result.getData().getFirst().getResult().getMsg();
+                        addActionError(getText("resourceAction.getResourceList.fault", new String[]{message}));
                     }
-
-                    if (resourceList.size() > 0) {
-                        //Collections.sort(resourceList, DetailDataCustom.ResourceIdComparator);
-                        request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-                    }
-                } else if (result.getResultSize() == null) {
-                    request.getSession().removeAttribute("resourceListDL");
-                    // if a result is returned with no size, meaning you are accessing a list that is not permitted, one response will be returned holding the error message
-                    addActionError(getText("resourceAction.getResourceList.fault", result.getData().get(0).getResult().getMsg()));
-
+                    return resourceList;
+                }
+                var form = new ResourceForm();
+                form.setTypeListResult(getTypeListResult());
+                form.setServiceIdSent(getServiceId());
+                for (DetailData row : result.getData()) {
+                    resourceList.add(ActionUtils.mapDetailData(form, new DetailDataCustom(), row));
                 }
             } catch (Exception e) {
                 logger.error("Unable to load resource list ", e);
-                addActionError(getText("resourceAction.getResourceList.fault", result.getData().get(0).getResult().getMsg()));
+                resourceList.clear();
+                request.getSession().removeAttribute("resultSize");
+                addActionError(getText("resourceAction.getResourceList.fault", new String[]{McedtMessageCreator.exceptionToString(e)}));
             }
         }
         return resourceList;

@@ -538,9 +538,12 @@ test('text inserted while the sign-in check times out is held for review, and au
 });
 
 test('both encounter layouts use the shared localized facility-selection message', () => {
-  const layout = source;
-  assert.match(layout, /key="encounter\.facilitySelectionPendingNotSaved\.msg"/);
-  assert.match(layout, /facilitySelectionPendingNotSavedError = "\$\{carlos:forJavaScriptBlock\(facilitySelectionPendingNotSavedText\)\}"/);
+  for (const jsp of ['newEncounterLayout.jsp', 'ChartNotes.jsp']) {
+    const layout = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt', jsp), 'utf8');
+    assert.match(layout, /<script[^>]+src="[^"]*\/js\/newCaseManagementView\.js\.jsp(?:\?[^"]*)?"/, jsp);
+  }
+  assert.match(source, /key="encounter\.facilitySelectionPendingNotSaved\.msg"/);
+  assert.match(source, /facilitySelectionPendingNotSavedError = "\$\{carlos:forJavaScriptBlock\(facilitySelectionPendingNotSavedText\)\}"/);
   for (const locale of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
     const bundle = fs.readFileSync(path.join(__dirname, `../src/main/resources/oscarResources_${locale}.properties`), 'latin1');
     assert.match(bundle, /^encounter\.facilitySelectionPendingNotSaved\.msg=\S/m, `${locale} has the message`);
@@ -584,4 +587,27 @@ test('Close keeps held clinical text until the heartbeat releases it', async () 
   await settled();
   assert.ok(h.editor.value.endsWith('Held clinical text'));
   assert.deepEqual(h.submits(), []);
+});
+
+test('clinical note Save holds chart Close and prompts on browser navigation until its response completes', () => {
+  const h = harness();
+  let closed = false, beforeUnload;
+  h.context.Event = {stop() {}};
+  h.context.window.close = () => { closed = true; };
+  h.context.window.addEventListener = (type, handler) => { beforeUnload = handler; };
+  vm.runInContext(slice('    var closeWithoutSaveMsg;', '    // Bind each newly rendered editor'), h.context);
+  vm.runInContext(slice('    window.addEventListener("beforeunload"', '    window.addEventListener("pagehide"'), h.context);
+  const navigationBlocked = () => {
+    const event = {preventDefault() { this.prevented = true; }};
+    beforeUnload(event);
+    return Boolean(event.prevented && event.returnValue);
+  };
+  assert.equal(navigationBlocked(), false);
+  h.context.saveNoteAjax('save', 'list');
+  h.context.closeEnc({});
+  assert.equal(closed, false);
+  assert.deepEqual(h.alerts, [h.context.noteSavingMessage]);
+  assert.equal(navigationBlocked(), true);
+  h.requests[0].options.onComplete();
+  assert.equal(navigationBlocked(), false);
 });

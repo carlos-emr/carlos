@@ -108,17 +108,41 @@ public class MsgHandleMessages2Action extends ActionSupport {
     /**
      * Security manager for enforcing access control on message operations.
      */
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
     
     /**
      * Manager for core messaging operations (read, delete, reply).
      */
-    private MessagingManager messagingManager = SpringUtils.getBean(MessagingManager.class);
+    private final transient MessagingManager messagingManager;
     
     /**
      * Manager for demographic-message associations and cross-facility linking.
      */
-    private MessengerDemographicManager messengerDemographicManager = SpringUtils.getBean(MessengerDemographicManager.class);
+    private final transient MessengerDemographicManager messengerDemographicManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MsgHandleMessages2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(MessagingManager.class),
+                SpringUtils.getBean(MessengerDemographicManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param messagingManager MessagingManager the injected collaborator
+     * @param messengerDemographicManager MessengerDemographicManager the injected collaborator
+     */
+    public MsgHandleMessages2Action(SecurityInfoManager securityInfoManager,
+            MessagingManager messagingManager,
+            MessengerDemographicManager messengerDemographicManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.messagingManager = messagingManager;
+        this.messengerDemographicManager = messengerDemographicManager;
+    }
 
     /**
      * Executes the message operation based on the action requested.

@@ -82,9 +82,11 @@ class TestWsRateLimits(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn("limit_req ", route_throttle(path) or "")
 
-    def test_session_rest_and_assets_are_not_throttled(self):
+    def test_pages_and_assets_are_not_throttled(self):
         # The NAT "waiting room" rule: ordinary application traffic is unthrottled.
-        for path in ("/carlos/ws/rs/schedule/x", "/carlos/loginResource/a.js",
+        # (The session REST API, /carlos/ws/rs, has a generous zone of its own:
+        # test_nginx_front_door.TestSessionRestThrottle.)
+        for path in ("/carlos/loginResource/a.js",
                      "/carlos/provider/providercontrol", "/carlos/ws/servicesfoo"):
             with self.subTest(path=path):
                 self.assertNotIn("limit_req ", route_throttle(path) or "")
@@ -93,6 +95,41 @@ class TestWsRateLimits(unittest.TestCase):
         body = route_throttle("/carlos/ws/services/x")
         self.assertNotIn("zone=carlos_login", body)
         self.assertNotIn("zone=carlos_wsauth", body)
+
+    def test_oauth_and_services_enforce_connection_ceilings_and_body_caps(self):
+        for path in ("/carlos/ws/oauth/initiate", "/carlos/ws/oauth/token", "/carlos/ws/oauth/authorize"):
+            with self.subTest(path=path):
+                body = route_throttle(path) or ""
+                self.assertIn("client_max_body_size 16k;", body)
+                self.assertIn("limit_conn ", body)
+                self.assertIn("limit_conn_status 429;", body)
+
+        authorize_body = route_throttle("/carlos/ws/oauth/authorize") or ""
+        self.assertIn("limit_conn carlos_wsconsent_conn ", authorize_body)
+
+        services_body = route_throttle("/carlos/ws/services/demographics") or ""
+        self.assertIn("limit_conn carlos_wsapi_conn ", services_body)
+        self.assertIn("limit_conn_status 429;", services_body)
+
+    def test_connection_zones_are_not_shared_between_ws_routes(self):
+        # nginx counts a limit_conn zone per key across every location using it, so
+        # two routes sharing a zone starve each other (#6677 review): held
+        # /ws/services connections would 429 the consent page from the same address.
+        zones_by_route = {}
+        for path in ("/carlos/ws/oauth/authorize", "/carlos/ws/services/demographics",
+                     "/carlos/ws/oauth/token", "/carlos/ws/LoginService",
+                     "/carlos/ws/DemographicService"):
+            body = route_throttle(path) or ""
+            zones = re.findall(r"limit_conn\s+(\w+)\s+\d+;", body)
+            with self.subTest(path=path):
+                self.assertEqual(len(zones), 1, f"{path} should use exactly one connection zone")
+            zones_by_route[path] = zones[0] if zones else None
+        self.assertNotEqual(zones_by_route["/carlos/ws/oauth/authorize"],
+                            zones_by_route["/carlos/ws/services/demographics"])
+        self.assertNotIn(zones_by_route["/carlos/ws/oauth/authorize"],
+                         {zones_by_route["/carlos/ws/DemographicService"]})
+        self.assertNotIn(zones_by_route["/carlos/ws/services/demographics"],
+                         {zones_by_route["/carlos/ws/oauth/token"], zones_by_route["/carlos/ws/DemographicService"]})
 
 
 if __name__ == "__main__":

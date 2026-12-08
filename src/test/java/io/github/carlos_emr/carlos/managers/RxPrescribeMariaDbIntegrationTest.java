@@ -444,6 +444,32 @@ class RxPrescribeMariaDbIntegrationTest {
         });
     }
 
+    @Test
+    void shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation() {
+        var favorites = new FavoriteDaoImpl();
+        ReflectionTestUtils.setField(favorites, "entityManager", SharedEntityManagerCreator.createSharedEntityManager(factory));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var existing = new Favorite();
+            existing.setProviderNo("FAKE");
+            existing.setName("Strength identity");
+            existing.setBn("Synthetic brand 1 mIU");
+            existing.setCustomName("Synthetic medication 1 mIU");
+            favorites.persist(existing);
+            favorites.flush();
+
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM favorites WHERE favoriteid=? AND bn=? AND customName=?",
+                    Integer.class, existing.getId(), "Synthetic brand 1 MIU", "Synthetic medication 1 MIU")).isOne();
+            var brand = existing.copyWithName(existing.getName());
+            brand.setBn("Synthetic brand 1 MIU");
+            var custom = existing.copyWithName(existing.getName());
+            custom.setCustomName("Synthetic medication 1 MIU");
+            assertThat(favorites.findDuplicate(existing)).isNotNull();
+            assertThat(favorites.findDuplicate(brand)).isNull();
+            assertThat(favorites.findDuplicate(custom)).isNull();
+            status.setRollbackOnly();
+        });
+    }
+
     @Test void shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges() {
         Drug original = drugWithVersionDetails();
         int id = original.getId();
@@ -520,6 +546,27 @@ class RxPrescribeMariaDbIntegrationTest {
             bean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());bean.setJpaPropertyMap(database.jpaProperties());return bean;
         }
         @Bean PlatformTransactionManager transactionManager(EntityManagerFactory factory){return new JpaTransactionManager(factory);}
+    }
+
+    @Test
+    void shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct() throws Exception {
+        var converter = new DrugConverterImpl();
+        var submitted = converter.getAsTransferObject(actor, drug("Initial medication"));
+        submitted.setMedicationDetails(MedicationDetails.read(null, null, null, null));
+        submitted.setTakeMin(null);
+        submitted.setTakeMax(2f);
+        var issued = manager.prescribe(actor, List.of(converter.getAsDomainObject(actor, submitted)), 42).drugs.getFirst();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM drugs WHERE drugid=? AND takemin IS NULL AND takemax=2",
+                Integer.class, issued.getId())).isOne();
+
+        submitted.setDrugId(issued.getId());
+        submitted.setRowVersion(issued.getRowVersion());
+        submitted.setGenericName("Replacement medication");
+        submitted.setTakeMin(0f);
+        submitted.setTakeMax(null);
+        var replaced = manager.updateDrug(actor, converter.getAsDomainObject(actor, submitted));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM drugs WHERE drugid=? AND takemin=0 AND takemax IS NULL",
+                Integer.class, replaced.getId())).isOne();
     }
 
     @Test

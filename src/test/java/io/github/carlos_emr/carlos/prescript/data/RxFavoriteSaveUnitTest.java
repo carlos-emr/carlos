@@ -193,6 +193,12 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         source.setId(12);
         source.setDemographicId(1001);
         source.setCdsCurrentness("CURRENT");
+        source.setCdsDoseText("1");
+        source.setCdsProjectionIncomplete(false);
+        source.setNoSubs(false);
+        source.setNonAuthoritative(false);
+        source.setTakeMin(1f);
+        source.setTakeMax(1f);
         source.setBrandName("Synthetic inhaler");
         source.setUnit("puff");
         source.setQuantity("1");
@@ -200,8 +206,8 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         var resolved = mock(CdsImportedDispenseUnitResolver.class);
         when(resolved.state(source)).thenReturn(state);
         try (var resolver = mockStatic(CdsImportedDispenseUnitResolver.class)) {
-            resolver.when(() -> CdsImportedDispenseUnitResolver.resolve(
-                    java.util.List.of(source))).thenReturn(resolved);
+            resolver.when(() -> CdsImportedDispenseUnitResolver.resolveWithHistory(
+                    eq(java.util.List.of(source)), any())).thenReturn(resolved);
             if (state == CdsImportedDispenseUnitResolver.State.UNCONFIRMED) {
                 assertThatThrownBy(() -> RxPrescriptionData.addToFavorites("999998", "Reviewed", source))
                         .isInstanceOf(ConflictingInstructionsException.class);
@@ -215,6 +221,27 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
             }
             assertThat(source.getUnitName()).isEqualTo("puff");
         }
+    }
+
+    @Test
+    void shouldRefuseASavedImportThatNeedsAuthorityReview_beforeItCanBeUsedAsAFavorite() {
+        FavoriteDao dao = mock(FavoriteDao.class);
+        registerMock(FavoriteDao.class, dao);
+        var source = new Drug();
+        source.setId(12);
+        source.setDemographicId(1001);
+        source.setCdsCurrentness("CURRENT");
+        source.setCdsDoseText("1");
+        source.setCdsProjectionIncomplete(false);
+        source.setNoSubs(false);
+        source.setNonAuthoritative(true);
+        source.setTakeMin(1f);
+        source.setTakeMax(1f);
+
+        assertThatThrownBy(() -> RxPrescriptionData.addToFavorites("999998", "Requires review", source))
+                .isInstanceOf(io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
+        verify(dao, never()).createOrFind(any());
+        assertThat(new RxPrescriptionData().getFavorite(42)).isNull();
     }
 
     @org.junit.jupiter.params.ParameterizedTest

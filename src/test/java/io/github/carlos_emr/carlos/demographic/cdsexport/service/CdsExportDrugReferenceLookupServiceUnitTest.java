@@ -162,6 +162,9 @@ class CdsExportDrugReferenceLookupServiceUnitTest {
         assertThat(CdsExportDrugReferenceLookupService.strength("2.5 mg/mL")).isEqualTo("2.5 mg/mL");
         // No ingredient has a negative or non-finite strength: no usable reference.
         assertThat(CdsExportDrugReferenceLookupService.strength(Double.NaN)).isNull();
+        for (String invalid : java.util.List.of("NaN", "Infinity", "-Infinity", "-1E9999999999")) {
+            assertThat(CdsExportDrugReferenceLookupService.strength(invalid)).isNull();
+        }
         assertThat(CdsExportDrugReferenceLookupService.strength(-1.5d)).isNull();
         assertThat(CdsExportDrugReferenceLookupService.strength(-1E100d)).isNull();
     }

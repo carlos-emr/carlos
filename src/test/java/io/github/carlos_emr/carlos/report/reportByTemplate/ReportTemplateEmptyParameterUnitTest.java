@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.jdom2.Document;
+import org.jdom2.Element;
 import org.jdom2.JDOMException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,6 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,6 +50,9 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
         var security = mock(SecurityInfoManager.class);
         registerMock(ReportTemplatesDao.class, dao);
         registerMock(SecurityInfoManager.class, security);
+        var transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
+        registerMock(PlatformTransactionManager.class, transactions);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(dao.find(anyInt())).thenAnswer(call -> rows.get((Integer) call.getArgument(0)));
         when(dao.find(any(Object.class))).thenAnswer(call -> rows.get((Integer) call.getArgument(0)));
@@ -56,6 +63,40 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
             rows.put(row.getId(), row);
             return null;
         }).when(dao).persist(any(ReportTemplates.class));
+    }
+
+    @Test
+    void shouldRefuseIncompleteTemplates_beforeWritingAnyRow() {
+        var manager = new ReportManager();
+        assertThat(manager.addTemplate(null, "<report description='Follow-up'><query>SELECT 1</query></report>", info))
+                .isEqualTo("Error: Attribute 'title' missing in <report> tag");
+        assertThat(manager.addTemplate(null, "<report title='Follow-up' description='Appointments'></report>", info))
+                .isEqualTo("Error: The <query> was refused: SQL query must not be empty");
+        assertThat(manager.addTemplate(null, "<report-list></report-list>", info))
+                .isEqualTo("Error: The upload contains no report templates");
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    void shouldRejectTextThatCannotFit_beforeStartingTemplateWrites() {
+        String overCapacity = "x".repeat(ReportTemplates.TEMPLATE_TEXT_MAX_BYTES + 1);
+        Element query = new Element("query").setText("SELECT 1");
+        Element report = new Element("report").setAttribute("title", "Follow-up report")
+                .setAttribute("description", overCapacity).addContent(query);
+        Document upload = new Document(new Element("report-list").addContent(report));
+        var manager = new ReportManager();
+
+        assertThat(manager.addUpdateTemplate(null, null, upload, info))
+                .isEqualTo("Error: The report description is too large to store");
+        report.setAttribute("description", "Follow-up appointments");
+        query.setText(overCapacity);
+        assertThat(manager.addUpdateTemplate(null, null, upload, info))
+                .isEqualTo("Error: The report query is too large to store");
+        query.setText("SELECT 1");
+        report.addContent(new Element("notes").setText(overCapacity));
+        assertThat(manager.addUpdateTemplate(null, null, upload, info))
+                .isEqualTo("Error: The report template XML is too large to store");
+        verifyNoInteractions(dao);
     }
 
     @ParameterizedTest

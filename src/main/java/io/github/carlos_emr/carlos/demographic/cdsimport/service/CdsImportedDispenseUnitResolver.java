@@ -17,20 +17,26 @@ import io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineKey
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationNativeDto;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.BiConsumer;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /** Read-only interpretation of recorded dispensing units on CDS-imported medications. */
@@ -65,25 +71,102 @@ public final class CdsImportedDispenseUnitResolver {
     }
 
     public State state(Drug drug) {
-        return needsEvidence(drug)
-                ? states.getOrDefault(drug.getId(), State.UNCONFIRMED)
-                : State.CONFIRMED;
+        return states.getOrDefault(drug.getId(), needsEvidence(drug) ? State.UNCONFIRMED : State.CONFIRMED);
     }
 
     public static CdsImportedDispenseUnitResolver resolve(Collection<Drug> drugs) {
         return resolve(
                 drugs,
-                (patient, rows) ->
+                (patient, targets, rows) ->
                         SpringUtils.getBean(CdsImportPreparationDao.class)
-                                .forEachMedicationReceipt(patient, rows),
+                                .forEachMedicationReceipt(patient, targets, rows),
                 () ->
                         SpringUtils.getBean(CdsImportConfigurationService.class)
                                 .nativeBaselineKeys());
     }
 
+    /**
+     * Includes archived CDS origins of native renewals. Walk each affected patient's orders in
+     * ID order, using creation and archive transitions across the full chart to identify the
+     * selected rows' predecessors.
+     */
+    public static CdsImportedDispenseUnitResolver resolveWithHistory(
+            Collection<Drug> orders, IntFunction<List<Drug>> patientHistory) {
+        Map<Integer, Map<Integer, Drug>> selected = new HashMap<>();
+        for (Drug order : orders) {
+            if (order.getCdsCurrentness() == null && order.getId() != null && order.getDemographicId() != null
+                    && RxUtil.hasUnitName(order.getUnitName())) {
+                selected.computeIfAbsent(order.getDemographicId(), ignored -> new HashMap<>()).put(order.getId(), order);
+            }
+        }
+        Map<Integer, CdsMedicationRenewalHistory.Origin> origins = new HashMap<>();
+        selected.forEach((patient, targets) -> {
+            var chart = new TreeMap<Integer, Drug>();
+            int last = Collections.max(targets.keySet());
+            for (Drug row : patientHistory.apply(patient)) {
+                if (Objects.equals(patient, row.getDemographicId()) && row.getId() != null) {
+                    chart.put(row.getId(), row);
+                }
+            }
+            chart.putAll(targets);
+            var events = new CdsMedicationRenewalHistory.ArchiveEvents();
+            chart.values().forEach(events::observeOrder);
+            var history = events.history();
+            chart.headMap(last, true).forEach((id, row) -> {
+                var origin = history.recordOrder(row);
+                if (targets.containsKey(id) && (origin.ambiguous() || origin.source() != null)) origins.put(id, origin);
+            });
+        });
+        var candidates = new ArrayList<>(orders);
+        origins.values().forEach(origin -> candidates.addAll(origin.sources()));
+        var evidence = resolve(candidates);
+        origins.forEach((id, origin) -> evidence.states.put(id, renewalState(origin, evidence::state)));
+        return evidence;
+    }
+
+    /** Looks up the dispensing-unit state of one imported source row. */
+    @FunctionalInterface
+    public interface SourceState<E extends Exception> {
+        State of(Drug source) throws E;
+    }
+
+    /**
+     * The state a native order takes from the imported rows it may have been renewed from, shared
+     * by the import-side reader and CDS export so the two cannot diverge (issue #6480).
+     *
+     * <p>An order with one identified source takes that source's state; one with no source keeps
+     * its own native unit. Competing sources all match the order's product and unit text, so the
+     * unit is proven only when every one of them positively confirms it. Agreement on
+     * {@link State#HISTORICAL_DOSE_COPY} proves nothing: an order that cannot be tied to one source
+     * may equally have been prescribed independently with a genuine unit, so that ambiguity, like
+     * any disagreement or a competing set with no nameable source, stays {@link State#UNCONFIRMED}.
+     *
+     * @param origin  the order's renewal origin from {@link CdsMedicationRenewalHistory}
+     * @param sources the state of one candidate source row
+     * @return the order's dispensing-unit state
+     * @throws E when {@code sources} cannot read a source's evidence
+     */
+    public static <E extends Exception> State renewalState(CdsMedicationRenewalHistory.Origin origin,
+            SourceState<E> sources) throws E {
+        if (!origin.ambiguous()) {
+            return origin.source() == null ? State.CONFIRMED : sources.of(origin.source());
+        }
+        var candidates = origin.sources();
+        if (candidates.isEmpty()) return State.UNCONFIRMED;
+        for (Drug source : candidates) {
+            if (sources.of(source) != State.CONFIRMED) return State.UNCONFIRMED;
+        }
+        return State.CONFIRMED;
+    }
+
+    @FunctionalInterface
+    interface ReceiptReader {
+        void read(int patient, Set<String> targets, Consumer<MedicationReceipt> rows);
+    }
+
     static CdsImportedDispenseUnitResolver resolve(
             Collection<Drug> drugs,
-            BiConsumer<Integer, Consumer<MedicationReceipt>> read,
+            ReceiptReader read,
             Supplier<CdsNativeBaselineKeys> keys) {
         var result = new CdsImportedDispenseUnitResolver();
         Map<Integer, Map<String, Drug>> patients = new HashMap<>();
@@ -97,8 +180,9 @@ public final class CdsImportedDispenseUnitResolver {
                 (patient, candidates) -> {
                     var uncertain = new HashSet<Integer>();
                     var recorded = new HashMap<Integer, ReceiptIdentity>();
-                    read.accept(
+                    read.read(
                             patient,
+                            candidates.keySet(),
                             row -> {
                                 try {
                                     for (String ref :
@@ -161,7 +245,6 @@ public final class CdsImportedDispenseUnitResolver {
             JsonNode source =
                     CdsPreparedMedicationDefaults.apply(JSON.readTree(receipt.payload()))
                             .required("source").requireNonNull();
-            String stored = drug.getUnitName().strip();
             String originalDose = text(source, "doseUnit");
             String originalDispense = text(source, "quantityUnit");
             CdsNativeRowState baseline = null;
@@ -180,25 +263,28 @@ public final class CdsImportedDispenseUnitResolver {
                                                         && row.id().equals(drug.getId().toString()))
                                 .findFirst()
                                 .orElseThrow(IllegalArgumentException::new);
-                if (!matches(baseline, "drugid", drug.getId().toString())
-                        || !matches(baseline, "demographic_no", drug.getDemographicId().toString()))
-                    return State.UNCONFIRMED;
             }
-            boolean changed =
-                    baseline != null
-                            && !matches(baseline, "unitName", drug.getUnitName())
-                            && !matches(baseline, "unitName", stored);
-            if (originalDispense != null) {
-                return stored.equals(originalDispense) || changed
-                        ? State.CONFIRMED
-                        : State.UNCONFIRMED;
-            }
-            if (changed) return State.CONFIRMED;
-            if (stored.equals(originalDose)) return State.HISTORICAL_DOSE_COPY;
-            return baseline != null ? State.CONFIRMED : State.UNCONFIRMED;
+            return fromVerifiedSource(drug, originalDose, originalDispense, baseline);
         } catch (IOException | IllegalArgumentException malformedPreparation) {
             return State.UNCONFIRMED;
         }
+    }
+
+    /** Interprets a unit using the already verified preparation and optional authenticated baseline. */
+    public static State fromVerifiedSource(
+            Drug drug, String originalDose, String originalDispense, CdsNativeRowState baseline) {
+        String stored = drug.getUnitName().strip();
+        if (baseline != null && (!matches(baseline, "drugid", drug.getId().toString())
+                || !matches(baseline, "demographic_no", drug.getDemographicId().toString()))) {
+            return State.UNCONFIRMED;
+        }
+        boolean changed = baseline != null && !matches(baseline, "unitName", drug.getUnitName())
+                && !matches(baseline, "unitName", stored);
+        String originalUnit = StringUtils.stripToNull(originalDispense);
+        if (originalUnit != null) return stored.equals(originalUnit) || changed ? State.CONFIRMED : State.UNCONFIRMED;
+        if (changed) return State.CONFIRMED;
+        if (stored.equals(StringUtils.stripToNull(originalDose))) return State.HISTORICAL_DOSE_COPY;
+        return baseline != null ? State.CONFIRMED : State.UNCONFIRMED;
     }
 
     private static String text(JsonNode source, String field) {

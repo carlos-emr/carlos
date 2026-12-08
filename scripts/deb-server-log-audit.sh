@@ -35,6 +35,7 @@
 #
 # Usage:
 #   scripts/deb-server-log-audit.sh [--since 'YYYY-MM-DD HH:MM:SS'] [--baseline FILE]
+#                                   [--fault-receipts DIR]
 #                                   [--unit carlos-emr] [--catalina-dir DIR]
 #                                   [--input FILE] [--show-messages] [--include-warn]
 #
@@ -43,12 +44,13 @@
 #                 log alike: the boot starts at the first journal entry of
 #                 `journalctl -b`). deb-docker-validation.sh writes
 #                 CARLOS_LOG_AUDIT_SINCE into /root/suite-env.sh.
-#   --baseline    tab-separated "regex<TAB>reason" lines; a signature matching
-#                 a regex is reported as known, not failed. Default
+#   --baseline    tab-separated regex and reason with an optional "request" column.
+#                 Request-scoped rules require a matched event when --fault-receipts is active. Default
 #                 scripts/lib/server-log-baseline.tsv. Every reason must cite
 #                 an issue (#NNNN), an app-findings-log.md finding, or a doc.
 #   --include-warn  also reject unexplained WARN signatures for release qualification.
 #   --input       read log lines from FILE instead of the journal (tests).
+#   --fault-receipts  reconcile the specific negative requests observed during this entire test window.
 #   --catalina-dir  Tomcat log directory (default /var/log/carlos-emr/tomcat);
 #                 its SEVERE lines are audited too.
 #
@@ -61,6 +63,7 @@ BASELINE="$REPO_ROOT/scripts/lib/server-log-baseline.tsv"
 UNIT=carlos-emr
 CATALINA_DIR=/var/log/carlos-emr/tomcat
 INPUT=""
+FAULT_RECEIPTS=""
 SHOW_MESSAGES=false
 INCLUDE_WARN=false
 
@@ -74,6 +77,7 @@ while [ "$#" -gt 0 ]; do
     --unit) [ -n "${2:-}" ] || usage_error "--unit needs a name"; UNIT="$2"; shift 2 ;;
     --catalina-dir) [ -n "${2:-}" ] || usage_error "--catalina-dir needs a directory"; CATALINA_DIR="$2"; shift 2 ;;
     --input) [ -n "${2:-}" ] || usage_error "--input needs a file"; INPUT="$2"; shift 2 ;;
+    --fault-receipts) [ -n "${2:-}" ] || usage_error "--fault-receipts needs a directory"; FAULT_RECEIPTS="$2"; shift 2 ;;
     --show-messages) SHOW_MESSAGES=true; shift ;;
     --include-warn) INCLUDE_WARN=true; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -150,14 +154,22 @@ fi
 # 2. Reduce events to signatures. An event starts at a log4j line whose level
 #    is ERROR or FATAL, or a CATALINA SEVERE line; the stack lines that follow
 #    contribute exception class names until the next timestamped line.
-awk -v show="$SHOW_MESSAGES" -v include_warn="$INCLUDE_WARN" '
+: > "$work/verified.tsv"
+if [ -n "$FAULT_RECEIPTS" ]; then
+  node "$REPO_ROOT/scripts/lib/installed-fault-events.js" "$work/app.log" "$FAULT_RECEIPTS" > "$work/verified.tsv" || exit 2
+fi
+awk -v show="$SHOW_MESSAGES" -v include_warn="$INCLUDE_WARN" -v verified="$work/verified.tsv" '
+  BEGIN {
+    while ((getline row < verified) > 0) { split(row, pair, "\t"); owned[pair[1]] = pair[2] }
+    close(verified)
+  }
   function flush() {
     if (sig != "") {
       out = sig
       if (classes != "") out = out " :: " classes
-      print out "\t" msg
+      print out "\t" fault "\t" msg
     }
-    sig = ""; classes = ""; msg = ""; frame = ""
+    sig = ""; classes = ""; msg = ""; frame = ""; fault = ""
   }
   function add_class(c) {
     if (index(" " classes " ", " " c " ") == 0) classes = (classes == "" ? c : classes " " c)
@@ -166,7 +178,7 @@ awk -v show="$SHOW_MESSAGES" -v include_warn="$INCLUDE_WARN" '
     flush()
     level = $3
     if (level == "ERROR" || level == "FATAL" || (include_warn == "true" && level == "WARN")) {
-      logger = $4; loc = $5
+      logger = $4; loc = $5; fault = owned[NR]
       sig = level " " logger " " loc
       rest = $0; cut = index(rest, ") - "); if (cut > 0) rest = substr(rest, cut + 4)
       # A request path is an operational identifier, not PHI, once the query
@@ -233,14 +245,19 @@ awk -v show="$SHOW_MESSAGES" -v include_warn="$INCLUDE_WARN" '
 ' "$work/app.log" > "$work/events.tsv"
 
 # 3. Count signatures and split them into known and unexplained.
-cut -f1 "$work/events.tsv" | sort | uniq -c | sort -rn > "$work/signatures.txt"
+awk -F'\t' '$2 == "" { print $1 }' "$work/events.tsv" | sort | uniq -c | sort -rn > "$work/signatures.txt"
 grep -vE '^[[:space:]]*(#|$)' "$BASELINE" > "$work/baseline.tsv" || true
 unexplained=0
 known=0
+while read -r count role; do
+  known=$((known + 1))
+  printf 'KNOWN   %5d  owned request %s\n' "$count" "$role"
+done < <(awk -F'\t' '$2 != "" { print $2 }' "$work/events.tsv" | sort | uniq -c)
 while read -r count signature; do
   matched=""
-  while IFS=$'\t' read -r regex reason; do
+  while IFS=$'\t' read -r regex reason scope; do
     [ -n "$regex" ] || continue
+    if [ "$scope" = request ] && [ -n "$FAULT_RECEIPTS" ]; then continue; fi
     if printf '%s\n' "$signature" | grep -Eq -- "$regex"; then matched="$reason"; break; fi
   done < "$work/baseline.tsv"
   if [ -n "$matched" ]; then
@@ -250,7 +267,7 @@ while read -r count signature; do
     unexplained=$((unexplained + 1))
     printf 'UNKNOWN %5d  %s\n' "$count" "$signature"
     if [ "$SHOW_MESSAGES" = true ]; then
-      awk -F'\t' -v s="$signature" '$1 == s && $2 != "" { print "          e.g. " $2; exit }' "$work/events.tsv"
+      awk -F'\t' -v s="$signature" '$1 == s && $2 == "" && $3 != "" { print "          e.g. " $3; exit }' "$work/events.tsv"
     fi
   fi
 done < "$work/signatures.txt"

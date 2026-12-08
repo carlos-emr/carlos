@@ -100,7 +100,7 @@ class ReportingConnectionServiceUnitTest {
         when(connection.createStatement()).thenReturn(statement);
         connectedUrl = new AtomicReference<>();
         connectedCredentials = new AtomicReference<>();
-        service = new ReportingConnectionService((url, credentials) -> {
+        service = new ReportingConnectionService((url, credentials, timeoutMillis) -> {
             connectedUrl.set(url);
             connectedCredentials.set(credentials);
             return connection;
@@ -184,11 +184,11 @@ class ReportingConnectionServiceUnitTest {
     @DisplayName("login")
     class Login {
         @ParameterizedTest
-        @ValueSource(ints = {1044, 1045})
+        @ValueSource(ints = {1044, 1045, 4151, 3118})
         @DisplayName("reports the account unavailable when MariaDB refuses the login or the schema")
         void shouldReportUnavailable_whenDatabaseRefusesLogin(int errorCode) {
             SQLException refused = new SQLException("Access denied", "28000", errorCode);
-            service = new ReportingConnectionService((url, credentials) -> {
+            service = new ReportingConnectionService((url, credentials, timeoutMillis) -> {
                 throw refused;
             });
 
@@ -201,7 +201,7 @@ class ReportingConnectionServiceUnitTest {
         @DisplayName("propagates a connection failure that is not a login refusal")
         void shouldPropagate_whenConnectFailsForAnotherReason() {
             SQLException down = new SQLNonTransientConnectionException("Communications link failure", "08S01", 0);
-            service = new ReportingConnectionService((url, credentials) -> {
+            service = new ReportingConnectionService((url, credentials, timeoutMillis) -> {
                 throw down;
             });
 
@@ -211,7 +211,7 @@ class ReportingConnectionServiceUnitTest {
         @Test
         @DisplayName("reports the account unavailable when the driver does not accept the URL")
         void shouldReportUnavailable_whenDriverReturnsNoConnection() {
-            service = new ReportingConnectionService((url, credentials) -> null);
+            service = new ReportingConnectionService((url, credentials, timeoutMillis) -> null);
 
             assertThatThrownBy(() -> service.openConnection(properties))
                     .isInstanceOf(ReportingAccountUnavailableException.class);
@@ -307,7 +307,7 @@ class ReportingConnectionServiceUnitTest {
         @Test
         @DisplayName("fails closed without connecting when the grant list cannot be read")
         void shouldRefuseWithoutConnecting_whenGrantListCannotBeRead() {
-            service = new ReportingConnectionService((url, credentials) -> {
+            service = new ReportingConnectionService((url, credentials, timeoutMillis) -> {
                 connectedUrl.set(url);
                 return connection;
             }, () -> {

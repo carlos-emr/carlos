@@ -751,7 +751,9 @@
         "package-main-upgrade",
         "package-beta5-upgrade",
         "package-beta8-upgrade",
-        "packaged-o19-migrated"
+        "package-beta10-upgrade",
+        "packaged-o19-migrated",
+        "package-beta10-o19-resume"
       ]
     },
     {
@@ -769,7 +771,7 @@
         "scripts/ci/test_installed_o19_manifests.py",
         "scripts/ci/test_upgrade_manifest_contract.py"
       ],
-      "implementation": "Run real clean-install, predecessor-upgrade, reconfigure and data-preserving reinstall on the supported packaged OS; reconcile main-only host/MariaDB recovery fixes. Test both app and DrugRef locks and the separately pinned candidate CLI and unchanged published predecessor CLIs.",
+      "implementation": "Run real clean-install, predecessor-upgrade, reconfigure and data-preserving reinstall on the supported packaged OS; reconcile main-only host/MariaDB recovery fixes. Test both app and DrugRef locks and the separately pinned candidate CLI and unchanged published predecessor CLIs. Qualify an OSCAR 19 import stopped before copy across the same upgrade on a pristine target.",
       "cases": "Installed version/build identity; MariaDB system tables and existing clinical datadir; IPv4/IPv6 nginx default sites; ports in use; cert renewal, service user/modes/paths; paused import guard; dependency-lock enforcement; app/DrugRef startup; failed configure and recovery; published predecessor version layouts; no source-copied fixtures substituted for package files.",
       "acceptance": "Fresh install and supported upgrade/reinstall preserve data, configuration and keys, restore service correctly, and exercise the actual built .deb/WAR and pinned CLI.",
       "requiredChecks": [
@@ -788,7 +790,9 @@
         "package-clean-reinstall",
         "package-main-upgrade",
         "package-beta5-upgrade",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade",
+        "package-beta10-o19-resume"
       ]
     },
     {
@@ -845,7 +849,7 @@
         "scripts/ci/lifecycle_baselines.py",
         "scripts/ci/test_lifecycle_baselines.py"
       ],
-      "implementation": "Execute actual clinical JavaScript and persisted workflows for the older-main form/measurement/prevention/rule changes; promote the HDL defect regressions once the product is fixed. Require distinct pinned beta5, current-main beta6 and previous beta8 installs on ON/BC. Beta5 exercises V1.0.59.27–32 and the CLI transition from 1.3.0, beta6 starts on 1.3.1, and beta8 upgrades directly from 1.3.5. A source-identical current-main install alone does not cover historical migration.",
+      "implementation": "Execute actual clinical JavaScript and persisted workflows for the older-main form/measurement/prevention/rule changes; promote the HDL defect regressions once the product is fixed. Require distinct pinned beta5, current-main beta6 and previous beta8 installs on ON/BC. Beta5 exercises V1.0.59.27\u201332 and the CLI transition from 1.3.0, beta6 starts on 1.3.1, and beta8 upgrades directly from 1.3.5. A source-identical current-main install alone does not cover historical migration.",
       "cases": "Framingham/UKPDS HDL equal/greater than total and stale-answer clearing; renal thresholds/source selection; WHtR and waist units; valid/impossible dates and leap/DST days; missing patient/catalog/rules; age/sex/hide filters; shared/private/null flowsheet scopes; selected preventions in print; duplicate linked diagnosis/drug and intact long lab values.",
       "acceptance": "Clinical calculations use the intended inputs, invalid input clears stale results, persisted dates/values are exact, and no missing-data case logs an error per prevention type.",
       "requiredChecks": [
@@ -1764,7 +1768,12 @@
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "BillingOnSiteVisibilityIntegrationTest": 8,
         "BillingOnFileAccessServiceIntegrationTest": 3,
-        "BillingOnOutputFilenamesIntegrationTest": 3
+        "BillingOnOutputFilenamesIntegrationTest": 3,
+        "TimelineNoteDaoIntegrationTest": 8,
+        "DefaultNoteServiceTimelineUnitTest": 14,
+        "ScheduleTemplateLoaderIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 1,
+        "LabMeasurementFilingConcurrencyIntegrationTest": 5
       },
       "requireCoverage": true,
       "routedSkips": {
@@ -3048,6 +3057,46 @@
             {
               "name": "shouldRefuseBrokenExplicitLinks_withoutFallingBackToAnUnrelatedLegacyForm",
               "container": ""
+            },
+            {
+              "name": "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseBeforeAnyWork_whenNoWriteScopeIsGiven",
+              "container": ""
+            },
+            {
+              "name": "shouldCommitTheBatch_whenEveryContributingPractitionerIsInTheWriteScope",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveTheInvoicePendingAndPublishNothing_whenACorrectedLineIsOutsideTheWriteScope",
+              "container": ""
+            },
+            {
+              "name": "shouldRecordEachPractitioner_whenTheClaimsAreInACorrectedInvoice",
+              "container": ""
+            },
+            {
+              "name": "shouldRecordTheClaimAndHtmlOwnersSeparately_whenTheInvoiceHeaderDiffers",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheFullClaimFileScope_whenAnotherProvidersActivityIsRetired",
+              "container": ""
+            },
+            {
+              "name": "shouldDownloadBothFilesGeneratedByTheDefaultForm_forTheContributingPractitioner",
+              "container": ""
+            },
+            {
+              "name": "shouldPublishNoClaim_whenAWcbInvoiceHasNoOpenLine",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheWcbInvoicePending_whenItsLinkedFormIsMissing",
+              "container": ""
             }
           ]
         },
@@ -3306,6 +3355,14 @@
             },
             {
               "name": "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
+              "container": ""
+            },
+            {
+              "name": "shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation",
+              "container": ""
+            },
+            {
+              "name": "shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct",
               "container": ""
             }
           ]
@@ -5147,6 +5204,15 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.report.reportByTemplate.ReportConnectionLeaseIntegrationTest": {
+          "check": "java-native-generated",
+          "cases": [
+            {
+              "name": "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
+              "container": ""
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.commn.dao.SiteRenameClockMariaDbIntegrationTest": {
           "check": "java-native-generated",
           "cases": [
@@ -5278,6 +5344,15 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.commn.dao.BillingOnInvoiceBalanceMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents",
+              "container": ""
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.commn.dao.ArchiveAuditTimestampIntegrationTest": {
           "check": "java-native-flyway",
           "cases": [
@@ -5339,6 +5414,24 @@
               "container": ""
             }
           ]
+        },
+        "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedTextMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldReadCompleteLabFields_whenHydratingImportedRows",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedBillingMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldReadCompleteBillingIdentifiers_whenHydratingImportedClaims",
+              "container": ""
+            }
+          ]
         }
       },
       "runtimeConstraints": {
@@ -5390,7 +5483,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest",
+        "-Dtest=TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5400,8 +5493,9 @@
         "-DexcludedGroups=flyway-schema",
         "-Dcarlos.test.schema.expected=generated"
       ],
-      "minimumCases": 2686,
+      "minimumCases": 2688,
       "requiredFamilies": {
+        "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
@@ -5429,7 +5523,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 16,
+        "RxPrescribeMariaDbIntegrationTest": 18,
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -5437,7 +5531,7 @@
         "AppointmentUpdateDaoIntegrationTest": 19,
         "AppointmentFieldAuditTransactionIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
-        "ReportConnectionLeaseIntegrationTest": 3,
+        "ReportConnectionLeaseIntegrationTest": 4,
         "RxSaveReceiptCommitIntegrationTest": 19,
         "RxConcurrencyIntegrationTest": 6,
         "RxFavoriteGroupIntegrationTest": 6,
@@ -5448,7 +5542,13 @@
         "BillingObecAlertDaoMariaDbIntegrationTest": 4,
         "SiteRenameClockMariaDbIntegrationTest": 8,
         "AuditLogPurgeMariaDbIntegrationTest": 7,
-        "DemographicUpdateDaoTransactionIntegrationTest": 30
+        "DemographicUpdateDaoTransactionIntegrationTest": 30,
+        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+        "FormBPMHDaoPersistenceIntegrationTest": 2,
+        "SpecialistContactEditPersisterIntegrationTest": 4,
+        "RptFormQueryIntegrationTest": 2,
+        "TimelineNoteDaoIntegrationTest": 8,
+        "ScheduleTemplateLoaderIntegrationTest": 1
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -5478,7 +5578,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5487,8 +5587,9 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 307,
+      "minimumCases": 311,
       "requiredFamilies": {
+        "UserPropertyDAOIntegrationTest": 2,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "CaseManagementIssueDAOIntegrationTest": 22,
@@ -5515,7 +5616,7 @@
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 16,
+        "RxPrescribeMariaDbIntegrationTest": 18,
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -5528,8 +5629,18 @@
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "BillingOnSiteVisibilityIntegrationTest": 8,
+        "BillingOnInvoiceBalanceMariaDbIntegrationTest": 1,
         "BillingOnFileAccessServiceIntegrationTest": 3,
-        "BillingOnOutputFilenamesIntegrationTest": 3
+        "BillingOnOutputFilenamesIntegrationTest": 3,
+        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+        "FormBPMHDaoPersistenceIntegrationTest": 2,
+        "SpecialistContactEditPersisterIntegrationTest": 4,
+        "RptFormQueryIntegrationTest": 2,
+        "TimelineNoteDaoIntegrationTest": 8,
+        "ScheduleTemplateLoaderIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 1,
+        "Oscar19ImportedTextMariaDbIntegrationTest": 1,
+        "Oscar19ImportedBillingMariaDbIntegrationTest": 1
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -5559,7 +5670,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5568,8 +5679,9 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 322,
+      "minimumCases": 325,
       "requiredFamilies": {
+        "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "BcBillingNativeMariaDbIntegrationTest": 22,
         "BcBillingDaoTransactionIntegrationTest": 4,
@@ -5588,12 +5700,12 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "LegacyBcTeleplanExportMariaDbIntegrationTest": 29,
+        "LegacyBcTeleplanExportMariaDbIntegrationTest": 30,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
         "ScheduleSyncMariaDbIntegrationTest": 9,
-        "RxPrescribeMariaDbIntegrationTest": 16,
+        "RxPrescribeMariaDbIntegrationTest": 18,
         "CdsImportedDispenseUnitResolverIntegrationTest": 1,
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -5604,7 +5716,16 @@
         "SiteRenameClockMariaDbIntegrationTest": 8,
         "DemographicUpdateDaoTransactionIntegrationTest": 30,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
-        "ScheduleDateOverrideServiceIntegrationTest": 19
+        "ScheduleDateOverrideServiceIntegrationTest": 19,
+        "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
+        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+        "FormBPMHDaoPersistenceIntegrationTest": 2,
+        "SpecialistContactEditPersisterIntegrationTest": 4,
+        "RptFormQueryIntegrationTest": 2,
+        "TimelineNoteDaoIntegrationTest": 8,
+        "ScheduleTemplateLoaderIntegrationTest": 1,
+        "StoredLabUploadIntegrationTest": 1,
+        "Oscar19ImportedTextMariaDbIntegrationTest": 1
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -6950,7 +7071,10 @@
       "packaged": true,
       "requiresEnvironment": [
         "BASE_URL",
-        "MYSQL_HOST"
+        "MYSQL_HOST",
+        "SHARED_OUTCOMES_TEST_FIXTURE",
+        "SHARED_OUTCOMES_TLS_CERT",
+        "SHARED_OUTCOMES_TLS_KEY"
       ],
       "runtimeConstraints": {
         "node": "22",
@@ -7786,6 +7910,100 @@
       "timeoutSeconds": 18000,
       "lifecycleRoles": [
         "previous"
+      ],
+      "runtimeConstraints": {
+        "node": "22"
+      }
+    },
+    {
+      "id": "package-beta10-upgrade",
+      "kind": "command",
+      "profiles": [
+        "ON",
+        "BC"
+      ],
+      "repetitions": 1,
+      "packaged": true,
+      "deploymentScope": "orchestrated-package-lifecycle",
+      "requiresEnvironment": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "CARLOS_PACKAGE_LIFECYCLE_CONFIG"
+      ],
+      "requiresExecutables": [
+        "docker",
+        "dpkg-deb",
+        "dpkg",
+        "node"
+      ],
+      "command": [
+        "python3",
+        "scripts/ci/run-package-lifecycle.py",
+        "--profile",
+        "{profile}",
+        "--artifact",
+        "{artifact}",
+        "--output",
+        "{run}/lifecycle-result.json",
+        "--role",
+        "beta10"
+      ],
+      "resultContract": {
+        "file": "lifecycle-result.json",
+        "assertions": [
+          "complete-lifecycle-core"
+        ]
+      },
+      "timeoutSeconds": 18000,
+      "lifecycleRoles": [
+        "beta10"
+      ],
+      "runtimeConstraints": {
+        "node": "22"
+      }
+    },
+    {
+      "id": "package-beta10-o19-resume",
+      "kind": "command",
+      "profiles": [
+        "ON",
+        "BC"
+      ],
+      "repetitions": 1,
+      "packaged": true,
+      "deploymentScope": "orchestrated-package-lifecycle",
+      "requiresEnvironment": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "CARLOS_PACKAGE_LIFECYCLE_CONFIG"
+      ],
+      "requiresExecutables": [
+        "docker",
+        "dpkg-deb",
+        "dpkg",
+        "node"
+      ],
+      "command": [
+        "python3",
+        "scripts/ci/run-package-lifecycle.py",
+        "--profile",
+        "{profile}",
+        "--artifact",
+        "{artifact}",
+        "--output",
+        "{run}/lifecycle-result.json",
+        "--role",
+        "o19-resume"
+      ],
+      "resultContract": {
+        "file": "lifecycle-result.json",
+        "assertions": [
+          "complete-lifecycle-core"
+        ]
+      },
+      "timeoutSeconds": 18000,
+      "lifecycleRoles": [
+        "o19-resume"
       ],
       "runtimeConstraints": {
         "node": "22"
@@ -10747,18 +10965,79 @@
         "T28"
       ]
     },
+    "database/mysql/migration/common/V1.0.59.62__queue_lab_measurement_filing.sql": {
+      "reason": "Both provincial schemas store pending filing with the HL7 report. The interruption test replays a committed correction and verifies that it replaces the earlier result exactly once.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-all"
+      ],
+      "workstreams": [
+        "T04",
+        "T14"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabMeasurementFilingQueueDao.java": {
+      "reason": "Upload rollback removes the pending entry. Filing rollback restores it. Recovery retires it with the corrected result in a single transaction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/PendingLabMeasurementFiling.java": {
+      "reason": "Recovery reloads a pending report and its expected patient scope from the database.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
-      "reason": "Atomic, chain-serialized, repeatable lab measurement filing (#6391): locks accession, filler order number, and lab row before checking current version, archives superseded/own measurements for the patient, persists measurements and extensions atomically, retries lock failures with fresh transient entities, and runs after commit without undoing uploads.",
+      "reason": "Filing locks the source and routing rows before checking the current version and patient match. It archives and writes measurements atomically, retries lock failures with fresh entities, and recovers pending work after interruption.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingConcurrencyIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/service/GenericLabVersionFilingIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoChainLockMariaDbIntegrationTest.java",
-        "scripts/lab-measurement-filing-playwright-checks.js"
+        "scripts/lab-measurement-filing-playwright-checks.js",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/StoredLabUploadIntegrationTest.java"
       ],
       "checks": [
         "java-all",
         "java-native-flyway",
+        "java-native-bc-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T14",
+        "T28"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/FileUploadCheck.java": {
+      "reason": "The shared upload path files measurements only after a successful upload has returned its database connection. A rolled-back upload never files measurements.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingServiceIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/LabUploadEntryPointsUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
         "packaged-full"
       ],
       "workstreams": [
@@ -11575,7 +11854,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11589,7 +11869,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11733,6 +12014,18 @@
         "T13"
       ]
     },
+    "src/main/webapp/WEB-INF/jsp/encounter/calculators/OsteoporoticFracture.jsp": {
+      "reason": "The calculator stays open until the encounter editor inserts its result.",
+      "tests": [
+        "scripts/legacy-case-management-save.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T13"
+      ]
+    },
     "src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp": {
       "reason": "The prescribing card distinguishes signed-in price and limited-use fragments from sign-in responses, and recovers on a subsequent lookup.",
       "tests": [
@@ -11746,7 +12039,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/RscheduleBean.java": {
-      "reason": "A date override uses the selected provider’s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
+      "reason": "A date override uses the selected provider\u2019s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -11762,7 +12055,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSave2Action.java": {
-      "reason": "Date overrides use the submitted provider’s rule snapshot. Opening another provider’s calendar cannot substitute its hours or reclaim its stale cache.",
+      "reason": "Date overrides use the submitted provider\u2019s rule snapshot. Opening another provider\u2019s calendar cannot substitute its hours or reclaim its stale cache.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -11777,7 +12070,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCache.java": {
-      "reason": "Date overrides use the submitted provider’s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
+      "reason": "Date overrides use the submitted provider\u2019s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -11812,7 +12105,8 @@
       "checks": [
         "java-native-flyway",
         "java-native-bc-flyway",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T04",
@@ -11922,7 +12216,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/schedule/schedulecreatedate.jsp": {
-      "reason": "The month view uses the requested provider’s rule and overrides during generation and display. The installed workflow verifies normal persistence, refuses a second provider in a stale tab and redraws the original provider’s month.",
+      "reason": "The month view uses the requested provider\u2019s rule and overrides during generation and display. The installed workflow verifies normal persistence, refuses a second provider in a stale tab and redraws the original provider\u2019s month.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/ScheduleDateSaveJspRegressionTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -11939,14 +12233,15 @@
       ]
     },
     "debian/assets/flyway-runner/src/main/java/io/github/carlos_emr/carlos/deb/FlywayRunner.java": {
-      "reason": "The installed Flyway runner counts the expected absence of the roster migration’s temporary procedure on a fresh database. Its packaging test checks that unrelated routine warnings and database errors remain visible.",
+      "reason": "The installed Flyway runner counts the expected absence of the roster migration\u2019s temporary procedure on a fresh database. Its packaging test checks that unrelated routine warnings and database errors remain visible.",
       "tests": [
         "debian/assets/flyway-runner/src/test/java/io/github/carlos_emr/carlos/deb/FlywayRunnerNotesTest.java",
         ".github/workflows/package-smoke.yml"
       ],
       "checks": [
         "package-clean-reinstall",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T25",
@@ -12018,7 +12313,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/schedule/scheduletemplateapplying.jsp": {
-      "reason": "Template selection must render and publish the selected provider’s rule. The calendar tests check a new template, switching providers and opening a second template while an existing month is visible.",
+      "reason": "Template selection must render and publish the selected provider\u2019s rule. The calendar tests check a new template, switching providers and opening a second template while an existing month is visible.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/ScheduleTemplateApplyingJspRegressionTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -12460,7 +12755,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12496,28 +12792,30 @@
       ]
     },
     "debian/assets/tomcat/Catalina/localhost/carlos.xml": {
-      "reason": "Debian conffile tests check the published Tomcat context bytes and verify a real package upgrade preserves the operator’s local changes.",
+      "reason": "Debian conffile tests check the published Tomcat context bytes and verify a real package upgrade preserves the operator\u2019s local changes.",
       "tests": [
         "debian/assets/tests/test_install_configuration_recovery.py",
         "scripts/deb-docker-validation.sh"
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
       ]
     },
     "debian/assets/tomcat/logging.properties": {
-      "reason": "Debian conffile tests check the published logging defaults and verify a real package upgrade preserves the operator’s local changes.",
+      "reason": "Debian conffile tests check the published logging defaults and verify a real package upgrade preserves the operator\u2019s local changes.",
       "tests": [
         "debian/assets/tests/test_install_configuration_recovery.py",
         "scripts/deb-docker-validation.sh"
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12531,7 +12829,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12545,7 +12844,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12559,7 +12859,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12573,7 +12874,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12774,7 +13076,8 @@
       ],
       "checks": [
         "java-native-flyway",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T04",
@@ -12827,7 +13130,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingFileWriteException.java": {
-      "reason": "Sequence exhaustion and output failures must return an actionable result without exposing a filename or a patient’s details.",
+      "reason": "Sequence exhaustion and output failures must return an actionable result without exposing a filename or a patient\u2019s details.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipReportGenerationServiceDependencyInjectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimExtractServiceUnitTest.java"
@@ -12841,7 +13144,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewGenGroupReport2Action.java": {
-      "reason": "The second pass of a hybrid OHIP run must retain the first pass’s failed providers alongside any new failure.",
+      "reason": "The second pass of a hybrid OHIP run must retain the first pass\u2019s failed providers alongside any new failure.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/ReportActionDependencyInjectionUnitTest.java"
       ],
@@ -12850,6 +13153,19 @@
       ],
       "workstreams": [
         "T23",
+        "T34"
+      ]
+    },
+    "scripts/migration/o19/export-medication-floats.py": {
+      "reason": "The installed OSCAR19 exporter supplements medication FLOAT values after validating the SQL dump completion boundary. The tests verify that partial dumps stop before clinical value reads and that the genuine completion trailer is retained.",
+      "tests": [
+        "scripts/migration/o19/tests/test_medication_float_export.py"
+      ],
+      "checks": [
+        "o19-generator-python"
+      ],
+      "workstreams": [
+        "T25",
         "T34"
       ]
     },
@@ -12983,7 +13299,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp": {
-      "reason": "Add Tickler requests focus and selects patient search on an untouched form. The Chromium fixture holds page load open and checks that a clinician’s reminder edit or patient-search selection survives. The installed CRUD workflow submits the reminder and reads its saved text.",
+      "reason": "Add Tickler requests focus and selects patient search on an untouched form. The Chromium fixture holds page load open and checks that a clinician\u2019s reminder edit or patient-search selection survives. The installed CRUD workflow submits the reminder and reads its saved text.",
       "tests": [
         "scripts/tickler-crud-browser-check.js",
         "scripts/tickler-crud-playwright-checks.js"
@@ -13096,7 +13412,8 @@
         "node-all",
         "debian-python",
         "package-clean-reinstall",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26",
@@ -13116,6 +13433,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -13191,6 +13509,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -13239,6 +13558,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -16519,7 +16839,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingON3rdInv.jsp": {
-      "reason": "Renders the Ontario third-party invoice with an unreadable amount and shows the 'AMOUNT UNREADABLE — DO NOT REMIT.' banner with a real em dash (U+2014, never the misread U+00E2 U+0080 U+0094, a replacement character or a visible &#8212;) in a text/html;charset=UTF-8 response, and no banner when every amount is readable (#6305).",
+      "reason": "Renders the Ontario third-party invoice with an unreadable amount and shows the 'AMOUNT UNREADABLE \u2014 DO NOT REMIT.' banner with a real em dash (U+2014, never the misread U+00E2 U+0080 U+0094, a replacement character or a visible &#8212;) in a text/html;charset=UTF-8 response, and no banner when every amount is readable (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -16533,7 +16853,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONHistory.jsp": {
-      "reason": "Renders the Ontario billing history popup from a partial history model and shows the 'A loader error truncated this list — please refresh or contact admin before' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete history while the history table still renders (#6305).",
+      "reason": "Renders the Ontario billing history popup from a partial history model and shows the 'A loader error truncated this list \u2014 please refresh or contact admin before' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete history while the history table still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -16547,7 +16867,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONHistorySpec.jsp": {
-      "reason": "Renders the service-code-filtered billing history popup from a partial model and shows the 'A loader error truncated this list — please refresh or contact admin.' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete list while the search form still renders (#6305).",
+      "reason": "Renders the service-code-filtered billing history popup from a partial model and shows the 'A loader error truncated this list \u2014 please refresh or contact admin.' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete list while the search form still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -16561,7 +16881,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp": {
-      "reason": "Renders the Ontario invoice report with three unreadable total rows and shows '3 row(s) had unreadable amounts and were skipped — refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning when every total is readable while the report form still renders (#6305).",
+      "reason": "Renders the Ontario invoice report with three unreadable total rows and shows '3 row(s) had unreadable amounts and were skipped \u2014 refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning when every total is readable while the report form still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -16575,7 +16895,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/onGenRA.jsp": {
-      "reason": "Renders the billing reconciliation page after a failed RA import (raImportFailed) and shows the 'RA import failed — see server log for details.' alert with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no alert after a successful import while the RA table still renders (#6305).",
+      "reason": "Renders the billing reconciliation page after a failed RA import (raImportFailed) and shows the 'RA import failed \u2014 see server log for details.' alert with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no alert after a successful import while the RA table still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -16589,7 +16909,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/onGenRAError.jsp": {
-      "reason": "Renders the reconciliation error report from a partial model and shows 'A loader error truncated this list — refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete grid while the provider filter still renders (#6305).",
+      "reason": "Renders the reconciliation error report from a partial model and shows 'A loader error truncated this list \u2014 refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete grid while the provider filter still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -16908,7 +17228,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp": {
-      "reason": "Rendered from the request EFormSavedRenderResponse.missing really builds, the eForm missing-content page shows every render issue flag as Yes/No (Oui/Non, Sí/No) in the page's language for both values, never raw true/false, with the localized first line and counts, and the approval form posts the issued one-time token to eform/saveEFormAsEDoc.",
+      "reason": "Rendered from the request EFormSavedRenderResponse.missing really builds, the eForm missing-content page shows every render issue flag as Yes/No (Oui/Non, S\u00ed/No) in the page's language for both values, never raw true/false, with the localized first line and counts, and the approval form posts the issued one-time token to eform/saveEFormAsEDoc.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMissingContentJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMessageUnitTest.java",
@@ -17120,7 +17440,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg1.jsp": {
-      "reason": "BC-AR 2020 page 1, opened as a new form, lists the language option NOB as 'Norwegian Bokmål' with the å intact and no replacement character under the ISO-8859-1 read Jasper gives a page without pageEncoding (#6305).",
+      "reason": "BC-AR 2020 page 1, opened as a new form, lists the language option NOB as 'Norwegian Bokm\u00e5l' with the \u00e5 intact and no replacement character under the ISO-8859-1 read Jasper gives a page without pageEncoding (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/BcAntenatalRecordPageOneJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java",
@@ -17137,7 +17457,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formbcarpg1.jsp": {
-      "reason": "The original BC-AR page 1, opened as a new form, labels the father's ethnic origin 'ETHNIC ORIGIN OF NEWBORN’S FATHER' with the typographic apostrophe intact and no replacement character under Jasper's ISO-8859-1 page read (#6305).",
+      "reason": "The original BC-AR page 1, opened as a new form, labels the father's ethnic origin 'ETHNIC ORIGIN OF NEWBORN\u2019S FATHER' with the typographic apostrophe intact and no replacement character under Jasper's ISO-8859-1 page read (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/BcAntenatalRecordPageOneJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java",
@@ -17173,7 +17493,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/lab/DemographicLab.jsp": {
-      "reason": "The patient-less lab list labels each row's forward/file checkbox with visually hidden text \"Select — Date of Test: <date>\" whose em dash is real (served as &#8212;; no U+FFFD or em-dash mojibake), in English and French, for rows the page builds through CommonLabResultData and Hl7textResultsData; a one-patient list has no row checkboxes.",
+      "reason": "The patient-less lab list labels each row's forward/file checkbox with visually hidden text \"Select \u2014 Date of Test: <date>\" whose em dash is real (served as &#8212;; no U+FFFD or em-dash mojibake), in English and French, for rows the page builds through CommonLabResultData and Hl7textResultsData; a one-patient list has no row checkboxes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/DemographicLabJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java",
@@ -17939,6 +18259,111 @@
       ],
       "checks": [
         "java-all"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.63__widen_oscar_lab_fields.sql": {
+      "reason": "The OSCAR preflight, copy and merge exercise both shared lab fields. Fresh Flyway databases verify the final capacities and helper cleanup. The installed Inbox and mapping screens render longer values.",
+      "tests": [
+        "scripts/migration/o19/tests/test_text_capacity.py",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedTextMariaDbIntegrationTest.java",
+        "scripts/native-cast-inbox-lab-dates-playwright-checks.js",
+        "scripts/measurement-map-admin-playwright-checks.js"
+      ],
+      "checks": [
+        "o19-generator-python",
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T04",
+        "T14",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.65__finish_oscar_text_widening.sql": {
+      "reason": "The OSCAR preflight, copy and merge exercise both shared lab fields. Fresh Flyway databases verify the final capacities and helper cleanup. The installed Inbox and mapping screens render longer values.",
+      "tests": [
+        "scripts/migration/o19/tests/test_text_capacity.py",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedTextMariaDbIntegrationTest.java",
+        "scripts/native-cast-inbox-lab-dates-playwright-checks.js",
+        "scripts/measurement-map-admin-playwright-checks.js"
+      ],
+      "checks": [
+        "o19-generator-python",
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T04",
+        "T14",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/on/V1.0.59.64__widen_oscar_billing_fields.sql": {
+      "reason": "The Ontario import copies four extended billing fields. JPA reads back each identifier with leading zeroes and its trailing space.",
+      "tests": [
+        "scripts/migration/o19/tests/test_text_capacity.py",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedBillingMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "o19-generator-python",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "debian/control": {
+      "reason": "The installed package requires the CLI version that can resume before copy across the Beta 11 schema migration. The candidate and upgrade checks verify the exact companion package and dependency floor.",
+      "tests": [
+        "scripts/ci/test_candidate_cli_package.py",
+        "scripts/ci/test_lifecycle_baselines.py",
+        "scripts/ci/test_package_lifecycle.py"
+      ],
+      "checks": [
+        "evidence-self-tests",
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
+      ],
+      "workstreams": [
+        "T25",
+        "T26"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextInfo.java": {
+      "reason": "The lab report entity reads an 80,000-byte imported discipline. In both date modes the Inbox shows the full ORU_R01 observation description and abbreviates long unprefixed labels.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedTextMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/LabResultDataUnitTest.java",
+        "scripts/native-cast-inbox-lab-dates-playwright-checks.js"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-all",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T04",
+        "T14",
+        "T25"
+      ]
+    },
+    "src/main/resources/cds-export/source-schema/hl7TextInfo.json": {
+      "reason": "The generated export descriptor records the physical discipline capacity in the lab report row.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T20"
