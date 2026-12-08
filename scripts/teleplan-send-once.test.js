@@ -21,7 +21,7 @@ const PAGE = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/billin
 
 // The inline script that defines sendTeleplanFile, with its one scriptlet replaced by a context path.
 function sendScript() {
-  const blocks = [...PAGE.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const blocks = [...PAGE.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)].map((m) => m[1]);
   const script = blocks.find((block) => block.includes('function sendTeleplanFile('));
   assert.ok(script, 'the page defines sendTeleplanFile in an inline script');
   return script.replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos');
