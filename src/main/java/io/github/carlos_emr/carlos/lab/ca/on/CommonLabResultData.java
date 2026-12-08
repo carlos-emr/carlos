@@ -883,12 +883,13 @@ public class CommonLabResultData {
      * Forwards every lab, document and hospital report of the selection to the providers, in
      * one transaction: all of it is routed or none of it is.
      *
-     * @param flaggedLabs the selection, as [id, type] pairs
-     * @param providersArray the recipients' provider numbers
-     * @param actor the signed-in user making the change. A hospital report is forwarded only for
-     *        a user the HRM viewer would let assign it, and that is decided again once the report
-     *        row is held; {@code null} forwards no hospital report
-     * @return true when the selection was routed; false when it was not and nothing was written
+     * @param flaggedLabs ArrayList&lt;String[]&gt; the selection, as [id, type] pairs
+     * @param providersArray String[] the recipients' provider numbers
+     * @param actor LoggedInInfo the signed-in user making the change. A hospital report is
+     *        forwarded only for a user the HRM viewer would let assign it, and that is decided
+     *        again once the report row is held; {@code null} forwards no hospital report
+     * @return boolean true when the selection was routed; false when it was not and nothing was
+     *         written
      * @throws SecurityException when the actor may not change a hospital report in the selection
      *         by the time its row is held; nothing was written
      * @throws RoutingNotConfirmedException when every write was made but the commit failed, so the
@@ -909,11 +910,13 @@ public class CommonLabResultData {
      * A lab or document is sent to the named patient's MRP as before; its patient may still be
      * the one typed on its page.</p>
      *
-     * @param flaggedLabs the selection, as [id, type] pairs
-     * @param mrp the patient's most responsible provider
-     * @param patient the patient the request names, whose MRP {@code mrp} is
-     * @param actor the signed-in user making the change
-     * @return true when the selection was routed; false when it was not and nothing was written
+     * @param flaggedLabs ArrayList&lt;String[]&gt; the selection, as [id, type] pairs
+     * @param mrp String the provider number of the patient's most responsible provider
+     * @param patient int the demographic number of the patient the request names, whose MRP
+     *        {@code mrp} is
+     * @param actor LoggedInInfo the signed-in user making the change
+     * @return boolean true when the selection was routed; false when it was not and nothing was
+     *         written
      * @throws SecurityException as for {@link #updateLabRouting(ArrayList, String[], LoggedInInfo)}
      * @throws HRMReportAccess.NotFiledToPatientException when a hospital report in the selection
      *         is not filed to {@code patient} by the time its row is held; nothing was written
