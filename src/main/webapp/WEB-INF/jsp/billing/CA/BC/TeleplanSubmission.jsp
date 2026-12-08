@@ -174,6 +174,10 @@
     <title>Billing Report</title>
     <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
     <link href="<%=request.getContextPath() %>/css/fontawesome-all.min.css" rel="stylesheet">
+    <style>
+        /* Send and Send again are buttons (they post, they go nowhere) that read as the links OSCAR 19 showed. */
+        .teleplan-send-button { font: inherit; vertical-align: baseline; }
+    </style>
     <script language="JavaScript">
         var checkSubmitFlg = false;
 
@@ -260,7 +264,7 @@
 
         function resetTeleplanSend() {
             teleplanSendStarted = false;
-            var links = document.querySelectorAll('a[data-send-label]');
+            var links = document.querySelectorAll('[data-send-label]');
             for (var i = 0; i < links.length; i++) {
                 links[i].textContent = links[i].getAttribute('data-send-label');
                 links[i].removeAttribute('data-send-label');
@@ -371,16 +375,17 @@
                     <span class="text-danger teleplan-unconfirmed"><fmt:message
                             key="billing.bc.manageTeleplan.unconfirmedUpload"/>
                         (<carlos:encode value="${unconfirmedAt[billAct.id]}"/>)</span><br>
-                    <a href="javascript:void(0);" class="teleplan-send-again"
+                    <button type="button" class="teleplan-send-again btn btn-link p-0 teleplan-send-button"
                        data-confirm="<carlos:encode value='${sendAgainConfirm}' context='htmlAttribute'/>"
                        onclick="sendTeleplanFile('${billAct.id}', this, '<carlos:encode value='${unconfirmedAttempt[billAct.id]}' context='javaScriptAttribute'/>');">
                         <fmt:message key="billing.bc.manageTeleplan.sendAgain"/>
-                    </a>
+                    </button>
                 </c:when>
                 <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)}">
-                    <a href="javascript:void(0);" onclick="sendTeleplanFile('${billAct.id}', this);">
+                    <button type="button" class="btn btn-link p-0 teleplan-send-button"
+                            onclick="sendTeleplanFile('${billAct.id}', this);">
                         Send
-                    </a>
+                    </button>
                 </c:when>
                 <c:when test="${billAct.status == 'A'}">
                     <span title="Claim file outside your billing scope">&mdash;</span>

@@ -199,8 +199,8 @@ async function workflow(s) {
     await h.assertNotErrorPage(page, 'The Teleplan submission page');
   };
   const row = page => page.locator('tbody tr').filter({ hasText: msp });
-  const sendLink = page => row(page).locator('a').filter({ hasText: /^\s*Send\s*$/ });
-  const sendAgainLink = page => row(page).locator('a.teleplan-send-again');
+  const sendLink = page => row(page).locator('button').filter({ hasText: /^\s*Send\s*$/ });
+  const sendAgainLink = page => row(page).locator('button.teleplan-send-again');
   const warning = page => row(page).locator('.teleplan-unconfirmed');
   /** The upload number the row's Send again posts. */
   const sendAgainNumber = async page => {

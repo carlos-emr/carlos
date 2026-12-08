@@ -51,7 +51,7 @@ function loadPage(answers, confirms = []) {
     body,
     createElement: (tag) => new FakeElement(tag),
     querySelectorAll: (selector) => {
-      assert.equal(selector, 'a[data-send-label]');
+      assert.equal(selector, '[data-send-label]');
       return links.filter((link) => link.getAttribute('data-send-label') !== null);
     },
   };
@@ -75,7 +75,7 @@ function loadPage(answers, confirms = []) {
   vm.createContext(context);
   vm.runInContext(sendScript(), context);
   const newLink = () => {
-    const link = new FakeElement('a');
+    const link = new FakeElement('button');
     link.textContent = '\n                        Send\n                    ';
     links.push(link);
     return link;
@@ -146,6 +146,13 @@ test('the Send link passes itself to the guard', () => {
   assert.match(PAGE, /onclick="sendTeleplanFile\('\$\{billAct\.id\}', this\);"/);
 });
 
+test('Send and Send again are buttons that look like the links they were', () => {
+  // A Send posts; it is not a link to anywhere, so keyboard and screen-reader users get a button.
+  assert.match(PAGE, /<button type="button" class="btn btn-link p-0 teleplan-send-button"\s+onclick="sendTeleplanFile\('\$\{billAct\.id\}', this\);">/);
+  assert.doesNotMatch(PAGE, /<a\b[^>]*sendTeleplanFile/);
+  assert.match(PAGE, /\.teleplan-send-button \{ font: inherit; vertical-align: baseline; \}/);
+});
+
 // An upload whose outcome CARLOS could not confirm is shown beside its batch with Send again, which names that
 // upload. The server refuses every other Send of the batch, so the user is asked first whether MSP confirmed the
 // earlier upload did not arrive.
@@ -185,6 +192,6 @@ test('a plain Send asks nothing and names no upload', () => {
 });
 
 test('the Send again link asks first and names the upload the page warns about', () => {
-  assert.match(PAGE, /class="teleplan-send-again"\s+data-confirm="<carlos:encode value='\$\{sendAgainConfirm\}' context='htmlAttribute'\/>"/);
+  assert.match(PAGE, /<button type="button" class="teleplan-send-again btn btn-link p-0 teleplan-send-button"\s+data-confirm="<carlos:encode value='\$\{sendAgainConfirm\}' context='htmlAttribute'\/>"/);
   assert.match(PAGE, /onclick="sendTeleplanFile\('\$\{billAct\.id\}', this, '<carlos:encode value='\$\{unconfirmedAttempt\[billAct\.id\]\}' context='javaScriptAttribute'\/>'\);"/);
 });
