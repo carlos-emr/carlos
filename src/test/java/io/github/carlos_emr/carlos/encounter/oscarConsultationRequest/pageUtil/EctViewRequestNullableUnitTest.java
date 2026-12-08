@@ -110,12 +110,12 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
         String page = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp"));
         assertThat(page).contains("<%= SafeEncode.forHtml(thisForm.getPatientAddress())"
-                + ".replace(\"\\r\\n\", \"\\n\").replace(\"\\n\", \"<br>\") %>");
+                + ".replaceAll(\"\\r\\n|\\r|\\n\", \"<br>\") %>");
     }
 
     /** The address cell's expression in ConsultationFormRequest.jsp. */
     private static String renderedAsTheFormDoes(String address) {
         return io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(address)
-                .replace("\r\n", "\n").replace("\n", "<br>");
+                .replaceAll("\r\n|\r|\n", "<br>");
     }
 }
