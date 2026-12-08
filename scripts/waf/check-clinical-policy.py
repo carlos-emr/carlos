@@ -123,6 +123,23 @@ SMUGGLING_SHAPES = (
     ("head-line", "Fall last week. Order head CT\nReturn if worse"),
     ("copy-line", "Letter dictated, copy sent\nto family doctor"),
 )
+# Ordinary text that the 2026.08.0 second-pass sweep found refused on fields with no
+# exclusion: a line, or a clause after ";" or "&", beginning with an everyday word CRS also
+# knows as a command (932110/932115), and a value beginning with a lower-case "head" or
+# "echo" (932150). Prescription lines are what the Rx PDF and fax post, one drug a line.
+SECOND_PASS_SHAPES = (
+    ("call-line", "Pt needs refill of ramipril.\nCall pharmacy to confirm dose."),
+    ("start-line", "BP 150/95 today.\nStart ramipril 2.5 mg daily; recheck in 2 wks."),
+    ("more-line", "Seen in ER last night.\nMore results pending; will forward when final."),
+    ("sleep-line", "Melatonin 3 mg at bedtime.\nSleep hygiene reviewed."),
+    ("replace-line", "Old script cancelled.\nReplace with 10 mg tablets."),
+    ("date-line", "Dispense 30 tablets.\nDate of last fill unknown."),
+    ("type-clause", "PMHx: HTN; Type 2 DM; sleep apnea on CPAP."),
+    ("find-clause", "Reviewed labs with the patient; find attached the CBC and lytes."),
+    ("print-clause", "Copy for chart & Print a second for the patient."),
+    ("head-value", "head CT"),
+    ("echo-value", "echo report"),
+)
 # A 2048-bit signature's worth of random Base64 that libinjection reads as SQL (942100): the one such
 # value among some 800,000 tried for issue #6976, kept verbatim because it is too rare to find by number.
 LAB_UPLOAD_SQLI = ("OHZGuBkzXXt3G25/K4ELqWxPdLFIZsrvecU0IG7kD95J/+3GO+MgJnQHhji6ki+SNPr2L05Wgb3270c7nSL61YwiAAtny0CmJI3E"
@@ -526,6 +543,81 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"messenger-{button}-with-body-refused", 6910, handle, "Message",
                                   SMUGGLING_SHAPES[1][1], extra=selection,
                                   expect="inbound", signatures=("921110",)))
+
+    # Exclusions 1148-1182, and the fields added to 1100, 1114, 1115, 1124-1135 and 1142, from the
+    # 2026.08.0 second-pass sweep. Each named field takes the shared corpus and every shape that
+    # refused it before; the same text in an unnamed argument, on a look-alike route or on GET is
+    # still refused, and so is script markup in the named field.
+    second_pass = (
+        ("/carlos/form/createcustomedpdf", ("rx", "rx_no_newlines", "additNotes"), ()),
+        ("/carlos/rx/WriteToEncounter", ("body",), ()),
+        ("/carlos/Scratch", ("scratchpad",), ()),
+        ("/carlos/documentManager/addEditDocument", ("docDesc", "source"), ()),
+        ("/carlos/documentManager/addEditHtml", ("docDesc", "source"), ()),
+        ("/carlos/documentManager/addLink", ("docDesc",), ()),
+        ("/carlos/demographic/DemographicSearch", ("reason", "notes", "location", "resources", "ticklerMessage"), ()),
+        ("/carlos/appointment/addappointment", ("reason", "notes", "location", "resources"), ()),
+        ("/carlos/appointment/appointmentrepeatbooking", ("reason", "notes", "location", "resources"), ()),
+        ("/carlos/appointment/appointmenteditrepeatbooking", ("reason", "notes", "location", "resources"), ()),
+        ("/carlos/demographic/ViewDemographicAddARecordHtm", ("reason", "notes", "location", "resources"), ()),
+        ("/carlos/tickler/ViewAddTickler", ("ticklerMessage",), ()),
+        ("/carlos/lab/CA/ALL/createLabLabel", ("label",), ()),
+        ("/carlos/encounter/oscarConsultationRequest/ConsultationFormFax", ("comments",), ()),
+        ("/carlos/demographic/Contact", ("contact.note", "pcontact.note"), ()),
+        ("/carlos/billing/CA/BC/UpdateBilling", ("messageNotes",), ()),
+        ("/carlos/billing/CA/BC/formwcb", ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
+        ("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB",
+         ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
+        ("/carlos/billing/CA/BC/CreateBilling", ("notes", "messageNotes"), ()),
+        ("/carlos/Episode", ("episode.description",), ()),
+        ("/carlos/eform/addEForm", ("subject",), ()),
+        ("/carlos/setProviderStaleDate", ("labRecallMsgSubject.value",), ()),
+        ("/carlos/EnterSignature", ("signature",), ()),
+        ("/carlos/appointment/appointmentTypeAction", ("reason", "notes"), ()),
+        ("/carlos/admin/BillingSettings", ("invoice_custom_clinic_info",), ()),
+        ("/carlos/admin/ManageClinic", ("clinic.clinicAddress",), ()),
+        ("/carlos/admin/DisplayDocumentDescriptionTemplate", ("docDescription",), ()),
+        ("/carlos/eform/uploadHtml", ("formSubject",), ()),
+        ("/carlos/admin/AdminSaveMyGroup", ("mygroup_no",), ()),
+        ("/carlos/schedule/HolidaySetting", ("holiday_name",), ()),
+        ("/carlos/admin/ProviderUpdate", ("address",), ()),
+        ("/carlos/schedule/TemplateCodeSetting", ("description",), ()),
+        ("/carlos/schedule/EditTemplate", ("summary",), ()),
+        ("/carlos/billing/CA/ON/AddEditServiceCode", ("description",), ()),
+        ("/carlos/tickler/EditTicklerTextSuggest", ("newTextSuggest",), ()),
+        # Fields added to existing rules.
+        ("/carlos/encounter/RequestConsultation", ("address",), ()),
+        ("/carlos/rx/RxReason", ("archiveReason",), ()),
+        ("/carlos/rx/managePharmacy", ("pharmacyName", "pharmacyAddress"), ()),
+        ("/carlos/email/emailSendAction", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
+        *[(f"/carlos/appointment/{route}", ("location", "resources"), ())
+          for route in ("AddRecord", "UpdateRecord", "CutRecord", "appointmentcopyrecord", "DeleteRecord",
+                        "appointmentgrouprecords")],
+        ("/carlos/demographic/DemographicUpdate", ("waiting_list_note",), ()),
+        ("/carlos/demographic/DemographicAddRecord", ("waiting_list_note",), ()),
+        ("/carlos/billing/CA/ON/BillingONSave", ("billto", "remitto", "payee"), ()),
+        ("/carlos/billing/CA/ON/UpdateBillingONCorrection", ("billTo",), ()),
+        ("/carlos/admin/ProviderTemplate", ("name",), (("dboperation", " Save "),)),
+    )
+    shape_text = "\n".join(text for _, text in SECOND_PASS_SHAPES)
+    for route, fields, extra in second_pass:
+        slug = route.removeprefix("/carlos/").replace("/", "-")
+        for field in fields:
+            for variant, value in (("baseline", "Routine follow up."), ("corpus", corpus), ("shapes", shape_text),
+                                   *SECOND_PASS_SHAPES):
+                cases.append(request_case(f"second-pass-{slug}-{field}-{variant}", 6910, route, field, value,
+                                          extra=extra))
+            cases.append(request_case(f"second-pass-{slug}-{field}-xss-still-inspected", 6910, route, field, XSS,
+                                      extra=extra, expect="inbound", signatures=("941100", "941110")))
+        cases.append(request_case(f"second-pass-{slug}-other-argument", 6910, route, "unrelatedField", RFI,
+                                  extra=extra, **inbound))
+        cases.append(request_case(f"second-pass-{slug}-route-Evil", 6910, route + "Evil", fields[0], RFI,
+                                  extra=extra, **inbound))
+        cases.append(request_case(f"second-pass-{slug}-wrong-GET", 6910, route, fields[0], RFI, "GET",
+                                  extra=extra, **inbound))
+    # The Save-only template rule: the name is inspected on Edit and Delete.
+    cases.append(request_case("second-pass-admin-ProviderTemplate-name-edit", 6910, "/carlos/admin/ProviderTemplate",
+                              "name", RFI, extra=(("dboperation", "Edit"),), **inbound))
 
     # Exclusion 1075: the eForm script-error report (toolbar window.onerror, lab-stub and RTL
     # reports) posts formId plus the browser's error message. Only ARGS:error on POST to this one
