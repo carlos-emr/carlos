@@ -794,7 +794,12 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
   take (`10 12 2026`, `09-Oct-2026`), which was filed as its first part.
   - Other numbers (`6.5 2026-10-09` is still filed as `6.5`), and a whole date written with `-`,
     `/` or `.`, are filed as before. The exception is a few date-shaped runs with more after them,
-    such as `1500 12 10^9/L`: it was filed as `1500 12 10` and is now filed as `1500`.
+    such as `1500 12 10^9/L`: it was filed as `1500 12 10` and is now filed as `1500`. When the
+    count itself reads as a year in 19xx or 20xx (`2000 12 10^9/L`, `1950 3 4 cells`), the result
+    is not filed at all (it was filed as `2000 12 10`, also wrong).
+  - A listed word with anything after it is not filed, punctuation included: `Negative.`, `neg.`
+    and `Trace.` were filed as the word and now are not, and `lrg++++` (filed as `lrg+++`) is not
+    filed. If your lab ends result words with a period, these results no longer reach flowsheets.
   - Other date forms are filed as their leading run, as before, which can be a fragment: a
     two-digit year (`10/09/26 repeat` as `10/09/26`, `09-Oct-26` as `09-`), `2026-Oct-09` (as
     `2026-`), and `9 Sept. 2026` or `9 mai 2026` (as `9`).
