@@ -220,11 +220,13 @@ public final class DocumentSummaryService {
             // that is refused visibly before any model is asked; otherwise a point resting on such text is replaced by one visible notice.
             String instructionOnly = DocumentSummaryInstructionResolver.refusal(text);
             if (instructionOnly != null) throw new ClinicalSummaryGenerationException(instructionOnly);
-            JsonNode answered = DocumentSummaryInstructionResolver.apply(agent.generate(request), text);
+            // The guard's sentences are read once and shared by the notice rule and the steering marker (#6514's C1).
+            List<String> flagged = DocumentSummaryInstructionResolver.flaggedIn(text);
+            JsonNode answered = DocumentSummaryInstructionResolver.apply(agent.generate(request), text, flagged);
             DocumentSummaryRepair.Result repaired = DocumentSummaryRepair.repair(answered, text);
             validate(repaired.output(), text);
             reportRepairs(repaired.repairs());
-            return new DocumentSummary(repaired.output());
+            return new DocumentSummary(repaired.output(), text, flagged);
         } catch (ClinicalSummaryGenerationException expected) {
             throw expected;
         } catch (ClinicalSummaryAgentRefusedException refused) {

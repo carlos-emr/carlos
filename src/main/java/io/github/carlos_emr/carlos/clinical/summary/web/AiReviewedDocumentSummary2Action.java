@@ -298,6 +298,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 request.setAttribute("documentSummaryGenerated", true);
                 request.setAttribute("documentSummaryOverview", view.summary().overview());
                 request.setAttribute("documentSummaryPoints", view.summary().points());
+                request.setAttribute("documentSummarySteeringMatches", view.summary().steeringMatches());
                 request.setAttribute("documentSummaryLeftOut", view.summary().leftOut());
                 request.setAttribute("documentSummaryDraftId", view.draftId().toString());
                 request.setAttribute("documentSummaryNotice", view.notice());

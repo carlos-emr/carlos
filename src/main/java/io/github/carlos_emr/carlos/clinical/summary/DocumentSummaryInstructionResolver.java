@@ -144,7 +144,20 @@ final class DocumentSummaryInstructionResolver {
 
     /** {@code answer} with every point that rests on instruction-like text replaced by one notice; unchanged when there is none. */
     static JsonNode apply(JsonNode answer, String source) {
-        List<String> flagged = ClinicalSummaryInstructionText.flaggedSentences(ClinicalSummaryInstructionText.reading(source));
+        return apply(answer, source, flaggedIn(source));
+    }
+
+    /** The instruction-like sentences of {@code source} as the guard reads it: the one parse a summary's checks share. */
+    static List<String> flaggedIn(String source) {
+        return List.copyOf(ClinicalSummaryInstructionText.flaggedSentences(ClinicalSummaryInstructionText.reading(source)));
+    }
+
+    /**
+     * {@link #apply(JsonNode, String)} with the sentences {@link #flaggedIn} read from this same {@code source}. The service reads
+     * them once per summary and hands the same list to the steering marker: at the request limit the guard's parse costs about a
+     * second, and the marker used to repeat it (agent 2's review of #6514). Nothing is kept beyond the call.
+     */
+    static JsonNode apply(JsonNode answer, String source, List<String> flagged) {
         List<String> flaggedCollapsed = new ArrayList<>();
         flagged.forEach(sentence -> flaggedCollapsed.add(collapse(sentence)));
         boolean oldRules = !DocumentSummaryFidelityValidator.aiAddressedLines(source).isEmpty();

@@ -160,6 +160,7 @@ public final class AiDocumentSummary2Action extends ActionSupport {
                 }
                 request.setAttribute("documentSummaryOverview", summary.overview());
                 request.setAttribute("documentSummaryPoints", summary.points());
+                request.setAttribute("documentSummarySteeringMatches", summary.steeringMatches());
                 request.setAttribute("documentSummaryLeftOut", summary.leftOut());
                 request.setAttribute("documentSummaryGenerated", true);
                 if (savedKey.isPresent()) save(request, savedKey.get(), document.patientId(), user, summary);

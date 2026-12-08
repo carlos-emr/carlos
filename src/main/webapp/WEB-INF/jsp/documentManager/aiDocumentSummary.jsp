@@ -78,8 +78,11 @@
             <c:if test="${documentSummaryLeftOut gt 0}">
                 <p class="alert alert-warning" role="status"><fmt:message key="documentSummary.leftOut"><fmt:param value="${documentSummaryLeftOut}"/></fmt:message></p>
             </c:if>
-            <c:forEach items="${documentSummaryPoints}" var="point">
+            <c:forEach items="${documentSummaryPoints}" var="point" varStatus="shown">
                 <article class="card mb-3"><div class="card-body">
+                    <%-- A point that repeats what instruction-like text in the document asked the AI to say: marked, never
+                         refused (DocumentSummarySteeringResolver). The host sets the index set; a model cannot. --%>
+                    <c:if test="${documentSummarySteeringMatches != null && documentSummarySteeringMatches.contains(shown.index)}"><span class="badge text-bg-danger mb-2 me-1"><fmt:message key="documentSummary.steeringMatch"/></span></c:if>
                     <%-- A point the model wrote that its own quote did not support, shown as the document's words: the flag is set
                          by the host only (a model cannot set it), never read from the point's wording. --%>
                     <c:if test="${point.repaired}"><span class="badge text-bg-warning mb-2"><fmt:message key="documentSummary.quotedPoint"/></span></c:if>
