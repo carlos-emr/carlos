@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -222,6 +223,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseToSendABatch_whenItsClaimFileHoldsAnotherPractitionersClaims() {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), nullable(String.class)))
                 .thenReturn(true);
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
         scopeCallerToPractitioner("999998", "12345");
         var batch = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billing.CA.model.BillActivity.class);
         when(batch.getOhipFilename()).thenReturn("H1201231_120000_001");
@@ -241,7 +243,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                     .hasMessage("missing required sec object (_admin.billing)");
             assertThat(userPassDao.constructed()).isEmpty();
             assertThat(service.constructed()).isEmpty();
-            verify(legacyDao.constructed().getFirst(), org.mockito.Mockito.never()).setStatusToSent(any());
+            verifyNoInteractions(sender);
         }
     }
 
@@ -263,8 +265,8 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
         legacyBatch.setOhipfilename("H1201231_120000_001");
         Files.writeString(homeDir.resolve("H1201231_120000_001"), "synthetic claim file");
-        when(teleplanResponse.isSuccess()).thenReturn(true);
         when(teleplanApi.putMSPFile(any(File.class))).thenReturn(teleplanResponse);
+        TeleplanBatchSendService sender = uploadingSender(TeleplanBatchSendService.Outcome.SENT);
         String previousHome = CarlosProperties.getInstance().getProperty("HOME_DIR");
         CarlosProperties.getInstance().setProperty("HOME_DIR", homeDir.toString());
 
@@ -281,7 +283,8 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             verify(teleplanApi).putMSPFile(sent.capture());
             assertThat(sent.getValue().toPath().toAbsolutePath().normalize())
                     .isEqualTo(homeDir.resolve("H1201231_120000_001").toAbsolutePath().normalize());
-            verify(legacyDao.constructed().getFirst()).setStatusToSent(legacyBatch);
+            verify(sender).sendOnce(eq(7), any());
+            verify(legacyDao.constructed().getFirst(), org.mockito.Mockito.never()).setStatusToSent(any());
             assertThat(request.getAttribute("error")).isNull();
             assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                     .isEqualTo(Boolean.FALSE);
@@ -302,6 +305,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         legacyBatch.setOhipfilename("H1201231_120000_001");
         var batches = createAndRegisterMock(io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
 
         try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
@@ -320,7 +324,144 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                     .isEqualTo(new io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator.Scope(
                             true, java.util.Set.of(), java.util.Set.of()));
             verifyNoInteractions(batches);
+            verifyNoInteractions(sender);
+        }
+    }
+
+    /**
+     * Issue #7011: every way a Send can end returns to the submission page and says what happened. A batch already
+     * sent is not uploaded again; a failure after the upload started, or a commit that fails after Teleplan accepted
+     * it, asks the user to check with MSP rather than send again; a failure before it says nothing was sent.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "ALREADY_SENT        | false | This batch has already been sent to Teleplan. It was not sent again.",
+            "NOT_FOUND           | false | This batch could not be found. Nothing was sent to Teleplan.",
+            "OUTCOME_UNKNOWN     | true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice.",
+            "REFUSED_BY_TELEPLAN | true  | Teleplan did not accept this batch and gave no reason. It is still shown as not sent."
+    })
+    @DisplayName("should say what happened when a Send does not mark the batch sent")
+    void shouldSayWhatHappened_whenSendDoesNotMarkTheBatchSent(TeleplanBatchSendService.Outcome outcome,
+            boolean uploads, String message, @TempDir Path homeDir) throws Exception {
+        TeleplanBatchSendService sender = uploads ? uploadingSender(outcome)
+                : answeringSender(new TeleplanBatchSendService.SendResult(outcome, null));
+
+        sendAsClinicBillingAdmin(homeDir);
+
+        assertThat(request.getAttribute("error")).isEqualTo(message);
+        verify(sender).sendOnce(eq(7), any());
+        verify(teleplanApi, org.mockito.Mockito.times(uploads ? 1 : 0)).putMSPFile(any(File.class));
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
+                .isEqualTo(Boolean.TRUE);
+    }
+
+    /** Teleplan's own reason for refusing a batch is shown as before. */
+    @Test
+    void shouldShowTeleplansReason_whenTeleplanRefusesTheBatch(@TempDir Path homeDir) throws Exception {
+        answeringSender(new TeleplanBatchSendService.SendResult(
+                TeleplanBatchSendService.Outcome.REFUSED_BY_TELEPLAN, "Invalid file: synthetic reason"));
+
+        sendAsClinicBillingAdmin(homeDir);
+
+        assertThat(request.getAttribute("error")).isEqualTo("Invalid file: synthetic reason");
+    }
+
+    /**
+     * The send service throws when it cannot start (the batch's lock is held past the wait limit by another Send,
+     * the database is unavailable): nothing went to Teleplan. Thrown after the upload started, it comes from the
+     * commit that marks the batch sent, so Teleplan may hold the claims and the user must check before resending.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "false | This batch could not be sent just now, and nothing went to Teleplan. It may be being sent from another window: reload this page to see whether it is marked sent before trying again.",
+            "true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice."
+    })
+    @DisplayName("should tell the user whether anything may have been sent when the send fails")
+    void shouldSayWhetherAnythingWasSent_whenTheSendServiceThrows(boolean uploadStarted, String message,
+            @TempDir Path homeDir) throws Exception {
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
+        when(sender.sendOnce(eq(7), any())).thenAnswer(invocation -> {
+            if (uploadStarted) {
+                invocation.<TeleplanBatchSendService.BatchUpload>getArgument(1).upload();
+                throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
+            }
+            throw new jakarta.persistence.LockTimeoutException("synthetic lock wait timeout");
+        });
+
+        assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
+
+        assertThat(request.getAttribute("error")).isEqualTo(message);
+        verify(teleplanApi, org.mockito.Mockito.times(uploadStarted ? 1 : 0)).putMSPFile(any(File.class));
+    }
+
+    /** A missing or malformed batch id used to end on an error page; now nothing is sent and the page says so. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "abc", "99"})
+    @DisplayName("should send nothing and say so when the batch cannot be found")
+    void shouldSendNothing_whenTheBatchCannotBeFound(String id) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), nullable(String.class)))
+                .thenReturn(true);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
+
+        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
+                     mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
+                             (dao, context) -> when(dao.getBillactivityByID(anyString())).thenReturn(List.of()));
+             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
+             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class)) {
+            assertThat(postAs("999998", null, "sendFile", "42", id)).isEqualTo("submission");
+
+            assertThat(request.getAttribute("error"))
+                    .isEqualTo("This batch could not be found. Nothing was sent to Teleplan.");
+            assertThat(userPassDao.constructed()).isEmpty();
+            assertThat(service.constructed()).isEmpty();
+            verifyNoInteractions(sender);
+        }
+    }
+
+    /** Registers a send service that runs the upload it is given once and then reports {@code outcome}. */
+    private TeleplanBatchSendService uploadingSender(TeleplanBatchSendService.Outcome outcome) {
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
+        when(sender.sendOnce(eq(7), any())).thenAnswer(invocation -> {
+            invocation.<TeleplanBatchSendService.BatchUpload>getArgument(1).upload();
+            return new TeleplanBatchSendService.SendResult(outcome, null);
+        });
+        return sender;
+    }
+
+    /** Registers a send service that answers {@code result} without uploading anything. */
+    private TeleplanBatchSendService answeringSender(TeleplanBatchSendService.SendResult result) {
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
+        when(sender.sendOnce(eq(7), any())).thenReturn(result);
+        return sender;
+    }
+
+    /** A clinic-wide billing administrator sends batch 7, whose claim file is under {@code homeDir}. */
+    private String sendAsClinicBillingAdmin(Path homeDir) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), nullable(String.class)))
+                .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("r"), nullable(String.class)))
+                .thenReturn(true);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
+        var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
+        legacyBatch.setOhipfilename("H1201231_120000_001");
+        Files.writeString(homeDir.resolve("H1201231_120000_001"), "synthetic claim file");
+        when(teleplanApi.putMSPFile(any(File.class))).thenReturn(teleplanResponse);
+        String previousHome = CarlosProperties.getInstance().getProperty("HOME_DIR");
+        CarlosProperties.getInstance().setProperty("HOME_DIR", homeDir.toString());
+        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
+                     mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
+                             (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
+             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
+                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
+                     (client, context) -> when(client.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
+            String result = postAs("999998", null, "sendFile", "42", "7");
             verify(legacyDao.constructed().getFirst(), org.mockito.Mockito.never()).setStatusToSent(any());
+            return result;
+        } finally {
+            if (previousHome == null) CarlosProperties.getInstance().remove("HOME_DIR");
+            else CarlosProperties.getInstance().setProperty("HOME_DIR", previousHome);
         }
     }
 

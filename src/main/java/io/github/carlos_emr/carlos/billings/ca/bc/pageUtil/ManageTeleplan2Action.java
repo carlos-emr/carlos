@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map.Entry;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -68,6 +69,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -453,14 +455,25 @@ public class ManageTeleplan2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    /**
+     * Sends one claim batch to Teleplan, at most once (issue #7011).
+     *
+     * <p>{@link TeleplanBatchSendService#sendOnce} holds the batch locked from its status check until it is marked
+     * sent, so a double click or a second window sending the same batch waits for the first Send and is then told
+     * the batch was already sent, instead of uploading the claims again. Every outcome returns to the submission
+     * page with a message, and a batch whose upload may have reached Teleplan without a confirmed reply stays unsent
+     * with a message asking the user to check with MSP before sending it again.</p>
+     */
     public String sendFile()
             throws Exception {
         log.debug("sendFile Start");
-        String id = request.getParameter("id");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        BillActivityDAO billActDAO = new BillActivityDAO();
-        List l = billActDAO.getBillactivityByID(id);
+        Integer batchId = parseBatchId(request.getParameter("id"));
+        List l = batchId == null ? List.of() : new BillActivityDAO().getBillactivityByID(batchId.toString());
+        if (l.isEmpty()) {
+            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendBatchNotFound");
+        }
 
         Billactivity b = (Billactivity) l.get(0);
         String filename = b.getOhipfilename();
@@ -496,17 +509,66 @@ public class ManageTeleplan2Action extends ActionSupport {
             log.debug("File exists: {}", f.exists());
             log.debug("Resolved Teleplan file");
         }
-        log.info("sending file");
 
-        TeleplanResponse tr = tAPI.putMSPFile(f);
-        log.debug("sendFile End {}", LogSafe.sanitize(tr.getResult()));
-        if (!tr.isSuccess()) {
-            request.setAttribute("error", tr.getMsgs());
-        } else {
-            billActDAO.setStatusToSent(b);
+        final TeleplanAPI teleplan = tAPI;
+        AtomicBoolean uploadStarted = new AtomicBoolean(false);
+        TeleplanBatchSendService.SendResult sent;
+        try {
+            sent = SpringUtils.getBean(TeleplanBatchSendService.class).sendOnce(batchId, () -> {
+                uploadStarted.set(true);
+                log.info("sending file");
+                return teleplan.putMSPFile(f);
+            });
+        } catch (RuntimeException e) {
+            // Thrown before the upload: the batch's lock could not be had (another Send of it still running, or the
+            // database unavailable) and nothing went to Teleplan. Thrown after it: the commit that marks the batch
+            // sent failed, so Teleplan may hold the claims while the batch still reads unsent.
+            log.warn("Teleplan send did not finish (upload started: {}): {}", uploadStarted.get(),
+                    LogSafe.exceptionTrace(e));
+            return sendFinished(loggedInInfo, uploadStarted.get()
+                    ? "billing.bc.manageTeleplan.sendOutcomeUnknown"
+                    : "billing.bc.manageTeleplan.sendNotStarted");
         }
+        log.debug("sendFile End {}", sent.outcome());
 
+        switch (sent.outcome()) {
+            case SENT:
+                return sendFinished(loggedInInfo, null);
+            case ALREADY_SENT:
+                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendAlreadySent");
+            case NOT_FOUND:
+                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendBatchNotFound");
+            case REFUSED_BY_TELEPLAN:
+                if (sent.teleplanMessages() != null && !sent.teleplanMessages().isBlank()) {
+                    // Teleplan's own reason, as before; the page encodes it.
+                    request.setAttribute("error", sent.teleplanMessages());
+                    GenerateTeleplanFile2Action.publishPageScopes(request, securityInfoManager, loggedInInfo);
+                    return "submission";
+                }
+                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendRefused");
+            case OUTCOME_UNKNOWN:
+            default:
+                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
+        }
+    }
 
+    /** The batch id a Send posts, or {@code null} when it is missing or not a whole number. */
+    private static Integer parseBatchId(String id) {
+        if (id == null) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(id.trim());
+        } catch (NumberFormatException _) {
+            return null;
+        }
+    }
+
+    /** Returns to the submission page with {@code messageKey}'s text as its error, or none when it is null. */
+    private String sendFinished(LoggedInInfo loggedInInfo, String messageKey) {
+        if (messageKey != null) {
+            request.setAttribute("error", LocaleUtils.getMessage(request, messageKey));
+        }
         GenerateTeleplanFile2Action.publishPageScopes(request, securityInfoManager, loggedInInfo);
         return "submission";
     }

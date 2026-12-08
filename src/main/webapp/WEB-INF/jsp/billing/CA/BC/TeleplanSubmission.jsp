@@ -202,7 +202,21 @@
         //-->
     </script>
     <script>
-        function sendTeleplanFile(id) {
+        // One click sends one upload (issue #7011). The server refuses a batch already sent and holds a second
+        // Send of the same batch until the first finishes; this only stops a double click from asking twice and
+        // shows that the upload is on its way, which can take a while.
+        var teleplanSendStarted = false;
+
+        function sendTeleplanFile(id, link) {
+            if (teleplanSendStarted) {
+                return;
+            }
+            teleplanSendStarted = true;
+            if (link) {
+                link.setAttribute('data-send-label', link.textContent);
+                link.textContent = 'Sending\u2026';
+                link.setAttribute('aria-disabled', 'true');
+            }
             var form = document.createElement('form');
             form.method = 'post';
             form.action = '<%= request.getContextPath() %>/billing/CA/BC/ManageTeleplan';
@@ -216,9 +230,27 @@
             }
             document.body.appendChild(form);
             // carlosSubmitForm attaches the CSRF token, which CSRFGuard cannot inject
-            // into a runtime-built form in time (#4130).
-            carlosSubmitForm(form);
+            // into a runtime-built form in time (#4130). If no token can be had nothing was sent, so Send works again.
+            carlosSubmitForm(form).catch(resetTeleplanSend);
         }
+
+        function resetTeleplanSend() {
+            teleplanSendStarted = false;
+            var links = document.querySelectorAll('a[data-send-label]');
+            for (var i = 0; i < links.length; i++) {
+                links[i].textContent = links[i].getAttribute('data-send-label');
+                links[i].removeAttribute('data-send-label');
+                links[i].removeAttribute('aria-disabled');
+            }
+        }
+
+        // Back from the result page can show this page from the browser's cache with the click still recorded. A
+        // reload could post a Send again, so the link is restored instead; the server refuses a batch already sent.
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                resetTeleplanSend();
+            }
+        });
     </script>
 </head>
 
@@ -310,7 +342,7 @@
             <td>${carlos:forHtml(billAct.claimrecord)}&nbsp;</td>
             <td><c:choose>
                 <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)}">
-                    <a href="javascript:void(0);" onclick="sendTeleplanFile('${billAct.id}');">
+                    <a href="javascript:void(0);" onclick="sendTeleplanFile('${billAct.id}', this);">
                         Send
                     </a>
                 </c:when>
