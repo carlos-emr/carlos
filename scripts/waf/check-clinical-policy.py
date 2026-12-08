@@ -113,6 +113,16 @@ ERROR_MESSAGES = (
 RFI = "http://10.0.0.5/pacs/study"
 TRAVERSAL = "../../private/record"
 XSS = "<script>alert(1)</script>"
+# Prose lines CRS 921110 reads as a smuggled request line: a method word ("get", "post",
+# "head", "copy"...), one token and a line break. Each was answered 403 by 921110 alone
+# on the raw body of a chart note, a tickler, a consultation, a message, the Rx PDF and
+# the Rourke form before exclusion 1099.
+SMUGGLING_SHAPES = (
+    ("get-line", "Plan: get CBC\nfollow up 2 wks"),
+    ("post-line", "Wound clean, day 3 post op\nSutures out Friday"),
+    ("head-line", "Fall last week. Order head CT\nReturn if worse"),
+    ("copy-line", "Letter dictated, copy sent\nto family doctor"),
+)
 # A 2048-bit signature's worth of random Base64 that libinjection reads as SQL (942100): the one such
 # value among some 800,000 tried for issue #6976, kept verbatim because it is too rare to find by number.
 LAB_UPLOAD_SQLI = ("OHZGuBkzXXt3G25/K4ELqWxPdLFIZsrvecU0IG7kD95J/+3GO+MgJnQHhji6ki+SNPr2L05Wgb3270c7nSL61YwiAAtny0CmJI3E"
@@ -209,6 +219,52 @@ def lab_upload_body(boundary, signature, key, service="SYNTHETICLAB", ciphertext
     return (field("service", service) + field("key", key) + field("signature", signature)
             + f'--{boundary}\r\nContent-Disposition: form-data; name="importFile"; filename="result.xml"\r\n'
               f"Content-Type: application/octet-stream\r\n\r\n{ciphertext}\r\n--{boundary}--\r\n")
+
+
+def body_smuggling_targets(repo):
+    """Each route of exclusion 1099 with one of its excluded prose arguments.
+
+    The route list is read from the rule itself, so a route added there without a
+    prose argument here (or the reverse) stops the run instead of passing untested.
+    """
+    before = (repo / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
+    rule = re.search(r'SecRule REQUEST_URI "@rx \^/carlos/\(\?:([^()"]+)\)\(\?:\[;\?\]\|\$\)" \\\n'
+                     r'\s+"id:1099,phase:1,pass,nolog,chain"', before)
+    if not rule:
+        raise ValueError("exclusion 1099 is missing or changed shape")
+    routes = rule[1].split("|")
+    # The routes whose prose argument is selected by another argument, or whose prose
+    # names carry a row number, so no route rule names them literally.
+    special = {
+        "CaseManagementEntry": ("caseNote_note", ()),
+        "eform/addEForm": ("Letter", ()),
+        "Pregnancy": ("notes", (("method", "create"),)),
+        "admin/ProviderTemplate": ("value", (("dboperation", "Save"),)),
+        "form/formname": ("c_birthRemarks", (("form_class", "Rourke2020"),)),
+        "form/RHPrevention": ("pmHisBlClDisordersComment", (("form_class", "RhImmuneGlobulin"),)),
+        "encounter/Measurements": ("comments-1", ()),
+        "oscarMDS/SubmitLab": ("test_1.labnotes", ()),
+        "demographic/Contact": ("contact_1.note", ()),
+        "waitinglist/SetupDisplayWaitingList": ("waitingListBean[0].note", ()),
+    }
+    generated = (repo / "debian/assets/modsecurity/REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf").read_text()
+    first_argument = {}
+    for text in (before, generated):
+        for block in text.split("\n\n"):
+            route = re.search(r'SecRule REQUEST_URI "@rx \^/carlos/([^"]+?)\(\?:\[;\?\]\|\$\)"', block)
+            argument = re.search(r"ctl:ruleRemoveTargetByTag=attack-protocol;ARGS:([A-Za-z0-9_.\-\[\]]+)", block)
+            if not route or not argument or '"@streq POST"' not in block:
+                continue
+            alternation = re.fullmatch(r"([^()]*)\(\?:([^()]+)\)", route[1])
+            for path in ([alternation[1] + tail for tail in alternation[2].split("|")] if alternation else [route[1]]):
+                first_argument.setdefault(path, (argument[1], ()))
+    targets = []
+    for route in routes:
+        field, extra = special.get(route) or first_argument.get(route, (None, ()))
+        if field is None:
+            raise ValueError(f"exclusion 1099 lists {route} but no rule exempts a prose argument on it")
+        targets.append((route, field, extra))
+    return targets
 
 
 def build_cases(phrases, corpus, repo=ROOT):
@@ -430,6 +486,34 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.append(request_case("prevention-nonprose-lot", 4742, PREVENTION, "lot", RFI, **inbound))
     cases.append(request_case("prevention-xss-still-inspected", 4742, PREVENTION, "providerName", XSS,
                               expect="inbound", signatures=("941100", "941110")))
+
+    # Exclusion 1099: 921110 reads the url-decoded raw body as well as each argument, so the
+    # four lines below refused a save even where the prose argument is excluded. Each route's
+    # prose argument now passes; the same text in another argument, on GET, or on a lookalike
+    # route is still refused by 921110, so only the body copy of the excluded prose is skipped.
+    for route, field, extra in body_smuggling_targets(repo):
+        slug = route.replace("/", "-")
+        target = "/carlos/" + route
+        for shape, value in SMUGGLING_SHAPES:
+            cases.append(request_case(f"body-smuggling-{slug}-{shape}", 6910, target, field, value, extra=extra))
+        cases.append(request_case(f"body-smuggling-{slug}-all-shapes", 6910, target, field,
+                                  "\n".join(value for _, value in SMUGGLING_SHAPES), extra=extra))
+        smuggling = {"expect": "inbound", "signatures": ("921110",)}
+        cases.append(request_case(f"body-smuggling-{slug}-other-argument", 6910, target, "unrelatedField",
+                                  SMUGGLING_SHAPES[1][1], extra=extra, **smuggling))
+        cases.append(request_case(f"body-smuggling-{slug}-route-Evil", 6910, target + "Evil", field,
+                                  SMUGGLING_SHAPES[1][1], extra=extra, **smuggling))
+        # PUT keeps the body, so 921110 must still refuse it there: 1099 is POST only. GET has
+        # no body; it is refused on the argument, except for the four per-row names, which the
+        # AFTER-CRS file exempts on every route and method (its documented trade-off).
+        cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, field,
+                                  SMUGGLING_SHAPES[1][1], "PUT", extra=extra, **smuggling))
+        if route not in ("encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
+                         "waitinglist/SetupDisplayWaitingList"):
+            cases.append(request_case(f"body-smuggling-{slug}-wrong-GET", 6910, target, field,
+                                      SMUGGLING_SHAPES[1][1], "GET", extra=extra, **smuggling))
+        cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
+                                  extra=extra, **smuggling))
 
     # Exclusion 1075: the eForm script-error report (toolbar window.onerror, lab-stub and RTL
     # reports) posts formId plus the browser's error message. Only ARGS:error on POST to this one

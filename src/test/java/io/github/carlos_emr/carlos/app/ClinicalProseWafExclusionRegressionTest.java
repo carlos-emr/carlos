@@ -64,6 +64,18 @@ class ClinicalProseWafExclusionRegressionTest {
             Path.of("debian", "assets", "modsecurity", "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"));
     private static final Path AFTER_CRS_EXCLUSIONS = resolveProjectPath(
             Path.of("debian", "assets", "modsecurity", "RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf"));
+    private static final Path FORM_PROSE_EXCLUSIONS = resolveProjectPath(
+            Path.of("debian", "assets", "modsecurity", "REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf"));
+    /**
+     * The routes that post the per-row prose fields of {@link #PER_ROW_PROSE_PATTERNS} (the Rx card
+     * fields post to rx/WriteScript, which has its own survey row). Their names carry a row counter,
+     * so they have no route rule of their own, but their bodies carry prose all the same.
+     */
+    private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
+            "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
+            "waitinglist/SetupDisplayWaitingList");
+    /** The rules that may drop CRS 921110 from the raw body: the two editor uploads and the prose routes. */
+    private static final Set<String> BODY_SMUGGLING_EXCLUSION_IDS = Set.of("1050", "1085", "1099");
     /**
      * The four per-row prose fields whose names carry a row counter. They cannot be literal
      * ctl targets, so they are config-time regex exclusions in the AFTER-CRS file; each
@@ -312,6 +324,82 @@ class ClinicalProseWafExclusionRegressionTest {
             }
         }
         assertThat(getRules).as("exactly the query-string survey rules are chained to GET").isEqualTo(GET_ROUTES.size());
+    }
+
+    @Test
+    @DisplayName("rule 1099 should drop 921110 from the raw body on POST to exactly the prose routes")
+    void shouldDropBodySmugglingCheck_forExactlyThePostProseRoutes() throws IOException {
+        // 921110 reads a method word, one token and a line break as a smuggled request line, on
+        // the raw body as well as on each argument, so "day 3 post op" or "Order head CT" at the
+        // end of a line refuses a note whose argument is excluded. Rule 1099 removes it from
+        // REQUEST_BODY only (never from ARGS), on POST only, on the routes that carry prose: the
+        // chart note (1010), the eForm save (1030), the pregnancy form (1098), every POST survey
+        // row, every generated encounter-form route and the per-row prose routes. A new prose
+        // route that is not added here keeps the refusal, so the two lists must move together.
+        String rule = readExclusionRule("1099");
+        assertThat(rule)
+                .contains("\"id:1099,phase:1,pass,nolog,chain\"")
+                .contains("SecRule REQUEST_METHOD \"@streq POST\"");
+        List<String> controls = Stream.of(rule.split("\n"))
+                .map(String::trim)
+                .filter(line -> line.startsWith("ctl:"))
+                .toList();
+        assertThat(controls)
+                .as("1099 removes one rule from one target and nothing else")
+                .containsExactly("ctl:ruleRemoveTargetById=921110;REQUEST_BODY\"");
+
+        Matcher uri = Pattern.compile("SecRule REQUEST_URI \"@rx \\^/carlos/\\(\\?:([^()\"]+)\\)\\(\\?:\\[;\\?\\]\\|\\$\\)\"")
+                .matcher(rule);
+        assertThat(uri.find()).as("1099 is anchored on /carlos/ and a whole route: %s", rule).isTrue();
+        List<String> routeList = List.of(uri.group(1).split("\\|"));
+        Set<String> routes = new HashSet<>(routeList);
+        assertThat(routes).as("1099 lists each route once").hasSameSizeAs(routeList);
+
+        Set<String> expected = new HashSet<>();
+        expected.add("CaseManagementEntry");
+        expected.add("eform/addEForm");
+        expected.add("Pregnancy");
+        exemptedProseRoutes()
+                .map(Arguments::get)
+                .filter(row -> "POST".equals(row[2]))
+                .forEach(row -> expected.addAll(expandRoute((String) row[1])));
+        Matcher formRoutes = Pattern.compile("SecRule REQUEST_URI \"@rx \\^/carlos/([A-Za-z0-9/]+)\\(\\?:\\[;\\?\\]\\|\\$\\)\"")
+                .matcher(Files.readString(FORM_PROSE_EXCLUSIONS, StandardCharsets.UTF_8));
+        int formRules = 0;
+        while (formRoutes.find()) {
+            expected.add(formRoutes.group(1));
+            formRules++;
+        }
+        assertThat(formRules).as("the generated encounter-form rules were read").isPositive();
+        expected.addAll(PER_ROW_PROSE_ROUTES);
+        assertThat(routes).as("1099 covers exactly the POST prose routes").isEqualTo(expected);
+
+        // No other rule may drop 921110 from the body, and no rule may drop it from ARGS.
+        String exclusions = read();
+        Matcher bodyRemovals = Pattern.compile("ctl:ruleRemoveTargetById=921110;REQUEST_BODY").matcher(exclusions);
+        Set<String> owners = new HashSet<>();
+        while (bodyRemovals.find()) {
+            Matcher id = Pattern.compile("\"id:(\\d+),").matcher(exclusions.substring(0, bodyRemovals.start()));
+            String owner = null;
+            while (id.find()) {
+                owner = id.group(1);
+            }
+            owners.add(owner);
+        }
+        assertThat(owners).isEqualTo(BODY_SMUGGLING_EXCLUSION_IDS);
+        assertThat(exclusions)
+                .doesNotContain("ctl:ruleRemoveById=921110")
+                .doesNotContain("ctl:ruleRemoveTargetById=921110;ARGS");
+    }
+
+    /** Expands a table route such as {@code /carlos/rx/(?:a|b)} into its literal routes. */
+    private static List<String> expandRoute(String route) {
+        String path = route.substring("/carlos/".length());
+        Matcher alternation = Pattern.compile("^([^()]*)\\(\\?:([^()]+)\\)$").matcher(path);
+        if (!alternation.matches()) {
+            return List.of(path);
+        }
+        return Stream.of(alternation.group(2).split("\\|")).map(tail -> alternation.group(1) + tail).toList();
     }
 
     @Test
