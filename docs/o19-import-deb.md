@@ -590,7 +590,8 @@ disabling all but one clears it). The per-run files are retired with the same
 up, so a later import in the same directory starts its own: `report.txt`,
 `import-report.txt`, `import-report.json`, `etl-progress.json`,
 `preflight.txt`, `preflight.json`, `adaptation-ledger.txt`,
-`adaptation-ledger.json`, `o19-digests.json` (the run's own
+`adaptation-ledger.json` (with any `.partial` copy of either left by a
+P2 stopped while writing them), `o19-digests.json` (the run's own
 0600 copy of the clinic's content digests — P2 measures the copy it took,
 never the operator's file, and the ledger binds its sha256 so a resume
 cannot substitute another), `content-transfer.json` (the P2 comparison of
@@ -841,7 +842,9 @@ table, one for each non-routine column of a copied or merged table, the
 decision and its reason, and the manifest tables the dump lacks, split
 into those whose CARLOS rows stand and those P4 empties. It records
 names, types and scripts, never row values, and escapes any control
-character a name carries.
+character a name carries. The ledger is optional and what P2 writes
+after it is not, so P2 writes the ledger only when the workspace would
+still have 16 MiB free after it; otherwise P2 logs why and writes none.
 
 These columns are logged like the rest of the import. At P2 the terminal
 shows the ledger's summary, and `report.txt` also lists the columns to be

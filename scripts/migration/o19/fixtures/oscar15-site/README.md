@@ -70,7 +70,7 @@ You need the following:
 
 - A MariaDB server reachable over a local socket. The recorded run used MariaDB 10.11.14.
 - Python 3. The recorded run used 3.13.
-- A carlos-ctl tree. The recorded outputs come from carlos-ctl `7c493f2`, the `fallback=` in
+- A carlos-ctl tree. The recorded outputs come from carlos-ctl `19ab3f9`, the `fallback=` in
   `debian/carlos-ctl.pin`. Use a checkout at that commit, or `/usr/lib/carlos-ctl` of an
   installed package built from it.
 
@@ -82,7 +82,7 @@ The script imports nothing from outside the standard library and carlos-ctl.
 service mariadb start
 
 git clone https://github.com/carlos-emr/carlos-ctl /tmp/carlos-ctl
-git -C /tmp/carlos-ctl checkout 7c493f279dd193470eac25513c238cba40c8e61d
+git -C /tmp/carlos-ctl checkout 19ab3f987024afd0abcbb979c222763e413836ba
 
 python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
     --carlos-ctl /tmp/carlos-ctl --check
@@ -169,7 +169,7 @@ assumptions:
 
 ## What the run reports
 
-The figures below come from carlos-ctl `7c493f2` with this repository's manifest
+The figures below come from carlos-ctl `19ab3f9` with this repository's manifest
 `o19map-9+be2bc4fd`, province `on`. Source mode runs that commit's own standalone
 `o19_preflight.py`, so its report names the manifest the commit embeds, which is the same one.
 
