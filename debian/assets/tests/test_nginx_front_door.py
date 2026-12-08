@@ -740,12 +740,14 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             limits_path = Path(tmp) / "carlos-emr-limits.conf"
             site_http_path = Path(tmp) / "carlos-emr-site-http.conf"
+            missing_path = Path(tmp) / "carlos-emr-limits-missing.conf"
             state_path = Path(tmp) / "preinst-nginx-limit-zones"
             env = {
                 "PATH": "/usr/bin:/bin",
                 "CARLOS_ALLOW_UPGRADE_DURING_CDS_IMPORT": "1",
                 "CARLOS_NGINX_LIMITS_CONF": str(limits_path),
                 "CARLOS_NGINX_SITE_HTTP_CONF": str(site_http_path),
+                "CARLOS_NGINX_LIMITS_MISSING_CONF": str(missing_path),
                 "CARLOS_NGINX_LIMITS_STATE": str(state_path),
             }
 
@@ -792,6 +794,23 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
             self.assertEqual(upgrade_then_probe(site_http), 1)
             self.assertEqual(
                 upgrade_then_probe(site_http.replace("$carlos_rate_limit_key", "$binary_remote_addr")), 0)
+
+            # Case 4: the zones postinst declares for a kept limits file that
+            # predates them (carlos-emr-limits-missing.conf) are compared too.
+            site_http_path.write_text(site_http, encoding="utf-8")
+            self.assertEqual(upgrade_then_probe(site_http), 1)
+            pre4 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0"],
+                                  capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre4.returncode, 0, pre4.stderr)
+            missing_path.write_text(
+                "limit_req_zone $carlos_rate_limit_key zone=carlos_extra:10m rate=1r/s;\n",
+                encoding="utf-8")
+            probe4 = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe4.returncode, 0, "a zone generated during the upgrade restarts nginx")
+            self.assertEqual(upgrade_then_probe(site_http), 1, "the same generated zones reload")
 
 
 if __name__ == "__main__":

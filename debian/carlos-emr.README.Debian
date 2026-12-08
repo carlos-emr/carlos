@@ -1021,12 +1021,27 @@ Your conffiles are offered as three-way merges. Your credential files are left
 alone. Read /usr/share/carlos-emr/skel/ afterwards to see whether new settings
 are available that your files predate.
 
-Keeping your own /etc/nginx/conf.d/carlos-emr-limits.conf is safe: whatever the
-new front door needs that the limits file did not declare before arrives in a
-new file, /etc/nginx/conf.d/carlos-emr-site-http.conf (the client-address key,
-the Content-Security-Policy map and the OAuth connection zones). Your limits
-keep counting by the bare client address until you merge the new key into
-your copy; "sudo nginx -t" checks the result.
+Keeping your own /etc/nginx/conf.d/carlos-emr-limits.conf is safe. What the
+front door needs beyond 2026.08.0-beta10's limits file arrives in a new file,
+/etc/nginx/conf.d/carlos-emr-site-http.conf (the client-address key, the
+Content-Security-Policy map and the OAuth connection zones). A copy kept from
+an earlier release lacks zones the site uses: from 2026.08.0-beta9 or earlier,
+carlos_wsrest, carlos_wsrevoke, carlos_wssoap and carlos_wssoap_conn, and
+older alphas lack more. Configure declares each such zone with this release's
+default in /etc/nginx/conf.d/carlos-emr-limits-missing.conf and names it.
+Zones you declare yourself are left out of that file: those in nginx.conf,
+conf.d and the enabled sites are read directly, and one declared anywhere else
+is dropped as soon as "nginx -t" reports it declared twice. The package
+rewrites that file at every configure. To tune one of its zones, copy its line
+into your limits file, delete carlos-emr-limits-missing.conf (nginx refuses a
+zone declared twice), then run "sudo nginx -t" and
+"sudo systemctl reload nginx". The packaged defaults are in
+/usr/share/carlos-emr/skel/carlos-emr-limits.conf. Your limits keep counting
+by the bare client address until you merge the new key into your copy;
+"sudo nginx -t" checks the result. A deleted limits file is not replaced, as it
+also declares the upstream the site proxies to; configure says so, and
+"sudo cp /usr/share/carlos-emr/skel/carlos-emr-limits.conf /etc/nginx/conf.d/"
+restores it.
 
 Earlier packages copied a 15-second db_remove_abandoned_timeout into
 /etc/carlos-emr/carlos.properties. On upgrade, configure removes that setting

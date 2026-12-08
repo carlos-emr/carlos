@@ -795,6 +795,15 @@ Packaging:
   its own copy on upgrade, `nginx -t` failed and nginx did not start after the next reboot. The
   declarations now live in a new file, `conf.d/carlos-emr-site-http.conf`, that is always
   installed with the site.
+- **nginx also starts after upgrading from a release before 2026.08.0-beta10 with an edited
+  limits file.** A `carlos-emr-limits.conf` kept from 2026.08.0-beta9 or earlier does not declare
+  `carlos_wsrest`, `carlos_wsrevoke`, `carlos_wssoap` or `carlos_wssoap_conn`, and older alphas
+  lack more, so `nginx -t` failed in the same way. Configure now declares each zone the site
+  uses that no loaded file declares, with this release's default, in
+  `conf.d/carlos-emr-limits-missing.conf`, which it rewrites at every configure and names in its
+  output. Zones the operator declares are left out, including one in a file the scan does not
+  read, once `nginx -t` reports it declared twice. A deleted limits file is not replaced, since
+  it also declares the upstream; configure prints the command that restores it.
 
 ## Upgrade notes
 

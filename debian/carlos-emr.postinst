@@ -403,7 +403,8 @@ front_door_listening() {
 # Compare the nginx limit_req_zone / limit_conn_zone declarations recorded by
 # preinst before dpkg unpacked the new conffiles against the live http-level
 # files (carlos-emr-limits.conf, then carlos-emr-site-http.conf, which a release
-# before 2026.08 did not ship).
+# before 2026.08 did not ship, then carlos-emr-limits-missing.conf, which
+# reconcile_nginx_missing_zones() writes).
 # Nginx rejects reusing an existing shared-memory zone on SIGHUP reload when
 # its key expression changes (for example $binary_remote_addr ->
 # $carlos_rate_limit_key) and silently keeps serving the old configuration.
@@ -412,6 +413,7 @@ front_door_listening() {
 nginx_limit_zones_changed() {
     limits_conf="${CARLOS_NGINX_LIMITS_CONF:-/etc/nginx/conf.d/carlos-emr-limits.conf}"
     site_http_conf="${CARLOS_NGINX_SITE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-site-http.conf}"
+    missing_zones_conf="${CARLOS_NGINX_LIMITS_MISSING_CONF:-/etc/nginx/conf.d/carlos-emr-limits-missing.conf}"
     state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
     if [ ! -r "${state_file}" ]; then
         return 1
@@ -428,8 +430,149 @@ nginx_limit_zones_changed() {
             sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
                 "${site_http_conf}" 2>/dev/null || true
         fi
+        if [ -r "${missing_zones_conf}" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+                "${missing_zones_conf}" 2>/dev/null || true
+        fi
     )"
     [ "${old_zones}" != "${new_zones}" ]
+}
+
+# Print the directives of one nginx file, one per line: comments dropped, then
+# the lines joined and split again at ";", "{" and "}", so that a directive
+# written over several lines is still read whole.
+nginx_directives() {
+    # Each of ";", "{" and "}" becomes a newline (tr maps characters, as meant).
+    # shellcheck disable=SC2020
+    sed -e 's/#.*//' "$1" 2>/dev/null | tr '\n' ' ' | tr ';{}' '\n\n\n'
+}
+
+# Print the declaration of zone $2 in nginx file $1 on one line, ending in
+# ";", or nothing when the file does not declare that zone.
+nginx_zone_declaration() {
+    nginx_directives "$1" \
+        | grep -E "^[[:space:]]*limit_(req|conn)_zone[[:space:]](.*[[:space:]])?zone=$2:" \
+        | head -n 1 \
+        | sed -E -e 's/[[:space:]]+/ /g' -e 's/^ //' -e 's/ $//' -e 's/$/;/'
+}
+
+# nginx refuses the whole configuration when the site uses a limit_req or
+# limit_conn zone that no loaded file declares ("zero size shared memory
+# zone"). The site's zones are declared in carlos-emr-limits.conf, a conffile:
+# an operator who tuned a rate there keeps their copy on upgrade (unattended
+# upgrades keep it without asking), and a copy from a release that predates a
+# zone does not declare it. Copies kept from 2026.08.0-beta9 or earlier lack
+# carlos_wsrest, carlos_wsrevoke, carlos_wssoap and carlos_wssoap_conn, and
+# older alphas lack more. The upgrade could then not reload the front door,
+# and nginx would not start again at the next reboot.
+#
+# Each zone the site uses that no loaded http-level file declares is declared
+# here, with this release's default from the packaged copy of the limits file,
+# in carlos-emr-limits-missing.conf, which the package owns and rewrites at
+# every configure. The operator's own declarations always win, as nginx
+# refuses a zone declared twice. A zone declared in nginx.conf, conf.d or an
+# enabled site is never declared here, and once the operator copies a line
+# into their limits file the zone leaves this file at the next configure. A
+# declaration in a file this scan does not read (one the operator includes
+# from elsewhere) collides with this file instead; nginx -t names the zone,
+# and it is dropped from here before the test runs again.
+#
+# Nothing is generated while the limits file itself is gone: it also declares
+# the upstream the site proxies to, so only restoring it helps, and a file
+# written here would collide with the restored copy. Always returns 0.
+reconcile_nginx_missing_zones() {
+    nmz_dir="${CARLOS_NGINX_DIR:-/etc/nginx}"
+    nmz_site="${nmz_dir}/sites-available/carlos-emr"
+    nmz_limits="${CARLOS_NGINX_LIMITS_CONF:-${nmz_dir}/conf.d/carlos-emr-limits.conf}"
+    nmz_missing="${CARLOS_NGINX_LIMITS_MISSING_CONF:-${nmz_dir}/conf.d/carlos-emr-limits-missing.conf}"
+    nmz_defaults="${CARLOS_NGINX_LIMITS_DEFAULTS:-/usr/share/carlos-emr/skel/carlos-emr-limits.conf}"
+    if [ ! -r "${nmz_site}" ] || [ ! -r "${nmz_defaults}" ]; then
+        return 0
+    fi
+    if [ ! -e "${nmz_limits}" ]; then
+        rm -f "${nmz_missing}" 2>/dev/null || true
+        echo "carlos-emr: ${nmz_limits} is missing; it declares the upstream and the rate-limit zones the front door uses. If the nginx test fails, restore the packaged copy: sudo cp ${nmz_defaults} ${nmz_limits}" >&2
+        return 0
+    fi
+    # The zones the site uses ("limit_req ... zone=NAME", "limit_conn NAME"),
+    # and those that the files nginx loads at http level declare. The
+    # generated file itself is never counted.
+    nmz_used="$(nginx_directives "${nmz_site}" | sed -n -E \
+        -e 's/^[[:space:]]*limit_req[[:space:]](.*[[:space:]])?zone=([A-Za-z0-9_]+).*/\2/p' \
+        -e 's/^[[:space:]]*limit_conn[[:space:]]+([A-Za-z0-9_]+).*/\1/p' | sort -u)" || nmz_used=""
+    nmz_declared="$(
+        for nmz_file in "${nmz_dir}/nginx.conf" "${nmz_dir}"/conf.d/*.conf "${nmz_dir}"/sites-enabled/*; do
+            if [ -f "${nmz_file}" ] && [ "${nmz_file}" != "${nmz_missing}" ]; then
+                nginx_directives "${nmz_file}"
+            fi
+        done | sed -n -E 's/^[[:space:]]*limit_(req|conn)_zone[[:space:]](.*[[:space:]])?zone=([A-Za-z0-9_]+).*/\3/p' \
+             | sort -u
+    )" || nmz_declared=""
+    nmz_declared=" $(printf '%s\n' "${nmz_declared}" | tr '\n' ' ')"
+    nmz_names=""
+    for nmz_zone in ${nmz_used}; do
+        case "${nmz_declared}" in
+            *" ${nmz_zone} "*) continue ;;
+        esac
+        # A zone this release does not declare by default is left for nginx -t
+        # to report; nothing here can choose its size or rate.
+        nmz_line="$(nginx_zone_declaration "${nmz_defaults}" "${nmz_zone}")" || nmz_line=""
+        [ -n "${nmz_line}" ] || continue
+        nmz_names="${nmz_names:+${nmz_names} }${nmz_zone}"
+    done
+    nmz_rounds=0
+    while [ -n "${nmz_names}" ]; do
+        # Written beside the target and renamed into place, so a concurrent
+        # nginx reload never reads half a file (the temporary name does not
+        # end in .conf).
+        nmz_tmp="$(mktemp "${nmz_missing}.XXXXXX" 2>/dev/null)" || nmz_tmp=""
+        if [ -z "${nmz_tmp}" ] || ! {
+            printf '%s\n' \
+                "# Generated by the carlos-emr package at every configure; edits here are lost." \
+                "# The CARLOS front door uses these zones and ${nmz_limits}" \
+                "# does not declare them (a copy kept from an earlier release), so they are" \
+                "# declared here with this release's defaults. To tune one, copy its line" \
+                "# into that file, delete this file (nginx refuses a zone declared twice)," \
+                "# then run: sudo nginx -t && sudo systemctl reload nginx" \
+                ""
+            for nmz_zone in ${nmz_names}; do
+                nginx_zone_declaration "${nmz_defaults}" "${nmz_zone}"
+            done
+        } > "${nmz_tmp}" || ! chmod 0644 "${nmz_tmp}" || ! mv -f "${nmz_tmp}" "${nmz_missing}"; then
+            [ -z "${nmz_tmp}" ] || rm -f "${nmz_tmp}" 2>/dev/null || true
+            echo "carlos-emr: WARNING: could not write ${nmz_missing}; nginx needs the zone(s) ${nmz_names}, which ${nmz_limits} does not declare." >&2
+            return 0
+        fi
+        # nginx decides what this file may declare. A collision with a
+        # declaration elsewhere names the zone ("is already bound", "is
+        # already declared for a different use", "conflicts with already
+        # declared size"); nginx stops at the first error, so one zone is
+        # dropped per round. Any other failure is the caller's nginx -t to report.
+        command -v nginx >/dev/null 2>&1 || break
+        nmz_rounds=$((nmz_rounds + 1))
+        [ "${nmz_rounds}" -le 16 ] || break
+        nmz_test="$(nginx -t -c "${nmz_dir}/nginx.conf" 2>&1)" && break
+        nmz_dup=""
+        for nmz_zone in ${nmz_names}; do
+            case "${nmz_test}" in
+                *"zone \"${nmz_zone}\" is already "* | *"zone \"${nmz_zone}\" conflicts with already declared size"*)
+                    nmz_dup="${nmz_zone}"
+                    break ;;
+            esac
+        done
+        [ -n "${nmz_dup}" ] || break
+        nmz_left=""
+        for nmz_zone in ${nmz_names}; do
+            [ "${nmz_zone}" = "${nmz_dup}" ] || nmz_left="${nmz_left:+${nmz_left} }${nmz_zone}"
+        done
+        nmz_names="${nmz_left}"
+    done
+    if [ -z "${nmz_names}" ]; then
+        rm -f "${nmz_missing}" 2>/dev/null || true
+        return 0
+    fi
+    echo "carlos-emr: ${nmz_limits} does not declare the nginx zone(s) ${nmz_names} that the front door uses; ${nmz_missing} declares them with this release's defaults (see README.Debian)." >&2
+    return 0
 }
 
 # Clear carlos-emr.service's start rate-limit counter before a package-driven
@@ -2215,6 +2358,9 @@ OAUTH_ACCESS_DEFAULTS
         if [ -d /etc/nginx/sites-enabled ]; then
             ln -sfn /etc/nginx/sites-available/carlos-emr /etc/nginx/sites-enabled/carlos-emr
         fi
+        # Before the test: a limits file kept from an older release may not
+        # declare every zone the site uses.
+        reconcile_nginx_missing_zones
         if nginx -t >/dev/null 2>&1; then
             if [ -d /run/systemd/system ]; then
                 # A successful `reload` proves nothing: it only delivers a
