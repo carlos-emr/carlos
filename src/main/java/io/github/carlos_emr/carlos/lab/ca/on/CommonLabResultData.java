@@ -884,6 +884,42 @@ public class CommonLabResultData {
      */
     public static boolean updateLabRouting(ArrayList<String[]> flaggedLabs, String[] providersArray,
                                            LoggedInInfo actor) {
+        return routeSelection(flaggedLabs, providersArray, actor, null);
+    }
+
+    /**
+     * Sends the selection to a patient's most responsible provider: the inbox's Send to MRP.
+     *
+     * <p>Routes as {@link #updateLabRouting(ArrayList, String[], LoggedInInfo)} does, with one more
+     * condition for a hospital report: once its row is held it must still be filed to the patient
+     * whose MRP the caller looked up. A report unlinked from that patient and linked to another
+     * while the request waited for the lock would otherwise go to the first patient's provider.
+     * A lab or document is sent to the named patient's MRP as before; its patient may still be
+     * the one typed on its page.</p>
+     *
+     * @param flaggedLabs the selection, as [id, type] pairs
+     * @param mrp the patient's most responsible provider
+     * @param patient the patient the request names, whose MRP {@code mrp} is
+     * @param actor the signed-in user making the change
+     * @return true when the selection was routed; false when it was not and nothing was written
+     * @throws SecurityException as for {@link #updateLabRouting(ArrayList, String[], LoggedInInfo)}
+     * @throws HRMReportAccess.NotFiledToPatientException when a hospital report in the selection
+     *         is not filed to {@code patient} by the time its row is held; nothing was written
+     */
+    public static boolean sendToPatientMrp(ArrayList<String[]> flaggedLabs, String mrp, int patient,
+                                           LoggedInInfo actor) {
+        return routeSelection(flaggedLabs, new String[]{mrp}, actor, patient);
+    }
+
+    /**
+     * The routing transaction behind {@link #updateLabRouting(ArrayList, String[], LoggedInInfo)}
+     * and {@link #sendToPatientMrp}.
+     *
+     * @param hospitalReportPatient the patient every hospital report must be filed to once its
+     *        row is held; {@code null} for a forward, which names no patient
+     */
+    private static boolean routeSelection(ArrayList<String[]> flaggedLabs, String[] providersArray,
+                                          LoggedInInfo actor, Integer hospitalReportPatient) {
         try {
             CommonLabResultData data = new CommonLabResultData();
             record ForwardVersion(int id, String type) { }
@@ -904,7 +940,9 @@ public class CommonLabResultData {
                         .map(ForwardVersion::id).distinct().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
                 List<Integer> hospitalReports = versions.stream().filter(version -> LabResultData.HRM.equals(version.type()))
                         .map(ForwardVersion::id).distinct().sorted().toList();
-                for (Integer report : hospitalReports) forwardHrmReport(report, providersArray, actor);
+                for (Integer report : hospitalReports) {
+                    forwardHrmReport(report, providersArray, actor, hospitalReportPatient);
+                }
                 ProviderLabRouting routing = new ProviderLabRouting();
                 for (ForwardVersion version : versions) {
                     if (LabResultData.HRM.equals(version.type())) continue;
@@ -916,10 +954,10 @@ public class CommonLabResultData {
                 }
             });
             return true;
-        } catch (SecurityException denied) {
+        } catch (SecurityException | HRMReportAccess.NotFiledToPatientException refused) {
             // Refused under the report lock; the transaction is rolled back. This is the caller's
-            // refusal to answer, not a routing failure.
-            throw denied;
+            // refusal or conflict to answer, not a routing failure.
+            throw refused;
         } catch (Exception e) {
             Logger l = MiscUtils.getLogger();
             l.error("exception in CommonLabResultData.updateLabRouting()", e);
@@ -938,17 +976,24 @@ public class CommonLabResultData {
      * <p>Joins the caller's transaction and holds the report row until it ends. The caller has
      * authorized the selection ({@code HRMReportAccess.requireWrite}); access is decided again
      * under that lock, as for filing, because the report can be matched to another patient
-     * between the caller's check and this write.</p>
+     * between the caller's check and this write. So is the patient a Send to MRP named.</p>
      *
+     * @param filedTo the patient the report must be filed to, or {@code null} when the caller
+     *        names none
      * @throws IllegalArgumentException when the report does not exist: a routing row for no
      *         report breaks every later inbox load for its provider
      * @throws SecurityException when the actor may not change the report as it is now
+     * @throws HRMReportAccess.NotFiledToPatientException when the report is not filed to
+     *         {@code filedTo} as it is now
      */
-    private static void forwardHrmReport(int report, String[] providers, LoggedInInfo actor) {
+    private static void forwardHrmReport(int report, String[] providers, LoggedInInfo actor, Integer filedTo) {
         if (SpringUtils.getBean(HRMDocumentDao.class).findForUpdate(report) == null) {
             throw new IllegalArgumentException("HRM report does not exist");
         }
         requireHrmWriteAccess(actor, report);
+        if (filedTo != null) {
+            HRMReportAccess.requireFiledTo(SpringUtils.getBean(HRMDocumentToDemographicDao.class), report, filedTo);
+        }
         HrmProviderRoutingService routing = SpringUtils.getBean(HrmProviderRoutingService.class);
         for (String provider : providers) routing.assignProvider(report, provider);
     }

@@ -200,6 +200,38 @@ public final class HRMReportAccess {
     }
 
     /**
+     * Refuses a report that is not filed to this patient.
+     *
+     * <p>For a route that already asked {@link #isFiledTo} before taking the report lock and must
+     * ask again once the row is held: a report can be unlinked from one patient and linked to
+     * another while the request waits for the lock.</p>
+     *
+     * @param linkDao the report-to-patient links
+     * @param hrmDocumentId the report
+     * @param demographicNo the patient the request names
+     * @throws NotFiledToPatientException when {@link #isFiledTo} is false
+     */
+    public static void requireFiledTo(HRMDocumentToDemographicDao linkDao, int hrmDocumentId, int demographicNo) {
+        if (!isFiledTo(linkDao, hrmDocumentId, demographicNo)) {
+            throw new NotFiledToPatientException();
+        }
+    }
+
+    /**
+     * A hospital report is not filed to the patient a request named. This is a conflict with the
+     * report as it is now, not a refusal of the user: the route answers 409. The message carries
+     * no identifier.
+     */
+    public static final class NotFiledToPatientException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        /** Creates the conflict; it names no patient and no report. */
+        public NotFiledToPatientException() {
+            super("hospital report is not filed to the named patient");
+        }
+    }
+
+    /**
      * The refusal the HRM actions throw. The document package maps a {@link SecurityException} to
      * the 403 security page; the message carries no identifier.
      *

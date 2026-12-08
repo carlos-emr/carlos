@@ -24,10 +24,13 @@ package io.github.carlos_emr.carlos.mds.pageUtil;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
@@ -36,6 +39,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.pageUtil.FileLabs2Action;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,6 +48,10 @@ import jakarta.persistence.PersistenceContext;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +69,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The Inbox's bulk Forward and File for a hospital report, against the database (issue #6990).
+ * The Inbox's bulk Forward and File, and Send to MRP, for a hospital report, against the database
+ * (issue #6990).
  *
  * <p>The two Inbox actions run with the real routing code, the real HRM routing service and real
  * commits; only the servlet context, the session lookup and the privilege decisions are stubbed.
@@ -82,6 +91,8 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private static final String RECIPIENT = "984562";
     private static final String UNCLAIMED = "-1";
     private static final int PATIENT = 984570;
+    private static final int OTHER_PATIENT = 984571;
+    private static final String MRP = "984563";
 
     @Autowired private HRMDocumentDao documents;
     @Autowired private HRMDocumentToProviderDao routes;
@@ -181,6 +192,37 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setParameter("flaggedLabs", selected());
         request.setParameter("selectedProviders", "{\"providers\":[\"" + providerNo + "\"]}");
         new ReportReassign2Action(security, favoritesDao, patientLinks).execute();
+    }
+
+    /** The Inbox's Send to MRP for the report, naming {@link #PATIENT}, whose MRP is {@link #MRP}. */
+    private void sendToMrp() throws Exception {
+        DemographicManager demographics = mock(DemographicManager.class);
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(PATIENT);
+        patient.setProviderNo(MRP);
+        when(demographics.getDemographic(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(patient);
+        request.setRequestURI("/carlos/oscarMDS/SendMostResponProv");
+        request.setParameter("demoId", String.valueOf(PATIENT));
+        request.setParameter("docLabId", String.valueOf(reportId));
+        request.setParameter("docLabType", "HRM");
+        new SendMostResponProv2Action(demographics, security, patientLinks).execute();
+    }
+
+    /** Lets the user read {@link #OTHER_PATIENT}'s chart, so a relink is a conflict, not a refusal. */
+    private void otherPatientReadable() {
+        when(security.isAllowedAccessToPatientRecord(user, OTHER_PATIENT)).thenReturn(true);
+        when(security.hasPrivilege(user, "_demographic", "r", String.valueOf(OTHER_PATIENT))).thenReturn(true);
+        when(security.hasPrivilege(user, "_hrm", "r", String.valueOf(OTHER_PATIENT))).thenReturn(true);
+    }
+
+    /** Whether this thread is waiting inside H2 for a row lock another transaction holds. */
+    private static boolean waitingForARowLock(Thread thread) {
+        Thread.State state = thread.getState();
+        if (state != Thread.State.WAITING && state != Thread.State.TIMED_WAITING) return false;
+        for (StackTraceElement frame : thread.getStackTrace()) {
+            if (frame.getClassName().startsWith("org.h2.mvstore.tx.")) return true;
+        }
+        return false;
     }
 
     private void file() {
@@ -345,5 +387,71 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(routingRowsOf(missing)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Send to MRP puts a report filed to the patient in the MRP's HRM inbox")
+    void shouldListReportInMrpInbox_whenSentToTheMrpOfThePatientItIsFiledTo() throws Exception {
+        routedTo(UNCLAIMED);
+        filedToPatient(true);
+
+        sendToMrp();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(inInboxOf(MRP)).isTrue();
+        assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo).containsExactly(MRP);
+        assertThat(hasLabRoutingRow()).as("a lab routing row for a hospital report").isFalse();
+    }
+
+    @Test
+    @DisplayName("Send to MRP answers 409 and routes nothing when the report is relinked while it waits for the report lock")
+    void shouldRouteNothing_whenTheReportIsLinkedToAnotherPatientWhileSendToMrpWaitsForItsLock() throws Exception {
+        routedTo(UNCLAIMED);
+        filedToPatient(true);
+        otherPatientReadable();
+        Thread caller = Thread.currentThread();
+        CountDownLatch relinkHeld = new CountDownLatch(1);
+        AtomicBoolean callerWaited = new AtomicBoolean();
+        AtomicReference<Throwable> relinkFailure = new AtomicReference<>();
+        // Another user moves the report to OTHER_PATIENT, as the viewer's (remove) and patient
+        // search do: under the report lock, committed only once Send to MRP is waiting for it.
+        Thread relink = new Thread(() -> {
+            try {
+                tx.executeWithoutResult(status -> {
+                    assertThat(documents.findForUpdate(reportId)).isNotNull();
+                    patientLinks.deleteByHrmDocumentId(reportId);
+                    HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+                    link.setHrmDocumentId(reportId);
+                    link.setDemographicNo(OTHER_PATIENT);
+                    patientLinks.persist(link);
+                    relinkHeld.countDown();
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                    while (System.nanoTime() < deadline) {
+                        if (waitingForARowLock(caller)) {
+                            callerWaited.set(true);
+                            return;
+                        }
+                        Thread.onSpinWait();
+                    }
+                });
+            } catch (Throwable failure) {
+                relinkFailure.set(failure);
+                relinkHeld.countDown();
+            }
+        }, "hrm-relink");
+        relink.start();
+        assertThat(relinkHeld.await(10, TimeUnit.SECONDS)).isTrue();
+
+        // Before the lock the report is still filed to PATIENT, as the request says.
+        sendToMrp();
+
+        relink.join(TimeUnit.SECONDS.toMillis(20));
+        assertThat(relinkFailure.get()).isNull();
+        assertThat(callerWaited).as("Send to MRP waited for the report lock the relink held").isTrue();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(inInboxOf(MRP)).as("the first patient's MRP got the report").isFalse();
+        assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo).containsExactly(UNCLAIMED);
+        List<HRMDocumentToDemographic> links = tx.execute(status -> List.copyOf(patientLinks.findByHrmDocumentId(reportId)));
+        assertThat(links).extracting(HRMDocumentToDemographic::getDemographicNo).containsExactly(OTHER_PATIENT);
     }
 }

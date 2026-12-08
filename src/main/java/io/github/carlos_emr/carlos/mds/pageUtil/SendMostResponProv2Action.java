@@ -141,12 +141,19 @@ public class SendMostResponProv2Action extends ActionSupport {
             }
             String[] la = new String[]{docLabId, docLabType};
             listFlaggedLabs.add(la);
-            // The signed-in user goes with the selection: a hospital report's access is decided
-            // again once its row is held, and a refusal there is this action's 403 as above.
-            if (!CommonLabResultData.updateLabRouting(listFlaggedLabs, mrp,
-                    LoggedInInfo.getLoggedInInfoFromSession(request))) {
-                // Nothing was routed (the change is one transaction). Say so instead of success.
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            // The signed-in user and the patient go with the selection: once a hospital report's
+            // row is held, its access is decided again (a refusal there is this action's 403 as
+            // above) and it must still be filed to this patient.
+            try {
+                if (!CommonLabResultData.sendToPatientMrp(listFlaggedLabs, mrp, demog.getDemographicNo(),
+                        LoggedInInfo.getLoggedInInfoFromSession(request))) {
+                    // Nothing was routed (the change is one transaction). Say so instead of success.
+                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                }
+            } catch (HRMReportAccess.NotFiledToPatientException relinked) {
+                // The report was linked to another patient while this request waited for it, so
+                // this patient's MRP is no longer its provider. Nothing was routed.
+                response.sendError(HttpServletResponse.SC_CONFLICT);
             }
         } else {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);

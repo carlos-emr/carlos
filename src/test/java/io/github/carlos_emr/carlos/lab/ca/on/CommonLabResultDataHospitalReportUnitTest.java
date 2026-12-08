@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -38,6 +39,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
@@ -405,6 +407,103 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
                     verify(route, never()).routeMagic(anyInt(), anyString(), anyString());
                 }
             }
+        }
+    }
+
+    /** Send to MRP: the report must still be filed to the patient whose MRP it goes to. */
+    @Nested
+    class SendingToMrp {
+
+        private static final int OTHER_PATIENT = 4411;
+
+        /** Files the report to another patient, whose chart the user may also read. */
+        private void relinkToOtherPatient() {
+            HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+            link.setHrmDocumentId(REPORT);
+            link.setDemographicNo(OTHER_PATIENT);
+            when(patientLinks.findByHrmDocumentId(REPORT)).thenReturn(List.of(link));
+            when(security.isAllowedAccessToPatientRecord(user, OTHER_PATIENT)).thenReturn(true);
+            when(security.hasPrivilege(user, "_demographic", "r", String.valueOf(OTHER_PATIENT))).thenReturn(true);
+            when(security.hasPrivilege(user, "_hrm", "r", String.valueOf(OTHER_PATIENT))).thenReturn(true);
+        }
+
+        @Test
+        void shouldSendTheReportToTheMrp_whenItIsStillFiledToThePatientOnceItsRowIsHeld() {
+            filedToPatient(true);
+
+            assertThat(CommonLabResultData.sendToPatientMrp(selection("77:HRM"), "991002", PATIENT, user)).isTrue();
+
+            InOrder order = inOrder(reports, patientLinks, hrmRouting);
+            order.verify(reports).findForUpdate(REPORT);
+            order.verify(patientLinks, atLeastOnce()).findByHrmDocumentId(REPORT);
+            order.verify(hrmRouting).assignProvider(REPORT, "991002");
+        }
+
+        @Test
+        void shouldRouteNothing_whenTheReportIsLinkedToAnotherPatientWhileTheRequestWaitsForItsLock() {
+            // The action found the report filed to PATIENT. While this request waited for the
+            // report row, another user unlinked it and linked it to OTHER_PATIENT.
+            filedToPatient(true);
+            when(reports.findForUpdate(REPORT)).thenAnswer(held -> {
+                relinkToOtherPatient();
+                return new HRMDocument();
+            });
+            try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
+                assertThatThrownBy(() -> CommonLabResultData.sendToPatientMrp(selection("42:DOC", "77:HRM"),
+                        "991002", PATIENT, user))
+                        .isInstanceOf(HRMReportAccess.NotFiledToPatientException.class)
+                        .hasMessage("hospital report is not filed to the named patient");
+
+                // Nothing went to the first patient's MRP, and no lab in the selection either.
+                verify(reports).findForUpdate(REPORT);
+                verifyNoInteractions(hrmRouting);
+                for (ProviderLabRouting route : labRoutes.constructed()) {
+                    verify(route, never()).routeMagic(anyInt(), anyString(), anyString());
+                }
+            }
+        }
+
+        @Test
+        void shouldRouteNothing_whenTheReportIsUnlinkedWhileTheRequestWaitsForItsLock() {
+            filedToPatient(true);
+            when(reports.findForUpdate(REPORT)).thenAnswer(held -> {
+                when(patientLinks.findByHrmDocumentId(REPORT)).thenReturn(List.of());
+                return new HRMDocument();
+            });
+
+            assertThatThrownBy(() -> CommonLabResultData.sendToPatientMrp(selection("77:HRM"), "991002", PATIENT, user))
+                    .isInstanceOf(HRMReportAccess.NotFiledToPatientException.class);
+
+            verifyNoInteractions(hrmRouting);
+        }
+
+        @Test
+        void shouldSendADocumentToTheMrp_withoutAskingWhereAHospitalReportIsFiled() {
+            try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
+                assertThat(CommonLabResultData.sendToPatientMrp(selection("42:DOC"), "991002", PATIENT, user)).isTrue();
+
+                assertThat(labRoutes.constructed()).hasSize(1);
+                verify(labRoutes.constructed().get(0)).routeMagic(42, "991002", "DOC");
+                verifyNoInteractions(patientLinks, reports, hrmRouting);
+            }
+        }
+
+        @Test
+        void shouldStillDecideAccessFirst_whenTheReportIsRelinkedToAPatientTheUserMayNotRead() {
+            // Access is decided before the patient: a user locked out of the new patient's chart
+            // gets the refusal, not a conflict that would confirm the report moved.
+            filedToPatient(true);
+            when(reports.findForUpdate(REPORT)).thenAnswer(held -> {
+                relinkToOtherPatient();
+                when(security.isAllowedAccessToPatientRecord(user, OTHER_PATIENT)).thenReturn(false);
+                return new HRMDocument();
+            });
+
+            assertThatThrownBy(() -> CommonLabResultData.sendToPatientMrp(selection("77:HRM"), "991002", PATIENT, user))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required patient read access");
+
+            verifyNoInteractions(hrmRouting);
         }
     }
 }

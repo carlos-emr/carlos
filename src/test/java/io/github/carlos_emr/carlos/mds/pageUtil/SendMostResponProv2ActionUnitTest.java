@@ -107,7 +107,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
         routing = mockStatic(CommonLabResultData.class);
-        routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any())).thenReturn(true);
+        routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any())).thenReturn(true);
         request.setParameter("demoId", "42");
         request.setParameter("docLabId", "77");
         request.setParameter("docLabType", "DOC");
@@ -130,7 +130,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()), never());
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
         verify(demographics, never()).getDemographic(any(LoggedInInfo.class), anyInt());
     }
 
@@ -142,9 +142,9 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
-        routing.verify(() -> CommonLabResultData.updateLabRouting(
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(
                 argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "DOC".equals(labs.get(0)[1])),
-                eq("999001"), eq(info)));
+                eq("999001"), eq(42), eq(info)));
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -165,6 +165,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
         routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String.class), any()), never());
         routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
     }
@@ -189,7 +190,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("docLabType", type);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
-        routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any())).thenReturn(false);
+        routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any())).thenReturn(false);
 
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
@@ -207,7 +208,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()), never());
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
     }
 
     @Test
@@ -219,7 +220,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()), never());
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
     }
     // A hospital report is routed under the HRM viewer's rules (issue #6990).
 
@@ -233,7 +234,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_hrm)");
 
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()), never());
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
     }
 
     @Test
@@ -246,9 +247,9 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
-        routing.verify(() -> CommonLabResultData.updateLabRouting(
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(
                 argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "HRM".equals(labs.get(0)[1])),
-                eq("999001"), eq(info)));
+                eq("999001"), eq(42), eq(info)));
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -269,6 +270,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
         routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String.class), any()), never());
         routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
     }
@@ -283,7 +285,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(200);
         org.mockito.Mockito.verifyNoInteractions(reportLinks);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), eq("999001"), eq(info)));
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), eq("999001"), eq(42), eq(info)));
     }
 
     @Test
@@ -292,7 +294,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("docLabType", "HRM");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
-        routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()))
+        routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
                 .thenThrow(new SecurityException("missing required patient read access"));
 
         // The action's own refusals are SecurityExceptions the application answers with 403.
@@ -305,6 +307,24 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should answer 409 when the report is linked to another patient while the request waits for it")
+    void shouldAnswerConflict_whenRoutingFindsTheReportFiledToAnotherPatientUnderTheReportLock() throws Exception {
+        // The report was filed to patient 42 when the action checked, and to another patient by
+        // the time its row was held. Routing refuses and rolls back; the page shows "could not send".
+        request.setMethod("POST");
+        request.setParameter("docLabType", "HRM");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
+        routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
+                .thenThrow(new io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.NotFiledToPatientException());
+
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        // The patient the MRP was looked up for went with the selection.
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), eq("999001"), eq(42), eq(info)));
+    }
+
+    @Test
     @DisplayName("should answer 400 and route nothing for a hospital report id that is not a number")
     void shouldAnswerBadRequest_whenHospitalReportIdIsNotANumber() throws Exception {
         request.setMethod("POST");
@@ -314,7 +334,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()), never());
+        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
     }
 
     private static io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic reportLink(int patient) {
