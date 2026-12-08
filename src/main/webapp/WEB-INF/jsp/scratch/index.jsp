@@ -81,6 +81,7 @@
         let isLoadingVersions = false;
         let conflictBlocked = false;
         let saveUnconfirmed = false;
+        let oversizedText = null;
         let lastSavedText = "";
         let nextVersionsOffset = null;
         const scratchSaveUrl = "${carlos:forJavaScript(scratchUrl)}";
@@ -137,7 +138,23 @@
         window.setInterval(autoSave, 30000);
 
         function autoSave() {
-            if (dirty && !isSaving && !conflictBlocked) checkScratch();
+            // Text that was too large to send is not tried again every 30 seconds;
+            // an edit, Save or Retry tries again.
+            if (dirty && !isSaving && !conflictBlocked
+                    && document.getElementById('thetext').value !== oversizedText) checkScratch();
+        }
+
+        // The packaged web application firewall refuses a form post whose encoded
+        // body is larger than its SecRequestBodyNoFilesLimit (data-max-request-bytes),
+        // with an HTML 400 this page could only report as a failed save, and
+        // autosave would then resend it every 30 seconds. Percent-encoding makes the
+        // body up to several times the size of the text (line breaks, punctuation,
+        // non-Latin letters), so the request limit is met long before the column's
+        // (data-max-bytes). The body measured is the one sent, so only text the
+        // firewall would refuse is refused here.
+        function refuseOversizedSave(text) {
+            oversizedText = text;
+            showErrorMessage('This scratchpad is too large to save. Your unsaved text has been kept; shorten it, or move part of it into a document, then save again.');
         }
 
         function checkScratch() {
@@ -145,13 +162,22 @@
             const form = document.getElementById('scratch');
             const submittedText = document.getElementById('thetext').value;
             const submittedId = Number(document.getElementById('curr_id').value);
+            // The body as it goes on the wire: jQuery.ajax sends each %20 of a form
+            // post as "+", so that is done here and its own rewrite finds none left.
+            // Every character is then ASCII: the length is the size in bytes.
+            const body = $(form).serialize().replace(/%20/g, '+');
+            if (body.length > scratchDatasetValue('maxRequestBytes', 16777216)) {
+                refuseOversizedSave(submittedText);
+                return;
+            }
+            oversizedText = null;
             isSaving = true;
             setDirty();
             document.getElementById('saveError').hidden = true;
             $.ajax({
                 url: scratchSaveUrl,
                 type: 'POST',
-                data: $(form).serialize(),
+                data: body,
                 timeout: 30000,
                 dataType: 'json',
                 success: function(result) {
@@ -193,6 +219,9 @@
                     conflictBlocked = xhr.status === 409;
                     if (conflictBlocked) {
                         showErrorMessage('Another window changed this scratchpad. Your unsaved text is still below. Open the current scratchpad, compare both notes, and copy over the changes you want to keep. This window will not overwrite the newer version.');
+                    } else if (xhr.status === 413) {
+                        // nginx's client_max_body_size, if an operator lowered it.
+                        refuseOversizedSave(submittedText);
                     } else if (xhr.status === 400 && xhr.responseJSON && xhr.responseJSON.message) {
                         showErrorMessage(xhr.responseJSON.message + ' Your unsaved text has been kept.');
                     } else {
@@ -399,7 +428,11 @@
             <button type="button" id="retryScratch" onclick="checkScratch()">Retry save</button>
             <button type="button" id="openCurrentScratch" onclick="openCurrentScratch()" hidden>Open current scratchpad</button>
         </div>
+        <%-- data-max-request-bytes is SecRequestBodyNoFilesLimit in
+             debian/assets/modsecurity/main.conf: the largest encoded form post the
+             packaged firewall accepts. scripts/scratchpad-save.test.js keeps the two equal. --%>
         <form id="scratch" action="${carlos:forHtmlAttribute(scratchUrl)}" method="post"
+              data-max-request-bytes="16777216"
               data-max-bytes="<carlos:encode value='<%= Integer.toString(ScratchPad.MAX_TEXT_UTF8_BYTES) %>' context="htmlAttribute"/>"
               data-versions-offset="<carlos:encode value='<%= Integer.toString(dateIdList.size()) %>' context="htmlAttribute"/>"
               data-history-day="<carlos:encode value='<%= initialVersionsPage.historyDay() %>' context="htmlAttribute"/>"

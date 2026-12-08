@@ -784,8 +784,13 @@ Documents and scratch pad:
   address is removed, and spaces and similar characters are encoded. A saved link whose
   address is still not a valid web address shows that address as text instead of a blank page.
 - **A scratch pad over 64 KB saves again.** The candidate refused more than 65,535 bytes, the
-  size of the column before migration `V1.0.59.27` made it `MEDIUMTEXT`. The limit is now the
-  column's, 16 MB.
+  size of the column before migration `V1.0.59.27` made it `MEDIUMTEXT`. What limits a save now
+  is the packaged web application firewall, which refuses a form post over 16,777,216 bytes. The
+  text is encoded in that post: letters, digits and spaces count once, most punctuation three
+  times, a line break or an accented letter six times, and Chinese or Japanese characters nine
+  times. A scratch pad too large to save is not sent: the page says so and keeps the text.
+  Before, the firewall's refusal was reported as a failed save, and autosave sent the text
+  again every 30 seconds.
 
 Packaging:
 
