@@ -202,6 +202,108 @@ The draft remains available, and autosave stops for that editor. Opening a diffe
 editor restores its own saving. Close still asks before discarding unsaved text,
 dates or issue changes, including after a lock is lost.
 
+A note lock left by an editor that is gone no longer blocks the note. Reopening a chart
+after closing a laptop, losing a connection or a browser crash used to ask "You have
+started to edit this note in another window" and then refuse every save with "note lock
+lost"; a colleague was told the note was being edited by another user until the old
+session expired. An open editor now tells the server about once a minute that it is still
+there. A lock with no such sign for five minutes is handed to the next person who opens
+the note, without a prompt. A note someone is really editing is protected as before, with
+the same two messages. `casemgmt.note_lock_timeout_minutes` sets the five minutes (2 to
+1440). Lock rows carried over from OSCAR 19 count as abandoned and block nobody.
+[Chart note edit locks](chart-note-locks.md) ·
+[#3423](https://github.com/carlos-emr/carlos/issues/3423)
+
+Opening a chart whose last unsigned note is being edited by another provider now gives a
+new note that can be saved. The chart said "Another user is currently editing this note"
+and opened a new note, but that note had no lock of its own, so every save and draft save
+of it was refused. The message is shown once, and text restored from an unsaved draft is
+carried into the new note ([#6992](https://github.com/carlos-emr/carlos/issues/6992)).
+
+## Fixes from the pre-release issue review
+
+These were found while deciding which open issues had to be fixed before 2026.08.0. Each
+either lost or hid clinical or billing data, or stopped a clinic that upgraded from OSCAR 19
+from working.
+
+### Patient record
+
+- Saving the master record no longer changes a patient's province to Ontario. The mailing
+  and residential province lists started on Ontario whenever the stored value was a bare
+  code (`BC`, `AB`, `OT`, `US`) or empty, which is what an OSCAR 19 database and the CDS
+  import hold, and the save stored what the lists showed. The lists now start on the
+  record's own value and keep a value they do not know. Provinces already changed this way
+  are not restored by the upgrade. [#6986](https://github.com/carlos-emr/carlos/issues/6986)
+- Saving the master record no longer clears a patient's MRP, nurse, midwife, resident or
+  enrolled-to provider when that provider has been made inactive. The assigned provider is
+  always in the list, marked inactive, and the blank choice is still there to clear the
+  assignment on purpose. [#7003](https://github.com/carlos-emr/carlos/issues/7003)
+
+### Sign-in and sessions
+
+- A provider whose PIN is five or six digits can sign in where a PIN is required. Login
+  accepted only a four-digit PIN, although the administration pages allow up to six and
+  OSCAR 19 accounts arrive with longer ones. [#6993](https://github.com/carlos-emr/carlos/issues/6993)
+- Typing a `%` into the allergy search, the diagnosis-code lookup on the prescription page
+  or the lab search no longer signs the user out. Such a request is answered as a bad
+  request and the session is kept. A lab search for a name or health number holding `%`,
+  `&` or `+` also shows its results; the Inbox it opened used to come up empty.
+  [#6991](https://github.com/carlos-emr/carlos/issues/6991)
+
+### Inbox, laboratory and hospital reports
+
+- The Inbox no longer comes up empty when a hospital report on the page has no result
+  status. [#7001](https://github.com/carlos-emr/carlos/issues/7001)
+- A BioTest, CDL, Spire or TrueNorth upload files every message after a duplicate. The
+  rest of the file used to be dropped without an error once one message repeated a result
+  already on file. [#7002](https://github.com/carlos-emr/carlos/issues/7002)
+- The Inbox's bulk **Forward** and **File** work on hospital reports. A forwarded report
+  now reaches its recipients and a filed one is signed off; both used to report success
+  and do nothing. They require `_hrm` write and access to the report's patients, and a
+  refused or failed bulk action now says so. [#6990](https://github.com/carlos-emr/carlos/issues/6990)
+- After a hospital report is unlinked and linked to another patient, its Msg, Tickler,
+  E-Chart, Master and Appt Hist buttons open the patient it is linked to now. [#7000](https://github.com/carlos-emr/carlos/issues/7000)
+- The packaged web firewall no longer refuses about one in 400 correctly signed lab
+  uploads because the Base64 of the key or signature happened to spell a keyword. A result
+  refused for its signature could never be delivered. [#6976](https://github.com/carlos-emr/carlos/issues/6976)
+
+### Preventions and flowsheets
+
+- The Flu and Child Immunization reports, the shipped flowsheets, the health tracker and
+  the BC health passport form find immunizations recorded under the current type codes
+  (`Inf`, `Pneu-P-23`, `MMR-Var`, `Var`, `HPV`, `HA`, `HB`) as well as the retired names
+  (`Flu`, `Pneumovax`, `MMRV`, `VZ`, `HPV Vaccine`, `HepA`, `HepB`). Immunized patients
+  were listed for recall and vaccines shown as never given. [#6987](https://github.com/carlos-emr/carlos/issues/6987)
+- The flowsheet and health tracker buttons that add an immunization or open a recorded one
+  show the form instead of an error page. [#6999](https://github.com/carlos-emr/carlos/issues/6999)
+
+### Prescriptions
+
+- Amending a brand allergy, for example to correct its reaction, keeps its own ATC code
+  and DIN. After a drug data refresh or an OSCAR 19 import the amendment could take
+  another product's codes, so the allergy stopped warning about its own drug. [#6989](https://github.com/carlos-emr/carlos/issues/6989)
+
+### Billing
+
+- Ontario: a claim with status I (a bonus or incentive billed for no one patient) no
+  longer fails the provider's whole OHIP claim file for its blank date of birth and health
+  number. Regenerating a file that holds such a claim writes it as it was filed, without
+  the name, health number and date of birth of the patient whose chart it was entered from.
+  One exception remains: a patient's claim changed to status I in Billing Correction is
+  filed without them, but its record still names the patient, so a regenerated file writes
+  them back. [#6994](https://github.com/carlos-emr/carlos/issues/6994)
+- Ontario: generating or simulating the OHIP claim file no longer fails when a billed
+  patient has no MRP. [#6995](https://github.com/carlos-emr/carlos/issues/6995)
+- British Columbia: a favourite service code ticked in the third group of the bill form
+  is billed. Its tick disappeared and the code was left off the bill without a message.
+  [#6996](https://github.com/carlos-emr/carlos/issues/6996)
+
+### Forms
+
+- BC Antenatal Record 2020: the Tdap date shows and saves its own date instead of the
+  influenza date, and a checkbox that was disabled and enabled again can be ticked and
+  stays ticked after saving. [#7004](https://github.com/carlos-emr/carlos/issues/7004)
+
 ## New-appointment day-sheet acknowledgment
 
 Opening or printing the new-appointments day sheet is read-only. Appointment
@@ -477,6 +579,22 @@ report again. Downloads are never cached by the browser.
   site or team privacy restriction still lists and downloads them, and scoped readers no
   longer see them. Where a scoped provider needs a pre-upgrade file, an unrestricted
   billing administrator downloads it for them.
+- A new British Columbia install has its billing reference lists again (#6997,
+  migration `bc/V1.0.59.70`). Eight lists were created empty: claim status types and
+  bill types, MSP start-time codes, service code conditions, chronic disease
+  management service codes, service code age rules, and the Teleplan adjustment and
+  explanatory codes. Without them the claim status list on the billing pages offered
+  no statuses, the age, start-time and condition rules of a service code were not
+  applied when a claim was checked, and Teleplan explanatory and adjustment codes on
+  rejected claims and remittances showed without their meaning. The migration adds the rows of the
+  legacy BC build, and only the entries a clinic does not already hold: a status,
+  rule or code a clinic has entered or reworded is left exactly as it is, and nothing
+  is updated or deleted.
+- A clinic imported from OSCAR 19 keeps its own copies of those eight lists, as
+  before. The import replaces the seeded rows with the clinic's rows, so a claim is
+  checked against the same rules and codes the clinic used in OSCAR. A dump that does
+  not contain one of these tables leaves the CARLOS list in place; a table the clinic
+  kept empty in OSCAR stays empty.
 
 ### Laboratory results
 
@@ -562,6 +680,17 @@ counts the rows that are shown, and a list that cannot be loaded says so
   field (a hidden input, a text or date box, or a text area) keeps the marker when a new
   form is saved, so the reopened form shows its own id again. The candidate saved such a
   field empty, because a new form posts it blank. A value typed into the field is still saved.
+- Saving an eForm stores every value the browser submitted. The candidate found a form's
+  fields by scanning its text while each value it wrote re-serialised the whole form, so
+  the scan could step over fields and save them blank or unticked, with no error: fields
+  that sit side by side after self-closing markup such as `<br />`, a field after one
+  whose long default was replaced by a short value, and a field whose name contains `&`.
+  Of the forms shipped under `release/`, the Ontario lab requisition was affected (its
+  "Urine C&S" box and three hidden measurement fields). The form is now read once and
+  written once. A field whose tag is written in capitals is always found, and a value
+  no longer lands on an earlier element that only shares the field's name, such as a
+  `<meta>` tag or an anchor. Forms saved earlier are not changed; the non-blank values
+  submitted with them were also stored in `eform_values`. [#6988](https://github.com/carlos-emr/carlos/issues/6988)
 - Printing, faxing or attaching a form, hospital report, message or letter no longer
   falls back to a plain-text copy because the page is deeply nested, has an element
   with very many attributes or contains a very large amount of escaped text. The print

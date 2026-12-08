@@ -603,51 +603,80 @@
             return ((myform.xml_other1.value == svcCode) || (myform.xml_other2.value == svcCode) || (myform.xml_other3.value == svcCode))
         }
 
-        function addSvcCode(svcCode) {
+        // clicked is the favourite checkbox the user changed. A code can be a favourite in more than
+        // one group, so the first box with that value is not necessarily the one that was clicked;
+        // without it, that first box stands in, as it always did.
+        function addSvcCode(svcCode, clicked) {
             myform = document.forms[0];
-            if (myform.service) {
-                for (var i = 0; i < myform.service.length; i++) {
-                    if (myform.service[i].value == svcCode) {
-                        if (myform.service[i].checked) {
-                            if (myform.xml_other1.value == "") {
-                                myform.xml_other1.value = svcCode;
-                                var trayCode = getAssocCode(svcCode, trayAssocCodes);
-                                if (trayCode != '') {
-                                    myform.xml_other2.value = trayCode;
-                                }
-                                myform.xml_diagnostic_detail1.value = getAssocCode(svcCode, jsAssocCodes);
-                            } else if (myform.xml_other2.value == "") {
-                                myform.xml_other2.value = svcCode;
-                                var trayCode = getAssocCode(svcCode, trayAssocCodes);
-                                if (trayCode != '') {
-                                    myform.xml_other3.value = trayCode;
-                                }
-                                myform.xml_diagnostic_detail2.value = getAssocCode(svcCode, jsAssocCodes);
-                            } else if (myform.xml_other3.value == "") {
-                                myform.xml_other3.value = svcCode;
-                                myform.xml_diagnostic_detail3.value = getAssocCode(svcCode, jsAssocCodes);
-                            } else {
-                                alert("There are already three service codes entered");
-                                myform.service[i].checked = false;
-                                return;
-                            }
-                        } else {
-                            if (myform.xml_other1.value == svcCode) {
-                                myform.xml_other1.value = "";
-                                myform.xml_other2.value = "";
-                                myform.xml_diagnostic_detail1.value = "";
-                            } else if (myform.xml_other2.value == svcCode) {
-                                myform.xml_other2.value = "";
-                                myform.xml_diagnostic_detail2.value = "";
-                            } else if (myform.xml_other3.value == svcCode) {
-                                myform.xml_other3.value = "";
-                                myform.xml_diagnostic_detail3.value = "";
-                            }
-                        }
+            var boxes = favouriteBoxes(myform, svcCode);
+            var box = clicked || boxes[0];
+            if (box) {
+                if (box.checked) {
+                    // Already on the bill, typed in or ticked in another group: leave
+                    // every field as it is.
+                    if (codeEntered(svcCode)) {
                         return;
+                    }
+                    if (myform.xml_other1.value == "") {
+                        myform.xml_other1.value = svcCode;
+                        var trayCode = getAssocCode(svcCode, trayAssocCodes);
+                        if (trayCode != '') {
+                            myform.xml_other2.value = trayCode;
+                        }
+                        myform.xml_diagnostic_detail1.value = getAssocCode(svcCode, jsAssocCodes);
+                    } else if (myform.xml_other2.value == "") {
+                        myform.xml_other2.value = svcCode;
+                        var trayCode = getAssocCode(svcCode, trayAssocCodes);
+                        if (trayCode != '') {
+                            myform.xml_other3.value = trayCode;
+                        }
+                        myform.xml_diagnostic_detail2.value = getAssocCode(svcCode, jsAssocCodes);
+                    } else if (myform.xml_other3.value == "") {
+                        myform.xml_other3.value = svcCode;
+                        myform.xml_diagnostic_detail3.value = getAssocCode(svcCode, jsAssocCodes);
+                    } else {
+                        alert("There are already three service codes entered");
+                        box.checked = false;
+                        return;
+                    }
+                } else {
+                    // Still ticked in another group: the code stays on the bill.
+                    for (var i = 0; i < boxes.length; i++) {
+                        if (boxes[i] !== box && boxes[i].checked) {
+                            return;
+                        }
+                    }
+                    if (myform.xml_other1.value == svcCode) {
+                        myform.xml_other1.value = "";
+                        myform.xml_other2.value = "";
+                        myform.xml_diagnostic_detail1.value = "";
+                    } else if (myform.xml_other2.value == svcCode) {
+                        myform.xml_other2.value = "";
+                        myform.xml_diagnostic_detail2.value = "";
+                    } else if (myform.xml_other3.value == svcCode) {
+                        myform.xml_other3.value = "";
+                        myform.xml_diagnostic_detail3.value = "";
                     }
                 }
             }
+        }
+
+        // Every favourite checkbox of the form that carries this code, in page order.
+        function favouriteBoxes(myform, svcCode) {
+            var found = [];
+            var all = myform.service;
+            if (!all) {
+                return found;
+            }
+            if (all.length === undefined) {
+                all = [all];
+            }
+            for (var i = 0; i < all.length; i++) {
+                if (all[i].value == svcCode) {
+                    found.push(all[i]);
+                }
+            }
+            return found;
         }
 
         function getAssocCode(svcCode, assocCodes) {
@@ -2241,7 +2270,7 @@
                                             </tr>
                                             <%for (int i = 0; i < billlist1.length; i++) { %>
                                             <tr>
-                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode()) + "')"; %>
+                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode()) + "', this)"; %>
                                                 <td width="25%" valign="middle">
                                                     <div class="form-check"><label class="form-check-label">
                                                         <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist1[i].getServiceCode() %>' context="htmlAttribute"/>" onclick="<%=svcCall%>" />
@@ -2280,7 +2309,7 @@
                                             </tr>
                                             <%for (int i = 0; i < billlist2.length; i++) { %>
                                             <tr>
-                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode()) + "')"; %>
+                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode()) + "', this)"; %>
                                                 <td width="25%">
                                                     <div class="form-check"><label class="form-check-label">
                                                         <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist2[i].getServiceCode() %>' context="htmlAttribute"/>" onclick="<%=svcCall%>"/>
@@ -2316,10 +2345,9 @@
                                             </tr>
                                             <%for (int i = 0; i < billlist3.length; i++) { %>
                                             <tr>
-                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist3[i].getServiceCode()) + "')"; %>
                                                 <td width="25%">
                                                     <div class="form-check"><label class="form-check-label">
-                                                        <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist3[i].getServiceCode() %>' context="htmlAttribute"/>"/>
+                                                        <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist3[i].getServiceCode() %>' context="htmlAttribute"/>" onclick="addSvcCode('<carlos:encode value='<%= billlist3[i].getServiceCode() %>' context="javaScriptAttribute"/>', this)"/>
                                                         <carlos:encode value='<%= billlist3[i].getServiceCode() %>'/>
                                                     </label></div>
                                                 </td>
