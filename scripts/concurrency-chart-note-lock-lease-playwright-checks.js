@@ -143,6 +143,7 @@ async function workflow(s) {
       return el ? `${el.getAttribute('data-autosave-state')}|${el.textContent}` : null;
     });
     const before = await shown();
+    await aReports.resume();
     const [report] = await Promise.all([
       aChart.waitForResponse(isEntry('renewNoteLock'), { timeout: 20000 }),
       // The timers resume, and the report that fell due while the window slept goes out.

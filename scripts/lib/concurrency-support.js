@@ -101,50 +101,86 @@ async function waitUntil(read, description, timeout = 15000) {
 }
 
 /**
+ * Page side of watchLockReports, run in the chart window: from now on every renewNoteLock post
+ * the editor sends through CarlosAjax is counted until its request ends, and once `stopped` is set
+ * the editor sends none. It must stay self-contained: Playwright sends its source to the page.
+ *
+ * @returns {boolean} false when the window has no CarlosAjax to watch
+ */
+function gateLockReports() {
+  if (window.__carlosLockReports) return true;
+  if (typeof CarlosAjax === 'undefined' || typeof CarlosAjax.request !== 'function') return false;
+  const gate = window.__carlosLockReports = { inFlight: 0, stopped: false, withheld: 0 };
+  const send = CarlosAjax.request;
+  CarlosAjax.request = function (url, options) {
+    const body = options && typeof options.postBody === 'string' ? options.postBody : '';
+    if (new URLSearchParams(body).get('method') !== 'renewNoteLock') return send.apply(this, arguments);
+    if (gate.stopped) {
+      // A heartbeat answered after the window "slept": its continuation must not renew the lock.
+      gate.withheld += 1;
+      return undefined;
+    }
+    const request = send.apply(this, arguments);
+    if (request && typeof request.addEventListener === 'function') {
+      gate.inFlight += 1;
+      request.addEventListener('loadend', () => { gate.inFlight -= 1; });
+    }
+    return request;
+  };
+  return true;
+}
+
+/**
  * Watch an open chart's own reports that its editor is still there: the session heartbeat a
  * report asks first and the renewNoteLock post that follows it. Attach it when the chart opens,
  * before a report can be due.
  *
- * `stop()` ends the editor's timers, as a closed laptop does, and returns once no report is on
- * its way. Clearing the timers stops new reports only: one already waiting for its heartbeat
- * answer still posts renewNoteLock when the answer arrives, and would renew a lock the check is
- * about to age by hand.
+ * `stop()` ends the editor's timers, as a closed laptop does, and returns once no renewal is on its
+ * way. Clearing the timers stops new reports only: a report already waiting for its heartbeat
+ * answer would still post renewNoteLock when the answer arrives, and renew a lock the check is
+ * about to age by hand. So the chart's renewNoteLock posts are counted in the page from the moment
+ * the watcher attaches, and once stopped a post the editor tries is withheld. `resume()` lets the
+ * editor post again, for a check that then makes the returning window report on purpose.
  */
 function watchLockReports(chart) {
+  const gated = chart.evaluate(gateLockReports);
+  gated.catch(() => {}); // stop() awaits it and reports the failure there
+  // A backstop for a post the page sent before the gate was in place.
   const pending = new Set();
-  const isReport = request => {
-    const path = h.pathOnly(request.url());
-    return path.endsWith('/status/SessionHeartbeat')
-      || (request.method() === 'POST' && path.endsWith('/CaseManagementEntry')
-        && new URLSearchParams(request.postData() || '').get('method') === 'renewNoteLock');
-  };
-  chart.on('request', request => { if (isReport(request)) pending.add(request); });
+  const isRenewal = request => request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/CaseManagementEntry')
+    && new URLSearchParams(request.postData() || '').get('method') === 'renewNoteLock';
+  chart.on('request', request => { if (isRenewal(request)) pending.add(request); });
   const settled = request => pending.delete(request);
   chart.on('requestfinished', settled);
   chart.on('requestfailed', settled);
   return {
     async stop() {
-      await chart.evaluate(() => {
+      h.assert(await gated, 'The chart has no CarlosAjax, so its lock reports cannot be watched');
+      const stopped = await chart.evaluate(() => {
+        const gate = window.__carlosLockReports;
+        if (!gate) return false;
+        gate.stopped = true;
         clearAutoSaveTimer();
         // A build without the editor's report has no such timer; the check must then fail on
         // what the provider sees, not here.
         if (typeof noteLockRenewalTimer !== 'undefined') clearInterval(noteLockRenewalTimer);
+        return true;
       });
-      // The post starts in the page task that ends its heartbeat, so "nothing pending" is only
-      // believed once it still holds after the page has run its queued work.
+      h.assert(stopped, 'The chart was reloaded after its lock reports were watched, so they are no longer counted');
+      // Nothing new can be sent now; wait for every renewal already sent to be answered.
       const deadline = Date.now() + 20000;
       for (;;) {
+        const inFlight = await chart.evaluate(() => window.__carlosLockReports.inFlight);
+        if (inFlight === 0 && pending.size === 0) return;
         h.assert(Date.now() < deadline, 'A chart lock report was still on its way 20 seconds after the editor\'s timers stopped');
-        if (pending.size === 0) {
-          await chart.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
-          if (pending.size === 0) return;
-        } else {
-          await chart.waitForTimeout(50);
-        }
+        await chart.waitForTimeout(50);
       }
+    },
+    async resume() {
+      await chart.evaluate(() => { window.__carlosLockReports.stopped = false; });
     },
   };
 }
 
 module.exports = { openSecondSession, failureMark, consumeExpectedFailure, consumeAbortedFetch, consumeKnownConsole, waitUntil,
-  watchLockReports };
+  watchLockReports, gateLockReports };
