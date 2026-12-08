@@ -2560,13 +2560,21 @@ function showPDF(docid, cp) {
     const container = document.getElementById('docDispPDF_' + docid);
     if (container) {
         container.textContent = '';
-        const pdfObject = document.createElement('object');
-        pdfObject.style.width = '100%';
-        pdfObject.style.height = '92vh';
-        pdfObject.type = 'application/pdf';
-        pdfObject.data = url;
-        pdfObject.id = 'docPDF_' + docid;
-        container.appendChild(pdfObject);
+        // A frame, not an <object>: every page's baseline Content-Security-Policy carries
+        // object-src 'none' (#6903), which refuses an <object> without telling the user and
+        // leaves the preview blank. That policy leaves frames to the same-origin rules
+        // (X-Frame-Options SAMEORIGIN), and the display route already makes framing safe: it
+        // shows stored HTML in its sandboxed viewer, sends script-capable types as downloads
+        // under a sandbox policy, and sets nosniff.
+        const pdfFrame = document.createElement('iframe');
+        pdfFrame.style.width = '100%';
+        pdfFrame.style.height = '92vh';
+        pdfFrame.style.border = '0';
+        pdfFrame.style.display = 'block';
+        pdfFrame.title = 'Document preview';
+        pdfFrame.src = url;
+        pdfFrame.id = 'docPDF_' + docid;
+        container.appendChild(pdfFrame);
     }
 }
 

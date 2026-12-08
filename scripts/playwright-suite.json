@@ -12206,6 +12206,28 @@
       "notes": "Pins #6991: a request whose parameter holds a bare '%' is answered HTTP 400 and the session it came from is unchanged and still opens the schedule; the lab search sends a typed name holding '%', '&' and '+' encoded, the inbox it opens is answered 200, and the inbox's own request for its list repeats the name encoded and is answered 200. Before the fix the first request signed the user out and the list request was refused."
     },
     {
+      "name": "inbox-pdf-preview",
+      "script": "scripts/inbox-pdf-preview-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "DOCUMENT_DIR",
+        "RX_FAX_DOCUMENT_DIR"
+      ],
+      "fixtures": "The owned FAKE- patient (its NULL HIN set to '' as the Inbox name search needs) and one owned 2-page PDF in DOCUMENT_DIR with document / ctl_document / patientLabRouting rows and a New providerLabRouting row for the test login, all removed and asserted gone. Sets the test login's display_document_as preference to PDF and puts every row of it back as it was (removing the row if there was none), and the owned document is in that login's Inbox while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1): document-edit-replace-file, for one, reads the login's document viewer mode.",
+      "notes": "The document preview with the PDF display preference, which every other check leaves at its default (page images). Both the document viewer popup (documentManager/ViewShowDocument?inWindow=true) and the Inbox's preview-mode card for the document hold exactly one frame on the display route for that document, with a real size and no <object>, <embed> or <applet> on the page; the frame's own request is answered 200, application/pdf, inline, with nosniff, and the route serves exactly the stored file. The strict page check fails on any Content-Security-Policy violation. Before the fix the preview was an <object>, which the baseline policy's object-src 'none' (#6903) refuses: the preview was blank and the check failed on the violation.",
+      "mutates": [
+        "property:display_document_as",
+        "providerLabRouting"
+      ]
+    },
+    {
       "name": "inbox-hrm-file-forward",
       "script": "scripts/inbox-hrm-file-forward-playwright-checks.js",
       "tiers": [

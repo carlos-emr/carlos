@@ -868,6 +868,7 @@
     "test:login-pin-length-playwright": "node scripts/login-pin-length-playwright-checks.js",
     "test:typed-percent-keeps-session-playwright": "node scripts/typed-percent-keeps-session-playwright-checks.js",
     "test:inbox-hrm-file-forward-playwright": "node scripts/inbox-hrm-file-forward-playwright-checks.js",
+    "test:inbox-pdf-preview-playwright": "node scripts/inbox-pdf-preview-playwright-checks.js",
     "test:hrm-viewer-relinked-patient-playwright": "node scripts/hrm-viewer-relinked-patient-playwright-checks.js",
     "test:concurrency-security-record-playwright": "node scripts/concurrency-security-record-playwright-checks.js",
     "test:xss-poison-master-record-playwright": "node scripts/xss-poison-master-record-playwright-checks.js",

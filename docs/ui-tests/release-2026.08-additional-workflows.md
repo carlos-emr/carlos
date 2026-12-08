@@ -62,10 +62,11 @@ unfixed browser. No output from these probes is a real patient document.
 
 ## Fixes from the pre-release issue review
 
-Seven core-suite checks for fixes that had only source and unit tests. Each is entered the
-way a user reaches the page and reads the stored rows afterwards. The two hospital-report
-checks need `DOCUMENT_DIR` (the installed document store) and skip without it; the
-OHIP check needs `OHIP_DISK_DIR` (the application's `HOME_DIR`).
+Eight core-suite checks: seven for fixes that had only source and unit tests, and one for
+the PDF document preview, found broken while running them. Each is entered the way a user
+reaches the page and reads the stored rows afterwards. The two hospital-report checks and
+the PDF preview check need `DOCUMENT_DIR` (the installed document store) and skip without
+it; the OHIP check needs `OHIP_DISK_DIR` (the application's `HOME_DIR`).
 
 | Check / npm suffix | User task | Persistence and cleanup |
 | --- | --- | --- |
@@ -76,8 +77,17 @@ OHIP check needs `OHIP_DISK_DIR` (the application's `HOME_DIR`).
 | `hrm-viewer-relinked-patient-playwright` | Inbox → a hospital report → (remove) the patient → link a second patient → Master, Appt Hist, Msg, Tickler, E-Chart (#7000) | The request each button makes is read for the patient it names: the second patient every time, never the first. The link row is read after the unlink and the re-link. A second owned patient, the report and the admissions are removed and asserted gone. |
 | `billing-on-bonus-claim-regenerate-playwright` | Generate OHIP diskette for one provider holding a patient claim and a bonus (status I) claim; download the file; then the R button regenerates it and it is downloaded again (#6994) | The bonus claim's HEH record has the health number, version code and date of birth blank, the patient claim's the chart's, both claims are billed, and regeneration leaves the claim records and the disk summary unchanged. The group-disk fixture's providers, both claims, the disk rows and the claim file are removed and asserted gone. |
 | `typed-percent-keeps-session-playwright` | A request with a bare `%`; then Inbox → Search for a name holding `%`, `&` and `+` (#6991) | Reads only. The session id is compared before and after, and the inbox's own request for its list is watched for its status and the name it carries. |
+| `inbox-pdf-preview-playwright` | With the login's Display Document As preference set to PDF: the document viewer popup, then Inbox → preview mode → the document's card (#6903) | The preview's element, its frame's request and the served bytes are read. One owned PDF with its routing rows is removed and asserted gone; the preference is put back as it was. |
 
-The last check found a defect the source tests had missed: the lab search page sent the
-typed name encoded, but the inbox it opened repeated the name unencoded in its own request
-for the list, which was refused. `Index.jsp` now encodes every value of that request, and
+`typed-percent-keeps-session` found a defect the source tests had missed: the lab search
+page sent the typed name encoded, but the inbox it opened repeated the name unencoded in its
+own request for the list, which was refused. `Index.jsp` now encodes every value of that request, and
 `scripts/typed-text-request-encoding.test.js` runs the page's request builder directly.
+
+With the PDF preference the document viewer, and each Inbox preview card, showed a blank
+preview. The preview was an `<object>`, which every page's baseline policy refuses
+(`object-src 'none'`, #6903), and the other checks never saw it because they run with the
+default preference, page images. The preview is now a frame on the same display route.
+`inbox-pdf-preview` failed on the policy violation before the change, and
+`scripts/inbox-pdf-preview.test.js` keeps `<object>`, `<embed>` and `<applet>` out of the
+web application.
