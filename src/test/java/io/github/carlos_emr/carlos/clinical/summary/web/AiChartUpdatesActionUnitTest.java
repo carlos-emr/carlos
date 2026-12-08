@@ -184,6 +184,52 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(), anyString(), anyString()), never());
     }
 
+    /** Design v2 D1: with the clinic AI machine, a real patient's document never reaches chart-update generation. */
+    @Test void shouldRefuseGenerationBeforeAnyAgent_forARealPatientWithTheClinicMachine() throws Exception {
+        action = new AiChartUpdates2Action(context, writer, providers, generator, (who, patientId) -> false);
+        assertThat(action.generate()).isEqualTo("success");
+        assertThat(request.getAttribute("chartUpdateError")).isEqualTo(AiChartUpdates2Action.FIXTURE_ONLY);
+        assertThat(request.getSession().getAttribute(ChartUpdateReview.SESSION_KEY)).isSameAs(review);
+        verifyNoInteractions(generator, writer);
+        logActionMock.verify(() -> LogAction.addLogSynchronous(user, "ChartUpdates.generateRejected",
+                LogConst.CON_AI_CHART_UPDATE, "42", 3001, "documentId=42,reason=fixture_only"));
+        logActionMock.verify(() -> LogAction.addLogSynchronous(any(), eq("ChartUpdates.generate"), anyString(), anyString(),
+                anyInt(), anyString()), never());
+    }
+
+    @Test void shouldGenerate_forAFixturePatientWithTheClinicMachine() throws Exception {
+        action = new AiChartUpdates2Action(context, writer, providers, generator, (who, patientId) -> patientId == 3001);
+        action.generate();
+        assertThat(response.getStatus()).isEqualTo(303);
+        verify(generator).generateReport(snapshot.source());
+    }
+
+    @Test void shouldAllowOnlyFixturePatients_whenTheClinicAgentIsConfigured() {
+        var demographics = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        var scope = AiChartUpdates2Action.fixtureOnlyWithClinicAgent(demographics);
+        // Built before the outer stubbing: patient() stubs its own mock, which Mockito refuses inside an open when(...).
+        var fixture = patient(true);
+        var real = patient(false);
+        when(demographics.getDemographic(user, Integer.valueOf(3001))).thenReturn(fixture);
+        when(demographics.getDemographic(user, Integer.valueOf(3002))).thenReturn(real);
+        // Another agent: today's behaviour, the patient is not even looked up.
+        when(properties.getProperty("clinical.ai_summary_generation.agent", "ollama")).thenReturn("http");
+        assertThat(scope.mayGenerate(user, 3002)).isTrue();
+        verifyNoInteractions(demographics);
+        when(properties.getProperty("clinical.ai_summary_generation.agent", "ollama")).thenReturn("clinic");
+        assertThat(scope.mayGenerate(user, 3001)).isTrue();
+        assertThat(scope.mayGenerate(user, 3002)).isFalse();
+        assertThat(scope.mayGenerate(user, 3003)).isFalse();   // no readable demographic
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.Demographic patient(boolean fixture) {
+        var demographic = mock(io.github.carlos_emr.carlos.commn.model.Demographic.class);
+        when(demographic.getChartNo()).thenReturn("NHSSYN001");
+        when(demographic.getAlias()).thenReturn(fixture ? "NHS synthetic 28570119-9cdc-4120-98c0-4edb76cf36a3" : "FAKE real");
+        when(demographic.getDisplayName()).thenReturn("FAKE-NHS Wells, Judith Ada");
+        return demographic;
+    }
+
     @Test void shouldSuggestAssignee_onlyWhenClinicianIsActive() throws Exception {
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
         provider.setProviderNo("101");

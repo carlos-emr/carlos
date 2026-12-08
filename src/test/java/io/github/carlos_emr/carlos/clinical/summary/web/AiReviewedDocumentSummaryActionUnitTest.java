@@ -366,6 +366,14 @@ class AiReviewedDocumentSummaryActionUnitTest {
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewDiscarded", AUDIT, "11", 7, "documentId=11"));
         audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewRevised"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
     }
+    @Test void shouldNameTheClinicMachineOnTheGenerateRowOnly_whenTheClinicAgentIsUsed() throws Exception {
+        String sentTo = "upstream=clinic-ai,model=FAKE-model@0123456789ab,server_key=abcdef012345";
+        action = new AiReviewedDocumentSummary2Action(context, generator, "FAKE-model@r1", () -> sentTo);
+        var review = generate();
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11," + sentTo));
+        approve(review);
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewApproved", AUDIT, "11", 7, "documentId=11"));
+    }
     @Test void everyAuditRowNamesTheDocumentAndThePatientWithoutSummaryText() throws Exception {
         var review = generate();
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));

@@ -406,6 +406,62 @@ class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
         verify(request, never()).setAttribute(eq("documentSummaryGenerated"), any());
     }
 
+    private static io.github.carlos_emr.carlos.commn.model.Demographic patient(boolean fixture) {
+        var demographic = mock(io.github.carlos_emr.carlos.commn.model.Demographic.class);
+        when(demographic.getChartNo()).thenReturn("NHSSYN001");
+        when(demographic.getAlias()).thenReturn(fixture ? "NHS synthetic 28570119-9cdc-4120-98c0-4edb76cf36a3" : "FAKE real");
+        when(demographic.getDisplayName()).thenReturn("FAKE-NHS Wells, Judith Ada");
+        return demographic;
+    }
+
+    /** Design v2 D1: with the clinic AI machine configured, a real patient's document never goes through the plain route. */
+    @Test
+    void shouldRefuseARealPatient_whenTheClinicMachineIsConfigured() throws Exception {
+        var demographics = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        // Built before the outer stubbing: patient() stubs its own mock, which Mockito refuses inside an open when(...).
+        var real = patient(false);
+        when(demographics.getDemographic(user, Integer.valueOf(3001))).thenReturn(real);
+        action = new AiDocumentSummary2Action(summarizer, demographics, () -> true);
+        assertThat(action.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verifyNoInteractions(summarizer);
+        verify(request).setAttribute(eq("documentSummaryError"), any());
+        verify(request, never()).setAttribute(eq("documentSummaryGenerated"), any());
+        logActionMock.verify(() -> LogAction.addLogSynchronous(user, "DocumentSummary.generateRejected",
+                AiReviewedDocumentSummary2Action.AUDIT_CONTENT, "42", 3001, "documentId=42,reason=reviewed_route_only"));
+        logActionMock.verify(() -> LogAction.addLogSynchronous(eq(user), eq("DocumentSummary.generate"), anyString(),
+                anyString(), anyInt(), anyString()), never());
+    }
+
+    @Test
+    void shouldRefuse_whenTheClinicMachineIsConfiguredAndThePatientCannotBeRead() throws Exception {
+        var demographics = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        action = new AiDocumentSummary2Action(summarizer, demographics, () -> true);
+        assertThat(action.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verifyNoInteractions(summarizer);
+        action = new AiDocumentSummary2Action(summarizer, null, () -> true);
+        assertThat(action.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verifyNoInteractions(summarizer);
+    }
+
+    @Test
+    void shouldSummariseASyntheticFixture_whenTheClinicMachineIsConfigured() throws Exception {
+        var demographics = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        var fixture = patient(true);
+        when(demographics.getDemographic(user, Integer.valueOf(3001))).thenReturn(fixture);
+        action = new AiDocumentSummary2Action(summarizer, demographics, () -> true);
+        assertThat(action.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(summarizer).summarize("Blood work planned.");
+    }
+
+    @Test
+    void shouldNotReadThePatient_whenAnotherAdapterIsConfigured() throws Exception {
+        var demographics = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        action = new AiDocumentSummary2Action(summarizer, demographics, () -> false);
+        assertThat(action.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(summarizer).summarize("Blood work planned.");
+        verifyNoInteractions(demographics);
+    }
+
     // ---- Saved summaries (S2): off by default; when on, reuse on open, save after generating, honour the opt-out.
 
     private static final String SHA = "a".repeat(64);

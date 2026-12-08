@@ -25,10 +25,12 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryGenerationException;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryGenerationService;
+import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryAgents;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryTextExtractor;
 import io.github.carlos_emr.carlos.clinical.summary.DocumentSummary;
 import io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryKey;
 import io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryService;
+import io.github.carlos_emr.carlos.clinical.summary.SyntheticSummaryScope;
 import io.github.carlos_emr.carlos.clinical.summary.DraftPayload;
 import io.github.carlos_emr.carlos.clinical.summary.Origin;
 import io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummary;
@@ -36,6 +38,7 @@ import io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService;
 import io.github.carlos_emr.carlos.clinical.summary.TraceCounts;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -47,6 +50,7 @@ import java.io.IOException;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -60,18 +64,46 @@ public final class AiDocumentSummary2Action extends ActionSupport {
     private static final Logger LOG = LogManager.getLogger(AiDocumentSummary2Action.class);
     private static final DateTimeFormatter SAVED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
     private final DocumentSummaryService summarizer;
+    private final DemographicManager demographics;
+    private final BooleanSupplier clinicAgent;
     /** Saved summaries (S2); {@code null} only in tests of the on-demand path, which then saves and reads nothing. */
     private final SavedDocumentSummaryService saved;
 
     public AiDocumentSummary2Action() {
-        this(new DocumentSummaryService(), SpringUtils.getBean(SavedDocumentSummaryService.class));
+        this(new DocumentSummaryService(), SpringUtils.getBean(DemographicManager.class),
+                ClinicalSummaryAgents::clinicAgentConfigured, SpringUtils.getBean(SavedDocumentSummaryService.class));
     }
 
-    AiDocumentSummary2Action(DocumentSummaryService summarizer) { this(summarizer, null); }
+    AiDocumentSummary2Action(DocumentSummaryService summarizer) {
+        this(summarizer, null, () -> false, null);
+    }
+
+    AiDocumentSummary2Action(DocumentSummaryService summarizer, DemographicManager demographics, BooleanSupplier clinicAgent) {
+        this(summarizer, demographics, clinicAgent, null);
+    }
 
     AiDocumentSummary2Action(DocumentSummaryService summarizer, SavedDocumentSummaryService saved) {
+        this(summarizer, null, () -> false, saved);
+    }
+
+    AiDocumentSummary2Action(DocumentSummaryService summarizer, DemographicManager demographics, BooleanSupplier clinicAgent,
+            SavedDocumentSummaryService saved) {
         this.summarizer = summarizer;
+        this.demographics = demographics;
+        this.clinicAgent = clinicAgent;
         this.saved = saved;
+    }
+
+    /**
+     * The plain (unreviewed) route never sends a real patient's document to the clinic AI machine (design v2, D1): that
+     * machine's gateway accepts real text, so with it configured only a synthetic fixture patient is summarised here. Real
+     * documents go through the reviewed route. With any other adapter the gateway's own synthetic allow-list still applies.
+     */
+    private boolean plainRouteMayGenerate(LoggedInInfo user, int patientId) {
+        if (!clinicAgent.getAsBoolean()) return true;
+        if (demographics == null) return false;
+        var demographic = demographics.getDemographic(user, Integer.valueOf(patientId));
+        return demographic != null && !SyntheticSummaryScope.fixtureId(demographic).isEmpty();
     }
 
     @Override
@@ -137,13 +169,18 @@ public final class AiDocumentSummary2Action extends ActionSupport {
         Optional<DocumentSummaryKey> savedKey = savedOn ? savedKey(documentId, document.patientId()) : Optional.empty();
         if (savedKey.isPresent()) {
             // Reopening the page, or pressing the button again, never runs the model twice for the same bytes.
+            // Showing a summary this route already made sends nothing anywhere, so it comes before the clinic-machine gate.
             Optional<SavedDocumentSummary> current = findSaved(user, savedKey.get());
             if (current.isPresent()) {
                 show(request, current.get());
                 return SUCCESS;
             }
         }
-        if (generate && !extract.text().isBlank()) {
+        if (generate && !extract.text().isBlank() && !plainRouteMayGenerate(user, document.patientId())) {
+            request.setAttribute("documentSummaryError", DocumentSummaryMessages.text(request, "documentSummary.reviewedRouteOnly"));
+            LogAction.addLogSynchronous(user, "DocumentSummary.generateRejected", AiReviewedDocumentSummary2Action.AUDIT_CONTENT,
+                    Integer.toString(documentId), document.patientId(), "documentId=" + documentId + ",reason=reviewed_route_only");
+        } else if (generate && !extract.text().isBlank()) {
             LogAction.addLogSynchronous(user, "DocumentSummary.generate", AiReviewedDocumentSummary2Action.AUDIT_CONTENT,
                     Integer.toString(documentId), document.patientId(), "documentId=" + documentId);
             try {
