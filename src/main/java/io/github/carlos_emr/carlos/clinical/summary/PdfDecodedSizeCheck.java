@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.clinical.summary;
 
 import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,6 +15,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.zip.InflaterInputStream;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 /**
  * Bounds what a PDF's streams may decode to, before PDFBox decodes any of them (#3630 review F2).
@@ -44,8 +46,9 @@ import java.util.zip.InflaterInputStream;
  * ({@link ClinicalSummaryTextExtractor}) runs as well, for the streams PDFBox does decode later.
  *
  * <p>An image codec is not inflated here, but PDFBox sizes its buffer from what the stream declares, so each picture
- * is held to {@link #MAX_IMAGE_PIXELS} (a fax image by its declared columns and rows, a JPEG by its frame header), a
- * size that cannot be read is refused, and so is a picture codec on an object or cross-reference stream.
+ * is held to {@link #MAX_IMAGE_PIXELS} (a fax image by its declared columns and rows, a JPEG by the size its decoder
+ * reads from the header), a size that cannot be read is refused, and so is a picture codec on an object or
+ * cross-reference stream.
  */
 final class PdfDecodedSizeCheck {
     /** Opens a stream's raw (still encoded) bytes. */
@@ -61,11 +64,11 @@ final class PdfDecodedSizeCheck {
     /** The scan may lex and inflate at most this many times the file's size, plus the floor, in all (#3630 review). */
     private static final long WORK_FACTOR = 64;
     private static final long WORK_FLOOR = 1L << 20;
-    /** No page picture in a chart is larger than this: letter or A4 at 600 dpi is about 34 million pixels. */
-    static final long MAX_IMAGE_PIXELS = 40_000_000L;
+    /** No page picture in a chart is larger than this: at 600 dpi, letter is 34 million pixels and legal 43 million. */
+    static final long MAX_IMAGE_PIXELS = 45_000_000L;
     /** The width PDFBox assumes for a fax image that states none. */
     private static final long FAX_DEFAULT_COLUMNS = 1728;
-    private static final Pattern PLAIN_NUMBER = Pattern.compile("\\+?(\\d++(\\.\\d*+)?|\\.\\d++)");
+    private static final Pattern PLAIN_NUMBER = Pattern.compile("[+-]?(\\d++(\\.\\d*+)?|\\.\\d++)");
 
     private PdfDecodedSizeCheck() { }
 
@@ -178,8 +181,9 @@ final class PdfDecodedSizeCheck {
     }
 
     /**
-     * Takes the largest width and height any spelling gives, which is at least what PDFBox will allocate: it reads
-     * {@code /DP} before {@code /DecodeParms}, and {@code /Height} or {@code /H} beside the parameters' {@code /Rows}.
+     * Takes the largest {@code /Columns} any spelling gives, since PDFBox reads {@code /DP} before
+     * {@code /DecodeParms}. Rows are chosen as PDFBox does: a positive {@code /Height} ({@code /H} only when there is no
+     * {@code /Height}) wins over {@code /Rows}, which is often wrong; otherwise {@code /Rows} counts.
      */
     private static boolean faxWithinLimit(Map<String, Object> dictionary) {
         List<Object> parameters = new ArrayList<>();
@@ -189,48 +193,56 @@ final class PdfDecodedSizeCheck {
             else if (value != null) parameters.add(value);
         }
         long columns = FAX_DEFAULT_COLUMNS;
-        long rows = Math.max(declared(dictionary, "Height"), declared(dictionary, "H"));
+        long rows = 0;
         for (Object item : parameters) {
             if (item == NULL) continue;
             if (!(item instanceof Map<?, ?> entry)) return false;
             columns = Math.max(columns, declared(entry, "Columns"));
             rows = Math.max(rows, declared(entry, "Rows"));
         }
-        return columns * rows <= MAX_IMAGE_PIXELS;
+        Object height = dictionary.get("Height");
+        long pictureRows = declared(dictionary, height == null || height == NULL ? "H" : "Height");
+        return columns * (pictureRows > 0 ? pictureRows : rows) <= MAX_IMAGE_PIXELS;
     }
 
     /** A declared dimension, 0 when absent. Anything but a direct number within the limit refuses the document. */
     private static long declared(Map<?, ?> dictionary, String key) {
         Object value = dictionary.get(key);
         if (value == null || value == NULL) return 0;
-        if (value instanceof Double number && number <= MAX_IMAGE_PIXELS) return number.longValue();
+        // The limit holds either side of zero: a large negative integer wraps round to a positive one in PDFBox.
+        if (value instanceof Double number && Math.abs(number) <= MAX_IMAGE_PIXELS) return number.longValue();
         throw new Malformed();
     }
 
-    /** Reads a JPEG's segments up to its first frame header; false when there is none to read. */
+    /**
+     * Asks the reader PDFBox will decode with for the size, which reads the header and allocates no picture. As PDFBox
+     * does, one line feed before the data is passed over. False when no size can be read.
+     */
     private static boolean jpegWithinLimit(RawSource raw, int layers, long room) {
-        try (var in = new DataInputStream(inflateLayers(raw.open(), layers, room))) {
-            if (in.readUnsignedShort() != 0xFFD8) return false;
-            while (true) {
-                if (in.readUnsignedByte() != 0xFF) return false;
-                int marker = in.readUnsignedByte();
-                while (marker == 0xFF) marker = in.readUnsignedByte();
-                if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) continue;
-                if (marker >= 0xD8 && marker <= 0xDA) return false;
-                int length = in.readUnsignedShort();
-                if (length < 2) return false;
-                if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {
-                    in.readUnsignedByte(); // sample precision
-                    long height = in.readUnsignedShort();
-                    long width = in.readUnsignedShort();
-                    // A height of 0 means "stated later", which cannot be bounded here.
-                    return height > 0 && width > 0 && height * width <= MAX_IMAGE_PIXELS;
-                }
-                in.skipNBytes(length - 2L);
-            }
+        ImageReader reader = jpegReader();
+        if (reader == null) return false;
+        try (InputStream data = inflateLayers(raw.open(), layers, room);
+             var in = new MemoryCacheImageInputStream(data)) {
+            if (in.read() != '\n') in.seek(0);
+            reader.setInput(in);
+            long width = reader.getWidth(0);
+            long height = reader.getHeight(0);
+            return width > 0 && height > 0 && width * height <= MAX_IMAGE_PIXELS;
         } catch (IOException unreadable) {
             return false;
+        } finally {
+            reader.dispose();
         }
+    }
+
+    /** The first JPEG reader that can read a raster, which is the one PDFBox takes; null when there is none. */
+    private static ImageReader jpegReader() {
+        var readers = ImageIO.getImageReadersByFormatName("JPEG");
+        while (readers.hasNext()) {
+            ImageReader reader = readers.next();
+            if (reader.canReadRaster()) return reader;
+        }
+        return null;
     }
 
     private static InputStream inflateLayers(InputStream raw, int layers, long room) {

@@ -363,11 +363,30 @@ class PdfDecodedSizeCheckUnitTest {
         assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(many.toByteArray(), LIMIT)).isFalse();
     }
 
-    /** The start of a JPEG: an application segment, then a baseline frame header with the given size. */
+    private static byte[] bytes(int... values) {
+        var out = new ByteArrayOutputStream();
+        for (int value : values) out.write(value);
+        return out.toByteArray();
+    }
+
+    /** A one-component baseline frame header with the given size. */
+    private static byte[] frame(int width, int height) {
+        return bytes(0xFF, 0xC0, 0, 11, 8, height >> 8, height, width >> 8, width, 1, 1, 0x11, 0);
+    }
+
+    private static byte[] scanAndEnd() {
+        return bytes(0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 63, 0, 0, 0xFF, 0xD9);
+    }
+
+    /** A JPEG's headers up to its scan: an application segment, then a frame header with the given size. */
     private static byte[] jpegHeader(int width, int height) {
-        return new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 4, 0, 0,
-            (byte) 0xFF, (byte) 0xC0, 0, 11, 8, (byte) (height >> 8), (byte) height, (byte) (width >> 8), (byte) width,
-            1, 1, 0x11, 0, (byte) 0xFF, (byte) 0xD9};
+        return concat(bytes(0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0), frame(width, height), scanAndEnd());
+    }
+
+    /** Two frame headers, arranged so that the decoder reads the first size and a walk over segments the second. */
+    private static byte[] jpegWithTwoSizes(int decoderSize, int otherSize) {
+        return concat(bytes(0xFF, 0xD8, 0xFF, 0, 0, 19), frame(decoderSize, decoderSize), bytes(0xFF, 0xFE, 0, 15),
+                frame(otherSize, otherSize), scanAndEnd());
     }
 
     private static byte[] deflated(byte[] data) throws Exception {
@@ -393,15 +412,17 @@ class PdfDecodedSizeCheckUnitTest {
     }
 
     @Test
-    void shouldRefusePdf_whenAFaxImageDeclaresMorePixelsThanAnyScan() {
+    void shouldRefusePdf_whenAFaxImageDeclaresMorePixelsThanAnyScan() throws Exception {
         for (String dictionary : new String[] {
                 "<< /Filter /CCITTFaxDecode /DecodeParms << /Columns 1000000 >> /Height 2000 >>",
                 "<< /Filter /CCF /DP << /Columns 1000000 >> /H 2000 >>",
                 "<< /Filter /CCITTFaxDecode /DecodeParms << /Columns 1728 >> /Height 100 /DP << /Columns 1000000 >> >>",
                 "<< /Filter /CCITTFaxDecode /DecodeParms << /Rows 1000000 >> >>",
-                "<< /Filter [/FlateDecode /CCITTFaxDecode] /DecodeParms [null << /Columns 30000 >>] /Height 30000 >>"}) {
+                "<< /Filter /CCITTFaxDecode /Height 0 /H 1 /DecodeParms << /Rows 1000000 >> >>"}) {
             assertThat(accepted(dictionary, new byte[4])).as(dictionary).isFalse();
         }
+        assertThat(accepted("<< /Filter [/FlateDecode /CCITTFaxDecode] /DecodeParms [null << /Columns 30000 >>] /Height 30000 >>",
+                deflated(new byte[4]))).isFalse();
     }
 
     @Test
@@ -431,5 +452,31 @@ class PdfDecodedSizeCheckUnitTest {
                 java.awt.image.BufferedImage.TYPE_BYTE_GRAY), "jpg", picture);
         assertThat(accepted("<< /Subtype /Image /Filter /DCTDecode >>", picture.toByteArray())).isTrue();
         assertThat(accepted("<< /Filter [/FlateDecode /DCTDecode] >>", deflated(picture.toByteArray()))).isTrue();
+    }
+
+    @Test
+    void shouldRefusePdf_whenTheDecoderReadsALargerJpegThanItAppears() throws Exception {
+        assertThat(accepted("<< /Filter /DCTDecode >>", jpegWithTwoSizes(20000, 10))).isFalse();
+        assertThat(accepted("<< /Filter [/FlateDecode /DCTDecode] >>", deflated(jpegWithTwoSizes(20000, 10)))).isFalse();
+        // The same layout is read, and accepted, when the size the decoder finds is small.
+        assertThat(accepted("<< /Filter /DCTDecode >>", jpegWithTwoSizes(10, 10))).isTrue();
+    }
+
+    @Test
+    void shouldStillAcceptAScannedJpeg_withALineFeedBeforeIt() throws Exception {
+        var scan = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2550, 3300,
+                java.awt.image.BufferedImage.TYPE_BYTE_GRAY), "jpg", scan);
+        byte[] data = concat(ascii("\n"), scan.toByteArray());
+        assertThat(accepted("<< /Subtype /Image /Filter /DCTDecode >>", data)).isTrue();
+        assertThat(accepted("<< /Filter [/FlateDecode /DCTDecode] >>", deflated(data))).isTrue();
+    }
+
+    @Test
+    void shouldStillAcceptLargeScans_andFaxRowsThatDisagreeWithTheHeight() {
+        // 600 dpi legal.
+        assertThat(accepted("<< /Filter /DCTDecode >>", jpegHeader(5100, 8400))).isTrue();
+        assertThat(accepted("<< /Filter /CCITTFaxDecode /Height 2200 /DecodeParms << /Rows 100000 >> >>", new byte[4])).isTrue();
+        assertThat(accepted("<< /Filter /CCITTFaxDecode /Height 2200 /DecodeParms << /K -1 /Rows -1 >> >>", new byte[4])).isTrue();
     }
 }
