@@ -578,6 +578,17 @@ counts the rows that are shown, and a list that cannot be loaded says so
   field (a hidden input, a text or date box, or a text area) keeps the marker when a new
   form is saved, so the reopened form shows its own id again. The candidate saved such a
   field empty, because a new form posts it blank. A value typed into the field is still saved.
+- Saving an eForm stores every value the browser submitted. The candidate found a form's
+  fields by scanning its text while each value it wrote re-serialised the whole form, so
+  the scan could step over fields and save them blank or unticked, with no error: fields
+  that sit side by side after self-closing markup such as `<br />`, a field after one
+  whose long default was replaced by a short value, and a field whose name contains `&`.
+  Of the forms shipped under `release/`, the Ontario lab requisition was affected (its
+  "Urine C&S" box and three hidden measurement fields). The form is now read once and
+  written once. A field whose tag is written in capitals is always found, and a value
+  no longer lands on an earlier element that only shares the field's name, such as a
+  `<meta>` tag or an anchor. Forms saved earlier are not changed; the non-blank values
+  submitted with them were also stored in `eform_values`. [#6988](https://github.com/carlos-emr/carlos/issues/6988)
 - Printing, faxing or attaching a form, hospital report, message or letter no longer
   falls back to a plain-text copy because the page is deeply nested, has an element
   with very many attributes or contains a very large amount of escaped text. The print
