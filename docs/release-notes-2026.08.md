@@ -322,8 +322,8 @@ corrected by the upgrade.
 - Reply, Reply All, Forward and Delete on a message no longer post the message body back, so
   a message with a pasted link or a line like "day 3 post op" can be answered and deleted.
 - Ordinary words that CRS also knows as shell commands ("Call", "Start", "Date", "Type",
-  "Print" and others) are accepted in the named text fields of 35 more pages and 15 existing
-  firewall rules: the ScratchPad, document add and edit, the Rx PDF and fax, paste to chart,
+  "Print" and others) are accepted in named text fields on 35 more pages, and in fields that
+  15 existing firewall rules did not name: the ScratchPad, document add and edit, the Rx PDF and fax, paste to chart,
   lab labels, consultation fax, contacts, the waiting list, Ontario and BC billing notes, WCB,
   episodes, the eForm subject, and the preference and administration pages. Script markup in
   those fields is still refused.
