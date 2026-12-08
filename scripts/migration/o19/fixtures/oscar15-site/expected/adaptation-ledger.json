@@ -96,19 +96,19 @@
  "schema_map_version": "o19map-9+be2bc4fd",
  "source_fingerprint": {
   "absent_before_level": [
-   "update-2008-02-21.sql",
-   "update-2008-04-06.sql",
    "update-2008-04-22.sql",
    "update-2008-08-28.sql",
-   "update-2008-12-16.sql",
    "update-2009-01-14.sql",
    "update-2009-01-26.sql",
    "update-2012-02-16.sql",
-   "update-2012-05-29.sql",
    "update-2015-01-26.sql",
    "update-2015-10-23.sql",
    "update-2015-11-12.sql",
-   "... 5 more"
+   "update-2015-11-26.sql",
+   "update-2015-12-01.sql",
+   "update-2016-01-10.sql",
+   "update-2016-02-18.sql",
+   "... 1 more"
   ],
   "later_line_present": [
    "update-2017-04-04.sql",
@@ -129,9 +129,9 @@
    "present": 11
   },
   "oscar_scripts": {
-   "absent": 27,
+   "absent": 23,
    "partial": 1,
-   "present": 292
+   "present": 295
   },
   "partial": [
    "update-2016-08-30.sql"
@@ -145,7 +145,7 @@
    "update-2017-01-31.sql",
    "update-2017-03-09.sql"
   ],
-  "scripts_without_markers": 260
+  "scripts_without_markers": 258
  },
  "tables": [
   {
