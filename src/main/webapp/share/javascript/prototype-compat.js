@@ -250,7 +250,12 @@ if (!HTMLElement.prototype.down) {
 // .next(selector, index) / .previous(selector, index) — following/preceding ELEMENT siblings
 // (text nodes skipped, as in Prototype), optionally the index-th one matching selector.
 // Legacy eForms chain them to reach a label, e.g. checkbox.next().next().innerHTML.
+// Prototype also accepts the index alone, next(1): a number in the selector position is the index.
 function carlosSiblingElement(el, property, selector, index) {
+    if (typeof selector === 'number') {
+        index = selector;
+        selector = null;
+    }
     var sibling = el[property], count = 0;
     while (sibling) {
         if (!selector || (sibling.matches && sibling.matches(selector))) {
