@@ -163,10 +163,13 @@ public class SavedDocumentSummaryService {
         return summarizer.savedSummaryKey(documentNo, current.get().originalSha256(), current.get().noticeLanguage());
     }
 
-    /** A system check for the planner: is there a row for exactly this key? No text is read and nothing is audited. */
+    /**
+     * A system check for the planner: which route made the row for exactly this key, empty when there is none. No text
+     * is read and nothing is audited.
+     */
     @Transactional(readOnly = true)
-    public boolean hasCurrent(DocumentSummaryKey key) {
-        return dao.findByKey(key).isPresent();
+    public Optional<Origin> currentOrigin(DocumentSummaryKey key) {
+        return dao.findByKey(key).map(row -> row.origin());
     }
 
     /**

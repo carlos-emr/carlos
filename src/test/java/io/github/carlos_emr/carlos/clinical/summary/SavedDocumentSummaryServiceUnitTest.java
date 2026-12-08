@@ -354,7 +354,7 @@ class SavedDocumentSummaryServiceUnitTest {
         assertThat(service.findCurrent(viewer, key())).isEmpty();
         when(security.hasPrivilege(eq(viewer), eq("_edoc"), eq("r"), isNull(String.class))).thenReturn(false);
         assertThatThrownBy(() -> service.findCurrent(viewer, key())).isInstanceOf(SecurityException.class);
-        assertThat(service.hasCurrent(key())).isTrue();
+        assertThat(service.currentOrigin(key())).contains(Origin.INTERACTIVE);
     }
 
     @Test
