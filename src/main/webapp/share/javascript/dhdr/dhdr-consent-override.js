@@ -694,10 +694,11 @@
                     takeOverRef: takeOver ? mine.otherRef : null
                 });
                 mine.busy = false;
-                if (takeOver && answer.status !== 'OTHER_SESSION_OPEN' && answer.status !== 'CONFLICT'
-                        && answer.status !== 'INVALID') {
-                    // An error can come after the other session was taken over; the poll this
-                    // brings in another window changes nothing there when it was not.
+                if (takeOver && (answer.supersededNotice || (answer.status !== 'OTHER_SESSION_OPEN'
+                        && answer.status !== 'CONFLICT' && answer.status !== 'INVALID'))) {
+                    // An error can come after the other session was taken over, and so can an
+                    // offer of a session or a conflict, which then say what became of its close;
+                    // the poll this brings in another window changes nothing there when it was not.
                     announceTakeOver();
                 }
                 if (moved(mine) || settleDeferred(mine, answer)) {
@@ -748,6 +749,13 @@
             mine.deferred = null;
             if (answer && answer.overrideRef) {
                 mine.overrideRef = answer.overrideRef;
+            }
+            if (answer && answer.status === 'OUTCOME_RECORDED') {
+                // The request's answer is already the report of the step's ending (a take-over
+                // the server found while it ran, which sent the close): nothing is reported
+                // again, and the answer is shown with what became of that close.
+                mine.leftBehind = true;
+                return false;
             }
             var continuing = mine.decision === 'CONTINUE' || !!(answer && answer.decision === 'CONTINUE');
             var mayBeOpen = !answer || STILL_OPEN.indexOf(answer.status) >= 0
@@ -868,6 +876,12 @@
                     stopElapsed();
                     closePrompt();
                     openViewlet(answer);
+                    if (answer.supersededNotice) {
+                        // A take-over that went on to the viewlet: what became of the other
+                        // session's close is said in the window the user now sees (section 6.2).
+                        viewletNotice.appendChild(noticeElement({level: 'info', text: answer.supersededNotice}));
+                        announce(answer.supersededNotice);
+                    }
                     return;
                 case 'OTHER_SESSION_OPEN':
                 case 'CONTEXT_FAILED':
@@ -902,6 +916,16 @@
                 default:
                     // SESSION_SUPERSEDED, SEARCH_TOO_OLD, FINISHED, CONNECTION_CHANGED, CONFLICT,
                     // NOT_FOUND
+                    if (answer.status === 'CONFLICT' && answer.decision === 'CONTINUE' && !answer.finalOutcome
+                            && ended.open) {
+                        // Another request for this step is under way (a Continue sent again
+                        // while the first still ran) and may open a session this page cannot
+                        // show. The step is ended and reported, so that session is closed, and
+                        // the page says why it ended (section 6.2).
+                        ended.endedBecause = noticeFor(answer, ['SEARCH_AGAIN']);
+                        reportEnding('CONTEXT_ABANDONED', null);
+                        return;
+                    }
                     finishedOnPage(answer);
             }
         }
@@ -912,10 +936,15 @@
             finishStep();
             closePrompt();
             viewletModal.hide();
-            if (answer.toast) {
+            var notice = noticeFor(answer);
+            if (ended.endedBecause) {
+                // The page ended the step for a reason of its own: that reason is what it says,
+                // with what became of the close.
+                notice = Object.assign({}, ended.endedBecause,
+                    {extra: ended.endedBecause.extra.concat(notice.extra)});
+            } else if (answer.toast) {
                 showToast(answer.message);
             }
-            var notice = noticeFor(answer);
             if (message && message.reasons.length) {
                 notice.reasons = message.reasons;
             }
@@ -1136,6 +1165,7 @@
                 return;
             }
             // Three loads failed in a row: the operation is cancelled and the close is sent (section 6.4).
+            // The third load's record can reach CARLOS after this report; it is recorded all the same.
             reportEnding('NOT_LOADED', null);
         }
 

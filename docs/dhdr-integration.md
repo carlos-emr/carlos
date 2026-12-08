@@ -213,10 +213,18 @@ Page rules the browser check found and now pins:
   windows all the same, since it may have taken their session over. **Take over** names the
   session the page was offered (`takeOverRef`); when another is open by then, the server
   offers that one instead and closes nothing.
+- A context request answered `CONFLICT` while the step is still open (another of the step's
+  requests is running on the server) ends the step and reports it, and the window that shows
+  it says why, so the session that other request may open is closed.
 - A take-over is reported the same way whichever answer shows it: the session check, a load
-  record, or a context request. A session check that meets a sign-in page says so in the
-  window that shows the step, and the prompt keeps its buttons, since it has no other way
-  out.
+  record, or a context request. An answer that is itself the step's report (`OUTCOME_RECORDED`)
+  is not reported again; the page shows what it says. A session check that meets a sign-in
+  page says so in the window that shows the step, and the prompt keeps its buttons, since it
+  has no other way out.
+- A take-over that goes on to the viewlet says there what became of the other session's
+  `Patient-close` when it could not be sent.
+- A third failed load that reaches the server after the step ended is still recorded as an
+  attempt, when the decision ended because the viewlet did not load.
 - While an ending is reported, the window that shows the step (the prompt, the viewlet, or the
   page) says so, with no buttons to press. A search the user starts while an ending is offered
   again is the one left on the page; the search that follows the report is not shown over it.
@@ -245,16 +253,29 @@ Page rules the browser check found and now pins:
 - **Authority abbreviations** other than CPSO, used to label prescribers, are best guesses
   until conformance testing.
 - **Transaction log filters**, the patient number included, travel in the page address.
-- **Closes that cross another request.** Three races are left to Ontario Health and to the
-  next session. A window that leaves while a context request's `Patient-open` is on its way
-  reports the ending at once, which may close the session and send its `Patient-close` before
-  the open arrives; the consent targets are then not sent. (A search or an organisation
-  switch waits for the answer instead.) One that leaves while its Continue is on its way does
-  not yet know the step and reports nothing; the session lapses, or is offered for closing
-  at the user's next override. And a third window that starts a step
-  while a take-over's one `Patient-close` is on its way may, if its own `Patient-open` is
-  refused, send that close a second time. In each case, a later `Patient-open` that is
-  refused sends the earlier session's close once more before trying again.
+- **Closes that cross another request.** These races are left to Ontario Health and to the
+  next session:
+  - A window that leaves while a context request's `Patient-open` is on its way reports the
+    ending at once. That may close the session and send its `Patient-close` before the open
+    arrives; the consent targets are then not sent. (A search or an organisation switch waits
+    for the answer instead.)
+  - A request whose answer was lost may still be running on the server when the user ends
+    the step: **Cancel** after a Continue or a context request that went unanswered, or a
+    search or switch held for an answer that never came. Its `Patient-open` can then arrive
+    after the close the ending sent.
+  - A take-over in the same browser sends the other session's close at once. It can reach
+    Ontario Health before a `Patient-open` that the other window's request sent at the same
+    moment.
+  - A window that leaves while its Continue is on its way does not yet know the step and
+    reports nothing. The session lapses, or is offered for closing at the user's next
+    override.
+  - A third window that starts a step while a take-over's one `Patient-close` is on its way
+    may, if its own `Patient-open` is refused, send that close a second time.
+
+  In each case, a later `Patient-open` that is refused sends the earlier session's close once
+  more before trying again. A take-over's close and a superseded window's close are each
+  recorded as on their way before they are sent, so two reports from one window never send
+  the same close twice.
 - **Viewlet reloads.** The first three loads of a viewlet are recorded as its attempts; a
   **Reload** after them is not. Three loads that fail in a row end the session, and a load
   that works starts the count again.

@@ -297,7 +297,7 @@ public class DhdrConsentOverrideService {
         }
         if (isLapsed(row, now)) {
             return close(row, DhdrConsentCodes.FinalOutcome.LAPSED, DhdrConsentCodes.CloseStatus.NOT_SENT, providerNo,
-                    now).map(this::finished).orElseGet(() -> conflict(start));
+                    now).map(this::finished).orElseGet(() -> afterLostRace(start, providerNo));
         }
         if (!availability.isAvailable()) {
             List<String> missing = availability.missing().stream().map(Enum::name).toList();
@@ -314,7 +314,7 @@ public class DhdrConsentOverrideService {
             return close(row, outcome, DhdrConsentOverridePersister.neededClose(row), providerNo, now)
                     .map(closed -> DhdrConsentStep.of(status, closed.getId()).withDecision(decisionOf(closed))
                             .withFinalOutcome(outcome))
-                    .orElseGet(() -> conflict(start));
+                    .orElseGet(() -> afterLostRace(start, providerNo));
         }
         OneIdLaunchContext context = connection.context();
         if (row.getGrantId() != null && row.getGrantId() != context.grantId()) {
@@ -340,8 +340,7 @@ public class DhdrConsentOverrideService {
         }
         // From here a step that stops can still send the Patient-close of a session it opened (CM06.03).
         DhdrTimeBudget budget = DhdrTimeBudget.startingAt(now);
-        CmsCallScope scope = new CmsCallScope(request, context, connection.gatewayClientId(), connection.wholeCall(),
-                providerNo, CLINICAL_OBJECT, CLINICAL_RIGHTS, endpoint, budget.endsAt(), 0);
+        CmsCallScope scope = callScope(request, connection, endpoint, budget, providerNo);
         Optional<PcoiViewletLaunch.Problem> launchProblem = launchResolver.problem(settings, context.parameters());
         if (launchProblem.isPresent()) {
             return notStarted(row, DETAIL_VIEWLET_NOT_SET_UP, List.of(launchProblem.get().name()), providerNo, now,
@@ -414,16 +413,15 @@ public class DhdrConsentOverrideService {
             Optional<DhdrConsentOverride> bound = unlessStale(
                     () -> persister.beginContext(rowId, version, context.grantId(), providerNo, now));
             if (bound.isEmpty()) {
-                return conflict(start);
+                return afterLostRace(start, providerNo).withSupersededClose(supersededClose);
             }
             row = bound.get();
         }
-        return runSequence(request, availability, scope, row, identity.get(), user, settings, supersededClose,
-                providerNo);
+        return runSequence(request, scope, row, identity.get(), user, settings, supersededClose, providerNo);
     }
 
     /** {@code createHubTopic}, {@code OH.userLogin}, {@code Patient-open}, {@code OH.consentTargetChange}. */
-    private DhdrConsentStep runSequence(HttpServletRequest request, DhdrAvailability availability, CmsCallScope scope,
+    private DhdrConsentStep runSequence(HttpServletRequest request, CmsCallScope scope,
             DhdrConsentOverride bound, DhdrPatientIdentity identity, CmsUserContext user, DhdrSettings settings,
             DhdrConsentCodes.CloseStatus supersededClose, String providerNo) {
         DhdrConsentOverride row = bound;
@@ -455,7 +453,13 @@ public class DhdrConsentOverrideService {
                     .withSupersededClose(supersededClose);
         }
         if (opened.isEmpty()) {
-            return conflict(bound);
+            // Another request changed the step first. While it runs, the step is its; one that
+            // finished it (a report, a take-over) is answered as the ending of this sequence.
+            Optional<DhdrConsentOverride> current = loader.findOwned(bound.getId(), providerNo, demographicNo);
+            if (current.isPresent() && current.get().getFinalOutcome() == null) {
+                return conflict(bound).withSupersededClose(supersededClose);
+            }
+            return endedDuringSequence(scope, identity, providerNo, current, supersededClose);
         }
         row = opened.get();
 
@@ -479,7 +483,7 @@ public class DhdrConsentOverrideService {
         // sent for a session that is over.
         Optional<DhdrConsentOverride> still = loader.findOwned(row.getId(), providerNo, demographicNo);
         if (still.isEmpty() || still.get().getFinalOutcome() != null) {
-            return endedDuringSequence(request, providerNo, availability, still, supersededClose);
+            return endedDuringSequence(scope, identity, providerNo, still, supersededClose);
         }
 
         CmsEventResult targets = contextManagement.consentTargetChange(scope, topic,
@@ -499,7 +503,7 @@ public class DhdrConsentOverrideService {
             if (current.isPresent() && current.get().getFinalOutcome() == null) {
                 return conflict(bound).withSupersededClose(supersededClose);
             }
-            return endedDuringSequence(request, providerNo, availability, current, supersededClose);
+            return endedDuringSequence(scope, identity, providerNo, current, supersededClose);
         }
         return viewletReady(request, scope, ready.get(), settings, supersededClose, providerNo);
     }
@@ -508,23 +512,39 @@ public class DhdrConsentOverrideService {
      * The answer when the step ended while its sequence ran. The page may have ended it (a new
      * search, the window leaving), and that report closed the session and sent its close. Or
      * another window took it over: a take-over from another browser runs under another grant and
-     * cannot send this session's close, while this request holds the grant its patient was just
-     * opened under, so the close is sent here by the superseded window's own rule (section 6.2).
+     * cannot send this session's close, while this request holds the grant its patient was opened
+     * under, so the close is sent here by the superseded window's own rule (section 6.2), within
+     * this request's time budget and with the patient its {@code Patient-open} carried. When the
+     * budget has no room left for it, the answer says only that the step was taken over: the page
+     * reports that, and its report sends the close under a budget of its own.
      *
-     * @param current Optional&lt;DhdrConsentOverride&gt; the decision as read again, finished, or empty
+     * @param scope    CmsCallScope this sequence's calls
+     * @param identity DhdrPatientIdentity the patient this sequence opened
+     * @param current  Optional&lt;DhdrConsentOverride&gt; the decision as read again, finished, or empty
      */
-    private DhdrConsentStep endedDuringSequence(HttpServletRequest request, String providerNo,
-            DhdrAvailability availability, Optional<DhdrConsentOverride> current,
-            DhdrConsentCodes.CloseStatus supersededClose) {
+    private DhdrConsentStep endedDuringSequence(CmsCallScope scope, DhdrPatientIdentity identity, String providerNo,
+            Optional<DhdrConsentOverride> current, DhdrConsentCodes.CloseStatus supersededClose) {
         if (current.isEmpty()) {
             return DhdrConsentStep.notFound().withSupersededClose(supersededClose);
         }
         DhdrConsentOverride row = current.get();
         if (DhdrConsentCodes.FinalOutcome.SUPERSEDED.name().equals(row.getFinalOutcome())) {
-            return closeFromSupersededWindow(request, providerNo, availability, row, clock.instant())
+            return closeSuperseded(scope, row, identity, providerNo)
+                    .orElseGet(() -> finished(row))
                     .withSupersededClose(supersededClose);
         }
         return finished(row).withSupersededClose(supersededClose);
+    }
+
+    /**
+     * A write that lost a race to another request for the same step: the step is read again. One
+     * the other request finished is answered as finished, so the page reports a take-over it
+     * shows; one still running is a conflict, and this request sends nothing.
+     */
+    private DhdrConsentStep afterLostRace(DhdrConsentOverride row, String providerNo) {
+        return loader.findOwned(row.getId(), providerNo, row.getDemographicNo())
+                .map(current -> current.getFinalOutcome() != null ? finished(current) : conflict(current))
+                .orElseGet(DhdrConsentStep::notFound);
     }
 
     /**
@@ -545,9 +565,11 @@ public class DhdrConsentOverrideService {
             return Optional.empty();
         }
         Optional<DhdrPatientIdentity> earlierIdentity = identityLoader.load(earlier.get().getDemographicNo());
-        if (earlierIdentity.isEmpty() || !earlierIdentity.get().missingForConsentContext().isEmpty()) {
+        if (earlierIdentity.isEmpty() || !earlierIdentity.get().missingForConsentContext().isEmpty()
+                || !scope.mayStartCall(clock.instant(), 1)) {
             return Optional.empty();
         }
+        DhdrConsentCodes.CloseStatus before = closeStatusOf(earlier.get());
         Optional<DhdrConsentOverride> claimed = claim(earlier.get(), providerNo);
         if (claimed.isEmpty()) {
             return Optional.empty();
@@ -556,7 +578,8 @@ public class DhdrConsentOverrideService {
                 patientContext(earlier.get().getId(), earlierIdentity.get()), earlier.get().getDemographicNo(),
                 CmsAttempts.once(1));
         if (close.attempts() == 0) {
-            // The budget left no room for both calls: nothing was sent, nothing changes.
+            // The budget left no room for both calls: nothing was sent, and the claim is given back.
+            release(claimed.get(), before, providerNo);
             return Optional.empty();
         }
         recordCloseStatus(earlier.get().getId(), closeStatusOf(close), providerNo);
@@ -596,18 +619,33 @@ public class DhdrConsentOverrideService {
     }
 
     /**
-     * Records what became of a {@code Patient-close} this request sent. A failure here must not
-     * undo the step the close belonged to: the close has already gone, so a lost race, which only
-     * a request re-sending the same close can cause, is logged and the other request's record stands.
+     * Records what became of a {@code Patient-close} this request sent. This is bookkeeping: the
+     * close has already gone, so a failure here (a lost race with a request re-sending the same
+     * close, or the database) is logged by its class name and does not change the answer, which
+     * still says what became of the close.
      */
     private void recordCloseStatus(long overrideId, DhdrConsentCodes.CloseStatus status, String providerNo) {
         try {
             persister.recordCloseStatus(overrideId, status, providerNo, clock.instant());
-        } catch (RuntimeException error) {
-            if (!isStale(error)) {
-                throw error;
-            }
-            LOGGER.warn("A Patient-close result was not recorded: another request changed the decision first");
+        } catch (RuntimeException notRecorded) {
+            LOGGER.warn("A Patient-close result was not recorded: {}", notRecorded.getClass().getName());
+        }
+    }
+
+    /**
+     * Gives back a claim whose close was not sent, so the close is recorded as it was. This is
+     * bookkeeping too: a claim that stays is a close recorded as sent and not acknowledged, which
+     * the refused-open path may still send again; a failure is logged by its class name.
+     */
+    private void release(DhdrConsentOverride claimed, DhdrConsentCodes.CloseStatus before, String providerNo) {
+        long rowId = claimed.getId();
+        long version = claimed.getVersion();
+        Instant now = clock.instant();
+        try {
+            unlessStale(() -> persister.releaseClose(rowId, version, before, providerNo, now));
+        } catch (RuntimeException notReleased) {
+            LOGGER.warn("A claimed Patient-close that was not sent was not given back: {}",
+                    notReleased.getClass().getName());
         }
     }
 
@@ -677,17 +715,7 @@ public class DhdrConsentOverrideService {
         }
         DhdrConsentOverride row = found.get();
         if (row.getFinalOutcome() != null) {
-            if (command.status() == DhdrConsentCodes.AttemptStatus.BLOCKED) {
-                // The viewlet's ending can reach CARLOS before the block that followed it: the
-                // block is still written on the attempt that loaded (section 6.4). Nothing else
-                // is recorded for a finished decision, and the answer is the same either way.
-                try {
-                    attemptPersister.blockAfterLoad(command, providerNo, clock.instant());
-                } catch (RuntimeException notRecorded) {
-                    LOGGER.warn("A viewlet block after its ending was not recorded: {}",
-                            notRecorded.getClass().getName());
-                }
-            }
+            recordLateAttempt(row, command, providerNo);
             return finished(row);
         }
         if (!isViewletIssued(row)) {
@@ -715,6 +743,32 @@ public class DhdrConsentOverrideService {
         }
         return DhdrConsentStep.of(DhdrConsentStep.Status.ATTEMPT_RECORDED, row.getId())
                 .withDecision(DhdrConsentCodes.Decision.CONTINUE);
+    }
+
+    /**
+     * An attempt reported after its decision finished: the viewlet's ending can reach CARLOS
+     * first (section 6.4). A block that followed a load is still written on the attempt that
+     * loaded. The third load that failed or was blocked, whose record the page sends just before
+     * the ending it brings, is still recorded on a decision that ended as not loaded, with any
+     * blocked origin, which administrators read to set the frame policy. Nothing else is recorded
+     * for a finished decision, and the answer is the same either way. This is bookkeeping: a
+     * failure is logged by its class name.
+     */
+    private void recordLateAttempt(DhdrConsentOverride row, DhdrViewletAttemptCommand command, String providerNo) {
+        Instant now = clock.instant();
+        boolean failedLoad = command.status() == DhdrConsentCodes.AttemptStatus.FAILED
+                || command.status() == DhdrConsentCodes.AttemptStatus.BLOCKED;
+        try {
+            if (failedLoad && DhdrConsentCodes.FinalOutcome.VIEWLET_NOT_LOADED.name().equals(row.getFinalOutcome())
+                    && !loader.attemptRecorded(command.overrideId(), command.attemptNo())) {
+                attemptPersister.record(command, providerNo, now);
+            } else if (command.status() == DhdrConsentCodes.AttemptStatus.BLOCKED) {
+                attemptPersister.blockAfterLoad(command, providerNo, now);
+            }
+        } catch (RuntimeException notRecorded) {
+            LOGGER.warn("A viewlet attempt reported after its ending was not recorded: {}",
+                    notRecorded.getClass().getName());
+        }
     }
 
     /**
@@ -800,8 +854,7 @@ public class DhdrConsentOverrideService {
             DhdrSearchPeriod period = storedPeriod(row, settings, searchService.today());
             search = searchService.search(request, providerNo, availability, new DhdrSearchCommand(
                     row.getDemographicNo(), period, DhdrSearchCommand.TYPE_RETRIEVAL_AFTER_OVERRIDE, budget));
-            persister.recordResubmit(row.getId(), search.transactionId(), search.outcome().name(), providerNo,
-                    clock.instant());
+            recordResubmit(row.getId(), search, providerNo);
         }
         return DhdrConsentStep.of(DhdrConsentStep.Status.OUTCOME_RECORDED, row.getId())
                 .withDecision(DhdrConsentCodes.Decision.CONTINUE).withFinalOutcome(outcome)
@@ -833,6 +886,22 @@ public class DhdrConsentOverrideService {
     }
 
     /**
+     * Links the search that followed the viewlet to its decision (DHDR11.02). This is bookkeeping:
+     * the search has run and wrote its own transaction log, and the decision is already finished,
+     * so a report sent again would not run it again. A failure is logged by its class name and the
+     * search is still shown.
+     */
+    private void recordResubmit(long overrideId, DhdrSearchResult search, String providerNo) {
+        try {
+            persister.recordResubmit(overrideId, search.transactionId(), search.outcome().name(), providerNo,
+                    clock.instant());
+        } catch (RuntimeException notRecorded) {
+            LOGGER.warn("The search after a consent override was not linked to it: {}",
+                    notRecorded.getClass().getName());
+        }
+    }
+
+    /**
      * Records the viewlet's codes on its latest attempt. This is bookkeeping: a failure is logged
      * and does not stop the {@code Patient-close} that follows, which the session may still owe;
      * once the decision is finished, a report sent again would no longer send it.
@@ -846,40 +915,87 @@ public class DhdrConsentOverrideService {
     }
 
     /**
-     * The answer to any ending reported for a superseded decision. Its close is sent once when it is
-     * recorded as not sent, the session ran under the grant this request runs under, and it is
-     * the user's latest session opened under that grant, so the topic cannot hold a later patient.
+     * The answer to any ending reported for a superseded decision: its close is sent by the
+     * superseded window's rule ({@link #closeSuperseded}), under a time budget of this request's own.
      */
     private DhdrConsentStep closeFromSupersededWindow(HttpServletRequest request, String providerNo,
             DhdrAvailability availability, DhdrConsentOverride row, Instant now) {
-        DhdrConsentCodes.CloseStatus current = closeStatusOf(row);
-        DhdrConsentStep answer = DhdrConsentStep.of(DhdrConsentStep.Status.OUTCOME_RECORDED, row.getId())
-                .withDecision(DhdrConsentCodes.Decision.CONTINUE)
-                .withFinalOutcome(DhdrConsentCodes.FinalOutcome.SUPERSEDED);
-        if (current != DhdrConsentCodes.CloseStatus.NOT_SENT) {
-            // None was needed, or the take-over sent it and its own window says what became of it:
-            // FAILED can still mean on its way, so this window says nothing about the close.
-            return answer.withOutcome(null, PcoiViewletMessage.NONE, null);
-        }
-        DhdrConsentStep unchanged = answer.withOutcome(current, PcoiViewletMessage.NONE, null);
-        if (row.getGrantId() == null || row.getHubTopic() == null || !availability.isAvailable()) {
+        DhdrConsentCodes.CloseStatus recorded = closeStatusOf(row);
+        DhdrConsentStep unchanged = supersededAnswer(row, recorded == DhdrConsentCodes.CloseStatus.NOT_SENT
+                ? recorded : null);
+        if (recorded != DhdrConsentCodes.CloseStatus.NOT_SENT || row.getGrantId() == null
+                || row.getHubTopic() == null || !availability.isAvailable()) {
             return unchanged;
         }
         DhdrConnection connection = gatewayService.connect(request);
         if (!connection.isReady() || row.getGrantId() != connection.context().grantId()) {
             return unchanged;
         }
+        CmsEndpoint endpoint = cmsEndpointResolver.resolve(availability.settings().cmsToolbarKey(),
+                connection.context().parameters());
+        Optional<DhdrPatientIdentity> identity = identityLoader.load(row.getDemographicNo());
+        if (!endpoint.isUsable() || identity.isEmpty() || !identity.get().missingForConsentContext().isEmpty()) {
+            return unchanged;
+        }
+        return closeSuperseded(callScope(request, connection, endpoint, DhdrTimeBudget.startingAt(now), providerNo),
+                row, identity.get(), providerNo).orElse(unchanged);
+    }
+
+    /**
+     * The superseded window's rule (section 6.2): a superseded session's {@code Patient-close} is
+     * sent once, under the scope given, when it is recorded as not sent, the session ran under the
+     * scope's grant, and it is the user's latest session opened under that grant, so the topic
+     * cannot hold a later patient. The claim records the close as on its way before it is sent, so
+     * no other report sends it too.
+     *
+     * @param scope    CmsCallScope the calls the close goes out under
+     * @param row      DhdrConsentOverride the superseded decision
+     * @param identity DhdrPatientIdentity the patient its {@code Patient-open} carried
+     * @return Optional&lt;DhdrConsentStep&gt; {@code OUTCOME_RECORDED} with what is known of the close,
+     *         or empty when the scope had no time left for it and nothing was sent
+     */
+    private Optional<DhdrConsentStep> closeSuperseded(CmsCallScope scope, DhdrConsentOverride row,
+            DhdrPatientIdentity identity, String providerNo) {
+        DhdrConsentCodes.CloseStatus recorded = closeStatusOf(row);
+        if (recorded != DhdrConsentCodes.CloseStatus.NOT_SENT) {
+            // None was needed, or the take-over or another report sent it and says what became of
+            // it: FAILED can still mean on its way, so this answer says nothing about the close.
+            return Optional.of(supersededAnswer(row, null));
+        }
+        DhdrConsentStep unchanged = supersededAnswer(row, recorded);
+        if (row.getGrantId() == null || row.getHubTopic() == null || row.getGrantId() != scope.context().grantId()) {
+            return Optional.of(unchanged);
+        }
         Optional<DhdrConsentOverride> latest = loader.findLatestOpenedUnder(row.getGrantId(), providerNo, null);
         if (latest.isEmpty() || !latest.get().getId().equals(row.getId())) {
-            return unchanged;
+            return Optional.of(unchanged);
+        }
+        if (!scope.mayStartCall(clock.instant(), 0)) {
+            return Optional.empty();
         }
         Optional<DhdrConsentOverride> claimed = claim(row, providerNo);
         if (claimed.isEmpty()) {
-            return unchanged;
+            // Another report claimed it first: that one sends it and says what became of it.
+            return Optional.of(supersededAnswer(row, null));
         }
-        Optional<DhdrConsentCodes.CloseStatus> sent = sendClose(request, connection, availability.settings(),
-                claimed.get(), DhdrTimeBudget.startingAt(now), CmsAttempts.once(0), providerNo);
-        return sent.map(status -> unchanged.withOutcome(status, PcoiViewletMessage.NONE, null)).orElse(unchanged);
+        DhdrConsentCodes.CloseStatus sent = sendClose(scope, claimed.get(), identity, CmsAttempts.once(0),
+                providerNo);
+        if (sent == DhdrConsentCodes.CloseStatus.NOT_SENT) {
+            release(claimed.get(), recorded, providerNo);
+            return Optional.empty();
+        }
+        return Optional.of(supersededAnswer(row, sent));
+    }
+
+    /**
+     * @param close DhdrConsentCodes.CloseStatus what to say of the close, or {@code null} for nothing
+     * @return DhdrConsentStep the answer to a report for a superseded decision
+     */
+    private static DhdrConsentStep supersededAnswer(DhdrConsentOverride row, DhdrConsentCodes.CloseStatus close) {
+        return DhdrConsentStep.of(DhdrConsentStep.Status.OUTCOME_RECORDED, row.getId())
+                .withDecision(DhdrConsentCodes.Decision.CONTINUE)
+                .withFinalOutcome(DhdrConsentCodes.FinalOutcome.SUPERSEDED)
+                .withOutcome(close, PcoiViewletMessage.NONE, null);
     }
 
     /**
@@ -899,10 +1015,15 @@ public class DhdrConsentOverrideService {
         if (!endpoint.isUsable() || identity.isEmpty() || !identity.get().missingForConsentContext().isEmpty()) {
             return Optional.empty();
         }
-        CmsCallScope scope = new CmsCallScope(request, connection.context(), connection.gatewayClientId(),
-                connection.wholeCall(), providerNo, CLINICAL_OBJECT, CLINICAL_RIGHTS, endpoint,
-                budget.endsAt(), 0);
-        return Optional.of(sendClose(scope, row, identity.get(), attempts, providerNo));
+        return Optional.of(sendClose(callScope(request, connection, endpoint, budget, providerNo), row,
+                identity.get(), attempts, providerNo));
+    }
+
+    /** The calls of a request that sends only a close, within the budget given. */
+    private static CmsCallScope callScope(HttpServletRequest request, DhdrConnection connection, CmsEndpoint endpoint,
+            DhdrTimeBudget budget, String providerNo) {
+        return new CmsCallScope(request, connection.context(), connection.gatewayClientId(), connection.wholeCall(),
+                providerNo, CLINICAL_OBJECT, CLINICAL_RIGHTS, endpoint, budget.endsAt(), 0);
     }
 
     /** Sends the close under a scope already built, and records what became of it. */
@@ -1054,7 +1175,7 @@ public class DhdrConsentOverrideService {
         Optional<DhdrConsentOverride> closed = close(row, DhdrConsentCodes.FinalOutcome.NOT_STARTED, needed,
                 providerNo, now);
         if (closed.isEmpty()) {
-            return conflict(row);
+            return afterLostRace(row, providerNo);
         }
         DhdrConsentOverride finished = closed.get();
         if (scope != null && needed == DhdrConsentCodes.CloseStatus.NOT_SENT && finished.getHubTopic() != null
@@ -1074,7 +1195,7 @@ public class DhdrConsentOverrideService {
         return close(row, DhdrConsentCodes.FinalOutcome.CONNECTION_CHANGED,
                 DhdrConsentOverridePersister.neededClose(row), providerNo, now)
                 .map(DhdrConsentOverrideService::connectionChangedStep)
-                .orElseGet(() -> conflict(row));
+                .orElseGet(() -> afterLostRace(row, providerNo));
     }
 
     private static DhdrConsentStep connectionChangedStep(DhdrConsentOverride closed) {

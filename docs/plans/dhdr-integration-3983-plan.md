@@ -991,11 +991,14 @@ sequenceDiagram
 - **Taking over**, in this order. First the other session is marked superseded, in one
   conditional update, so that of two requests taking over at once only one proceeds. The
   other is answered 409 when it meets the session just superseded, or is offered the
-  session the first one opened, which it did not name. Then its `Patient-close` is tried once, with no repeat, when
+  session the first one opened, which it did not name; when it read before the first had
+  opened its patient and found nothing open, the database's unique key refuses its open and
+  it is offered the first's session the same way. Then its `Patient-close` is tried once, with no repeat, when
   that session's grant is the one this action is bound to; under any other grant the close
   cannot be sent and is recorded as not sent. Then the new sequence runs, whatever became
   of that close. A close that failed or went unanswered is recorded on the superseded
-  session and named in the answer to the user. Where the two sessions do not share a
+  session and named in the answer to the user, in the viewlet window when the new step goes
+  on to it. Where the two sessions do not share a
   topic, the old topic is out of reach of the new session; the superseded window, which
   still holds it, sends that close itself (below). Where they do,
   the new `Patient-open` arrives at a topic that may still hold the other patient; what
@@ -1030,18 +1033,31 @@ sequenceDiagram
   result on the superseded row. Otherwise it changes nothing. A take-over in the same
   browser sends the close itself, so its supersede write records the close as sent and not
   yet answered (`FAILED`) and the take-over then records the result; the superseded
-  window, reporting meanwhile, therefore never sends a second close. Any ending the window
+  window, reporting meanwhile, therefore never sends a second close. A report that sends
+  the close claims it first, in one conditional write that records it as on its way, so two
+  of the window's reports that cross send it once; a claim that ends up sending nothing (no
+  time left in the request) gives the close back as it was. The close of a same-browser
+  take-over can still reach Ontario Health before a `Patient-open` the other window's
+  request sent at the same moment; the developer guide lists that race under its known
+  limits. Any ending the window
   reports is taken as that report, whatever it names: an ending decided before the window
   learned of the take-over can cross it, or be sent again after it. No search follows, and
   an ending's report is the only request a superseded decision still accepts: any other is
-  answered 409. The viewlet's codes in that report are kept on its attempt; recording them
-  never stops the close. A step taken over while its own context sequence ran (its
+  answered 409. (A load record that arrives after the ending is still written before that
+  409, as section 6.4 says.) The viewlet's codes in that report are kept on its attempt;
+  recording them never stops the close, and no bookkeeping write that fails after a call
+  changes the answer. A step taken over while its own context sequence ran (its
   `Patient-open` or consent targets on their way) is answered by the same rule by that
-  request, which holds the grant its patient was just opened under, so no consent targets
-  follow and the close is sent once. A window that cannot reach CARLOS stays as it is until
+  request, which holds the grant and the patient its open was just sent with, so no consent
+  targets follow and the close is sent once, within that request's own time budget. When the
+  budget has no room left for it, the answer says only that the step was taken over, and the
+  page's report sends the close under a fresh budget. The same holds when one of the
+  sequence's own writes finds the step taken over; one that finds the step ended another way
+  is answered as finished. A window that cannot reach CARLOS stays as it is until
   it can. A page that learns of the take-over from any answer reports it the same way,
   whether from the session check, a load record or a context request; one learned while a
-  request is on its way is reported once that request is answered. When the session check
+  request is on its way is reported once that request is answered, unless that answer is
+  itself the report (`OUTCOME_RECORDED`), which the page then shows. When the session check
   meets a sign-in page, the window showing the step says the CARLOS session has ended and
   keeps the buttons that can still end the step.
 - **A session left open.** The page reports the close whenever it can: after the viewlet's
@@ -1058,9 +1074,13 @@ sequenceDiagram
   prompt still waiting when a newer search starts is dropped, since that search brings its
   own. A
   decision or context request still on its way, either of which can send `Patient-open`, is
-  never overtaken: a search or an organisation switch meanwhile is held as the step's
+  not overtaken by the page: a search or an organisation switch meanwhile is held as the step's
   ending and reported once that answer comes, a prompt that comes meanwhile waits, and no
-  session check is sent until then. An organisation switch held while a lost Continue is
+  session check is sent until then. (A request whose answer was lost may still be running
+  on the server when the user ends the step; the developer guide lists that race under its
+  known limits.) A context request answered 409 while the step is still open, because
+  another of the step's requests is running, ends the step and reports it, and the window
+  says why. An organisation switch held while a lost Continue is
   sent again, whose answer is lost too, leaves the prompt as it was, as a switch before
   Continue would. When the answer shows that nothing can be open, the
   step simply ends. A Continue whose answer was lost is found by the user's next choice for
@@ -1164,7 +1184,11 @@ stored.
 - If three loads in a row fail, the user is told the viewlet could not be opened, the
   operation is cancelled, and `Patient-close` is sent. A load that works starts the count
   again, so a **Reload** of a viewlet that has loaded has three loads of its own. The decision is then finished (section 6.2): to
-  try again the user searches again.
+  try again the user searches again. The page reports that ending at once, so the third
+  load's record can reach the server after it. It is still written, as one of the three
+  attempts, when the decision ended because the viewlet did not load and that load is not
+  already recorded; a block that arrives after any other ending is recorded on the attempt
+  that loaded. The request is still answered 409, since the decision has finished.
 - Once the frame has loaded, CARLOS does not time the viewlet and waits for its result
   (VF04.02). A cross-origin frame cannot be inspected, so "Reload" and "Close" stay
   available to the user throughout. If the viewlet later navigates to an origin the page
@@ -2083,10 +2107,16 @@ the published profiles; no provincial example file is copied):
   under that grant; nothing sent or changed when any of the three does not hold; no
   search after it; a second report changing nothing; another ending reported after the
   take-over answered the same way; the viewlet's codes kept, and the close still sent when
-  they cannot be recorded. Of two take-overs at once, the second answered 409, or offered
-  the session the first opened, with nothing sent. A step taken over while its
-  `Patient-open` or consent targets were on their way: no consent targets, its close sent
-  once.
+  they cannot be recorded. Two of the window's reports that cross sending the close once;
+  a claim that sent nothing giving the close back as it was; a close result that cannot be
+  recorded leaving the answer unchanged. Of two take-overs at once, the second answered
+  409, or offered the session the first opened, with nothing sent. A step taken over while
+  its `Patient-open` or consent targets were on their way: no consent targets, its close
+  sent once under that request's own time budget and with the patient its open carried;
+  with no time left, answered as taken over with nothing claimed; a write of the sequence
+  that finds the step taken over sending the close the same way, and one that finds it
+  ended answered as finished. A write that loses its race to a take-over answered with the
+  take-over, so the page reports it.
 - A sequence that stops part-way: a session open from the first attempt at `Patient-open`,
   acknowledged or not; `Patient-close` sent on Cancel, on another search and on the page
   leaving before the viewlet opened; none sent when `Patient-open` was never attempted.
@@ -2095,14 +2125,19 @@ the published profiles; no provincial example file is copied):
   running in each case; two take-overs at once, one answered 409; a take-over naming a
   session other than the one open closing nothing and offering the open one; a retry not
   sending the old close again. A block reported after the viewlet's ending still recorded
-  on the attempt that loaded. `dhdr/consentSession`: current, superseded and closed sessions,
+  on the attempt that loaded. A third failed or blocked load arriving after the decision
+  ended as not loaded recorded once, not again when already recorded, not at all after any
+  other ending, and the answer unchanged when that write fails. A search after an override
+  shown even when linking it to the decision fails. `dhdr/consentSession`: current, superseded and closed sessions,
   another user's session refused; the request with the polling marker not counted as user
   activity by any of the three timers, and the same request without it counted by each.
 - A `Patient-open` refused with a 4xx: with an earlier session under the same grant whose
   close was not sent or not acknowledged, that close sent once more and the open once
   more, and the earlier session's record corrected when the close is acknowledged; with no
   such session, or when refused again, the code and reason shown with Try again and
-  Connect ONE ID; nothing repeated when the time budget does not cover both calls.
+  Connect ONE ID; nothing repeated when the time budget does not cover both calls; the
+  earlier close recorded as on its way while it is sent, and given back as it was when
+  nothing was sent.
 - Reply size: every DHDR search passing the 4 MiB limit; a reply over it shown as "narrow
   the search period" with no "try again", and logged with its reason.
 - `DhdrPrivilegesUnitTest`: each constant seeded and granted in the migration.
@@ -2224,6 +2259,10 @@ picker's announcement and on a "superseded" answer to the 15-second check; the t
 on the ONE ID connection shown in the viewlet window; the inactivity notice, its warning
 and **Stay signed in** sending a request without the polling marker; the fixed end of a
 session opened with ONE ID shown with no button; and a superseded window reporting once.
+It also asserts that a context request answered with a conflict while the step is open
+ends and reports the step and says why; that a take-over going on to the viewlet shows
+there what became of the other session's close; and that a take-over held for an answer
+that was itself the report is not reported again.
 For the reconnect it asserts the form carrying `returnDestination` and no organisation;
 the note written by the page's own connect and by every Connect button, a consent step's
 included; a trip to another origin and back ending on `dhdr/resume` and then on the

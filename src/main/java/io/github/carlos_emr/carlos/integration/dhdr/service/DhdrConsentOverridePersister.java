@@ -46,8 +46,11 @@ import java.util.Optional;
  * moved on, which another request for the same decision changed meanwhile, is left alone and
  * the answer is empty; a change that loses that race at the moment it is written fails with the
  * persistence layer's optimistic-lock exception, which the caller treats the same way. Two
- * concurrent requests can therefore never both close, take over or send the close of one
- * session. The two unique keys of the table are left to the database: a second decision for one
+ * concurrent requests can therefore never both close or take over one session. A request about
+ * to send a close it did not just write (a take-over, a claim) records it as on its way in the
+ * same write, so the superseded window's rule, which sends only a close recorded as not sent,
+ * does not send it too from a request that reads the row afterwards. The two unique keys
+ * of the table are left to the database: a second decision for one
  * search, or a second open session for one user, fails with the database's exception, and the
  * caller reads the row that won.</p>
  *
@@ -264,21 +267,53 @@ public class DhdrConsentOverridePersister {
     }
 
     /**
-     * Claims the right to send a finished session's {@code Patient-close} once more: only the
-     * request whose claim succeeds sends it.
+     * Claims the right to send a finished session's {@code Patient-close} once more, and records
+     * the close as on its way in the same write ({@code FAILED}: sent and not yet answered), as a
+     * take-over does. Only the request whose claim succeeds sends it. A request that reads the row
+     * after the claim finds no close recorded as not sent, so the superseded window's rule, which
+     * sends only such a close, cannot send it a second time. The caller then records what became
+     * of the close it sent, or, when it sent nothing, gives the claim back with
+     * {@link #releaseClose}.
      *
      * @param overrideId long the decision
      * @param version    long the version the caller read
      * @param providerNo String the signed-in user
      * @param now        Instant the current time
-     * @return Optional&lt;DhdrConsentOverride&gt; the row, or empty when another request got there
-     *         first or the session is not finished
+     * @return Optional&lt;DhdrConsentOverride&gt; the row as claimed, or empty when another request got
+     *         there first, the session is not finished, or its close is recorded as neither not
+     *         sent nor failed
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<DhdrConsentOverride> claimClose(long overrideId, long version, String providerNo, Instant now) {
         return current(overrideId, version)
-                .filter(row -> row.getFinalOutcome() != null)
-                .map(row -> save(row, providerNo, now));
+                .filter(row -> row.getFinalOutcome() != null && isOwedClose(row.getPatientCloseStatus()))
+                .map(row -> {
+                    row.setPatientCloseStatus(DhdrConsentCodes.CloseStatus.FAILED.name());
+                    return save(row, providerNo, now);
+                });
+    }
+
+    /**
+     * Gives back a claim that sent nothing (the time left did not allow the call): the close is
+     * recorded as it was before the claim. A row another request changed since is left alone.
+     *
+     * @param overrideId long the decision
+     * @param version    long the version {@link #claimClose} returned
+     * @param before     DhdrConsentCodes.CloseStatus the close status the claim replaced
+     * @param providerNo String the signed-in user
+     * @param now        Instant the current time
+     * @return Optional&lt;DhdrConsentOverride&gt; the row, or empty when it moved on
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Optional<DhdrConsentOverride> releaseClose(long overrideId, long version,
+            DhdrConsentCodes.CloseStatus before, String providerNo, Instant now) {
+        Objects.requireNonNull(before, "before");
+        return current(overrideId, version)
+                .filter(row -> DhdrConsentCodes.CloseStatus.FAILED.name().equals(row.getPatientCloseStatus()))
+                .map(row -> {
+                    row.setPatientCloseStatus(before.name());
+                    return save(row, providerNo, now);
+                });
     }
 
     /**
@@ -328,6 +363,12 @@ public class DhdrConsentOverridePersister {
     public static DhdrConsentCodes.CloseStatus neededClose(DhdrConsentOverride row) {
         return row.getPatientOpenedAt() == null
                 ? DhdrConsentCodes.CloseStatus.NOT_NEEDED : DhdrConsentCodes.CloseStatus.NOT_SENT;
+    }
+
+    /** A close not sent, or sent and not acknowledged, is one the session may still owe. */
+    private static boolean isOwedClose(String closeStatus) {
+        return DhdrConsentCodes.CloseStatus.NOT_SENT.name().equals(closeStatus)
+                || DhdrConsentCodes.CloseStatus.FAILED.name().equals(closeStatus);
     }
 
     private Optional<DhdrConsentOverride> current(long overrideId, long version) {

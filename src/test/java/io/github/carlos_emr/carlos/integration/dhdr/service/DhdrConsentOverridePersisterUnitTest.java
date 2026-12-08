@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -677,28 +678,45 @@ class DhdrConsentOverridePersisterUnitTest {
     @DisplayName("claimClose")
     class ClaimClose {
 
-        @Test
-        @DisplayName("should claim a finished session's close by writing only the update stamp")
-        void shouldClaimFinishedRow_whenVersionMatches() {
+        @ParameterizedTest
+        @EnumSource(value = DhdrConsentCodes.CloseStatus.class, names = {"NOT_SENT", "FAILED"})
+        @DisplayName("should claim a finished session's owed close by recording it as on its way")
+        void shouldRecordCloseOnItsWay_whenClaimed(DhdrConsentCodes.CloseStatus owed) {
             DhdrConsentOverride row = storedFinished();
+            row.setPatientCloseStatus(owed.name());
 
             Optional<DhdrConsentOverride> result = persister.claimClose(OVERRIDE_ID, VERSION, PROVIDER, NOW);
 
             assertThat(result).containsSame(row);
             assertThat(row.getState()).isEqualTo("CLOSED");
             assertThat(row.getFinalOutcome()).isEqualTo("OVERRIDE_REPORTED");
-            assertThat(row.getPatientCloseStatus()).isEqualTo("ACKNOWLEDGED");
+            assertThat(row.getPatientCloseStatus()).isEqualTo("FAILED");
             assertThat(row.getCompletedAt()).isEqualTo(EARLIER);
             assertStampedAndFlushed(row);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = DhdrConsentCodes.CloseStatus.class, names = {"ACKNOWLEDGED", "NOT_NEEDED"})
+        @DisplayName("should answer empty for a session that owes no close")
+        void shouldReturnEmpty_whenNoCloseIsOwed(DhdrConsentCodes.CloseStatus settled) {
+            DhdrConsentOverride row = storedFinished();
+            row.setPatientCloseStatus(settled.name());
+
+            assertThat(persister.claimClose(OVERRIDE_ID, VERSION, PROVIDER, NOW)).isEmpty();
+
+            assertThat(row.getPatientCloseStatus()).isEqualTo(settled.name());
+            assertNotWritten(row);
         }
 
         @Test
         @DisplayName("should answer empty when another request claimed the close first")
         void shouldReturnEmpty_whenVersionMoved() {
             DhdrConsentOverride row = storedFinished();
+            row.setPatientCloseStatus(DhdrConsentCodes.CloseStatus.NOT_SENT.name());
 
             assertThat(persister.claimClose(OVERRIDE_ID, MOVED_ON, PROVIDER, NOW)).isEmpty();
 
+            assertThat(row.getPatientCloseStatus()).isEqualTo("NOT_SENT");
             assertNotWritten(row);
         }
 
@@ -710,6 +728,60 @@ class DhdrConsentOverridePersisterUnitTest {
             assertThat(persister.claimClose(OVERRIDE_ID, VERSION, PROVIDER, NOW)).isEmpty();
 
             assertNotWritten(row);
+        }
+    }
+
+    @Nested
+    @DisplayName("releaseClose")
+    class ReleaseClose {
+
+        @ParameterizedTest
+        @EnumSource(value = DhdrConsentCodes.CloseStatus.class, names = {"NOT_SENT", "FAILED"})
+        @DisplayName("should record the close as it was before a claim that sent nothing")
+        void shouldRestoreCloseStatus_whenClaimSentNothing(DhdrConsentCodes.CloseStatus before) {
+            DhdrConsentOverride row = storedFinished();
+            row.setPatientCloseStatus(DhdrConsentCodes.CloseStatus.FAILED.name());
+
+            Optional<DhdrConsentOverride> result = persister.releaseClose(OVERRIDE_ID, VERSION, before, PROVIDER, NOW);
+
+            assertThat(result).containsSame(row);
+            assertThat(row.getPatientCloseStatus()).isEqualTo(before.name());
+            assertThat(row.getFinalOutcome()).isEqualTo("OVERRIDE_REPORTED");
+            assertStampedAndFlushed(row);
+        }
+
+        @Test
+        @DisplayName("should leave a row another request changed since the claim")
+        void shouldReturnEmpty_whenVersionMoved() {
+            DhdrConsentOverride row = storedFinished();
+            row.setPatientCloseStatus(DhdrConsentCodes.CloseStatus.FAILED.name());
+
+            assertThat(persister.releaseClose(OVERRIDE_ID, MOVED_ON, DhdrConsentCodes.CloseStatus.NOT_SENT, PROVIDER,
+                    NOW)).isEmpty();
+
+            assertThat(row.getPatientCloseStatus()).isEqualTo("FAILED");
+            assertNotWritten(row);
+        }
+
+        @Test
+        @DisplayName("should leave a close whose result was recorded since the claim")
+        void shouldReturnEmpty_whenCloseResultRecorded() {
+            DhdrConsentOverride row = storedFinished();
+
+            assertThat(persister.releaseClose(OVERRIDE_ID, VERSION, DhdrConsentCodes.CloseStatus.NOT_SENT, PROVIDER,
+                    NOW)).isEmpty();
+
+            assertThat(row.getPatientCloseStatus()).isEqualTo("ACKNOWLEDGED");
+            assertNotWritten(row);
+        }
+
+        @Test
+        @DisplayName("should reject a missing earlier status before reading")
+        void shouldRejectMissingStatus_beforeReading() {
+            assertThatThrownBy(() -> persister.releaseClose(OVERRIDE_ID, VERSION, null, PROVIDER, NOW))
+                    .isInstanceOf(NullPointerException.class);
+
+            verifyNoInteractions(dao);
         }
     }
 

@@ -1858,6 +1858,107 @@ async function run(browser) {
       await consent.close();
     });
 
+    await check('a step another request is running ends with its report, and the page says why', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context);
+      try {
+        state.searchReplies.push(blockedSearch('ref-running'));
+        state.decisionReply = () => consentStep({status: 'CONTEXT_FAILED', overrideRef: 'ovr-running',
+          decision: 'CONTINUE', level: 'danger', message: 'FAKE Patient-open was not acknowledged',
+          actions: ['TRY_AGAIN', 'CANCEL']});
+        await search(consent);
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        const tryAgain = consent.locator('#dhdrConsentNotice [data-consent-action="TRY_AGAIN"]');
+        await tryAgain.waitFor();
+        // The server's answer while another request for the step runs (a Continue sent again).
+        state.contextReply = () => consentStep({status: 'CONFLICT', overrideRef: 'ovr-running',
+          decision: 'CONTINUE', level: 'warning', message: label('dhdr.history.consent.msg.CONFLICT'),
+          actions: ['SEARCH_AGAIN']});
+        await tryAgain.click();
+        await until(() => outcomes('ovr-running').length === 1, 'the ending of the running step');
+        assert.deepEqual(outcomes('ovr-running'), ['CONTEXT_ABANDONED']);
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
+        await consent.waitForFunction((words) => document.getElementById('dhdrConsentNotices').textContent
+          .includes(words), label('dhdr.history.consent.msg.CONFLICT'));
+        assert.equal(await consent.locator('#dhdrConsentNotices [data-consent-action="SEARCH_AGAIN"]').count(), 1);
+        assert.equal(await consent.locator('#dhdrConsentToast').isVisible(), false,
+          'the page said the user cancelled a step it ended itself');
+        consoleWatch.assertClean([/status of 409/]);
+      } finally {
+        state.contextReply = null;
+      }
+      await consent.close();
+    });
+
+    await check('a take-over that goes on to the viewlet says what became of the other session\'s close', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context);
+      try {
+        state.searchReplies.push(blockedSearch('ref-over-viewlet'));
+        state.decisionReply = offeredTakeOver('ovr-over-viewlet');
+        await search(consent);
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        state.contextReply = () => viewletReady('ovr-over-viewlet',
+          {supersededNotice: label('dhdr.history.consent.msg.superseded.FAILED')});
+        await consent.locator('#dhdrConsentNotice [data-consent-action="TAKE_OVER"]').click();
+        await consent.locator('#dhdrViewletModal').waitFor({state: 'visible'});
+        await consent.waitForFunction((words) => document.getElementById('dhdrViewletNotice').textContent
+          .includes(words), label('dhdr.history.consent.msg.superseded.FAILED'));
+        await until(() => attempts('ovr-over-viewlet').length === 1, 'the load record');
+        await consent.locator('#dhdrViewletClose').click();
+        await until(() => outcomes('ovr-over-viewlet').length === 1, 'the close report');
+        assert.deepEqual(outcomes('ovr-over-viewlet'), ['CLOSED_NO_MESSAGE']);
+        consoleWatch.assertClean();
+      } finally {
+        state.contextReply = null;
+      }
+      await consent.close();
+    });
+
+    await check('a held take-over is not reported again when the request\'s answer already reported it', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context, {clock: true});
+      const sessionCheck = gate();
+      const retry = gate();
+      try {
+        state.searchReplies.push(blockedSearch('ref-held-recorded'));
+        state.decisionReply = () => consentStep({status: 'CONTEXT_FAILED', overrideRef: 'ovr-held-recorded',
+          decision: 'CONTINUE', level: 'danger', message: 'FAKE Patient-open was not acknowledged',
+          actions: ['TRY_AGAIN', 'CANCEL']});
+        await search(consent);
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        const tryAgain = consent.locator('#dhdrConsentNotice [data-consent-action="TRY_AGAIN"]');
+        await tryAgain.waitFor();
+        state.sessionReply = held(sessionCheck, () => consentStep({status: 'SESSION_SUPERSEDED',
+          overrideRef: 'ovr-held-recorded'}));
+        const polls = () => calls('dhdr/consentSession')
+          .filter((call) => call.params.overrideRef[0] === 'ovr-held-recorded');
+        await consent.clock.fastForward(15000);
+        await until(() => polls().length === 1, 'the session check');
+        // The server found the take-over while Try again ran, sent the close itself, and its
+        // answer is the report: what became of that close is said, and nothing is reported again.
+        state.contextReply = held(retry, () => consentStep({status: 'OUTCOME_RECORDED',
+          overrideRef: 'ovr-held-recorded', decision: 'CONTINUE', finalOutcome: 'SUPERSEDED', level: 'warning',
+          message: label('dhdr.history.consent.msg.outcome.SUPERSEDED'), actions: ['SEARCH_AGAIN'],
+          closeNotice: label('dhdr.history.consent.msg.close.FAILED')}));
+        await tryAgain.click();
+        await until(() => calls('dhdr/consentContext').some((call) => call.params.overrideRef[0] === 'ovr-held-recorded'),
+          'Try again');
+        sessionCheck.open();
+        await consent.waitForTimeout(300);
+        retry.open();
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
+        await consent.waitForFunction((words) => document.getElementById('dhdrConsentNotices').textContent
+          .includes(words), label('dhdr.history.consent.msg.close.FAILED'));
+        await consent.waitForTimeout(300);
+        assert.deepEqual(outcomes('ovr-held-recorded'), [], 'a take-over the answer reported was reported again');
+        consoleWatch.assertClean();
+      } finally {
+        sessionCheck.open();
+        retry.open();
+        state.sessionReply = null;
+        state.contextReply = null;
+      }
+      await consent.close();
+    });
+
     await check('an organisation switch while a lost Continue is sent again keeps the prompt', async () => {
       const {page: consent, console: consoleWatch} = await openHistory(context);
       const again = gate();
