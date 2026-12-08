@@ -10,13 +10,21 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @DisplayName("APCache lookup parameter resolver")
 @Tag("unit")
 @Tag("fast")
 @Tag("eform")
-class ApCacheLookupParameterResolverUnitTest {
+class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should resolve the form id from the add/edit viewer's plain parameter")
@@ -89,5 +97,74 @@ class ApCacheLookupParameterResolverUnitTest {
         request.setParameter("efmdemographic_no", "2");
 
         assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("1");
+    }
+
+    /** A saved form row of form 12 for patient 101, as a reopened form's fdid names it. */
+    private EFormDataDao savedFormRow(int fdid) {
+        EFormDataDao savedForms = createAndRegisterMock(EFormDataDao.class);
+        EFormData saved = new EFormData();
+        saved.setFormId(12);
+        saved.setDemographicId(101);
+        when(savedForms.find((Object) fdid)).thenReturn(saved);
+        return savedForms;
+    }
+
+    @Test
+    @DisplayName("should read the form and patient from the saved row when a reopened form sends only fdid")
+    void shouldResolveFormAndPatient_fromTheSavedFormRow() {
+        // A form reopened from the chart is efmshowform_data?fdid=..&appointment=..&parentAjaxId=..,
+        // and APCache.js forwards that query with every lookup.
+        savedFormRow(345);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("oscarAPCacheLookupType", "medications");
+        request.setParameter("key", "medications");
+        request.setParameter("fdid", "345");
+        request.setParameter("appointment", "0");
+        request.setParameter("parentAjaxId", "eforms");
+
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isEqualTo("12");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("101");
+    }
+
+    @Test
+    @DisplayName("should take the patient from the saved row, not from a patient named alongside its fdid")
+    void shouldIgnoreQueryPatient_whenTheFormComesFromTheSavedRow() {
+        savedFormRow(345);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("fdid", "345");
+        request.setParameter("demographic_no", "202");
+
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("101");
+    }
+
+    @Test
+    @DisplayName("should not read the saved row when the request names its form id")
+    void shouldKeepQueryFormAndPatient_whenFidIsPresent() {
+        EFormDataDao savedForms = savedFormRow(345);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("fid", "7");
+        request.setParameter("fdid", "345");
+        request.setParameter("demographic_no", "202");
+
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isEqualTo("7");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("202");
+        verify(savedForms, never()).find(any());
+    }
+
+    @Test
+    @DisplayName("should refuse the lookup when fdid names no saved form or is not a usable number")
+    void shouldReturnNullFid_whenFdidNamesNoSavedForm() {
+        savedFormRow(345);
+        MockHttpServletRequest missing = new MockHttpServletRequest();
+        missing.setParameter("fdid", "346");
+        MockHttpServletRequest tooLarge = new MockHttpServletRequest();
+        tooLarge.setParameter("fdid", "99999999999");
+        MockHttpServletRequest malformed = new MockHttpServletRequest();
+        malformed.setParameter("fdid", "345 or 1=1");
+
+        assertThat(ApCacheLookupParameterResolver.resolveFid(missing)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(missing)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveFid(tooLarge)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveFid(malformed)).isNull();
     }
 }

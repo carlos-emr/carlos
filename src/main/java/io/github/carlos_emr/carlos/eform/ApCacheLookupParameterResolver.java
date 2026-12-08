@@ -25,6 +25,10 @@ import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
 /**
  * Resolves the form and patient identity an interactive APCache lookup runs under.
  *
@@ -38,6 +42,11 @@ import jakarta.servlet.http.HttpServletRequest;
  * APCache fields blank behind the library's "an error has occurred" alert. Both spellings are
  * accepted here; the plain name wins when both are present.</p>
  *
+ * <p>A saved form reopened from the chart ({@code efmshowform_data?fdid=..}) carries neither name,
+ * only the saved form's {@code fdid}. When no form id is given, the form id and the patient are
+ * read from that saved row on the server, so the lookup runs for the form and patient the row
+ * belongs to, never for a patient named alongside it in the query (#6922).</p>
+ *
  * <p>Static utility, no state; not instantiable.</p>
  */
 public final class ApCacheLookupParameterResolver {
@@ -50,23 +59,36 @@ public final class ApCacheLookupParameterResolver {
     /**
      * The eForm id the lookup runs against.
      *
-     * @return the digits-only form id from {@code fid} or, failing that, {@code efmfid}; {@code null}
-     *     when neither carries a numeric value, in which case the caller must refuse the lookup
-     *     rather than construct an {@code EForm} from it
+     * @return the digits-only form id from {@code fid} or, failing that, {@code efmfid}; else the
+     *     form id of the saved form named by {@code fdid}; {@code null} when none of these yields
+     *     one, in which case the caller must refuse the lookup rather than construct an
+     *     {@code EForm} from it
      */
     public static String resolveFid(HttpServletRequest request) {
-        return firstNumeric(request, "fid", "efmfid");
+        String fid = firstNumeric(request, "fid", "efmfid");
+        if (fid != null) {
+            return fid;
+        }
+        EFormData saved = savedForm(request);
+        return saved == null || saved.getFormId() == null ? null : saved.getFormId().toString();
     }
 
     /**
      * The patient the lookup runs for.
      *
-     * @return the first non-blank of {@code demographic_no} and {@code efmdemographic_no}, or
-     *     {@code null} when neither is present. Not validated beyond presence: the value only
+     * @return the patient of the saved form named by {@code fdid} when the form id comes from that
+     *     row; otherwise the first non-blank of {@code demographic_no} and {@code efmdemographic_no},
+     *     or {@code null} when neither is present. Not validated beyond presence: the value only
      *     ever reaches the database as a bound query parameter, and patient-independent forms
      *     legitimately run without one
      */
     public static String resolveDemographicNo(HttpServletRequest request) {
+        if (firstNumeric(request, "fid", "efmfid") == null) {
+            EFormData saved = savedForm(request);
+            if (saved != null) {
+                return saved.getDemographicId() == null ? null : saved.getDemographicId().toString();
+            }
+        }
         for (String name : new String[] {"demographic_no", "efmdemographic_no"}) {
             String value = request.getParameter(name);
             if (value != null && !value.isBlank()) {
@@ -74,6 +96,19 @@ public final class ApCacheLookupParameterResolver {
             }
         }
         return null;
+    }
+
+    /** The saved form the request's {@code fdid} names, or {@code null} when it names none. */
+    private static EFormData savedForm(HttpServletRequest request) {
+        String fdid = firstNumeric(request, "fdid");
+        if (fdid == null) {
+            return null;
+        }
+        try {
+            return SpringUtils.getBean(EFormDataDao.class).find(Integer.valueOf(fdid));
+        } catch (NumberFormatException tooLarge) {
+            return null;
+        }
     }
 
     private static String firstNumeric(HttpServletRequest request, String... names) {

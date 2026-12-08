@@ -39,7 +39,8 @@
 
     // Validate fid: must be digits to prevent NumberFormatException in EForm constructor.
     // Accepts fid (the add/edit viewer's query string) or efmfid (the save result view's
-    // form-action query string, which APCache.js forwards verbatim); see the resolver.
+    // form-action query string, which APCache.js forwards verbatim), or reads the form id and
+    // patient from the saved row a reopened form's fdid names; see the resolver.
     String fid = ApCacheLookupParameterResolver.resolveFid(request);
     if (fid == null) {
         response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid fid");
