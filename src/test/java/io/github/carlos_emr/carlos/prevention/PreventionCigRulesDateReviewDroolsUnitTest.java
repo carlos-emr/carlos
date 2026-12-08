@@ -193,4 +193,26 @@ class PreventionCigRulesDateReviewDroolsUnitTest {
 
         assertThat(infant.getCalendarDaysSinceLast("Rota-1")).isEqualTo(-1);
     }
+
+    @Test
+    void shouldReturnMinusOneForAgeAtLastRecord_whenImportedDateRequiresReview() {
+        Prevention adult = patientBornYearsAgo(30);
+        adult.addPreventionItem(imported("Tdap", 2 * 365, null));
+        adult.addPreventionItem(imported("Tdap", 365, "YYYY"));
+
+        assertThat(adult.getAgeInMonthsAtLastRecord("Tdap")).isEqualTo(-1);
+    }
+
+    @Test
+    void shouldTakeTheLatestRecordOfAnyOutcome_forAgeAtLastRecord() {
+        // Out of date order, with an undated record: the refusal at 25 is the latest record, though not a dose given.
+        Prevention adult = new Prevention("F", java.sql.Date.valueOf(LocalDate.of(2000, 1, 15)));
+        adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2025, 2, 15)), null, null, "1"));
+        adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2014, 1, 15)), null, null, "0"));
+        adult.addPreventionItem(new PreventionItem("Tdap", null, null, null, "0"));
+
+        assertThat(adult.getAgeInMonthsAtLastRecord("Tdap")).isEqualTo(301);
+        assertThat(adult.getAgeInMonthsLastPreventionTypeGiven("Tdap")).isEqualTo(168);
+        assertThat(adult.getAgeInMonthsAtLastRecord("Td")).isEqualTo(-1);
+    }
 }

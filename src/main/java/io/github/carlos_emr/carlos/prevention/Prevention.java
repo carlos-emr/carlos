@@ -513,6 +513,26 @@ public class Prevention {
         return getNumMonths(DOB, getLastPreventionDate(preventionType));
     }
 
+    /**
+     * The patient's age in whole months at the latest record of one type, whatever its outcome: a dose given, a
+     * refusal or "ineligible". {@link #getAgeInMonthsLastPreventionTypeGiven} counts doses given only; this is for a
+     * rule where a refusal on file is how the reminder is dismissed (the adult Tdap, #5048).
+     *
+     * @param preventionType the prevention type
+     * @return the age in months, or -1 when there is no dated record or one needs its date reviewed (a synthetic
+     *         anchor cannot say which record came last)
+     */
+    public int getAgeInMonthsAtLastRecord(String preventionType) {
+        Date latest = null;
+        for (Object item : getPreventionData(preventionType)) {
+            PreventionItem record = (PreventionItem) item;
+            if (record.requiresDateReview()) return -1;
+            Date recorded = record.getDatePreformed();
+            if (recorded != null && (latest == null || recorded.after(latest))) latest = recorded;
+        }
+        return getNumMonths(DOB, latest);
+    }
+
     private String getStrDate(Date d) {
         if (d == null) {
             return null;

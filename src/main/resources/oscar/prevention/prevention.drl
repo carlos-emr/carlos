@@ -133,12 +133,14 @@ import io.github.carlos_emr.carlos.prevention.PreventionItem;
 // An absent prevention type gives -1 for its age at the last dose and for the months since it.
 // --------------------------------------------------------------------------
 
-// The adult Tdap is due: 18 or older, no Tdap or Tdap-IPV given at 18 years (216 months) or later, and the Tdap not
-// marked "never remind". Used by "Tdap 3", and by "Td 1" and "Td 2", which wait while it is due.
+// The adult Tdap is due: 18 or older, no Tdap or Tdap-IPV record at 18 years (216 months) or later, and the Tdap not
+// marked "never remind". Used by "Tdap 3", and by "Td 1" and "Td 2", which wait while it is due. Any record counts,
+// given, refused or "ineligible": a refusal is how the adult Tdap is dismissed, after which the Td clock takes over.
+// (getAgeInMonthsLastPreventionTypeGiven counts doses given only.)
 function boolean adultTdapDue(Prevention prev) {
     return prev.getAgeInYears() >= 18
-        && prev.getAgeInMonthsLastPreventionTypeGiven("Tdap") < 216
-        && prev.getAgeInMonthsLastPreventionTypeGiven("Tdap-IPV") < 216
+        && prev.getAgeInMonthsAtLastRecord("Tdap") < 216
+        && prev.getAgeInMonthsAtLastRecord("Tdap-IPV") < 216
         && !prev.isPreventionNever("Tdap");
 }
 
@@ -440,9 +442,11 @@ rule "Rota 1"
         prev : Prevention()
         eval( prev.getAgeInMonths() >= 2 )
         eval( ageInDays(prev) < 105 )
-        eval( prev.getNumberOfPreventionType("Rota")
-            + prev.getNumberOfPreventionType("Rota-1")
-            + prev.getNumberOfPreventionType("Rota-5")
+        // No rotavirus record at all: a refusal or "ineligible" record stops the first-dose reminder too.
+        // (getNumberOfPreventionType counts doses given only.)
+        eval( prev.getPreventionData("Rota").size()
+            + prev.getPreventionData("Rota-1").size()
+            + prev.getPreventionData("Rota-5").size()
             == 0 )
         eval( !prev.isPreventionNever("Rota") )
     then
