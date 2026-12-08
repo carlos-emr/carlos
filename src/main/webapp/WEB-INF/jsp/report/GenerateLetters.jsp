@@ -53,6 +53,9 @@
         import="io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.report.data.*, java.net.*" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString" %>
 <%@ page import="io.github.carlos_emr.carlos.report.data.ManageLetters" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -76,7 +79,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title><fmt:message key="report.GenerateLetters.title"/></title>
         <!-- i18n -->
 
@@ -205,7 +208,12 @@
                 <table class="TopStatusBar">
                     <tr>
                         <td><fmt:message key="report.GenerateLetters.chooseLetter"/></td>
-                        <td>&nbsp; <a href="${pageContext.request.contextPath}/report/ViewManageLetters"><fmt:message key="report.GenerateLetters.manage"/></a></td>
+                        <td>
+                            <% if (PatientLetterTemplateAccess.canManage(SpringUtils.getBean(SecurityInfoManager.class),
+                                    LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
+                            &nbsp; <a href="${pageContext.request.contextPath}/report/ViewManageLetters"><fmt:message key="report.GenerateLetters.manage"/></a>
+                            <% } %>
+                        </td>
                         <td style="text-align: right">
                             <a
                                     href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
@@ -241,14 +249,21 @@
                 <%
                     ManageLetters mLetter = new ManageLetters();
                     ArrayList list = mLetter.getActiveReportList();
+                    ArrayList usableList = new ArrayList();
+                    for (int i = 0; i < list.size(); i++) {
+                        Hashtable candidate = (Hashtable) list.get(i);
+                        if (Boolean.TRUE.equals(candidate.get("usable"))) {
+                            usableList.add(candidate);
+                        }
+                    }
 
-                    if (list.size() > 0) {%>
+                    if (usableList.size() > 0) {%>
 
 
                 <div><fmt:message key="report.GenerateLetters.selectLetter"/> <select name="reportLetter">
                     <%
-                        for (int i = 0; i < list.size(); i++) {
-                            Hashtable h = (Hashtable) list.get(i);
+                        for (int i = 0; i < usableList.size(); i++) {
+                            Hashtable h = (Hashtable) usableList.get(i);
                     %>
                     <option value="<carlos:encode value='<%= String.valueOf(h.get("ID")) %>' context="htmlAttribute"/>"><carlos:encode value='<%= String.valueOf(h.get("report_name")) %>' context="html"/>
                     </option>
@@ -267,14 +282,14 @@
                 </div>
 
                 <input type="submit" value="<fmt:message key='report.GenerateLetters.btnGenerateLetters'/>"/>
-                <input type="button" value="<fmt:message key='report.GenerateLetters.btnGenerateEnvelopes'/>"
-                       onclick="javascript:genEnvelopes('listDemographic')"/>
 
 
                 <%} else {%>
                 <div><fmt:message key="report.GenerateLetters.noReportsLoaded"/></div>
 
                 <%}%>
+                <input type="button" value="<fmt:message key='report.GenerateLetters.btnGenerateEnvelopes'/>"
+                       onclick="javascript:genEnvelopes('listDemographic')"/>
 
 
                 <%if (demos != null) {%>

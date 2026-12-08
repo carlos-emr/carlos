@@ -387,15 +387,15 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             UserProperty maximizeP = uPropDao.getProp(providerNo, "encounterWindowMaximize");
 
             if (maximizeP != null && maximizeP.getValue().equals("yes")) {%>
-        <script> jQuery(window).on('load', function () {
+        <script> jQuery(document).ready(function () {
             window.resizeTo(screen.width, screen.height);
         });</script>
         <% } else if (widthP != null && !widthP.getValue().isEmpty() && heightP != null && !heightP.getValue().isEmpty()) {
             String width = widthP.getValue();
             String height = heightP.getValue();%>
-        <script> jQuery(window).on('load', function () {
-            window.resizeTo(<%=width%>, <%=height%>)
-        }) </script>
+        <script> jQuery(document).ready(function () {
+            window.resizeTo(<%=width%>, <%=height%>);
+        });</script>
         <% } %>
 
         <!-- Instead of importing cme.js using the CME tag (as done in Oscar19/OscarPro), we are opting to directly import cme.js without utilizing the CME tag. -->
@@ -409,7 +409,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                 ocean-host=<carlos:encode value='<%= CarlosProperties.getInstance().getProperty("ocean_host") %>' context="uriComponent"/>></script>
         <% } %>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title><fmt:message key="encounter.Index.title"/></title>
         <script type="text/javascript">
             ctx = "${carlos:forJavaScript(ctx)}";
@@ -479,15 +479,16 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             month[11] = "<fmt:message key="share.CalendarPopUp.msgDec"/>";
 
 
-            jQuery(window).on("load", function () {
-
+            // The blocking chart and CSRFGuard scripts are installed before DOM ready.
+            // The clinical panes can start while the remaining images are loading.
+            jQuery(document).ready(function () {
                 viewFullChart(false);
-
                 var navBars = new navBarLoader();
                 navBars.load();
-
                 getPreferenceBasedEChart();
+            });
 
+            jQuery(window).on("load", function () {
                 Calendar.setup({
                     inputField: "printStartDate",
                     ifFormat: "%d-%b-%Y",
@@ -642,7 +643,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             <%--
                 newCaseManagementView.jsp supplies the CPP summary boxes and the empty #notCPP
                 container. The clinical notes panel (ChartNotes.jsp) is deliberately NOT included
-                here: the window load handler above calls viewFullChart(false), which POSTs to
+                here: the DOM-ready handler above calls viewFullChart(false), which POSTs to
                 CaseManagementEntry (method=edit, chain=list) and renders ChartNotes.jsp into
                 #notCPP with the state only that path prepares (entry form bean, restored draft,
                 note lock, filter lists). Filter and save reloads replace #notCPP the same way.

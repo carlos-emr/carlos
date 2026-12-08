@@ -153,7 +153,8 @@ inputs, including how to skip the Maven compile with a prebuilt WAR).
   /etc/mysql/mariadb.conf.d/60-carlos-emr.cnf   MariaDB settings (conffile)
 
   /var/lib/carlos-emr/CarlosDocument/     PATIENT DOCUMENTS
-  /var/lib/carlos-emr/catalina/          Tomcat's writable state
+  /var/lib/carlos-emr/catalina/          Tomcat CATALINA_BASE (root-owned; only
+                                         work/, temp/, prefs/ are carlos-writable)
   /var/lib/carlos-emr/heapdumps/         JVM heap dumps (PHI — see below)
   /var/log/carlos-emr/tomcat/            application, container and access logs
   /var/log/carlos-emr/modsec/            ModSecurity audit and debug logs

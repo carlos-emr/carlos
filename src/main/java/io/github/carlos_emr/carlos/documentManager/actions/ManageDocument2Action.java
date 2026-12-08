@@ -134,11 +134,43 @@ public class ManageDocument2Action extends ActionSupport {
 
     private final Logger log = MiscUtils.getLogger();
 
-    private final DocumentDao documentDao = SpringUtils.getBean(DocumentDao.class);
-    private final QueueDao queueDao = SpringUtils.getBean(QueueDao.class);
-    private final CtlDocumentDao ctlDocumentDao = SpringUtils.getBean(CtlDocumentDao.class);
-    private final ProviderInboxRoutingDao providerInboxRoutingDAO = SpringUtils.getBean(ProviderInboxRoutingDao.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient DocumentDao documentDao;
+    private final transient QueueDao queueDao;
+    private final transient CtlDocumentDao ctlDocumentDao;
+    private final transient ProviderInboxRoutingDao providerInboxRoutingDAO;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ManageDocument2Action() {
+        this(SpringUtils.getBean(DocumentDao.class),
+                SpringUtils.getBean(QueueDao.class),
+                SpringUtils.getBean(CtlDocumentDao.class),
+                SpringUtils.getBean(ProviderInboxRoutingDao.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param documentDao DocumentDao the injected collaborator
+     * @param queueDao QueueDao the injected collaborator
+     * @param ctlDocumentDao CtlDocumentDao the injected collaborator
+     * @param providerInboxRoutingDAO ProviderInboxRoutingDao the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public ManageDocument2Action(DocumentDao documentDao,
+            QueueDao queueDao,
+            CtlDocumentDao ctlDocumentDao,
+            ProviderInboxRoutingDao providerInboxRoutingDAO,
+            SecurityInfoManager securityInfoManager) {
+        this.documentDao = documentDao;
+        this.queueDao = queueDao;
+        this.ctlDocumentDao = ctlDocumentDao;
+        this.providerInboxRoutingDAO = providerInboxRoutingDAO;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     private static final String DOCUMENT_DIR = CarlosProperties.getInstance().getDocumentDirectory();
 

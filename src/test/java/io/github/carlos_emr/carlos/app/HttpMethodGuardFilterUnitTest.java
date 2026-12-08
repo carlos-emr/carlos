@@ -1485,6 +1485,83 @@ class HttpMethodGuardFilterUnitTest {
             assertThat(res.getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());
         }
+
+        @ParameterizedTest(name = "{0} rejects GET and HEAD with 405")
+        @ValueSource(strings = {
+                "/encounter/EnableConRequestResponse",
+                "/encounter/UpdateServiceSpecialists",
+                "/encounter/UpdateInstitutionDepartment",
+                "/eform/uploadHtml",
+                "/eform/imageUpload",
+                "/eform/restoreEForm",
+                "/eform/unRemoveEForm",
+                "/admin/MergeRecords",
+                "/lab/CA/ALL/UnlinkDemographic",
+                "/ClientImage"
+        })
+        @DisplayName("should block newly enrolled unconditional mutator routes on GET and HEAD")
+        void shouldBlockNewlyEnrolledMutatorRoutes_onGetAndHead(String route) throws Exception {
+            for (String verb : java.util.List.of("GET", "HEAD")) {
+                MockHttpServletResponse res = doFilter(verb, route);
+                assertThat(res.getStatus()).isEqualTo(405);
+                assertThat(res.getHeader("Allow")).isEqualTo("POST");
+                verify(chain, never()).doFilter(any(), any());
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/admin/UpdateDemographicProvider?update=UpdateMrp",
+                "/encounter/EditSpecialists?delete=Delete",
+                "/encounter/EditInstitutions?delete=Delete",
+                "/encounter/EditDepartments?delete=Delete",
+                "/lookupListManagerAction?method=order",
+                "/lookupListManagerAction?method=add",
+                "/lookupListManagerAction?method=remove",
+                "/eform/manageEForm?method=importEForm"
+        })
+        @DisplayName("should block newly enrolled write parameters and mutator method values on GET and HEAD")
+        void shouldBlockNewlyEnrolledWriteParamsAndMethodValues_onGetAndHead(String routeWithQuery) throws Exception {
+            String[] parts = routeWithQuery.split("\\?");
+            String[] kv = parts[1].split("=");
+            for (String verb : java.util.List.of("GET", "HEAD")) {
+                MockHttpServletResponse res = doFilter(verb, parts[0], kv[0], kv[1]);
+                assertThat(res.getStatus()).isEqualTo(405);
+                assertThat(res.getHeader("Allow")).isEqualTo("POST");
+                verify(chain, never()).doFilter(any(), any());
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/admin/UpdateDemographicProvider",
+                "/encounter/EditSpecialists",
+                "/encounter/EditInstitutions",
+                "/encounter/EditDepartments"
+        })
+        @DisplayName("should pass through bare GET on conditional editor routes without Allow header")
+        void shouldPassThrough_onBareGetForConditionalEditors(String route) throws Exception {
+            MockHttpServletResponse res = doFilter("GET", route);
+
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(res.getHeader("Allow")).isNull();
+            verify(chain).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/lookupListManagerAction?method=manage",
+                "/eform/manageEForm?method=exportEForm"
+        })
+        @DisplayName("should pass through read-only method dispatches on GET")
+        void shouldPassThrough_forReadOnlyMethodDispatches(String routeWithQuery) throws Exception {
+            String[] parts = routeWithQuery.split("\\?");
+            String[] kv = parts[1].split("=");
+            MockHttpServletResponse res = doFilter("GET", parts[0], kv[0], kv[1]);
+
+            assertThat(res.getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
     }
 
     @Nested

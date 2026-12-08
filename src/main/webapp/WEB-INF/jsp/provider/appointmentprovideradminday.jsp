@@ -30,6 +30,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
+<%@ page import="io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoader" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
 
@@ -506,11 +507,7 @@
         <script type="text/javascript"
                 src="${pageContext.servletContext.contextPath}/share/javascript/carlos-ajax.js"></script>
         <link rel="stylesheet" type="text/css" media="all"
-              href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.theme-1.14.2.min.css"/>
-        <link rel="stylesheet" type="text/css" media="all"
               href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui-1.14.2.min.css"/>
-        <link rel="stylesheet" type="text/css" media="all"
-              href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.structure-1.14.2.min.css"/>
         <script type="text/javascript"
                 src="${pageContext.servletContext.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
                 <script src="${pageContext.servletContext.contextPath}/library/jquery/jquery-compat.js"></script>
@@ -871,11 +868,12 @@
 
 //set timecode bean
         String bgcolordef = "#486ebd";
+        ScheduleTemplateLoader scheduleTemplates = new ScheduleTemplateLoader(scheduleDateDao);
         String[] param3 = new String[2];
         param3[0] = strDate;
         for (nProvider = 0; nProvider < numProvider; nProvider++) {
             param3[1] = curProvider_no[nProvider];
-            List<Object[]> results = scheduleDateDao.search_appttimecode(ConversionUtils.fromDateString(strDate), curProvider_no[nProvider]);
+            List<Object[]> results = scheduleTemplates.forColumn(curProvider_no[nProvider], strDate);
             for (Object[] result : results) {
                 ScheduleTemplate st = (ScheduleTemplate) result[0];
                 ScheduleDate sd = (ScheduleDate) result[1];
@@ -884,7 +882,8 @@
 
         }
 
-        for (ScheduleTemplateCode stc : scheduleTemplateCodeDao.findAll()) {
+        List<ScheduleTemplateCode> templateCodes = scheduleTemplateCodeDao.findAll();
+        for (ScheduleTemplateCode stc : templateCodes) {
 
             dateTimeCodeBean.put("description" + stc.getCode(), stc.getDescription());
             dateTimeCodeBean.put("duration" + stc.getCode(), stc.getDuration());
@@ -1650,7 +1649,7 @@
                                     param3[1] = curProvider_no[nProvider];
                                     dateTimeCodeBean.put(String.valueOf(provNum), "");
 
-                                    List<Object[]> results = scheduleDateDao.search_appttimecode(ConversionUtils.fromDateString(strDate), curProvider_no[nProvider]);
+                                    List<Object[]> results = scheduleTemplates.forColumn(curProvider_no[nProvider], strDate);
                                     for (Object[] result : results) {
                                         ScheduleTemplate st = (ScheduleTemplate) result[0];
                                         ScheduleDate sd = (ScheduleDate) result[1];
@@ -1658,7 +1657,7 @@
                                     }
 
 
-                                    for (ScheduleTemplateCode stc : scheduleTemplateCodeDao.findAll()) {
+                                    for (ScheduleTemplateCode stc : templateCodes) {
 
                                         dateTimeCodeBean.put("description" + stc.getCode(), stc.getDescription());
                                         dateTimeCodeBean.put("duration" + stc.getCode(), stc.getDuration());
@@ -1683,17 +1682,6 @@
                                 param1[0] = strDate; //strYear+"-"+strMonth+"-"+strDay;
                                 param1[1] = curProvider_no[nProvider];
 
-                                List<Appointment> appointmentsToCount = appointmentDao.searchappointmentday(curProvider_no[nProvider], ConversionUtils.fromDateString(year + "-" + month + "-" + day), ConversionUtils.fromIntString(programId_oscarView));
-                                Integer appointmentCount = 0;
-
-                                for (Appointment appointment : appointmentsToCount) {
-                                    if (!noCountStatus.contains(appointment.getStatus()) && appointment.getDemographicNo() != 0
-                                            && (!bMultisites || selectedSite == null || "none".equals(selectedSite) || (bMultisites && selectedSite.equals(appointment.getLocation())))
-                                    ) {
-                                        appointmentCount++;
-                                    }
-                                }
-
                                 ScheduleDate sd = scheduleDateDao.findByProviderNoAndDate(curProvider_no[nProvider], ConversionUtils.fromDateString(strDate));
 
                                 //viewall function - when viewall=0, hide other providers without a schedule
@@ -1703,6 +1691,17 @@
                                         if (nProvider != me) continue;
                                     }
                                 }
+                                List<Appointment> appointments = appointmentDao.searchappointmentday(curProvider_no[nProvider], ConversionUtils.fromDateString(year + "-" + month + "-" + day), ConversionUtils.fromIntString(programId_oscarView));
+                                Integer appointmentCount = 0;
+
+                                for (Appointment appointment : appointments) {
+                                    if (!noCountStatus.contains(appointment.getStatus()) && appointment.getDemographicNo() != 0
+                                            && (!bMultisites || selectedSite == null || "none".equals(selectedSite) || (bMultisites && selectedSite.equals(appointment.getLocation())))
+                                    ) {
+                                        appointmentCount++;
+                                    }
+                                }
+
                                 bColor = bColor ? false : true;
                         %>
                         <td valign="top" width="<%=isWeekView?100/7:100/numProvider%>%">
@@ -1832,7 +1831,6 @@
 //                                                        strsearchappointmentday = "searchappointmentdaywithlocation";
                                                     }
 
-                                                    List<Appointment> appointments = appointmentDao.searchappointmentday(curProvider_no[nProvider], ConversionUtils.fromDateString(year + "-" + month + "-" + day), ConversionUtils.fromIntString(programId_oscarView));
                                                     Iterator<Appointment> it = appointments.iterator();
 
                                                     Appointment appointment = null;
@@ -1849,7 +1847,7 @@
                                                     if (request.getParameter("module") != null) {
                                                         module = request.getParameter("module");
                                                     }
-                                                    List<Object[]> confirmTimeCode = scheduleDateDao.search_appttimecode(ConversionUtils.fromDateString(strDate), curProvider_no[nProvider]);
+                                                    List<Object[]> confirmTimeCode = scheduleTemplates.forColumn(curProvider_no[nProvider], strDate);
 
                                                     for (ih = startHour * 60; ih <= (endHour * 60 + (60 / depth - 1) * depth); ih += depth) { // use minutes as base
                                                         hourCursor = ih / 60;

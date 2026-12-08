@@ -67,8 +67,27 @@ public final class ScheduleDateSave2Action extends ActionSupport {
     /** The popup's hidden {@code date} field: {@code year-month-day}, month and day unpadded. */
     private static final Pattern CALENDAR_DATE = Pattern.compile("(\\d{4})-(\\d{1,2})-(\\d{1,2})");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
     private transient ScheduleDateOverrideService overrideService;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ScheduleDateSave2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class), null);
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param overrideService ScheduleDateOverrideService optional override service (null resolves lazily from Spring)
+     */
+    public ScheduleDateSave2Action(SecurityInfoManager securityInfoManager,
+            ScheduleDateOverrideService overrideService) {
+        this.securityInfoManager = securityInfoManager;
+        this.overrideService = overrideService;
+    }
 
     private ScheduleDateOverrideService overrideService() {
         if (overrideService == null) {
@@ -107,6 +126,7 @@ public final class ScheduleDateSave2Action extends ActionSupport {
         if (providerNo == null || providerNo.isBlank() || dateParam == null || dateParam.isBlank()) {
             return badRequest(request, "error.refusal.scheduleDateIncomplete", "The schedule date or provider is missing.");
         }
+        ScheduleSiteAccessValidator.requireProviderAccess(securityInfoManager, loggedInInfo, providerNo, false);
         java.sql.Date date = calendarDate(dateParam);
         if (date == null) {
             return badRequest(request, "error.refusal.scheduleDateInvalid", "The schedule date is not a calendar date.");
@@ -139,7 +159,9 @@ public final class ScheduleDateSave2Action extends ActionSupport {
                 return badRequest(request, "error.refusal.scheduleAvailability",
                         "Choose whether the provider is available on this date.");
             }
-            replacement = override(date, providerNo, available.charAt(0), 'c', request.getParameter("reason"),
+            String reason = request.getParameter("reason");
+            ScheduleSiteAccessValidator.requireSiteNameAccess(securityInfoManager, null, loggedInInfo, providerNo, reason);
+            replacement = override(date, providerNo, available.charAt(0), 'c', reason,
                     request.getParameter("hour"), creator, ruleSchedule.active.charAt(0));
         } else if (ruleSchedule.getDateAvail(day)) {
             // Delete falls back to the provider's rule schedule for the date, when it has one.

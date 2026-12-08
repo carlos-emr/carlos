@@ -248,7 +248,7 @@
             <form method="post" action="${pageContext.request.contextPath}/admin/SecurityUpdate" name="updatearecord" onsubmit="return onsub()">
                 <%
                     SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
-                    Integer securityId = Integer.valueOf(request.getParameter("keyword"));
+                    Integer securityId = (Integer) request.getAttribute("securityEditId");
                     Security security = securityDao.find(securityId);
 
                     if (security == null) {

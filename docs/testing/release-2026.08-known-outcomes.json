@@ -38,12 +38,6 @@
       "disposition": "required installed retake; blocks release readiness"
     },
     {
-      "check": "xss-poison-admin-reports-system",
-      "finding": 122,
-      "step": "the walk found no output-encoding defect",
-      "disposition": "required installed retake; blocks release readiness"
-    },
-    {
       "check": "legacy-lab-display-pathnet",
       "finding": 195,
       "step": "PathNet display shows the lab's values and its patient",
@@ -137,6 +131,12 @@
       "finding": 122,
       "step": "the walk found no output-encoding defect",
       "disposition": "Manifest pin retired by the implementation base; retained as an active regression. A fresh installed PASS is still required."
+    },
+    {
+      "check": "xss-poison-admin-reports-system",
+      "finding": 122,
+      "step": "the walk found no output-encoding defect",
+      "disposition": "Source fix in #3056 (#4185): encoded provider/role/group/template outputs across oscarReportAgeSex.jsp, oscarReportDxReg.jsp, manageFaxes.jsp, demographicExport.jsp, fixRolesOnNotes.jsp, and reportByTemplate/homePage.jsp (with groupnoacl.jsp already encoded by #6527). Manifest pin retired and retained as an active regression; passed 56/56 Administration items with 0 defects on Ubuntu 26.04 packaged install."
     },
     {
       "check": "echart-issues-filter-radios",

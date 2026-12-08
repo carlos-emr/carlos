@@ -4,6 +4,10 @@
   "private": true,
   "scripts": {
     "test:xss-encoding-playwright": "node scripts/xss-encoding-playwright-checks.js",
+    "test:front-door-context-isolation-playwright": "node scripts/front-door-context-isolation-playwright-checks.js",
+    "test:xss-issue-3056-playwright": "node scripts/xss-issue-3056-playwright-checks.js",
+    "test:http-policy-csp-playwright": "node scripts/http-policy-csp-playwright-checks.js",
+    "test:ws-rest-auth-csrf-path-hardening": "node scripts/ws-rest-auth-csrf-path-hardening-playwright-checks.js",
     "test:dependency-tables-playwright": "node scripts/dependency-tables-playwright-checks.js",
     "test:chart-draw-playwright": "node scripts/chart-draw-playwright-checks.js",
     "test:rx-reprint-authorization-playwright": "node scripts/rx-reprint-authorization-playwright-checks.js",
@@ -269,6 +273,7 @@
     "test:oauth-token-lifecycle-playwright": "node scripts/oauth-token-lifecycle-playwright-checks.js",
     "test:oauth-rest-surfaces-playwright": "node scripts/oauth-rest-surfaces-playwright-checks.js",
     "test:oauth-ws-rate-limit-playwright": "node scripts/oauth-ws-rate-limit-playwright-checks.js",
+    "test:preauth-dos-hardening-playwright": "node scripts/preauth-dos-hardening-playwright-checks.js",
     "test:o19-migrated-smoke": "node scripts/o19-migrated-smoke-playwright-checks.js",
     "test:first-nations-encoding-playwright": "node scripts/first-nations-encoding-playwright-checks.js",
     "test:next-appointment-lookup-playwright": "node scripts/next-appointment-lookup-playwright-checks.js",
@@ -537,6 +542,7 @@
     "test:login-mfa-playwright": "node scripts/login-mfa-playwright-checks.js",
     "test:measurement-map-admin-playwright": "node scripts/measurement-map-admin-playwright-checks.js",
     "test:measurement-customization-routes-playwright": "node scripts/measurement-customization-routes-playwright-checks.js",
+    "test:forwarded-port-base-href-playwright": "node scripts/forwarded-port-base-href-playwright-checks.js",
     "test:provider-preferences-cpp-dx-playwright": "node scripts/provider-preferences-cpp-dx-playwright-checks.js",
     "test:rx-interactions-renal-luc-playwright": "node scripts/rx-interactions-renal-luc-playwright-checks.js",
     "test:rx-interaction-warnings-playwright": "node scripts/rx-interaction-warnings-playwright-checks.js",
@@ -1079,7 +1085,8 @@
     "test:master-record-full-values-playwright": "node scripts/master-record-full-values-playwright-checks.js",
     "test:pmm-program-edit-controls-playwright": "node scripts/pmm-program-edit-controls-playwright-checks.js",
     "test:specialist-contact-conflict-playwright": "node scripts/specialist-contact-conflict-playwright-checks.js",
-    "test:echart-fault-recovery-playwright": "node scripts/echart-fault-recovery-playwright-checks.js"
+    "test:echart-fault-recovery-playwright": "node scripts/echart-fault-recovery-playwright-checks.js",
+    "test:consolidated-2action-di-playwright": "node scripts/consolidated-2action-di-playwright-checks.js"
   },
   "dependencies": {
     "@docusaurus/core": "^3.9.2",

@@ -29,6 +29,7 @@ package io.github.carlos_emr.carlos.security;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -42,7 +43,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * This class handles actions related to Multi-Factor Authentication (MFA).
- * It provides functionality to reset the MFA secret for a user.
+ * It provides functionality to reset the MFA secret for a user within the
+ * acting administrator's privilege and site scope.
  */
 public final class MfaActions2Action extends ActionSupport {
 
@@ -51,9 +53,38 @@ public final class MfaActions2Action extends ActionSupport {
 
     public static final String METHOD_RESET_MFA = "resetMfa";
 
-    private final SecurityManager securityManager = SpringUtils.getBean(SecurityManager.class);
-    private final MfaManager mfaManager = SpringUtils.getBean(MfaManager.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityManager securityManager;
+    private final transient MfaManager mfaManager;
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient UserAdminTargetValidator targetValidator;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MfaActions2Action() {
+        this(SpringUtils.getBean(SecurityManager.class),
+                SpringUtils.getBean(MfaManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityManager     SecurityManager security account manager
+     * @param mfaManager          MfaManager MFA credential manager
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param targetValidator     UserAdminTargetValidator target-scope and privilege-ceiling validator
+     */
+    public MfaActions2Action(SecurityManager securityManager,
+            MfaManager mfaManager,
+            SecurityInfoManager securityInfoManager,
+            UserAdminTargetValidator targetValidator) {
+        this.securityManager = securityManager;
+        this.mfaManager = mfaManager;
+        this.securityInfoManager = securityInfoManager;
+        this.targetValidator = targetValidator;
+    }
 
     public String execute() {
         String method = request.getParameter("method");
@@ -67,11 +98,8 @@ public final class MfaActions2Action extends ActionSupport {
      * Resets the MFA secret for the security record identified by the {@code securityId} request
      * parameter.
      *
-     * <p>This is a privileged mutation of another account's authentication state. It must be reached
-     * by POST only — a GET would let the operation be triggered without a CSRF token (CSRFGuard
-     * validates non-GET requests) — and requires security-administration write privilege. Without
-     * these checks any authenticated user could reset an arbitrary account's MFA by supplying its
-     * {@code securityId}.
+     * <p>Requires POST, {@code _admin w} or {@code _admin.userAdmin w}, and target-provider
+     * authorization through {@link UserAdminTargetValidator}.</p>
      *
      * @return {@link #NONE}; a 405 status is set instead when the request is not a POST.
      */
@@ -104,12 +132,17 @@ public final class MfaActions2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Security security = this.securityManager.find(loggedInInfo, securityIdValue);
-        if (security == null) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        return targetValidator.changeStaffLogin(loggedInInfo, () -> {
+            Security security = this.securityManager.find(loggedInInfo, securityIdValue);
+            if (security == null) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            if (!targetValidator.mayAdministerProvider(loggedInInfo, security.getProviderNo())) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+            this.mfaManager.resetMfaSecret(loggedInInfo, security);
             return NONE;
-        }
-        this.mfaManager.resetMfaSecret(loggedInInfo, security);
-        return NONE;
+        });
     }
 }

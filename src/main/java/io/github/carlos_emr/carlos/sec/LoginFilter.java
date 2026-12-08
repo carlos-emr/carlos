@@ -47,6 +47,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -133,6 +134,9 @@ public class LoginFilter implements Filter {
     private static final Pattern REPEATED_SLASH_PATTERN = Pattern.compile("/+");
 
     private static final String LOGOUT_PATH = "/logout";
+
+    /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
+    private volatile String configuredContextPath;
 
     /**
      * URLs exempt from authentication requirement.
@@ -330,6 +334,9 @@ public class LoginFilter implements Filter {
      */
     public void init(FilterConfig config) throws ServletException {
         logger.info("Starting Filter : " + getClass().getSimpleName());
+        if (config != null) {
+            configuredContextPath = ContainerRequestPath.configuredContextPath(config.getServletContext());
+        }
         String limitProp = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
         if (limitProp == null || limitProp.trim().isEmpty()) {
             logger.warn("INACTIVITY_LIMIT_MINS not configured, using default: 60 minutes");
@@ -387,11 +394,11 @@ public class LoginFilter implements Filter {
         // Cast to HTTP-specific interfaces for session and redirect support
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
-        String contextPath = httpRequest.getContextPath();
+        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
         // Exemptions are judged against the path the container mapped and Struts dispatches
         // (S2-086), not the raw URI: /carlos/ws/%2e%2e/admin/x starts with the exempt /ws/ prefix
         // as sent, but Tomcat decodes and normalises it to /admin/x, which is what runs.
-        String requestURI = contextPath + io.github.carlos_emr.carlos.app.ContainerRequestPath.of(httpRequest);
+        String requestURI = contextPath + ContainerRequestPath.of(httpRequest);
         String InActivityLimitInMins = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
         if (InActivityLimitInMins == null || InActivityLimitInMins.trim().isEmpty()) {
             InActivityLimitInMins = "60";
@@ -462,7 +469,7 @@ public class LoginFilter implements Filter {
                     logger.debug("lastRequestDate.getTime() " + lastRequestDate.getTime() + " thisRequestDate.getTime() " + thisRequestDate.getTime() + " -- " + timeSinceLastRequest);
                     // Redirect to logout if inactivity limit exceeded (unless already on logout/login page)
                     if (timeSinceLastRequest > timeBeforeExpire && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)) {
-                        httpResponse.sendRedirect(contextPath + "/logoutPage");
+                        httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));
                         return;
                     }
                 }
@@ -489,7 +496,7 @@ public class LoginFilter implements Filter {
                         logger.warn("Unable to invalidate session after inactivity check failure: uri={}",
                                 LogSafe.sanitizeUri(httpRequest.getRequestURI()), invalidateFailure);
                     }
-                    httpResponse.sendRedirect(contextPath + "/logoutPage");
+                    httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));
                     return;
                 } else {
                     logger.warn("Unable to redirect after inactivity check failure because response is already committed: uri={}",
@@ -503,7 +510,7 @@ public class LoginFilter implements Filter {
             logger.warn("Rejected authenticated route before facility selection: uri={}, user={}",
                     LogSafe.sanitizeUri(httpRequest.getRequestURI()),
                     LogSafe.sanitize(String.valueOf(session.getAttribute("user"))));
-            httpResponse.sendRedirect(contextPath + "/select_facility");
+            httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/select_facility"));
             return;
         }
 

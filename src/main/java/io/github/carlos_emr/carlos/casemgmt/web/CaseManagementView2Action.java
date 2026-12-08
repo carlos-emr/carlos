@@ -115,22 +115,94 @@ public class CaseManagementView2Action extends ActionSupport {
     /** Expected format for check_issue parameters: two numeric parts separated by a dot, each up to 10 digits. */
     private static final Pattern CHECK_ISSUE_PATTERN = Pattern.compile("\\d{1,10}\\.\\d{1,10}");
 
-    private CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
-    private IssueDAO issueDao = (IssueDAO) SpringUtils.getBean(IssueDAO.class);
-    private CaseManagementNoteDAO caseManagementNoteDao = (CaseManagementNoteDAO) SpringUtils.getBean(CaseManagementNoteDAO.class);
-    private SecUserRoleDao secUserRoleDao = (SecUserRoleDao) SpringUtils.getBean(SecUserRoleDao.class);
-    private GroupNoteDao groupNoteDao = (GroupNoteDao) SpringUtils.getBean(GroupNoteDao.class);
-    private DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-    private CaseManagementIssueNotesDao cmeIssueNotesDao = (CaseManagementIssueNotesDao) SpringUtils.getBean(CaseManagementIssueNotesDao.class);
-    private BillingONCHeader1Dao billingONCHeader1Dao = (BillingONCHeader1Dao) SpringUtils.getBean(BillingONCHeader1Dao.class);
-    private NoteService noteService = SpringUtils.getBean(NoteService.class);
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    protected CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
-    protected ClientImageManager clientImageMgr = SpringUtils.getBean(ClientImageManager.class);
-    protected RolesManager roleMgr = SpringUtils.getBean(RolesManager.class);
-    protected ProgramManager programMgr = SpringUtils.getBean(ProgramManager.class);
-    protected AdmissionManager admissionMgr = SpringUtils.getBean(AdmissionManager.class);
-    protected transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private transient IssueDAO issueDao;
+    private transient CaseManagementNoteDAO caseManagementNoteDao;
+    private transient SecUserRoleDao secUserRoleDao;
+    private transient GroupNoteDao groupNoteDao;
+    private transient DemographicDao demographicDao;
+    private transient CaseManagementIssueNotesDao cmeIssueNotesDao;
+    private transient BillingONCHeader1Dao billingONCHeader1Dao;
+    private transient NoteService noteService;
+    private transient TicklerManager ticklerManager;
+    protected transient CaseManagementManager caseManagementMgr;
+    protected transient ClientImageManager clientImageMgr;
+    protected transient RolesManager roleMgr;
+    protected transient ProgramManager programMgr;
+    protected transient AdmissionManager admissionMgr;
+    protected transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Constructs a {@code CaseManagementView2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public CaseManagementView2Action() {
+        this(SpringUtils.getBean(IssueDAO.class),
+                SpringUtils.getBean(CaseManagementNoteDAO.class),
+                SpringUtils.getBean(SecUserRoleDao.class),
+                SpringUtils.getBean(GroupNoteDao.class),
+                SpringUtils.getBean(DemographicDao.class),
+                SpringUtils.getBean(CaseManagementIssueNotesDao.class),
+                SpringUtils.getBean(BillingONCHeader1Dao.class),
+                SpringUtils.getBean(NoteService.class),
+                SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(CaseManagementManager.class),
+                SpringUtils.getBean(ClientImageManager.class),
+                SpringUtils.getBean(RolesManager.class),
+                SpringUtils.getBean(ProgramManager.class),
+                SpringUtils.getBean(AdmissionManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Constructs a {@code CaseManagementView2Action} with explicit collaborator dependencies.
+     *
+     * @param issueDao IssueDAO for clinical issue lookups
+     * @param caseManagementNoteDao CaseManagementNoteDAO for clinical note queries
+     * @param secUserRoleDao SecUserRoleDao for security role lookups
+     * @param groupNoteDao GroupNoteDao for group note persistence
+     * @param demographicDao DemographicDao for patient demographic lookups
+     * @param cmeIssueNotesDao CaseManagementIssueNotesDao for issue-note associations
+     * @param billingONCHeader1Dao BillingONCHeader1Dao for Ontario billing lookups
+     * @param noteService NoteService for note operations
+     * @param ticklerManager TicklerManager for tickler operations
+     * @param caseManagementMgr CaseManagementManager for case management operations
+     * @param clientImageMgr ClientImageManager for patient photo lookups
+     * @param roleMgr RolesManager for role management
+     * @param programMgr ProgramManager for program management
+     * @param admissionMgr AdmissionManager for admission lookups
+     * @param securityInfoManager SecurityInfoManager for authorization checks
+     */
+    @SuppressWarnings("java:S107")
+    public CaseManagementView2Action(IssueDAO issueDao,
+            CaseManagementNoteDAO caseManagementNoteDao,
+            SecUserRoleDao secUserRoleDao,
+            GroupNoteDao groupNoteDao,
+            DemographicDao demographicDao,
+            CaseManagementIssueNotesDao cmeIssueNotesDao,
+            BillingONCHeader1Dao billingONCHeader1Dao,
+            NoteService noteService,
+            TicklerManager ticklerManager,
+            CaseManagementManager caseManagementMgr,
+            ClientImageManager clientImageMgr,
+            RolesManager roleMgr,
+            ProgramManager programMgr,
+            AdmissionManager admissionMgr,
+            SecurityInfoManager securityInfoManager) {
+        this.issueDao = issueDao;
+        this.caseManagementNoteDao = caseManagementNoteDao;
+        this.secUserRoleDao = secUserRoleDao;
+        this.groupNoteDao = groupNoteDao;
+        this.demographicDao = demographicDao;
+        this.cmeIssueNotesDao = cmeIssueNotesDao;
+        this.billingONCHeader1Dao = billingONCHeader1Dao;
+        this.noteService = noteService;
+        this.ticklerManager = ticklerManager;
+        this.caseManagementMgr = caseManagementMgr;
+        this.clientImageMgr = clientImageMgr;
+        this.roleMgr = roleMgr;
+        this.programMgr = programMgr;
+        this.admissionMgr = admissionMgr;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /** A container service is not action state; reacquire it if the action was deserialized. */
     private SecurityInfoManager securityInfoManager() {
@@ -1021,7 +1093,7 @@ public class CaseManagementView2Action extends ActionSupport {
 
 
     protected void addLocalIssues(String providerNo, ArrayList<CheckBoxBean> checkBoxBeanList, Integer demographicNo, boolean hideInactiveIssues, Integer programId) {
-        List<CaseManagementIssue> localIssues = caseManagementManager.getIssues(demographicNo, hideInactiveIssues ? false : null);
+        List<CaseManagementIssue> localIssues = caseManagementMgr.getIssues(demographicNo, hideInactiveIssues ? false : null);
 
         for (CaseManagementIssue cmi : localIssues) {
             CheckBoxBean checkBoxBean = new CheckBoxBean();
@@ -1070,6 +1142,8 @@ public class CaseManagementView2Action extends ActionSupport {
      * @throws SecurityException if patient, record or chart-program access is refused
      * @throws IOException if an invalid or missing note response cannot be written
      */
+    // FindSecBugs XSS_SERVLET: JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink")
     public String viewNote() throws IOException {
         String patient = requestPatientOrBadRequest();
         if (patient == null) return NONE;
@@ -1115,8 +1189,19 @@ public class CaseManagementView2Action extends ActionSupport {
                 List.of(note), programId).isEmpty()) {
             throw new SecurityException("Note access denied");
         }
-        request.setAttribute("noteStr", note.getNote());
         boolean raw = Boolean.parseBoolean(request.getParameter("raw"));
+        if (raw && "json".equals(request.getParameter("format"))) {
+            response.setContentType("application/json");
+            response.setCharacterEncoding("UTF-8");
+            response.setHeader("Cache-Control", "no-store");
+            ObjectNode editorNote = objectMapper.createObjectNode();
+            editorNote.put("noteId", note.getId().toString());
+            editorNote.put("patient", patient);
+            editorNote.put("text", Objects.toString(note.getNote(), ""));
+            response.getWriter().write(editorNote.toString());
+            return NONE;
+        }
+        request.setAttribute("noteStr", note.getNote());
         request.setAttribute("raw", raw);
         return "displayNote";
     }

@@ -330,7 +330,8 @@ public final class RxRePrescribe2Action extends ActionSupport {
                 : caseManagementManager.getCurrentPrescriptions(demoNo);
         List<Integer> listLongTermMed = new ArrayList<>();
         for (Drug prescriptDrug : prescriptDrugs) {
-            if (prescriptDrug.isLongTerm()) {
+            if (prescriptDrug.isLongTerm() && !prescriptDrug.isArchived()
+                    && (prescriptDrug.getCdsCurrentness() == null || prescriptDrug.isCurrent())) {
                 listLongTermMed.add(prescriptDrug.getId());
             }
         }

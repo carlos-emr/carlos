@@ -215,9 +215,12 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
             declaredInterceptors.put(interceptor.getAttribute("name"), interceptor.getAttribute("class"));
         }
         assertThat(declaredInterceptors)
-                .as("carlos-default should declare exactly the CARLOS exception interceptor")
-                .containsExactly(Map.entry("carlosException",
-                        "io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor"));
+                .as("carlos-default should declare exactly the CARLOS exception and i18n interceptors")
+                .containsExactly(
+                        Map.entry("carlosException",
+                                "io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor"),
+                        Map.entry("carlosI18n",
+                                "io.github.carlos_emr.carlos.app.CarlosI18nInterceptor"));
 
         java.io.InputStream stockConfig = Thread.currentThread().getContextClassLoader().getResourceAsStream("struts-default.xml");
         assertThat(stockConfig).as("struts-default.xml should be on the test classpath (struts2-core)").isNotNull();
@@ -225,16 +228,16 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
         Map<String, List<String>> stockStacks = describeStacks(strutsDefault);
         Map<String, List<String>> carlosStacks = describeStacks(parent);
         assertThat(carlosStacks.keySet()).containsExactlyInAnyOrder("carlosDefaultStack", "carlosBasicStack");
-        List<String> expectedDefaultStack = withCarlosException(stockStacks.get("defaultStack"));
+        List<String> expectedDefaultStack = withCarlosInterceptors(stockStacks.get("defaultStack"));
         // COOP is set by the servlet filter for actions, static resources, forwards and errors.
         // Struts' coop interceptor would overwrite it and sever legitimate popup openers.
         assertThat(expectedDefaultStack).anyMatch(entry -> entry.startsWith("coop "));
         expectedDefaultStack.removeIf(entry -> entry.startsWith("coop "));
         assertThat(carlosStacks)
-                .as("carlosDefaultStack must replace exception logging and delegate COOP to the servlet filter")
+                .as("carlosDefaultStack must replace exception logging and i18n, and delegate COOP to the servlet filter")
                 .containsEntry("carlosDefaultStack", expectedDefaultStack)
                 .as("carlosBasicStack must be struts-default's basicStack with carlosException in the exception slot")
-                .containsEntry("carlosBasicStack", withCarlosException(stockStacks.get("basicStack")));
+                .containsEntry("carlosBasicStack", withCarlosInterceptors(stockStacks.get("basicStack")));
 
         NodeList defaultRefs = carlosDefault.getElementsByTagName("default-interceptor-ref");
         assertThat(defaultRefs.getLength()).isEqualTo(1);
@@ -557,11 +560,17 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
         return stacks;
     }
 
-    private static List<String> withCarlosException(List<String> stockStack) {
+    private static List<String> withCarlosInterceptors(List<String> stockStack) {
         assertThat(stockStack).as("struts-default.xml should be readable from the Struts jar").isNotNull();
         List<String> expected = new ArrayList<>();
         for (String entry : stockStack) {
-            expected.add("exception".equals(entry) ? "carlosException" : entry);
+            if ("exception".equals(entry)) {
+                expected.add("carlosException");
+            } else if ("i18n".equals(entry)) {
+                expected.add("carlosI18n");
+            } else {
+                expected.add(entry);
+            }
         }
         return expected;
     }

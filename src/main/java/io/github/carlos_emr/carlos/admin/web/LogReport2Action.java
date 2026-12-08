@@ -84,9 +84,33 @@ import org.apache.struts2.ServletActionContext;
  */
 public class LogReport2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
-    private OscarLogDao oscarLogDao = SpringUtils.getBean(OscarLogDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient ProviderDataDao providerDataDao;
+    private final transient OscarLogDao oscarLogDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public LogReport2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ProviderDataDao.class),
+                SpringUtils.getBean(OscarLogDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param providerDataDao ProviderDataDao the injected collaborator
+     * @param oscarLogDao OscarLogDao the injected collaborator
+     */
+    public LogReport2Action(SecurityInfoManager securityInfoManager,
+            ProviderDataDao providerDataDao,
+            OscarLogDao oscarLogDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.providerDataDao = providerDataDao;
+        this.oscarLogDao = oscarLogDao;
+    }
 
     @Override
     public String execute() throws Exception {

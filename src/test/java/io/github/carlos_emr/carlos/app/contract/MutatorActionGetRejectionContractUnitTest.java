@@ -26,10 +26,13 @@ import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurity2Action;
 import io.github.carlos_emr.carlos.admin.web.SecurityDelete2Action;
 import io.github.carlos_emr.carlos.admin.web.SecurityUpdate2Action;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.actions.DelEForm2Action;
@@ -65,6 +68,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
@@ -195,6 +199,9 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2Action",
+                        "_pref", "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.provider.web.ProviderView2Action",
                         "_pref", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
@@ -462,21 +469,20 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.report.pageUtil.DbManageProvider2Action",
                         "_admin.reporting",
                         "w"),
-                // Letter generation files a document per patient and marks follow-ups; template
-                // upload
-                // persists a report_letters row. Both are _report r, POST-only (issue #3963).
+                // Letter generation files a document per patient and marks follow-ups (_report r, POST-only).
+                // Managing and deleting clinic-wide templates require reporting administration write.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLetters2Action",
                         "_report",
                         "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action",
-                        "_report",
-                        "r"),
-                // Manage Letters' Delete archives a template for every user: _report w, POST-only.
+                        "_admin.reporting",
+                        "w"),
+                // Manage Letters' Delete archives a template for every user: _admin.reporting/_admin w, POST-only.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action",
-                        "_report",
+                        "_admin.reporting",
                         "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.DbReportAgeSex2Action",
@@ -725,6 +731,106 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounter2Action",
                         "_rx",
+                        "w"),
+                // --- documentManager / demographic / casemgmt (#2415, #2654, #3059) ---
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.documentManager.actions.SplitDocument2Action",
+                        "_edoc",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2Action",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.casemgmt.web.ClientImage2Action",
+                        "_demographic",
+                        "w"),
+                // --- eform (#3059, #4531) ---
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.eform.EformLogError2Action",
+                        "_eform",
+                        "r"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.eform.actions.RemEForm2Action",
+                        "_eform",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.eform.actions.AddGroup2Action",
+                        "_admin.eform",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.eform.actions.AddToGroup2Action",
+                        "_admin.eform",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.eform.actions.DeleteGroup2Action",
+                        "_admin.eform",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.eform.actions.RemoveFromGroup2Action",
+                        "_admin.eform",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action",
+                        "_admin.eform",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action",
+                        "_admin.eform",
+                        "w"),
+                // --- report by template groups (#3059) ---
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddGroup2Action",
+                        "_report",
+                        "r"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddToGroup2Action",
+                        "_report",
+                        "r"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTRemoveFromGroup2Action",
+                        "_report",
+                        "r"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTDeleteGroup2Action",
+                        "_report",
+                        "r"),
+                // --- encounter consultation configuration (#4620) ---
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEnableReqResp2Action",
+                        "_admin,_admin.consult",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDisplayService2Action",
+                        "_admin,_admin.consult",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDisplayInstitution2Action",
+                        "_admin,_admin.consult",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddService2Action",
+                        "_admin,_admin.consult",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDeleteServices2Action",
+                        "_admin,_admin.consult",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddSpecialist2Action",
+                        "_admin,_admin.consult",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddInstitution2Action",
+                        "_admin,_admin.consult",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddDepartment2Action",
+                        "_admin,_admin.consult",
                         "w"));
     }
 
@@ -1021,7 +1127,20 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Key Manager Create Key: a GET without `name` opens the form; a request that
                     // names a service creates a key pair and must be a POST (#6321). Covered by
                     // KeygenCreateKeyMethodUnitTest.
-                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action");
+                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
+                    // Update Demographic Provider: GET opens the form; ?update=... mutates and needs POST (#2863).
+                    "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProvider2Action",
+                    // Manage eForm: GET serves exportEForm(); method=importEForm must be POST (#4531).
+                    "io.github.carlos_emr.carlos.eform.actions.ManageEForm2Action",
+                    // Issue/Message/DefaultEncounterIssue admin editors (#4531): save/delete/remove require POST.
+                    "io.github.carlos_emr.carlos.www.IssueAdmin2Action",
+                    "io.github.carlos_emr.carlos.www.SystemMessage2Action",
+                    "io.github.carlos_emr.carlos.www.OrganizationMessage2Action",
+                    "io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action",
+                    // Consultation editors (#4620): bare GET opens edit form; delete param requires POST.
+                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialists2Action",
+                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutions2Action",
+                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartments2Action");
 
     /**
      * Actions whose source contains both {@code SC_METHOD_NOT_ALLOWED} and a
@@ -1069,7 +1188,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.report.gate.ViewCds4ReportResults2Action",
                     // ECHART HISTORY: the shared report gate plus the patient's record
                     // restrictions. Read-only.
-                    "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action");
+                    "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action",
+                    // Inline PDF preview of a stored HTML letter template; reads no patient and writes nothing.
+                    "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action");
 
     /**
      * Package prefixes for fully audited slices currently in scope for this
@@ -1099,6 +1220,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // writes are
                     // registered above and the Setup*/display actions are read-only.
                     "io.github.carlos_emr.carlos.encounter.oscarMeasurements.",
+                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.",
                     "io.github.carlos_emr.carlos.documentManager.",
                     "io.github.carlos_emr.carlos.hospitalReportManager.",
                     "io.github.carlos_emr.carlos.messenger.",
@@ -1300,7 +1422,29 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.DxresearchReport2Action",
                     // admin.gate is not in IN_SCOPE_PACKAGE_PREFIXES; Key Manager Create Key
                     // registers explicitly (conditional on `name`, #6321).
-                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action");
+                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
+                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugref2Action",
+                    "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProvider2Action",
+                    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action",
+                    "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2Action",
+                    "io.github.carlos_emr.carlos.casemgmt.web.ClientImage2Action",
+                    "io.github.carlos_emr.carlos.eform.actions.AddEForm2Action",
+                    "io.github.carlos_emr.carlos.eform.EFormAttachDocs2Action",
+                    "io.github.carlos_emr.carlos.eform.actions.RestoreEForm2Action",
+                    "io.github.carlos_emr.carlos.eform.actions.DelImage2Action",
+                    "io.github.carlos_emr.carlos.eform.EformLogError2Action",
+                    "io.github.carlos_emr.carlos.eform.actions.RemEForm2Action",
+                    "io.github.carlos_emr.carlos.eform.actions.AddGroup2Action",
+                    "io.github.carlos_emr.carlos.eform.actions.AddToGroup2Action",
+                    "io.github.carlos_emr.carlos.eform.actions.DeleteGroup2Action",
+                    "io.github.carlos_emr.carlos.eform.actions.RemoveFromGroup2Action",
+                    "io.github.carlos_emr.carlos.eform.actions.ManageEForm2Action",
+                    "io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action",
+                    "io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action",
+                    "io.github.carlos_emr.carlos.www.IssueAdmin2Action",
+                    "io.github.carlos_emr.carlos.www.SystemMessage2Action",
+                    "io.github.carlos_emr.carlos.www.OrganizationMessage2Action",
+                    "io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action");
 
     @ParameterizedTest(name = "{0} rejects GET and HEAD without side-effects")
     @MethodSource("unconditionalMutators")
@@ -1448,6 +1592,53 @@ class MutatorActionGetRejectionContractUnitTest {
         }
     }
 
+    static Stream<Arguments> conditionalMethodMutators() {
+        return Stream.of(
+                Arguments.of("io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugref2Action",
+                        "_admin", "w", "updateDB"),
+                Arguments.of("io.github.carlos_emr.carlos.www.IssueAdmin2Action", "_admin", "w", "save"),
+                Arguments.of("io.github.carlos_emr.carlos.www.IssueAdmin2Action", "_admin", "w", "delete"),
+                Arguments.of("io.github.carlos_emr.carlos.www.SystemMessage2Action", "_admin", "w", "save"),
+                Arguments.of("io.github.carlos_emr.carlos.www.OrganizationMessage2Action", "_admin", "w", "save"),
+                Arguments.of("io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action", "_admin", "w", "save"),
+                Arguments.of("io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action", "_admin", "w", "remove"));
+    }
+
+    @ParameterizedTest(name = "{0} method={3} rejects GET and HEAD")
+    @MethodSource("conditionalMethodMutators")
+    void shouldRejectGetAndHead_forConditionalMethodMutators(
+            String className, String privilegeObject, String privilegeLevel, String method) throws Exception {
+        for (String verb : List.of("GET", "HEAD")) {
+            assertRejectsUnsafeMethod(
+                    className, privilegeObject, privilegeLevel, verb, Map.of("method", method));
+        }
+    }
+
+    @ParameterizedTest(name = "DemographicMergeRecord2Action {0} returns 405 with Allow: POST")
+    @ValueSource(strings = {"GET", "HEAD"})
+    void shouldReturnMethodNotAllowedWithAllowPost_forDemographicMergeRecord2Action(String httpMethod) {
+        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        DemographicDao demographicDao = mock(DemographicDao.class);
+        PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+        MockHttpServletRequest request = new MockHttpServletRequest(httpMethod, "/carlos/demographic/MergeRecords");
+        request.setContextPath("/carlos");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        try (MockedStatic<ServletActionContext> servletCtx = mockStatic(ServletActionContext.class)) {
+            servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
+            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+
+            DemographicMergeRecord2Action action = new DemographicMergeRecord2Action(
+                    securityInfoManager, demographicDao, transactionManager);
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            verifyNoInteractions(demographicDao, transactionManager);
+        }
+    }
+
     /**
      * The privilege each action behind {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE}
      * checks before its method guard, as {@code {securityObject, level}}. A route added to that table
@@ -1478,7 +1669,15 @@ class MutatorActionGetRejectionContractUnitTest {
                     Map.entry("io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                             new String[] {"_lab", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
-                            new String[] {"_pref", "w"}));
+                            new String[] {"_pref", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.admin.web.UpdateDemographicProvider2Action",
+                            new String[] {"_admin.misc", "r"}),
+                    Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialists2Action",
+                            new String[] {"_admin,_admin.consult", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutions2Action",
+                            new String[] {"_admin,_admin.consult", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartments2Action",
+                            new String[] {"_admin,_admin.consult", "w"}));
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},
@@ -1543,11 +1742,16 @@ class MutatorActionGetRejectionContractUnitTest {
         return out.stream();
     }
 
+    private static final Map<String, String[]> FILTER_LISTED_METHOD_PRIVILEGES = Map.of(
+            "io.github.carlos_emr.carlos.eform.actions.ManageEForm2Action",
+            new String[] {"_admin.eform", "w"});
+
     @ParameterizedTest
     @MethodSource("filterListedWriteMethods")
     void shouldRejectGetAndHead_forEveryFilterListedMethodValue(String className, String method) throws Exception {
+        String[] privilege = FILTER_LISTED_METHOD_PRIVILEGES.getOrDefault(className, new String[] {"_admin", "w"});
         for (String httpMethod : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod(className, "_admin", "w", httpMethod, Map.of("method", method));
+            assertRejectsUnsafeMethod(className, privilege[0], privilege[1], httpMethod, Map.of("method", method));
         }
     }
 
@@ -1760,7 +1964,7 @@ class MutatorActionGetRejectionContractUnitTest {
                                 return autoMocks.computeIfAbsent(beanType, Mockito::mock);
                             });
 
-            Object action = instantiateAction(actionClass, autoMocks);
+            Object action = instantiateAction(actionClass, securityInfoManager, autoMocks);
 
             Throwable caught = null;
             Object result = null;
@@ -1804,7 +2008,10 @@ class MutatorActionGetRejectionContractUnitTest {
         }
     }
 
-    private static Object instantiateAction(Class<?> actionClass, Map<Class<?>, Object> autoMocks)
+    private static Object instantiateAction(
+            Class<?> actionClass,
+            SecurityInfoManager securityInfoManager,
+            Map<Class<?>, Object> autoMocks)
             throws Exception {
         if (Set.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web",
@@ -1822,28 +2029,28 @@ class MutatorActionGetRejectionContractUnitTest {
             return constructors[0].newInstance(arguments);
         }
         if (actionClass.equals(DelEForm2Action.class)) {
-            return new DelEForm2Action(mock(SecurityInfoManager.class));
+            return new DelEForm2Action(securityInfoManager);
         }
         if (actionClass.equals(RestoreEForm2Action.class)) {
-            return new RestoreEForm2Action(mock(SecurityInfoManager.class));
+            return new RestoreEForm2Action(securityInfoManager);
         }
         if (actionClass.equals(EctDefineNewMeasurementGroup2Action.class)) {
             return new EctDefineNewMeasurementGroup2Action(
-                    mock(SecurityInfoManager.class),
+                    securityInfoManager,
                     (MeasurementGroupCreationService)
                             autoMocks.computeIfAbsent(
                                     MeasurementGroupCreationService.class, Mockito::mock));
         }
         if (actionClass.equals(EctAddMeasurementGroup2Action.class)) {
             return new EctAddMeasurementGroup2Action(
-                    mock(SecurityInfoManager.class),
+                    securityInfoManager,
                     (MeasurementGroupCreationService)
                             autoMocks.computeIfAbsent(
                                     MeasurementGroupCreationService.class, Mockito::mock));
         }
         if (actionClass.equals(ERefer2Action.class)) {
             return new ERefer2Action(
-                    mock(SecurityInfoManager.class),
+                    securityInfoManager,
                     (DocumentAttachmentManager)
                             autoMocks.computeIfAbsent(
                                     DocumentAttachmentManager.class, Mockito::mock),
@@ -1858,7 +2065,9 @@ class MutatorActionGetRejectionContractUnitTest {
             when(methodSecurity.hasAdminWrite()).thenReturn(true);
             SecurityDao securityDao =
                     (SecurityDao) autoMocks.computeIfAbsent(SecurityDao.class, Mockito::mock);
-            return new SecurityDelete2Action(securityDao, methodSecurity);
+            UserAdminTargetValidator targetValidator =
+                    (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
+            return new SecurityDelete2Action(securityDao, methodSecurity, targetValidator);
         }
         if (actionClass.equals(SecurityAddSecurity2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
@@ -1870,21 +2079,29 @@ class MutatorActionGetRejectionContractUnitTest {
                     (ProviderLinkingRulesService)
                             autoMocks.computeIfAbsent(
                                     ProviderLinkingRulesService.class, Mockito::mock);
-            return new SaveProviderLinkingRules2Action(mock(SecurityInfoManager.class), rules);
+            return new SaveProviderLinkingRules2Action(securityInfoManager, rules);
         }
         if (actionClass.equals(DeleteMyGroupMembers2Action.class)) {
             MyGroupMembershipService memberships =
                     (MyGroupMembershipService)
                             autoMocks.computeIfAbsent(
                                     MyGroupMembershipService.class, Mockito::mock);
-            return new DeleteMyGroupMembers2Action(mock(SecurityInfoManager.class), memberships);
+            return new DeleteMyGroupMembers2Action(securityInfoManager, memberships);
         }
         if (actionClass.equals(SecurityUpdate2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
             when(methodSecurity.hasAdminWrite()).thenReturn(true);
             SecurityRecordUpdateService securityRecords = (SecurityRecordUpdateService)
                     autoMocks.computeIfAbsent(SecurityRecordUpdateService.class, Mockito::mock);
-            return new SecurityUpdate2Action(methodSecurity, securityRecords);
+            UserAdminTargetValidator targetValidator =
+                    (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
+            return new SecurityUpdate2Action(methodSecurity, securityRecords, targetValidator);
+        }
+        if (actionClass.equals(DemographicMergeRecord2Action.class)) {
+            return new DemographicMergeRecord2Action(
+                    securityInfoManager,
+                    (DemographicDao) autoMocks.computeIfAbsent(DemographicDao.class, Mockito::mock),
+                    (PlatformTransactionManager) autoMocks.computeIfAbsent(PlatformTransactionManager.class, Mockito::mock));
         }
         if (METHOD_MAP_DISPATCHERS.contains(actionClass.getName())) {
             // Spring runs the @PostConstruct init() that fills methodMap; without it every dispatch

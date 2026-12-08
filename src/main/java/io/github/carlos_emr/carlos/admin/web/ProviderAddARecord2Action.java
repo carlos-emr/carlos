@@ -21,9 +21,14 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -34,15 +39,37 @@ import org.apache.struts2.ServletActionContext;
 /**
  * Security gate for the Provider Add A Record admin page.
  *
- * <p>Requires either {@code _admin} or {@code _admin.userAdmin} write privilege.
- * POST method is enforced; non-POST requests receive HTTP 405.
- * All record creation logic is handled by the JSP.</p>
+ * <p>Requires either {@code _admin} or {@code _admin.userAdmin} write privilege and POST.
+ * Under multisite with {@code _site_access_privacy}, enforces through
+ * {@link UserAdminTargetValidator} that all submitted site assignments belong to the
+ * acting administrator's assigned active sites.</p>
  *
  * @since 2026-04-05
  */
 public class ProviderAddARecord2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient UserAdminTargetValidator targetValidator;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ProviderAddARecord2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the privilege checker
+     * @param targetValidator     UserAdminTargetValidator multisite site-assignment validator
+     */
+    public ProviderAddARecord2Action(SecurityInfoManager securityInfoManager,
+                                     UserAdminTargetValidator targetValidator) {
+        this.securityInfoManager = securityInfoManager;
+        this.targetValidator = targetValidator;
+    }
 
     @Override
     public String execute() throws Exception {
@@ -60,6 +87,24 @@ public class ProviderAddARecord2Action extends ActionSupport {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
+        }
+
+        if (IsPropertiesOn.isMultisitesEnable() && targetValidator.isSiteScoped(loggedInInfo)) {
+            String[] sites = request.getParameterValues("sites");
+            if (sites != null) {
+                List<Integer> siteIds = new ArrayList<>(sites.length);
+                for (String rawSiteId : sites) {
+                    try {
+                        siteIds.add(Integer.valueOf(rawSiteId.trim()));
+                    } catch (NumberFormatException e) {
+                        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid site identifier");
+                        return NONE;
+                    }
+                }
+                if (!targetValidator.mayAssignSites(loggedInInfo, siteIds)) {
+                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                }
+            }
         }
 
         return SUCCESS;

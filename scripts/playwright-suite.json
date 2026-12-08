@@ -360,6 +360,22 @@
       "notes": "Issue #4429: anonymous /ws/services rejections write a bounded number of OAUTH_LOGIN_FAILURE audit rows; with EXPECT_FRONT_DOOR=true the packaged nginx answers 429 for a /ws/services and /ws/oauth/authorize burst without throttling /login. Creates no fixture; trips the rate limit for the caller briefly."
     },
     {
+      "name": "preauth-dos-hardening",
+      "script": "scripts/preauth-dos-hardening-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "PREAUTH_DOS_SCREENSHOT_DIR"
+      ],
+      "notes": "Umbrella #6854 (#6563, #6587, #6588, #6592, #6676, #6677): verifies anonymous ?request_locale= creates no session cookie, anonymous POST /ws/oauth/authorize fails closed, multipart/gzip SOAP POSTs are refused, unprotected multipart GET /index passes, and normal clinician login and heartbeat remain healthy."
+    },
+    {
       "name": "application-health",
       "script": "scripts/application-health-playwright-checks.js",
       "tiers": [
@@ -5082,8 +5098,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Seeds and removes one marker-named provider, its security row (hash/PIN copied from the test login) and a doctor role; edits, deletes and re-logs-in through Administration > User Management.",
-      "notes": "Fails on 2026.08: the edit page loads a missing admin/bcArStyle.css (console MIME error) and Delete Record throws DetachedObjectException, leaving the login in place."
+      "fixtures": "A synthetic ordinary provider and login, one delegated staff login with a run-specific role and one synthetic clinic administrator. Cleanup removes their owned logins, roles and audit rows.",
+      "notes": "The full clinic administrator sees the protected login in search. Delegated staff can find, edit and remove the ordinary account and cannot see the protected account. The renamed ordinary login signs in with the same credentials until deletion."
     },
     {
       "name": "provider-record-admin",
@@ -5389,7 +5405,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owns one synthetic patient and one marker-labelled LookupListItem on consultApptInst, added and removed through the UI and then deleted. A run that fails before the UI removal first removes the item through Manage Lookup Lists (best effort, evicting the lookup-list cache) before the SQL teardown.",
-      "notes": "Fails at its last step on 2026.08: lookupListManagerAction accepts GET for its mutating methods."
+      "notes": "Verifies lookup list add/remove propagation to consultation instructions, tokenless POST refusal, and HTTP 405 GET refusal on lookupListManagerAction."
     },
     {
       "name": "reference-data-cache",
@@ -5566,8 +5582,7 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Owns the runWorkflow patient plus a second FAKE patient (same marker surname) and marker-titled reportTemplates rows; cleanup deletes only marker rows and asserts they are gone.",
-      "notes": "Fails on 2026.08: Delete Template submits a runtime-built form without a CSRF token (403), and the WAF blocks saving a template with <param> (CRS 941160)."
+      "fixtures": "Owns the runWorkflow patient plus a second FAKE patient (same marker surname) and marker-titled reportTemplates rows; cleanup deletes only marker rows and asserts they are gone."
     },
     {
       "name": "admin-facility-messages",
@@ -6630,6 +6645,21 @@
       "env": [],
       "notes": "Every Customize Measurements link opens its form by GET (no 405, no script error), the group-definition continuation renders without storing a group, and every write route of the page refuses GET and HEAD (#3335).",
       "fixtures": "Seeds one FAKEPW measurement type, one FAKEPW group (style row and member), one owned X<hex> LOINC mapping and one FAKEPW style-sheet row; cleanup deletes only those and anything a write could have created under the owned names, and asserts it."
+    },
+    {
+      "name": "forwarded-port-base-href",
+      "script": "scripts/forwarded-port-base-href-playwright-checks.js",
+      "tiers": [
+        "front-door"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "2026.08.0-beta10 report: behind a router port-forward (external port != the front door's 443) pages that built <base href> from getScheme/getServerName/getServerPort lost it to CSP base-uri 'self', so every Customize Measurements link 404ed at .../oscarMeasurements/encounter/oscarMeasurements/<route>. Signs in through an opaque loopback TCP relay on an ephemeral port, opens every Customize Measurements link from the admin frame and 11 formerly affected pages, and asserts 200, document.baseURI on the relay origin, no base-uri violation and an nginx-served response; the OAuth endpoints and lab upload URL shown in Administration must carry the relay origin too. JspBaseHrefPolicyUnitTest is the source-level guard.",
+      "fixtures": "None: read-only GETs of view pages through the relay with the demo login; no rows are written and there is nothing to clean up."
     },
     {
       "name": "provider-preferences-cpp-dx",
@@ -12278,11 +12308,7 @@
         "XSS_POISON_LEDGER_DIR"
       ],
       "fixtures": "Part 2 of the Administration walk (scripts/lib/xss-poison-admin-walk.js, payload numbers from 101): the same poisoned row set as part 1. Inserts GLOBALLY VISIBLE poisoned rows while it runs (all of them, including an active provider): other checks run in parallel would see them, and forms that echo them back are refused by the WAF, so run it alone (the suite runner is sequential). Waits five minutes for the active-provider cache. Seeded by SQL (bypassing the WAF, like imported data) and recorded by key in a per-run ledger (scripts/lib/xss-poison-helpers.js Seeder); cleanup deletes exactly those keys and asserts each gone, including after a failed run; a run killed outright is recovered by key from its ledger by the next xss-poison run, and when no other xss-poison run is alive a sweep removes any row carrying '<i data-xp=' and asserts none is left. ",
-      "notes": "Stored-markup walk of Administration reports, schedule, system and data pages. The final no-output-encoding-defect assertion retains the expected failure for the remaining finding 122 / #4185 surfaces: six pages print the seeded provider or role name raw, Age-Sex Report (oscarReport/oscarReportAgeSex.jsp), Disease Registry (oscarReport/oscarReportDxReg.jsp), Access Control (admin/groupnoacl.jsp), Manage Faxes (admin/manageFaxes.jsp), Demographic Export (demographic/demographicExport.jsp) and Fix notes with invalid role (admin/fixRolesOnNotes.jsp), 11 defects in all on the 72c9a836 package. Document Description Template and Report by Template outputs are now encoded (#5170 and da424f76e0e); they remain covered rather than listed as current defects. Manage Lookup Lists, Jobs Management and REST Clients must show their seeded rows; Appointment Type List (30-minute cache) and the panel's own Messages item must open. Every required surface must show its seeded fields (MISSING otherwise), and an unreachable link is NOT-OPENED. Jobs Management is separately tracked as finding 63.",
-      "expectedFailure": {
-        "finding": 122,
-        "step": "the walk found no output-encoding defect"
-      }
+      "notes": "Stored-markup walk of Administration reports, schedule, system and data pages. Finding 122 / #4185 is fixed (#3056 encoded the remaining provider/role outputs across Age-Sex Report, Disease Registry, Manage Faxes, Demographic Export, Fix notes with invalid role, and Report by Template; Access Control groupnoacl.jsp was already encoded by #6527), so the final no-output-encoding-defect assertion now enforces zero defects across all 56 opened surfaces. Manage Lookup Lists, Jobs Management and REST Clients must show their seeded rows; Appointment Type List (30-minute cache) and the panel's own Messages item must open. Every required surface must show its seeded fields (MISSING otherwise), and an unreachable link is NOT-OPENED. Jobs Management is separately tracked as finding 63."
     },
     {
       "name": "messenger-pdf-attachments-server-render",
@@ -15911,7 +15937,7 @@
         "report_letters"
       ],
       "fixtures": "Two UI-uploaded marker-named templates and an owned synthetic patient; any generated letter file, document, note and log rows removed and verified. The template library is shared; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Upload two owned Jasper templates through Manage Letters; download exact source bytes/name, archive only one through Delete, preserve its bytes, and verify the generation picker/control."
+      "notes": "Upload two owned HTML templates through Manage Letters; download exact source bytes/name, archive only one through Delete, preserve its bytes, and verify the generation picker/control."
     },
     {
       "name": "patient-letter-generation-ui",
@@ -20190,6 +20216,91 @@
       "timeoutSec": 180,
       "fixtures": "Owned FAKE- patient and one custom authzReadFixture role/login holding _casemgmt.notes and _newCasemgmt.otherMeds while lacking other CPP section privileges; Playwright route interception simulates HTTP 500 on Admin panel form POST and sign-in HTML response on E-Chart autoSave without server restarts or residual rows.",
       "notes": "#6149, #6310, #6143: Administration panel displays .carlos-admin-request-failed on failed hijacked form POST while preserving input; permitted CPP section (OMeds) succeeds HTTP 200 while denied CPP sections (RiskFactors, FamHistory, MedHistory) return HTTP 403; E-Chart preserves typed draft when autoSave receives a sign-in page response."
+    },
+    {
+      "name": "consolidated-2action-di",
+      "script": "scripts/consolidated-2action-di-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "fixtures": "Owned FAKE-PW synthetic patient from runWorkflow; reads schedule, tickler, messenger inbox, eChart navbars, and prevention index without leaving rows.",
+      "notes": "#3043: Exercises Struts 2 actions, JSP MsgNewMessageTag, CaseManagementView2Action, EctDisplay* navbar modules, and prevention gate pages after migrating SpringUtils field shims to constructor injection."
+    },
+    {
+      "name": "xss-issue-3056",
+      "script": "scripts/xss-issue-3056-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "ISSUE_3056_SCREENSHOT_DIR",
+        "MYSQL_PASSWORD"
+      ],
+      "mutates": [
+        "property:resource_baseurl",
+        "property:resource_helpHtml"
+      ],
+      "fixtures": "Owned FAKE- patient, temporary encounterForm G36 registration, one throwawayLoginFixture login, synthetic formGrowth0_36 and desaprisk rows, and snapshotted/restored clinic property rows (resource_baseurl, resource_helpHtml); cleanup removes all owned rows and restores the property snapshot with zero residue. Clinic-wide property rows are shared, so this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "#3056 (#2766, #2775, #2773, #2778, #2776, #2426, #5837, #5962): exercises provider signature/address encoding, HelpHtmlSanitizer on clinic help HTML, ProviderView2Action POST/allowlist checks, preference_action 400 guard, swipe card encoding, Growth 0-36 form attribute encoding, and JSON-backed antenatal planner checkbox restoration."
+    },
+    {
+      "name": "front-door-context-isolation",
+      "script": "scripts/front-door-context-isolation-playwright-checks.js",
+      "tiers": [
+        "front-door"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "FRONT_DOOR_ISOLATION_SCREENSHOT_DIR"
+      ],
+      "notes": "Read-only #6679: verifies packaged nginx front door redirects / and /favicon.ico, serves /carlos and authenticated CARLOS login under hardened CATALINA_BASE and ReadWritePaths, returns 404 for unknown top-level paths outside /, /favicon.ico, and /carlos, and returns 400 on dot/matrix escape probes."
+    },
+    {
+      "name": "http-policy-csp",
+      "script": "scripts/http-policy-csp-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "CSP_SCREENSHOT_DIR"
+      ],
+      "notes": "#6642 / #6891: extracts shipped enforcing CSP policies from ResponseDefaultsFilter, EFormContentSecurityPolicy, and nginx carlos-emr-limits.conf and verifies real Chromium enforcement of form-action, base-uri, object-src, frame-ancestors, OAuth exact-origin callback redirects, and nonce script-src."
+    },
+    {
+      "name": "ws-rest-auth-csrf-path-hardening",
+      "script": "scripts/ws-rest-auth-csrf-path-hardening-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "WS_HARDENING_SCREENSHOT_DIR"
+      ],
+      "notes": "#6862 (#6567, #6589, #6591, #6801, #6776, #6655): read-only verification of Phase.READ /ws/rs early 401 auth, session REST CSRF protection, XML/JAXB error redaction, canonical context-path destinations, and ;jsessionid= POST enforcement on appointmentaddrecordprint."
     }
   ]
 }

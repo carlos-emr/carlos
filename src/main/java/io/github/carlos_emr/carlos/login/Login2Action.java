@@ -226,37 +226,90 @@ public final class Login2Action extends ActionSupport {
     private static final String PENDING_MFA_TOKEN_ATTR = PendingMfaChallenges.TOKEN_ATTR;
 
     /** Spring-managed service for provider data access and management */
-    private final ProviderManager providerManager = SpringUtils.getBean(ProviderManager.class);
+    private final transient ProviderManager providerManager;
 
     /** DAO for facility data access */
-    private final FacilityDao facilityDao = SpringUtils.getBean(FacilityDao.class);
+    private final transient FacilityDao facilityDao;
 
     /** DAO for provider preference data access */
-    private final ProviderPreferenceDao providerPreferenceDao = SpringUtils.getBean(ProviderPreferenceDao.class);
+    private final transient ProviderPreferenceDao providerPreferenceDao;
 
     /** DAO for provider data access */
-    private final ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+    private final transient ProviderDao providerDao;
 
     /** DAO for user property data access */
-    private final UserPropertyDAO propDao = SpringUtils.getBean(UserPropertyDAO.class);
+    private final transient UserPropertyDAO propDao;
 
     /** DAO for OAuth service request token management */
-    private final ServiceRequestTokenDao serviceRequestTokenDao = SpringUtils.getBean(ServiceRequestTokenDao.class);
+    private final transient ServiceRequestTokenDao serviceRequestTokenDao;
 
     /** Security manager for password encoding and validation */
-    private final SecurityManager securityManager = SpringUtils.getBean(SecurityManager.class);
+    private final transient SecurityManager securityManager;
 
     /** DAO for security data access (user accounts and credentials) */
-    private final SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
+    private final transient SecurityDao securityDao;
 
     /** Session manager for tracking active user sessions */
-    private final UserSessionManager userSessionManager = SpringUtils.getBean(UserSessionManager.class);
+    private final transient UserSessionManager userSessionManager;
 
     /** MFA manager for multi-factor authentication operations */
-    private final MfaManager mfaManager = SpringUtils.getBean(MfaManager.class);
+    private final transient MfaManager mfaManager;
 
     /** Jackson ObjectMapper for JSON response serialization */
     private ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * Constructs a {@code Login2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public Login2Action() {
+        this(SpringUtils.getBean(ProviderManager.class),
+                SpringUtils.getBean(FacilityDao.class),
+                SpringUtils.getBean(ProviderPreferenceDao.class),
+                SpringUtils.getBean(ProviderDao.class),
+                SpringUtils.getBean(UserPropertyDAO.class),
+                SpringUtils.getBean(ServiceRequestTokenDao.class),
+                SpringUtils.getBean(SecurityManager.class),
+                SpringUtils.getBean(SecurityDao.class),
+                SpringUtils.getBean(UserSessionManager.class),
+                SpringUtils.getBean(MfaManager.class));
+    }
+
+    /**
+     * Constructs a {@code Login2Action} with explicit collaborator dependencies.
+     *
+     * @param providerManager ProviderManager service for provider management
+     * @param facilityDao FacilityDao for facility lookups
+     * @param providerPreferenceDao ProviderPreferenceDao for provider preferences
+     * @param providerDao ProviderDao for provider records
+     * @param propDao UserPropertyDAO for user properties
+     * @param serviceRequestTokenDao ServiceRequestTokenDao for OAuth request tokens
+     * @param securityManager SecurityManager for authentication and encoding
+     * @param securityDao SecurityDao for user credentials and security records
+     * @param userSessionManager UserSessionManager for active session tracking
+     * @param mfaManager MfaManager for multi-factor authentication checks
+     */
+    @SuppressWarnings("java:S107")
+    public Login2Action(ProviderManager providerManager,
+            FacilityDao facilityDao,
+            ProviderPreferenceDao providerPreferenceDao,
+            ProviderDao providerDao,
+            UserPropertyDAO propDao,
+            ServiceRequestTokenDao serviceRequestTokenDao,
+            SecurityManager securityManager,
+            SecurityDao securityDao,
+            UserSessionManager userSessionManager,
+            MfaManager mfaManager) {
+        this.providerManager = providerManager;
+        this.facilityDao = facilityDao;
+        this.providerPreferenceDao = providerPreferenceDao;
+        this.providerDao = providerDao;
+        this.propDao = propDao;
+        this.serviceRequestTokenDao = serviceRequestTokenDao;
+        this.securityManager = securityManager;
+        this.securityDao = securityDao;
+        this.userSessionManager = userSessionManager;
+        this.mfaManager = mfaManager;
+    }
 
     /**
      * Main execution method that handles user authentication and login flow.
@@ -630,7 +683,7 @@ public final class Login2Action extends ActionSupport {
                     return NONE;
                 }
 
-                response.sendRedirect(request.getContextPath() + "/forcepasswordreset");
+                response.sendRedirect(ContainerRequestPath.localPath(request, "/forcepasswordreset"));
                 return NONE;
             }
 
@@ -676,7 +729,7 @@ public final class Login2Action extends ActionSupport {
             }
 
             String oneIdKey = request.getParameter("nameId");
-            String newURL = request.getContextPath() + "/index?login=failed";
+            String newURL = ContainerRequestPath.localPath(request, "/index?login=failed");
             if (oneIdKey != null && !oneIdKey.equals("")) {
                 newURL += "&nameId=" + SafeEncode.forUriComponent(oneIdKey);
             }
@@ -1181,7 +1234,7 @@ public final class Login2Action extends ActionSupport {
         session.setAttribute("userfirstname", strAuth[1] != null ? strAuth[1].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
         session.setAttribute("userlastname", strAuth[2] != null ? strAuth[2].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
         session.setAttribute("userrole", strAuth[4] != null ? strAuth[4].trim() : ""); // nosemgrep: tainted-session-from-http-request -- role comes from authenticated LoginCheckLogin result
-        session.setAttribute("oscar_context_path", request.getContextPath()); // nosemgrep: tainted-session-from-http-request -- servlet context path is container-provided routing state
+        session.setAttribute("oscar_context_path", ContainerRequestPath.contextPath(request)); // nosemgrep: tainted-session-from-http-request -- servlet context path is container-provided routing state
         session.setAttribute("expired_days", strAuth[5] != null ? strAuth[5].trim() : ""); // nosemgrep: tainted-session-from-http-request -- password-expiry metadata comes from authenticated LoginCheckLogin result
         if (isMobileOptimized) {
             if ("Full".equalsIgnoreCase(submitType)) {
@@ -1271,7 +1324,7 @@ public final class Login2Action extends ActionSupport {
             auditSignIn(strAuth[0], "", ip);
             session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
             String facilityPath = "/select_facility?nextPage=";
-            String newURL = request.getContextPath() + facilityPath + SafeEncode.forUriComponent(where);
+            String newURL = ContainerRequestPath.localPath(request, facilityPath + SafeEncode.forUriComponent(where));
 
             response.sendRedirect(newURL);
             return NONE;
@@ -1374,11 +1427,11 @@ public final class Login2Action extends ActionSupport {
             viewAll = "0";
         }
 
-        return request.getContextPath()
-                + "/provider/providercontrol?year=" + now.get(Calendar.YEAR)
-                + "&month=" + (now.get(Calendar.MONTH) + 1)
-                + "&day=" + now.get(Calendar.DAY_OF_MONTH)
-                + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=" + viewAll;
+        return ContainerRequestPath.localPath(request,
+                "/provider/providercontrol?year=" + now.get(Calendar.YEAR)
+                        + "&month=" + (now.get(Calendar.MONTH) + 1)
+                        + "&day=" + now.get(Calendar.DAY_OF_MONTH)
+                        + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=" + viewAll);
     }
 
     /**
@@ -1433,7 +1486,7 @@ public final class Login2Action extends ActionSupport {
         if (session != null) {
             session.setAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR, errorMessage);
         }
-        response.sendRedirect(request.getContextPath() + "/forcepasswordreset");
+        response.sendRedirect(ContainerRequestPath.localPath(request, "/forcepasswordreset"));
         return NONE;
     }
 
@@ -1446,8 +1499,8 @@ public final class Login2Action extends ActionSupport {
      * @return context-relative login failure URL including an encoded errormsg parameter
      */
     public static String loginFailedRedirectUrl(HttpServletRequest request, String errorMessage) {
-        return request.getContextPath() + "/loginfailed?errormsg="
-                + URLEncoder.encode(errorMessage, StandardCharsets.UTF_8);
+        return ContainerRequestPath.localPath(request, "/loginfailed?errormsg="
+                + URLEncoder.encode(errorMessage, StandardCharsets.UTF_8));
     }
 
     /**

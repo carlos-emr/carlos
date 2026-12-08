@@ -21,40 +21,68 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
+import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeGrant;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 /**
- * Security gate for the Provider Privilege admin page.
+ * Security gate and mutation dispatcher for the Provider Privilege admin page.
  *
- * <p>Requires either {@code _admin} or {@code _admin.userAdmin} write privilege.
- * The page's writes happen in {@code providerPrivilege.jsp}, keyed on parameter names
- * rather than on {@code method}, so {@code HttpMethodGuardFilter}'s generic check
- * never sees them. This gate answers 405 to any non-POST request that carries one of
- * {@link #WRITE_PARAMETERS}; a bare GET still opens the page.</p>
+ * <p>Viewing requires {@code _admin w} or {@code _admin.userAdmin w}. All {@code secObjPrivilege}
+ * create, update, and delete writes are POST-only (non-POST requests carrying one of
+ * {@link #WRITE_PARAMETERS} receive HTTP 405), require full {@code _admin w}, and execute through
+ * {@link ProviderPrivilegeService} with server-side privilege-ceiling and multisite scope checks.</p>
  *
  * @since 2026-04-05
  */
 public class ProviderPrivilege2Action extends ActionSupport {
 
+    /** Request attribute holding the HTML-safe status message rendered by {@code providerPrivilege.jsp}. */
+    public static final String MESSAGE_ATTRIBUTE = "providerPrivilegeMsg";
+
     /**
-     * Parameters whose presence makes {@code providerPrivilege.jsp} write: {@code submit}
-     * (Add or Delete a privilege row) and {@code buttonUpdate} (a row's Update, which merges
-     * new privilege bits). The JSP acts on them whatever the request method, and a GET carries
-     * no CSRF token, so a link alone could rewrite the authorization model (issue #3394).
+     * Parameters whose presence indicates a write intent on {@code providerPrivilege.jsp}:
+     * {@code submit} (Add or Delete a privilege row) and {@code buttonUpdate} (a row's Update).
      */
     static final List<String> WRITE_PARAMETERS = List.of("submit", "buttonUpdate");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient ProviderPrivilegeService providerPrivilegeService;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ProviderPrivilege2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ProviderPrivilegeService.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager      SecurityInfoManager the privilege checker
+     * @param providerPrivilegeService ProviderPrivilegeService the secObjPrivilege mutation service
+     */
+    public ProviderPrivilege2Action(SecurityInfoManager securityInfoManager,
+                                    ProviderPrivilegeService providerPrivilegeService) {
+        this.securityInfoManager = securityInfoManager;
+        this.providerPrivilegeService = providerPrivilegeService;
+    }
 
     @Override
     public String execute() throws Exception {
@@ -68,7 +96,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
         }
 
-        // Any value counts, an empty one included: the JSP decides what to write, not this gate.
+        // Any value counts, an empty one included: reject non-POST before touching any write service.
         boolean writes = WRITE_PARAMETERS.stream().anyMatch(name -> request.getParameter(name) != null);
         if (writes && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -76,6 +104,94 @@ public class ProviderPrivilege2Action extends ActionSupport {
             return NONE;
         }
 
+        if (writes) {
+            providerPrivilegeService.requireAdminWrite(loggedInInfo);
+            String msg = dispatchWrite(request, loggedInInfo);
+            if (msg != null && !msg.isEmpty()) {
+                request.setAttribute(MESSAGE_ATTRIBUTE, msg);
+            }
+        }
+
         return SUCCESS;
+    }
+
+    private String dispatchWrite(HttpServletRequest request, LoggedInInfo loggedInInfo) {
+        Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
+        String remoteIp = request.getRemoteAddr();
+
+        String buttonUpdate = request.getParameter("buttonUpdate");
+        if (buttonUpdate != null && !buttonUpdate.isEmpty()) {
+            String roleUserGroup = request.getParameter("roleUserGroup");
+            String objectName = request.getParameter("objectName");
+            String privilege = collectPrivilegeFlags(request, "privilege");
+            String priority = request.getParameter("priority");
+            return providerPrivilegeService.updatePrivilege(
+                    loggedInInfo, roleUserGroup, objectName, privilege, priority, remoteIp, locale);
+        }
+
+        String submit = request.getParameter("submit");
+        if (submit == null) {
+            return "";
+        }
+
+        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
+        String addLabel = bundle.getString("admin.providerPrivilege.add");
+        String deleteLabel = bundle.getString("admin.providerPrivilege.delete");
+
+        if ("Add".equals(submit) || addLabel.equals(submit)) {
+            String roleUserGroup = StringUtils.trimToEmpty(request.getParameter("roleUserGroup"));
+            if (roleUserGroup.isEmpty()) {
+                roleUserGroup = StringUtils.trimToEmpty(request.getParameter("roleUserGroup1"));
+            }
+            List<PrivilegeGrant> grants = collectAddGrants(request);
+            return providerPrivilegeService.addPrivileges(loggedInInfo, roleUserGroup, grants, remoteIp, locale);
+        }
+
+        if ("Delete".equals(submit) || deleteLabel.equals(submit)) {
+            String roleUserGroup = request.getParameter("roleUserGroup");
+            String objectName = request.getParameter("objectName");
+            return providerPrivilegeService.deletePrivilege(loggedInInfo, roleUserGroup, objectName, remoteIp, locale);
+        }
+
+        return "";
+    }
+
+    private static List<PrivilegeGrant> collectAddGrants(HttpServletRequest request) {
+        List<String> rowKeys = new ArrayList<>();
+        Enumeration<String> paramNames = request.getParameterNames();
+        while (paramNames != null && paramNames.hasMoreElements()) {
+            String paramName = paramNames.nextElement();
+            if (paramName.startsWith("object$")) {
+                rowKeys.add(paramName.substring("object$".length()));
+            }
+        }
+
+        List<PrivilegeGrant> grants = new ArrayList<>();
+        for (String rowKey : rowKeys) {
+            String objectName = rowKey;
+            if ("Name1".equals(rowKey)) {
+                String customObject = StringUtils.trimToEmpty(request.getParameter("object$Name1"));
+                if (customObject.isEmpty()) {
+                    continue;
+                }
+                objectName = customObject;
+            }
+            String privilege = collectPrivilegeFlags(request, "privilege$" + rowKey + "$");
+            String priority = request.getParameter("priority$" + rowKey);
+            grants.add(new PrivilegeGrant(objectName, privilege, priority));
+        }
+        return grants;
+    }
+
+    private static String collectPrivilegeFlags(HttpServletRequest request, String prefix) {
+        StringBuilder privilege = new StringBuilder();
+        Enumeration<String> paramNames = request.getParameterNames();
+        while (paramNames != null && paramNames.hasMoreElements()) {
+            String paramName = paramNames.nextElement();
+            if (paramName.startsWith(prefix)) {
+                privilege.append(paramName.substring(prefix.length()));
+            }
+        }
+        return privilege.toString();
     }
 }

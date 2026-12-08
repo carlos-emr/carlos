@@ -289,6 +289,21 @@ async function workflow(s) {
       'Searching by name does not offer exactly the owned codes');
     await page.close();
   });
+
+  await s.step('an imported lab type is readable through its final character in mapping administration', async () => {
+    const labType = 'OSCAR19-'.padEnd(252, 'X') + 'END';
+    const name = `${marker} imported mapping`;
+    sql.execute('INSERT INTO measurementMap (loinc_code, ident_code, name, lab_type) VALUES (?, ?, ?, ?)',
+      [first.loinc, first.loinc, name, labType]);
+    const page = await open('Remove/Remap Measurement Mapping', 'imported-measurement-mapping');
+    await page.locator('input[name="searchstring"]').fill(name);
+    await landOn(page, 'RemoveMeasurementMap', () => page.getByRole('button', {name: 'Search', exact: true}).click());
+    const row = page.getByRole('row').filter({has: page.getByRole('cell', {name, exact: true})});
+    h.assert(await row.getByRole('cell', {name: labType, exact: true}).isVisible(),
+      'The mapping table shortened the imported lab type');
+    await page.close();
+  });
+
 }
 
 if (require.main === module) runWorkflow('measurement-map-admin', workflow, {openPatient: false});

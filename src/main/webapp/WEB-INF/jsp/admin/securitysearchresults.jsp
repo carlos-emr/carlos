@@ -34,8 +34,8 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ page import="java.util.*" buffer="none" %>
-
-<%@ page import="java.util.*" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Security" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SecurityDao" %>
@@ -161,6 +161,13 @@
             // if search mode is user_name
             if ("search_username".equals(searchMode))
                 securityList = securityDao.findByLikeUserName(keyword);
+
+            UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            if (securityList != null && (targetValidator.isSiteScoped(loggedInInfo) || !targetValidator.isFullAdmin(loggedInInfo))) {
+                securityList = new ArrayList<>(securityList);
+                securityList.removeIf(s -> !targetValidator.mayAdministerProvider(loggedInInfo, s.getProviderNo()));
+            }
 
             for (Security securityRecord : securityList) {
         %>

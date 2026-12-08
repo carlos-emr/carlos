@@ -54,7 +54,7 @@ public class EctConAddInstitution2Action extends ActionSupport {
     private static final Logger logger = MiscUtils.getLogger();
 
     private InstitutionDao institutionDao = SpringUtils.getBean(InstitutionDao.class);
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     @Override
     public String execute()

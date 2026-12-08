@@ -121,6 +121,7 @@
         <action name="report/DownloadLetter" class="io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLetters2Action">
             <result name="success">/WEB-INF/jsp/report/GenerateLetters.jsp</result>
         </action>
+        <action name="report/PreviewLetter" class="io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action"/>
         <action name="report/DeleteLetter" class="io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action">
             <result name="input">/WEB-INF/jsp/report/ManageLetters.jsp</result>
             <result name="success">/WEB-INF/jsp/report/ManageLetters.jsp</result>

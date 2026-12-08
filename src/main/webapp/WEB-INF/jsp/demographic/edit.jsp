@@ -72,6 +72,7 @@
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 
 
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
@@ -253,7 +254,7 @@
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
         <title><fmt:message key="demographic.demographiceditdemographic.title"/></title>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM" value="true">
             <link rel="stylesheet" type="text/css" href="${ pageContext.request.contextPath }/css/healthCareTeam.css"/>
@@ -1375,22 +1376,27 @@
                                             DemographicMerged dmDAO = new DemographicMerged();
                                             String dboperation = "search_detail";
                                             String head = dmDAO.getHead(demographic_no);
-                                            ArrayList records = dmDAO.getTail(head);
+                                            ArrayList<String> records = dmDAO.getTail(head);
+                                            records.add(0, head);
+                                            SecurityInfoManager mergeAccess = SpringUtils.getBean(SecurityInfoManager.class);
+                                            records.removeIf(id -> !mergeAccess.hasPrivilege(loggedInInfo, "_demographic", "r", Integer.parseInt(id)));
                                         %>
                                         <tr>
                                             <td>
                                                 <div class="demo-toolbar">
                                                     <span class="demo-toolbar-id">
-                                                        <a href="<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<carlos:encode value='<%= head %>' context="uriComponent"/>">#<carlos:encode value='<%= head %>' context="html"/></a>
-                                                        <%
-                                                            for (int i = 0; i < records.size(); i++) {
-                                                                if (((String) records.get(i)).equals(demographic_no)) {
-                                                        %>, #<carlos:encode value='<%= demographic_no %>' context="html"/><%
-                                                                } else {
-                                                        %>, <a href="<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<carlos:encode value='<%= String.valueOf(records.get(i)) %>' context="uriComponent"/>">#<carlos:encode value='<%= String.valueOf(records.get(i)) %>' context="html"/></a><%
-                                                                }
-                                                            }
-                                                        %>
+                                                        <% for (int i = 0; i < records.size(); i++) {
+                                                            String linkedId = records.get(i);
+                                                            if (i > 0) { %>, <% }
+                                                            if (linkedId.equals(demographic_no) && !linkedId.equals(head)) { %>
+                                                                #<carlos:encode value='<%= linkedId %>' context="html"/>
+                                                            <% } else { %>
+                                                                <a href="<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<carlos:encode value='<%= linkedId %>' context="uriComponent"/>">#<carlos:encode value='<%= linkedId %>' context="html"/></a>
+                                                            <% }
+                                                        }
+                                                        if (records.size() > 1) { %>
+                                                            <span class="small"><fmt:message key="demographic.merged.reviewSourceCharts"/></span>
+                                                        <% } %>
                                                     </span>
                                                     <security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="w">
                                                         <% if (head.equals(demographic_no)) { %>
