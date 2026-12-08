@@ -406,7 +406,7 @@
         <div class="tab-content border border-top-0 bg-white">
             <div class="tab-pane fade show active" id="dhdrPaneDrugSummary" role="tabpanel" aria-labelledby="dhdrTabDrugSummary" tabindex="0">
                 <div class="table-responsive dhdr-scroll">
-                    <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="drug" data-layout="summary">
+                    <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="drug" data-layout="summary"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
                         <caption class="visually-hidden"><fmt:message key="dhdr.history.tab.drugSummary"/></caption>
                         <thead class="table-light"></thead>
                         <tbody></tbody>
@@ -429,7 +429,7 @@
                                 </div>
                             </div>
                             <div class="table-responsive dhdr-scroll">
-                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="emr">
+                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="emr"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
                                     <caption class="visually-hidden"><fmt:message key="dhdr.history.label.emrMedications"/></caption>
                                     <thead class="table-light"></thead>
                                     <tbody></tbody>
@@ -447,7 +447,7 @@
                                 </h3>
                             </div>
                             <div class="table-responsive dhdr-scroll">
-                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="drug" data-layout="comparative">
+                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="drug" data-layout="comparative"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
                                     <caption class="visually-hidden"><fmt:message key="dhdr.history.label.dhdrDispenses"/></caption>
                                     <thead class="table-light"></thead>
                                     <tbody></tbody>
@@ -459,7 +459,7 @@
             </div>
             <div class="tab-pane fade" id="dhdrPaneServiceSummary" role="tabpanel" aria-labelledby="dhdrTabServiceSummary" tabindex="0">
                 <div class="table-responsive dhdr-scroll">
-                    <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="service" data-layout="summary">
+                    <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="service" data-layout="summary"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
                         <caption class="visually-hidden"><fmt:message key="dhdr.history.tab.serviceSummary"/></caption>
                         <thead class="table-light"></thead>
                         <tbody></tbody>
@@ -482,7 +482,7 @@
                                 </div>
                             </div>
                             <div class="table-responsive dhdr-scroll">
-                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="emr">
+                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="emr"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
                                     <caption class="visually-hidden"><fmt:message key="dhdr.history.label.emrMedications"/></caption>
                                     <thead class="table-light"></thead>
                                     <tbody></tbody>
@@ -500,7 +500,7 @@
                                 </h3>
                             </div>
                             <div class="table-responsive dhdr-scroll">
-                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="service" data-layout="comparative">
+                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="service" data-layout="comparative"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
                                     <caption class="visually-hidden"><fmt:message key="dhdr.history.label.dhdrServices"/></caption>
                                     <thead class="table-light"></thead>
                                     <tbody></tbody>

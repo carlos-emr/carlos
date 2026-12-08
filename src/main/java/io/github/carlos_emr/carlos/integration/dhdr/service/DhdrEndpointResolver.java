@@ -66,14 +66,14 @@ public class DhdrEndpointResolver {
     // matches, so a path splits into segments one way only; the issuer is at most 512 characters.
     @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: every repetition starts with a slash that no segment character matches, so a path splits into segments one way only; the issuer is at most 512 characters")
     private static Pattern issuerPathPattern() {
-        return Pattern.compile("^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?$");
+        return Pattern.compile("^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*+)*+/?$");
     }
 
     // FindSecBugs REDOS: linear by construction. Every repetition starts with a slash that no segment character
     // matches, so a value splits into segments one way only; the value is at most 255 characters.
     @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: every repetition starts with a slash that no segment character matches, so a value splits into segments one way only; the value is at most 255 characters")
     private static Pattern endpointValuePattern() {
-        return Pattern.compile("^[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$");
+        return Pattern.compile("^[A-Za-z0-9_~-][A-Za-z0-9._~-]*+(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*+)*+$");
     }
 
     /**

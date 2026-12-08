@@ -65,7 +65,7 @@ public class CmsRealIdentityParser {
     // address splits into host, port and segments one way only; the value is at most 512 characters.
     @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: no host, port or segment character is a colon or a slash, so the address splits into host, port and segments one way only; the value is at most 512 characters")
     private static Pattern systemPattern() {
-        return Pattern.compile("^https?://[A-Za-z0-9.-]+(?::\\d{1,5})?(?:/[A-Za-z0-9._~-]+)+$");
+        return Pattern.compile("^https?://[A-Za-z0-9.-]++(?::\\d{1,5})?+(?:/[A-Za-z0-9._~-]++)++$");
     }
 
     /**

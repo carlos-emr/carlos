@@ -88,4 +88,14 @@ class CmsSupportUnitTest {
         assertThat(CmsLogRedaction.identifier("TOPIC\t1 ", 64)).isEqualTo("TOPIC 1");
         assertThat(CmsLogRedaction.identifier("a😀b", 2)).isEqualTo("a");
     }
+
+    @Test
+    @DisplayName("should remove a digit run of any length without overflowing the stack")
+    void shouldRedactDigitRun_whenItIsVeryLong() {
+        // A greedy group repetition recurses once per digit in Java's matcher; a run of about
+        // 2,000 digits was enough to overflow a 1 MB thread stack.
+        String run = "1 2-3".repeat(200_000);
+
+        assertThat(CmsLogRedaction.message("before " + run + " after", 1024)).isEqualTo("before [removed] after");
+    }
 }

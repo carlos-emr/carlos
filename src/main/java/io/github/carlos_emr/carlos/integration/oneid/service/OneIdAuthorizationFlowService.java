@@ -269,6 +269,24 @@ public class OneIdAuthorizationFlowService {
             OneIdReturnDestination returnDestination,
             String requestedUaoUpi,
             String remoteIp) {
+        return startAuthorization(request, response, flowType, intendedSecurityNo, intendedProviderNo,
+                returnDestination, requestedUaoUpi, remoteIp);
+    }
+
+    /**
+     * The work of {@link #launchAuthorization}, run in the caller's transaction. A call from this
+     * class does not pass through the Spring proxy, so callers here supply the transaction
+     * themselves ({@link #launchGatewayTokenRequest} uses {@link #runInNewTransaction}).
+     */
+    private LaunchOutcome startAuthorization(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String flowType,
+            Integer intendedSecurityNo,
+            String intendedProviderNo,
+            OneIdReturnDestination returnDestination,
+            String requestedUaoUpi,
+            String remoteIp) {
         // Reject unknown flow types before profile checks, rate limiting, or persistence.
         if (flowType == null || !VALID_FLOW_TYPES.contains(flowType)) {
             return new LaunchOutcome(false, null, "UNSUPPORTED_FLOW_TYPE", null);
@@ -1038,7 +1056,7 @@ public class OneIdAuthorizationFlowService {
         if (uaoUpi == null || uaoUpi.isBlank()) {
             return new LaunchOutcome(false, null, "NO_ACTIVE_UAO", null);
         }
-        return runInNewTransaction(() -> launchAuthorization(
+        return runInNewTransaction(() -> startAuthorization(
                 request, response, FLOW_UAO_SWITCH, securityNo, providerNo, returnDestination, uaoUpi, remoteIp));
     }
 

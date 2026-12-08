@@ -36,7 +36,9 @@ public final class DhdrLogRedaction {
     /** What takes the place of a removed run of digits. */
     public static final String REMOVED = "[removed]";
 
-    private static final Pattern LONG_DIGIT_RUN = Pattern.compile("\\d(?:[ -]?\\d){5,}");
+    // Possessive: Java's matcher then walks a long run in a loop. A greedy group repetition recurses once
+    // per digit, and a run of about 2,000 digits in a provincial message overflowed a 1 MB stack.
+    private static final Pattern LONG_DIGIT_RUN = Pattern.compile("\\d(?:[ -]?\\d){5,}+");
     private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}+");
 
     private DhdrLogRedaction() {

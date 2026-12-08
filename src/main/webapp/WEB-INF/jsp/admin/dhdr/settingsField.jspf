@@ -26,6 +26,9 @@
 
     @since 2026-12-08
 --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <div class="${carlos:forHtmlAttribute(fieldWidth)}">
     <label class="form-label small mb-1" for="dhdr-${carlos:forHtmlAttribute(field)}"><fmt:message key="dhdr.settings.label.${field}"/></label>

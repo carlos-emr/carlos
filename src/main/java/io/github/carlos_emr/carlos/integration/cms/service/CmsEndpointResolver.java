@@ -56,7 +56,7 @@ public class CmsEndpointResolver {
     // matches, so a path splits into segments one way only; the address is at most 512 characters.
     @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: every repetition starts with a slash that no segment character matches, so a path splits into segments one way only; the address is at most 512 characters")
     private static Pattern plainPathPattern() {
-        return Pattern.compile("^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?$");
+        return Pattern.compile("^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*+)*+/?$");
     }
 
     private final OneIdDeploymentTrustRoots trustRoots;

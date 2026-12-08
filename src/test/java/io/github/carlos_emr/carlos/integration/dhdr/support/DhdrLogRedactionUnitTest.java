@@ -45,6 +45,16 @@ class DhdrLogRedactionUnitTest {
     }
 
     @Test
+    @DisplayName("should remove a digit run of any length without overflowing the stack")
+    void shouldRemoveDigitRun_whenItIsVeryLong() {
+        // A greedy group repetition recurses once per digit in Java's matcher; a run of about
+        // 2,000 digits was enough to overflow a 1 MB thread stack.
+        String run = "1 2-3".repeat(200_000);
+
+        assertThat(DhdrLogRedaction.message("before " + run + " after", 512)).isEqualTo("before [removed] after");
+    }
+
+    @Test
     @DisplayName("should replace control characters, drop blank text and cut to length")
     void shouldCleanMessages_forStorage() {
         assertThat(DhdrLogRedaction.message("a\r\nb\tc", 512)).isEqualTo("a b c");
