@@ -336,8 +336,18 @@ public class OneIdProfileConfigService {
         }
 
         OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseProfileJson(cfg.getDraftProfileJson());
-        OneIdRegistrationProfileValidator.ValidationResult vr =
-                validator.validateForIdentityActivation(draft, runtimeLoader.getTrustRoots());
+        OneIdRegistrationProfileValidator.ValidationResult vr;
+        if (cfg.isGatewayEnabled()) {
+            // The gateway is on, so this draft becomes the profile every gateway call is built
+            // from. It must pass the checks that switching the gateway on applies, or one bad
+            // gateway field would close the gateway for everyone at the moment of activation.
+            OneIdProfileRuntimeLoader.ProfileSecrets draftSecrets = runtimeLoader.decryptDraftSecrets(cfg);
+            boolean gatewaySecretPresent = draftSecrets.gatewayClientSecret() != null
+                    && !draftSecrets.gatewayClientSecret().isBlank();
+            vr = validator.validateForGatewayActivation(draft, runtimeLoader.getTrustRoots(), gatewaySecretPresent);
+        } else {
+            vr = validator.validateForIdentityActivation(draft, runtimeLoader.getTrustRoots());
+        }
         if (!vr.isValid()) {
             return new ConfigActionOutcome(false, vr.errors(), cfg, null);
         }
