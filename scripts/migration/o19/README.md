@@ -40,7 +40,11 @@ fixtures/                vendored O19 demo data & stock properties
                          dataset lacks (demo-data/clinical.sql),
                          documents-tree manifest/generator + fixture rows,
                          documents/make-o19-bundle.sh (packs the inputs into
-                         every --bundle variant used by the rehearsal)
+                         every --bundle variant used by the rehearsal), and
+                         oscar15-site/: one clinic's OSCAR 15 schema (no
+                         rows) with reproduce.py, which rebuilds it in
+                         MariaDB and checks carlos-ctl's preflight and
+                         adaptation ledger against expected/
 ```
 
 ## Packing the rehearsal bundles

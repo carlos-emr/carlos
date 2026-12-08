@@ -1,0 +1,52 @@
+{
+ "absent_before_level": [
+  "update-2008-02-21.sql",
+  "update-2008-04-06.sql",
+  "update-2008-04-22.sql",
+  "update-2008-12-16.sql",
+  "update-2009-01-14.sql",
+  "update-2009-01-26.sql",
+  "update-2012-05-29.sql",
+  "update-2015-01-26.sql",
+  "update-2015-10-23.sql",
+  "update-2015-11-12.sql",
+  "update-2015-11-26.sql",
+  "update-2015-12-01.sql",
+  "... 3 more"
+ ],
+ "later_line_present": [
+  "update-2017-04-04.sql",
+  "update-2017-10-24.sql",
+  "update-2018-01-08.sql",
+  "update-2018-01-15.sql",
+  "update-2018-01-31.sql",
+  "update-2018-05-06.sql",
+  "update-2018-05-31.sql",
+  "update-2018-07-23.sql",
+  "update-2018-10-02.sql",
+  "update-2020-06-26.sql",
+  "update-2023-02-20.sql"
+ ],
+ "later_line_scripts": {
+  "absent": 46,
+  "partial": 0,
+  "present": 11
+ },
+ "oscar_scripts": {
+  "absent": 25,
+  "partial": 1,
+  "present": 283
+ },
+ "partial": [
+  "update-2016-08-30.sql"
+ ],
+ "patch_level": "update-2016-03-30.sql",
+ "present_after_level": [
+  "update-2016-06-06.sql",
+  "update-2016-07-15.sql",
+  "update-2016-12-02.sql",
+  "update-2017-01-31.sql",
+  "update-2017-03-09.sql"
+ ],
+ "scripts_without_markers": 271
+}
