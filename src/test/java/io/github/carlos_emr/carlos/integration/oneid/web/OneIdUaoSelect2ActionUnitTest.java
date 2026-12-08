@@ -139,6 +139,9 @@ class OneIdUaoSelect2ActionUnitTest {
         grant.setSecurityNo(OneIdActionScenario.SECURITY_NO);
         grant.setExpectedProviderNo(OneIdActionScenario.PROVIDER_NO);
         grant.setStatus(status);
+        // Inside its limits: a grant waiting at the picker is served only while it is.
+        grant.setIdleExpiresAt(Instant.now().plusSeconds(600));
+        grant.setAbsoluteExpiresAt(Instant.now().plusSeconds(3600));
         return grant;
     }
 
@@ -487,6 +490,86 @@ class OneIdUaoSelect2ActionUnitTest {
                     .isEqualTo("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED");
             // A launch without an organisation would be treated as a connect, not a switch.
             verify(flowService, never()).launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any());
+        }
+    }
+
+    // ---- the grant the picker serves ----
+
+    @Test
+    @DisplayName("should serve the Direct ONE ID grant when the session's step-up grant has ended")
+    void shouldServeDirectGrant_whenStepUpGrantHasEnded() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(OneIdPrivileges.USE, "r");
+            // The session keeps the handle of a step-up grant that was revoked without a
+            // disconnect; the account page then shows the Direct grant and the way here.
+            OneIdBrowserGrant ended = grant(STEP_UP_HANDLE, "REVOKED");
+            scenario.request.getSession(true)
+                    .setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, STEP_UP_HANDLE);
+            when(grantDao.findByGrantHandleSha256(ended.getGrantHandleSha256())).thenReturn(Optional.of(ended));
+            OneIdBrowserGrant direct = grant(DIRECT_HANDLE, PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
+            direct.setId(78L);
+            direct.setSelectedUaoUpi(ORG_A);
+            when(stepUpService.verifyPrimaryGrant(any(), any(), any(), anyBoolean()))
+                    .thenReturn(Optional.of(new OneIdStepUpService.VerifiedStepUpGrant(direct, false)));
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            verify(uaoService).eligibleOptions(profile, direct);
+            assertThat(scenario.request.getAttribute("oneIdCurrentUaoUpi")).isEqualTo(ORG_A);
+        }
+    }
+
+    @Test
+    @DisplayName("should serve the Direct ONE ID grant when the step-up grant waiting at the picker is past a limit")
+    void shouldServeDirectGrant_whenWaitingStepUpGrantIsPastItsLimit() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(OneIdPrivileges.USE, "r");
+            OneIdBrowserGrant abandoned = pendingStepUpGrant(scenario);
+            abandoned.setIdleExpiresAt(Instant.now().minusSeconds(1));
+            OneIdBrowserGrant direct = grant(DIRECT_HANDLE, PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
+            direct.setId(78L);
+            when(stepUpService.verifyPrimaryGrant(any(), any(), any(), anyBoolean()))
+                    .thenReturn(Optional.of(new OneIdStepUpService.VerifiedStepUpGrant(direct, false)));
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            verify(uaoService).eligibleOptions(profile, direct);
+            verify(uaoService, never()).eligibleOptions(profile, abandoned);
+        }
+    }
+
+    @Test
+    @DisplayName("should serve no grant when the step-up grant has ended and the session was not opened with ONE ID")
+    void shouldServeNoGrant_whenStepUpGrantHasEndedInPasswordSession() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(OneIdPrivileges.USE, "r");
+            OneIdBrowserGrant ended = grant(STEP_UP_HANDLE, "REVOKED");
+            scenario.request.getSession(true)
+                    .setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, STEP_UP_HANDLE);
+            when(grantDao.findByGrantHandleSha256(ended.getGrantHandleSha256())).thenReturn(Optional.of(ended));
+            when(stepUpService.verifyPrimaryGrant(any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
+
+            action(scenario).execute();
+
+            assertThat(scenario.response.getHeader("Location"))
+                    .isEqualTo("/carlos/oneId/status?code=NO_ACTIVE_ONEID_GRANT");
+        }
+    }
+
+    @Test
+    @DisplayName("should serve the step-up grant waiting at the picker and not look at the Direct grant")
+    void shouldServeWaitingStepUpGrant_whenItIsInsideItsLimits() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(OneIdPrivileges.USE, "r");
+            OneIdBrowserGrant waiting = pendingStepUpGrant(scenario);
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            verify(uaoService).eligibleOptions(profile, waiting);
+            verify(stepUpService, never()).verifyPrimaryGrant(any(), any(), any(), anyBoolean());
         }
     }
 

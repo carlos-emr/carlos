@@ -429,6 +429,104 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should verify the Direct grant on its own when the session also holds a step-up grant that has ended")
+    void shouldVerifyDirectGrantAlone_whenSessionAlsoHoldsEndedStepUpGrant() {
+        OneIdProfileConfig config = activeConfig(true, true, false);
+        OneIdRegistrationProfile profile = sampleProfile();
+        OneIdStepUpService stepUpService = new OneIdStepUpService(
+                linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService,
+                uaoService, cipher, auditService, securityInfoManager, CLOCK);
+
+        String directHandle = "direct-handle-live";
+        String directSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(directHandle));
+        OneIdBrowserGrant directGrant = new OneIdBrowserGrant();
+        directGrant.setId(811L);
+        directGrant.setDeploymentId(config.getDeploymentId());
+        directGrant.setGrantHandleSha256(directSha);
+        directGrant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
+        directGrant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
+        directGrant.setSecurityNo(101);
+        directGrant.setExpectedProviderNo("999998");
+        directGrant.setLinkGeneration(2L);
+        directGrant.setAccountGeneration(2L);
+        directGrant.setProfileGeneration(1L);
+        directGrant.setModeGeneration(config.getDirectModeGeneration());
+        directGrant.setIdleExpiresAt(NOW.plusSeconds(600));
+        directGrant.setAbsoluteExpiresAt(NOW.plusSeconds(3600));
+        directGrant.setBrokerExpiresAt(NOW.plusSeconds(1800));
+        when(grantDao.findByGrantHandleSha256(directSha)).thenReturn(Optional.of(directGrant));
+
+        String stepUpHandle = "stepup-handle-ended";
+        String stepUpSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(stepUpHandle));
+        OneIdBrowserGrant endedStepUp = new OneIdBrowserGrant();
+        endedStepUp.setId(812L);
+        endedStepUp.setDeploymentId(config.getDeploymentId());
+        endedStepUp.setGrantHandleSha256(stepUpSha);
+        endedStepUp.setFlowMode(OneIdStepUpService.FLOW_MODE_STEP_UP);
+        endedStepUp.setStatus("REVOKED");
+        when(grantDao.findByGrantHandleSha256(stepUpSha)).thenReturn(Optional.of(endedStepUp));
+
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/oneId/uaoSelect");
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("user", "999998");
+        session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, activeSecurity(101, "999998"));
+        session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, directHandle);
+        session.setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, stepUpHandle);
+        req.setSession(session);
+
+        OneIdAccountLink link = activeLink(101, "999998", profile.getIssuer(), "sub-1");
+        link.setLinkGeneration(2L);
+        when(linkDao.findByDeploymentAndSecurityNo(config.getDeploymentId(), 101)).thenReturn(Optional.of(link));
+        OneIdSecurityEpoch epoch = new OneIdSecurityEpoch();
+        epoch.setSecurityNo(101);
+        epoch.setAccountGeneration(2L);
+        when(epochDao.findBySecurityNo(101)).thenReturn(Optional.of(epoch));
+
+        // The step-up handle is looked at first and its grant has ended: nothing is verified.
+        assertThat(stepUpService.verifyDualProofGrant(req, config, profile, false)).isEmpty();
+        // The Direct grant, asked for by itself, passes the same checks.
+        Optional<OneIdStepUpService.VerifiedStepUpGrant> direct =
+                stepUpService.verifyPrimaryGrant(req, config, profile, false);
+        assertThat(direct).isPresent();
+        assertThat(direct.get().grant()).isSameAs(directGrant);
+
+        // The same checks: a Direct grant past a limit, or of another account generation, is refused.
+        directGrant.setBrokerExpiresAt(NOW);
+        assertThat(stepUpService.verifyPrimaryGrant(req, config, profile, false)).isEmpty();
+        directGrant.setBrokerExpiresAt(NOW.plusSeconds(1800));
+        epoch.setAccountGeneration(3L);
+        assertThat(stepUpService.verifyPrimaryGrant(req, config, profile, false)).isEmpty();
+        epoch.setAccountGeneration(2L);
+
+        // A password session has no Direct grant to fall back to.
+        session.removeAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
+        assertThat(stepUpService.verifyPrimaryGrant(req, config, profile, false)).isEmpty();
+        assertThat(stepUpService.verifyPrimaryGrant(null, config, profile, false)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should say a grant is inside its limits only before its idle, absolute and ONE ID session limits")
+    void shouldSayGrantIsInsideLimits_onlyBeforeEveryLimit() {
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+        assertThat(OneIdStepUpService.isInsideLimits(null, NOW)).isFalse();
+        assertThat(OneIdStepUpService.isInsideLimits(grant, NOW)).isFalse();
+
+        grant.setIdleExpiresAt(NOW.plusSeconds(1));
+        grant.setAbsoluteExpiresAt(NOW.plusSeconds(1));
+        assertThat(OneIdStepUpService.isInsideLimits(grant, NOW)).isTrue();
+        assertThat(OneIdStepUpService.isInsideLimits(grant, null)).isFalse();
+
+        grant.setBrokerExpiresAt(NOW);
+        assertThat(OneIdStepUpService.isInsideLimits(grant, NOW)).isFalse();
+        grant.setBrokerExpiresAt(NOW.plusSeconds(1));
+        grant.setIdleExpiresAt(NOW);
+        assertThat(OneIdStepUpService.isInsideLimits(grant, NOW)).isFalse();
+        grant.setIdleExpiresAt(NOW.plusSeconds(1));
+        grant.setAbsoluteExpiresAt(NOW);
+        assertThat(OneIdStepUpService.isInsideLimits(grant, NOW)).isFalse();
+    }
+
+    @Test
     @DisplayName("should reject verifyDualProofGrant when link or security epoch changed and reject completeAfterUaoSelection after unlink")
     void shouldRejectStaleGrant_whenAccountUnlinkedOrEpochAdvanced() {
         OneIdProfileConfig config = activeConfig(true, true, false);

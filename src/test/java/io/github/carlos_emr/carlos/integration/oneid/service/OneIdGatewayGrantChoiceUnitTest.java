@@ -516,6 +516,18 @@ class OneIdGatewayGrantChoiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should give no organisation while the gateway is off, when a connect asks for identity only")
+    void shouldGiveNoOrganisation_whenGatewayIsOff() {
+        storeGrant(stepUpGrant());
+        MockHttpServletRequest request = signedIn(request(false, true, true), 202);
+        assertThat(enforcementService.findSessionGrantOrganisation(request)).contains(STEP_UP_UAO);
+
+        config.setGatewayEnabled(false);
+
+        assertThat(enforcementService.findSessionGrantOrganisation(request)).isEmpty();
+    }
+
+    @Test
     @DisplayName("should give no organisation when there is no request, no signed-in session or no grant handle")
     void shouldGiveNoOrganisation_whenSessionHoldsNothingToGoBy() {
         storeGrant(directGrant());

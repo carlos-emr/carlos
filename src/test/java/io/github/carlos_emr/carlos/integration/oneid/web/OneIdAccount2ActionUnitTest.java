@@ -270,6 +270,65 @@ class OneIdAccount2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should offer the switch for the direct grant shown after the session's step-up grant has ended")
+    void shouldOfferSwitch_whenDirectGrantIsShownAfterStepUpGrantEnded() throws Exception {
+        stepUpGrant.setStatus("REVOKED");
+        when(uaoService.eligibleOptions(any(), any())).thenReturn(List.of(option(ORG_A), option(ORG_B)));
+        try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, STEP_UP_HANDLE)) {
+            action(scenario).execute();
+
+            // The picker serves this same grant in this state (OneIdUaoSelect2Action).
+            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(directGrant);
+            assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).isEqualTo(Boolean.TRUE);
+            verify(uaoService).eligibleOptions(any(), org.mockito.ArgumentMatchers.same(directGrant));
+        }
+    }
+
+    @Test
+    @DisplayName("should not offer the switch while a connection waits at the picker, whose notice already leads there")
+    void shouldNotOfferSwitch_whileConnectionAwaitsOrganisationChoice() throws Exception {
+        stepUpGrant.setStatus(OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
+        when(uaoService.eligibleOptions(any(), any())).thenReturn(List.of(option(ORG_A), option(ORG_B)));
+        try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, STEP_UP_HANDLE)) {
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(directGrant);
+            assertThat(scenario.request.getAttribute("oneIdAwaitingOrganization")).isEqualTo(Boolean.TRUE);
+            assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).isEqualTo(Boolean.FALSE);
+        }
+    }
+
+    @Test
+    @DisplayName("should offer Connect with the gateway on while the step-up grant holds no gateway token that is still good")
+    void shouldOfferConnect_whenGatewayOnAndStepUpGrantHoldsNoLiveToken() throws Exception {
+        config.setGatewayEnabled(true);
+        // No token: the gateway answered 401, a connect's second trip was abandoned, or the
+        // gateway was switched off and on. The gateway refuses this session until it connects.
+        try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, STEP_UP_HANDLE)) {
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(stepUpGrant);
+            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.TRUE);
+        }
+        // A token that has expired is no better.
+        stepUpGrant.setEncryptedAccessToken("{ONEID1}sealed-token");
+        stepUpGrant.setAccessTokenExpiresAt(NOW);
+        try (OneIdActionScenario scenario = signedIn(null, STEP_UP_HANDLE)) {
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.TRUE);
+        }
+        // A token that is still good: the session has what a connect would give it.
+        stepUpGrant.setAccessTokenExpiresAt(NOW.plusSeconds(300));
+        try (OneIdActionScenario scenario = signedIn(null, STEP_UP_HANDLE)) {
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(stepUpGrant);
+            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.FALSE);
+        }
+    }
+
+    @Test
     @DisplayName("should refuse naming the ONE ID use object and read no grant when the read right is missing")
     void shouldRefuseNamingTheObject_whenTheReadRightIsMissing() {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {

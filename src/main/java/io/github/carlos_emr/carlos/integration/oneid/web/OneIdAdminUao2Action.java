@@ -199,7 +199,10 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                     OneIdTokenCleanupQueueDao qDao =
                             resolveOptionalBean(cleanupQueueDao, OneIdTokenCleanupQueueDao.class);
                     if (qDao != null) {
-                        qDao.transitionHeldToPendingByDeployment(deployBytes, now);
+                        // Only the tokens of the grants just revoked are sent for revocation at
+                        // ONE ID. Queueing the deployment's would end every other user's
+                        // connection at their next gateway call.
+                        qDao.transitionHeldToPendingByRevokedProviderAndUao(deployBytes, providerNo, uaoUpi, now);
                     }
                 }
                 OneIdSecurityAuditService aud = resolveBean(auditService, OneIdSecurityAuditService.class);

@@ -523,8 +523,9 @@ public class OneIdGrantEnforcementService {
      * <p>The grant is chosen as {@link #resolveGatewayGrant} chooses it (step-up first). Unlike
      * that method, this one does not require a live access token: the commonest reason to
      * reconnect is that the ten-minute token has run out. It is not a statement that the grant
-     * can be used for anything. The answer is empty unless the grant is active, belongs to the
-     * signed-in user and, where organisations are authorised locally, its organisation is still
+     * can be used for anything. The answer is empty unless the gateway is on, the grant is
+     * active, belongs to the signed-in user and, where organisations are authorised locally, its
+     * organisation is still
      * an active authority for that user; a reconnect that named an organisation the user has
      * since lost would be refused on return, and would be refused again on every retry.</p>
      *
@@ -541,7 +542,10 @@ public class OneIdGrantEnforcementService {
             return Optional.empty();
         }
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
-        if (loadedOpt.isEmpty()) {
+        // With the gateway off there is no gateway grant to reconnect, and a connect that named
+        // an organisation would be held to a token that names it, which an identity-only token
+        // need not do.
+        if (loadedOpt.isEmpty() || !loadedOpt.get().config().isGatewayEnabled()) {
             return Optional.empty();
         }
         String stepUpHandle = nonBlankSessionString(session, OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);

@@ -494,7 +494,11 @@ class OneIdAdminUao2ActionUnitTest {
             byte[] deployment = DEPLOYMENT.getBytes(StandardCharsets.UTF_8);
             verify(grantDao).revokeByDeploymentProviderAndUao(
                     aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
-            verify(queueDao).transitionHeldToPendingByDeployment(aryEq(deployment), any(Instant.class));
+            // Only the revoked grants' tokens are sent for revocation at ONE ID; queueing the
+            // deployment's would end every other user's connection.
+            verify(queueDao).transitionHeldToPendingByRevokedProviderAndUao(
+                    aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
+            verify(queueDao, never()).transitionHeldToPendingByDeployment(any(), any());
         }
     }
 
@@ -553,7 +557,11 @@ class OneIdAdminUao2ActionUnitTest {
             byte[] deployment = DEPLOYMENT.getBytes(StandardCharsets.UTF_8);
             verify(grantDao).revokeByDeploymentProviderAndUao(
                     aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
-            verify(queueDao).transitionHeldToPendingByDeployment(aryEq(deployment), any(Instant.class));
+            // Only the revoked grants' tokens are sent for revocation at ONE ID; queueing the
+            // deployment's would end every other user's connection.
+            verify(queueDao).transitionHeldToPendingByRevokedProviderAndUao(
+                    aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
+            verify(queueDao, never()).transitionHeldToPendingByDeployment(any(), any());
             verify(audit).record(eq(DEPLOYMENT), eq("ONEID_UAO_UPDATED"), eq("SUCCESS"), eq("deactivate"), any(),
                     any(), any(), any(), any(), anyString());
         }

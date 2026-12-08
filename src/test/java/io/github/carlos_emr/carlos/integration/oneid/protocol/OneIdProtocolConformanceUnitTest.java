@@ -522,7 +522,10 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** Signs a token pair, serves it from the simulator, exchanges a code for it and validates it. */
+    /**
+     * Signs a token pair whose access token names the gateway, serves it from the simulator,
+     * exchanges a code for it and validates it as a gateway token.
+     */
     private OneIdVerifiedTokens exchangeAndValidate(
             OneIdTokenExchangeClient exchangeClient,
             OneIdTokenValidator validator,
@@ -535,12 +538,39 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
             List<String> rid,
             String idTokenAuthzid,
             String extraResponseMembers) throws Exception {
+        return exchangeAndValidate(exchangeClient, validator, decKeys, profile, now, serial, accessTokenUao,
+                idTokenUao, rid, idTokenAuthzid, extraResponseMembers,
+                OneIdTokenValidator.GatewayAudience.REQUIRED, true);
+    }
+
+    /**
+     * Signs a token pair, serves it from the simulator, exchanges a code for it and validates it.
+     *
+     * @param gatewayAudience   the rule the validator is given for the gateway as an audience
+     * @param tokenNamesGateway whether the access token's audiences include the gateway
+     */
+    private OneIdVerifiedTokens exchangeAndValidate(
+            OneIdTokenExchangeClient exchangeClient,
+            OneIdTokenValidator validator,
+            Map<String, RSAPrivateKey> decKeys,
+            OneIdRegistrationProfile profile,
+            Instant now,
+            String serial,
+            Object accessTokenUao,
+            String idTokenUao,
+            List<String> rid,
+            String idTokenAuthzid,
+            String extraResponseMembers,
+            OneIdTokenValidator.GatewayAudience gatewayAudience,
+            boolean tokenNamesGateway) throws Exception {
         String nonce = "nonce-" + serial;
         String authCode = "code-" + serial;
         JWTClaimsSet.Builder accessClaims = new JWTClaimsSet.Builder()
                 .issuer(baseOrigin())
                 .subject("sub-" + serial)
-                .audience(List.of("carlos-sim-client", "https://provider.pst.ehealthontario.ca"))
+                .audience(tokenNamesGateway
+                        ? List.of("carlos-sim-client", "https://provider.pst.ehealthontario.ca")
+                        : List.of("carlos-sim-client"))
                 .claim("azp", "carlos-sim-client")
                 .issueTime(Date.from(now.minusSeconds(5)))
                 .expirationTime(Date.from(now.plusSeconds(600)))
@@ -588,7 +618,68 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
         assertThat(exchanged.status()).isEqualTo(OneIdTokenExchangeClient.ExchangeStatus.SUCCESS);
         // The exchange result's own text shows none of the captured values.
         assertThat(exchanged.toString()).doesNotContain("gateway.example").doesNotContain("response-authzid");
-        return validator.validateTokenPair(profile, 1L, exchanged, nonce, authCode, true, decKeys, null);
+        return validator.validateTokenPair(profile, 1L, exchanged, nonce, authCode, gatewayAudience, decKeys, null);
+    }
+
+    @Test
+    @DisplayName("should permit, require or refuse the gateway as an audience by what the request asked for")
+    void shouldApplyGatewayAudienceRule_byWhatTheRequestAskedFor() throws Exception {
+        Instant fixedNow = Instant.parse("2026-12-05T12:00:00Z");
+        Clock fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC);
+        nextJwksStatus.set(200);
+        currentJwksJson.set(jwksJson("broker-k1", (RSAPublicKey) brokerKey1.getPublic()));
+        nextTokenStatus.set(200);
+        nextTokenDelayMillis.set(0);
+
+        OneIdRegistrationProfile profile = simulatorProfile(OneIdJweMode.REQUIRED);
+        OneIdConsumedTokenJtiDao jtiDao = mock(OneIdConsumedTokenJtiDao.class);
+        when(jtiDao.tryRecordConsumed(any(), any(), any(), any(), any())).thenReturn(true);
+
+        try (OneIdPinnedHttpsTransport transport = simulatorTransport(Duration.ofSeconds(5), Duration.ofSeconds(8))) {
+            OneIdTokenExchangeClient exchangeClient =
+                    new OneIdTokenExchangeClient(transport, new OneIdClientAssertionSigner(fixedClock));
+            OneIdTokenValidator validator = new OneIdTokenValidator(
+                    new OneIdJwksCacheService(transport, fixedClock), jtiDao, fixedClock);
+            Map<String, RSAPrivateKey> decKeys = Map.of("rp-dec-1", (RSAPrivateKey) rpDecryptionKey.getPrivate());
+
+            // The gateway is on and the request asked for identity only (a sign-in, or the first
+            // trip of a connect). CARLOS sends no aud and the specification makes the gateway
+            // the default audience, so the token is accepted whether it names the gateway or not.
+            assertThat(exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "audience-1", null, null, List.of(), null, "",
+                    OneIdTokenValidator.GatewayAudience.PERMITTED, true)).isNotNull();
+            assertThat(exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "audience-2", null, null, List.of(), null, "",
+                    OneIdTokenValidator.GatewayAudience.PERMITTED, false)).isNotNull();
+
+            // A token asked for as the gateway's must name the gateway.
+            assertThatThrownBy(() -> exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "audience-3", null, null, List.of(), null, "",
+                    OneIdTokenValidator.GatewayAudience.REQUIRED, false))
+                    .isInstanceOf(OneIdTokenValidationException.class)
+                    .extracting("reason")
+                    .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
+
+            // With the gateway off a token that names it is refused, and one that does not is accepted.
+            assertThatThrownBy(() -> exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "audience-4", null, null, List.of(), null, "",
+                    OneIdTokenValidator.GatewayAudience.REFUSED, true))
+                    .isInstanceOf(OneIdTokenValidationException.class)
+                    .extracting("reason")
+                    .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
+            assertThat(exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "audience-5", null, null, List.of(), null, "",
+                    OneIdTokenValidator.GatewayAudience.REFUSED, false)).isNotNull();
+
+            // An audience that is neither the client nor registered is refused under every rule.
+            profile.setAllowedCoAudiences(List.of());
+            assertThatThrownBy(() -> exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "audience-6", null, null, List.of(), null, "",
+                    OneIdTokenValidator.GatewayAudience.PERMITTED, true))
+                    .isInstanceOf(OneIdTokenValidationException.class)
+                    .extracting("reason")
+                    .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
+        }
     }
 
     @Test

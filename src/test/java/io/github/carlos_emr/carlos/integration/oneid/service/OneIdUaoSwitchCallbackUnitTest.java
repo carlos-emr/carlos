@@ -452,7 +452,15 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
         boolean gatewayToken = gatewayEnabled
                 && OneIdAuthorizationFlowService.FLOW_UAO_SWITCH.equals(flowType)
                 && requestedUao != null;
-        when(tokenValidator.validateTokenPair(any(), anyLong(), any(), any(), any(), eq(gatewayToken), any(), any()))
+        // With the gateway on, a request for identity only may still be answered with a token
+        // that names the gateway, so the validator is told to permit it and not to require it.
+        OneIdTokenValidator.GatewayAudience gatewayAudience = gatewayToken
+                ? OneIdTokenValidator.GatewayAudience.REQUIRED
+                : gatewayEnabled
+                        ? OneIdTokenValidator.GatewayAudience.PERMITTED
+                        : OneIdTokenValidator.GatewayAudience.REFUSED;
+        when(tokenValidator.validateTokenPair(
+                any(), anyLong(), any(), any(), any(), eq(gatewayAudience), any(), any()))
                 .thenReturn(tokens);
 
         String stateSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(STATE));

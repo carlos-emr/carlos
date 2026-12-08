@@ -451,6 +451,28 @@ public class OneIdAuthorizationFlowService {
     }
 
     /**
+     * Says what the access token of a callback may say about the gateway as an audience.
+     *
+     * <p>A token asked for as the gateway's must name the gateway. With the gateway on, the
+     * token of a request that asked for identity only (a sign-in, or the first trip of a connect
+     * by a user with several organisations) may name it: CARLOS sends no {@code aud}, and the
+     * specification makes the gateway the default audience. With the gateway off a token that
+     * names it is refused.</p>
+     *
+     * @param config       OneIdProfileConfig active deployment config
+     * @param gatewayToken boolean whether the request asked for the gateway's token
+     * @return OneIdTokenValidator.GatewayAudience the rule the validator applies
+     */
+    static OneIdTokenValidator.GatewayAudience gatewayAudience(OneIdProfileConfig config, boolean gatewayToken) {
+        if (gatewayToken) {
+            return OneIdTokenValidator.GatewayAudience.REQUIRED;
+        }
+        return config.isGatewayEnabled()
+                ? OneIdTokenValidator.GatewayAudience.PERMITTED
+                : OneIdTokenValidator.GatewayAudience.REFUSED;
+    }
+
+    /**
      * Handles {@code GET|POST /oneId/callback}. Under {@code FORM_POST}, runs strictly without
      * creating or touching {@code HttpSession}, stages encrypted callback parameters with a
      * one-use continuation token, and returns a {@code 303} redirect to
@@ -858,7 +880,7 @@ public class OneIdAuthorizationFlowService {
                     exchangeResult,
                     expectedNonce,
                     params.get("code"),
-                    gatewayToken,
+                    gatewayAudience(config, gatewayToken),
                     decryptionKeys,
                     oidcMtls);
         } catch (OneIdTokenValidationException validationError) {

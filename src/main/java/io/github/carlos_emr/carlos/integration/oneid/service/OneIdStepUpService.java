@@ -414,15 +414,71 @@ public class OneIdStepUpService {
         if (session == null || session.getAttribute("user") == null) {
             return Optional.empty();
         }
-        String deploymentId = config.getDeploymentIdAsString();
 
         // Support either Direct ONE ID primary grant or post-login Step-Up supplement grant.
         String primaryHandle = asNonBlankString(session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE));
         String stepUpHandle = asNonBlankString(session.getAttribute(SESSION_STEPUP_GRANT_HANDLE));
         String activeHandle = stepUpHandle != null ? stepUpHandle : primaryHandle;
+        return verifyGrantByHandle(request, session, config, profile, requireFreshAuth, activeHandle);
+    }
+
+    /**
+     * Verifies the grant a Direct ONE ID session was opened with, whatever step-up grant the
+     * session also holds, by the same checks as {@link #verifyDualProofGrant}.
+     *
+     * <p>A session keeps the handle of a step-up grant after that grant has ended without a
+     * disconnect. The organisation picker uses this method then, so that it serves the grant the
+     * ONE ID account page shows as the session's (OntarioMD SSO03.05). The gateway never does:
+     * it refuses a session whose step-up grant has ended until the user connects again.</p>
+     *
+     * @param request          HttpServletRequest current request
+     * @param config           OneIdProfileConfig active deployment config
+     * @param profile          OneIdRegistrationProfile active profile
+     * @param requireFreshAuth boolean {@code true} when caller requires fresh auth evidence
+     * @return Optional&lt;VerifiedStepUpGrant&gt; the verified Direct grant, or empty when the
+     *         session was not opened with ONE ID or that grant fails a check
+     */
+    public Optional<VerifiedStepUpGrant> verifyPrimaryGrant(
+            HttpServletRequest request,
+            OneIdProfileConfig config,
+            OneIdRegistrationProfile profile,
+            boolean requireFreshAuth) {
+        if (request == null || config == null || profile == null) {
+            return Optional.empty();
+        }
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("user") == null) {
+            return Optional.empty();
+        }
+        String primaryHandle = asNonBlankString(session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE));
+        return verifyGrantByHandle(request, session, config, profile, requireFreshAuth, primaryHandle);
+    }
+
+    /**
+     * Says whether a grant is inside its idle, absolute and ONE ID session limits.
+     *
+     * @param grant OneIdBrowserGrant the grant, or {@code null}
+     * @param now   Instant the time to judge by
+     * @return boolean {@code false} for no grant and for a grant without an idle or absolute limit
+     */
+    public static boolean isInsideLimits(OneIdBrowserGrant grant, Instant now) {
+        return grant != null && now != null
+                && grant.getIdleExpiresAt() != null && now.isBefore(grant.getIdleExpiresAt())
+                && grant.getAbsoluteExpiresAt() != null && now.isBefore(grant.getAbsoluteExpiresAt())
+                && (grant.getBrokerExpiresAt() == null || now.isBefore(grant.getBrokerExpiresAt()));
+    }
+
+    private Optional<VerifiedStepUpGrant> verifyGrantByHandle(
+            HttpServletRequest request,
+            HttpSession session,
+            OneIdProfileConfig config,
+            OneIdRegistrationProfile profile,
+            boolean requireFreshAuth,
+            String activeHandle) {
         if (activeHandle == null) {
             return Optional.empty();
         }
+        String deploymentId = config.getDeploymentIdAsString();
 
         String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(activeHandle));
         Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);

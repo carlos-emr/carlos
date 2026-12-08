@@ -367,10 +367,23 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         Object stepUp = session.getAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
         if (stepUp instanceof String h && !h.isBlank()) {
             String sha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(h));
-            return dao.findByGrantHandleSha256(sha)
-                    .filter(g -> OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(g.getStatus())
-                            || stepUpSvc == null)
-                    .map(g -> new GrantBinding(g, false));
+            Optional<OneIdBrowserGrant> held = dao.findByGrantHandleSha256(sha);
+            if (stepUpSvc == null) {
+                return held.map(g -> new GrantBinding(g, false));
+            }
+            Instant now = Instant.now();
+            Optional<OneIdBrowserGrant> waiting = held.filter(g ->
+                    OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(g.getStatus())
+                            && OneIdStepUpService.isInsideLimits(g, now));
+            if (waiting.isPresent()) {
+                return waiting.map(g -> new GrantBinding(g, false));
+            }
+            // The session keeps the handle of a step-up grant that has ended without a
+            // disconnect (revoked, or past a limit). A session opened with ONE ID is then still
+            // connected by its own grant, which the ONE ID account page shows together with the
+            // way here, so that is the grant this picker serves (OntarioMD SSO03.05).
+            return stepUpSvc.verifyPrimaryGrant(req, config, profile, false)
+                    .map(verified -> new GrantBinding(verified.grant(), false));
         }
         if (stepUpSvc == null) {
             Object primary = session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);

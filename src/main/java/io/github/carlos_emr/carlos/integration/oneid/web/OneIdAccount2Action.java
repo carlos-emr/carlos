@@ -59,11 +59,14 @@ import java.util.Optional;
  * grant the session was opened with. A step-up grant waiting for the organisation choice is
  * shown as waiting, with the way to the picker. <em>Connect</em> is offered whenever the session
  * has no usable step-up grant and could use one: always for a password session, and for a Direct
- * ONE ID session when the gateway is on, because the gateway's token is asked for by a connect.</p>
+ * ONE ID session when the gateway is on, because the gateway's token is asked for by a connect.
+ * With the gateway on, a step-up grant that holds no unexpired gateway token is not usable in
+ * that sense, so Connect is offered beside it.</p>
  *
  * <p><em>Switch organization</em> leads to CARLOS's picker and is offered only when the user has
- * more than one organisation to switch among (OntarioMD SSO03.05). The page reads; it never
- * clears a handle or changes a grant.</p>
+ * more than one organisation to switch among (OntarioMD SSO03.05), for the grant shown as the
+ * session's connection; the picker resolves that same grant. The page reads; it never clears a
+ * handle or changes a grant.</p>
  *
  * @since 2026-12-05
  */
@@ -133,10 +136,10 @@ public class OneIdAccount2Action extends OneIdActionSupport {
                 ? Optional.empty()
                 : linkDao.findByDeploymentAndSecurityNo(OneIdExactBytes.toUtf8Bytes(deploymentId), secNo);
 
-        SessionConnection connection = resolveSessionConnection(req);
         io.github.carlos_emr.carlos.commn.model.Security sec = info.getLoggedInSecurity();
         boolean stepUpEnabled = loadedOpt.map(lp -> lp.config().isStepUpEnabled()).orElse(false);
         boolean gatewayEnabled = loadedOpt.map(lp -> lp.config().isGatewayEnabled()).orElse(false);
+        SessionConnection connection = resolveSessionConnection(req, gatewayEnabled);
 
         req.setAttribute("oneIdProfileActive", loadedOpt.isPresent());
         req.setAttribute("oneIdDirectEnabled", loadedOpt.map(lp -> lp.config().isDirectLoginEnabled()).orElse(false));
@@ -152,8 +155,10 @@ public class OneIdAccount2Action extends OneIdActionSupport {
                 && linkOpt.isPresent()
                 && !connection.stepUpInUse()
                 && (!connection.directSession() || gatewayEnabled));
+        // Not while a connection waits at the picker: the notice shown then already leads there.
         req.setAttribute("oneIdCanSwitchOrganization",
                 connection.usable() != null
+                        && !connection.awaitingOrganisation()
                         && loadedOpt.map(lp -> hasSeveralOrganisations(lp, connection.usable())).orElse(false));
         req.setAttribute("oneIdRequiresPin",
                 sec != null && io.github.carlos_emr.carlos.login.NativeLocalAuthBridge.requiresPin(sec, req.getRemoteAddr()));
@@ -173,14 +178,16 @@ public class OneIdAccount2Action extends OneIdActionSupport {
      * @param usable               OneIdBrowserGrant the grant shown as the session's connection,
      *                             or {@code null}
      * @param awaitingOrganisation boolean the session's step-up grant waits at the picker
-     * @param stepUpInUse          boolean the session's step-up grant is usable or waiting
+     * @param stepUpInUse          boolean the session's step-up grant is waiting, or is usable for
+     *                             what a connect would give: with the gateway on that means it
+     *                             holds a gateway token that has not expired
      * @param directSession        boolean the session was opened with ONE ID and that grant is live
      */
     private record SessionConnection(
             OneIdBrowserGrant usable, boolean awaitingOrganisation, boolean stepUpInUse, boolean directSession) {
     }
 
-    private SessionConnection resolveSessionConnection(HttpServletRequest req) {
+    private SessionConnection resolveSessionConnection(HttpServletRequest req, boolean gatewayEnabled) {
         HttpSession session = req.getSession(false);
         if (session == null) {
             return new SessionConnection(null, false, false, false);
@@ -197,7 +204,22 @@ public class OneIdAccount2Action extends OneIdActionSupport {
         boolean stepUpWaiting = isLive(stepUp, OneIdStepUpService.GRANT_STATUS_PENDING_UAO, now);
         boolean directActive = isLive(direct, PrimarySessionCompletionService.GRANT_STATUS_ACTIVE, now);
         OneIdBrowserGrant usable = stepUpActive ? stepUp : (directActive ? direct : null);
-        return new SessionConnection(usable, stepUpWaiting, stepUpActive || stepUpWaiting, directActive);
+        // With the gateway on, a connect is what brings the gateway's token. An active step-up
+        // grant can be without one: the gateway answered 401, the second trip of a connect was
+        // abandoned, or the gateway was switched off and on. The gateway refuses such a session,
+        // so the page must still offer Connect, or the user would have no way back but to
+        // disconnect, which ends a session that was opened with ONE ID.
+        boolean stepUpServesConnect = stepUpActive && (!gatewayEnabled || holdsLiveGatewayToken(stepUp, now));
+        return new SessionConnection(usable, stepUpWaiting, stepUpServesConnect || stepUpWaiting, directActive);
+    }
+
+    /** Whether the grant holds a gateway token that has not expired. */
+    private static boolean holdsLiveGatewayToken(OneIdBrowserGrant grant, Instant now) {
+        return grant != null
+                && grant.getEncryptedAccessToken() != null
+                && !grant.getEncryptedAccessToken().isBlank()
+                && grant.getAccessTokenExpiresAt() != null
+                && now.isBefore(grant.getAccessTokenExpiresAt());
     }
 
     private OneIdBrowserGrant findGrant(Object handle) {
@@ -212,9 +234,7 @@ public class OneIdAccount2Action extends OneIdActionSupport {
     private static boolean isLive(OneIdBrowserGrant grant, String status, Instant now) {
         return grant != null
                 && status.equals(grant.getStatus())
-                && grant.getIdleExpiresAt() != null && now.isBefore(grant.getIdleExpiresAt())
-                && grant.getAbsoluteExpiresAt() != null && now.isBefore(grant.getAbsoluteExpiresAt())
-                && (grant.getBrokerExpiresAt() == null || now.isBefore(grant.getBrokerExpiresAt()));
+                && OneIdStepUpService.isInsideLimits(grant, now);
     }
 
     /** Whether the picker would offer the user of this grant more than one organisation. */
