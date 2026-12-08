@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/graphic/FrmPdfGraphicRourke.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e9e65e1cb5f848bf008b59f651c06269e6535e15"
+  },
+  "evidenceSha256": "a09aca8c037d94c1c5d4c99b935a17ac90537a8c3d646508bbb218a535183ca8"
+}
