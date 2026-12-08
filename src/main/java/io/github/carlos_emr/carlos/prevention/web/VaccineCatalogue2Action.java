@@ -23,8 +23,27 @@ import java.util.Map;
 
 /** Authenticated lookup of the locally installed vaccine catalogue. */
 public class VaccineCatalogue2Action extends ActionSupport {
-    private final CanadianVaccineCatalogueManager catalogue = SpringUtils.getBean(CanadianVaccineCatalogueManager.class);
-    private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient CanadianVaccineCatalogueManager catalogue;
+    private final transient SecurityInfoManager security;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public VaccineCatalogue2Action() {
+        this(SpringUtils.getBean(CanadianVaccineCatalogueManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param catalogue CanadianVaccineCatalogueManager the injected collaborator
+     * @param security SecurityInfoManager the injected collaborator
+     */
+    public VaccineCatalogue2Action(CanadianVaccineCatalogueManager catalogue, SecurityInfoManager security) {
+        this.catalogue = catalogue;
+        this.security = security;
+    }
 
     @Override
     public String execute() throws IOException {

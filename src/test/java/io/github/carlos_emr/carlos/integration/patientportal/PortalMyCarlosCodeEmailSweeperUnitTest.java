@@ -154,8 +154,15 @@ class PortalMyCarlosCodeEmailSweeperUnitTest extends CarlosUnitTestBase {
                 eq(PortalMyCarlosCodeEmailSweeper.INTERVAL));
         assertThat(task.getValue()).isInstanceOf(PortalMyCarlosCodeEmailSweeper.class);
         var context = mock(jakarta.servlet.ServletContext.class);
-        try (var misc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.MiscUtils.class)) {
+        // contextDestroyed sets MiscUtils' process-wide shutdown flag; put it back afterwards instead of
+        // static-mocking MiscUtils, which would also replace its logger.
+        Object shutdownSignaled = org.springframework.test.util.ReflectionTestUtils.getField(
+                io.github.carlos_emr.carlos.utility.MiscUtils.class, "shutdownSignaled");
+        try {
             listener.contextDestroyed(new jakarta.servlet.ServletContextEvent(context));
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(
+                    io.github.carlos_emr.carlos.utility.MiscUtils.class, "shutdownSignaled", shutdownSignaled);
         }
         verify(future).cancel(false);
     }

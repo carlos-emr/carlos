@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "9d647506ab361a72eb62b932bcf4176f177a401a"
+  },
+  "evidenceSha256": "92ea4126bcbdd977a75114135ea5086e3ea5d60ce300004f10c878304aea98d3"
+}

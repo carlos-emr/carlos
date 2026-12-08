@@ -517,6 +517,29 @@ class PortalEmailDeliveryServiceUnitTest extends CarlosUnitTestBase {
         assertThat(log.getErrorMessage()).isEmpty();
     }
 
+    @Test void shouldClearThePasswordsOffNote_afterPublishingOnRetryOnceTheyAreBackOn() {
+        stored(PortalDeliveryState.SENT);
+        log.setStatus(EmailStatus.SUCCESS);
+        // The send was accepted while the clinic had just turned passwords off before the publish.
+        log.setErrorMessage(PortalEmailDeliveryService.PUBLISH_PASSWORDS_OFF);
+        when(logs.transitionEmailStatus(eq(45), eq(EmailStatus.PENDING), any(), anyString(), any())).thenReturn(0);
+        delivery.recover(user, 45, "retry", false);
+        verify(logs).transitionEmailStatus(eq(45), eq(EmailStatus.SUCCESS), eq(EmailStatus.SUCCESS), eq(""), eq(log.getTimestamp()));
+        assertThat(log.getErrorMessage()).isEmpty();
+        assertThat(log.getPortalDeliveryState()).isEqualTo(PortalDeliveryState.PUBLISHED);
+    }
+
+    @Test void shouldKeepAnUnrelatedNote_afterPublishingOnRetry() {
+        stored(PortalDeliveryState.SENT);
+        log.setStatus(EmailStatus.SUCCESS);
+        log.setErrorMessage(PortalEmailDeliveryService.UNCERTAIN);
+        when(logs.transitionEmailStatus(eq(45), eq(EmailStatus.PENDING), any(), anyString(), any())).thenReturn(0);
+        delivery.recover(user, 45, "retry", false);
+        verify(logs, org.mockito.Mockito.never())
+                .transitionEmailStatus(eq(45), eq(EmailStatus.SUCCESS), eq(EmailStatus.SUCCESS), eq(""), any());
+        assertThat(log.getErrorMessage()).isEqualTo(PortalEmailDeliveryService.UNCERTAIN);
+    }
+
     @org.junit.jupiter.api.Nested
     @DisplayName("isEnabled")
     class IsEnabled {

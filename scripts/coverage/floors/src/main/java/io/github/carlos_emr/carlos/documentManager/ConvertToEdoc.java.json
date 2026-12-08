@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/ConvertToEdoc.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.3015873015873,
+    "instructions": 85.76642335766424,
+    "branches": 100.0,
+    "sourceBlob": "8605ef7e0fc0be0f6173b70ccd9323c98ff474ba"
+  },
+  "evidenceSha256": "e992281433311ecbb052dcd1e9ba5e99c1283c91618c8ba9d8f0ad814d286610"
+}

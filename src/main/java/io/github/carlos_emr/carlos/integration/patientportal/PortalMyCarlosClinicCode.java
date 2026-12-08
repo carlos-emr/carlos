@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -107,6 +108,17 @@ final class PortalMyCarlosClinicCode {
         @Override
         public byte[] secret() {
             return secret.clone();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof MacKey key && Arrays.equals(id, key.id) && MessageDigest.isEqual(secret, key.secret);
+        }
+
+        /** The id alone: equal keys have equal ids, and the secret stays out of any hash code. */
+        @Override
+        public int hashCode() {
+            return Arrays.hashCode(id);
         }
 
         @Override

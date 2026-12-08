@@ -169,7 +169,7 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
             if (failRequests != null && path.contains("device-approval-requests?")) throw failRequests;
             try {
                 if (path.contains("device-approval-requests?")) {
-                    long after = Long.parseLong(path.replaceAll(".*after=([0-9]+).*", "$1"));
+                    long after = Long.parseLong(path.split("after=")[1].split("&")[0]);
                     var page = JSON.createObjectNode();
                     var rows = page.putArray("requests");
                     long last = after;
@@ -195,7 +195,7 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
                             : page.putNull("next_cursor").toString();
                 }
                 if (path.contains("device-approval-codes?")) {
-                    long after = Long.parseLong(path.replaceAll(".*after=([0-9]+).*", "$1"));
+                    long after = Long.parseLong(path.split("after=")[1].split("&")[0]);
                     var page = JSON.createObjectNode();
                     var rows = page.putArray("codes");
                     long last = after;
@@ -825,5 +825,103 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
         assertEquals(1, mail.sent.size());
         assertNotNull(sql("SELECT emailed_at FROM mycarlos_device_approval_code"));
         assertTrue(portal.calls.stream().anyMatch(call -> call.endsWith("/challenge")));
+    }
+
+    /** The one live code challenge's id, in the form a device sends it back. */
+    private static String liveCodeChallengeId() throws Exception {
+        try (var c = source.getConnection(); var q = c.createStatement();
+                var r = q.executeQuery("SELECT challenge_id FROM mycarlos_device_approval_challenge WHERE approval_kind='code' AND cancelled_at IS NULL")) {
+            assertTrue(r.next());
+            return PortalMyCarlosDeviceApprovalCodec.base64(r.getBytes(1));
+        }
+    }
+
+    /** The challenge id of one request, in the form a device sends it back (liveCodeChallengeId() assumes only one is live). */
+    private static String challengeIdOf(UUID request) throws Exception {
+        return sql("SELECT TO_BASE64(challenge_id) FROM mycarlos_device_approval_challenge WHERE request_id=UNHEX('"
+                + request.toString().replace("-", "") + "')").replace('+', '-').replace('/', '_').replace("=", "");
+    }
+
+    /** Spends a request's five wrong codes (the request is refused at its fifth) and settles them. */
+    private void spendFiveWrongCodes(FakePortal portal, FakeMail mail, PortalMyCarlosStaffApprovalService job, UUID request) throws Exception {
+        String code = mail.sent.getLast().replace(" ", "").substring(0, 6);
+        String challenge = liveCodeChallengeId();
+        for (int i = 0; i < 5; i++) {
+            portal.send(request, challenge, String.format("%06d", (Integer.parseInt(code) + 1 + i) % 1_000_000));
+        }
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+    }
+
+    @Test
+    void shouldSendPatientsNextRequestToStaff_afterTenWrongCodesInADay() throws Exception {
+        var portal = portal();
+        var mail = new FakeMail();
+        var job = service(portal);
+        // Request 1: five wrong codes (the request is refused at its fifth).
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        spendFiveWrongCodes(portal, mail, job, request());
+        // Request 2: five more, so ten wrong codes in the day.
+        UUID second = UUID.fromString("6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5c");
+        portal.laterIntents.add(laterIntent(second.toString()));
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        assertEquals(2, mail.sent.size());
+        spendFiveWrongCodes(portal, mail, job, second);
+        assertEquals("10", sql("SELECT SUM(wrong_attempts) FROM mycarlos_device_approval_code"));
+        assertEquals("2", sql("SELECT COUNT(*) FROM mycarlos_device_approval_challenge WHERE cancellation_reason='code_attempts'"));
+
+        // Request 3 goes to staff: no code is made or emailed, and the mail lookup is not even made.
+        int reached = mail.reached;
+        portal.laterIntents.add(laterIntent("7a2e3d4c-5b6a-4f79-9e8d-1c2b3a4f5e6d"));
+        try (var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(PortalMyCarlosStaffApprovalService.class)) {
+            job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+            assertEquals(List.of("myCarlos device approval goes to staff: too many wrong codes lately"), log.messages());
+        }
+        assertEquals(reached, mail.reached);
+        assertEquals(2, mail.sent.size());
+        assertEquals("2", sql("SELECT COUNT(*) FROM mycarlos_device_approval_challenge"));
+        // Staff's own refresh still makes the in-person challenge for it.
+        var pending = job.refresh(staff(), 1, portalService()).pending();
+        assertEquals(1, pending.size());
+        assertEquals("1", sql("SELECT COUNT(*) FROM mycarlos_device_approval_challenge WHERE approval_kind='staff_first'"));
+
+        // A day after the first request was issued, the count has run out: a new request gets a code again.
+        NOW.addAndGet(PortalMyCarlosCodeGuessLimit.WINDOW.getSeconds() + 1);
+        portal.laterIntents.add(laterIntent("8b3f4e5d-6c7b-4a8a-8f9e-2d3c4b5a6f7e"));
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        assertEquals(3, mail.sent.size());
+    }
+
+    @Test
+    void shouldRejectARightCode_afterTenWrongCodesInADay() throws Exception {
+        var portal = portal();
+        var mail = new FakeMail();
+        var job = service(portal);
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        spendFiveWrongCodes(portal, mail, job, request());
+        // Requests 2 and 3 are both read before any of their codes is typed, so both get a code.
+        UUID second = UUID.fromString("6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5c");
+        UUID third = UUID.fromString("7a2e3d4c-5b6a-4f79-9e8d-1c2b3a4f5e6d");
+        portal.laterIntents.add(laterIntent(second.toString()));
+        portal.laterIntents.add(laterIntent(third.toString()));
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        assertEquals(3, mail.sent.size());
+        String codeOfSecond = mail.sent.get(1).replace(" ", "").substring(0, 6);
+        String codeOfThird = mail.sent.get(2).replace(" ", "").substring(0, 6);
+        // Five wrong codes on request 2: ten in all.
+        for (int i = 0; i < 5; i++) {
+            portal.send(second, challengeIdOf(second), String.format("%06d", (Integer.parseInt(codeOfSecond) + 1 + i) % 1_000_000));
+        }
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        assertEquals("10", sql("SELECT SUM(wrong_attempts) FROM mycarlos_device_approval_code"));
+        // The RIGHT code of request 3, still open: not accepted, and counted as wrong.
+        portal.send(third, challengeIdOf(third), codeOfThird);
+        var run = job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        assertEquals(0, run.matched());
+        assertEquals(1, run.wrong());
+        assertEquals("0", sql("SELECT COUNT(*) FROM mycarlos_accepted_device"));
+        assertEquals("1", sql("SELECT wrong_attempts FROM mycarlos_device_approval_code WHERE request_id=UNHEX('"
+                + third.toString().replace("-", "") + "')"));
+        // The turned-away right code left its own audit row (request id and patient number only).
+        assertEquals("1", sql("SELECT COUNT(*) FROM log WHERE action LIKE '%code.right_but_limited' AND content_id='" + third + "'"));
     }
 }

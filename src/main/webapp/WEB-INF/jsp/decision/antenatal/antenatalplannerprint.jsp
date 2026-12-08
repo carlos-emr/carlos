@@ -46,6 +46,7 @@
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlannerCheckedFields" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Desaprisk" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DesapriskDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao" %>
@@ -88,19 +89,12 @@
 
     //get the risk data from table desaprisk for other risk factors
     Desaprisk darp = desapriskDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+    String checkedFieldsJson = "[]";
 
     if (darp != null) {
         String risk_content = darp.getRiskContent();
         String checklist_content = darp.getChecklistContent();
-%>
-<xml id="xml_list">
-    <planner>
-        <%=risk_content%>
-        <%=checklist_content%>
-    </planner>
-</xml>
-<%
-
+        checkedFieldsJson = AntenatalPlannerCheckedFields.toJsonArray(risk_content, checklist_content);
 
         String riskFileLocation = AntenatalConfigLocation.readableResourceLocation(
                 AntenatalConfigLocation.RISK_FILE_NAME,
@@ -120,6 +114,7 @@
         }
     }
 %>
+<div id="checked_fields" data-checked-fields="<carlos:encode value='<%= checkedFieldsJson %>' context="htmlAttribute"/>" hidden></div>
 <table bgcolor='silver' width='100%' cellspacing=0 cellpadding=0>
     <tr>
         <td><font color='blue'><carlos:encode value='<%= patientName %>' context="html"/> | EDB: <carlos:encode value='<%= finalEDB %>' context="html"/>
@@ -186,5 +181,31 @@
     }
 %>
 
+<script type="text/javascript">
+    (function () {
+        var dataEl = document.getElementById("checked_fields");
+        if (!dataEl || !dataEl.dataset.checkedFields) {
+            return;
+        }
+        var ids;
+        try {
+            ids = JSON.parse(dataEl.dataset.checkedFields);
+        } catch (e) {
+            return;
+        }
+        if (!Array.isArray(ids)) {
+            return;
+        }
+        for (var i = 0; i < ids.length; i++) {
+            if (typeof ids[i] !== "string") {
+                continue;
+            }
+            var ele = document.getElementById(ids[i]);
+            if (ele && ele.type === "checkbox") {
+                ele.checked = true;
+            }
+        }
+    })();
+</script>
 </body>
 </html>

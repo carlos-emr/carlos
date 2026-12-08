@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewEditFavorites2Action.java",
+  "kind": "floor",
+  "floor": {
+    "sourceBlob": "b6bcbd7f1d4f99589f6f4ec9c1503c9e01f7765b",
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+}

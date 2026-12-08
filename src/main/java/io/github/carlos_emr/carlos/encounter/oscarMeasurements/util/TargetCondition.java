@@ -31,10 +31,10 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.util;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
-import org.apache.logging.log4j.Logger;
 import org.jdom2.Element;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -54,7 +54,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @author jaygallagher
  */
 public class TargetCondition {
-    private static final Logger log = MiscUtils.getLogger();
+    public static final Set<String> TYPES = Set.of("getDataAsDouble", "isMale", "isFemale",
+            "getNumberFromSplit", "isDataEqualTo");
 
     private String type = null;
     private String value = null;
@@ -79,110 +80,41 @@ public class TargetCondition {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public void getRuleBaseElement(ArrayList<DSCondition> list) {
-        log.debug("creating rules for " + type + " List contains " + list.size() + " value " + value);
-
-        if ("getDataAsDouble".equals(type)) {
-            String toParse = value;
-            ///---
-            if (toParse.indexOf("-") != -1 && toParse.indexOf("-") != 0) { //between style
-                String[] betweenVals = toParse.split("-");
-                if (betweenVals.length == 2) {
-                    //int lower = Integer.parseInt(betweenVals[0]);
-                    //int upper = Integer.parseInt(betweenVals[1]);
-                    list.add(new DSCondition("getDataAsDouble", "", ">=", betweenVals[0]));
-                    list.add(new DSCondition("getDataAsDouble", "", "<=", betweenVals[1]));
-                }
-//TODO: how to handle = sign in greater than or equal too.
-            } else if (toParse.indexOf("&gt;=") != -1 || toParse.indexOf(">=") != -1) { // greater than style
-                toParse = toParse.replaceFirst("&gt;=", "");
-                toParse = toParse.replaceFirst(">=", "");
-                double gt = Double.parseDouble(toParse.trim());
-                list.add(new DSCondition("getDataAsDouble", "", ">=", "" + gt));
-            } else if (toParse.indexOf("&gt;") != -1 || toParse.indexOf(">") != -1) { // greater than style
-                toParse = toParse.replaceFirst("&gt;", "");
-                toParse = toParse.replaceFirst(">", "");
-                double gt = Double.parseDouble(toParse.trim());
-                list.add(new DSCondition("getDataAsDouble", "", ">", "" + gt));
-            } else if (toParse.indexOf("&lt;=") != -1 || toParse.indexOf("<=") != -1) { // less than style
-                toParse = toParse.replaceFirst("&lt;=", "");
-                toParse = toParse.replaceFirst("<=", "");
-                double lt = Double.parseDouble(toParse.trim());
-                list.add(new DSCondition("getDataAsDouble", "", "<=", "" + lt));
-            } else if (toParse.indexOf("&lt;") != -1 || toParse.indexOf("<") != -1) { // less than style
-                toParse = toParse.replaceFirst("&lt;", "");
-                toParse = toParse.replaceFirst("<", "");
-                double lt = Double.parseDouble(toParse.trim());
-                list.add(new DSCondition("getDataAsDouble", "", "<", "" + lt));
-            } else if (!toParse.equals("")) { // equal style
-                double eq = Double.parseDouble(toParse.trim());
-                list.add(new DSCondition("getDataAsDouble", "", "==", "" + eq));
-            }
-
-            ///---
-
-        } else if ("isMale".equals(type)) {
-            if (value == null || value.equalsIgnoreCase("true")) {
-                list.add(new DSCondition("isMale", "", "==", "true"));
-            }
-            //        list.add(new DSCondition("getLastDateRecordedInMonths", measurement, "<=", betweenVals[1]));
-
-        } else if ("isFemale".equals(type)) {
-            if (value == null || value.equalsIgnoreCase("true")) {
-                list.add(new DSCondition("isFemale", "", "==", "true"));
-            }
-        } else if ("getNumberFromSplit".equals(type)) {
-            /*
-              >130/
-              >130/>80
-             140-120/>80
-             >130
-
-             */
-            String toParse = value;
-            param = null;
-
-            String[] bps = toParse.split("/");
-
-            log.debug("Len " + bps.length + " -- " + bps[0]);
-            if (bps.length > 1) {
-                log.debug("Len " + bps.length + " -- " + bps[1]);
-            }
-
-            if (bps.length < 3) {
-                for (int i = 0; i < bps.length; i++) {
-                    toParse = bps[i];
-                    if (toParse.indexOf("-") != -1 && toParse.indexOf("-") != 0) { //between style
-                        String[] betweenVals = toParse.split("-");
-                        if (betweenVals.length == 2) {
-                            //int lower = Integer.parseInt(betweenVals[0]);
-                            //int upper = Integer.parseInt(betweenVals[1]);
-                            list.add(new DSCondition("getNumberFromSplit(\"/\"," + i + ")", param, ">=", betweenVals[0]));
-                            list.add(new DSCondition("getNumberFromSplit(\"/\"," + i + ")", param, "<=", betweenVals[1]));
-                        }
-
-                    } else if (toParse.indexOf("&gt;") != -1 || toParse.indexOf(">") != -1) { // greater than style
-                        toParse = toParse.replaceFirst("&gt;", "");
-                        toParse = toParse.replaceFirst(">", "");
-                        int gt = Integer.parseInt(toParse);
-                        list.add(new DSCondition("getNumberFromSplit(\"/\"," + i + ")", param, ">", "" + gt));
-                    } else if (toParse.indexOf("&lt;") != -1 || toParse.indexOf("<") != -1) { // less than style
-                        toParse = toParse.replaceFirst("&lt;", "");
-                        toParse = toParse.replaceFirst("<", "");
-                        int lt = Integer.parseInt(toParse);
-                        list.add(new DSCondition("getNumberFromSplit(\"/\"," + i + ")", param, "<=", "" + lt));
-                    } else if (!toParse.equals("")) { // equal style
-                        int eq = Integer.parseInt(toParse);
-                        list.add(new DSCondition("getNumberFromSplit(\"/\"," + i + ")", param, "==", "" + eq));
-                    }
-
-                }
-            }
-
-
-        } else if ("isDataEqualTo".equals(type)) {
-            list.add(new DSCondition("isDataEqualTo", value, "", ""));
+        if (type == null) {
+            throw new InvalidRuleDefinitionException("Missing target condition type");
         }
+        switch (type) {
+            case "getDataAsDouble" -> RuleThreshold.addConditions(list, type, List.of(), value, false, false, false);
+            case "isMale", "isFemale" -> {
+                if (value != null && !value.isBlank() && !value.equalsIgnoreCase("true")) {
+                    throw new InvalidRuleDefinitionException("Invalid gender condition value");
+                }
+                list.add(new DSCondition(type, "", "==", "true"));
+            }
+            case "getNumberFromSplit" -> addSplitConditions(list);
+            case "isDataEqualTo" -> {
+                if (value == null) {
+                    throw new InvalidRuleDefinitionException("Missing target condition value");
+                }
+                list.add(DSCondition.withArguments(type, List.of(value), "", ""));
+            }
+            default -> throw new InvalidRuleDefinitionException("Unknown target condition type");
+        }
+    }
 
+    private void addSplitConditions(List<DSCondition> list) {
+        if (value == null) {
+            throw new InvalidRuleDefinitionException("Missing split target value");
+        }
+        String[] parts = value.split("/", -1);
+        if (parts.length > 2 || (parts[0].isBlank() && (parts.length == 1 || parts[1].isBlank()))) {
+            throw new InvalidRuleDefinitionException("Invalid split target value");
+        }
+        for (int index = 0; index < parts.length; index++) {
+            if (!parts[index].isBlank()) {
+                RuleThreshold.addConditions(list, type, List.of("/", index), parts[index], true, true, false);
+            }
+        }
     }
 
     public Element getFlowsheetXML() {

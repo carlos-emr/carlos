@@ -4,6 +4,7 @@
 <%@ page import="java.text.DecimalFormat" %>
 
 <%@ page import="org.apache.commons.lang3.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.demographic.DemographicCustomFieldSelect" %>
 
 <%@ page import="io.github.carlos_emr.AppointmentMainBean" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
@@ -832,10 +833,10 @@
                                                     <tr valign="top">
                                                         <td align="right"><b><carlos:encode value='<%= propDemoExt[k] %>' context="html"/>
                                                             : </b></td>
-                                                        <td align="left">
+                                                        <td align="left" data-custom-select-name="<%=SafeEncode.forHtmlAttribute(propDemoExt[k].replace(' ', '_'))%>">
                                                             <% if (bExtForm) {
-                                                                if (propDemoExtForm[k].indexOf("<select") >= 0) {
-                                                                    out.println(propDemoExtForm[k].replace("value=\"" + StringUtils.trimToEmpty(demoExt.get(propDemoExt[k].replace(' ', '_'))) + "\"", "value=\"" + StringUtils.trimToEmpty(demoExt.get(propDemoExt[k].replace(' ', '_'))) + "\"" + " selected"));
+                                                                if (DemographicCustomFieldSelect.containsSelect(propDemoExtForm[k])) {
+                                                                    out.println(DemographicCustomFieldSelect.markSaved(propDemoExtForm[k], demoExt.get(propDemoExt[k].replace(' ', '_'))));
                                                                 } else {
                                                                     out.println(propDemoExtForm[k].replace("value=\"\"", "value=\"" + SafeEncode.forHtmlAttribute(StringUtils.trimToEmpty(demoExt.get(propDemoExt[k].replace(' ', '_')))) + "\""));
                                                                 }
@@ -852,10 +853,10 @@
                                                         <td align="right"><b>
                                                             <%out.println(SafeEncode.forHtmlContent(propDemoExt[k + 1]) + ":");%></b>
                                                         </td>
-                                                        <td align="left">
+                                                        <td align="left" data-custom-select-name="<%=SafeEncode.forHtmlAttribute(propDemoExt[k + 1].replace(' ', '_'))%>">
                                                             <% if (bExtForm) {
-                                                                if (propDemoExtForm[k + 1].indexOf("<select") >= 0) {
-                                                                    out.println(propDemoExtForm[k + 1].replace("value=\"" + StringUtils.trimToEmpty(demoExt.get(propDemoExt[k + 1].replace(' ', '_'))) + "\"", "value=\"" + StringUtils.trimToEmpty(demoExt.get(propDemoExt[k + 1].replace(' ', '_'))) + "\"" + " selected"));
+                                                                if (DemographicCustomFieldSelect.containsSelect(propDemoExtForm[k + 1])) {
+                                                                    out.println(DemographicCustomFieldSelect.markSaved(propDemoExtForm[k + 1], demoExt.get(propDemoExt[k + 1].replace(' ', '_'))));
                                                                 } else {
                                                                     out.println(propDemoExtForm[k + 1].replace("value=\"\"", "value=\"" + SafeEncode.forHtmlAttribute(StringUtils.trimToEmpty(demoExt.get(propDemoExt[k + 1].replace(' ', '_')))) + "\""));
                                                                 }

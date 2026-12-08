@@ -117,6 +117,15 @@ public class CtlDocumentDaoImpl extends AbstractDaoImpl<CtlDocument> implements 
     }
 
     @Override
+    public List<CtlDocument> findDemographicLinksByDocumentNos(Collection<Integer> documentNos) {
+        if (documentNos.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select x from CtlDocument x
+                where x.id.documentNo in :documentNos and x.id.module = 'demographic'
+                """, CtlDocument.class).setParameter("documentNos", documentNos).getResultList();
+    }
+
+    @Override
     public List<Integer> findDocumentNosForDemographic(Integer demographicNo, Collection<Integer> documentNos) {
         if (demographicNo == null || documentNos == null || documentNos.isEmpty()) {
             return Collections.emptyList();

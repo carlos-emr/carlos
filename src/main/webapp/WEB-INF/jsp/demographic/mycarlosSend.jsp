@@ -28,9 +28,11 @@
             <c:otherwise><carlos:encode value="${serviceDate}"/></c:otherwise>
         </c:choose></span></p></c:if></header>
     <p><fmt:message key="mycarlos.delivery.description"/></p>
+    <c:if test="${available and not empty staffState and staffState.kind == 'DEMO'}"><p id="delivery-state" class="delivery-warning"><fmt:message key="${staffState.stateKey}"/></p></c:if>
     <div id="delivery-message" class="delivery-message" data-mycarlos-part="message" role="status" aria-live="polite"></div>
     <c:choose>
-        <c:when test="${not available}"><p class="delivery-warning"><fmt:message key="mycarlos.delivery.unavailable"/></p></c:when>
+        <c:when test="${not available}"><p class="delivery-warning"><fmt:message key="mycarlos.delivery.unavailable"/></p>
+            <c:if test="${not empty staffState and (staffState.kind == 'PAUSED' or staffState.kind == 'NOT_ENABLED')}"><p id="delivery-state" class="delivery-warning"><fmt:message key="${staffState.stateKey}"/><c:if test="${not empty staffState.reasonKey}">: <fmt:message key="${staffState.reasonKey}"/></c:if></p></c:if></c:when>
         <c:otherwise>
             <form id="delivery-form" data-mycarlos-part="form" method="post" action="${carlos:forHtmlAttribute(ctx)}/demographic/PortalDelivery">
                 <label for="delivery-device"><fmt:message key="mycarlos.delivery.device"/></label>

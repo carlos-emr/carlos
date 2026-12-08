@@ -110,11 +110,13 @@ async function workflow(s) {
     h.assert(text.trim() && !ERROR_PAGE.test(text), `${label} rendered an error or blank page`);
   }
   // Every in-frame action is a real click; the wait is armed before it.
-  async function frameClick(locator, label) {
-    const navigated = admin.waitForEvent('framenavigated', {predicate: f => f === frame, timeout: 20000});
-    navigated.catch(() => {});
-    await locator.click();
-    await navigated;
+  async function frameClick(locator, label, destination) {
+    const navigated = destination
+      ? frame.waitForURL(destination, {waitUntil: 'domcontentloaded', timeout: 20000})
+      : admin.waitForEvent('framenavigated', {predicate: f => f === frame, timeout: 20000});
+    await Promise.all([navigated, locator.click()]).catch(error => {
+      throw new Error(`${label}: ${error.message}`, {cause: error});
+    });
     await settle(label);
   }
 
@@ -123,7 +125,10 @@ async function workflow(s) {
     await frame.locator('#uploadReportXml').setInputFiles({name: 'rbt-template.xml', mimeType: 'text/xml',
       buffer: Buffer.from(xml)});
     await frameClick(frame.locator('input[type="submit"][value^="Upload"]'), 'Upload & Add');
-    await frame.locator('.alert-success', {hasText: 'Saved Successfully'}).waitFor();
+    const message = frame.locator('.alert-success, .alert-danger').first();
+    await message.waitFor();
+    h.assert((await message.innerText()).includes('Saved Successfully'),
+      `Template upload failed: ${(await message.innerText()).trim()}`);
     const id = s.sql.value(`SELECT GROUP_CONCAT(templateid) FROM reportTemplates WHERE templatetitle=${h.sqlString(ownedTitle)}`);
     h.assert(/^[1-9]\d*$/.test(id), 'Upload did not create exactly one owned template');
     return id;
@@ -170,9 +175,9 @@ async function workflow(s) {
   const beacons = [];
   const isBeacon = url => new URL(url).pathname.endsWith('/oscarReport/reportByTemplate/ViewClearSession');
   admin.on('request', request => { if (isBeacon(request.url())) beacons.push(request.method()); });
-  async function leaveResult(locator, label) {
+  async function leaveResult(locator, label, destination) {
     const seen = beacons.length;
-    await frameClick(locator, label);
+    await frameClick(locator, label, destination);
     const deadline = Date.now() + 15000;
     while (beacons.length === seen && Date.now() < deadline) await new Promise(r => setTimeout(r, 100));
     h.assert(beacons.length === seen + 1 && beacons[seen] === 'POST',
@@ -182,6 +187,11 @@ async function workflow(s) {
       const entry = s.recorder.requestFailures[i];
       if (entry.resourceType === 'ping' && isBeacon(entry.url)) s.recorder.requestFailures.splice(i, 1);
     }
+  }
+
+  function backToConfiguration(label) {
+    return leaveResult(frame.locator('input[type="button"][value="Back"]'), label,
+      url => url.pathname.endsWith('/oscarReport/reportByTemplate/ViewReportConfiguration'));
   }
 
   await s.step('Administration ▸ Reports ▸ Report by Template opens the Template Library', async () => {
@@ -282,7 +292,7 @@ async function workflow(s) {
   });
 
   await s.step('Back fires the ViewClearSession beacon and returns to the configuration', async () => {
-    await leaveResult(frame.locator('input[type="button"][value="Back"]'), 'Back to configuration');
+    await backToConfiguration('Back to configuration');
     await frame.locator('input[type="submit"][value="Run Query"]').waitFor();
   });
 
@@ -394,7 +404,7 @@ async function workflow(s) {
       'A refused query offered an empty export');
     h.assert(JSON.stringify([templateRow(writeId), templateRow()]) === before,
       'Running the write-statement template changed the database');
-    await leaveResult(frame.locator('input[type="button"][value="Back"]'), 'Back (write)');
+    await frame.locator('input[type="submit"][value="Run Query"]').waitFor();
   });
 
   await s.step('Delete Template asks for confirmation and removes the template row', async () => {
@@ -405,10 +415,20 @@ async function workflow(s) {
     h.assert(templateRow().length === 1, 'Deleting one template removed another');
   });
 
+  // These fixtures use reportable SELECTs without MariaDB sequence tables or unlisted functions.
+  const syntheticRows = count => Array(count).fill('SELECT 1 AS i').join(' UNION ALL ');
+  const smallRowSet = `(${syntheticRows(11)})`;
+  const rowBudgetQuery = `SELECT a.i FROM ${smallRowSet} a CROSS JOIN ${smallRowSet} b`
+    + ` CROSS JOIN ${smallRowSet} c CROSS JOIN ${smallRowSet} d`;
+  const repeatedText = (value, width) => `REPLACE('${'a'.repeat(256)}', 'a', '${value.repeat(width / 256)}')`;
+  const sampleAlias = '`sample`';
+  const cellBudgetQuery = `SELECT REPLACE('${'a'.repeat(257)}', 'a', '${'x'.repeat(256)}') AS ${sampleAlias}`;
+
   await s.step('a report over the page-size limit names that limit and offers no empty export', async () => {
     const limitTitle = `${s.marker} RBT limit`;
     // About 12 MB of page: its CSV passes 5 MB first and is held back, then the 10 MB page limit refuses it.
-    const select = "SELECT REPEAT('x', 60000) AS synthetic_limit FROM seq_1_to_200";
+    const select = `SELECT ${repeatedText('x', 61440)} AS synthetic_limit FROM (${syntheticRows(20)}) a`
+      + ` CROSS JOIN (${syntheticRows(10)}) b`;
     const id = await uploadTemplate(templateXml(limitTitle, `${s.marker} limit probe`, select), limitTitle);
     await openFromLibrary(limitTitle, id);
     await frameClick(frame.locator('input[type="submit"][value="Run Query"]'), 'Result report (limit)');
@@ -446,7 +466,7 @@ async function workflow(s) {
       '=HYPERLINK("synthetic","quoted,\r\nvalue")', 'Zoë,"text"\r\nnext', '-12.50', '-1.2E-7', '  -12.50'];
     // Hex literals preserve the synthetic control characters through XML and SQL parsing.
     const select = 'SELECT ' + values.map((value, i) =>
-      `CONVERT(0x${Buffer.from(value).toString('hex')} USING utf8mb4) AS \`${headers[i]}\``).join(', ');
+      `UNHEX('${Buffer.from(value).toString('hex')}') AS \`${headers[i]}\``).join(', ');
     const id = await uploadTemplate(templateXml(guardedTitle, `${s.marker} spreadsheet probe`, select), guardedTitle);
     await openFromLibrary(guardedTitle, id);
     await frameClick(frame.locator('input[type="submit"][value="Run Query"]'), 'Spreadsheet result');
@@ -458,13 +478,13 @@ async function workflow(s) {
     h.assert(file.bytes.toString('utf8').startsWith('"\t=header"'), 'Formula guard tab was not CSV quoted');
     assert.deepEqual(parseCsv(file.bytes.toString('utf8')), expected,
       'Downloaded spreadsheet CSV lost its guards, numeric text, quotes, line breaks or Unicode');
-    await leaveResult(frame.locator('input[type="button"][value="Back"]'), 'Back (spreadsheet)');
+    await backToConfiguration('Back (spreadsheet)');
     await deleteFromConfiguration(id, guardedTitle);
   });
 
   for (const [budget, sql, text, setting] of [
-    ['row', 'SELECT seq FROM seq_1_to_10001', LIMIT_TEXT.rows, 'report_by_template.max_rows'],
-    ['cell', "SELECT REPEAT('x', 65537) AS sample", LIMIT_TEXT.cell, 'report_by_template.max_cell_chars'],
+    ['row', rowBudgetQuery, LIMIT_TEXT.rows, 'report_by_template.max_rows'],
+    ['cell', cellBudgetQuery, LIMIT_TEXT.cell, 'report_by_template.max_cell_chars'],
   ]) {
     await s.step(`${budget} limit refuses oversized output with a message that names the limit`, async () => {
       const budgetTitle = `${s.marker} RBT ${budget} budget`;
@@ -482,7 +502,8 @@ async function workflow(s) {
   }
 
   // About 5.06 MB of CSV: one query's downloads are over the 5 MB limit, while its page (10 MB limit) is not.
-  const largeCsv = "SELECT REPEAT('é', 32768) AS sample FROM seq_1_to_81";
+  const csvRows = `(${syntheticRows(9)})`;
+  const largeCsv = `SELECT ${repeatedText('é', 32768)} AS ${sampleAlias} FROM ${csvRows} a CROSS JOIN ${csvRows} b`;
 
   await s.step('a report whose CSV is over 5 MB is shown with a note and without its downloads', async () => {
     const csvTitle = `${s.marker} RBT CSV byte budget`;
@@ -502,13 +523,13 @@ async function workflow(s) {
     h.assert(await frame.locator('.alert-danger, .alert-warning').count() === 0, 'A held-back CSV was shown as an error');
     h.assert(await frame.locator('input[name="csv"], input[name="getCSV"], input[name="getXLS"]').count() === 0,
       'A report over the CSV limit still offered a download');
-    await leaveResult(frame.locator('input[type="button"][value="Back"]'), 'Back (CSV limit)');
+    await backToConfiguration('Back (CSV limit)');
     await deleteFromConfiguration(id, csvTitle);
   });
 
   await s.step('in a sequence only the large query is held back, and the note and remaining download name their query', async () => {
     const sequenceTitle = `${s.marker} RBT CSV sequence`;
-    const xml = templateXml(sequenceTitle, `${s.marker} sequence probe`, `${largeCsv}; SELECT 'small' AS sample`, '', true);
+    const xml = templateXml(sequenceTitle, `${s.marker} sequence probe`, `${largeCsv}; SELECT 'small' AS ${sampleAlias}`, '', true);
     const id = await uploadTemplate(xml, sequenceTitle);
     await openFromLibrary(sequenceTitle, id);
     await frameClick(frame.locator('input[type="submit"][value="Run Query"]'), 'CSV limit sequence result');
@@ -525,7 +546,7 @@ async function workflow(s) {
     const file = await download('input[name="getCSV"]');
     assert.deepEqual(parseCsv(file.bytes.toString('utf8')), [['sample'], ['small']],
       'The remaining download is not the second query\'s CSV');
-    await leaveResult(frame.locator('input[type="button"][value="Back"]'), 'Back (CSV limit sequence)');
+    await backToConfiguration('Back (CSV limit sequence)');
     await deleteFromConfiguration(id, sequenceTitle);
   });
 }

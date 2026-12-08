@@ -59,6 +59,9 @@ public interface PrescriptionDao extends AbstractDao<Prescription>, CdsExportPat
     public List<Prescription> findByUpdateDate(
             Date updatedAfterThisDateExclusive, int itemsToReturn);
 
+    /** Reads a batch strictly after a timestamp and unique row ID, in that order. */
+    List<Prescription> findByUpdateDateAndId(Date after, int afterId, int limit);
+
     public List<Prescription> findByProviderDemographicLastUpdateDate(
             String providerNo,
             Integer demographicId,
