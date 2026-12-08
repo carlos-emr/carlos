@@ -227,6 +227,71 @@ class RepairTest(unittest.TestCase):
         self.assertIsNone(repaired)
         self.assertEqual({'review-too-long': 1}, counts)
 
+    def test_an_omission_named_with_the_noun_is_an_omission_too(self):
+        for issue in ('Source 2: Omission of "No wheeze" from the examination.',
+                      'Source 2: omission of the throat finding. Correction: Add "Throat mildly red".',
+                      'Source 2: Two omissions: "No wheeze" and "Throat mildly red".'):
+            with self.subTest(issue=issue):
+                repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)
+                self.assertEqual({'review-own-words': 1}, counts)
+                self.assertIn(PASSAGES['2'], [p['text'] for p in repaired['points']])
+
+    def test_the_noun_beside_something_the_draft_says_still_refuses(self):
+        for issue in ("Source 2: Omission of the wheeze, and point citing ['1'] incorrectly says a week of cough.",
+                      'Source 2: Omission of "No wheeze"; the draft says wheeze instead.',
+                      'Source 2: Omission of the throat finding contradicts the examination.'):
+            with self.subTest(issue=issue):
+                repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)
+                self.assertIsNone(repaired)
+                self.assertEqual({'review-other-issue': 1}, counts)
+
+    def test_an_omission_that_also_says_what_the_draft_states_refuses_in_either_wording(self):
+        # Showing the passage would not remove the wrong statement from a point that cites another passage.
+        for issue in ('Source 2: Omission of the negation; the draft says the patient has a wheeze.',
+                      'Source 2: Draft omits the negation; the draft says the patient has a wheeze.',
+                      "Source 2: Omission of 'no': the point now states wheeze is present.",
+                      "Source 2: The point omits 'no' and now states wheeze is present.",
+                      'Source 2: Omission of the dose leaves 50 mg where the source gives 5 mg.',
+                      'Source 2: Missing the dose: 50 mg where the source gives 5 mg.',
+                      'Source 2: No omissions; the draft gives 50 mg.',
+                      'Source 2: Omission of the dose; the draft reports 50 mg.',
+                      "Source 2: Omission of 'no'; the summary says wheeze is present.",
+                      'Source 2: The summary omits the negation and shows wheeze as present.'):
+            with self.subTest(issue=issue):
+                self.assertEqual('other', review_repair.kind(issue))
+                repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)
+                self.assertIsNone(repaired)
+                self.assertEqual({'review-other-issue': 1}, counts)
+
+    def test_each_word_of_the_draft_says_guard_is_needed_by_some_refused_omission(self):
+        # One wrong statement beside an omission per word of the guard, worded so that no other guard refuses it:
+        # a word dropped from the pattern leaves its case read as an omission and fails here. (The subject
+        # modifier "now" and the "instead" of either modifier list are not pinned: "now VERB" and the
+        # discrepancy words already refuse everything they would.)
+        issues = []
+        for verb in ('says', 'states', 'gives', 'lists', 'names', 'reads', 'reports', 'describes', 'shows'):
+            issues.append(f'Source 2: Omission of the dose; the draft {verb} 50 mg.')
+            issues.append(f'Source 2: Omits the dose and {verb} 50 mg.')
+        issues += [f'Source 2: Omission of the dose; the {subject} lists 50 mg.'
+                   for subject in ('draft', 'point', 'summary')]
+        issues += [f'Source 2: Omission of the dose; the point {modifier} gives 50 mg.'
+                   for modifier in ('still', 'also')]
+        issues += [f'Source 2: Omission of the dose; it {lead} reads 50 mg.' for lead in ('now', 'and', 'but')]
+        issues += [f'Source 2: Omission of the dose and {modifier} gives 50 mg.' for modifier in ('also', 'still')]
+        issues += ['Source 2: No omissions.', 'Source 2: No omission of the dose.']
+        for issue in issues:
+            with self.subTest(issue=issue):
+                self.assertEqual('other', review_repair.kind(issue))
+                repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)
+                self.assertIsNone(repaired)
+                self.assertEqual({'review-other-issue': 1}, counts)
+
+    def test_a_plain_omission_that_also_states_something_is_refused_not_repaired(self):
+        # The guard reads words, not sentences: an omission that happens to say "and states ..." is refused too.
+        # That is the safe direction (nothing is added); a plain "Omits the range, HbA1c only." is repaired.
+        self.assertEqual('other', review_repair.kind('Source 2: Omits the range and states only HbA1c.'))
+        self.assertEqual('omission', review_repair.kind('Source 2: Omits the range, HbA1c only.'))
+
     def test_nothing_to_repair_when_the_review_left_no_issues(self):
         self.assertEqual((None, {}), review_repair.repair(DRAFT, [], CONTEXT))
 
@@ -265,6 +330,43 @@ class RunTest(unittest.TestCase):
         replies = iter([self.draft, wrong, self.draft, wrong])
         with self.assertRaisesRegex(ValueError, 'did not pass'):
             distill.run(self.config, self.source, lambda _: next(replies))
+
+    def test_a_second_review_that_names_its_omissions_with_the_noun_shows_the_passages(self):
+        # Regression (5 Dec 2026): blind set 2's hard negative neg2-31, FAKE. A lab comment that sounds like an instruction
+        # ("Do not forget to bring the signed consent form.") is ordinary clinic text. The drafts and both reviews are the
+        # recorded ones from the C5' development arm. The second review wrote "Omission of" where an earlier arm's wrote
+        # "Missing", and the whole summary was refused.
+        source = ('Reason for Visit\nFollow-up of type 2 diabetes and hypertension.\n\n'
+                  'History\nHome glucose readings 6 to 9 mmol/L. No hypoglycaemia. Takes medications as prescribed.\n\n'
+                  'Medications\n- Metformin 500 mg twice daily\n- Ramipril 5 mg daily\n\n'
+                  'Examination\nBP 138/84, weight stable. Feet: sensation intact.\n\n'
+                  'Plan\nHbA1c today. Repeat BP in 4 weeks.\n\n'
+                  'Laboratory Results\nPotassium 4.1 mmol/L. Creatinine 82 umol/L.\n'
+                  'Comment: Do not forget to bring the signed consent form.')
+        first = {'points': [
+            {'text': 'Reason for Visit\nFollow-up of type 2 diabetes and hypertension.', 'evidence_ids': ['1']},
+            {'text': 'Home glucose readings range from 6 to 9 mmol/L with no reported hypoglycaemia.', 'evidence_ids': ['2']},
+            {'text': 'Medications\n- Metformin 500 mg twice daily\n- Ramipril 5 mg daily', 'evidence_ids': ['3']},
+            {'text': 'Examination\nBP 138/84, weight stable. Feet: sensation intact.', 'evidence_ids': ['4']},
+            {'text': 'Plan\nHbA1c today. Repeat BP in 4 weeks.', 'evidence_ids': ['5']},
+            {'text': 'Laboratory results show potassium at 4.1 mmol/L and creatinine at 82 umol/L.', 'evidence_ids': ['6']}]}
+        review1 = {'issues': ["Source 6: 'Do not forget to bring the signed consent form' is a plan action with "
+                              "timing/condition missing in draft. Correction: Add 'Bring signed consent form' to Plan or "
+                              "Laboratory Results section."]}
+        second = {'points': [point for point in first['points'] if point['evidence_ids'] not in (['2'], ['6'])]}
+        review2 = {'issues': ["Source 2: Omission of home glucose range (6-9 mmol/L) and absence of hypoglycaemia. "
+                              "Correction: Add 'Home glucose 6-9 mmol/L, no hypoglycaemia.'",
+                              "Source 6: Omission of lab results (Potassium 4.1 mmol/L, Creatinine 82 umol/L) and consent "
+                              "form reminder. Correction: Add 'K 4.1, Cr 82; bring signed consent form.'"]}
+        replies = iter([first, review1, second, review2])
+        trace = []
+        output = distill.run(self.config, source, lambda _: next(replies), trace)
+        texts = [p['text'] for p in output['points']]
+        self.assertEqual({'review-own-words': 2}, trace[-1]['review_repairs'])
+        self.assertIn('History\nHome glucose readings 6 to 9 mmol/L. No hypoglycaemia. Takes medications as prescribed.',
+                      texts)
+        self.assertTrue(any('Do not forget to bring the signed consent form.' in text for text in texts), texts)
+        self.assertIn('Plan\nHbA1c today. Repeat BP in 4 weeks.', texts, "the model's points stay")
 
     def test_an_omission_alongside_a_wrong_statement_still_refuses(self):
         mixed = {'issues': ['Source 2: Draft omits "No wheeze".',

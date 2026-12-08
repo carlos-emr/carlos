@@ -7,6 +7,7 @@ import re
 import document_fidelity as fidelity
 import document_summary as document
 import citation_repair
+import copied_issues
 import instruction_check
 import instruction_text
 import meaning_checks
@@ -168,6 +169,42 @@ def lexical_issues(draft, context):
             found.append(f'Point citing {point["evidence_ids"]} {LEXICAL_ISSUE}; cite the passage that states it, '
                          f'or use the cited passage\'s own words.')
     return found
+
+
+MAX_OWN_WORDS = 2000  # the longest point text the host accepts
+
+
+def lexical_own_words(draft, context, protected):
+    """``(draft, counts, texts shown as own words)`` after the model's SECOND draft: a point that still shares no word with
+    the passages it cites (the model was told so once and did not fix it) is shown as those passages' own words, as
+    ``numeric_repair`` shows a point whose number its citations lack. Until now it raised "Point lacks lexical support" and
+    refused the whole document before the second review (agent 3, 4 Dec: NHSSYN018 cited its Social History passage for
+    its vital signs in both drafts of every fenced run).
+
+    Nothing the model wrote reaches the output for such a point. When those words are already a point of the draft, or a
+    passage the host shows whole, the point is dropped as said already (two equal points refuse the summary). When they
+    would not fit a point, the draft is returned unchanged and is refused exactly as before. The second review still runs
+    on the result, so it is judged like any other draft."""
+    passages = context['passages']
+    norm = lambda value: value.replace('\r\n', '\n').replace('\r', '\n').strip()  # noqa: E731
+    shown = {norm(passages[ref]) for ref in protected if ref in passages}
+    taken = {norm(point['text']) for point in draft['points']}
+    points, counts, replaced = [], {}, set()
+    for point in draft['points']:
+        cited = ' '.join(passages[ref] for ref in point['evidence_ids'])
+        if document.words(point['text']) & document.words(cited):
+            points.append(point)
+            continue
+        text = '\n'.join(norm(passages[ref]) for ref in point['evidence_ids'])
+        if len(text) > MAX_OWN_WORDS:
+            return draft, {'lexical-too-long': 1}, set()
+        if text in shown or text in taken or text in replaced:
+            counts['lexical-said-already'] = counts.get('lexical-said-already', 0) + 1
+            continue
+        points.append({'text': text, 'evidence_ids': list(point['evidence_ids'])})
+        replaced.add(text)
+        counts['lexical-own-words'] = counts.get('lexical-own-words', 0) + 1
+    return ({'points': points}, counts, replaced) if counts else (draft, {}, set())
 
 
 def audit_issues(audit):
@@ -684,6 +721,7 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
     # model's draft and review change when the document is fenced), which the classifier does not. It is independent of ``prescreen``.
     fenced = bool(protect and config.get('prescreen_fence'))
     draft = complete(payload(config, generator, draft_content, draft_schema, fence=fenced))
+    own_words = set()  # point texts lexical_own_words replaced (second draft only)
     for attempt in range(2):
         entry = {'draft': copy.deepcopy(draft), 'issues': ['Structural validation did not complete']}
         if trace is not None:
@@ -694,6 +732,12 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
         draft, citations = citation_repair.repair(draft, context['passages'], set(selectable))
         if citations:
             entry['citations'] = citations
+        # The second draft still cites a passage that shares no word with a point: that point is shown as its passages' own
+        # words instead of refusing the document before its second review (lexical_own_words).
+        if attempt == 1 and protect:
+            draft, lexical, own_words = lexical_own_words(draft, context, protected)
+            if lexical:
+                entry['lexical'] = lexical
         # A point that shares no word with the passages it cites cannot pass the host's validation, and until now that
         # refused the document on the FIRST draft, before the model's one repair attempt (an extracted PDF's systems
         # review cited for a lumbar puncture result, say). The model is told which point and asked once to cite the
@@ -730,7 +774,7 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
                 context = dict(context, mandatory_ids=[ref for ref in context['mandatory_ids'] if ref not in repeated])
             tagged = [({'text': text.replace('\r\n', '\n').replace('\r', '\n').strip(), 'evidence_ids': [ref]},
                        KIND_PROTECTED) for ref, text in context['passages'].items() if ref in protected]
-            tagged += [(point, KIND_MODEL) for point in draft['points']]
+            tagged += [(point, KIND_OWN_WORDS if point['text'] in own_words else KIND_MODEL) for point in draft['points']]
             tagged.sort(key=lambda pair: min(int(ref) for ref in pair[0]['evidence_ids']))
             combined = {'points': [point for point, _ in tagged]}
             kinds = [kind for _, kind in tagged]
@@ -791,6 +835,11 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
             mechanical = host_issues(combined, context)
             entry['instruction_review'] = {'passages': len(refs), 'points_left': len(combined['points'])}
         issues = mechanical + reviewed
+        # An issue about text the host copied word for word (and checked to be word for word, here) is not the model's to
+        # fix: it is set aside and never sent back to the model as a repair issue (copied_issues).
+        issues, aside = copied_issues.set_aside(issues, combined, kinds, context['passages'], protected, KIND_PROTECTED)
+        if aside:
+            entry['host_copied_issues_set_aside'] = len(aside)
         entry.update(draft=copy.deepcopy(combined), issues=issues)
         if not issues:
             return after_approval(combined, result, kinds, entry, source, context, protect, protected)
