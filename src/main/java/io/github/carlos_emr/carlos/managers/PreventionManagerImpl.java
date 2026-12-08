@@ -34,6 +34,8 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.io.Serializable;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -74,12 +76,26 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     private ArrayList<String> preventionTypeList = new ArrayList<String>();
 
     /**
+     * One read of the stop-sign setting: the order the read started in, and the unmodifiable set it found.
+     *
+     * @param started the read's place in {@link #stopSignReads}
+     * @param names the disabled prevention names, or {@code master} or {@code false}
+     */
+    private record StopSignRead(long started, Set<String> names) implements Serializable { }
+
+    /** Numbers the stop-sign reads in the order they start. */
+    private final AtomicLong stopSignReads = new AtomicLong();
+
+    /**
      * The stop-sign set last read from the database. This bean is shared by every request, so
      * each read builds its set locally and publishes it whole and unmodifiable: a concurrent
      * day sheet never sees a set that is still being filled, or the field cleared mid-read
-     * (#6894).
+     * (#6894). Of two overlapping reads, the one that started later is kept, so a read that
+     * began before a settings change and finished after a later read cannot put back the old
+     * setting.
      */
-    private volatile Set<String> listMatches;
+    private final AtomicReference<StopSignRead> listMatches =
+            new AtomicReference<>();
 
     @Override
     @org.springframework.transaction.annotation.Transactional(
@@ -323,10 +339,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      */
     @Override
     public boolean isDisabled() {
-        Set<String> preventionStopSigns = loadPreventionStopSigns();
-        this.listMatches = preventionStopSigns;
         // Missing settings mean enabled, matching the legacy manager and settings page.
-        return preventionStopSigns.contains("master");
+        return readAndPublishStopSigns().contains("master");
     }
 
     @Override
@@ -344,12 +358,21 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      */
     @Override
     public Set<String> getPreventionStopSigns() {
-        Set<String> snapshot = this.listMatches;
-        if (snapshot == null) {
-            snapshot = loadPreventionStopSigns();
-            this.listMatches = snapshot;
-        }
-        return snapshot;
+        StopSignRead published = this.listMatches.get();
+        return published != null ? published.names() : readAndPublishStopSigns();
+    }
+
+    /**
+     * Reads the stop-sign setting and publishes it unless a read that started later has already been
+     * published.
+     *
+     * @return the newest published stop signs
+     */
+    private Set<String> readAndPublishStopSigns() {
+        long started = stopSignReads.incrementAndGet();
+        StopSignRead read = new StopSignRead(started, loadPreventionStopSigns());
+        return listMatches.accumulateAndGet(read,
+                (current, next) -> current == null || next.started() > current.started() ? next : current).names();
     }
 
     /**

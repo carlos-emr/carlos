@@ -759,6 +759,47 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         }
 
         @Test
+        @DisplayName("should keep the newer stop signs when an older read of the setting finishes after it (#6894)")
+        void shouldKeepNewerStopSigns_whenAnOlderReadFinishesLast() throws Exception {
+            // Given: the first read stalls with the setting as it was; a later read sees it changed
+            Property before = new Property();
+            before.setName("hide_prevention_stop_signs");
+            before.setValue("[Flu]");
+            Property after = new Property();
+            after.setName("hide_prevention_stop_signs");
+            after.setValue("[Td]");
+            CountDownLatch olderReadStarted = new CountDownLatch(1);
+            CountDownLatch releaseOlderRead = new CountDownLatch(1);
+            AtomicInteger reads = new AtomicInteger();
+            when(mockPropertyDao.findByName("hide_prevention_stop_signs")).thenAnswer(invocation -> {
+                if (reads.incrementAndGet() == 1) {
+                    olderReadStarted.countDown();
+                    releaseOlderRead.await(10, TimeUnit.SECONDS);
+                    return List.of(before);
+                }
+                return List.of(after);
+            });
+            ExecutorService otherRequest = Executors.newSingleThreadExecutor();
+            try {
+                Future<Boolean> olderRead = otherRequest.submit(() -> preventionManager.isDisabled());
+                assertThat(olderReadStarted.await(10, TimeUnit.SECONDS)).isTrue();
+                preventionManager.isDisabled();
+                assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
+
+                // When: the older read finishes last
+                releaseOlderRead.countDown();
+                olderRead.get(10, TimeUnit.SECONDS);
+
+                // Then: the changed setting stays published
+                assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
+                assertThat(preventionManager.isPrevDisabled("Flu")).isFalse();
+            } finally {
+                releaseOlderRead.countDown();
+                otherRequest.shutdownNow();
+            }
+        }
+
+        @Test
         @DisplayName("should reuse the set the day sheet refreshed and refuse changes to it (#6894)")
         void shouldReuseUnmodifiableSnapshot_afterDaySheetRefresh() {
             // Given
