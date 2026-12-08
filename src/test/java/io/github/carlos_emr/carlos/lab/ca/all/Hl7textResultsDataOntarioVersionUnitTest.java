@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
@@ -34,17 +36,25 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
- * Which ExcellerisON delivery is current (#6971 rules): the version history is refused rather than guessed
- * when a report is missing, is not an Ontario report, has no stored message or has a malformed number, and
- * the report identity ignores only the transmission fields, whatever shape the MSH segment has.
+ * Which ExcellerisON delivery is current: the version history is refused rather than guessed when a report
+ * is missing, is not an Ontario report, has no stored message or has a malformed number, and the report
+ * identity ignores only the transmission fields, whatever shape the MSH segment has. Also which results of
+ * a report are left out of filing before any mapping is read.
  */
 @Tag("unit")
 @Tag("lab")
@@ -158,5 +168,63 @@ class Hl7textResultsDataOntarioVersionUnitTest extends CarlosUnitTestBase {
 
         assertThat(identity(resent)).isEqualTo(identity(first));
         assertThat(identity(first.replace("FAC", "FAC2"))).isNotEqualTo(identity(first));
+    }
+
+    /**
+     * Which results of a report are left out before any mapping or filter is read. An Ontario result with an
+     * empty name still files when it carries a code, since the code is what finds its flowsheet; any other
+     * result with an empty name is left out, as before.
+     */
+    @Nested
+    @DisplayName("results left out of filing")
+    class SkippedResults {
+
+        @BeforeEach
+        void mapNothing() {
+            createAndRegisterMock(MeasurementMapDao.class);
+        }
+
+        private List<FiledMeasurementDto> filed(String type, String result, String identifier, String name,
+                String status) {
+            MessageHandler report = mock(MessageHandler.class);
+            when(report.getMsgType()).thenReturn(type);
+            when(report.getOBRCount()).thenReturn(1);
+            when(report.getOBXCount(0)).thenReturn(1);
+            when(report.getOBXResult(0, 0)).thenReturn(result);
+            when(report.getOBXIdentifier(0, 0)).thenReturn(identifier);
+            when(report.getOBXName(0, 0)).thenReturn(name);
+            when(report.getOBXResultStatus(0, 0)).thenReturn(status);
+            when(report.getOBXReferenceRange(0, 0)).thenReturn("");
+            when(report.getTimeStamp(0, 0)).thenReturn("2026-03-10 07:00:00");
+            CarlosProperties properties = mock(CarlosProperties.class);
+            when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(".*");
+            when(properties.getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false")).thenReturn("false");
+            try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+                configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+                return Hl7textResultsData.buildFiledMeasurements(report, "4616", 42);
+            }
+        }
+
+        @ParameterizedTest(name = "{0} result, code \"{1}\": filed {2}")
+        @CsvSource(delimiter = ';', value = {
+                "CML;          1234-5; 0",
+                "ExcellerisON; '';     0",
+                "ExcellerisON; '  ';   0",
+                "ExcellerisON; 1234-5; 1"})
+        void shouldFileAnEmptyNamedResult_onlyWhenItIsAnOntarioResultWithACode(String type, String identifier,
+                int expected) {
+            assertThat(filed(type, "4.3", identifier, "", "F")).hasSize(expected);
+        }
+
+        @Test
+        void shouldFileTheResult_whenTheReportGivesNoNameAtAll() {
+            assertThat(filed("CML", "4.3", "1234-5", null, "F")).hasSize(1);
+        }
+
+        @ParameterizedTest(name = "result \"{0}\", status {1}")
+        @CsvSource(delimiter = ';', value = {"'';  F", "DNR; F", "4.3; DNS"})
+        void shouldLeaveTheResultOut_whenItIsEmptyOrNotReported(String result, String status) {
+            assertThat(filed("ExcellerisON", result, "1234-5", "HbA1c", status)).isEmpty();
+        }
     }
 }

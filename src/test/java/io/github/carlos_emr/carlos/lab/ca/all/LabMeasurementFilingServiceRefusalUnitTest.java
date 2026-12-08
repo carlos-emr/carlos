@@ -253,8 +253,10 @@ class LabMeasurementFilingServiceRefusalUnitTest extends CarlosUnitTestBase {
         var result = service("100,101").file(filing("101", 7, false));
 
         assertThat(result).isEqualTo(LabMeasurementFilingService.Result.FILED);
-        verify(measurementDao).batchRemoveAtomically(org.mockito.ArgumentMatchers.argThat(
-                (List<Measurement> removed) -> removed.contains(unlinked)));
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<Measurement>> removed = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(measurementDao).batchRemoveAtomically(removed.capture());
+        assertThat(removed.getValue()).contains(unlinked);
     }
 
     @Test
