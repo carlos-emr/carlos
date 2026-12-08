@@ -159,7 +159,9 @@ class ConsultationFormServiceSelectionJspRegressionTest {
         int decision = jsp.indexOf("consultationSignatureService.retryManualSignature(session, signatureRequestId, signatureImgValue)");
         int lost = jsp.indexOf("signatureCaptureLost = signatureRetryState.captureLost();");
         int field = jsp.indexOf("signatureImgValue = signatureRetryState.signatureImg();");
-        int alert = jsp.indexOf("if (<%=signatureCaptureLost%>) {");
+        // The flag reaches the script through the JavaScript encoder, like every other server value on the page.
+        String condition = "if (<%= SafeEncode.forJavaScript(String.valueOf(signatureCaptureLost)) %>) {";
+        int alert = jsp.indexOf(condition);
 
         // The scriptlet holds no decision of its own; ConsultationSignatureServiceUnitTest covers it.
         assertThat(decision).isGreaterThanOrEqualTo(0);
@@ -167,7 +169,7 @@ class ConsultationFormServiceSelectionJspRegressionTest {
         assertThat(field).isGreaterThan(decision);
         assertThat(alert).isGreaterThan(field);
         // The alert is the statement right inside that if (the message's ${...} has a brace of its own).
-        String body = jsp.substring(alert + "if (<%=signatureCaptureLost%>) {".length()).stripLeading();
+        String body = jsp.substring(alert + condition.length()).stripLeading();
         assertThat(body).startsWith(
                 "alert('<carlos:encode value=\"${signatureCaptureLostMessage}\" context=\"javaScriptBlock\"/>');");
         assertThat(jsp).contains("<fmt:message key=\"tabletSignature.msgCaptureLost\" var=\"signatureCaptureLostMessage\"/>");
