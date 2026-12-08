@@ -18,6 +18,19 @@ import build_freeze as bf  # noqa: E402
 FREEZE = json.loads((HERE / "FIXTURE-FREEZE.json").read_text(encoding="utf-8"))
 
 
+def java_drift(digests):
+    """The summary Java files whose digest is neither the frozen v1 hash nor that file's own carried hash.
+
+    v1's "java" hashes stay the record of source_commit. "java_carried" names the pilot fixes carried into this
+    branch after the freeze and the hash each one left; a file may match either, a file it does not name only v1.
+    """
+    carried = FREEZE.get("java_carried", {}).get("sha256", {})
+    return sorted(
+        name for name, digest in digests.items()
+        if digest != FREEZE["sha256"]["java"].get(name) and digest != carried.get(name)
+    )
+
+
 class FrozenFixtures(unittest.TestCase):
     def test_documents_are_unchanged(self):
         notes, _ = bf.agent.committed_notes()
@@ -46,14 +59,33 @@ class FrozenFixtures(unittest.TestCase):
         self.assertEqual(bf.sha(json.dumps(bf.document.SCHEMA, sort_keys=True)), h["schema_document_summary"])
         self.assertEqual(bf.file_sha(bf.RESOURCES / "document-summary-prompt.txt"), h["resource_prompt_file"])
         self.assertEqual(bf.file_sha(bf.RESOURCES / "document-summary-schema.json"), h["resource_schema_file"])
-        for name, digest in h["java"].items():
-            self.assertEqual(bf.file_sha(bf.JAVA / name), digest, name)
+        self.assertEqual(java_drift({name: bf.file_sha(bf.JAVA / name) for name in h["java"]}), [])
         for name, digest in h["draft_tools"].items():
             self.assertEqual(bf.file_sha(bf.DRAFT / name), digest, name)
         for name, digest in h["runner"].items():
             self.assertEqual(bf.file_sha(HERE / name), digest, name)
         for name, digest in h["scorer"].items():
             self.assertEqual(bf.file_sha(HERE / "scorer" / name), digest, name)
+
+    def test_carried_java_only_restates_frozen_files(self):
+        carried = FREEZE["java_carried"]
+        self.assertTrue(carried["commits"])
+        self.assertTrue(set(carried["sha256"]) <= set(FREEZE["sha256"]["java"]))
+        for name, digest in carried["sha256"].items():
+            self.assertNotEqual(digest, FREEZE["sha256"]["java"][name], name)
+
+    def test_java_matching_neither_hash_is_drift(self):
+        frozen = dict(FREEZE["sha256"]["java"])
+        carried = FREEZE["java_carried"]["sha256"]
+        self.assertEqual(java_drift(frozen), [])
+        self.assertEqual(java_drift({**frozen, **carried}), [])
+        name = sorted(carried)[0]
+        self.assertEqual(java_drift({**frozen, name: "0" * 64}), [name])
+        unnamed = sorted(set(frozen) - set(carried))[0]
+        self.assertEqual(java_drift({**frozen, unnamed: "0" * 64}), [unnamed])
+        # A carried hash belongs to its own file: it is drift for any other.
+        other = sorted(carried)[1]
+        self.assertEqual(java_drift({**frozen, other: carried[name]}), [other])
 
     def test_chart_cases_are_unchanged(self):
         for name, entry in FREEZE["sha256"]["chart_cases"].items():

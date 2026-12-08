@@ -7,6 +7,18 @@
     "pdf_files_hashed": 5
   },
   "frozen_utc": "2026-12-01T14:40:21Z",
+  "java_carried": {
+    "commits": [
+      "fe814686dca383963870071fd2f4c64ef0d8a03e",
+      "465f18eb1ef8d78d10f592789ff9db8ad6f4a8ee"
+    ],
+    "note": "The v1 freeze, its \"java\" hashes and the baseline outputs are unchanged: they describe source_commit. These two pilot fixes, carried into this branch after the freeze, changed two of the frozen Java files (the possessor rule in linear time; no document text in a static field). The carried versions are recorded here, separately, so the freeze check still fails on any other change.",
+    "recorded_utc": "2026-12-08T08:27:44Z",
+    "sha256": {
+      "DocumentSummaryFidelityValidator.java": "2a45314111e4d47844adfc84e3043a7fe438bf68e9d0f8f73fd4a2a371b8fb7c",
+      "DocumentSummaryService.java": "f8a5da9bf0f10419311ea93a218627c46176b3f760bf69da7fa08c4eeaa37960"
+    }
+  },
   "model": {
     "id": "qwen/qwen3.5-35b-a3b",
     "provider": "parasail",
