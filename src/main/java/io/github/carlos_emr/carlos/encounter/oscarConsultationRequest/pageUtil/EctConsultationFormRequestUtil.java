@@ -245,13 +245,18 @@ public class EctConsultationFormRequestUtil {
     public boolean estRequestFromId(LoggedInInfo loggedInInfo, String id) {
 
         boolean verdict = true;
-        getSpecailistsName(id);
-
 
 		ConsultationRequest cr = consultationRequestDao.find(Integer.parseInt(id));
 		
         Map<String, String> extensions = new HashMap<>();
         if (cr != null) {
+            // The consultant's phone, fax and address the form shows for a saved request: those of
+            // the directory specialist the request names. Looking them up by the request's own id
+            // (as OSCAR 19 did) showed, and armed Fax with, an unrelated specialist's number when the
+            // request's specialist was gone (#6933). With no specialist they stay empty.
+            if (cr.getSpecialistId() != null) {
+                getSpecailistsName(cr.getSpecialistId().toString());
+            }
             for (ConsultationRequestExt ext : consultationRequestExtDao.getConsultationRequestExts(cr.getId())) {
                 if (!extensions.containsKey(ext.getKey())) extensions.put(ext.getKey(), ext.getValue());
             }

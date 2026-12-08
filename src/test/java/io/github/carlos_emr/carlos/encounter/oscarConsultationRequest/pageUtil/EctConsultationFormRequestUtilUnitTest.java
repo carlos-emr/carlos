@@ -343,6 +343,54 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         assertThat(load(true).getProfessionalSpecialist()).isNull();
     }
 
+    /** A directory where specialist 77, the request's own id, is an unrelated specialist. */
+    private io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao directoryWithAnUnrelatedSpecialist77() {
+        var directory = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
+        var unrelated = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist();
+        unrelated.setLastName("UNRELATED");
+        unrelated.setPhoneNumber("555-0900");
+        unrelated.setFaxNumber("555-0999");
+        unrelated.setStreetAddress("99 Elsewhere St");
+        org.mockito.Mockito.lenient().when(directory.find((Object) 77)).thenReturn(unrelated);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class, directory);
+        return directory;
+    }
+
+    @Test
+    @DisplayName("should show the request's own specialist's phone, fax and address, not those of the specialist sharing the request's id")
+    void shouldShowTheRequestsOwnSpecialist_whenAnotherSpecialistSharesTheRequestId() {
+        var directory = directoryWithAnUnrelatedSpecialist77();
+        var specialist = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist();
+        org.springframework.test.util.ReflectionTestUtils.setField(specialist, "id", 5);
+        specialist.setLastName("SPECIALIST");
+        specialist.setPhoneNumber("555-0400");
+        specialist.setFaxNumber("555-0401");
+        specialist.setStreetAddress("7 Consult Way");
+        when(directory.find((Object) 5)).thenReturn(specialist);
+        request(specialist, null);
+
+        var util = load(true);
+
+        assertThat(util.specPhone).isEqualTo("555-0400");
+        assertThat(util.specFax).isEqualTo("555-0401");
+        assertThat(util.specAddr).isEqualTo("7 Consult Way");
+        org.mockito.Mockito.verify(directory, org.mockito.Mockito.never()).find((Object) 77);
+    }
+
+    @Test
+    @DisplayName("should leave the consultant's phone, fax and address empty when the request's specialist is gone")
+    void shouldLeaveConsultantContactEmpty_whenTheRequestsSpecialistIsGone() {
+        var directory = directoryWithAnUnrelatedSpecialist77();
+        request(null, null);
+
+        var util = load(true);
+
+        assertThat(util.specPhone).isNull();
+        assertThat(util.specFax).isNull();
+        assertThat(util.specAddr).isNull();
+        org.mockito.Mockito.verify(directory, org.mockito.Mockito.never()).find((Object) 77);
+    }
+
     @Test
     @DisplayName("should require demographic read rights to print a team contact")
     void shouldRefuseTheTeamContact_withoutDemographicReadRights() {
