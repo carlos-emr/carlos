@@ -1557,6 +1557,139 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    private List<?> filedWithMappingByName(String type, String identifier, String name) {
+        var report = mock(MessageHandler.class);
+        when(report.getMsgType()).thenReturn(type);
+        when(report.getOBRCount()).thenReturn(1);
+        when(report.getOBXCount(0)).thenReturn(1);
+        when(report.getOBXResult(0, 0)).thenReturn("4.3");
+        when(report.getOBXIdentifier(0, 0)).thenReturn(identifier);
+        when(report.getOBXName(0, 0)).thenReturn(name);
+        when(report.getOBXResultStatus(0, 0)).thenReturn("F");
+        when(report.getOBXReferenceRange(0, 0)).thenReturn("");
+        when(report.getTimeStamp(0, 0)).thenReturn("2026-03-10 07:00:00");
+        var properties = mock(CarlosProperties.class);
+        when(properties.getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false")).thenReturn("true");
+        try (var configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            return Hl7textResultsData.buildFiledMeasurements(report, "4616", "42");
+        }
+    }
+
+    @Test
+    void shouldLookUpTheOntarioFlowsheetByCodeAndName_whenMappingByIdentifierAndName() {
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+
+        assertThat(filedWithMappingByName("ExcellerisON", "GLU", "Glucose")).hasSize(1);
+        verify(mappings).findOntarioFlowsheet("GLU", "Glucose", false);
+        verify(mappings, never()).findMeasurements(any(), any(), any());
+    }
+
+    @Test
+    void shouldLookUpTheFlowsheetMappingByCodeAndName_whenMappingByIdentifierAndName() {
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+
+        assertThat(filedWithMappingByName("CML", "GLU", "Glucose")).hasSize(1);
+        verify(mappings).findMeasurements("FLOWSHEET", "GLU", "Glucose");
+        verify(mappings, never()).findOntarioFlowsheet(any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ExcellerisON", "CML"})
+    void shouldFileANamedResultWithoutAMappingLookup_whenItHasNoCode(String type) {
+        // A result with a name but no observation code has nothing to map by: it is filed untyped, unlooked-up.
+        var mappings = (MeasurementMapDao) mockedBeans.get(MeasurementMapDao.class);
+
+        assertThat(filedWithMappingByName(type, "  ", "Glucose")).hasSize(1);
+        verifyNoInteractions(mappings);
+    }
+
+    @Test
+    @DisplayName("should not look up filler order siblings when the one CLS match is not the selected report's own row")
+    void shouldSkipTheFillerLookup_whenTheOneClsMatchIsAnotherReport() {
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        // singletonList: List.of(oneArray) would spread the array into the list's elements.
+        when(infos.findByLabIdViaMagic(20)).thenReturn(Collections.singletonList(
+                new Object[]{infoOf(30, "GTT-1"), infoOf(20, "GTT-1")}));
+
+        assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("30");
+        verify(infos, never()).findByFillerOrderNumber(any());
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.Hl7TextInfo ontarioReport(int labNumber, String facility,
+            String healthNumber, String obrDate) {
+        var info = infoOf(labNumber, null);
+        info.setSendingFacility(facility);
+        info.setHealthNumber(healthNumber);
+        info.setObrDate(obrDate);
+        return info;
+    }
+
+    private void routeOntarioReport(int labNumber, Integer... patients) {
+        var routings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(routings.findByLabNoAndLabType(labNumber, PatientLabRoutingDao.HL7)).thenReturn(
+                java.util.Arrays.stream(patients).map(patient -> new PatientLabRouting(labNumber, "HL7", patient)).toList());
+    }
+
+    private String ontarioChainOf(int selectedLab, java.util.function.IntPredicate includeReport,
+            io.github.carlos_emr.carlos.commn.model.Hl7TextInfo selected,
+            io.github.carlos_emr.carlos.commn.model.Hl7TextInfo... candidates) {
+        var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        message.setType("ExcellerisON");
+        when(messages.find(selectedLab)).thenReturn(message);
+        var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        when(infos.findByLabIdViaMagic(selectedLab)).thenReturn(java.util.Arrays.stream(candidates)
+                .map(candidate -> new Object[]{candidate, selected}).toList());
+        return Hl7textResultsData.getMatchingLabs(String.valueOf(selectedLab), includeReport);
+    }
+
+    @Test
+    @DisplayName("should chain an Ontario report only with the same lab's reports for the same patient")
+    void shouldChainOnlyTheSameLabsReportsForThePatient_whenTheSelectedReportHasAHealthNumber() {
+        String date = "2026-03-10 07:00:00";
+        var selected = ontarioReport(20, "LAB-A", "9123456781", date);
+        routeOntarioReport(20, 42);
+        // 24 and 25 reach the chart by routing only; 26 has no route, 27 a route without a patient, 28 patient 0,
+        // 29 two patients: none of those four is "the same chart".
+        routeOntarioReport(24, 42);
+        routeOntarioReport(25, 43);
+        routeOntarioReport(27, (Integer) null);
+        routeOntarioReport(28, 0);
+        routeOntarioReport(29, 42, 43);
+
+        String chain = ontarioChainOf(20, version -> version != 30, selected,
+                selected,
+                ontarioReport(21, "LAB-B", "9123456781", date),   // another lab
+                ontarioReport(22, "LAB-A", "9123456781AB", date), // the same health number, with a version code
+                ontarioReport(23, "LAB-A", "9123456782", date),   // another patient's health number
+                ontarioReport(24, "LAB-A", null, date),
+                ontarioReport(25, "LAB-A", "UNKNOWN", date),
+                ontarioReport(26, "LAB-A", "", date),
+                ontarioReport(27, "LAB-A", "", date),
+                ontarioReport(28, "LAB-A", "", date),
+                ontarioReport(29, "LAB-A", "", date),
+                ontarioReport(30, "LAB-A", "9123456781", date),   // excluded by the caller
+                ontarioReport(31, "LAB-A", "9123456781", "2025-09-01 07:00:00")); // a recycled accession, months older
+
+        assertThat(chain).isEqualTo("20,22,24");
+    }
+
+    @Test
+    @DisplayName("should keep an Ontario report without a health number or chart out of every other chain")
+    void shouldChainNoOtherReport_whenTheSelectedReportHasNeitherHealthNumberNorChart() {
+        String date = "2026-03-10 07:00:00";
+        var selected = ontarioReport(40, "LAB-A", " ", date);
+        routeOntarioReport(41, 42);
+
+        assertThat(ontarioChainOf(40, version -> true, selected,
+                selected, ontarioReport(41, "LAB-A", "9123456781", date), ontarioReport(42, "LAB-A", null, date)))
+                .isEqualTo("40");
+    }
+
     private static String shippedFilter() throws IOException {
         Properties properties = new Properties();
         try (InputStream in = Thread.currentThread().getContextClassLoader()
