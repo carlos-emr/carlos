@@ -127,13 +127,22 @@ merge table, `classify_unfilled_columns` rules on each CARLOS column the map
 leaves unfilled, keyed by CARLOS's spelling:
 
 - `adaptive`: `{column: {"origin": <dated script or "">, "type": <CARLOS
-  COLUMN_TYPE>}}`, on copy tables only. carlos-ctl (ETL contract 8 or later)
+  COLUMN_TYPE>}}`, on copy tables only. carlos-ctl 1.4.0 (ETL contract 8)
   copies the dump's same-named column into it only when the dump's
-  `COLUMN_TYPE` fills CARLOS's type unchanged: the same type; an integer into
-  a wider or equal one (signed into unsigned never, unsigned into signed only
-  when the target is wider); text into text or bytes into bytes, with the
-  values' widths measured first. Any other type is archived as before, and
-  the preflight asks for a ruling. `origin` is cited in the operator's ledger.
+  declaration can hold no value CARLOS's cannot. It decides from the two
+  declarations before reading a row:
+  - integers: one that holds the whole range (signed into unsigned never,
+    unsigned into signed only when the target is wider);
+  - text: as many characters, with CHAR only from CHAR; for a TEXT target,
+    as many bytes once in utf8mb4, counting a source in a character set
+    other than utf8 or utf8mb4 at four bytes a character;
+  - bytes: as many bytes, with BINARY only from the same BINARY;
+  - any other type: the same declaration.
+
+  A copied column therefore never meets the width check's refusal, which no
+  `--accept` clears. Any other column is archived as before, and the
+  preflight asks for a ruling and gives the reason. `origin` is cited in the
+  operator's ledger.
 - `held`: `{column: reason}`, never filled this way. The reasons, first match
   wins: a merge table (its rows are matched against the CARLOS seed); a login
   or credential table (`ADAPTIVE_LOGIN_TABLES`, `CREDENTIAL_TABLES`); a
@@ -143,9 +152,9 @@ leaves unfilled, keyed by CARLOS's spelling:
 
 A column gets neither ruling when the map fills it, or when the map already
 reads the dump's column of that name under another name, or drops it. Both keys are
-additions the pinned carlos-ctl's loader passes over, so the manifest still
-loads in the release `debian/carlos-ctl.pin` names; that release archives
-these columns as before. `test_manifest_integrity.py`
+additions an earlier carlos-ctl's loader passes over, so the manifest still
+loads in a release before 1.4.0, which archives these columns as before.
+`test_manifest_integrity.py`
 (`TestAdaptiveAndHeldColumns`) checks the shipped lists against the CARLOS
 columns and the overlays.
 
