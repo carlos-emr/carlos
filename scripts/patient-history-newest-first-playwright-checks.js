@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 /*
- * patient-history-newest-first — issue #6946: the patient's lab list and appointment history
- * listed oldest first.
+ * patient-history-newest-first — issues #6946 (MED1-D09-04, the lab list) and #6945 (MED1-D08-07,
+ * Appt. History): the patient's lab list and appointment history listed oldest first.
  *
  * WHY THIS CHECK EXISTS. Both lists are built newest first by the server, as OSCAR 19 showed them:
  * the latest lab and the next or last visit at the top. The table script then sorted each list by

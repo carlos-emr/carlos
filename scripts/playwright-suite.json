@@ -20712,6 +20712,239 @@
         "REPORT_SECURITY_SCREENSHOT_DIR"
       ],
       "notes": "#6882 (#6570, #6628, #6659, #6660, #6680, #6805, #6820): verifies shipped scratchpad UTF-8 byte counter and paginated listVersions history, report form XSS encoding / literal Set field exclusion / POST-only gate, and INR/ThirdApptTime reporter HTML encoding in headless Chromium."
+    },
+    {
+      "name": "allergy-search-drug-class",
+      "script": "scripts/allergy-search-drug-class-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "ALLERGY_CLASS_SEARCH_TERM"
+      ],
+      "notes": "#6915 (second-pass item 28): the allergy search offers a brand name's drug class (the orange link) and records the allergy against the class (TYPECODE 10). Needs DrugRef with AHFS classes; the scratch servers have none, so it is qualified on the packaged install.",
+      "fixtures": "The allergy the check records; the patient's allergies and partial_date rows removed in cleanup."
+    },
+    {
+      "name": "allergy-unset-severity",
+      "script": "scripts/allergy-unset-severity-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "#6915 (item 27): the allergy list answered HTTP 500 for an allergy whose severity was NULL, empty, a letter or outside 1-5; it now reads Unknown in the Unknown colour. Fails against the page without the fix.",
+      "fixtures": "Seven allergies seeded by SQL (six active, one inactive) for the owned patient; removed with their partial_date rows."
+    },
+    {
+      "name": "appointment-create-new-patient",
+      "script": "scripts/appointment-create-new-patient-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "notes": "#6918: Create new patient from the add-appointment popup's patient search returns to the booking for the new patient instead of stopping at Successful Addition.",
+      "fixtures": "The patient the Add Appointment form's new-patient path creates (run marker as last name); removed with its admission and appointment rows."
+    },
+    {
+      "name": "appointment-type-kept",
+      "script": "scripts/appointment-type-kept-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 360,
+      "env": [],
+      "notes": "#6921 (item 22): an appointment whose type is no longer listed keeps it on an unchanged save; choosing a type with no duration no longer writes undefined; Add Appointment keeps a posted unlisted type. Fails against both pages without the fix.",
+      "fixtures": "A throwaway login owning no appointments (lib/gap-provider-fixture.js) with one seeded appointment and the booking step 3 makes; one demo appointment type is read, never changed. Removed with archive rows."
+    },
+    {
+      "name": "billing-bc-icons",
+      "script": "scripts/billing-bc-icons-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "BC"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "notes": "#6945 MED1-D20-06 (item 51): the BC bill form's icon-only search buttons and time fields draw their Font Awesome icons (the page did not load the stylesheet). Uses lib/font-awesome-icons.js.",
+      "fixtures": "None beyond the owned patient; no bill is saved."
+    },
+    {
+      "name": "billing-bc-time-picker",
+      "script": "scripts/billing-bc-time-picker-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "BC"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "mutates": [
+        "billingservice",
+        "diagnosticcode"
+      ],
+      "notes": "#6937 (item 13): start and end times picked with the mouse reach the hidden fields, the Continue post and billingmaster.",
+      "fixtures": "One owned billing physician, one BC fee code and one diagnostic code described by the run marker. The fee and diagnostic code tables are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). BC billing rows, codes and physician removed in cleanup."
+    },
+    {
+      "name": "billing-bc-wcb-save-and-bill",
+      "script": "scripts/billing-bc-wcb-save-and-bill-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "BC"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "notes": "#6938: Save and Bill on a WCB form opens a WCB bill with the handed-over fee codes and diagnosis, and choosing the billing physician keeps the bill type.",
+      "fixtures": "One owned billing physician; the patient's wcb rows and BC billing rows, then the physician, removed in cleanup. Stops at the review; no bill is saved."
+    },
+    {
+      "name": "billing-on-code-grid-double-click",
+      "script": "scripts/billing-on-code-grid-double-click-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "#6946 MED1-D13-03 (item 46): a code double-clicked from row 11 or later of the bill form's code lists reaches the service code box uncorrupted. Skips when no list has 11 rows.",
+      "fixtures": "One owned appointment (lib/billing-on-bill-form.js), removed in cleanup; no bill is saved."
+    },
+    {
+      "name": "document-uploader-icons",
+      "script": "scripts/document-uploader-icons-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "notes": "#6945 MED1-D20-06 (item 51): the document uploader's buttons and drop area draw their Font Awesome icons, and a chosen file's icon-only Remove button is named and removes the file. Fails against the page without the stylesheet and without the name.",
+      "fixtures": "A one-page PDF in a temporary directory, removed with it; nothing is uploaded."
+    },
+    {
+      "name": "echart-note-switch-unsaved",
+      "script": "scripts/echart-note-switch-unsaved-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "notes": "#6916 (item 6): Edit on a second note while the first has unsaved text asks one question, as in OSCAR 19, and opens the second note.",
+      "fixtures": "The owned patient's notes and their link/ext/issue rows, drafts, note locks and eChart row, removed by patient id."
+    },
+    {
+      "name": "measurement-entry-local-date",
+      "script": "scripts/measurement-entry-local-date-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "#6946 MED1-D16-05 (item 2): the measurement popup pre-fills the browser's own day, not the UTC date (the context runs in America/Vancouver).",
+      "fixtures": "One BP reading carrying the run marker; the patient's readings, archived readings and encounter notes removed in cleanup."
+    },
+    {
+      "name": "patient-history-newest-first",
+      "script": "scripts/patient-history-newest-first-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 420,
+      "env": [
+        "LAB_UPLOAD_DOCUMENT_STORE"
+      ],
+      "notes": "#6946 MED1-D09-04 and #6945 MED1-D08-07 (items 48, 49): the patient's lab list and Appt. History list newest first, the lab date header sorts by date, and an undated lab no longer fails the list. Each part fails against a page without its fix. ON like lab-manual-entry-cumulative, whose Create Lab helper it uses; the Appt. History step is province-neutral.",
+      "fixtures": "Four appointments seeded by SQL and three labs filed through Inbox ▸ Create Lab under accessions of this run (one then undated by SQL); appointments and labs removed in cleanup."
+    },
+    {
+      "name": "schedule-quick-jump-from-month-go",
+      "script": "scripts/schedule-quick-jump-from-month-go-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "notes": "#6945 (item 34): after the month view's Go, the day sheet's week and month jumps start from the shown date instead of 1899.",
+      "fixtures": "None: read-only navigation."
+    },
+    {
+      "name": "tickler-edit-inactive-assignee",
+      "script": "scripts/tickler-edit-inactive-assignee-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "BUG-D16-05: editing a tickler keeps its assignee when that provider has been made inactive.",
+      "fixtures": "One inactive provider (run marker as last name) and one tickler assigned to it; tickler, comment and history rows, then the provider, removed in cleanup."
+    },
+    {
+      "name": "tickler-list-print",
+      "script": "scripts/tickler-list-print-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "#6945 (item 35): the printed tickler list shows the list (the results table sat inside the print-hidden search box). Fails against the page without the fix.",
+      "fixtures": "One tickler for the owned patient (lib/concurrency-tickler.js), removed with its comment and history rows."
     }
   ]
 }
