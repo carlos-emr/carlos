@@ -201,13 +201,13 @@ an earlier package never received the inputs. The `UPDATE` is identical to the s
 `scripts/rtl-signature-stamp.test.js`), matches nothing on a fresh schema, skips customized or
 already-patched rows, and can be rerun safely.
 
-`V1.0.83__reviewed_chart_update_receipts.sql` adds durable per-proposal receipts for optional
-clinician-reviewed document chart updates (#4065). It was `V1.0.33` on the AI summary chain and is
-renumbered at the develop sync above `V1.0.80` and above the `V1.0.81`/`V1.0.82` files of open draft
-#5292; the final number is set when it merges and must stay above the highest version on both
-develop and `release/2026.08`.
+`V1.0.88__reviewed_chart_update_receipts.sql` adds durable per-proposal receipts for optional
+clinician-reviewed document chart updates (#4065). It was `V1.0.33` on the AI summary chain, then `V1.0.83`;
+it is now `V1.0.88`, above develop's `on/V1.0.83` and the `V1.0.84`–`V1.0.87` files of open pull requests
+#5292, #5410 and #6160. The final number is set when it merges and must stay above the highest version on
+both develop and `release/2026.08`.
 
-`V1.0.84__reading_aid_approval.sql` adds `clinical_reading_aid_approval`: a clinician's recorded approval of one
+`V1.0.89__reading_aid_approval.sql` (formerly `V1.0.84`) adds `clinical_reading_aid_approval`: a clinician's recorded approval of one
 AI summary of one document (#5537), kept so a reading aid can be sent after the review session has ended. It holds
 an opaque approval id (never derived from the reviewer), the document and patient, the exact summary version and
 original SHA-256 approved, the notice version and language, and the reviewer's provider number; one row per
