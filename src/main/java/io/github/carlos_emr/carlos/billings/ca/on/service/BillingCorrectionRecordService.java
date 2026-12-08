@@ -853,6 +853,55 @@ public class BillingCorrectionRecordService {
                 : UnbillOutcome.NOT_FOUND;
     }
 
+    /**
+     * Unbills (soft-deletes) every live claim recorded against one appointment, the schedule's
+     * "-B" link, unless any of them is already billed or settled.
+     *
+     * <p>All the appointment's claim headers are read with a row lock, in one statement, before
+     * anything is written. If any claim that is not already deleted is billed (B) or settled (S)
+     * ({@link BillingStatus#isSubmittedOrSettled(String)}, the rule Billing History ▸ Unbill
+     * uses), nothing is changed: the claim was sent to the Ministry, and reopening the
+     * appointment would let it be billed and sent a second time. Every claim is checked, not
+     * only the last one returned, because an appointment can carry several claims and the
+     * database returns them in no set order.</p>
+     *
+     * @param appointmentNo the appointment whose claims are unbilled
+     * @param providerNo    provider recorded in the billing audit rows
+     * @return {@link UnbillOutcome#DELETED} when at least one claim was deleted;
+     *         {@link UnbillOutcome#REFUSED_BILLED_OR_SETTLED} when nothing was changed because a
+     *         claim is billed or settled; {@link UnbillOutcome#NOT_FOUND} when the appointment has
+     *         no claim that is not already deleted
+     */
+    public UnbillOutcome unbillAppointmentClaims(int appointmentNo, String providerNo) {
+        List<BillingONCHeader1> live = new ArrayList<>();
+        for (BillingONCHeader1 header : cheader1Dao.findForUpdateByAppointmentNo(appointmentNo)) {
+            if (BillingONCHeader1.DELETED.equals(header.getStatus())) {
+                continue;
+            }
+            if (BillingStatus.isSubmittedOrSettled(header.getStatus())) {
+                if (_logger.isWarnEnabled()) {
+                    _logger.warn("Refused to unbill the claims of appointment {}: claim {} has stored status {}",
+                            LogSafe.sanitize(String.valueOf(appointmentNo)),
+                            LogSafe.sanitize(String.valueOf(header.getId())),
+                            LogSafe.sanitize(header.getStatus()));
+                }
+                return UnbillOutcome.REFUSED_BILLED_OR_SETTLED;
+            }
+            live.add(header);
+        }
+        if (live.isEmpty()) {
+            return UnbillOutcome.NOT_FOUND;
+        }
+        for (BillingONCHeader1 header : live) {
+            if (!deleteBilling(String.valueOf(header.getId()), BillingONCHeader1.DELETED, providerNo)) {
+                // The row is locked by this transaction, so this is unexpected; throw so the
+                // claims already deleted above roll back with it and the appointment stays billed.
+                throw new IllegalStateException("Could not unbill a claim of the appointment");
+            }
+        }
+        return UnbillOutcome.DELETED;
+    }
+
     // for appt unbill;
     /**
      * Deletes billing.
