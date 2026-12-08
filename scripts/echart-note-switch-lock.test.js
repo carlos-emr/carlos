@@ -16,6 +16,11 @@
 // page's own editNote, changeToView and moveNoteLockHere up to the point where the selected
 // note's editor is built; the browser check echart-note-switch-unsaved runs the whole switch
 // against the server.
+//
+// The editor opens on a lock the server has confirmed. A lock moved here from another window is
+// confirmed after the move, and a lock this click took is confirmed again once the open note has
+// been saved, since it can go idle and be handed to someone else meanwhile. A lock that is not
+// confirmed is asked about as a first click asks, except that a move is not offered twice.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -37,14 +42,32 @@ const UNSAVED = 'unsaved changes will be lost - save?';
 
 // The page with note 7 open for editing (unless `open` is false) and note 42 shown read-only.
 // `locks` stands in for the server: note id -> 'this window' or 'other'.
+// The server answers the lock requests at once unless `deferAjax` is set; `moveFails` refuses every move.
 function page({ open = true, typed = 'typed text for the visit', answers = {}, saveSucceeds = true,
-  saveRefused = false, locks = {} } = {}) {
+  saveRefused = false, locks = {}, moveFails = false, deferAjax = false } = {}) {
   const prompts = [];
   const alerts = [];
   const posts = [];
   const opened = [];
   const lockChecks = [];
   const pendingSaves = [];
+  const pendingAjax = [];
+  // Notes this provider has open in another window: their lock is this provider's but not this window's.
+  const elsewhere = new Set(Object.keys(locks).filter((id) => locks[id] === 'this window'));
+  const answerAjax = (request) => {
+    const nId = /noteId=(\d+)/.exec(request.data)[1];
+    if (/method=updateNoteLock/.test(request.data)) {
+      if (moveFails || locks[nId] === 'other') {
+        if (request.error) request.error({ status: moveFails ? 409 : 403 });
+      } else {
+        // A lock that is no longer there is not moved, and the answer is still a success.
+        elsewhere.delete(nId);
+        if (request.success) request.success('');
+      }
+    } else if (/method=renewNoteLock/.test(request.data)) {
+      request.complete({ status: locks[nId] === 'this window' && !elsewhere.has(nId) ? 204 : 200 });
+    }
+  };
   const fields = {
     n42: { id: 'n42' },
     observationDate: { value: '2026-12-08' },
@@ -65,7 +88,13 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
     },
     alert: (message) => alerts.push(message),
     chartActionUrl: (p) => p,
-    jQuery: { ajax: (request) => posts.push(request.data) },
+    jQuery: {
+      ajax: (request) => {
+        posts.push(request.data);
+        if (deferAjax) pendingAjax.push(request);
+        else answerAjax(request);
+      },
+    },
     deferNoteSaveUntilIssues: () => false,
     fetchNote: (nId, el, openEditor) => openEditor(`stored text of note ${nId}`),
     NoteisLocked: (nId) => {
@@ -98,7 +127,9 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
     }`, context);
   const clickEdit = () => context.editNote({ target: { id: 'edit42' } });
   const finishSave = () => pendingSaves.shift()();
-  return { context, prompts, alerts, posts, opened, lockChecks, locks, fields, clickEdit, finishSave };
+  const answerNext = () => answerAjax(pendingAjax.shift());
+  return { context, prompts, alerts, posts, opened, lockChecks, locks, elsewhere, fields, clickEdit, finishSave,
+    answerNext, pendingAjax };
 }
 
 test('switching away from unsaved text asks once, saves, and opens the note without "another window"', () => {
@@ -113,6 +144,7 @@ test('switching away from unsaved text asks once, saves, and opens the note with
   assert.deepEqual(p.opened, ['42']);
   assert.equal(p.fields.caseNote_note7, undefined, 'the saved note was closed');
   assert.equal(p.locks['42'], 'this window', 'the selected note keeps the lock this click took');
+  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42'], 'the lock is confirmed, not asked for again');
   assert.equal(p.locks['7'], undefined);
   assert.deepEqual(p.alerts, []);
 });
@@ -191,8 +223,8 @@ test('a note this provider has open in another window asks once, then is not ask
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW, UNSAVED]);
   assert.deepEqual(p.lockChecks, ['42']);
   assert.deepEqual(p.opened, ['42']);
-  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42'],
-    'the other window\'s lock is moved here once, after the save');
+  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42', 'method=renewNoteLock&demographicNo=123&noteId=42'],
+    'the other window\'s lock is moved here once, after the save, and the move is confirmed');
   assert.equal(p.locks['7'], undefined, 'closing the saved note released its lock');
 });
 
@@ -203,7 +235,7 @@ test('a note open in another window, with nothing unsaved here, closes the open 
   p.clickEdit();
 
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW]);
-  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42', 'method=renewNoteLock&demographicNo=123&noteId=42']);
   assert.deepEqual(p.opened, ['42']);
   assert.equal(p.fields.caseNote_note7, undefined, 'the open note was closed');
   assert.equal(p.locks['7'], undefined, 'closing the open note released its lock');
@@ -242,7 +274,7 @@ test('continuing in this window with no note open moves the lock without an erro
   assert.doesNotThrow(() => p.clickEdit());
 
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW]);
-  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42', 'method=renewNoteLock&demographicNo=123&noteId=42']);
   assert.deepEqual(p.opened, ['42']);
 });
 
@@ -278,4 +310,97 @@ test('a second click is checked afresh: only the pass after the save skips the q
 
   assert.deepEqual(p.lockChecks, ['42', '42']);
   assert.deepEqual(p.prompts, [UNSAVED, ANOTHER_WINDOW]);
+});
+
+test('a lock this click took that another user was handed during the save is refused, not opened', () => {
+  const p = page();
+
+  p.clickEdit();
+  p.locks['42'] = 'other'; // it went idle while the save ran and another provider asked for the note
+  p.finishSave();
+
+  assert.deepEqual(p.prompts, [UNSAVED]);
+  assert.deepEqual(p.lockChecks, ['42', '42'], 'the server is asked again who holds it');
+  assert.deepEqual(p.alerts, ['This note is being edited by another user.  Try again later']);
+  assert.deepEqual(p.opened, [], 'no editor opens that could not save');
+  assert.equal(p.fields.caseNote_note7, undefined, 'the open note was saved and closed');
+});
+
+test('a lock this click took that was released during the save is taken again and opened without a question', () => {
+  const p = page();
+
+  p.clickEdit();
+  delete p.locks['42'];
+  p.finishSave();
+
+  assert.deepEqual(p.prompts, [UNSAVED]);
+  assert.deepEqual(p.alerts, []);
+  assert.deepEqual(p.lockChecks, ['42', '42']);
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.locks['42'], 'this window');
+});
+
+test('a move after the save that finds the lock with another user opens nothing and says so', () => {
+  const p = page({ locks: { 42: 'this window' } });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+  p.locks['42'] = 'other';
+  p.finishSave();
+
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW, UNSAVED]);
+  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(p.alerts, ['This note is being edited by another user.  Try again later']);
+  assert.deepEqual(p.opened, []);
+});
+
+test('a move after the save that finds the other window closed the note takes the lock and opens it', () => {
+  const p = page({ locks: { 42: 'this window' } });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+  delete p.locks['42'];
+  p.elsewhere.delete('42');
+  p.finishSave();
+
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW, UNSAVED], 'nothing is asked twice');
+  assert.deepEqual(p.alerts, []);
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.locks['42'], 'this window');
+});
+
+test('a move the server refuses is not offered a second time', () => {
+  const p = page({ open: false, locks: { 42: 'this window' }, moveFails: true });
+
+  p.clickEdit();
+
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW], 'the question is asked once');
+  assert.deepEqual(p.alerts, ['This note is being edited in another window.  Try again later']);
+  assert.deepEqual(p.opened, []);
+  assert.equal(p.locks['42'], 'this window', 'the other window keeps its lock');
+});
+
+test('the editor waits for the move: nothing opens before the server has answered', () => {
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit();
+  assert.deepEqual(p.opened, [], 'nothing opens on an unconfirmed move');
+  p.answerNext();
+  assert.deepEqual(p.opened, [], 'nor before the move is confirmed');
+  p.answerNext();
+
+  assert.deepEqual(p.opened, ['42']);
+  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42', 'method=renewNoteLock&demographicNo=123&noteId=42']);
+});
+
+test('going on to another note while the move is answered gives the moved lock back', () => {
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit();
+  p.context.noteEditRequest++; // the user clicks another note, or New Note, meanwhile
+  p.answerNext();
+  p.answerNext();
+
+  assert.deepEqual(p.opened, []);
+  assert.equal(p.locks['42'], undefined, 'the lock moved here for note 42 is released');
 });

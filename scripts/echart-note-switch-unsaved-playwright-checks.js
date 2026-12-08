@@ -30,6 +30,12 @@
  *      save question. OK to both saves the open note (HTTP 200, its text stored) before any lock
  *      is released or moved, then moves the other window's lock to this window and opens the note.
  *      Before this, the open note's lock was released first and its save was refused (409).
+ *   5. Edit on another note, with unsaved text in the open note, when the clicked note's lock is
+ *      handed to another provider while the open note is being saved (as an idle lock is, to
+ *      whoever asks for that note): the open note is saved, the page asks the server whether
+ *      this window still holds the clicked note's lock (renewNoteLock, answered 200: no), and
+ *      tells the user "This note is being edited by another user" instead of opening an editor
+ *      that could not save. The other provider keeps the lock and this provider holds none.
  *
  * Fixtures: the owned synthetic patient from lib/workflow-session.js, and one planted note lock
  * standing for the provider's other window (removed with the patient's locks). Its notes and their
@@ -38,6 +44,8 @@
  *
  * Expected: PASS. Without the fix step 1 fails: a second "another window" dialog appears and the
  * page throws a TypeError. Without the later fix step 4 fails: the open note's save answers 409.
+ * Without the lease check step 5 fails: the clicked note opens for editing under another
+ * provider's lock.
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
@@ -267,6 +275,62 @@ async function workflow(s) {
       FROM casemgmt_note_lock WHERE demographic_no=${patient}`, '1:1',
     'Note A\'s lock was not moved to this window, or another lock remains');
     h.assert(locks() === `${latestA}:${provider}`, 'Unexpected note locks after continuing in this window');
+  });
+
+  await s.step('Edit on a note whose lock goes to another provider while the open note is saved: the user is told, no editor opens', async () => {
+    const latestA = latestHolding(addedA);
+    const latestB = latestHolding(textC);
+    const textD = `${tag} switch note A second addendum: FAKE plan confirmed.`;
+    const openA = chart.locator(`#n${latestA} textarea[name="caseNote_note"]`);
+    const loaded = await openA.inputValue();
+    await openA.click();
+    await openA.fill(`${loaded.trimEnd()}\n${textD}`);
+    await waitVisible(chart.locator(`#edit${latestB}`), 'note B Edit link');
+    // Another provider, as the lease hands an idle lock to whoever asks for the note. The click takes
+    // note B's lock for this window first; it is handed on while the open note's save is on its way.
+    const otherProvider = provider === '999990' ? '999991' : '999990';
+    let handedOn = false;
+    const handOn = async route => {
+      const params = new URLSearchParams(route.request().postData() || '');
+      if (!handedOn && route.request().method() === 'POST' && params.get('method') === 'ajaxsave') {
+        handedOn = true;
+        sql.execute(`UPDATE casemgmt_note_lock SET provider_no=${q(otherProvider)},
+          session_id=${q(`FAKE-other-provider-${tag}`)}, ip_address='192.0.2.2'
+          WHERE demographic_no=${patient} AND note_id=${latestB}`);
+      }
+      await route.continue();
+    };
+    const entryRoute = /\/CaseManagementEntry(\?|$)/;
+    await chart.route(entryRoute, handOn);
+    const saving = nextEntry('ajaxsave');
+    const confirming = nextEntry('renewNoteLock');
+    const alerted = chart.waitForEvent('dialog', { predicate: d => d.type() === 'alert', timeout: TIMEOUT });
+    alerted.catch(() => {});
+    let dialogs;
+    let saved;
+    let confirmed;
+    try {
+      dialogs = await editWithAnswer(latestB, true, async () => {
+        saved = await saving;
+        confirmed = await confirming;
+        await alerted;
+      });
+    } finally {
+      await chart.unroute(entryRoute, handOn);
+    }
+    h.assert(handedOn, 'The open note\'s save was not sent');
+    h.assert(dialogs.length === 2 && dialogs[0].type === 'confirm' && UNSAVED.test(dialogs[0].text)
+      && dialogs[1].type === 'alert' && dialogs[1].text === 'This note is being edited by another user.  Try again later',
+    `Expected the save question, then the other-user notice; saw: ${JSON.stringify(dialogs.map(d => d.text))}`);
+    h.assert(saved.status() === 200, `Saving note A answered HTTP ${saved.status()}`);
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
+      AND LOCATE(${q(textD)}, note) > 0`, '1', 'Note A was not stored with the text typed in it');
+    h.assert(confirmed.status() === 200, `The lease check answered HTTP ${confirmed.status()}, not 200 (not held)`);
+    h.assert(await chart.locator(`#n${latestB} textarea[name="caseNote_note"]`).count() === 0,
+      'Note B opened for editing under another provider\'s lock');
+    h.assert(await editor.count() === 0, `Expected no open note editor, found ${await editor.count()}`);
+    h.assert(locks() === `${latestB}:${otherProvider}`,
+      `The other provider should hold note B's lock and this provider none; locks: ${locks()}`);
   });
 }
 

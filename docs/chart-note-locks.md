@@ -15,6 +15,7 @@ The prompts are the ones OSCAR 19 shows.
 | The same, and the provider already has that new note open in another browser | The message above, then the "continue?" question of the next row. Continuing moves the new note to this browser. |
 | The same provider has the note open in another window or browser | "You have started to edit this note in another window. Do you wish to continue?" Continuing moves the note to this window. |
 | Edit on another note while the open note has unsaved text | One question, whether to save the open note. Saving it closes it and opens the other note; the "another window" question is not asked, because the lock it would find is the one this click took (#6916). Keeping the open note, or a save that fails, gives that lock back. |
+| The same, when the other note's lock was handed to another provider while the open note was being saved | The open note is saved and closed, then "This note is being edited by another user.  Try again later". The other note does not open for editing. If the lock was only released meanwhile, the note opens without a question. |
 | The other editor is gone (closed laptop, crashed browser, lost connection) | After the lease (five minutes by default) the note opens normally, with no prompt, for whoever asks next. |
 | A window whose note was moved or taken over saves, or saves a draft | The save is refused and the page says the note is being edited in another window. The text stays on screen, and the last draft stored before the takeover is kept. |
 | A new note | Never blocked by anyone else's new note. |
@@ -68,6 +69,15 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   the chart opens the note in another, so the copy stored last can still name the window the lock
   came from. A save checks the row: when the row names this session the save goes ahead and the
   copy is replaced by the row; when it names another session the save is refused.
+- **An editor opens on a lock the server has confirmed.** Edit on another note takes that note's
+  lock at once, but when the open note must be saved first the editor opens only after the save,
+  and a lease can run out in between (the save question waits for an answer). The page then asks
+  `renewNoteLock`, which answers 204 only for a lock this session holds, before it opens the
+  editor. "Continue in this window" opens it only after the move (`updateNoteLock`) and the same
+  check. A lock that is not confirmed is asked about as a first click asks: a free lock is taken,
+  another user's is refused, and another window's is the "continue?" question, which is not
+  offered a second time after a move the server did not confirm. A lock this window still holds
+  is never asked about again.
 - **New notes.** A note that has not been saved has no id, so each provider writing one holds a
   lock on note id 0 of the patient. Those rows are looked up per provider
   (`findNewNoteLocks`): the session's own row, else one another session of the same provider
