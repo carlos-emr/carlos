@@ -406,9 +406,10 @@
         <div class="tab-content border border-top-0 bg-white">
             <div class="tab-pane fade show active" id="dhdrPaneDrugSummary" role="tabpanel" aria-labelledby="dhdrTabDrugSummary" tabindex="0">
                 <div class="table-responsive dhdr-scroll">
-                    <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="drug" data-layout="summary"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
+                    <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="drug" data-layout="summary">
                         <caption class="visually-hidden"><fmt:message key="dhdr.history.tab.drugSummary"/></caption>
-                        <thead class="table-light"></thead>
+                        <%-- A placeholder header: dhdr-views.js renderHead() replaces it with the list's columns. --%>
+                        <thead class="table-light"><tr><th scope="col"><span class="visually-hidden"><fmt:message key="dhdr.history.tab.drugSummary"/></span></th></tr></thead>
                         <tbody></tbody>
                     </table>
                 </div>
@@ -429,9 +430,10 @@
                                 </div>
                             </div>
                             <div class="table-responsive dhdr-scroll">
-                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="emr"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
+                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="emr">
                                     <caption class="visually-hidden"><fmt:message key="dhdr.history.label.emrMedications"/></caption>
-                                    <thead class="table-light"></thead>
+                                    <%-- A placeholder header: dhdr-views.js renderHead() replaces it with the list's columns. --%>
+                                    <thead class="table-light"><tr><th scope="col"><span class="visually-hidden"><fmt:message key="dhdr.history.label.emrMedications"/></span></th></tr></thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
@@ -447,9 +449,10 @@
                                 </h3>
                             </div>
                             <div class="table-responsive dhdr-scroll">
-                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="drug" data-layout="comparative"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
+                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="drug" data-layout="comparative">
                                     <caption class="visually-hidden"><fmt:message key="dhdr.history.label.dhdrDispenses"/></caption>
-                                    <thead class="table-light"></thead>
+                                    <%-- A placeholder header: dhdr-views.js renderHead() replaces it with the list's columns. --%>
+                                    <thead class="table-light"><tr><th scope="col"><span class="visually-hidden"><fmt:message key="dhdr.history.label.dhdrDispenses"/></span></th></tr></thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
@@ -459,9 +462,10 @@
             </div>
             <div class="tab-pane fade" id="dhdrPaneServiceSummary" role="tabpanel" aria-labelledby="dhdrTabServiceSummary" tabindex="0">
                 <div class="table-responsive dhdr-scroll">
-                    <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="service" data-layout="summary"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
+                    <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="service" data-layout="summary">
                         <caption class="visually-hidden"><fmt:message key="dhdr.history.tab.serviceSummary"/></caption>
-                        <thead class="table-light"></thead>
+                        <%-- A placeholder header: dhdr-views.js renderHead() replaces it with the list's columns. --%>
+                        <thead class="table-light"><tr><th scope="col"><span class="visually-hidden"><fmt:message key="dhdr.history.tab.serviceSummary"/></span></th></tr></thead>
                         <tbody></tbody>
                     </table>
                 </div>
@@ -482,9 +486,10 @@
                                 </div>
                             </div>
                             <div class="table-responsive dhdr-scroll">
-                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="emr"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
+                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="emr">
                                     <caption class="visually-hidden"><fmt:message key="dhdr.history.label.emrMedications"/></caption>
-                                    <thead class="table-light"></thead>
+                                    <%-- A placeholder header: dhdr-views.js renderHead() replaces it with the list's columns. --%>
+                                    <thead class="table-light"><tr><th scope="col"><span class="visually-hidden"><fmt:message key="dhdr.history.label.emrMedications"/></span></th></tr></thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
@@ -500,9 +505,10 @@
                                 </h3>
                             </div>
                             <div class="table-responsive dhdr-scroll">
-                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="service" data-layout="comparative"> <%-- NOSONAR Web:S5256: dhdr-views.js renderHead() fills this thead with scope="col" header cells --%>
+                                <table class="table table-sm table-hover align-middle mb-0 dhdr-table" data-list="service" data-layout="comparative">
                                     <caption class="visually-hidden"><fmt:message key="dhdr.history.label.dhdrServices"/></caption>
-                                    <thead class="table-light"></thead>
+                                    <%-- A placeholder header: dhdr-views.js renderHead() replaces it with the list's columns. --%>
+                                    <thead class="table-light"><tr><th scope="col"><span class="visually-hidden"><fmt:message key="dhdr.history.label.dhdrServices"/></span></th></tr></thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
