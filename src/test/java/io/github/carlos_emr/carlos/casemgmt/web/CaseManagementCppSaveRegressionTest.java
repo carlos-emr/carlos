@@ -243,7 +243,7 @@ class CaseManagementCppSaveRegressionTest {
 
         assertThat(js)
                 .contains("function renderedNoteText(el)")
-                .contains("fetchNote(nId, el, function (text) { editNote(e, text); });")
+                .contains("fetchNote(nId, el, function (text) { editNote(e, text, lockHeld); });")
                 .contains("var payload = typeof storedText === \"string\" ? storedText : renderedNoteText($(txtId));")
                 .doesNotContain("payload = $(txtId).innerHTML;");
     }
