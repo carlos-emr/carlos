@@ -99,7 +99,14 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         registerMock(ReportByExamplesDao.class, reportByExamplesDao);
         favoritesDao = mock(ReportByExamplesFavoriteDao.class);
         registerMock(ReportByExamplesFavoriteDao.class, favoritesDao);
-        registerMock(ReportTemplatesDao.class, mock(ReportTemplatesDao.class));
+        ReportTemplatesDao reportTemplatesDao = mock(ReportTemplatesDao.class);
+        io.github.carlos_emr.carlos.commn.model.ReportTemplates storedTemplate =
+                new io.github.carlos_emr.carlos.commn.model.ReportTemplates();
+        storedTemplate.setId(42);
+        storedTemplate.setActive(1);
+        storedTemplate.setType("mock");
+        when(reportTemplatesDao.find(42)).thenReturn(storedTemplate);
+        registerMock(ReportTemplatesDao.class, reportTemplatesDao);
 
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
@@ -199,13 +206,16 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("migrated actions require admin or report read privilege")
+    @DisplayName("migrated actions require admin or report read privilege (and QBE requires _admin.reporting)")
     void shouldRequireAdminOrReportReadPrivilege_forMigratedActions() {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(false);
 
-        assertMissingPrivilegeFails(new RptByExample2Action());
+        assertThatThrownBy(() -> new RptByExample2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin or _admin.reporting)");
         assertMissingPrivilegeFails(new RptViewAllQueryByExamples2Action());
         assertMissingPrivilegeFails(new RptByExamplesAllFavorites2Action());
         assertMissingPrivilegeFails(new RptByExamplesFavorite2Action());
@@ -216,7 +226,9 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
 
         verify(securityInfoManager, times(8))
                 .hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null);
-        verify(securityInfoManager, times(8))
+        verify(securityInfoManager, times(1))
+                .hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null);
+        verify(securityInfoManager, times(7))
                 .hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null);
     }
 
@@ -235,17 +247,20 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("migrated actions allow report read privilege when admin read is missing")
+    @DisplayName("migrated actions allow report read privilege when admin read is missing (and QBE uses _admin.reporting)")
     void shouldAllowAccess_whenReportReadPrivilegeAllowsAccess() throws Exception {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
 
         assertAuthorizedMigrationGateAllowsActionBody();
 
         verify(securityInfoManager, times(6))
                 .hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null);
-        verify(securityInfoManager, times(6))
+        verify(securityInfoManager, times(1))
+                .hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null);
+        verify(securityInfoManager, times(5))
                 .hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null);
     }
 
@@ -254,7 +269,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     void shouldKeepFormWithoutSaving_whenQueryByExampleIsDisabled() throws Exception {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(false);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(true);
         request.setMethod("POST");
         RptByExample2Action action = new RptByExample2Action();
         action.setSql("select demographic_no from demographic");
@@ -436,7 +451,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     void shouldKeepResults_whenQueryHistorySaveFails() throws Exception {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(false);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(true);
         request.setMethod("POST");
         RptByExample2Action action = new RptByExample2Action();
         action.setSql("select demographic_no from demographic");
@@ -655,7 +670,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     private void authorizeReportPost() {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(false);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(true);
         request.setMethod("POST");
     }
 
@@ -755,7 +770,8 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         assertThat(new GenerateOutFiles2Action().execute()).isEqualTo("unavailable");
         assertThat(response.getStatus()).isEqualTo(410);
 
-        request.setParameter("type", "mock");
+        request.setParameter("templateId", "42");
+        request.setParameter("type", "ignored");
         Reporter reporter = mock(Reporter.class);
         when(reporter.generateReport(request)).thenReturn(false);
         try (MockedStatic<ReportFactory> reportFactoryMock = org.mockito.Mockito.mockStatic(ReportFactory.class)) {

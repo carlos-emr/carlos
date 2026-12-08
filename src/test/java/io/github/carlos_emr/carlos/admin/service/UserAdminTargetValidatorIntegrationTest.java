@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.ProviderSitePK;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao;
@@ -75,6 +76,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @since 2026-12-06
  */
 @Tag("integration")
+@Tag("service")
 @Tag("security")
 @Tag("admin")
 @Transactional
@@ -140,11 +142,13 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         mergeRole(686003, "delegated_ua6860");
         mergeRole(686004, "siteroot6860");
         mergeRole(686005, "siteadmin6860");
+        mergeRole(686008, "reporting6860");
 
         savePrivilege("admin", "_admin", "x");
         savePrivilege("delegated_ua6860", "_admin.userAdmin", "w");
         savePrivilege("siteadmin6860", "_admin", "w");
         savePrivilege("siteadmin6860", "_site_access_privacy", "r");
+        savePrivilege("reporting6860", "_admin.reporting", "r");
 
         activeSiteA = createSite("FAKE-SiteA-6860", (byte) 1);
         activeSiteB = createSite("FAKE-SiteB-6860", (byte) 1);
@@ -197,10 +201,11 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         if (secRoleDao.findByName(roleName) != null) {
             return;
         }
-        entityManager.createNativeQuery("MERGE INTO secrole (role_no, role_name) KEY(role_no) VALUES (?1, ?2)")
-                .setParameter(1, roleNo)
-                .setParameter(2, roleName)
-                .executeUpdate();
+        SecRole role = new SecRole();
+        role.setName(roleName);
+        role.setDescription("Test role " + roleNo);
+        secRoleDao.persist(role);
+        entityManager.flush();
     }
 
     private void savePrivilege(String roleGroup, String obj, String priv) {
@@ -264,6 +269,11 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         assertThat(validator.mayAdministerProvider(delegated, "686004")).isTrue();
         assertThat(validator.mayAssignRole(delegated, "admin")).isFalse();
         assertThat(validator.mayAssignRole(delegated, "doctor")).isTrue();
+        // Role ceiling: no role granting a protected right the delegate lacks, and no re-delegation.
+        assertThat(validator.mayAssignRole(delegated, "reporting6860")).isFalse();
+        assertThat(validator.mayAssignRole(delegated, "delegated_ua6860")).isFalse();
+        // A delegated administrator never administers their own account.
+        assertThat(validator.mayAdministerProvider(delegated, "686002")).isFalse();
 
         assertThat(validator.changeStaffLogin(delegated, () -> "ordinary login")).isEqualTo("ordinary login");
         assertThatThrownBy(() -> validator.changeStaffLogin(actorInfo("686004"),
@@ -278,6 +288,7 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
 
         assertThat(validator.mayAdministerProvider(superAdmin, "686001")).isTrue();
         assertThat(validator.mayAssignRole(superAdmin, "admin")).isTrue();
+        assertThat(validator.mayAssignRole(superAdmin, "reporting6860")).isTrue();
 
         assertThatThrownBy(() -> privilegeService.addPrivileges(
                 delegated,
@@ -303,6 +314,7 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
 
         assertThat(validator.isSiteScoped(siteAdminA)).isTrue();
         assertThat(validator.mayAdministerProvider(siteAdminA, "686004")).isTrue();
+        assertThat(validator.mayAdministerProvider(siteAdminA, "686001")).isFalse();
         assertThat(validator.mayAdministerProvider(siteAdminA, "686005")).isFalse();
         assertThat(validator.mayAdministerProvider(siteAdminA, "686006")).isFalse();
         assertThat(validator.mayAdministerProvider(siteAdminA, "686007")).isFalse();
@@ -311,10 +323,52 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         assertThat(validator.mayAssignSite(siteAdminA, activeSiteB)).isFalse();
         assertThat(validator.mayAssignSite(siteAdminA, inactiveSiteC)).isFalse();
         assertThat(validator.mayAssignRole(siteAdminA, "siteroot6860")).isFalse();
+        assertThat(validator.mayAssignRole(siteAdminA, "admin")).isFalse();
+
+        // ProviderSiteDao.findActiveProvidersBySharedSites must exclude providers sharing only inactiveSiteC (686007)
+        assertThat(providerSiteDao.findActiveProvidersBySharedSites("686003"))
+                .extracting(Provider::getProviderNo)
+                .contains("686004")
+                .doesNotContain("686005", "686007");
 
         assertThatThrownBy(() -> privilegeService.deletePrivilege(
                 siteAdminA, "siteadmin6860", "_site_access_privacy", "192.0.2.10", Locale.ENGLISH))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+    }
+
+    @Test
+    @DisplayName("should keep the shipped super-root admin role unrestricted when the seed grants it site access privacy")
+    void shouldKeepTheSuperRootAdministratorUnrestricted_whenTheSeedGrantsItSitePrivacy() {
+        // The shipped configuration: multioffice.admin.role.name=admin, and the seed data grants the
+        // admin role _site_access_privacy (x) beside _admin (x).
+        CarlosProperties.getInstance().setProperty("multisites", "on");
+        CarlosProperties.getInstance().setProperty(UserAdminTargetValidator.MULTIOFFICE_ADMIN_ROLE_PROP, "admin");
+        savePrivilege("admin", "_site_access_privacy", "x");
+        hibernateTemplate.flush();
+        entityManager.flush();
+        // 686001 holds admin and has no site of its own.
+        LoggedInInfo superAdmin = actorInfo("686001");
+        LoggedInInfo siteAdminA = actorInfo("686003");
+
+        assertThat(realSecurityInfoManager.hasPrivilege(superAdmin, "_site_access_privacy", "r", null)).isTrue();
+        assertThat(validator.isSiteScoped(superAdmin)).isFalse();
+        assertThat(validator.isSuperAdmin(superAdmin)).isTrue();
+        assertThat(validator.mayAdministerProvider(superAdmin, "686001")).isTrue();
+        assertThat(validator.mayAdministerProvider(superAdmin, "686005")).isTrue();
+        assertThat(validator.mayAdministerProvider(superAdmin, "686003")).isTrue();
+        assertThat(validator.mayAssignRole(superAdmin, "admin")).isTrue();
+        assertThat(validator.mayAssignSite(superAdmin, activeSiteB)).isTrue();
+        assertThat(privilegeService.addPrivileges(superAdmin, "siteadmin6860",
+                List.of(new ProviderPrivilegeService.PrivilegeGrant("_admin.reporting", "r", "0")),
+                "192.0.2.10", Locale.ENGLISH))
+                .isNotEmpty();
+        assertThat(secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey("siteadmin6860", "_admin.reporting")))
+                .isNotNull();
+
+        // A site administrator still reaches neither the super-root role nor the accounts holding it.
+        assertThat(validator.isSiteScoped(siteAdminA)).isTrue();
+        assertThat(validator.mayAdministerProvider(siteAdminA, "686001")).isFalse();
+        assertThat(validator.mayAssignRole(siteAdminA, "admin")).isFalse();
     }
 }

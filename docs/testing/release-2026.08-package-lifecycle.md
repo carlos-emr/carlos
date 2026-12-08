@@ -17,6 +17,11 @@ It builds the province-specific synthetic source from the pinned OSCAR 19 revisi
 measures the source digests, and submits an import with a lab type that exceeds
 the beta10 limit. It verifies the staged row, original backup and empty target,
 installs the candidate, and repeats the original command with `--resume`.
+The cell verifies that APT configured the EMR and CLI and deferred DrugRef
+because the import owns the database. It checks the two vendor columns and the
+single missing chart attachment in the synthetic fixture before acknowledging
+them. After import verification it configures DrugRef and requires a clean
+package audit.
 Qualification requires the recovery backup, the old and new schema hashes, Flyway
 history, successful import verification and exactly one intact target row.
 
@@ -110,8 +115,10 @@ blocking for actual unsupported-schema/dependency refusals, interrupted/failed
 transaction recovery and remaining service-recovery cases. This core controller
 does not turn those unimplemented or unexecuted cases green.
 
-The transition preflight runs shared application-health, DrugRef search and
-schedule-link read-only probes. Independent snapshots around each read-only
+The transition preflight runs the same authenticated and anonymous application
+routes, DrugRef search, and schedule links on both installed versions. The full
+candidate smoke also exercises the heartbeat on reload and its live network-failure
+control, coverage introduced after the published beta 10. Independent snapshots around each read-only
 phase compare all clinical cells, stored files and the key. The same owned
 appointment, tickler, note and prescription workflow creates and reopens canaries
 for all four upgrades and reinstall. The complete release smoke selection runs after

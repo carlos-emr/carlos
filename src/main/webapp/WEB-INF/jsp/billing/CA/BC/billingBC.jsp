@@ -859,14 +859,6 @@
             window.open(n, 'OSCAR', 'toolbar=no,location=no,directories=no,status=yes,menubar=no,resizable=yes,copyhistory=no,scrollbars=yes,width=' + h + ',height=' + v + ',top=100,left=200');
         }
 
-
-        function grabEnter(event, callb) {
-            if ((window.event && window.event.keyCode == 13) || (event && event.which == 13)) {
-                eval(callb);
-                return false;
-            }
-        }
-
         function reloadPage(init) {  //reloads the window if Nav4 resized
             if (init === true) with (navigator) {
                 if ((appName == "Netscape") && (parseInt(appVersion) == 4)) {

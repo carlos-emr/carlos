@@ -475,7 +475,14 @@ Properties oscarVariables = CarlosProperties.getInstance();
 							title="<fmt:message key="admin.admin.scheduleSettingTitle"/>"><fmt:message key="admin.admin.appointmentStatusSetting"/></a></li>
 					<% } %>
 		
+					<%-- AppointmentType2Action needs _admin.schedule or _admin write: offer the link to no one it refuses.
+					     The role name is roleName$, written in EL so the page gains no raw expression. --%>
+					<c:set var="canEditAppointmentTypes" value="${false}" />
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.schedule" rights="w"><c:set var="canEditAppointmentTypes" value="${true}" /></security:oscarSec>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="w"><c:set var="canEditAppointmentTypes" value="${true}" /></security:oscarSec>
+					<c:if test="${canEditAppointmentTypes}">
 					<li><a href="javascript:void(0);" class="xlink" rel='${ctx}/appointment/appointmentTypeAction'><fmt:message key="admin.admin.appointmentTypeList"/></a></li>
+					</c:if>
 								
 					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.schedule.groupCreate" rights="w" reverse="<%=false%>">
 						<li><a href="javascript:void(0);"
@@ -487,8 +494,11 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						class="xlink" rel="${ctx}/admin/GroupNoAcl"><fmt:message key="admin.admin.btnGroupNoAcl"/></a></li>
 		            <oscar:oscarPropertiesCheck property="billregion" value="ON">
 		           
+		            <%-- GroupPreference2Action needs _admin write. --%>
+		            <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="w">
 		            <li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/admin/GroupPreference"><fmt:message key="admin.admin.btnGroupPreference"/></a></li>
+		            </security:oscarSec>
 						
 					</oscar:oscarPropertiesCheck>
 					
@@ -593,6 +603,16 @@ Properties oscarVariables = CarlosProperties.getInstance();
 	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.flowsheet" rights="r">
 		<c:set var="canSeeSystemManagement" value="${true}" />
 	</security:oscarSec>
+	<%
+		LoggedInInfo flowsheetLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
+		SecurityInfoManager flowsheetSecurity = SpringUtils.getBean(SecurityInfoManager.class);
+		pageContext.setAttribute("canCreateFlowsheet", flowsheetLogin != null
+				&& (flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin", SecurityInfoManager.WRITE, null)
+						|| flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin.flowsheet", SecurityInfoManager.WRITE, null)));
+	%>
+	<c:if test="${canCreateFlowsheet}">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</c:if>
 	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.misc" rights="r">
 		<c:set var="canSeeSystemManagement" value="${true}" />
 	</security:oscarSec>
@@ -696,8 +716,10 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewKeygenKeyManager"><fmt:message key="admin.admin.keyPairGen"/></a></li>
 <%--					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/FacilityManager"><fmt:message key="admin.admin.manageFacilities"/></a></li>--%>
-					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet"><fmt:message key="admin.admin.newFlowsheet"/></a></li>
 					</security:oscarSec>
+					<c:if test="${canCreateFlowsheet}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet"><fmt:message key="admin.admin.newFlowsheet"/></a></li>
+					</c:if>
 					<%-- Same objects and right as ManageFlowsheets2Action's view gate: read on any one
 					     opens the list, and the page offers enable/disable and upload only to a writer
 					     (issue #4623). One tag per object, as combined tags collapse each role's grants. --%>

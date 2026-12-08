@@ -25,29 +25,96 @@
  *   3. Inbound SOAP multipart and compressed probes (#6592, #6676): POST /ws/LoginService
  *      with Content-Type: multipart/related or Content-Encoding: gzip answers 415 (or 403/400
  *      if blocked earlier by front-door WAF), never 200/500.
- *   4. Unprotected multipart passthrough (#6563): unauthenticated multipart GET /index
- *      is not rejected with 400/413 by CSRFGuard.
+ *   4. Unprotected multipart passthrough (#6563): unauthenticated multipart GET /logoutPage
+ *      is not rejected with 400/413 by CSRFGuard. (/index would not test it: RootEntryRedirectFilter
+ *      forwards it to the login JSP before CSRFGuard, which filters REQUEST dispatches only.)
  *   5. Normal clinical login workflow: logs in through the login page, verifies the
  *      authenticated heartbeat returns {"valid":true}, and optionally captures verification
  *      screenshots to PREAUTH_DOS_SCREENSHOT_DIR.
+ *   6. JavaMelody JSP timing (#6588 review): when PREAUTH_DOS_MONITORING_URL names the
+ *      loopback-only Tomcat /monitoring endpoint, opening the signed-in schedule raises
+ *      JavaMelody's hit count for that one view (/WEB-INF/jsp/provider/providercontrol),
+ *      proving CarlosMonitoringFilter kept JSP timing while it still
+ *      never reads request bodies. /monitoring is refused at the nginx edge, so this step needs
+ *      the direct loopback Tomcat URL; without it the result reports jspTiming "not-configured".
+ *      web.xml also puts /monitoring behind BASIC auth (Tomcat role "monitoring") with a
+ *      CONFIDENTIAL transport guarantee. The packaged tomcat-users.xml is deliberately empty, so
+ *      an installed server needs a temporary monitoring account for this step; the devcontainer
+ *      ships one. For a plain-http loopback URL the step sends X-Forwarded-Proto: https as nginx
+ *      would, which Tomcat's RemoteIpValve honours only from a loopback caller.
  *
  *   npm run test:preauth-dos-hardening-playwright
  *
  * Optional environment (the common contract is in lib/playwright-harness.js):
  *   PREAUTH_DOS_SCREENSHOT_DIR  directory under /tmp or workspace for PNG captures
+ *   PREAUTH_DOS_MONITORING_URL  loopback Tomcat JavaMelody URL, for example
+ *                               http://127.0.0.1:18080/carlos/monitoring
+ *   PREAUTH_DOS_MONITORING_USER, PREAUTH_DOS_MONITORING_PASSWORD
+ *                               Tomcat account with the "monitoring" role (BASIC auth)
  */
 const zlib = require('node:zlib');
 const {
   assert,
-  buildArtifactPath,
+  assertStrictPage,
+  createRecorder,
   launchBrowser,
   login,
   newContext,
   readConfig,
   runCheck,
+  screenshot,
   wireStrictPage,
-  assertStrictPage,
 } = require('./lib/playwright-harness');
+
+function setCookieNames(response) {
+  return response.headersArray()
+    .filter(({ name }) => name.toLowerCase() === 'set-cookie')
+    .map(({ value }) => value.match(/^\s*([!#$%&'*+.^_`|~\da-z-]+)\s*=/i)?.[1])
+    .filter(Boolean);
+}
+
+/**
+ * Reads JavaMelody's JSP counter and returns its total hits and the timed JSP views.
+ * part=counterSummaryPerClass&counter=jsp exports that one counter as a list of requests
+ * (aggregated by view, so "/WEB-INF/jsp/provider/providercontrol.jsp" is listed without
+ * ".jsp"). Not the whole-collector export: it also serializes cache statistics and fails
+ * part-way through without Ehcache, which the WAR does not ship. format=gson, not format=json:
+ * JavaMelody's json format needs XStream, which the WAR does not ship either.
+ */
+async function jspCounterSnapshot(request, monitoringUrl, user, password) {
+  const url = new URL(monitoringUrl);
+  url.searchParams.set('format', 'gson');
+  url.searchParams.set('period', 'tout');
+  url.searchParams.set('part', 'counterSummaryPerClass');
+  url.searchParams.set('counter', 'jsp');
+  const headers = {};
+  if (user) {
+    headers.Authorization = `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
+  }
+  if (url.protocol === 'http:') {
+    // The CONFIDENTIAL constraint redirects plain http; nginx marks its proxied requests https.
+    headers['X-Forwarded-Proto'] = 'https';
+    headers['X-Forwarded-Port'] = '443';
+  }
+  const resp = await request.get(url.toString(), { headers, failOnStatusCode: false, maxRedirects: 0 });
+  assert(resp.status() === 200,
+    `expected 200 from loopback ${url.pathname} (jsp counter), got ${resp.status()}`
+    + (resp.status() === 401 ? ' (set PREAUTH_DOS_MONITORING_USER/PASSWORD to a "monitoring" role account)' : ''));
+  const body = await resp.json();
+  assert(Array.isArray(body), `JavaMelody's jsp counter export is not a list: ${JSON.stringify(body).slice(0, 200)}`);
+  const hits = new Map();
+  for (const row of body) {
+    if (row && typeof row.name === 'string') hits.set(row.name, Number(row.hits) || 0);
+  }
+  return hits;
+}
+
+function assertNoSessionCookie(names, description) {
+  assert(
+    !names.some((name) => name.toUpperCase() === 'JSESSIONID'),
+    `${description} minted a session cookie (cookie names: ${JSON.stringify(names)})`,
+  );
+}
 
 async function cleanup(state) {
   if (state.browser) {
@@ -73,13 +140,7 @@ async function main(state = {}) {
   ]) {
     const resp = await anon.get(app(path), { failOnStatusCode: false, maxRedirects: 0 });
     assert(resp.status() === 200, `expected 200 for ${path}, got ${resp.status()}`);
-    const setCookies = resp.headersArray()
-      .filter((h) => h.name.toLowerCase() === 'set-cookie')
-      .map((h) => h.value);
-    assert(
-      !setCookies.some((c) => /JSESSIONID/i.test(c)),
-      `anonymous locale probe ${path} minted a session cookie: ${JSON.stringify(setCookies)}`,
-    );
+    assertNoSessionCookie(setCookieNames(resp), `anonymous locale probe ${path}`);
     if (path.startsWith('/status/SessionHeartbeat')) {
       const body = await resp.text();
       assert(body.includes('"valid":false'), `expected valid:false heartbeat, got ${body}`);
@@ -96,13 +157,7 @@ async function main(state = {}) {
     [401, 403, 413, 429].includes(oauthAnon.status()),
     `expected 401/403/413/429 for anonymous POST /ws/oauth/authorize, got ${oauthAnon.status()}`,
   );
-  const oauthAnonCookies = oauthAnon.headersArray()
-    .filter((h) => h.name.toLowerCase() === 'set-cookie')
-    .map((h) => h.value);
-  assert(
-    !oauthAnonCookies.some((c) => /JSESSIONID/i.test(c)),
-    `anonymous POST /ws/oauth/authorize minted a session cookie: ${JSON.stringify(oauthAnonCookies)}`,
-  );
+  assertNoSessionCookie(setCookieNames(oauthAnon), 'anonymous POST /ws/oauth/authorize');
 
   // #6677: oversized (>16 KiB) POST /ws/oauth/authorize must be rejected with 401/413/429 without a session.
   const oauthOversized = await anon.post(app('/ws/oauth/authorize'), {
@@ -114,13 +169,7 @@ async function main(state = {}) {
     [401, 403, 413, 429].includes(oauthOversized.status()),
     `expected 401/403/413/429 for oversized POST /ws/oauth/authorize, got ${oauthOversized.status()}`,
   );
-  const oauthOversizedCookies = oauthOversized.headersArray()
-    .filter((h) => h.name.toLowerCase() === 'set-cookie')
-    .map((h) => h.value);
-  assert(
-    !oauthOversizedCookies.some((c) => /JSESSIONID/i.test(c)),
-    `oversized POST /ws/oauth/authorize minted a session cookie: ${JSON.stringify(oauthOversizedCookies)}`,
-  );
+  assertNoSessionCookie(setCookieNames(oauthOversized), 'oversized POST /ws/oauth/authorize');
 
   // #6676: inbound multipart SOAP POST must be rejected with 415 (or WAF 400/403), never 200/500.
   const soapMultipart = await anon.post(app('/ws/LoginService'), {
@@ -145,36 +194,43 @@ async function main(state = {}) {
     `expected 415 (or WAF refusal) for gzip SOAP POST, got ${soapGzip.status()}`,
   );
 
-  // #6563: unprotected multipart GET must not be rejected with 400/413 by CSRFGuard.
-  const multipartGet = await anon.get(app('/index'), {
+  // #6563: unprotected multipart GET must not be rejected with 400/413 by CSRFGuard. The route
+  // must reach CSRFGuard: /index is answered by RootEntryRedirectFilter's forward to the login
+  // JSP, and CSRFGuard filters REQUEST dispatches only, so /logoutPage is probed instead.
+  const multipartGet = await anon.get(app('/logoutPage?request_locale=en'), {
     failOnStatusCode: false,
+    maxRedirects: 0,
     headers: { 'Content-Type': 'multipart/form-data; boundary=unprotected' },
   });
   assert(
     multipartGet.status() === 200,
-    `expected 200 for unprotected multipart GET /index, got ${multipartGet.status()}`,
+    `expected 200 for unprotected multipart GET /logoutPage, got ${multipartGet.status()}`,
   );
+  assertNoSessionCookie(setCookieNames(multipartGet), 'unprotected multipart GET /logoutPage');
+
+  // #6588 review: JavaMelody's JSP counter, read through the loopback-only /monitoring page.
+  const monitoringUrl = process.env.PREAUTH_DOS_MONITORING_URL || '';
+  const monitoringUser = process.env.PREAUTH_DOS_MONITORING_USER || '';
+  const monitoringPassword = process.env.PREAUTH_DOS_MONITORING_PASSWORD || '';
+  if (monitoringUrl) {
+    const parsed = new URL(monitoringUrl);
+    assert(['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname),
+      'PREAUTH_DOS_MONITORING_URL must be a loopback URL: /monitoring only answers loopback callers');
+  }
 
   // Capture login page screenshot if requested before logging in.
   const context = await newContext(state.browser, config);
+  const recorder = createRecorder();
   const page = await context.newPage();
-  const signals = wireStrictPage(page);
+  wireStrictPage(page, 'anonymous-login', recorder);
 
   await page.goto(app('/index?request_locale=en'), { waitUntil: 'domcontentloaded' });
-  const cookiesPreLogin = await context.cookies();
-  assert(
-    !cookiesPreLogin.some((c) => c.name === 'JSESSIONID'),
-    `visiting /index?request_locale=en minted JSESSIONID: ${JSON.stringify(cookiesPreLogin)}`,
-  );
-  if (screenshotDir) {
-    await page.screenshot({
-      path: buildArtifactPath(screenshotDir, 'preauth-login-no-session'),
-      fullPage: true,
-    });
-  }
+  const cookieNamesPreLogin = (await context.cookies()).map(({ name }) => name);
+  assertNoSessionCookie(cookieNamesPreLogin, 'visiting /index?request_locale=en');
+  await screenshot(page, screenshotDir, 'preauth-login-no-session');
 
   // Normal clinical workflow: authenticate and verify authenticated heartbeat succeeds.
-  await login(page, config);
+  const signedInPage = await login(context, config, recorder);
   const authedHeartbeat = await context.request.get(app('/status/SessionHeartbeat'), {
     failOnStatusCode: false,
   });
@@ -182,14 +238,27 @@ async function main(state = {}) {
   const authedBody = await authedHeartbeat.text();
   assert(authedBody.includes('"valid":true'), `expected valid:true authenticated heartbeat, got ${authedBody}`);
 
-  if (screenshotDir) {
-    await page.screenshot({
-      path: buildArtifactPath(screenshotDir, 'authenticated-clinical-home'),
-      fullPage: true,
-    });
+  await screenshot(signedInPage, screenshotDir, 'authenticated-clinical-home');
+
+  // #6588 review: JavaMelody must still time the JSP Struts forwards to for a signed-in page.
+  // Count one known view before and after this session renders it, so neither the anonymous
+  // login page nor an older entry for the view can satisfy the check. An anonymous request
+  // context reads the counter: the loopback restriction and the monitoring account admit it,
+  // never a clinical session.
+  let jspTiming = 'not-configured';
+  if (monitoringUrl) {
+    const view = '/WEB-INF/jsp/provider/providercontrol';
+    const before = (await jspCounterSnapshot(anon, monitoringUrl, monitoringUser, monitoringPassword)).get(view) || 0;
+    const schedule = await signedInPage.goto(app('/provider/providercontrol'), { waitUntil: 'domcontentloaded' });
+    assert(schedule && schedule.status() === 200,
+      `expected 200 for the signed-in schedule page, got ${schedule && schedule.status()}`);
+    const after = (await jspCounterSnapshot(anon, monitoringUrl, monitoringUser, monitoringPassword)).get(view) || 0;
+    assert(after > before,
+      `JavaMelody timed no render of ${view} while the signed-in schedule loaded (hits ${before} -> ${after})`);
+    jspTiming = `recorded (${view} hits ${before} -> ${after})`;
   }
 
-  assertStrictPage(signals, 'preauth-dos-hardening');
+  assertStrictPage(recorder);
   await anonContext.close();
   await context.close();
 
@@ -200,6 +269,7 @@ async function main(state = {}) {
     soapGzipStatus: soapGzip.status(),
     multipartGetStatus: multipartGet.status(),
     authenticatedHeartbeat: true,
+    jspTiming,
   };
 }
 

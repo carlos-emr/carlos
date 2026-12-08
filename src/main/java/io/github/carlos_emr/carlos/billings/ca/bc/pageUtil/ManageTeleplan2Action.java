@@ -67,6 +67,10 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
+import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -453,6 +457,14 @@ public class ManageTeleplan2Action extends ActionSupport {
             throws Exception {
         log.debug("sendFile Start");
         String id = request.getParameter("id");
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+
+        BillActivityDAO billActDAO = new BillActivityDAO();
+        List l = billActDAO.getBillactivityByID(id);
+
+        Billactivity b = (Billactivity) l.get(0);
+        String filename = b.getOhipfilename();
+        requireSendScope(loggedInInfo, filename);
 
         TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
         String[] userpass = dao.getUsernamePassword();
@@ -463,16 +475,12 @@ public class ManageTeleplan2Action extends ActionSupport {
         } catch (Exception e) {
             log.debug("Failed to connect to Teleplan API in sendFile: {}", LogSafe.exceptionTrace(e));
             request.setAttribute("error", "Failed to connect to Teleplan. Please try again or contact support.");
+            GenerateTeleplanFile2Action.publishPageScopes(request, securityInfoManager, loggedInInfo);
             return "submission";
         }
 
 
         //TODO: validate username - make sure url is not null
-        BillActivityDAO billActDAO = new BillActivityDAO();
-        List l = billActDAO.getBillactivityByID(id);
-
-        Billactivity b = (Billactivity) l.get(0);
-        String filename = b.getOhipfilename();
 
         CarlosProperties prop = CarlosProperties.getInstance();
         File homeDir = new File(prop.getProperty("HOME_DIR", ""));
@@ -499,7 +507,26 @@ public class ManageTeleplan2Action extends ActionSupport {
         }
 
 
+        GenerateTeleplanFile2Action.publishPageScopes(request, securityInfoManager, loggedInInfo);
         return "submission";
+    }
+
+    /**
+     * Sending submits a batch's claims to MSP, so it is held to the generator's scope: a caller whose billing is
+     * site- or team-restricted sends only a claim file whose every practitioner it may generate for, which is
+     * when TeleplanSubmission.jsp offers Send. An unrestricted caller is not checked.
+     */
+    private void requireSendScope(LoggedInInfo loggedInInfo, String filename) {
+        BcTeleplanAccessValidator.Scope writeScope = BcTeleplanAccessValidator.resolveGenerateScope(
+                securityInfoManager, loggedInInfo, SpringUtils.getBean(ProviderDataDao.class), null, null);
+        if (writeScope.unrestricted()) {
+            return;
+        }
+        List<BillActivity> batches = SpringUtils.getBean(BillActivityDao.class).findCurrentByFilename(filename);
+        if (!BcTeleplanAccessValidator.permitsDownload(filename, batches, BcTeleplanAccessValidator.ReportType.MSP,
+                writeScope)) {
+            throw new SecurityException("missing required sec object (_admin.billing)");
+        }
     }
 
     public String remit() {

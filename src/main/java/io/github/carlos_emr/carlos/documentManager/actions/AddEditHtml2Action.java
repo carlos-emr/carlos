@@ -177,7 +177,7 @@ public class AddEditHtml2Action extends ActionSupport {
             }
             this.setDocDesc(this.getDocDesc() + DocumentLink.DESCRIPTION_SUFFIX);
             this.setHtml(DocumentLink.toRedirectHtml(url.get()));
-            fileName = "link";
+            fileName = DocumentLink.FILE_NAME;
         } else if (this.getMode().equals("addHtml")) {
             fileName = "html";
         }

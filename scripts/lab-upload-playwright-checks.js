@@ -121,12 +121,12 @@ async function openUploader(session) {
   return { inbox, popup };
 }
 
-/** Upload one file as a CML lab and return the status text the page reports for it. */
-async function uploadThroughPopup(session, filePath, fileName, proof, phase, invalidFixture) {
+/** Upload one file through the inbox and return the status text the page reports for it. */
+async function uploadThroughPopup(session, filePath, fileName, proof, phase, invalidFixture, options = {}) {
   const { inbox, popup } = await openUploader(session);
   try {
     await popup.locator('#importFiles').setInputFiles(filePath);
-    await popup.locator('#type').selectOption('CML');
+    await popup.locator('#type').selectOption(options.labType || 'CML');
     const confirmFault = phase === 'invalid' && startFaultObservation('invalid-lab');
     if (proof) proof.request(phase, { startedAt: new Date().toISOString() });
     const [response] = await Promise.all([
@@ -139,6 +139,7 @@ async function uploadThroughPopup(session, filePath, fileName, proof, phase, inv
     const item = popup.locator('#file-list .file-item').filter({ hasText: fileName });
     await item.first().waitFor({ state: 'visible', timeout: 20000 });
     const outcome = (await item.first().locator('.upload-text').innerText()).trim();
+    if (options.expectedReason) await popup.getByText(options.expectedReason, {exact: true}).first().waitFor({state: 'visible'});
     if (confirmFault && outcome === 'Invalid lab') {
       await confirmFault(invalidFixture, await response.headerValue('x-carlos-lab-upload-reference'));
     }

@@ -1430,7 +1430,7 @@ async function run(s) {
       await activateOther(d.otherChart, mrpB);
       // Sets render collapsed: ticking the set's box shows its doses.
       await page.locator('#chkSet0').check();
-      const doseLink = page.locator('#tblSet0 a[href^="javascript:edit("]').first();
+      const doseLink = page.locator('#tblSet0 button.imm-edit-trigger').first();
       h.assert(await doseLink.count() === 1, `${d.label}'s schedule offers no dose to record`);
       const [dose] = await Promise.all([context.waitForEvent('page', {timeout: TIMEOUT}), doseLink.click()]);
       await dose.waitForLoadState('domcontentloaded');

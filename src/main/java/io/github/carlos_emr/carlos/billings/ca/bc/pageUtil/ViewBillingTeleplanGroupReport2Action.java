@@ -14,34 +14,77 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
 /**
  * View gate for {@code billing/CA/BC/billingTeleplanGroupReport.jsp}. Enforces
- * {@code _report} {@code r} privilege (matching the JSP's original
- * {@code security:oscarSec} taglib, which accepts {@code _report},
- * {@code _admin.reporting}, or {@code _admin} at read level) before
- * forwarding to the JSP at its {@code /WEB-INF/jsp/} location. Created
- * as part of the BC billing migration to gate direct-access paths
- * behind Struts2 actions.
+ * {@code _admin.billing r} or {@code _billing r} before forwarding to the JSP, and computes the
+ * caller's provider/site scope so non-admin or site-restricted logins only view and select
+ * authorized batches and practitioners.
  *
  * @since 2026-04-13
  */
 public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    /** Request attribute holding the caller's resolved {@link BcTeleplanAccessValidator.Scope}. */
+    public static final String SCOPE_ATTRIBUTE = "teleplanReadScope";
+    /**
+     * Request attribute holding the caller's {@link BcTeleplanAccessValidator.Scope} for generation:
+     * the practitioner numbers {@code ViewGenTeleplanGroupReport2Action} would accept as a selection.
+     */
+    public static final String GENERATE_SCOPE_ATTRIBUTE = "teleplanGenerateScope";
+    /** Request attribute indicating whether the caller may generate clinic-wide {@code all} batches. */
+    public static final String CAN_GENERATE_ALL_ATTRIBUTE = "teleplanCanGenerateAll";
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient ProviderDataDao providerDataDao;
+    private final transient SiteDao siteDao;
+    private final transient ProviderDao providerDao;
 
     /**
-     * Enforces the gate contract (privilege and POST-only where applicable) and
-     * forwards to the JSP configured as the Struts {@code success} result. See the
-     * class-level Javadoc for the exact privilege requirement.
+     * Constructs the view gate with its Spring-injected collaborators.
      *
-     * @return the Struts result string
+     * @param securityInfoManager SecurityInfoManager checks billing read and privacy scope privileges
+     * @param providerDataDao ProviderDataDao resolves provider/team/site records
+     * @param siteDao SiteDao enforces active-site filtering when site privacy is active
+     * @param providerDao ProviderDao checks whether a practitioner number is shared outside scope
+     */
+    @Autowired
+    public ViewBillingTeleplanGroupReport2Action(SecurityInfoManager securityInfoManager,
+                                                 ProviderDataDao providerDataDao,
+                                                 SiteDao siteDao,
+                                                 ProviderDao providerDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.providerDataDao = providerDataDao;
+        this.siteDao = siteDao;
+        this.providerDao = providerDao;
+    }
+
+    /**
+     * No-argument compatibility constructor for legacy non-Spring instantiation.
+     */
+    public ViewBillingTeleplanGroupReport2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ProviderDataDao.class),
+                null,
+                null);
+    }
+
+    /**
+     * Enforces billing read authorization and exposes the caller's BC Teleplan provider/site
+     * read scope (archive listing) and generation scope (provider selection) to the JSP.
+     *
+     * @return String the Struts result string ({@link #SUCCESS})
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
@@ -50,12 +93,16 @@ public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
         HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        boolean hasReport = securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null);
-        boolean hasAdminReporting = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "r", null);
-        boolean hasAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null);
-        if (!hasReport && !hasAdminReporting && !hasAdmin) {
-            throw new SecurityException("missing required sec object (_report, _admin.reporting, or _admin)");
-        }
+        BcTeleplanAccessValidator.requireBillingRead(securityInfoManager, loggedInInfo);
+        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
+                securityInfoManager, loggedInInfo, providerDataDao, siteDao, providerDao);
+        // The provider list offers only selections the generator accepts, which is the write scope.
+        BcTeleplanAccessValidator.Scope generateScope = BcTeleplanAccessValidator.resolveGenerateScope(
+                securityInfoManager, loggedInInfo, providerDataDao, siteDao, providerDao);
+        boolean canGenerateAll = BcTeleplanAccessValidator.canGenerateAll(securityInfoManager, loggedInInfo);
+        request.setAttribute(SCOPE_ATTRIBUTE, scope);
+        request.setAttribute(GENERATE_SCOPE_ATTRIBUTE, generateScope);
+        request.setAttribute(CAN_GENERATE_ALL_ATTRIBUTE, canGenerateAll);
 
         return SUCCESS;
     }

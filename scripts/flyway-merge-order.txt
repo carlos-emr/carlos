@@ -7,6 +7,8 @@
 #
 # A released migration that arrives later from a release branch (a forward merge) may sit below:
 # append it with " forward-merge" after the path. Existing development databases then need a rebuild.
+# A migration merged in from another line below a version this branch already has is marked the same
+# way, with a comment naming the databases that need the rebuild.
 #
 # Baseline: release/2026.08 as of 2026-10-17 (a83486da3c), listed in version order.
 common/V1__baseline_schema.sql
@@ -119,6 +121,11 @@ common/V1.0.59.59__widen_medication_favorites.sql
 common/V1.0.59.60__widen_bpmh_note.sql
 common/V1.0.59.61__widen_prescription_method.sql
 common/V1.0.59.62__queue_lab_measurement_filing.sql
-common/V1.0.59.63__widen_oscar_lab_fields.sql
-on/V1.0.59.64__widen_oscar_billing_fields.sql
-common/V1.0.59.65__finish_oscar_text_widening.sql
+common/V1.0.59.67__index_scratch_pad_provider_history.sql
+# Beta 11's widenings arrived from main (#6963) after 1.0.59.67 (#6959) had merged here. No release
+# shipped 1.0.59.67 without them, but a database built from a release/2026.08 snapshot in between has
+# run 1.0.59.67 and refuses these three: rebuild it from a published release (release notes).
+common/V1.0.59.63__widen_oscar_lab_fields.sql forward-merge
+on/V1.0.59.64__widen_oscar_billing_fields.sql forward-merge
+common/V1.0.59.65__finish_oscar_text_widening.sql forward-merge
+common/V1.0.59.69__record_teleplan_practitioners.sql

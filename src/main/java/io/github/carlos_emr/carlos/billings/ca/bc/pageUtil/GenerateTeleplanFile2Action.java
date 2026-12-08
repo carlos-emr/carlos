@@ -49,7 +49,9 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -90,7 +92,7 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
         String method = request.getMethod();
         boolean readOnly = ("GET".equals(method) || "HEAD".equals(method)) && request.getParameter("providers") == null;
         if (readOnly) {
-            return SUCCESS;
+            return renderPage(loggedInInfo);
         }
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;
@@ -98,8 +100,19 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
         if (StringUtils.isBlank(request.getParameter("providers"))) {
             // With no physician chosen the lookup matches none, and the commit still wrote an empty batch.
             request.setAttribute("error", "Select a provider to generate the Teleplan file.");
-            return SUCCESS;
+            return renderPage(loggedInInfo);
         }
+
+        // The _billing w gate above admits every billing writer, but generating marks the selected
+        // providers' claims billed. Hold this route to the same provider/site/team scope as the legacy
+        // generator (ViewGenTeleplanGroupReport2Action): the selection is checked here, before anything
+        // is read, and every practitioner the files cover is checked before the batch is committed.
+        String selection = request.getParameter("providers");
+        ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
+        BcTeleplanAccessValidator.requireGeneratePrivilege(securityInfoManager, loggedInInfo, selection,
+                providerDataDao, null, null);
+        BcTeleplanAccessValidator.Scope writeScope = BcTeleplanAccessValidator.resolveGenerateScope(
+                securityInfoManager, loggedInInfo, providerDataDao, null, null);
 
         String home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
         String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
@@ -136,6 +149,13 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
                 if (submission.getNumClaims() == 0) {
                     throw new IllegalStateException("No eligible claims in the selected Teleplan batch");
                 }
+                // A corrected invoice can carry claim lines of a practitioner outside the selection, so
+                // refuse before any file is written or claim marked billed.
+                for (String practitioner : submission.getCoveredPractitioners()) {
+                    if (!writeScope.permitsOhipNo(practitioner)) {
+                        throw new SecurityException("missing required sec object (_admin.billing)");
+                    }
+                }
                 BillActivityDAO bActDao = new BillActivityDAO();
                 String batchCount = bActDao.getNextMonthlySequence("");
 
@@ -158,6 +178,9 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
 
                 return null;
             });
+        } catch (SecurityException refused) {
+            // An out-of-scope practitioner is an authorization failure, not an export error.
+            throw refused;
         } catch (Exception failure) {
             var error = io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors.describe(failure);
             MiscUtils.getLogger().error("BC Teleplan generation failed: " + error.message(),
@@ -165,7 +188,34 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
             response.setStatus(error.status());
             request.setAttribute("error", error.message());
         }
+        return renderPage(loggedInInfo);
+    }
+
+    /** Renders the page with the choices {@link #publishPageScopes} allows this caller. */
+    private String renderPage(LoggedInInfo loggedInInfo) {
+        publishPageScopes(request, securityInfoManager, loggedInInfo);
         return SUCCESS;
+    }
+
+    /**
+     * Publishes what TeleplanSubmission.jsp may offer the caller, for both actions that render it (this one and
+     * {@link ManageTeleplan2Action}'s sendFile): the practitioners the generator accepts and whether All Providers
+     * is among them, the batch files {@link DownloadBilling2Action} serves the caller, and so which batches it may
+     * send. The page reads the attributes {@link ViewBillingTeleplanGroupReport2Action} publishes for the group
+     * report, and offers nothing when one is missing.
+     *
+     * @param request HttpServletRequest the request the page renders
+     * @param security SecurityInfoManager the privilege lookup service
+     * @param loggedInInfo LoggedInInfo the caller
+     */
+    static void publishPageScopes(HttpServletRequest request, SecurityInfoManager security, LoggedInInfo loggedInInfo) {
+        ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
+        request.setAttribute(ViewBillingTeleplanGroupReport2Action.SCOPE_ATTRIBUTE,
+                BcTeleplanAccessValidator.resolveReadScope(security, loggedInInfo, providerDataDao, null, null));
+        request.setAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE,
+                BcTeleplanAccessValidator.resolveGenerateScope(security, loggedInInfo, providerDataDao, null, null));
+        request.setAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE,
+                BcTeleplanAccessValidator.canGenerateAll(security, loggedInInfo));
     }
 }
 /*

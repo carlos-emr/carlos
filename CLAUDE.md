@@ -756,6 +756,12 @@ exceptions. These conventions do not authorize rewriting existing call sites.
 - File upload filename validation
 - CodeQL security scanning must pass
 
+**Account Access Revocation** (see `docs/account-access-revocation.md`):
+- Every credential or account lifecycle change (password/PIN change, admin login edit/delete, MFA reset, provider deactivation) MUST call `AccountAccessRevocationService` to revoke browser sessions, SOAP tokens, OAuth grants, and liveness cache entries.
+- Per-request liveness is enforced by `AccountLivenessResolver` (30-second Caffeine cache) across `LoginFilter`, `OAuthInterceptor`, and `WsUtils`; transient lookup errors return 503 in `LoginFilter` without invalidating the session.
+- `Login2Action` and `WsUtils` reserve lockout slots atomically via `LoginCheckLogin#isBlockAndReserve` before BCrypt and release/commit in `finally`; expired/revoked `ct1.` SOAP tokens never increment password lockout.
+- Transparent password-hash upgrades run only after active-provider and caller-eligibility checks succeed, via `SecurityDao#upgradePasswordHashIfUnchanged` (never blind full-entity `merge()`).
+
 **Static analysis (Semgrep, SpotBugs + Find Security Bugs)**: these scanners run alongside
 CodeQL/PMD and upload SARIF to the Security tab (see `docs/static-analysis-workflows.md`).
 Keep real-defect detectors on and fix real flows first. Known false positives should be handled

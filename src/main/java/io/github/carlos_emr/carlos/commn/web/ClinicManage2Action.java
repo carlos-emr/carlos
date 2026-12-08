@@ -34,6 +34,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dto.ClinicFormDto;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -60,6 +61,11 @@ public class ClinicManage2Action extends ActionSupport {
         }
 
         if ("update".equals(request.getParameter("method"))) {
+            if (!"POST".equals(request.getMethod())) {
+                response.setHeader("Allow", "POST");
+                response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                return NONE;
+            }
             return update();
         }
         return view();
@@ -68,31 +74,54 @@ public class ClinicManage2Action extends ActionSupport {
     public String view() {
         Clinic clinic = clinicDAO.getClinic();
 
-        this.setClinic(clinic);
+        this.setClinic(ClinicFormDto.from(clinic));
         request.setAttribute("clinicForm", clinic);
         return SUCCESS;
     }
 
     public String update() {
-        Clinic clinic = this.getClinic();
-        if (request.getParameter("clinic.id") != null && request.getParameter("clinic.id").length() > 0 && clinic.getId() == null) {
-            clinic.setId(Integer.parseInt(request.getParameter("clinic.id")));
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
         }
-        clinicDAO.save(clinic);
-        request.setAttribute("clinicForm", clinic);
+        ClinicFormDto dto = this.getClinic();
+        if (dto == null) {
+            dto = new ClinicFormDto();
+        }
+        Clinic entity = clinicDAO.getClinic();
+        if (entity == null) {
+            entity = new Clinic();
+        }
+        entity.setClinicName(dto.getClinicName());
+        entity.setClinicAddress(dto.getClinicAddress());
+        entity.setClinicCity(dto.getClinicCity());
+        entity.setClinicPostal(dto.getClinicPostal());
+        entity.setClinicPhone(dto.getClinicPhone());
+        entity.setClinicFax(dto.getClinicFax());
+        entity.setClinicLocationCode(dto.getClinicLocationCode());
+        entity.setClinicProvince(dto.getClinicProvince());
+        entity.setClinicDelimPhone(dto.getClinicDelimPhone());
+        entity.setClinicDelimFax(dto.getClinicDelimFax());
+        if ("A".equals(dto.getStatus()) || "I".equals(dto.getStatus())) {
+            entity.setStatus(dto.getStatus());
+        }
+        clinicDAO.save(entity);
+        this.setClinic(ClinicFormDto.from(entity));
+        request.setAttribute("clinicForm", entity);
 
         return SUCCESS;
     }
 
-    private Clinic clinic;
+    private ClinicFormDto clinic = new ClinicFormDto();
 
     @StrutsParameter(depth = 1)
-    public Clinic getClinic() {
+    public ClinicFormDto getClinic() {
         return clinic;
     }
 
     @StrutsParameter
-    public void setClinic(Clinic clinic) {
+    public void setClinic(ClinicFormDto clinic) {
         this.clinic = clinic;
     }
 }

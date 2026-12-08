@@ -337,6 +337,25 @@ class FactoryUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldExplainEveryOntarioRefusal_whenAnOverrideNamesAnotherParser(@TempDir Path directory) throws Exception {
+        String body = PathL7EmbeddedDocumentMessage.message();
+        Path override = directory.resolve("handlers.xml");
+        Files.writeString(override, "<handlers><handler name='ExcellerisON' className='PATHL7Handler'/></handlers>");
+        CarlosProperties properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
+             LogCapture log = LogCapture.forLogger(Factory.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("LAB_TYPES")).thenReturn(override.toString());
+
+            // Only the Ontario parser may read these reports, so none is returned; the reason is
+            // logged rather than every Ontario report failing without a word.
+            assertThat(Factory.getHandler("ExcellerisON", body)).isNull();
+            assertThat(log.messages()).anyMatch(message -> message.contains("maps ExcellerisON to")
+                    && message.contains("ExcellerisOntarioHandler"));
+        }
+    }
+
     public static class FailingHandler extends DefaultGenericHandler {
         @Override
         public void init(String body) throws ca.uhn.hl7v2.HL7Exception {

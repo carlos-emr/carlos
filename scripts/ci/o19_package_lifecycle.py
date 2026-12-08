@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 
 from evidence_errors import EvidenceError
@@ -64,6 +65,22 @@ def source_inputs(directory, province, run):
     return command
 
 
+def shipped_migrations(province):
+    root = SCHEMA.parent / 'migration'
+    versions = set()
+    for area in ('common', province):
+        paths = list((root / area).glob('V*__*.sql'))
+        require(paths, 'Installed package has no ' + area + ' Flyway migrations')
+        versions.update(path.name[1:].split('__', 1)[0] for path in paths)
+    return versions
+
+
+def resumed_migrations_match(previous, applied, old_files, new_files):
+    added = new_files - old_files
+    ordered = sorted(added, key=lambda version: tuple(map(int, version.split('.'))))
+    return old_files < new_files and '1.0.59.65' in added and applied == previous + ordered
+
+
 def ledger():
     return json.loads((STATE / 'state.json').read_text())
 
@@ -82,10 +99,55 @@ def pre_copy_state(before, findings):
         require(not progress.get('admin_provider_no') and not progress.get('tables'), 'Beta10 already began copying')
 
 
-def qualify(context, directory, run, assertions):
+def require_drugref_deferral(returncode, log_path):
+    guard = 'carlos-emr-drugref: ERROR: an OSCAR 19 import is in progress and owns the'
+    failures = []
+    guarded = False
+    with log_path.open(encoding='utf-8', errors='replace') as lines:
+        for line in lines:
+            line = line.rstrip()
+            if line == guard:
+                guarded = True
+            if line.startswith(('dpkg: error', 'E:')):
+                failures.append(line)
+    require(returncode == 100 and guarded and failures == [
+        'dpkg: error processing package carlos-emr-drugref (--configure):',
+        'E: Sub-process /usr/bin/dpkg returned an error code (1)'],
+        'APT did not stop solely at the DrugRef import ownership guard')
+
+
+def require_candidate_packages(version, drugref_state):
+    expected = {'carlos-ctl': ('1.3.9', 'installed'), 'carlos-emr': (version, 'installed'),
+                'carlos-emr-drugref': (version, drugref_state)}
+    rows = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}\t${Version}\t${Status}\n',
+                                    *expected], text=True, timeout=20).splitlines()
+    require(set(rows) == {f'{pkg}\t{v}\tinstall ok {state}' for pkg, (v, state) in expected.items()},
+            'Installed candidate versions or package configuration states differ')
+
+
+def fixture_resume_flags(command, findings, document_details):
+    accepted = {value for option, value in zip(command, command[1:]) if option == '--accept'}
+    blockers = [row for row in findings if row['severity'] == 'blocker']
+    pending = sorted(row.get('accept') or '' for row in blockers if row.get('accept') not in accepted)
+    expected = {'missing-source-documents', 'unknown-as-archive'} - accepted
+    require(pending == sorted(expected) and 'missing-source-documents' in expected,
+            'Resume encountered an unexpected synthetic preflight finding')
+    vendor = [row for row in blockers if row['id'] == 'B2-unknown-columns']
+    require(len(vendor) == 1 and vendor[0].get('accept') == 'unknown-as-archive'
+            and vendor[0].get('data') == {'lst_discharge_reason': ['id'], 'pharmacyInfo': ['ID']},
+            'Synthetic vendor columns differ from the reviewed OSCAR 19 fixture')
+    require(any(row['id'] == row.get('accept') == 'missing-source-documents' for row in blockers)
+            and re.fullmatch(r"document ([1-9][0-9]*): 'demo_missing_scan\.pdf' absent from the OSCAR 19 backup; "
+                             r"notice o19-source-unavailable-\1\.pdf", document_details.strip()) is not None,
+            'Source attachment finding differs from the one deliberately omitted by the fixture')
+    return [argument for flag in pending for argument in ('--accept', flag)]
+
+
+def qualify(context, directory, run, assertions, log_directory):
     province = context['profile'].lower()
     require(context['baseline']['tag'] == '2026.08.0-beta10', 'OSCAR 19 recovery requires published beta10')
     old = contract_digest(SCHEMA / (province + '.json'))
+    old_migrations = shipped_migrations(province)
     command = source_inputs(directory, province, run)
     run(['carlos-ctl', 'stop'], 'o19-stop-beta10')
     require(run(command, 'o19-beta10-import', check=False) != 0, 'Beta10 unexpectedly copied the oversized lab type')
@@ -100,26 +162,45 @@ def qualify(context, directory, run, assertions):
     assertions['pre-copy-refusal'] = True
 
     target = context['target']
-    run(['apt-get', 'install', '-y', '--no-remove', *[target[n]['path'] for n in ('ctl', 'emr', 'drugref')]],
-        'o19-package-upgrade', environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
-    version = subprocess.check_output(['dpkg-query', '-W', '-f=${Version}', 'carlos-ctl'], text=True)
+    version = subprocess.check_output(['dpkg-deb', '-f', target['emr']['path'], 'Version'],
+                                      text=True, timeout=20).strip()
+    status = run(['apt-get', 'install', '-y', '--no-remove', *[target[n]['path'] for n in ('ctl', 'emr', 'drugref')]],
+                 'o19-package-upgrade', environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive', 'LC_ALL': 'C'},
+                 check=False)
+    require_drugref_deferral(status, log_directory / 'o19-package-upgrade.log')
+    require_candidate_packages(version, 'half-configured')
     new = contract_digest(SCHEMA / (province + '.json'))
-    require(version == '1.3.9' and new != old and ledger() == before and query(history) == previous_versions
+    require(new != old and ledger() == before and query(history) == previous_versions
             and query(staging) == [CANARY] and not query(live)
             and subprocess.check_output(['systemctl', 'show', 'carlos-emr.service', '-p', 'ActiveState',
                                          '--value'], text=True).strip() == 'inactive',
             'Package upgrade failed to retain the old schema, stopped service and pre-copy ledger')
     assertions['deferred-package-upgrade'] = True
 
-    run([*command, '--resume'], 'o19-resume', timeout=3600)
+    # The first resumed preflight can now inspect the documents and vendor columns.
+    # Inspect the exact synthetic findings before acknowledging either of them.
+    require(run([*command, '--resume'], 'o19-resume-preflight', timeout=3600, check=False) == 1,
+            'Candidate did not stop for the synthetic source acknowledgements')
+    flags = fixture_resume_flags(command, json.loads((STATE / 'preflight.json').read_text())['findings'],
+                                 (STATE / 'preflight-documents-details.txt').read_text())
+    require('etl' not in ledger()['phases'] and query(staging) == [CANARY] and not query(live),
+            'Resumed preflight wrote target rows before the fixture acknowledgements')
+    run([*command, '--resume', *flags], 'o19-resume', timeout=3600)
     after = ledger()
     recoveries = after.get('package_recoveries', [])
     require(len(recoveries) == 1 and recoveries[0]['previous']['target_contract_sha256'] == old
             and recoveries[0]['current']['target_contract_sha256'] == after['inputs']['target_contract_sha256'] == new
             and after['phases']['stage'] == before['phases']['stage'] and after['phases']['verify']['status'] == 'done'
-            and query(history)[-1:] == ['1.0.59.65'] and query(live) == [CANARY] and query(staging) == [CANARY]
+            and resumed_migrations_match(previous_versions, query(history), old_migrations, shipped_migrations(province))
+            and query(live) == [CANARY] and query(staging) == [CANARY]
             and 'additional recovery backup taken' in (STATE / 'report.txt').read_text(),
             'Resume failed to prove backup, migration, ledger continuity and exactly one verified imported row')
     assertions['resumed-import-verified'] = True
+    run(['dpkg', '--configure', 'carlos-emr-drugref'], 'o19-configure-drugref',
+        environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
+    require_candidate_packages(version, 'installed')
+    require(not subprocess.check_output(['dpkg', '--audit'], text=True, timeout=30).strip(),
+            'Package configuration is still incomplete after the import')
+    assertions['drugref-configured-after-resume'] = True
     run(['carlos-ctl', 'start'], 'o19-start-beta11', timeout=420)
     return {'previousContract': old, 'currentContract': new, 'sourceRevision': OSCAR_COMMIT}

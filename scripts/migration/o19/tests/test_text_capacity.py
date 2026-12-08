@@ -396,6 +396,11 @@ class TestReportedImportWidths(TestCase):
             alter = ", ".join(f"MODIFY `{col}` {kind}" for col, (kind, _) in fields.items())
             query(f"ALTER TABLE {dst}.`{table}` {alter}")
 
+        query(f"INSERT INTO {src}.measurementMap (id,ident_code,loinc_code,name,lab_type) "
+              "VALUES (2,'LC19','loinc','test','ExcellerisON')")
+        query(f"INSERT INTO {src}.hl7TextInfo (id,lab_no,report_status,discipline) "
+              "VALUES (2,2,'F',CONCAT(REPEAT('PROTEIN ELECTROPHORESIS/',12),'Anti-Phospholipid Antibody'))")
+
         ctx = {"query": query, "query_etl": query, "target_db": dst}
         names = {table.lower(): table for table in fixtures}
         with mock.patch.object(o19import, "STAGING_SCHEMA", src):
@@ -415,11 +420,12 @@ class TestReportedImportWidths(TestCase):
             insert = o19etl.merge_statement if entry["class"] == "merge" else o19etl.copy_statement
             query(insert(table, entry, src, dst, columns[table], archive_schema=dst))
             same = " AND ".join(f"BINARY s.`{col}` = BINARY d.`{col}`" for col in fields)
+            expected_rows = 2 if table in {"measurementMap", "hl7TextInfo"} else 1
             self.assertEqual(query(f"SELECT {same} FROM {src}.`{table}` s JOIN {dst}.`{table}` d USING(id)"),
-                             [["1"]], table)
+                             [["1"]] * expected_rows, table)
 
         query(f"ALTER TABLE {src}.measurementMap MODIFY lab_type VARCHAR(256); "
-              f"UPDATE {src}.measurementMap SET lab_type=REPEAT('x',256)")
+              f"UPDATE {src}.measurementMap SET lab_type=REPEAT('x',256) WHERE id=1")
         with mock.patch.object(o19import, "STAGING_SCHEMA", src):
             failure, = o19import.preflight_width_problems(ctx, names, [], None)
         self.assertIn("measurementMap.lab_type: 1 value(s)", failure)

@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
+import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,6 +61,30 @@ public class ScheduleTemplateDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private ScheduleTemplateCodeDao scheduleTemplateCodeDao;
+
+    @Autowired
+    private ScheduleDateDao scheduleDateDao;
+
+    @Test
+    void shouldFindProviderScheduleUsingTheTemplateEmbeddedId() {
+        var template = new ScheduleTemplate();
+        template.setId(new ScheduleTemplatePrimaryKey("999998", "Third opening"));
+        template.setTimecode("A".repeat(96));
+        template.setSummary("Third opening");
+        scheduleTemplateDao.persist(template);
+        var date = new ScheduleDate();
+        date.setDate(java.sql.Date.valueOf("2026-12-01"));
+        date.setProviderNo("999998");
+        date.setStatus('A');
+        date.setHour("Third opening");
+        scheduleDateDao.persist(date);
+
+        assertThat(scheduleTemplateDao.findSchedules(date.getDate(), List.of("999998")))
+                .anySatisfy(row -> {
+                    assertThat(row[0]).isEqualTo(template);
+                    assertThat(row[1]).isEqualTo(date);
+                });
+    }
 
     @Nested
     @DisplayName("ScheduleTemplateCode CRUD")

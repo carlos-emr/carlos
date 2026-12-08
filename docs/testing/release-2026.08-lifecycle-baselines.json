@@ -160,12 +160,12 @@
     "tag": "1.3.9",
     "version": "1.3.9",
     "name": "carlos-ctl_1.3.9_all.deb",
-    "bytes": 399032,
-    "sha256": "255980898e55146381a3cdc7014b429a849bed147faad2659fd1bee198ad3309",
+    "bytes": 400246,
+    "sha256": "d305b2e4569bd17c3a4b26d1d37de00c36c6b17458d1403b3a40193b82009f92",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "0b7f5568bef046327a99f6f87620176d9e036201"
+    "sourceCommit": "4dd81079b63ff892dda18638e3569de3a8769d66"
   },
   "candidateCliEvidence": {
-    "scope": "An Ubuntu 26.04 source build of carlos-ctl 0b7f5568bef046327a99f6f87620176d9e036201 produced the candidate Debian package. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "An Ubuntu 26.04 source build of carlos-ctl 4dd81079b63ff892dda18638e3569de3a8769d66 produced the candidate Debian package. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
   }
 }

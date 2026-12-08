@@ -366,7 +366,8 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
 
             assertThat(login("1234", WAN_IP)).isNull();
 
-            verify(securityManager).validatePassword(eq(PASSWORD), same(account));
+            verify(securityManager).matchesPassword(eq(PASSWORD), eq(account.getPassword()));
+            verify(securityManager, never()).validatePassword(any(), same(account));
         }
 
         @Test
@@ -378,7 +379,8 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
 
             assertThat(login("1234", WAN_IP)).isNull();
 
-            verify(securityManager).validatePassword(eq(PASSWORD), same(account));
+            verify(securityManager).matchesPassword(eq(PASSWORD), eq(account.getPassword()));
+            verify(securityManager, never()).validatePassword(any(), same(account));
         }
 
         @Test
@@ -389,7 +391,8 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
 
             assertThat(login("", WAN_IP)).isNull();
 
-            verify(securityManager).validatePassword(eq(PASSWORD), same(account));
+            verify(securityManager).matchesPassword(eq(PASSWORD), eq(account.getPassword()));
+            verify(securityManager, never()).validatePassword(any(), same(account));
         }
 
         @Test
@@ -400,7 +403,53 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
 
             assertThat(login("", WAN_IP)).isNull();
 
-            verify(securityManager).validatePassword(eq(PASSWORD), same(account));
+            verify(securityManager).matchesPassword(eq(PASSWORD), eq(account.getPassword()));
+            verify(securityManager, never()).validatePassword(any(), same(account));
+        }
+
+        @Test
+        @DisplayName("should flag deferred hash upgrade without mutating DB when legacy SHA-1 matches")
+        void shouldFlagDeferredUpgradeWithoutDbWrite_whenLegacyShaMatches() {
+            String legacySha = "7267-11149695-127-16-336863-53-84-12179-12519-1289323";
+            account.setPassword(legacySha);
+            when(securityManager.matchesPassword(PASSWORD, legacySha)).thenReturn(true);
+
+            LoginCheckLogin check = new LoginCheckLogin();
+            assertThat(check.isPasswordHashUpgradeNeeded()).isFalse();
+            assertThat(check.getVerifiedStoredPassword()).isNull();
+            String[] result = check.auth(USER, PASSWORD, "", WAN_IP);
+
+            assertThat(result).isNotNull();
+            assertThat(check.isPasswordHashUpgradeNeeded()).isTrue();
+            assertThat(check.getVerifiedStoredPassword()).isEqualTo(legacySha);
+            verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
+            verify(securityManager, never()).validatePassword(any(), same(account));
+
+            // Current-cost BCrypt auth reports no upgrade needed
+            String currentBcrypt = io.github.carlos_emr.carlos.utility.password.PasswordHashHelper.encodePassword(PASSWORD);
+            account.setPassword(currentBcrypt);
+            when(securityManager.matchesPassword(PASSWORD, currentBcrypt)).thenReturn(true);
+            LoginCheckLogin currentCheck = new LoginCheckLogin();
+            assertThat(currentCheck.auth(USER, PASSWORD, "", WAN_IP)).isNotNull();
+            assertThat(currentCheck.isPasswordHashUpgradeNeeded()).isFalse();
+            assertThat(currentCheck.getVerifiedStoredPassword()).isEqualTo(currentBcrypt);
+            assertThat(LoginCheckLoginBean.isCheckedWithoutBcrypt(null)).isTrue();
+            Security nullLock = new Security();
+            nullLock.setUsingMfa(false);
+            nullLock.setBRemotelockset(null);
+            assertThat(LoginCheckLoginBean.isPinRequired(nullLock, WAN_IP)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should refuse login and spend decoy BCrypt when stored password is null")
+        void shouldRefuseAndSpendDecoy_whenStoredPasswordIsNull() {
+            account.setPassword(null);
+
+            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            bean.ini(USER, PASSWORD, "", WAN_IP);
+            assertThat(bean.authenticate()).isNull();
+            assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
+            verify(securityManager, never()).matchesPassword(any(), any());
         }
 
         @Test

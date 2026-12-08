@@ -22,7 +22,9 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,6 +36,7 @@ import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -42,7 +45,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * <p>Opening the page and filtering its list need {@code _admin} or {@code _admin.userAdmin}
  * read privilege. Any request carrying one of {@link #WRITE_PARAMETERS} must be a POST (405
- * otherwise), requires write privilege on one of those objects, and is validated server-side
+ * otherwise), requires write privilege on one of those objects, must declare exactly one
+ * non-blank mutation intent (mixed intents return 400), and is validated server-side
  * through {@link UserAdminTargetValidator} so delegated and site-scoped administrators cannot
  * administer out-of-scope or privileged accounts, assign restricted roles, or tamper with a
  * {@code roleId} belonging to another provider.</p>
@@ -50,9 +54,6 @@ import org.apache.struts2.ServletActionContext;
  * @since 2026-04-05
  */
 public class ProviderRole2Action extends ActionSupport {
-
-    /** The target selected by one validated write control on the role form. */
-    public record RoleChange(String providerNo, String role, Integer assignmentId) { }
 
     /**
      * Parameters whose presence makes {@code providerRole.jsp} write: {@code submit} (Add or
@@ -112,8 +113,10 @@ public class ProviderRole2Action extends ActionSupport {
         }
 
         // Any value counts, an empty one included: the JSP decides what to write, not this gate.
-        boolean writes = WRITE_PARAMETERS.stream().anyMatch(name -> request.getParameter(name) != null);
-        if (!writes) {
+        long presentWriteParams = WRITE_PARAMETERS.stream()
+                .filter(name -> request.getParameter(name) != null)
+                .count();
+        if (presentWriteParams == 0) {
             return SUCCESS;
         }
 
@@ -130,60 +133,96 @@ public class ProviderRole2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
         }
 
-        if (WRITE_PARAMETERS.stream().filter(name -> request.getParameter(name) != null).count() != 1) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Choose one role change.");
+        // Reject mixed mutation intents (e.g., blank buttonSetPrimaryRole= paired with buttonUpdate/submit)
+        // so a single request cannot trigger an unvalidated branch in providerRole.jsp.
+        if (presentWriteParams > 1) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Multiple role mutation actions are not permitted");
             return NONE;
         }
 
-        boolean isPrimaryRole = request.getParameter("buttonSetPrimaryRole") != null;
-        String targetProviderNo = isPrimaryRole
-                ? request.getParameter("primaryRoleProvider")
-                : request.getParameter("providerId");
-        String targetRoleName = isPrimaryRole
-                ? request.getParameter("primaryRoleRole")
-                : request.getParameter("roleNew");
+        String rawPrimary = request.getParameter("buttonSetPrimaryRole");
+        String rawUpdate = request.getParameter("buttonUpdate");
+        String rawSubmit = request.getParameter("submit");
 
+        boolean isPrimaryRole = StringUtils.isNotBlank(rawPrimary);
+        boolean isUpdate = StringUtils.isNotBlank(rawUpdate);
+        boolean isSubmit = StringUtils.isNotBlank(rawSubmit);
+        if (!isPrimaryRole && !isUpdate && !isSubmit) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Empty role mutation action");
+            return NONE;
+        }
+
+        if (isPrimaryRole) {
+            String targetProviderNo = request.getParameter("primaryRoleProvider");
+            String targetRoleName = request.getParameter("primaryRoleRole");
+            if (!targetValidator.mayAdministerProvider(loggedInInfo, targetProviderNo)
+                    || !targetValidator.mayAssignRole(loggedInInfo, targetRoleName)) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+            return SUCCESS;
+        }
+
+        String targetProviderNo = request.getParameter("providerId");
+        String targetRoleName = request.getParameter("roleNew");
         if (!targetValidator.mayAdministerProvider(loggedInInfo, targetProviderNo)) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
 
-        if (isPrimaryRole) {
-            if (!targetValidator.mayAssignRole(loggedInInfo, targetRoleName)) {
-                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-            }
-        } else if (targetRoleName != null && !"-".equals(targetRoleName)
+        if (StringUtils.isNotBlank(targetRoleName) && !"-".equals(targetRoleName)
                 && !targetValidator.mayAssignRole(loggedInInfo, targetRoleName)) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
 
-        Integer assignmentId = null;
-        if (!isPrimaryRole) {
-            String roleIdParam = request.getParameter("roleId");
-            if (roleIdParam != null && !roleIdParam.isBlank()) {
-                String trimmedRoleId = roleIdParam.trim();
-                if (!trimmedRoleId.matches("\\d{1,10}")) {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid roleId");
-                    return NONE;
-                }
-                try {
-                    assignmentId = Integer.valueOf(trimmedRoleId);
-                } catch (NumberFormatException outsideIntegerRange) {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid roleId");
-                    return NONE;
-                }
-                Secuserrole existing = secuserroleDao.findById(assignmentId);
-                if (existing == null || !Objects.equals(existing.getProviderNo(), targetProviderNo)) {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Role does not belong to target provider");
-                    return NONE;
-                }
-                if (existing.getRoleName() != null
-                        && !targetValidator.mayAssignRole(loggedInInfo, existing.getRoleName())) {
-                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-                }
+        Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
+        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
+        String deleteLabel = bundle.getString("global.btnDelete");
+        boolean isDeleteSubmit = isSubmit && ("Delete".equals(rawSubmit) || deleteLabel.equals(rawSubmit));
+        boolean isAddSubmit = isSubmit && !isDeleteSubmit
+                && ("Add".equals(rawSubmit) || bundle.getString("global.btnAdd").equals(rawSubmit));
+        boolean roleIdRequired = isUpdate || isDeleteSubmit;
+
+        // Every row of the page posts its own roleId, but Add only creates a new assignment and never
+        // reads it: the row only says where the button sat. Checking it on Add refused a delegated
+        // administrator who added an assignable role from a row holding a role above their ceiling.
+        // Update and Delete still check it here, and ProviderRoleUpdateService checks it again under
+        // the row lock; any other submit carrying a roleId is checked as before.
+        String roleIdParam = request.getParameter("roleId");
+        if (roleIdRequired || (!isAddSubmit && StringUtils.isNotBlank(roleIdParam))) {
+            Integer parsedRoleId = parsePositiveInteger(roleIdParam);
+            if (parsedRoleId == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid roleId");
+                return NONE;
+            }
+            Secuserrole existing = secuserroleDao.findById(parsedRoleId);
+            if (existing == null || !Objects.equals(existing.getProviderNo(), targetProviderNo)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Role does not belong to target provider");
+                return NONE;
+            }
+            if (existing.getRoleName() != null
+                    && !targetValidator.mayManageExistingRole(loggedInInfo, existing.getRoleName())) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }
         }
 
-        request.setAttribute("clinicRoleChange", new RoleChange(targetProviderNo, targetRoleName, assignmentId));
         return SUCCESS;
+    }
+
+    private static Integer parsePositiveInteger(String raw) {
+        if (StringUtils.isBlank(raw)) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c < '0' || c > '9') {
+                return null;
+            }
+        }
+        try {
+            int value = Integer.parseInt(trimmed);
+            return value > 0 ? value : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

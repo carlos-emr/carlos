@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
     "lines": 100.0,
-    "sourceBlob": "c866cb28d1b166418555928c55354028d06d581a"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "c6aadb97cb88d58d8ce4f55b0a00c5af64adfea7"
   },
-  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
+  "evidenceSha256": "9ab4241b3c115bd8bb8ffffb2ac15942e1a6733463405735e8b4d4133137ad13"
 }

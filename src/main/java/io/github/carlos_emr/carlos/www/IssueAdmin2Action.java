@@ -27,16 +27,20 @@
 
 package io.github.carlos_emr.carlos.www;
 
+import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.services.IssueAdminManager;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -108,13 +112,13 @@ public class IssueAdmin2Action extends ActionSupport {
         String issueAdminId = request.getParameter("id");
         // null issueAdminId indicates an add
         if (issueAdminId != null) {
-            Issue issueAdmin = mgr.getIssueAdmin(issueAdminId);
-            if (issueAdmin == null) {
+            Issue issueEntity = mgr.getIssueAdmin(issueAdminId);
+            if (issueEntity == null) {
                 addActionError(getText("issueAdmin.missing"));
                 return "list";
             }
-            request.setAttribute("issueRole", issueAdmin.getRole());
-            this.setIssueAdmin(issueAdmin);
+            request.setAttribute("issueRole", issueEntity.getRole());
+            this.setIssueAdmin(IssueAdminFormDto.from(issueEntity));
         }
 
         request.setAttribute("caisiRoles", secRoleDao.findAll());
@@ -148,44 +152,70 @@ public class IssueAdmin2Action extends ActionSupport {
             return NONE;
         }
 
-        // run validation rules on this form
-//        ActionMessages errors = form.validate(mapping, request);
-//        if (!errors.isEmpty()) {
-//            saveErrors(request, errors);
-//            // request.setAttribute("caisiRoles", caisiRoleMgr.getRoles());
-//            return "edit";
-//        }
+        IssueAdminFormDto dto = this.getIssueAdmin();
+        if (dto == null) {
+            dto = new IssueAdminFormDto();
+        }
 
-        //issue code cannot be duplicated
-        String newCode = issueAdmin.getCode();
-        String newId = String.valueOf(issueAdmin.getId());
-        List<Issue> issueAdmins = mgr.getIssueAdmins();
-        for (Iterator<Issue> it = issueAdmins.iterator(); it.hasNext(); ) {
-            Issue issueAdmin = it.next();
-            String existCode = issueAdmin.getCode();
-            String existId = String.valueOf(issueAdmin.getId());
-            if ((existCode.equals(newCode)) && !(existId.equals(newId))) {
-                addActionError(getText("issueAdmin.code.exist"));
-                //request.setAttribute("caisiRoles", caisiRoleMgr.getRoles());
-                return "edit";
+        Long targetId = dto.getId();
+        if (targetId == null) {
+            String rawId = StringUtils.trimToNull(request.getParameter("id"));
+            if (rawId != null) {
+                try {
+                    targetId = Long.valueOf(rawId);
+                } catch (NumberFormatException e) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
             }
         }
 
-        mgr.saveIssueAdmin(issueAdmin);
+        Issue entity;
+        if (targetId != null && targetId > 0) {
+            entity = mgr.getIssueAdmin(String.valueOf(targetId));
+            if (entity == null) {
+                addActionError(getText("issueAdmin.missing"));
+                return list();
+            }
+        } else {
+            entity = new Issue();
+        }
+
+        // issue code cannot be duplicated
+        String newCode = dto.getCode();
+        Long currentId = entity.getId();
+        List<Issue> issueAdmins = mgr.getIssueAdmins();
+        if (issueAdmins != null && newCode != null) {
+            for (Iterator<Issue> it = issueAdmins.iterator(); it.hasNext(); ) {
+                Issue existing = it.next();
+                if (newCode.equals(existing.getCode()) && !Objects.equals(existing.getId(), currentId)) {
+                    addActionError(getText("issueAdmin.code.exist"));
+                    request.setAttribute("caisiRoles", secRoleDao.findAll());
+                    return "edit";
+                }
+            }
+        }
+
+        entity.setCode(dto.getCode());
+        entity.setDescription(dto.getDescription());
+        entity.setRole(dto.getRole());
+        entity.setUpdate_date(new Date());
+
+        mgr.saveIssueAdmin(entity);
         addActionMessage(getText("issueAdmin.saved"));
 
         return list();
     }
 
-    private Issue issueAdmin;
+    private IssueAdminFormDto issueAdmin = new IssueAdminFormDto();
 
     @StrutsParameter(depth = 1)
-    public Issue getIssueAdmin() {
+    public IssueAdminFormDto getIssueAdmin() {
         return issueAdmin;
     }
 
     @StrutsParameter
-    public void setIssueAdmin(Issue issueAdmin) {
+    public void setIssueAdmin(IssueAdminFormDto issueAdmin) {
         this.issueAdmin = issueAdmin;
     }
 }

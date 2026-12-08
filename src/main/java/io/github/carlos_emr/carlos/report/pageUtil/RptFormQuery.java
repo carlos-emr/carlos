@@ -45,11 +45,14 @@ import java.util.Vector;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
+import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.report.data.RptReportCreator;
 import io.github.carlos_emr.carlos.report.data.RptReportFilter;
 import io.github.carlos_emr.carlos.util.SqlIdentifierValidator;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author yilee18
@@ -66,23 +69,34 @@ public class RptFormQuery {
     static String VARNAME_FORMAT = "startDate\\d|endDate\\d";
 
     /**
-     * Validates that a report table name contains only supported safe SQL
-     * identifier forms. This report builder later qualifies columns with the
-     * table value, so aliases, comma-separated table references, and multi-dot
-     * names are rejected: only a simple name or a single schema-qualified name
-     * ({@code schema.table}) is accepted, even though other legacy validators
-     * may accept more. Surrounding whitespace is tolerated, matching the prior
-     * regex that validated {@code tableName.trim()}, so legacy report configs
-     * with incidental padding are not rejected.
+     * Validates that a report table name is a bare, allowlisted SQL identifier (no dots
+     * or schema qualifiers) present in {@link EncounterFormDao} (or {@code demographic}).
      *
-     * @param tableName the table name string to validate
-     * @throws SecurityException if the table name contains invalid characters
+     * @param tableName String the table name to validate
+     * @throws SecurityException if the table name is null, contains dots/schema qualifiers,
+     *                           contains invalid characters, or is not an allowlisted form table
      */
     static void validateTableName(String tableName) {
         String trimmed = tableName == null ? null : tableName.trim();
-        if (!SqlIdentifierValidator.isValidIdentifier(trimmed)
-                || trimmed.chars().filter(ch -> ch == '.').count() > 1) {
+        if (trimmed == null || trimmed.indexOf('.') >= 0 || !SqlIdentifierValidator.isValidIdentifier(trimmed)) {
             MiscUtils.getLogger().error("Invalid table name detected in report configuration");
+            throw new SecurityException("Invalid table name in report configuration");
+        }
+        if ("demographic".equals(trimmed)) {
+            return;
+        }
+        EncounterFormDao encounterFormDao = SpringUtils.getBean(EncounterFormDao.class);
+        boolean allowlisted = false;
+        if (encounterFormDao != null) {
+            for (EncounterForm form : encounterFormDao.findAll()) {
+                if (trimmed.equals(form.getFormTable())) {
+                    allowlisted = true;
+                    break;
+                }
+            }
+        }
+        if (!allowlisted) {
+            MiscUtils.getLogger().error("Unlisted table name detected in report configuration");
             throw new SecurityException("Invalid table name in report configuration");
         }
     }

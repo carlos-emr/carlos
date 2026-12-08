@@ -109,6 +109,58 @@ class AdministrationNavigationRegressionTest {
     }
 
     @Test
+    @DisplayName("Group preference link should be offered only to the _admin writers its action admits")
+    void shouldOfferGroupPreferenceLink_onlyToAdminWriters() throws IOException {
+        for (Path navFile : ADMIN_NAV_FILES) {
+            assertLinkGuardedBy(Files.readString(navFile), "/admin/GroupPreference", "_admin", "w");
+        }
+        assertThat(Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/commn/web/GroupPreference2Action.java")))
+                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"w\", null)");
+    }
+
+    @Test
+    @DisplayName("Appointment type link should be offered only to the schedule or full admin writers its action admits")
+    void shouldOfferAppointmentTypeLink_onlyToScheduleOrAdminWriters() throws IOException {
+        String role = "roleName=\"${sessionScope.userrole},${sessionScope.user}\"";
+
+        String nav = Files.readString(LEFT_NAV);
+        int navLink = nav.indexOf("/appointment/appointmentTypeAction");
+        int navTest = nav.lastIndexOf("<c:if test=\"${canEditAppointmentTypes}\">", navLink);
+        int navReset = nav.lastIndexOf("<c:set var=\"canEditAppointmentTypes\" value=\"${false}\" />", navTest);
+        assertThat(navReset).as("leftNav.jspf should reset the flag before its checks").isNotNegative();
+        assertThat(navTest).as("leftNav.jspf should test the flag before the link").isGreaterThan(navReset);
+        assertThat(nav.indexOf("</c:if>", navLink)).as("leftNav.jspf should close the flag test after the link")
+                .isPositive();
+        assertThat(nav.substring(navReset, navTest))
+                .contains("<security:oscarSec " + role + " objectName=\"_admin.schedule\" rights=\"w\">"
+                        + "<c:set var=\"canEditAppointmentTypes\" value=\"${true}\" />")
+                .contains("<security:oscarSec " + role + " objectName=\"_admin\" rights=\"w\">"
+                        + "<c:set var=\"canEditAppointmentTypes\" value=\"${true}\" />")
+                .doesNotContainPattern("objectName=\"[^\"]*,");
+        assertThat(nav.substring(navReset, navTest).split("<security:oscarSec", -1)).hasSize(3);
+
+        String legacy = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/admin.jsp"));
+        int link = legacy.indexOf("/appointment/appointmentTypeAction");
+        int test = legacy.lastIndexOf("<% if (canEditAppointmentTypes) { %>", link);
+        int reset = legacy.lastIndexOf("<% boolean canEditAppointmentTypes = false; %>", test);
+        assertThat(reset).as("admin.jsp should reset the flag before its checks").isNotNegative();
+        assertThat(test).as("admin.jsp should test the flag before the link").isGreaterThan(reset);
+        assertThat(legacy.substring(reset, test))
+                .contains("<security:oscarSec " + role
+                        + " objectName=\"_admin.schedule\" rights=\"w\"><% canEditAppointmentTypes = true; %>")
+                .contains("<security:oscarSec " + role
+                        + " objectName=\"_admin\" rights=\"w\"><% canEditAppointmentTypes = true; %>")
+                .doesNotContainPattern("objectName=\"[^\"]*,");
+        assertThat(legacy.indexOf("<% } %>", link)).as("admin.jsp should close the flag test after the link")
+                .isPositive();
+        assertThat(Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/appt/web/AppointmentType2Action.java")))
+                .contains("hasPrivilege(loggedInInfo, \"_admin.schedule\", \"w\", null)")
+                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"w\", null)");
+    }
+
+    @Test
     @DisplayName("Administration index should not render Help or About header controls")
     void shouldNotRenderHelpOrAboutControls_forAdministrationIndex() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/administration/index.jsp"));

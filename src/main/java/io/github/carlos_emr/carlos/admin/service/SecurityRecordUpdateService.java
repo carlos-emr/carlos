@@ -12,6 +12,7 @@ import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator;
@@ -56,9 +57,41 @@ public class SecurityRecordUpdateService {
         STALE
     }
 
+    /**
+     * Result of one Security Records edit attempt.
+     *
+     * @param outcome Outcome whether the edit was saved, already stored, stale, or not found
+     * @param revokesAccess boolean {@code true} only when {@code outcome == Outcome.SAVED} and the
+     *                      edit changed credentials, identity binding, MFA, forced password reset,
+     *                      or left the login expired
+     * @param providerNoBefore String the login's {@code provider_no} prior to the edit (used to
+     *                         revoke the previous provider's OAuth grants when re-pointed)
+     */
+    public record UpdateResult(Outcome outcome, boolean revokesAccess,
+                               String providerNoBefore, String providerNoAfter) {
+        public UpdateResult(Outcome outcome, boolean revokesAccess, String providerNoBefore) {
+            this(outcome, revokesAccess, providerNoBefore, providerNoBefore);
+        }
+    }
+
     private final SecurityDao securityDao;
     private final SecurityManager securityManager;
     private final UserAdminTargetValidator targetValidator;
+    private final AccountAccessRevocationService revocations;
+
+    /**
+     * Creates the service without a revocation collaborator, for callers that only use
+     * {@link #update}; {@link #updateAndRevoke} needs the four-argument constructor.
+     *
+     * @param securityDao     SecurityDao login record DAO
+     * @param securityManager SecurityManager password encoding manager
+     * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
+     */
+    public SecurityRecordUpdateService(SecurityDao securityDao,
+                                       SecurityManager securityManager,
+                                       UserAdminTargetValidator targetValidator) {
+        this(securityDao, securityManager, targetValidator, null);
+    }
 
     /**
      * Creates the service with Spring-injected collaborators.
@@ -66,59 +99,103 @@ public class SecurityRecordUpdateService {
      * @param securityDao     SecurityDao login record DAO
      * @param securityManager SecurityManager password encoding manager
      * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
+     * @param revocations     AccountAccessRevocationService revokes the login's access after a saved edit
      */
     @Autowired
     public SecurityRecordUpdateService(SecurityDao securityDao,
                                        SecurityManager securityManager,
-                                       UserAdminTargetValidator targetValidator) {
+                                       UserAdminTargetValidator targetValidator,
+                                       AccountAccessRevocationService revocations) {
         this.securityDao = securityDao;
         this.securityManager = securityManager;
         this.targetValidator = targetValidator;
+        this.revocations = revocations;
     }
 
     /**
      * Writes the submitted form to the login under its row lock, enforcing target-provider scope
-     * and {@code Security.providerNo} immutability for non-super-admins.
+     * and {@code Security.providerNo} immutability for non-super-admins, or refuses a stale form.
      *
      * @param actor LoggedInInfo the authenticated acting administrator
      * @param edit  SecurityRecordUpdateCommand the validated submission
-     * @return Outcome the update outcome; only {@link Outcome#SAVED} wrote anything
+     * @return UpdateResult the outcome, whether active access must be revoked, and the provider
+     *         numbers before and after the edit; only {@link Outcome#SAVED} wrote anything
      * @throws SecurityException     when the stored login or a requested {@code providerNo} change is outside scope
      * @throws NumberFormatException when a submitted lock flag is not a number (nothing is written)
      */
-    public Outcome update(LoggedInInfo actor, SecurityRecordUpdateCommand edit) {
+    public UpdateResult update(LoggedInInfo actor, SecurityRecordUpdateCommand edit) {
+        return updateRecord(actor, edit);
+    }
+
+    /**
+     * Saves the admin edit and, when it changed what the login may do, revokes the login's
+     * persisted grants in the same transaction; its browser sessions end after commit.
+     *
+     * @param edit  SecurityRecordUpdateCommand the validated submission
+     * @param actor LoggedInInfo the authenticated acting administrator
+     * @return UpdateResult as for {@link #update}
+     * @throws SecurityException when the stored login or a requested {@code providerNo} change is outside scope
+     */
+    public UpdateResult updateAndRevoke(SecurityRecordUpdateCommand edit, LoggedInInfo actor) {
+        UpdateResult result = updateRecord(actor, edit);
+        if (result.revokesAccess()) {
+            revocations.revokeAfterAdminEdit(actor, edit.securityNo(), result.providerNoBefore(), result.providerNoAfter());
+        }
+        return result;
+    }
+
+    private UpdateResult updateRecord(LoggedInInfo actor, SecurityRecordUpdateCommand edit) {
         if (actor == null) throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         targetValidator.lockForStaffAdministration(actor);
         // Locked even without a version, so an unversioned save cannot land between another
         // request's comparison and its write.
         Security security = securityDao.findForUpdate(edit.securityNo());
         if (security == null) {
-            return Outcome.NOT_FOUND;
+            return new UpdateResult(Outcome.NOT_FOUND, false, null);
         }
-        if (!targetValidator.mayAdministerProvider(actor, security.getProviderNo())) {
+        String providerNoBefore = security.getProviderNo();
+        if (!targetValidator.mayAdministerProvider(actor, providerNoBefore)) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
-        boolean providerNoChanged = !Objects.equals(security.getProviderNo(), edit.providerNo());
-        if (providerNoChanged) {
-            boolean allowProviderRebind = targetValidator.isSuperAdmin(actor);
-            if (!allowProviderRebind) {
-                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-            }
+        boolean providerNoChanged = !Objects.equals(providerNoBefore, edit.providerNo());
+        if (providerNoChanged && !targetValidator.isSuperAdmin(actor)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
         if (SecurityEditVersion.isPresent(edit.renderedVersion())
                 && !SecurityEditVersion.matches(edit.renderedVersion(), security)) {
             // Nothing has been changed on the managed row, so the transaction writes nothing.
-            return alreadyStored(security, edit) ? Outcome.ALREADY_STORED : Outcome.STALE;
+            Outcome outcome = alreadyStored(security, edit) ? Outcome.ALREADY_STORED : Outcome.STALE;
+            return new UpdateResult(outcome, false, providerNoBefore);
         }
+
+        String loginNameBefore = security.getUserName();
+        boolean usingMfaBefore = security.isUsingMfa();
+        Boolean forceResetBefore = security.isForcePasswordReset();
+        boolean expiredBefore = !io.github.carlos_emr.carlos.security.AccountLivenessResolver.isSecurityUnexpired(security);
+
         applyFormFields(security, edit, providerNoChanged);
-        if (!keepsStoredPassword(edit)) {
+        boolean secretRotated = !keepsStoredPassword(edit);
+        if (secretRotated) {
             security.setPassword(securityManager.encodePassword(edit.password()));
             security.setPasswordUpdateDate(new Date());
         }
+        boolean pinRotated = !SecurityUpdatePinHandler.keepsStoredPin(edit.pin());
         SecurityUpdatePinHandler.apply(security, edit.pin(), CarlosProperties.getInstance().isPINEncripted());
-        security.setLastUpdateDate(new Date());
+        Date now = new Date();
+        security.setLastUpdateDate(now);
         securityDao.saveEntity(security);
-        return Outcome.SAVED;
+
+        boolean loginNameChanged = !Objects.equals(loginNameBefore, security.getUserName());
+        boolean mfaChanged = usingMfaBefore != security.isUsingMfa();
+        boolean forceResetChanged = Boolean.TRUE.equals(forceResetBefore)
+                != Boolean.TRUE.equals(security.isForcePasswordReset());
+        boolean expiredAfterSave = Integer.valueOf(1).equals(security.getBExpireset())
+                && (security.getDateExpiredate() == null || security.getDateExpiredate().before(now));
+        boolean expiryStateChanged = expiredAfterSave || expiredBefore;
+        boolean revokesAccess = secretRotated || pinRotated || loginNameChanged || providerNoChanged
+                || mfaChanged || forceResetChanged || expiryStateChanged;
+
+        return new UpdateResult(Outcome.SAVED, revokesAccess, providerNoBefore, security.getProviderNo());
     }
 
     /** Copies the non-credential controls onto {@code security}; only updates {@code providerNo} when permitted. */

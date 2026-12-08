@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -92,7 +93,11 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {
             "multipart/related; type=\"application/xop+xml\"; boundary=\"b\"",
             "MULTIPART/FORM-DATA; boundary=abc",
-            "  multipart/mixed; boundary=xyz"
+            "  multipart/mixed; boundary=xyz",
+            // CXF's AttachmentInInterceptor parses MIME whenever "multipart/related" appears anywhere
+            // in the value (AttachmentUtil.isTypeSupported), not only as the media type.
+            "text/xml; x=\"multipart/related\"; boundary=b",
+            "application/soap+xml; charset=UTF-8; type=\"Multipart/Related\""
     })
     @DisplayName("should reject inbound multipart SOAP requests with HTTP 415 without reading stream")
     void shouldRejectMultipartSoap_withHttp415(String contentType) {
@@ -163,6 +168,31 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         Message identity = inboundMessage("application/soap+xml", "identity", new ByteArrayInputStream(xml), null);
         interceptor.handleMessage(identity);
         assertThat(identity.getContent(InputStream.class).readAllBytes()).isEqualTo(xml);
+    }
+
+    @Test
+    @DisplayName("should allow a SOAP 1.2 action that merely mentions multipart, which CXF does not parse as MIME")
+    void shouldAllowSoapAction_withMultipartWordButNoMimeType() throws Exception {
+        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor(1024);
+        byte[] xml = "<soap:Envelope/>".getBytes(StandardCharsets.UTF_8);
+        Message message = inboundMessage("application/soap+xml; action=\"urn:multipartSync\"", null,
+                new ByteArrayInputStream(xml), null);
+
+        interceptor.handleMessage(message);
+
+        assertThat(message.getContent(InputStream.class).readAllBytes()).isEqualTo(xml);
+    }
+
+    @Test
+    @DisplayName("should reject a multipart/related parameter in protocol headers with HTTP 415")
+    void shouldRejectMultipartParameter_inProtocolHeaders() {
+        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor();
+        Message viaHeader = new MessageImpl();
+        viaHeader.put(Message.PROTOCOL_HEADERS,
+                Map.of("Content-Type", List.of("text/xml; x=\"multipart/related\"; boundary=b")));
+
+        assertThat(catchThrowableOfType(() -> interceptor.handleMessage(viaHeader), Fault.class).getStatusCode())
+                .isEqualTo(415);
     }
 
     @Test
@@ -293,26 +323,81 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         assertThat(Files.getPosixFilePermissions(dir.toPath()))
                 .isEqualTo(SoapAttachmentSpillDirectory.OWNER_ONLY_DIR_PERMS);
 
-        // Directory owned by another principal or blank owner must be rejected.
+        // An owner that cannot be confirmed fails closed: a private fallback could not be confirmed either.
         assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(tempDir, "nonexistent-other-owner"))
                 .isInstanceOf(java.io.UncheckedIOException.class);
         assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(tempDir, "  "))
                 .isInstanceOf(java.io.UncheckedIOException.class);
         assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(tempDir, null))
                 .isInstanceOf(java.io.UncheckedIOException.class);
+    }
 
-        // Regular file at target path must be rejected.
+    @Test
+    @DisplayName("should fail closed when the spill directory and its fallback belong to another real account")
+    void shouldFailClosed_whenOwnedByAnotherExistingAccount(@TempDir Path tempDir) throws Exception {
+        // Both names exist on Linux; the directories below are owned by whichever one runs the test.
+        String otherAccount = "root".equals(System.getProperty("user.name")) ? "nobody" : "root";
+        org.junit.jupiter.api.Assumptions.assumeTrue(lookupSucceeds(tempDir, otherAccount),
+                "needs a second POSIX account to own nothing here");
+
+        assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(tempDir, otherAccount))
+                .isInstanceOf(java.io.UncheckedIOException.class)
+                .hasRootCauseMessage("CXF attachment spill directory is not owned by the current service account");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    @DisplayName("should refuse a missing or blank java.io.tmpdir instead of spilling into the working directory")
+    void shouldRefuseSpillDirectory_whenTmpDirIsMissingOrBlank(String tmpDir) {
+        assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreateIn(tmpDir))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("System property java.io.tmpdir is not configured");
+    }
+
+    private static boolean lookupSucceeds(Path anyPath, String account) {
+        try {
+            anyPath.getFileSystem().getUserPrincipalLookupService().lookupPrincipalByName(account);
+            return true;
+        } catch (IOException | UnsupportedOperationException e) {
+            return false;
+        }
+    }
+
+    @Test
+    @DisplayName("should never use a squatted spill name and fall back to a fresh private directory instead")
+    void shouldUseFreshPrivateDirectory_whenSpillNameIsSquatted(@TempDir Path tempDir) throws Exception {
+        // A regular file at the fixed name is left alone; startup gets a new owner-only directory.
         Path fileBase = Files.createDirectories(tempDir.resolve("regular-file-test"));
-        Files.writeString(fileBase.resolve(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME), "not-a-dir");
-        assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(fileBase))
-                .isInstanceOf(java.io.UncheckedIOException.class);
+        Path squattedFile = fileBase.resolve(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME);
+        Files.writeString(squattedFile, "not-a-dir");
+        File fromFile = SoapAttachmentSpillDirectory.resolveOrCreate(fileBase);
+        assertPrivateFallback(fromFile, fileBase);
+        assertThat(Files.readString(squattedFile)).isEqualTo("not-a-dir");
 
-        // Symbolic link target must be rejected.
+        // A symbolic link at the fixed name is never followed, and its target keeps its permissions.
         Path symlinkBase = Files.createDirectories(tempDir.resolve("symlink-test"));
         Path realTarget = Files.createDirectories(tempDir.resolve("outside"));
-        Files.createSymbolicLink(symlinkBase.resolve(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME), realTarget);
-        assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(symlinkBase))
-                .isInstanceOf(java.io.UncheckedIOException.class);
+        Files.setPosixFilePermissions(realTarget, PosixFilePermissions.fromString("rwxr-xr-x"));
+        Path squattedLink = symlinkBase.resolve(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME);
+        Files.createSymbolicLink(squattedLink, realTarget);
+        File fromLink = SoapAttachmentSpillDirectory.resolveOrCreate(symlinkBase);
+        assertPrivateFallback(fromLink, symlinkBase);
+        assertThat(Files.isSymbolicLink(squattedLink)).isTrue();
+        assertThat(Files.readSymbolicLink(squattedLink)).isEqualTo(realTarget);
+        assertThat(Files.getPosixFilePermissions(realTarget)).isEqualTo(PosixFilePermissions.fromString("rwxr-xr-x"));
+
+        // Each start gets its own unpredictable name, so a squatter cannot pre-create the fallback.
+        assertThat(SoapAttachmentSpillDirectory.resolveOrCreate(fileBase)).isNotEqualTo(fromFile);
+    }
+
+    private static void assertPrivateFallback(File dir, Path base) throws IOException {
+        assertThat(dir).isDirectory();
+        assertThat(Files.isSymbolicLink(dir.toPath())).isFalse();
+        assertThat(dir.toPath().getParent()).isEqualTo(base.toAbsolutePath().normalize());
+        assertThat(dir.getName()).startsWith(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME + "-");
+        assertThat(Files.getPosixFilePermissions(dir.toPath()))
+                .isEqualTo(SoapAttachmentSpillDirectory.OWNER_ONLY_DIR_PERMS);
     }
 
     @Test
