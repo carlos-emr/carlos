@@ -287,7 +287,9 @@ from working.
 
 - Ontario: a claim with status I (a bonus or incentive billed for no one patient) no
   longer fails the provider's whole OHIP claim file for its blank date of birth and health
-  number. [#6994](https://github.com/carlos-emr/carlos/issues/6994)
+  number. Regenerating a file that holds such a claim writes it as it was filed, without
+  the name, health number and date of birth of the patient whose chart it was entered from.
+  [#6994](https://github.com/carlos-emr/carlos/issues/6994)
 - Ontario: generating or simulating the OHIP claim file no longer fails when a billed
   patient has no MRP. [#6995](https://github.com/carlos-emr/carlos/issues/6995)
 - British Columbia: a favourite service code ticked in the third group of the bill form
