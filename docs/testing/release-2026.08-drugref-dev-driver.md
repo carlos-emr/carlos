@@ -1,9 +1,18 @@
 # DrugRef devcontainer driver configuration (#5862)
 
-The devcontainer selects DrugRef `master`, currently
-`57c8642821fbf38653913280db278a137f1fe261`. It ships HikariCP 6.2.1 and MySQL
-Connector/J 9.1.0. The release's mounted properties requested the absent MariaDB
-driver, so datasource creation failed before connecting to the database.
+This note records the #5862 tests. When they ran, the devcontainer selected
+DrugRef `master`, then `57c8642821fbf38653913280db278a137f1fe261`. It ships
+HikariCP 6.2.1 and MySQL Connector/J 9.1.0. The release's mounted properties
+requested the absent MariaDB driver, so datasource creation failed before
+connecting to the database.
+
+Since 2026.08.0-beta10 the devcontainer clones drugref2026's default branch,
+renamed from `master` to `main`, unless `DRUGREF_BRANCH` names a branch or tag.
+From DrugRef 1.0.0 that branch ships MariaDB Connector/J, which accepts these
+legacy MySQL settings through its compatibility layer. The mounted settings
+therefore suit dev images built before and after the change. The controls
+below used two inputs: the `57c8642` revision's datasource XML and declared
+dependencies, and the packaged DrugRef WAR of the time.
 
 Restore the MySQL driver and URL in the devcontainer properties. The packaged
 DrugRef revision accepts these legacy settings through its MariaDB adapter, as

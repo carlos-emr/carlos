@@ -56,9 +56,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -476,6 +479,8 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
             case "getLatestValues" -> verify(measurements).getMeasurements(eq(123), any(String[].class));
             case "getMeasurementsGroupByDate" ->
                     verify(measurements).getDatesForMeasurements(eq(123), any(String[].class));
+            case "saveValues" -> assertThat(savedBatch()).singleElement()
+                    .extracting(Measurement::getDemographicId).isEqualTo(123);
             default -> {
                 ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class);
                 verify(measurements).persist(saved.capture());
@@ -526,5 +531,200 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).contains("\"" + observed.getTime() + "\"", "\"dataField\":\"70\"");
+    }
+
+    @Test
+    @DisplayName("should refuse malicious measurement type on saveMeasurement without persisting")
+    void shouldRejectInvalidType_whenSavingSingleMeasurement() throws Exception {
+        request.setMethod("POST");
+        measurement("saveMeasurement");
+        request.setParameter("type", "WT']\");alert(1);//");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        verifyNoInteractions(measurements);
+        assertThat(response.getContentAsString()).contains("\"success\":false");
+    }
+
+    @Test
+    @DisplayName("should refuse a batch with invalid measurement keys before writing any values")
+    void shouldRejectInvalidTypes_whenSavingBatchValues() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("json", "true");
+        request.setParameter("CSRF-TOKEN", "tok-123");
+        request.setParameter("WT", "72");
+        request.setParameter("O2/SAT", "99");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"O2/SAT\"]");
+        verify(measurements, never()).persist(any(Measurement.class));
+        verify(measurements, never()).batchPersistAtomically(anyList());
+    }
+
+    @Test
+    void shouldPersistTheFirstSuppliedValue_whenSavingABatch() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("WT", "72", "99");
+        request.setParameter("HT", new String[0]);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        List<Measurement> batch = savedBatch();
+        assertThat(batch).hasSize(1);
+        Measurement saved = batch.get(0);
+        assertThat(saved.getType()).isEqualTo("WT");
+        assertThat(saved.getDataField()).isEqualTo("72");
+        verify(measurements, never()).persist(any(Measurement.class));
+    }
+
+    @Test
+    @DisplayName("should save a batch in one atomic call and report a failure when it is rolled back")
+    void shouldSaveBatchAtomically_whenOneRowFailsToPersist() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("json", "true");
+        request.setParameter("WT", "72");
+        request.setParameter("HT", "180");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+        doThrow(new IllegalStateException("simulated rollback")).when(measurements).batchPersistAtomically(anyList());
+
+        new MeasurementData2Action().execute();
+
+        assertThat(savedBatch()).extracting(Measurement::getType).containsExactly("WT", "HT");
+        verify(measurements, never()).persist(any(Measurement.class));
+        assertThat(response.getContentAsString()).contains("\"success\":false");
+    }
+
+    @Test
+    @DisplayName("should report success without opening a write when a save carries no measurement values")
+    void shouldWriteNothing_whenASaveCarriesNoMeasurementValues() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("json", "true");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        new MeasurementData2Action().execute();
+
+        verify(measurements, never()).batchPersistAtomically(anyList());
+        verify(measurements, never()).persist(any(Measurement.class));
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+    }
+
+    /** The single list saveValues handed to the atomic batch write. */
+    @SuppressWarnings("unchecked")
+    private List<Measurement> savedBatch() {
+        ArgumentCaptor<List<Measurement>> batch = ArgumentCaptor.forClass(List.class);
+        verify(measurements).batchPersistAtomically(batch.capture());
+        return batch.getValue();
+    }
+
+    @Test
+    @DisplayName("should skip invalid stored measurement keys and encode values in getLatestValues")
+    void shouldSkipInvalidKeys_whenRenderingLatestValuesScript() throws Exception {
+        patientRequest("getLatestValues", "1373");
+        request.setParameter("appointmentNo", "41");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+        Measurement valid = new Measurement();
+        valid.setType("WT");
+        valid.setDataField("70\";alert(1);//");
+        valid.setAppointmentNo(41);
+        valid.setCreateDate(new Date());
+        valid.setDateObserved(new Date());
+        Measurement poisoned = new Measurement();
+        poisoned.setType("x']\");alert(document.domain);//");
+        poisoned.setDataField("1");
+        poisoned.setAppointmentNo(41);
+        poisoned.setCreateDate(new Date());
+        HashMap<String, Measurement> latest = new HashMap<>();
+        latest.put("WT", valid);
+        latest.put("x']\");alert(document.domain);//", poisoned);
+        when(measurements.getMeasurements(eq(1373), any(String[].class))).thenReturn(latest);
+
+        assertThat(run("getLatestValues")).isNull();
+
+        String body = response.getContentAsString();
+        assertThat(body).contains("jQuery(\"[measurement='WT']\")");
+        assertThat(body).doesNotContain("alert(document.domain)");
+        assertThat(body).contains("70\\\";alert(1)");
+    }
+
+    @Test
+    @DisplayName("should mark previous appointment measurements and apply fresh filter in getLatestValues")
+    void shouldMarkPreviousAppointmentAndFilterFresh_whenRenderingLatestValuesScript() throws Exception {
+        patientRequest("getLatestValues", "1373");
+        request.setParameter("appointmentNo", "41");
+        request.setParameter("fresh", "WT,BP");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+        io.github.carlos_emr.carlos.commn.model.Appointment current = new io.github.carlos_emr.carlos.commn.model.Appointment();
+        current.setId(41);
+        io.github.carlos_emr.carlos.commn.model.Appointment prior = new io.github.carlos_emr.carlos.commn.model.Appointment();
+        prior.setId(40);
+        when(appointments.getAppointmentHistory(1373)).thenReturn(List.of(current, prior));
+
+        Measurement priorBp = new Measurement();
+        priorBp.setType("BP");
+        priorBp.setDataField("120/80");
+        priorBp.setAppointmentNo(40);
+        priorBp.setCreateDate(new Date());
+        Measurement priorHr = new Measurement();
+        priorHr.setType("HR");
+        priorHr.setDataField("72");
+        priorHr.setAppointmentNo(40);
+        priorHr.setCreateDate(new Date());
+        Measurement currentWt = new Measurement();
+        currentWt.setType("WT");
+        currentWt.setDataField("70");
+        currentWt.setAppointmentNo(41);
+        currentWt.setCreateDate(new Date());
+
+        HashMap<String, Measurement> latest = new HashMap<>();
+        latest.put("BP", priorBp);
+        latest.put("HR", priorHr);
+        latest.put("WT", currentWt);
+        when(measurements.getMeasurements(eq(1373), any(String[].class))).thenReturn(latest);
+
+        assertThat(run("getLatestValues")).isNull();
+
+        String body = response.getContentAsString();
+        assertThat(body).contains("jQuery(\"[measurement='WT']\").val(\"70\")");
+        assertThat(body).contains("jQuery(\"[measurement='HR']\").attr('prev_appt','true')");
+        assertThat(body).doesNotContain("measurement='BP'");
+        assertThat(MeasurementData2Action.isValidMeasurementType(null)).isFalse();
+        assertThat(MeasurementData2Action.isValidMeasurementType("   ")).isFalse();
+        assertThat(MeasurementData2Action.isValidMeasurementType("BP 1")).isTrue();
+        assertThat(MeasurementData2Action.isValidMeasurementType("A,B?")).isTrue();
+        assertThat(MeasurementData2Action.isValidMeasurementType("BP'];alert(1)//")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should handle missing and empty types parameter cleanly on getLatestValues")
+    void shouldReturnEmptyScript_whenTypesParameterIsMissing() throws Exception {
+        request.setMethod("GET");
+        request.setParameter("action", "getLatestValues");
+        request.setParameter("demographicNo", "1373");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+
+        assertThat(run("getLatestValues")).isNull();
+        assertThat(response.getContentType()).startsWith("application/javascript");
+        assertThat(response.getContentAsString()).isEmpty();
+
+        request.setParameter("types", "");
+        assertThat(run("getLatestValues")).isNull();
+        assertThat(response.getContentAsString()).isEmpty();
     }
 }

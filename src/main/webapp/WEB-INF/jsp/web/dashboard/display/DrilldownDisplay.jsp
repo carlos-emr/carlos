@@ -207,7 +207,7 @@
 
                             <c:if test="${fn:contains(drilldown.actionIds, 'dxUpdate')}">
                                 <li>
-                                    <a href="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientAction?method=getICD9Description&dxUpdateICD9Code=${ drilldown.dxUpdateICD9Code }"
+                                    <a href="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientAction?method=getICD9Description&amp;dxUpdateICD9Code=${carlos:forUriComponent(drilldown.dxUpdateICD9Code)}"
                                        class="dropdown-item"
                                        title="Add Checked Patients to Disease Registry."
                                        id="addToDiseaseRegistryChecked">
@@ -272,7 +272,7 @@
                                             ${carlos:forHtml(column)}
                                         </c:when>
                                         <c:otherwise>
-                                            <input type="checkbox" id="${ column }" class="patientChecked"/>
+                                            <input type="checkbox" id="${carlos:forHtmlAttribute(column)}" class="patientChecked"/>
                                         </c:otherwise>
                                     </c:choose>
                                 </td>
@@ -282,7 +282,7 @@
                                         <c:when test="${ fn:containsIgnoreCase( primaryDataType,'demographic_no' ) }">
 
                                             <a class="donotprint"
-                                               href="${ pageContext.request.contextPath }/demographic/DemographicEdit?demographic_no=${ column }"
+                                               href="${ pageContext.request.contextPath }/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(column)}"
                                                target="_blank" title="Open Patient File">
                                                 <span class="fa-solid fa-folder-open"
                                                       style="margin-right:10px;"></span>

@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
+import io.github.carlos_emr.carlos.security.NoteLockSessionHandoff;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -140,6 +141,34 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         action.autosave();
 
         assertThat(response.getStatus()).isEqualTo(200);
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
+    }
+
+    @Test
+    void shouldRetryThePendingLockHandoff_beforeDecidingTheLockIsLost() {
+        String rotatedFrom = request.getSession().getId();
+        request.changeSessionId();
+        String current = request.getSession().getId();
+        request.getSession().setAttribute(NoteLockSessionHandoff.PENDING_ATTRIBUTE,
+                new java.util.ArrayList<>(java.util.List.of(rotatedFrom)));
+        when(locks.transferSessionOwnership(rotatedFrom, current))
+                .thenThrow(new IllegalStateException("Synthetic transfer failure"))
+                .thenReturn(java.util.List.of(10L));
+
+        action.autosave();
+
+        // Still pending: the lease is not known to be lost, so the editor keeps retrying.
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+        assertThat(note.getNote()).isEqualTo("Previous persisted text");
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), any(), any(), any());
+
+        response.reset();
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(submittedLock.getSessionId()).isEqualTo(current);
+        assertThat(request.getSession().getAttribute(NoteLockSessionHandoff.PENDING_ATTRIBUTE)).isNull();
         verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
     }
 

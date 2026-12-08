@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.login.LoginCheckLogin;
 import io.github.carlos_emr.carlos.login.LoginCheckLoginBean;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -144,46 +145,65 @@ public final class WsUtils {
         String refusal = security == null ? "unknown account" : refusalBeforeCredential(security, ip);
         String refusalAfterCredential = refusal == null ? refusalAfterCredential(security, provider) : null;
 
-        // A live token proves an earlier password sign-in, so, like a web session, it is not ended
-        // by a later password lockout. Tokens are random 256-bit values: there is nothing to guess.
-        if (refusal == null && refusalAfterCredential == null && checkToken(security, securityToken)) {
-            establish(request, security, provider);
-            return true;
+        // Token-shaped credentials (ct1.<base64url>) are 256-bit random bearer values, never
+        // passwords. Validating them never runs BCrypt and an expired or revoked token retry must
+        // never count toward password lockout (otherwise an integration retrying an expired token
+        // would lock the account or address out of browser login).
+        if (SoapTokenService.looksLikeToken(securityToken)) {
+            if (refusal != null) {
+                logRefusal(refusal, security, ip);
+                return false;
+            }
+            if (refusalAfterCredential != null) {
+                logRefusal(refusalAfterCredential, security, ip);
+                return false;
+            }
+            if (checkToken(security, securityToken)) {
+                establish(request, security, provider);
+                return true;
+            }
+            logRefusal("invalid or expired token", security, ip);
+            return false;
         }
 
         String lockName = lockName(claimedAccount, security);
         LoginCheckLogin lockout = new LoginCheckLogin();
-        if (lockout.isBlock(ip, lockName)) {
+        if (lockout.isBlockAndReserve(ip, lockName)) {
             // No BCrypt: a lockout is reached the same way for every name, existing or not.
             logRefusal("locked out", security, ip);
             return false;
         }
 
-        SecurityManager passwords = SpringUtils.getBean(SecurityManager.class);
-        if (refusal != null) {
-            // Spend the same BCrypt work as a real check before refusing.
-            LoginCheckLoginBean.validateDummyPassword(passwords, securityToken);
-        } else if (refusalAfterCredential != null) {
-            // The web login reaches these refusals only with the right password and does not count
-            // them, so neither does SOAP: the caller already holds the credential, and counting it
-            // would let one refused integration lock the whole address. A wrong one counts below.
-            if (checkToken(security, securityToken) || passwordAccepted(passwords, securityToken, security)) {
-                logRefusal(refusalAfterCredential, security, ip);
-                return false;
+        try {
+            SecurityManager passwords = SpringUtils.getBean(SecurityManager.class);
+            if (refusal != null) {
+                // Spend the same BCrypt work as a real check before refusing.
+                LoginCheckLoginBean.validateDummyPassword(passwords, securityToken);
+            } else if (refusalAfterCredential != null) {
+                // The web login reaches these refusals only with the right password and does not count
+                // them, so neither does SOAP: the caller already holds the credential, and counting it
+                // would let one refused integration lock the whole address. Verify without mutating
+                // the stored password hash so a refused login never writes to the database (#6779).
+                if (passwordMatchesWithoutUpgrade(passwords, securityToken, security)) {
+                    logRefusal(refusalAfterCredential, security, ip);
+                    return false;
+                }
+                refusal = refusalAfterCredential + ", invalid credential";
+            } else if (passwordAccepted(passwords, securityToken, security)) {
+                establish(request, security, provider);
+                return true;
+            } else {
+                refusal = "invalid credential";
             }
-            refusal = refusalAfterCredential + ", invalid credential";
-        } else if (passwordAccepted(passwords, securityToken, security)) {
-            establish(request, security, provider);
-            return true;
-        } else {
-            refusal = "invalid credential";
-        }
 
-        // Every refusal counts, whatever the reason, so the lockout behaves the same for unknown,
-        // refused and ordinary accounts and cannot be used to tell them apart.
-        lockout.updateLoginList(ip, lockName);
-        logRefusal(refusal, security, ip);
-        return false;
+            // Every password refusal counts, whatever the reason, committing the reserved attempt
+            // slot atomically under the shared lock-list monitor (#6778).
+            lockout.updateLoginList(ip, lockName);
+            logRefusal(refusal, security, ip);
+            return false;
+        } finally {
+            lockout.releaseReservedAttempt();
+        }
     }
 
     /**
@@ -222,6 +242,9 @@ public final class WsUtils {
         }
         if (provider == null || "0".equals(provider.getStatus())) {
             return "inactive provider";
+        }
+        if (!SpringUtils.getBean(AccountLivenessResolver.class).isLoginLive(security.getId())) {
+            return "account not live";
         }
         if (!secondFactorAccountsAllowed() && MfaManager.isOscarMfaEnabled() && security.isUsingMfa()) {
             return "second factor required (MFA)";
@@ -290,9 +313,22 @@ public final class WsUtils {
         return false;
     }
 
+    /**
+     * Verifies a password without upgrading or persisting the stored hash, keeping the same
+     * decoy-BCrypt timing equalization when a legacy SHA-1 hash refuses the password.
+     */
+    private static boolean passwordMatchesWithoutUpgrade(SecurityManager passwords, String password, Security security) {
+        if (passwords.matchesPassword(password, security.getPassword())) {
+            return true;
+        }
+        if (LoginCheckLoginBean.isCheckedWithoutBcrypt(security.getPassword())) {
+            LoginCheckLoginBean.validateDummyPassword(passwords, password);
+        }
+        return false;
+    }
+
     private static boolean checkToken(Security security, String securityToken) {
-        return SoapTokenService.looksLikeToken(securityToken)
-                && SpringUtils.getBean(SoapTokenService.class).validate(security, securityToken);
+        return SpringUtils.getBean(SoapTokenService.class).validate(security, securityToken);
     }
 
     public static String generateSecurityToken(Security security) {

@@ -440,29 +440,6 @@ BUNDLE_PREFIX_RENAMES = [
      "encounter.class.EctSaveEncounterAction."),
 ]
 
-# `carry` keys whose CARLOS default differs from the stock O19 one but which the
-# manifest must NOT list in CARLOS_DEFAULTS (and so the props phase does not
-# report as `carlos-default`). Key -> why. The value wins all the same: a clinic
-# still on the stock O19 value is skipped by baseline-diff and gets CARLOS's
-# default; only the report row naming both values is left out.
-#
-# resource_base_url: the stock O19 Help link (http://oscarmanual.org/14/) now
-# returns 404, so CARLOS's default is the CARLOS wiki. The pinned carlos-ctl
-# release's contract test (tests/test_props.py DIVERGENT_CARRY_DEFAULTS) holds
-# the manifest's divergent set to a fixed list that lacks this key, so listing
-# it fails that suite until a carlos-ctl release carries it. Drop this entry,
-# regenerate and raise debian/carlos-ctl.pin when such a release exists.
-#
-# login_local_ip: stock O19 ships 192.168, which exempts every 192.168.0.0/16
-# address from the remote PIN check and the per-address login lockout. CARLOS
-# ships it empty, so a clinic that never set it gets the PIN check and lockout
-# on every address after cutover; a clinic that chose its own ranges keeps them
-# (carry). Same pinned-contract reason as resource_base_url, and the same
-# removal once a carlos-ctl release lists the key.
-DIVERGENCE_REPORT_EXEMPT = {
-    "resource_base_url": "stock O19 Help link is dead; pinned carlos-ctl "
-                         "contract test does not list the key",
-    "login_local_ip": "stock O19 192.168 exempted a whole private range from "
-                      "the remote PIN check; pinned carlos-ctl contract test "
-                      "does not list the key",
-}
+# Temporary reporting exemptions while a pinned CLI tests an older manifest.
+# The current CLI covers all divergent carry defaults.
+DIVERGENCE_REPORT_EXEMPT = {}

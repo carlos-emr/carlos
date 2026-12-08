@@ -405,11 +405,11 @@
         <input type="hidden" name="ajax" value="yes"/>
     </form>
     <form name="labLabelForm" id="labLabelForm<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method='POST'
-          onsubmit="createLabLabel('labLabelForm<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>');" action="javascript:void(0);">
+          onsubmit="createLabLabel('labLabelForm<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>'); return false;" action="javascript:void(0);">
         <input type="hidden" id="labNum" name="lab_no" value="<carlos:encode value='<%= String.valueOf(lab_no) %>' context="htmlAttribute"/>">
         <input type="hidden" id="label" name="label" value="<carlos:encode value='<%= label %>' context="htmlAttribute"/>">
     </form>
-    <form name="acknowledgeForm" id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" onsubmit="javascript:void(0);" method="post"
+    <form name="acknowledgeForm" id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" onsubmit="return false;" method="post"
           action="javascript:void(0);">
 
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
@@ -481,6 +481,12 @@
                                         labelval = "(not set)";
 
                                     } %>
+                                <% if (hl7Lab != null && "ExcellerisON".equals(handler.getMsgType()) && hl7Lab.getDiscipline() != null) { %>
+                                <div class="text-break" data-testid="lab-discipline">
+                                    <strong><fmt:message key="oscarMDS.index.msgDiscipline"/></strong>
+                                    <span><carlos:encode value='<%= hl7Lab.getDiscipline() %>' context="html"/></span>
+                                </div>
+                                <% } %>
                                 <span id="labelspan_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" class="Field2"><i>Label: <carlos:encode value='<%= labelval %>' context="html"/> </i></span>
                                 <span class="Field2" id="labNextAppointment<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"><i>Next Appointment: <oscar:nextAppt
                                         demographicNo="<%=demographicID%>"/></i></span>

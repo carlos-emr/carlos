@@ -28,8 +28,16 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%
-    String demographic$ = request.getParameter("demographic_no");
+    String rawDemographic$ = request.getParameter("demographic_no");
+    String demographic$ = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(rawDemographic$);
+    if (demographic$ == null) {
+        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic_no");
+        return;
+    }
 %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
@@ -56,6 +64,14 @@
 
 <%
     if (!authed) {
+        return;
+    }
+    SecurityInfoManager pdfLabelSecurityInfoManager = OscarRoleObjectPrivilege.findSecurityInfoManager();
+    LoggedInInfo pdfLabelLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    if (pdfLabelSecurityInfoManager != null && (pdfLabelLoggedInInfo == null
+            || !pdfLabelSecurityInfoManager.hasPrivilege(pdfLabelLoggedInInfo, "_demographic", "r", demographic$)
+            || !pdfLabelSecurityInfoManager.isAllowedAccessToPatientRecord(pdfLabelLoggedInInfo, Integer.valueOf(demographic$)))) {
+        response.sendRedirect(request.getContextPath() + "/noRights.html");
         return;
     }
 %>

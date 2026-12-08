@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d8657a73a0b60525127177156fe19f9e2d9b1bc3",
+  "comparisonSha256": "e32a88bba772c96f54a41f9853fdf4ba54227f7e87b920b47ae0e7c478a2f4e8",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.23809523809524,
+      "sourceBlob": "b9b44a72a8b2d4ca86a4c4b2beaf9b6ddae9d001"
+    }
+  },
+  "baselineCommit": "38295fe0d824cfd23c73d8b617ea9410b98aa0e0",
+  "baselineSourceTree": "d8657a73a0b60525127177156fe19f9e2d9b1bc3",
+  "baselineReportSha256": "e188b7e1b55b7a2ce8141e3a41c4365023025e0a9763326d3a07179002a8c495",
+  "baselineLane": "Focused Java 25 post-merge OAuth/CSP/web.xml verification suite (#6854 + #6891)",
+  "baselineTestCounts": {
+    "tests": 85,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "43c35f5c1c699f3ae4fa21a4f51d82c44731683d87f261652d37573fdd490804",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}

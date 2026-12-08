@@ -193,4 +193,20 @@ class SoapTokenServiceUnitTest extends CarlosUnitTestBase {
         verify(tokens, never()).persist(any());
         audit.verifyNoInteractions();
     }
+
+    @Test
+    void shouldRevokeAccountTokensWithoutActorPrivilegeCheck_forAccountLifecycleChange() {
+        String token = service.issue(account);
+        assertThat(service.revokeAllForAccountChange(41)).isEqualTo(1);
+        assertThat(service.validate(account, token)).isFalse();
+        verify(tokens).revokeSoapTokens("soap1:41:");
+        verifyNoInteractions(privileges);
+
+        assertThatThrownBy(() -> service.revokeAllForAccountChange(null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.revokeAllForAccountChange(0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.revokeAllForAccountChange(-5))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

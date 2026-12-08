@@ -141,5 +141,57 @@ class LoginInfoBeanUnitTest {
             assertThat(bean.getTimes()).isOne();
             assertThat(bean.getStatus()).isEqualTo(STATUS_NORMAL);
         }
+
+        @Test
+        @DisplayName("should block immediately after first failure when login_max_failed_times is 1")
+        void shouldBlockImmediately_whenMaxFailedTimesIsOne() {
+            LoginInfoBean bean = new LoginInfoBean(at(0), 1, MAX_DURATION_MINUTES);
+
+            assertThat(bean.getTimes()).isOne();
+            assertThat(bean.getStatus()).isEqualTo(STATUS_BLOCKED);
+            assertThat(bean.isBlocked()).isTrue();
+
+            // After window expires, the first failure in the replacement window must also block immediately.
+            bean.updateLoginInfoBean(at(MAX_DURATION_MINUTES + 1), 1);
+            assertThat(bean.getTimes()).isOne();
+            assertThat(bean.getStatus()).isEqualTo(STATUS_BLOCKED);
+        }
+
+        @Test
+        @DisplayName("should enforce pending attempt budget and transition cleanly on commit or release")
+        void shouldEnforcePendingBudget_whenReservingAndSettlingAttempts() {
+            LoginInfoBean bean = LoginInfoBean.forPendingReservation(at(0), 2, MAX_DURATION_MINUTES);
+            assertThat(bean.getTimes()).isZero();
+            assertThat(bean.getPending()).isOne();
+            assertThat(bean.isBlocked()).isFalse();
+
+            // Second reservation fills budget (0 + 2 > maxtimes=1) so a third is rejected.
+            assertThat(bean.tryReservePending(at(0), 2, MAX_DURATION_MINUTES)).isTrue();
+            assertThat(bean.isBlocked()).isTrue();
+            assertThat(bean.tryReservePending(at(0), 2, MAX_DURATION_MINUTES)).isFalse();
+
+            // Releasing one slot frees capacity; committing one records a failure without blocking yet.
+            bean.releasePending();
+            assertThat(bean.isBlocked()).isFalse();
+            bean.commitPendingFailure(at(1));
+            assertThat(bean.getTimes()).isOne();
+            assertThat(bean.getPending()).isZero();
+            assertThat(bean.getStatus()).isEqualTo(STATUS_NORMAL);
+
+            // Second failure trips lockout.
+            assertThat(bean.tryReservePending(at(2), 2, MAX_DURATION_MINUTES)).isTrue();
+            bean.commitPendingFailure(at(2));
+            assertThat(bean.getTimes()).isEqualTo(2);
+            assertThat(bean.getStatus()).isEqualTo(STATUS_BLOCKED);
+
+            // A pending attempt that finishes after the prior window expires starts a fresh window.
+            LoginInfoBean rollover = LoginInfoBean.forPendingReservation(at(0), 1, MAX_DURATION_MINUTES);
+            GregorianCalendar afterWindow = at(MAX_DURATION_MINUTES + 5);
+            rollover.commitPendingFailure(afterWindow);
+            assertThat(rollover.getStarttime()).isSameAs(afterWindow);
+            assertThat(rollover.getTimes()).isOne();
+            assertThat(rollover.getStatus()).isEqualTo(STATUS_BLOCKED);
+            assertThat(rollover.getTimeOutStatus(at(MAX_DURATION_MINUTES + 6))).isFalse();
+        }
     }
 }

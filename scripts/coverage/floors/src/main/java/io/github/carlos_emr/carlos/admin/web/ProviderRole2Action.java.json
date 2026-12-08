@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRole2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5825c2be251ed6864cff5451b047b065a8bc1254"
+  },
+  "evidenceSha256": "ca5811e93c45940b42a3d3e613a9b6fb5b725eadfdbd1763f825911fe9254a0b"
+}

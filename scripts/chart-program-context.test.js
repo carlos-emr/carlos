@@ -170,7 +170,9 @@ function noteBrowser(token) {
     assert.doesNotMatch(code, /<%|\$\{/, 'all server values are supplied before actual browser functions execute');
     const fields = {
         encounterlist: [{value: '501'}, {value: '502'}], doclist: {selectedIndex: 0},
-        docdisp: {replaceChildren(iframe) { this.iframe = iframe; }}, docinfo: {}, docextrainfo: {},
+        docdisp: {replaceChildren(iframe) { this.iframe = iframe; }},
+        docinfo: {cleared: 0, replaceChildren(...nodes) { this.cleared += 1; this.nodes = nodes; }},
+        docextrainfo: {cleared: 0, replaceChildren(...nodes) { this.cleared += 1; this.nodes = nodes; }},
         printnotesbutton: {style: {}},
     };
     const form = Object.fromEntries(Object.entries({demographic_no: '101', view: 'type + & /',
@@ -194,6 +196,10 @@ for (const token of ['', 'patient101.program7.signature +&?#', 'patient101.progr
         // A later chart may replace compatibility state; this popup owns its captured token.
         page.case_program_id = 'another-program-opened-later';
         page.showEncounter('&notes2print=501,502');
+        assert.equal(fields.docinfo.cleared, 1);
+        assert.deepEqual(fields.docinfo.nodes, []);
+        assert.equal(fields.docextrainfo.cleared, 1);
+        assert.deepEqual(fields.docextrainfo.nodes, []);
         page.PrintEncounter();
         page.reloadNoteBrowser();
         for (const [address, route] of [[fields.docdisp.iframe.src, 'CaseManagementEntry'],

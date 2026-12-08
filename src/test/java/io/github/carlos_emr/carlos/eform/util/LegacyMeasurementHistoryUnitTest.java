@@ -248,4 +248,27 @@ class LegacyMeasurementHistoryUnitTest {
                     .noneSatisfy(message -> assertThat(message).contains("lacks measurement read"));
         }
     }
+
+    @Test
+    @DisplayName("should check the general measurement object for the no-patient sentinels")
+    void shouldReturnNull_forNoPatientSentinels() {
+        // The admin preview renders with "-1"; SecurityInfoManager refuses it as a patient, which
+        // would turn the preview's empty chart into a failed network fetch.
+        assertThat(LegacyMeasurementHistory.measurementPrivilegeDemographic(null)).isNull();
+        assertThat(LegacyMeasurementHistory.measurementPrivilegeDemographic("-1")).isNull();
+        assertThat(LegacyMeasurementHistory.measurementPrivilegeDemographic("0")).isNull();
+        assertThat(LegacyMeasurementHistory.measurementPrivilegeDemographic(" -1 ")).isNull();
+    }
+
+    @Test
+    @DisplayName("should pass real and malformed demographic numbers through to the strict check")
+    void shouldPassThrough_forPatientOrMalformedValues() {
+        assertThat(LegacyMeasurementHistory.measurementPrivilegeDemographic("42")).isEqualTo("42");
+        // Malformed text must stay patient-scoped so SecurityInfoManager refuses it, never widen
+        // to the general object.
+        assertThat(LegacyMeasurementHistory.measurementPrivilegeDemographic("1abc")).isEqualTo("1abc");
+        assertThat(LegacyMeasurementHistory.measurementPrivilegeDemographic("")).isEqualTo("");
+        assertThat(LegacyMeasurementHistory.measurementPrivilegeDemographic("-99999999999"))
+                .isEqualTo("-99999999999");
+    }
 }

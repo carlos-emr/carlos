@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewGenTeleplanGroupReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "97aa63e14f546b2421aba12d1ef049c2101d7fd5"
+  },
+  "evidenceSha256": "0ec39c74ff6368a27839fc40771ab04d3abff77ec194812c378cf2ba5e05da36"
+}

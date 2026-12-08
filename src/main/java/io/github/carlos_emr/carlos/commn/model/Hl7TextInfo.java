@@ -71,6 +71,7 @@ public class Hl7TextInfo extends AbstractModel<Integer> implements Serializable 
     @Column(name = "requesting_client")
     private String requestingProvider;
 
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String discipline;
 
     @Column(name = "last_name")
@@ -184,7 +185,16 @@ public class Hl7TextInfo extends AbstractModel<Integer> implements Serializable 
     }
 
     public void setDiscipline(String discipline) {
-        this.discipline = StringUtils.trimToNull(discipline);
+        setReportedDiscipline(StringUtils.trimToNull(discipline));
+    }
+
+    /** Store wire text exactly and reject a value MariaDB would truncate in non-strict SQL mode. */
+    public void setReportedDiscipline(String value) {
+        final int capacity = 16_777_215; // MEDIUMTEXT holds this many bytes in utf8mb4.
+        if (value != null && value.length() > capacity / 3 && com.google.common.base.Utf8.encodedLength(value) > capacity) {
+            throw new IllegalArgumentException("Lab discipline exceeds the MEDIUMTEXT byte limit");
+        }
+        this.discipline = value;
     }
 
     public String getReportStatus() {

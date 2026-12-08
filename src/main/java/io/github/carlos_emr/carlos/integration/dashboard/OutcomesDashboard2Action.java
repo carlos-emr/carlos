@@ -20,7 +20,6 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -28,191 +27,245 @@
  */
 package io.github.carlos_emr.carlos.integration.dashboard;
 
-import java.io.IOException;
-import java.util.Base64;
-import java.util.List;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import org.apache.logging.log4j.Logger;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateHandler;
+import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXML;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.w3c.dom.NodeList;
-
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.w3c.dom.NodeList;
 
 /**
- * Publishes the requesting provider's indicator results to the shared outcomes dashboard.
+ * Refreshes one provider's shared dashboard indicators on the remote shared outcomes dashboard
+ * (issues #5335, #6659, #6820).
  *
- * <p>Route: {@code POST /web/dashboard/OutcomesDashboard}. The only caller is the launcher page
- * {@code web/dashboard/display/sharedOutcomesDashboard.jsp}, which posts here when the dashboard
- * window asks for a metric-set refresh. The request carries one {@code data} parameter: Base64 of
- * {@code {"username": "<provider no>", "queryList": ["<sharedMetricSetName>", ...]}}.</p>
+ * <p>POST-only endpoint requiring {@code _dashboardDisplay} read privilege. Binds publication to
+ * the authenticated provider unless {@code _admin} or {@code _dashboardChgUser} read privilege
+ * is held, verifies the target provider's {@link UserProperty#DASHBOARD_SHARE} opt-in consent,
+ * caps the number of requested metric sets, and restricts publication to active shared
+ * templates.</p>
  *
- * <p>Every matched metric set is one outbound HTTP POST to
- * {@code shared_outcomes_dashboard_send_url}, so the route is a mutator: it requires
- * {@code _dashboardDisplay} read, and answers anything but POST with 405 before any other work (the
- * verb is checked first, so the refusal does not depend on the caller's grants).
- * The {@code method} query parameter is not a dispatch selector and is ignored.</p>
- *
- * <p>Responses are JSON: {@code 200 {"published":n}} (a requested metric name no template matches
- * is logged and skipped, not an error), {@code 400} for a malformed request, {@code 403} when the
- * indicator library is withheld ({@code _dashboardManager} write, the right
- * {@code DashboardManager.getIndicatorLibrary} enforces), and {@code 502} when a matched metric set
- * could not be delivered, so the launcher never reports a refresh that did not happen.</p>
- *
- * @since 2026-11-26
+ * @since 2016-09-01
  */
 public class OutcomesDashboard2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
 
+    /** Maximum number of metric set names accepted per refresh request to bound outbound POST fan-out. */
+    public static final int MAX_QUERY_LIST_SIZE = 50;
+    /** Maximum Base64 request payload length accepted in the {@code data} parameter. */
+    public static final int MAX_DATA_LENGTH = 32_768;
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper STRICT_JSON = new ObjectMapper()
+            .enable(com.fasterxml.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION.mappedFeature())
+            .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    private HttpServletRequest request = ServletActionContext.getRequest();
+    private HttpServletResponse response = ServletActionContext.getResponse();
+
     private DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
+    private ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
 
-    ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
-
-    Logger logger = MiscUtils.getLogger();
-
-    
-    private static final ObjectMapper objectMapper = new ObjectMapper()
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
-
-    public String execute() throws Exception {
+    /**
+     * Entry point for {@code POST /web/dashboard/OutcomesDashboard}.
+     *
+     * @return {@link #NONE}; every outcome writes its JSON status body directly
+     * @throws IOException if writing the response fails
+     */
+    @Override
+    public String execute() throws IOException {
         return refreshIndicators();
     }
 
-    public String refreshIndicators() throws Exception {
-        // Publishing is an outbound HTTP POST per metric set; a GET must not trigger it. The method is checked
-        // before the privilege so a read verb is answered 405 whatever the caller's grants (the refusal reveals
-        // nothing: it depends on the verb alone).
+    /**
+     * Publishes the requested active, shared metric sets for an authorized and opted-in provider.
+     *
+     * @return {@link #NONE}; every outcome writes its JSON status body directly
+     * @throws IOException if writing the response fails
+     */
+    public String refreshIndicators() throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            writeError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "method_not_allowed");
             return NONE;
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardDisplay", "r", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardDisplay", "r", null)) {
             throw new SecurityException("missing required sec object (_dashboardDisplay)");
         }
 
-        String[] values = request.getParameterValues("data");
-        ObjectNode jsonObject = values != null && values.length == 1 ? readRequest(values[0]) : null;
-        if (jsonObject == null) {
-            return writeError(HttpServletResponse.SC_BAD_REQUEST, "invalid_request");
+        RefreshPayload payload = parsePayload(request.getParameterValues("data"));
+        if (payload == null) {
+            writeError(HttpServletResponse.SC_BAD_REQUEST, "invalid_request");
+            return NONE;
         }
 
-        List<IndicatorTemplate> sharedIndicatorTemplates = dashboardManager.getIndicatorLibrary(loggedInInfo);
-        if (sharedIndicatorTemplates == null) {
-            // The manager answers null (and audits it) when the caller lacks _dashboardManager write.
-            // Without the library no metric name can be resolved, so refuse rather than fail on a null list.
-            return writeError(HttpServletResponse.SC_FORBIDDEN, "forbidden");
-        }
-
-        String username = jsonObject.get("username").asText();
-        ArrayNode arr = (ArrayNode) jsonObject.get("queryList");
-        int published = 0;
-        int failed = 0;
-        for (int x = 0; x < arr.size(); x++) {
-            String metricSetName = arr.get(x).asText();
-
-            //need to find the right indicator!
-            Provider provider = providerManager.getProvider(loggedInInfo, username);
-            IndicatorTemplate indicatorTemplate = findIndicatorTemplateBySharedMetricSetName(loggedInInfo, sharedIndicatorTemplates, metricSetName);
-
-            if (indicatorTemplate != null) {
-                try {
-                    if (OutcomesDashboardUtils.sendProviderIndicatorData(loggedInInfo, provider, indicatorTemplate)) {
-                        published++;
-                    } else {
-                        failed++;
-                    }
-                } catch (Exception e) {
-                    // Keep the cause out of the message: transport errors can echo the destination URL.
-                    logger.warn("Shared outcomes publication for requested indicator at index {} failed: {}", x, e.getClass().getSimpleName());
-                    failed++;
-                }
-            } else {
-                logger.warn("Requested shared indicator at index {} was not found", x);
+        String actorProviderNo = loggedInInfo.getLoggedInProviderNo();
+        String targetProviderNo = payload.username();
+        if (!targetProviderNo.equals(actorProviderNo)) {
+            boolean canDelegate = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
+                    || securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null);
+            if (!canDelegate || !ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                    .isProviderInScope(loggedInInfo, targetProviderNo)) {
+                writeError(HttpServletResponse.SC_FORBIDDEN, "forbidden");
+                return NONE;
             }
         }
 
-        if (failed > 0) {
-            return writeError(HttpServletResponse.SC_BAD_GATEWAY, "publish_failed");
+        if (!OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, targetProviderNo)) {
+            writeError(HttpServletResponse.SC_FORBIDDEN, "sharing_not_enabled");
+            return NONE;
         }
 
-        ObjectNode o = objectMapper.createObjectNode();
-        o.put("published", published);
-        JsonResponseWriter.write(response, o);
+        List<IndicatorTemplate> templates = dashboardManager.getIndicatorLibrary(loggedInInfo, true);
+        if (templates == null) {
+            writeError(HttpServletResponse.SC_FORBIDDEN, "forbidden");
+            return NONE;
+        }
 
+        List<IndicatorTemplate> sharedActiveTemplates = templates.stream()
+                .filter(t -> t != null && t.isShared() && t.isActive())
+                .toList();
+
+        Provider provider = providerManager.getProvider(loggedInInfo, targetProviderNo);
+        int published = 0;
+        boolean publishFailed = false;
+
+        for (String metricSetName : payload.queryList()) {
+            IndicatorTemplate indicatorTemplate =
+                    findIndicatorTemplateBySharedMetricSetName(loggedInInfo, sharedActiveTemplates, metricSetName);
+            if (indicatorTemplate == null || !indicatorTemplate.isShared() || !indicatorTemplate.isActive()) {
+                continue;
+            }
+            try {
+                if (OutcomesDashboardUtils.sendProviderIndicatorData(loggedInInfo, provider, indicatorTemplate)) {
+                    published++;
+                } else {
+                    publishFailed = true;
+                }
+            } catch (IOException | RuntimeException e) {
+                logger.error("Shared outcomes dashboard publication failed ({})", e.getClass().getSimpleName());
+                publishFailed = true;
+            }
+        }
+
+        if (publishFailed) {
+            writeError(HttpServletResponse.SC_BAD_GATEWAY, "publish_failed");
+        } else {
+            writeJson(HttpServletResponse.SC_OK, JSON.createObjectNode().put("published", published));
+        }
         return NONE;
+    }
+
+    private record RefreshPayload(String username, List<String> queryList) {
+    }
+
+    private static RefreshPayload parsePayload(String[] values) {
+        if (values == null || values.length != 1) {
+            return null;
+        }
+        String data = values[0];
+        if (data == null || data.isBlank() || data.length() > MAX_DATA_LENGTH) {
+            return null;
+        }
+        JsonNode root;
+        try {
+            byte[] decoded = Base64.getDecoder().decode(data.trim());
+            try (JsonParser parser = STRICT_JSON.createParser(new String(decoded, StandardCharsets.UTF_8))) {
+                root = STRICT_JSON.readTree(parser);
+                if (parser.nextToken() != null) {
+                    return null;
+                }
+            }
+        } catch (IllegalArgumentException | IOException _) {
+            return null;
+        }
+        if (root == null || !root.isObject()) {
+            return null;
+        }
+        JsonNode usernameNode = root.get("username");
+        JsonNode listNode = root.get("queryList");
+        if (usernameNode == null || !usernameNode.isTextual() || listNode == null || !listNode.isArray()) {
+            return null;
+        }
+        String username = usernameNode.asText();
+        try {
+            IndicatorTemplateXML.validateProviderNo(username, false);
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
+        if (listNode.size() > MAX_QUERY_LIST_SIZE) {
+            return null;
+        }
+        List<String> names = new ArrayList<>(listNode.size());
+        for (JsonNode entry : listNode) {
+            if (!entry.isTextual()) {
+                return null;
+            }
+            names.add(entry.asText());
+        }
+        return new RefreshPayload(username, names);
+    }
+
+    private void writeError(int status, String code) throws IOException {
+        writeJson(status, JSON.createObjectNode().put("error", code));
+    }
+
+    private void writeJson(int status, JsonNode body) throws IOException {
+        byte[] payload = JSON.writeValueAsBytes(body);
+        response.setStatus(status);
+        response.setContentType("application/json; charset=UTF-8");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Cache-Control", "no-store");
+        response.setContentLength(payload.length);
+        response.getOutputStream().write(payload);
     }
 
     /**
-     * Decodes the {@code data} parameter.
+     * Finds the first active, shared template whose {@code <sharedMetricSetName>} matches the
+     * requested metric set name.
      *
-     * @return the request object with a text {@code username} and an array {@code queryList}, or
-     *         {@code null} when the parameter is absent, not Base64 JSON, or not that shape (every list member must be text)
+     * @param x                   LoggedInInfo the current login context
+     * @param templates           List of candidate indicator templates
+     * @param sharedMetricSetName String the shared metric set name to match
+     * @return IndicatorTemplate matching active shared template, or {@code null} if none matches
      */
-    private static ObjectNode readRequest(String data) {
-        if (data == null || data.isBlank()) {
-            return null;
-        }
-        try {
-            JsonNode node = objectMapper.readTree(Base64.getDecoder().decode(data));
-            if (node != null && node.isObject() && node.path("username").isTextual() && node.path("queryList").isArray()) {
-                // Jackson's asText() would turn a number or object member into a name; refuse the request instead.
-                for (JsonNode member : node.get("queryList")) {
-                    if (!member.isTextual()) {
-                        return null;
-                    }
-                }
-                return (ObjectNode) node;
-            }
-        } catch (IOException | IllegalArgumentException e) {
-            // Falls through: a malformed body is reported as a bad request without echoing it.
-        }
-        return null;
-    }
-
-    private String writeError(int status, String code) throws IOException {
-        response.setStatus(status);
-        ObjectNode o = objectMapper.createObjectNode();
-        o.put("error", code);
-        JsonResponseWriter.write(response, o);
-        return NONE;
-    }
-
-    protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo x, List<IndicatorTemplate> templates, String sharedMetricSetName) {
-
+    protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(
+            LoggedInInfo x, List<IndicatorTemplate> templates, String sharedMetricSetName) {
         for (IndicatorTemplate template : templates) {
-            IndicatorTemplateHandler ith = new IndicatorTemplateHandler(x, template.getTemplate().getBytes());
-
-            String metricSetName = null;
-            NodeList nl = ith.getIndicatorTemplateDocument().getElementsByTagName("sharedMetricSetName");
-            if (nl != null && nl.getLength() > 0) {
-                metricSetName = nl.item(0).getTextContent();
+            if (template == null || !template.isShared() || !template.isActive() || template.getTemplate() == null) {
+                continue;
             }
-
-            if (sharedMetricSetName.equals(metricSetName)) {
+            IndicatorTemplateHandler ith = new IndicatorTemplateHandler(x, template.getTemplate().getBytes(StandardCharsets.UTF_8));
+            if (ith.getIndicatorTemplateDocument() == null) {
+                continue;
+            }
+            NodeList nl = ith.getIndicatorTemplateDocument().getElementsByTagName("sharedMetricSetName");
+            if (nl != null && nl.getLength() > 0 && sharedMetricSetName.equals(nl.item(0).getTextContent())) {
                 return template;
             }
         }

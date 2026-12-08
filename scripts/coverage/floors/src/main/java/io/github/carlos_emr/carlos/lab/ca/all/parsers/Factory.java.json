@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.42,
+    "instructions": 94.44,
+    "branches": 89.47,
+    "sourceBlob": "1eea76e230755a3275e300048997f59e55bf71aa"
+  },
+  "evidenceSha256": "f197956e3371f7b8fd02cf3cd3225743137f8885773e13a4531d7e36840cc711"
+}

@@ -87,6 +87,36 @@ async function workflow(s){
     const reportLinks=index.locator('#labResultsTbl tbody a[href*="ViewLabDisplay?"]');await index.locator('#labResultsTbl').waitFor();const ids=await reportLinks.evaluateAll(links=>links.map(link=>new URL(link.href).searchParams.get('segmentID')));assert.deepEqual(ids.slice().sort(),labs.map(lab=>lab.id).sort(),'Patient lab list has missing, duplicate or foreign reports');
     async function openReport(lab){const position=ids.indexOf(lab.id);h.assert(position>=0,'Native patient lab list omitted its source report');const report=await s.popup(index,reportLinks.nth(position),'qualified-native-report');h.assert(new URL(report.url()).searchParams.get('segmentID')===lab.id,'Native report selected another lab');return report;}
 
+    await checks.check('concurrent reports keep their own hemoglobin result', async () => {
+      const cases = [labs[1], labs[2]];
+      const pages = [];
+      try {
+        for (const lab of cases) {
+          const link = reportLinks.nth(ids.indexOf(lab.id));
+          const url = new URL(await link.getAttribute('href'), index.url());
+          assert.equal(url.origin, new URL(index.url()).origin);
+          assert.equal(url.searchParams.get('segmentID'), lab.id);
+          assert.equal(url.searchParams.get('demographicId'), patient);
+          pages.push({page: await context.newPage(), url, lab});
+        }
+        const responses = await Promise.all(pages.map(({page, url}) => page.goto(url.href)));
+        for (const [i, {page, lab}] of pages.entries()) {
+          assert.equal(responses[i]?.status(), 200);
+          assert.equal(new URL(page.url()).searchParams.get('segmentID'), lab.id);
+          const history = page.locator('a[href*="CA/ON/ViewLabValues"]').filter({hasText: HGB.name});
+          await history.first().waitFor({state: 'visible'});
+          const cells = (await history.first().locator('xpath=ancestor::tr[1]').locator('td').allInnerTexts())
+            .map(text => text.trim());
+          assert.ok(cells.includes(lab.tests[0].value), 'Hemoglobin row lost its own result');
+          assert.ok(!cells.includes(cases[1-i].tests[0].value), 'Hemoglobin row included the other report result');
+          const body = await page.locator('body').innerText();
+          assert.ok(body.includes(marker) && !body.includes(controlMarker), 'Concurrent report patient changed');
+        }
+      } finally {
+        await Promise.all(pages.map(({page}) => page.close()));
+      }
+    });
+
     async function values(report,test){const link=report.locator('a[href*="CA/ON/ViewLabValues"]').filter({hasText:test.name}).first();const value=await s.popup(report,link,'qualified-native-values');const url=new URL(value.url());h.assert(url.searchParams.get('demo')===patient&&url.searchParams.get('identifier')===test.code,'Native value history selected another patient/test');return value;}
     await checks.check('unmatched history keeps its message and malformed identities fail closed',async()=>{
       for(const demo of [null,'','0','null','undefined','bad','-1','2147483648']){

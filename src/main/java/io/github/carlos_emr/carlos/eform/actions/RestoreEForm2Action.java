@@ -76,6 +76,7 @@ public class RestoreEForm2Action extends ActionSupport {
         // that bypasses it. The delete sibling (DelEForm2Action) has carried this guard since it
         // was fixed; restore was missed.
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
         }

@@ -34,8 +34,8 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ page import="java.util.*" buffer="none" %>
-
-<%@ page import="java.util.*" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Security" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SecurityDao" %>
@@ -148,19 +148,29 @@
         </tr>
         </thead>
         <%
-            List<Security> securityList = securityDao.findAllOrderBy("userName");
-
-            //if action is good, then give me the result
             String searchMode = request.getParameter("search_mode") != null ? request.getParameter("search_mode") : "";
             String keyword = (request.getParameter("keyword") != null ? request.getParameter("keyword").trim() : "") + "%";
 
-            // if search mode is provider_no
-            if ("search_providerno".equals(searchMode))
+            List<Security> securityList;
+            if ("search_providerno".equals(searchMode)) {
                 securityList = securityDao.findByLikeProviderNo(keyword);
-
-            // if search mode is user_name
-            if ("search_username".equals(searchMode))
+            } else if ("search_username".equals(searchMode)) {
                 securityList = securityDao.findByLikeUserName(keyword);
+            } else {
+                securityList = securityDao.findAllOrderBy("userName");
+            }
+
+            UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            if (securityList != null && !targetValidator.isSuperAdmin(loggedInInfo)) {
+                List<String> candidateProviderNos = new ArrayList<>(securityList.size());
+                for (Security s : securityList) {
+                    candidateProviderNos.add(s.getProviderNo());
+                }
+                Set<String> allowedProviderNos = targetValidator.filterAdministrableProviderNos(loggedInInfo, candidateProviderNos);
+                securityList = new ArrayList<>(securityList);
+                securityList.removeIf(s -> !allowedProviderNos.contains(s.getProviderNo()));
+            }
 
             for (Security securityRecord : securityList) {
         %>

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.dashboard.display.DisplayDashboard2Action;
 import io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldown2Action;
@@ -27,115 +28,163 @@ import static org.mockito.Mockito.*;
 
 @Tag("unit")
 class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
+    private static final String LOGIN_PROVIDER = "999998";
+    private static final String PROVIDER_A = "999991";
+    private static final String PROVIDER_B = "999992";
+
     private DashboardManagerImpl manager;
     private LoggedInInfo actor;
     private SecurityInfoManager security;
+    private ProviderDao providerDao;
     private ActionContext originalContext;
     private void request(MockHttpServletRequest request) {
         ActionContext.bind(ActionContext.of(new HashMap<>()).withServletRequest(request));
     }
     @BeforeEach void prepare() {
-        originalContext=ActionContext.getContext();actor=mock(LoggedInInfo.class);
-        when(actor.getLoggedInProviderNo()).thenReturn("FAKE-login");
-        security=mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(),eq("_dashboardChgUser"),eq(SecurityInfoManager.READ),isNull())).thenReturn(true);
-        manager=new DashboardManagerImpl();ReflectionTestUtils.setField(manager,"securityInfoManager",security);
+        originalContext = ActionContext.getContext();
+        actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn(LOGIN_PROVIDER);
+        security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_dashboardChgUser"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
+        providerDao = createAndRegisterMock(ProviderDao.class);
+        when(providerDao.providerExists(LOGIN_PROVIDER)).thenReturn(true);
+        when(providerDao.providerExists(PROVIDER_A)).thenReturn(true);
+        when(providerDao.providerExists(PROVIDER_B)).thenReturn(true);
+        manager = new DashboardManagerImpl();
+        ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        manager.setProviderDao(providerDao);
     }
     @AfterEach void restore() {
-        if(originalContext==null)ActionContext.clear();else ActionContext.bind(originalContext);
+        if (originalContext == null) ActionContext.clear(); else ActionContext.bind(originalContext);
     }
     @Test void shouldKeepSelectionWithinEachRequest_whenTwoWindowsShareOneLogin() {
-        var a=new MockHttpServletRequest();var b=new MockHttpServletRequest();
-        request(a);manager.setRequestedProviderNo(actor,"FAKE-provider-A");
-        request(b);manager.setRequestedProviderNo(actor,"FAKE-provider-B");
-        request(a);assertEquals("FAKE-provider-A",manager.getRequestedProviderNo(actor));
-        request(b);assertEquals("FAKE-provider-B",manager.getRequestedProviderNo(actor));
+        var a = new MockHttpServletRequest(); var b = new MockHttpServletRequest();
+        request(a); manager.setRequestedProviderNo(actor, PROVIDER_A);
+        request(b); manager.setRequestedProviderNo(actor, PROVIDER_B);
+        request(a); assertEquals(PROVIDER_A, manager.getRequestedProviderNo(actor));
+        request(b); assertEquals(PROVIDER_B, manager.getRequestedProviderNo(actor));
     }
     @Test void shouldUseTheWindowsExplicitProvider_afterAnotherWindowChangesProvider() {
-        request(new MockHttpServletRequest());manager.setRequestedProviderNo(actor,"FAKE-provider-B");
-        var followup=new MockHttpServletRequest();followup.setParameter("dashboardProviderNo","FAKE-provider-A");
-        request(followup);assertEquals("FAKE-provider-A",manager.getRequestedProviderNo(actor));
+        request(new MockHttpServletRequest()); manager.setRequestedProviderNo(actor, PROVIDER_B);
+        var followup = new MockHttpServletRequest(); followup.setParameter("dashboardProviderNo", PROVIDER_A);
+        request(followup); assertEquals(PROVIDER_A, manager.getRequestedProviderNo(actor));
     }
     @Test void shouldNotInheritSelection_whenNewRequestHasNoProvider() {
-        request(new MockHttpServletRequest());manager.setRequestedProviderNo(actor,"FAKE-provider-A");
-        request(new MockHttpServletRequest());assertNull(manager.getRequestedProviderNo(actor));
+        request(new MockHttpServletRequest()); manager.setRequestedProviderNo(actor, PROVIDER_A);
+        request(new MockHttpServletRequest()); assertNull(manager.getRequestedProviderNo(actor));
     }
     @Test void shouldIsolateConcurrentWindowSelections_withoutGlobalProviderState() throws Exception {
-        var ready=new CyclicBarrier(2);
-        try(var workers=Executors.newFixedThreadPool(2)) {
-            var a=workers.submit(()->{
+        var ready = new CyclicBarrier(2);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var a = workers.submit(() -> {
                 request(new MockHttpServletRequest());
-                try {manager.setRequestedProviderNo(actor,"FAKE-provider-A");ready.await(10,TimeUnit.SECONDS);return manager.getRequestedProviderNo(actor);}
-                finally {ActionContext.clear();}
+                try { manager.setRequestedProviderNo(actor, PROVIDER_A); ready.await(10, TimeUnit.SECONDS); return manager.getRequestedProviderNo(actor); }
+                finally { ActionContext.clear(); }
             });
-            var b=workers.submit(()->{
+            var b = workers.submit(() -> {
                 request(new MockHttpServletRequest());
-                try {manager.setRequestedProviderNo(actor,"FAKE-provider-B");ready.await(10,TimeUnit.SECONDS);return manager.getRequestedProviderNo(actor);}
-                finally {ActionContext.clear();}
+                try { manager.setRequestedProviderNo(actor, PROVIDER_B); ready.await(10, TimeUnit.SECONDS); return manager.getRequestedProviderNo(actor); }
+                finally { ActionContext.clear(); }
             });
-            assertEquals("FAKE-provider-A",a.get(15,TimeUnit.SECONDS));
-            assertEquals("FAKE-provider-B",b.get(15,TimeUnit.SECONDS));
+            assertEquals(PROVIDER_A, a.get(15, TimeUnit.SECONDS));
+            assertEquals(PROVIDER_B, b.get(15, TimeUnit.SECONDS));
         }
     }
     @Test void shouldReturnNoSelection_whenActorIsAbsent() {
-        request(new MockHttpServletRequest());assertNull(manager.getRequestedProviderNo(null));
+        request(new MockHttpServletRequest()); assertNull(manager.getRequestedProviderNo(null));
     }
     @Test void shouldKeepExistingNoSelectionBehavior_forAnUnusedRequest() {
-        request(new MockHttpServletRequest());assertNull(manager.getRequestedProviderNo(actor));
+        request(new MockHttpServletRequest()); assertNull(manager.getRequestedProviderNo(actor));
     }
     @Test void shouldKeepNoSelectionOutsideAnHttpRequest_withoutRetainingState() {
-        ActionContext.clear();manager.setRequestedProviderNo(actor,"FAKE-provider-A");
+        ActionContext.clear(); manager.setRequestedProviderNo(actor, PROVIDER_A);
         assertNull(manager.getRequestedProviderNo(actor));
-        ActionContext.bind(ActionContext.of());manager.setRequestedProviderNo(actor,"FAKE-provider-B");
+        ActionContext.bind(ActionContext.of()); manager.setRequestedProviderNo(actor, PROVIDER_B);
         assertNull(manager.getRequestedProviderNo(actor));
     }
     @Test void shouldIgnoreASelectionWithoutAnActor() {
-        request(new MockHttpServletRequest());manager.setRequestedProviderNo(null,"FAKE-provider-A");
+        request(new MockHttpServletRequest()); manager.setRequestedProviderNo(null, PROVIDER_A);
         assertNull(manager.getRequestedProviderNo(actor));
     }
     @ParameterizedTest @NullAndEmptySource
     void shouldIgnoreSelection_whenLoginIdentityIsMissing(String identity) {
-        when(actor.getLoggedInProviderNo()).thenReturn(identity);request(new MockHttpServletRequest());
-        manager.setRequestedProviderNo(actor,"FAKE-provider-A");assertNull(manager.getRequestedProviderNo(actor));
+        when(actor.getLoggedInProviderNo()).thenReturn(identity); request(new MockHttpServletRequest());
+        manager.setRequestedProviderNo(actor, PROVIDER_A); assertNull(manager.getRequestedProviderNo(actor));
     }
-    @ParameterizedTest @NullAndEmptySource @ValueSource(strings={"  "})
+    @ParameterizedTest @NullAndEmptySource @ValueSource(strings = {"  "})
     void shouldClearOnlyTheCurrentRequestSelection_whenItsValueIsBlank(String value) {
-        var request=new MockHttpServletRequest();request.setParameter("dashboardProviderNo","FAKE-provider-A");
-        request(request);manager.setRequestedProviderNo(actor,value);assertNull(manager.getRequestedProviderNo(actor));
+        var request = new MockHttpServletRequest(); request.setParameter("dashboardProviderNo", PROVIDER_A);
+        request(request); manager.setRequestedProviderNo(actor, value); assertNull(manager.getRequestedProviderNo(actor));
     }
     @Test void shouldAllowOwnProvider_withoutPermissionToSwitchProviders() {
-        when(security.hasPrivilege(any(),eq("_dashboardChgUser"),eq(SecurityInfoManager.READ),isNull())).thenReturn(false);
-        var request=new MockHttpServletRequest();request.setParameter("dashboardProviderNo","FAKE-login");request(request);
-        assertEquals("FAKE-login",manager.getRequestedProviderNo(actor));verifyNoInteractions(security);
+        when(security.hasPrivilege(any(), eq("_dashboardChgUser"), eq(SecurityInfoManager.READ), isNull())).thenReturn(false);
+        var request = new MockHttpServletRequest(); request.setParameter("dashboardProviderNo", LOGIN_PROVIDER); request(request);
+        assertEquals(LOGIN_PROVIDER, manager.getRequestedProviderNo(actor)); verifyNoInteractions(security);
     }
-    @ParameterizedTest @ValueSource(booleans={false,true})
+    @ParameterizedTest @ValueSource(booleans = {false, true})
     void shouldRefuseAnotherProvider_whenSwitchPermissionIsAbsentOrRevoked(boolean selectedInRequest) {
-        var request=new MockHttpServletRequest();request(request);
-        if(selectedInRequest)manager.setRequestedProviderNo(actor,"FAKE-provider-A");
-        else request.setParameter("dashboardProviderNo","FAKE-provider-A");
-        when(security.hasPrivilege(any(),eq("_dashboardChgUser"),eq(SecurityInfoManager.READ),isNull())).thenReturn(false);
-        assertThrows(SecurityException.class,()->manager.getRequestedProviderNo(actor));
+        var request = new MockHttpServletRequest(); request(request);
+        if (selectedInRequest) manager.setRequestedProviderNo(actor, PROVIDER_A);
+        else request.setParameter("dashboardProviderNo", PROVIDER_A);
+        when(security.hasPrivilege(any(), eq("_dashboardChgUser"), eq(SecurityInfoManager.READ), isNull())).thenReturn(false);
+        assertThrows(SecurityException.class, () -> manager.getRequestedProviderNo(actor));
     }
     @Test void shouldPreferTheRequestSelection_whenItsProviderChooserHasJustChanged() {
-        var request=new MockHttpServletRequest();request.setParameter("dashboardProviderNo","FAKE-provider-A");request(request);
-        manager.setRequestedProviderNo(actor,"FAKE-provider-B");assertEquals("FAKE-provider-B",manager.getRequestedProviderNo(actor));
+        var request = new MockHttpServletRequest(); request.setParameter("dashboardProviderNo", PROVIDER_A); request(request);
+        manager.setRequestedProviderNo(actor, PROVIDER_B); assertEquals(PROVIDER_B, manager.getRequestedProviderNo(actor));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"' OR '1'='1", "1 UNION SELECT password FROM security--", "1234567", "bad-id", "1; DROP TABLE demographic"})
+    void shouldRejectSqlInjectionOrMalformedProviderNo_beforeQueryExecution(String malicious) {
+        var request = new MockHttpServletRequest();
+        request.setParameter("dashboardProviderNo", malicious);
+        request(request);
+        assertThrows(IllegalArgumentException.class, () -> manager.getRequestedProviderNo(actor));
+        assertThrows(IllegalArgumentException.class, () -> manager.setRequestedProviderNo(actor, malicious));
+    }
+
+    @Test
+    void shouldRejectUnknownProviderNo_whenProviderDoesNotExist() {
+        var request = new MockHttpServletRequest();
+        request.setParameter("dashboardProviderNo", "777777");
+        request(request);
+        assertThrows(IllegalArgumentException.class, () -> manager.getRequestedProviderNo(actor));
+    }
+
+    @Test
+    void shouldRequireDashboardChgUser_forWildcardProviderScope() {
+        var request = new MockHttpServletRequest();
+        request.setParameter("dashboardProviderNo", "%");
+        request(request);
+        assertEquals("%", manager.getRequestedProviderNo(actor));
+
+        when(security.hasPrivilegeReadOnly(actor, "_team_access_privacy", SecurityInfoManager.READ, null)).thenReturn(true);
+        var providerDataDao = mock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class, providerDataDao);
+        when(providerDataDao.findByProviderTeam(LOGIN_PROVIDER)).thenReturn(java.util.List.of());
+        assertThrows(SecurityException.class, () -> manager.getRequestedProviderNo(actor));
+
+        when(security.hasPrivilegeReadOnly(actor, "_team_access_privacy", SecurityInfoManager.READ, null)).thenReturn(false);
+        when(security.hasPrivilege(any(), eq("_dashboardChgUser"), eq(SecurityInfoManager.READ), isNull())).thenReturn(false);
+        assertThrows(SecurityException.class, () -> manager.getRequestedProviderNo(actor));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"default", "blank", "chooser", "followup"})
     void shouldKeepTheHeadingSeparateFromTheQueryOverride_whenOpeningDashboardAndDrilldown(String selection) {
-        String provider = (selection.equals("default") || selection.equals("blank")) ? null : "FAKE-provider-A";
+        String provider = (selection.equals("default") || selection.equals("blank")) ? null : PROVIDER_A;
         Provider loggedInProvider = new Provider();
-        loggedInProvider.setProviderNo("FAKE-login");
+        loggedInProvider.setProviderNo(LOGIN_PROVIDER);
         when(actor.getLoggedInProvider()).thenReturn(loggedInProvider);
         Provider selectedProvider = new Provider();
-        selectedProvider.setProviderNo("FAKE-provider-A");
+        selectedProvider.setProviderNo(PROVIDER_A);
         when(security.hasPrivilege(actor, "_dashboardDisplay", SecurityInfoManager.READ, null)).thenReturn(true);
         when(security.hasPrivilege(actor, "_dashboardDrilldown", SecurityInfoManager.READ, null)).thenReturn(true);
         when(security.hasPrivilege(actor, "_dxresearch", SecurityInfoManager.WRITE, null)).thenReturn(true);
         registerMock(SecurityInfoManager.class, security);
         var providerManager = createAndRegisterMock(ProviderManager2.class);
-        when(providerManager.getProvider(actor, "FAKE-provider-A")).thenReturn(selectedProvider);
+        when(providerManager.getProvider(actor, PROVIDER_A)).thenReturn(selectedProvider);
         var dashboards = spy(manager);
         registerMock(DashboardManager.class, dashboards);
         doReturn(mock(DashboardBean.class)).when(dashboards).getDashboard(actor, 11);

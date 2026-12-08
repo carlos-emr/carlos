@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTemplateVocabulary.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.96551724137932,
+    "instructions": 96.26436781609195,
+    "branches": 76.59574468085107,
+    "sourceBlob": "753c6b0e4834dc7faa6161bd72993bcdd2651d3c"
+  },
+  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+}

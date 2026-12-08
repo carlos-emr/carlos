@@ -38,6 +38,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -151,8 +152,7 @@ public class DefaultNoteService implements NoteService {
         }
         intTime = System.currentTimeMillis();
 
-        String roleName = criteria.getUserRole() + "," + criteria.getUserName();
-        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEFormsNoData(demoNo, roleName);
+        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEFormsNoData(loggedInInfo, demoNo);
         for (HashMap<String, ? extends Object> eform : eForms) {
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(eform.get("fdid"));
@@ -308,11 +308,19 @@ public class DefaultNoteService implements NoteService {
                     "FETCHED " + invoices.size() + " INVOICES IN " + (System.currentTimeMillis() - intTime) + "ms");
             intTime = System.currentTimeMillis();
 
-            caseManagementManager.getEditors(localNotes);
+            var editors = caseManagementNoteDao.getTimelineEditors(localNotes);
+            for (CaseManagementNote note : localNotes) {
+                note.setEditors(Objects.requireNonNull(editors.get(note.getId()), "Missing editor result for a selected note"));
+            }
+            List<Long> pageNoteIds = new ArrayList<>(localNoteIds);
+            pageNoteIds.addAll(groupNoteIds);
+            var pageIssues = caseManagementNoteDao.getTimelineIssues(pageNoteIds);
 
             for (EChartNoteEntry entry : slice) {
                 if (entry.getType().equals("local_note")) {
-                    notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, findNote((Long) entry.getId(), localNotes)));
+                    Long noteId = (Long) entry.getId();
+                    notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, findNote(noteId, localNotes),
+                            pageIssues.getOrDefault(noteId, List.of())));
                 } else if (entry.getType().equals("eform")) {
                     notesToDisplay.add(new NoteDisplayNonNote(findEform((String) entry.getId(), eForms)));
                 } else if (entry.getType().equals("encounter_form")) {
@@ -322,7 +330,8 @@ public class DefaultNoteService implements NoteService {
                     notesToDisplay.add(new NoteDisplayNonNote(findInvoice((Integer) entry.getId(), invoices)));
                 } else if (entry.getType().equals("group_note")) {
                     CaseManagementNote note = findNote(((Integer) entry.getId()).longValue(), groupNotes);
-                    NoteDisplayLocal disp = new NoteDisplayLocal(loggedInInfo, note);
+                    NoteDisplayLocal disp = new NoteDisplayLocal(loggedInInfo, note,
+                            pageIssues.getOrDefault(note.getId(), List.of()));
                     disp.setReadOnly(true);
                     disp.setGroupNote(true);
                     disp.setLocation(String.valueOf(note.getDemographic_no()));
@@ -351,12 +360,12 @@ public class DefaultNoteService implements NoteService {
         if (endingPoint > (entries.size())) {
             endingPoint = entries.size();
         }
-        logger.error("number of entries " + entries.size() + " starting " + startingPoint + " endpoint " + endingPoint
-                + " offset " + offset + " numToReturn " + numToReturn);
+        logger.debug("Timeline entries {} start {} end {} offset {} limit {}", entries.size(), startingPoint, endingPoint,
+                offset, numToReturn);
         for (int x = startingPoint; x < endingPoint; x++) {
             slice.add(entries.get(x));
         }
-        logger.error("slice " + slice.size() + " max size " + criteria.getMaxResults());
+        logger.debug("Timeline slice size {} limit {}", slice.size(), criteria.getMaxResults());
         if (slice.size() == criteria.getMaxResults()) {
             result.setMoreNotes(true);
         }

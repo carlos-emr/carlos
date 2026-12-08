@@ -166,6 +166,16 @@ class DocumentLinkUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {
+            "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='https://example.org/",
+            "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='https://example.org/it's'\n</script>"
+    })
+    void shouldUpgradeLegacyLinkDocument_onlyWhenTheWholeLegacyFormatMatches(String html) {
+        assertThat(DocumentLink.upgradeLegacyRedirectHtml(html)).isEmpty();
+    }
+
     @Nested
     @DisplayName("toRedirectHtml")
     class ToRedirectHtml {
@@ -192,6 +202,41 @@ class DocumentLinkUnitTest {
                     .contains("href=\"https://example.org/it&#39;s\"")
                     .doesNotContain("url=https://example.org/it's")
                     .doesNotContain("href=\"https://example.org/it's");
+        }
+
+        @Test
+        void shouldRecognizeOnlyUnmodifiedRedirectHtml_whenVerifyingStoredDocxml() {
+            String withQuery = DocumentLink.toRedirectHtml("https://example.org/a?b=1&c=2");
+            String withQuote = DocumentLink.toRedirectHtml("https://example.org/it's");
+            String truncated = withQuery.substring(0, withQuery.indexOf("\">\n</head>"));
+            String jsScheme = withQuery.replace("https://example.org/a?b=1&amp;c=2", "javascript:alert(1)");
+
+            assertThat(DocumentLink.isGeneratedRedirectHtml(withQuery)).isTrue();
+            assertThat(DocumentLink.isGeneratedRedirectHtml(withQuote)).isTrue();
+            assertThat(DocumentLink.isGeneratedRedirectHtml(withQuery + "<script>alert(1)</script>")).isFalse();
+            assertThat(DocumentLink.isGeneratedRedirectHtml(truncated)).isFalse();
+            assertThat(DocumentLink.isGeneratedRedirectHtml(jsScheme)).isFalse();
+            assertThat(DocumentLink.isGeneratedRedirectHtml("<html><body><script>alert(1)</script></body></html>")).isFalse();
+            assertThat(DocumentLink.isGeneratedRedirectHtml(null)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("isStoredLinkFileName")
+    class IsStoredLinkFileName {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"link", "20261207161206link", "19991231235959link"})
+        void shouldRecognizeAddLinkName_withOrWithoutTheSaveTimestamp(String filename) {
+            assertThat(DocumentLink.isStoredLinkFileName(filename)).isTrue();
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"html", "20261207161206html", "20261207161206link.html", "x20261207161206link",
+                "2026120716link", "202612071612060link", "20261207161206LINK", "link\n", " link"})
+        void shouldRefuseOtherNames_forEveryNameAddLinkDoesNotStore(String filename) {
+            assertThat(DocumentLink.isStoredLinkFileName(filename)).isFalse();
         }
     }
 }

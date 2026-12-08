@@ -432,7 +432,38 @@ async function createFlowsheet(page) {
     throw new Error(`One create submission produced ${rows.length} rows`);
   }
   checks.push({ label: 'single-row', id: rows[0].id, flowsheet: rows[0].name });
+  await assertRepeatedCreateKeepsOneFlowsheet(page, response, rows[0]);
   return rows[0];
+}
+
+/**
+ * A repeat of the same Create rendering (a double click, or a reload of the result page) must show
+ * the flowsheet the first submission created and create nothing (#4225). The captured POST is
+ * replayed byte for byte, single-save token included.
+ */
+async function assertRepeatedCreateKeepsOneFlowsheet(page, createResponse, created) {
+  const createRequest = createResponse.request();
+  const body = createRequest.postData();
+  if (!body || !new URLSearchParams(body).get('carlosFormSubmission')) {
+    throw new Error('The Create form did not submit its single-save token');
+  }
+  const repeat = await page.request.post(createResponse.url(), {
+    headers: { 'Content-Type': createRequest.headers()['content-type'] },
+    data: body,
+    maxRedirects: 0,
+  });
+  const text = await repeat.text();
+  if (repeat.status() !== 200 || !/Edit Flowsheet/.test(text) || /CARLOS Error:|unexpected error/i.test(text)) {
+    throw new Error(`A repeated Create answered HTTP ${repeat.status()} instead of the created flowsheet's editor`);
+  }
+  if (!text.includes(created.name)) {
+    throw new Error('A repeated Create did not show the flowsheet the first submission created');
+  }
+  const rows = createdRows();
+  if (rows.length !== 1 || rows[0].id !== created.id) {
+    throw new Error(`A repeated Create left ${rows.length} rows for one rendering of the form`);
+  }
+  checks.push({ label: 'repeat-create', status: repeat.status(), flowsheet: created.name });
 }
 
 async function editFromManager(page, rowText, label) {

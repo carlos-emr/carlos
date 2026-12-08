@@ -893,6 +893,29 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should treat an Ontario resend as the same report when only its transmission fields differ")
+    void shouldIdentifyTheSameOntarioReport_whenOnlyTheTransmissionFieldsDiffer() {
+        String sent = "MSH|^~\\&|LAB|FAC^1^ISO|EMR||20260312130000||ORU^R01|CTRL-1|P|2.3.1\r"
+                + "PID|1||9999999998^^^^JHN||FAKE^Patient||19800102|F\r"
+                + "OBR|1||ACC|P1^Panel|||20260312120000||||||||||||||||||F\r"
+                + "OBX|1|NM|4548-4^Hemoglobin A1c||5.7|%|||||F\r";
+        String resent = sent.replace("20260312130000", "20260313090000").replace("CTRL-1", "CTRL-2").replace('\r', '\n');
+        assertThat(ontarioIdentity(resent)).isEqualTo(ontarioIdentity(sent));
+        // Anything else is a different report: a corrected value, a status, the event or a PID field.
+        for (String changed : List.of(sent.replace("|5.7|", "|5.9|"), sent.replace("|F\rOBX", "|C\rOBX"),
+                sent.replace("ORU^R01", "ORU^R03"), sent.replace("19800102", "19800103"))) {
+            assertThat(ontarioIdentity(changed)).isNotEqualTo(ontarioIdentity(sent));
+        }
+        assertThatThrownBy(() -> Hl7textResultsData.ontarioReportIdentity("A"))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    private static String ontarioIdentity(String message) {
+        return Hl7textResultsData.ontarioReportIdentity(
+                java.util.Base64.getEncoder().encodeToString(message.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
     @DisplayName("should file the newest delivery when a patient match names the last version of the display order")
     void shouldFileTheNewestDelivery_whenAPatientMatchNamesAnotherVersion() {
         // The display order ends with the original (2222: five final results); the correction (4616) is current.

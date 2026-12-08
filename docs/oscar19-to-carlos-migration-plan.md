@@ -638,9 +638,7 @@ have no CARLOS counterpart at all.
    and is exempt from the failed-login lockout — carries when the clinic set
    its own value. O19's stock `192.168` is not carried: CARLOS ships no
    prefix, so that whole private range loses the exemption at cutover, and
-   report.txt names the change in a `carlos-default` row once the pinned
-   carlos-ctl lists the key (`DIVERGENCE_REPORT_EXEMPT` in
-   `scripts/migration/o19/overrides_props.py` holds it back until then).
+   report.txt names the change in a `carlos-default` row.
    `resource_base_url`, the clinic's provider-menu link target, carries the
    same way; the URL is validated as a plain http(s) URL because the provider
    JSPs render it into script.)
