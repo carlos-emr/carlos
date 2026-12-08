@@ -19,7 +19,8 @@
  * Asserted, on the workflow's own FAKE patient made a BC patient:
  *   1. The bill form opens as Bill WCB, with the form's two service codes and its ICD9, and the
  *      patient's WCB list has the saved form chosen.
- *   2. Choosing the billing physician keeps Bill WCB and the chosen form.
+ *   2. Choosing the billing physician keeps Bill WCB, the two service codes, the ICD9 and the chosen
+ *      form.
  *   3. Continue (warnings ignored) reaches the review listing the WCB service code.
  *
  * Fixtures: one owned billing physician (bc.createBillingPhysician). Cleanup deletes the patient's wcb
@@ -95,12 +96,15 @@ async function workflow(s) {
     h.assert(await choice.isChecked(), 'The bill form\'s WCB list does not have the saved form chosen');
   });
 
-  await s.step('choosing the billing physician keeps Bill WCB and the chosen form', async () => {
+  await s.step('choosing the billing physician keeps Bill WCB, its codes, its diagnosis and the chosen form', async () => {
     await bc.changeBillFormSelect(page, '#xml_provider', physician.providerNo, 2, 'choosing the billing physician');
     await page.waitForFunction(() => !window.jQuery || window.jQuery.active === 0, null, { timeout: TIMEOUT });
     const billType = await page.locator('#xml_billtype').inputValue();
     h.assert(billType === 'WCB', `Choosing the physician turned the bill into ${billType}`);
+    // The physician reload redraws the patient header only; the code and diagnosis boxes are outside it.
     h.assert(await page.locator('input[name="xml_other1"]').inputValue() === WCB_FORM_CODE, 'Choosing the physician cleared the service code');
+    h.assert(await page.locator('input[name="xml_other2"]').inputValue() === SECOND_CODE, 'Choosing the physician cleared the second service code');
+    h.assert(await page.locator('#jsonDxSearchInput-1').inputValue() === DX, 'Choosing the physician cleared the diagnosis');
     h.assert(await page.locator(`#wcbForms input[name="WCBid"][value="${saved}"]`).isChecked(),
       'Choosing the physician cleared the chosen WCB form');
   });
