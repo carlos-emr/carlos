@@ -64,6 +64,15 @@ class EchartCalculatorResolverUnitTest {
     }
 
     @Test
+    @DisplayName("should offer every calculator when the preference lookup returns no map")
+    void shouldEnableEveryCalculator_whenLookupReturnsNull() {
+        when(systemPreferencesDao.findByKeysAsMap(SystemPreferences.ECHART_CALCULATOR_KEYS.class)).thenReturn(null);
+
+        assertThat(resolver.enabledCalculators()).containsExactly(EchartCalculator.values());
+        assertThat(resolver.availability()).containsOnlyKeys(EchartCalculator.values()).doesNotContainValue(false);
+    }
+
+    @Test
     @DisplayName("should hide only the calculators stored as off, keeping menu order")
     void shouldHideCalculator_whenStoredOff() {
         Map<String, Boolean> stored = new HashMap<>();

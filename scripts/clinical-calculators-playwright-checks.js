@@ -56,7 +56,8 @@
  * proves the chart's sex and age arrive in the form.
  *
  * ENTERED THE WAY A CLINICIAN ENTERS IT: login, Search, the patient's Master
- * Record, E-Chart, the calculator icon in the chart header, then the calculator.
+ * Record, E-Chart, the Calculators drop-down beside the notes' Filter button,
+ * then the calculator.
  *
  * READ-ONLY: it types into calculator forms that persist nothing. No patient
  * record is written, and "paste to the chart" is never clicked.

@@ -99,4 +99,13 @@ class EchartCalculatorUnitTest {
         assertThat(EchartCalculator.SIMPLE.url("/carlos", "F", "55"))
                 .isEqualTo("/carlos/encounter/calculators/ViewSimpleCalculator");
     }
+
+    @Test
+    @DisplayName("should build a root-relative address when there is no context path")
+    void shouldBuildRootRelativeAddress_whenContextPathIsNull() {
+        assertThat(EchartCalculator.GENERAL_CONVERSIONS.url(null, "F", "55"))
+                .isEqualTo("/encounter/calculators/ViewGeneralCalculators");
+        assertThat(EchartCalculator.CORONARY_ARTERY_DISEASE.url(null, "M", "61"))
+                .isEqualTo("/encounter/calculators/ViewCoronaryArteryDiseaseRiskPrediction?sex=M&age=61");
+    }
 }
