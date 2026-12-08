@@ -178,7 +178,9 @@ records, so a field renamed on either side fails it. Three loopback servers stan
 the viewlet, and an origin outside the frame policy (also ONE ID on the reconnect trip). What
 only the installed application can show, such as the logout broadcast, the real CSRFGuard
 client and the routes' privileges, is left to the Java tests and the installed-application
-checks.
+checks. `DhdrWebRepliesUnitTest` runs the real `LogoutBroadcastFilter` over a page under the
+DHDR policy and checks that its inline script carries the page's nonce: without it the browser
+drops the script and the window stays open after logout.
 
 Three page rules the browser check found and now pins:
 

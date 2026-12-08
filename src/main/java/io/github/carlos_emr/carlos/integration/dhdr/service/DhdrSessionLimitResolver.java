@@ -37,7 +37,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Objects;
@@ -58,7 +57,13 @@ import java.util.function.Supplier;
  * limit. A session opened with ONE ID also ends at its sign-in grant's absolute limit or broker
  * end, whichever comes first; no activity moves that time.</p>
  *
- * <p>Nothing here changes a limit: it only reads them.</p>
+ * <p>Nothing here changes a limit: it only reads them. The limits are shown, not enforced here,
+ * so a profile or grant that cannot be read leaves the other limits standing rather than failing
+ * a consent step whose patient context is already open at Ontario Health. For that reason this
+ * class opens no transaction of its own: each read runs in the DAO's own transaction, so a read
+ * that fails rolls back only itself, and catching it here really does let the step go on. Inside
+ * one shared transaction the failed read would mark the whole transaction for rollback, and its
+ * commit would throw even though the failure had been caught.</p>
  *
  * @since 2026-12-08
  */
@@ -99,9 +104,8 @@ public class DhdrSessionLimitResolver {
     /**
      * @param request HttpServletRequest the user's request
      * @return DhdrSessionLimits the shortest inactivity limit and, for a session opened with ONE
-     *         ID, the end no activity moves
+     *         ID, the end no activity moves; never fails because a profile or grant cannot be read
      */
-    @Transactional(readOnly = true)
     public DhdrSessionLimits resolve(HttpServletRequest request) {
         Objects.requireNonNull(request, "request");
         Optional<OneIdRegistrationProfile> profile = activeProfile();
@@ -160,8 +164,15 @@ public class DhdrSessionLimitResolver {
 
     /** The sign-in grant's absolute limit or broker end, whichever is earlier; {@code null} when unknown. */
     private Instant grantEnd(String rawHandle) {
-        Optional<OneIdBrowserGrant> grant = grantDao.findByGrantHandleSha256(
-                OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle)));
+        Optional<OneIdBrowserGrant> grant;
+        try {
+            grant = grantDao.findByGrantHandleSha256(
+                    OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle)));
+        } catch (RuntimeException unreadable) {
+            // As for the profile: the window then shows the inactivity limit alone.
+            LOGGER.warn("ONE ID grant limits could not be read: {}", unreadable.getClass().getName());
+            return null;
+        }
         if (grant.isEmpty()) {
             return null;
         }

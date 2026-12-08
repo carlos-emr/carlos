@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
+import jakarta.servlet.http.HttpServletRequest;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -40,6 +41,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -420,6 +422,53 @@ class DhdrSessionLimitResolverUnitTest {
                         .contains(IllegalStateException.class.getName())
                         .doesNotContain("FAKE unreadable profile");
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("a ONE ID grant that cannot be read")
+    class UnreadableGrant {
+
+        @Test
+        @DisplayName("should keep the inactivity limits with no fixed end and log only the kind of failure")
+        void shouldKeepOtherLimits_whenGrantLookupThrows() {
+            oneIdSession(1800);
+            activeProfile(900, 45);
+            when(grantDao.findByGrantHandleSha256(sha256Hex(HANDLE)))
+                    .thenThrow(new IllegalStateException("FAKE unreadable grant"));
+
+            try (LogCapture capture = LogCapture.forLogger(DhdrSessionLimitResolver.class)) {
+                DhdrSessionLimits limits = resolve(null);
+
+                assertThat(limits.idleSeconds()).isEqualTo(900);
+                assertThat(limits.fixedEndAt()).isNull();
+                assertThat(limits.loadSeconds()).isEqualTo(45);
+                assertThat(capture.events()).singleElement()
+                        .extracting(event -> event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(capture.messages()).singleElement().asString()
+                        .contains(IllegalStateException.class.getName())
+                        .doesNotContain("FAKE unreadable grant");
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("transactions")
+    class Transactions {
+
+        /**
+         * A read that fails inside one shared transaction marks the whole transaction for
+         * rollback, so its commit would throw after the failure had been caught; each read must
+         * run in the DAO's own transaction for the catches above to work.
+         */
+        @Test
+        @DisplayName("should open no transaction of its own, so a caught read failure cannot fail the commit")
+        void shouldOpenNoTransaction_forResolve() throws NoSuchMethodException {
+            assertThat(DhdrSessionLimitResolver.class
+                    .getMethod("resolve", HttpServletRequest.class)
+                    .isAnnotationPresent(Transactional.class)).isFalse();
+            assertThat(DhdrSessionLimitResolver.class
+                    .isAnnotationPresent(Transactional.class)).isFalse();
         }
     }
 }
