@@ -261,6 +261,10 @@ CARLOS was deployed under a different context path now show the note that the sa
 cannot be shown, instead of an image, until the signature is captured again. The signature
 source and the numeric-id checks are unchanged.
 
+A signature `width` or `height` passed to `signatureControl.initialize` is now applied only when it
+is a whole number of pixels (`200`) or a percentage (`50%`). Other values, such as `200px` or
+`199.5`, are ignored.
+
 ## Measurement charts, CML revisions and CDM forms
 
 Single-point and constant-value measurement charts now draw useful markers and axes.
