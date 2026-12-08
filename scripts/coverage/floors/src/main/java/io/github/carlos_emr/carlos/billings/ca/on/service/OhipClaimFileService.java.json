@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java",
   "kind": "floor",
   "floor": {
-    "lines": 78.57142857142857,
-    "instructions": 76.69172932330827,
+    "lines": 86.04651162790698,
+    "instructions": 84.95145631067962,
     "branches": 100.0,
-    "sourceBlob": "e0f2f852f8fe1be13aa631e0486ea427d318fd65"
+    "sourceBlob": "3450ee45b37a458de6a923b294e6b44ce03d76e3"
   },
-  "evidenceSha256": "1fd4cd91797df4303bb4dd2429b65c8f69d0dd7a790a927d809e000fcf28341d"
+  "evidenceSha256": "78f0c9d02e0f76f0caa05440596d1445a51916290ddacd3ed489bd5890299eee"
 }

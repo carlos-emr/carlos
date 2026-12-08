@@ -713,3 +713,27 @@ wrote in the 36 sources was executed. The kept floors still have to be met by
 the release-lane union. No waiver was added. This measurement does not qualify
 the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/935decaa9fd32e7d07ed4cf68c0295d4805056f0ae189f604e7c191f65e611bb.json)
+
+The second round of review changes was measured again at `02a7e17c3761`, in
+the same way, with every class compiled from that commit's tree. Five sources
+changed in that round: `OhipClaimFileService` (the regeneration of a filed
+bonus claim), `EForm`, `HRMReportAccess`, `CommonLabResultData` and
+`SendMostResponProv2Action`. The complete Java suite ran 51,576 cases, with no
+failures or errors and the same 553 skips. Against the fixed comparison base,
+the 36 sources have 1,485 changed executable lines. The run executed 1,471 of
+them (99.06%).
+
+The importer bound the floors of the five sources to their current blobs. It
+raised `OhipClaimFileService` (lines and instructions) and `HRMReportAccess`
+(instructions and branches). It kept two earlier floors that exceed this run.
+The first is the 100% branch floor of `OhipClaimFileService`: three conditions
+of the new bonus-claim check had no test in this run (a header with no name
+that still stores a health number, one that still stores a date of birth, and
+NULL identity columns). Two unit tests added after the run reach them, and a
+JaCoCo run of `OhipClaimFileServiceUnitTest` alone covers every branch of the
+check. The second is `CommonLabResultData`, kept as before. The 14 lines the
+run did not execute are the same 14 as before, all written by earlier merged
+PRs; every line this PR wrote in the 36 sources was executed. The kept floors
+still have to be met by the release-lane union. No waiver was added. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/78f0c9d02e0f76f0caa05440596d1445a51916290ddacd3ed489bd5890299eee.json)

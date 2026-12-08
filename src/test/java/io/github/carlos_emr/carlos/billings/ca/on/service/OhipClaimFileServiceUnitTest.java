@@ -46,6 +46,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -679,6 +681,55 @@ class OhipClaimFileServiceUnitTest {
 
         assertThat(claimRecord(service.getValue(), "12345679"))
                 .isEqualTo("HEH1234567890AB1980010112345679HCPP" + " ".repeat(44));
+    }
+
+    @ParameterizedTest(name = "stored health number \"{0}\", date of birth \"{1}\"")
+    @CsvSource(value = {"1234567890,''", "'',19800101"})
+    void shouldRefreshClaimFromTheChart_whenStoredWithAHealthNumberOrDateOfBirthButNoName(String hin, String dob)
+            throws Exception {
+        // A blank name alone does not make a bonus claim: a header that still stores the patient's
+        // health number or date of birth belongs to a patient, so it is refreshed from the chart
+        // even though its filed record carries no identity.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 claim = bonusHeader(12345679);
+        claim.setStatus("B");
+        claim.setHin(hin);
+        claim.setDob(dob);
+        BillingONItem item = hcpItem();
+        item.setCh1Id(12345679);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        stubRegeneratedClaims(List.of(claim), List.of(item));
+        writeFiledRecords("HJ999998.004", " ".repeat(20), "12345679");
+
+        OhipClaimFileService regeneration = regenerate(loggedInInfo, "HJ999998.004");
+
+        assertThat(regeneration.getErrorFatalMsg()).isEmpty();
+        assertThat(claimRecord(regeneration.getValue(), "12345679"))
+                .isEqualTo("HEH1234567890AB1980010112345679HCPP" + " ".repeat(44));
+    }
+
+    @Test
+    void shouldRegenerateFiledBonusClaimAsItWasFiled_whenStoredIdentityFieldsAreNull() throws Exception {
+        // A header whose name, health number and date of birth columns are NULL stores no patient
+        // identity either; filed without any, it is regenerated without any.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 claim = bonusHeader(12345679);
+        claim.setStatus("B");
+        claim.setDemographicName(null);
+        claim.setHin(null);
+        claim.setDob(null);
+        BillingONItem item = hcpItem();
+        item.setCh1Id(12345679);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        stubRegeneratedClaims(List.of(claim), List.of(item));
+        writeFiledRecords("HJ999998.005", " ".repeat(20), "12345679");
+
+        OhipClaimFileService regeneration = regenerate(loggedInInfo, "HJ999998.005");
+
+        assertThat(regeneration.getErrorFatalMsg()).isEmpty();
+        assertThat(regeneration.getErrorMsg()).doesNotContain("HIN is invalid");
+        assertThat(claimRecord(regeneration.getValue(), "12345679"))
+                .isEqualTo("HEH" + " ".repeat(20) + "12345679HCPP" + " ".repeat(44));
     }
 
     /** A claim header as the bonus save stores it: no patient name, health number, date of birth or sex. */
