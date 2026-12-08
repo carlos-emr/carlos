@@ -16,7 +16,10 @@ PROMPT = (RESOURCES / "document-summary-prompt.txt").read_text(encoding="utf-8")
 SCHEMA = json.loads((RESOURCES / "document-summary-schema.json").read_text(encoding="utf-8"))
 
 
-def validate_request(request, notes, request_bytes):
+def validate_request(request, notes, request_bytes, *, real_text_permitted=False):
+    # ``real_text_permitted`` is never read from the request. Only a gateway that started in clinic-AI-machine mode with a
+    # verified loopback local model sets it (Gateway.real_text_permitted); every other caller, and the OpenRouter gateway,
+    # keeps the synthetic allow-list below. It lifts that one line and nothing else.
     # ``prescreen`` is optional: a host that must be able to prove the document was screened for instructions to an AI sends
     # "required" and gets the pre-screen's counts back (see Gateway.run_document). A host that does not send it gets the
     # response it always did. Any other value, or a different key, is refused as before.
@@ -42,7 +45,7 @@ def validate_request(request, notes, request_bytes):
             and isinstance(source["text"], str) and source["text"].strip(), "Invalid document source")
     # No caller assertion or demographic identifier authorizes cloud disclosure. Requiring the
     # complete note also prevents an arbitrary short fragment from matching the allow-list.
-    require(any(source["text"] == body for _fixture, _date, body in notes),
+    require(real_text_permitted is True or any(source["text"] == body for _fixture, _date, body in notes),
             "Document does not match a complete committed synthetic note")
     require(len(json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
             <= request_bytes, "Document request exceeds configured budget")

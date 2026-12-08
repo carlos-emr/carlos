@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import ollama_upstream
 import pipeline
 import run
 from score_full_record import score
@@ -187,6 +189,24 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(1, len(output['claims']))
         self.assertEqual(['source-0', 'source-1'], output['claims'][0]['source_ids'])
         self.assertEqual(['medications_allergies'], [section['id'] for section in output['sections']])
+
+    def test_parallel_parts_carry_the_request_stop_switch_and_keep_their_order(self):
+        # A long record's parts run on a worker pool; each part's model call must still see the request's stop switch
+        # (ollama_upstream.cancel_scope), and the outputs keep the planned order.
+        seen, cancel = [], ollama_upstream.Cancel()
+
+        def infer(part):
+            seen.append(ollama_upstream._CANCEL.get())
+            return {'part': part}
+        with patch.object(pipeline, 'plan', return_value=['first', 'second', 'third']), \
+                patch.object(pipeline.instruction_text, 'refuse_excluded_citations', side_effect=lambda output: output), \
+                patch.object(pipeline, 'complete_coverage', side_effect=lambda output, part: output), \
+                patch.object(pipeline, 'merge', side_effect=lambda outputs, sources: outputs), \
+                patch.object(pipeline, 'finish', side_effect=lambda output, sources: output), \
+                ollama_upstream.cancel_scope(cancel):
+            outputs = pipeline.generate([], 'FAKE prompt', {}, infer, lambda part, output: None, workers=3)
+        self.assertEqual([{'part': 'first'}, {'part': 'second'}, {'part': 'third'}], outputs)
+        self.assertEqual([cancel] * 3, seen)
 
 
 if __name__ == "__main__":
