@@ -577,9 +577,15 @@ Ontario, Canada
                 document.forms['ADDAPPT'].type.dataset.previousReason = document.forms['ADDAPPT'].type.selectedOptions[0]?.dataset.reason || '';
                 document.forms['ADDAPPT'].type.dataset.previousType = document.forms['ADDAPPT'].type.value;
                 document.forms['ADDAPPT'].reason.value = reasonSel;
+                // The blank entry, and a type kept because the list does not hold it, carry no settings:
+                // choosing one leaves the duration, notes, resources and location as they are. Their
+                // missing settings were written in as "undefined", and an empty duration left no end
+                // time (#6921).
+                if (durSel === undefined || durSel === '') {
+                    return;
+                }
                 document.forms['ADDAPPT'].duration.value = durSel;
                 document.forms['ADDAPPT'].notes.value = notesSel;
-                document.forms['ADDAPPT'].duration.value = durSel;
                 document.forms['ADDAPPT'].resources.value = resSel;
                 var loc = document.forms['ADDAPPT'].location;
                 if (loc.nodeName === 'SELECT') {
@@ -1415,13 +1421,26 @@ Ontario, Canada
                                 <option data-dur="" data-reason=""></option>
                                 <% AppointmentTypeDao appDao = SpringUtils.getBean(AppointmentTypeDao.class);
                                     List<AppointmentType> types = appDao.listAll();
+                                    // The type chosen before a patient search or a new patient's save comes back
+                                    // with the form; it was dropped, and the booking saved with no type (#6921).
+                                    String postedType = StringUtils.trimToEmpty(request.getParameter("type"));
+                                    boolean postedTypeListed = postedType.isEmpty();
+                                    for (AppointmentType listed : types) {
+                                        postedTypeListed |= listed.getName().equalsIgnoreCase(postedType);
+                                    }
+                                    if (!postedTypeListed) {
+                                %>
+                                    <option selected data-dur="" data-reason="" value="<carlos:encode value='<%= postedType %>' context="htmlAttribute"/>"><carlos:encode value='<%= postedType %>' context="html"/></option>
+                                <%
+                                    }
                                     for (int j = 0; j < types.size(); j++) {
                                 %>
                                     <option data-dur="<%= types.get(j).getDuration() %>"
                                             data-reason="<carlos:encode value='<%= types.get(j).getReason() %>' context="htmlAttribute"/>"
                                             data-loc="<carlos:encode value='<%= types.get(j).getLocation() %>' context="htmlAttribute"/>"
                                             data-notes="<carlos:encode value='<%= types.get(j).getNotes() %>' context="htmlAttribute"/>"
-                                            data-resources="<carlos:encode value='<%= types.get(j).getResources() %>' context="htmlAttribute"/>">
+                                            data-resources="<carlos:encode value='<%= types.get(j).getResources() %>' context="htmlAttribute"/>"
+                                            <%= types.get(j).getName().equalsIgnoreCase(postedType) ? "selected" : "" %>>
                                         <carlos:encode value='<%= types.get(j).getName() %>' context="html"/>
                                     </option>
                                 <% } %>
