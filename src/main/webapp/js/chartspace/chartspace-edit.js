@@ -41,6 +41,14 @@
   var MAX_ROWS = 30;
   var COLOR = /^#[0-9a-f]{6}$/i;
 
+  /** chartspace-header.js, which checks header rows as the server does; under node it is required. */
+  function headerApi() {
+    if (root.ChartSpace && root.ChartSpace.header) {
+      return root.ChartSpace.header;
+    }
+    return require('./chartspace-header.js');
+  }
+
   /** chartspace-layout.js, which checks sizes as the server does; under node it is required. */
   function layoutApi() {
     if (root.ChartSpace && root.ChartSpace.layout) {
@@ -169,6 +177,100 @@
     var out = copy(layout);
     out.sizes = {};
     return out;
+  }
+
+  // ---- Header rows ---------------------------------------------------------------------------
+  // A header item is found by its place, {row, index}: the spacer may be in several rows.
+
+  /** @return the layout's header rows, checked (chartspace-header.js normalize), as a fresh copy */
+  function headerOf(layout) {
+    return headerApi().normalize(layout && layout.header);
+  }
+
+  function withHeader(layout, rows) {
+    var out = copy(layout);
+    out.header = headerApi().normalize(rows);
+    return out;
+  }
+
+  function itemAt(rows, at) {
+    return at && rows[at.row] ? rows[at.row][at.index] : undefined;
+  }
+
+  /**
+   * Moves a header item to another place: a row (0 to 2; a row after the last one starts a new
+   * row) and the index it should have there, counted before it is taken out.
+   *
+   * @param {object} layout the layout
+   * @param {{row: number, index: number}} from where the item is
+   * @param {{row: number, index: number}} to   where it goes; an index past the end is the end
+   * @return {?object} the new layout, or null when from is not an item
+   */
+  function moveHeaderItem(layout, from, to) {
+    var rows = headerOf(layout);
+    var id = itemAt(rows, from);
+    if (id === undefined || !to || to.row < 0 || to.row >= headerApi().MAX_ROWS) {
+      return null;
+    }
+    var row = Math.min(to.row, rows.length);
+    var index = Math.max(0, to.index);
+    if (row === from.row && from.index < index) {
+      index--;
+    }
+    rows[from.row].splice(from.index, 1);
+    while (rows.length <= row) {
+      rows.push([]);
+    }
+    rows[row].splice(Math.min(index, rows[row].length), 0, id);
+    return withHeader(layout, rows);
+  }
+
+  /**
+   * Takes a header item out. "Edit layout" is never taken out: the layout could not be edited again.
+   *
+   * @return {?object} the new layout, or null for "Edit layout" or a place with no item
+   */
+  function removeHeaderItem(layout, at) {
+    var rows = headerOf(layout);
+    var id = itemAt(rows, at);
+    if (id === undefined || id === 'editLayout') {
+      return null;
+    }
+    rows[at.row].splice(at.index, 1);
+    return withHeader(layout, rows);
+  }
+
+  /**
+   * Adds an item at the end of a row (a row after the last one starts a new row). An item is in the
+   * header at most once; the spacer once per row.
+   *
+   * @return {?object} the new layout, or null when the item is unknown or already there
+   */
+  function addHeaderItem(layout, id, row) {
+    var api = headerApi();
+    var rows = headerOf(layout);
+    if (!Object.prototype.hasOwnProperty.call(api.ITEMS, id) || row < 0 || row >= api.MAX_ROWS) {
+      return null;
+    }
+    var target = Math.min(row, rows.length);
+    var placed = id === 'spacer' ? (rows[target] || []).indexOf(id) !== -1
+      : rows.some(function (r) { return r.indexOf(id) !== -1; });
+    if (placed) {
+      return null;
+    }
+    while (rows.length <= target) {
+      rows.push([]);
+    }
+    rows[target].push(id);
+    return withHeader(layout, rows);
+  }
+
+  /** @return the items not in the header yet, in the list's order; the spacer is always offered */
+  function headerChoices(layout) {
+    var rows = headerOf(layout);
+    return Object.keys(headerApi().ITEMS).filter(function (id) {
+      return id === 'spacer' || !rows.some(function (r) { return r.indexOf(id) !== -1; });
+    });
   }
 
   /** @return a layout where the box has its default settings again (its place is kept) */
@@ -309,6 +411,11 @@
     settingsOf: settingsOf,
     setSetting: setSetting,
     setSize: setSize,
+    headerOf: headerOf,
+    moveHeaderItem: moveHeaderItem,
+    removeHeaderItem: removeHeaderItem,
+    addHeaderItem: addHeaderItem,
+    headerChoices: headerChoices,
     resetSizes: resetSizes,
     resetBox: resetBox,
     moveTo: moveTo,

@@ -34,6 +34,9 @@
  *  - The gear in a box's title bar opens its settings: column, position, mode,
  *    rows, heading colour, bold heading and text size. It does everything
  *    dragging does, from the keyboard.
+ *  - The patient bar: drag a header item by its grip (or move it with the arrow
+ *    keys) within its row or to another row, take it out with x ("Edit layout"
+ *    stays), or add one from "Add to header".
  *  - The page's sizes: drag the handle on a side column's inner edge for its
  *    width, or the one under the boxes above the notes for their height (more
  *    boxes fit there once it is taller); "Page sizes" sets them as numbers, with
@@ -352,7 +355,7 @@
     });
 
     doc.addEventListener('dragstart', function (event) {
-      dragId = editing ? sourceOf(event.target) : null;
+      dragId = editMode ? sourceOf(event.target) : null;
       if (!dragId) {
         return;
       }
@@ -429,7 +432,8 @@
     var dialog = el('dialog', 'cs-dialog');
     dialog.setAttribute('aria-labelledby', 'cs-dialog-title');
     body.appendChild(dialog);
-    var editing = null;
+    // The box whose settings the dialog shows (not edit mode, which is editMode below).
+    var settingsId = null;
     var returnFocus = null;
 
     /** The rows a closed box shows by default (--cs-visible-rows in chartspace.css). */
@@ -465,7 +469,7 @@
     }
 
     function build() {
-      var id = editing;
+      var id = settingsId;
       var layout = page.layout();
       var settings = edit.settingsOf(layout, id);
       var region = edit.regionOf(layout, id);
@@ -627,14 +631,14 @@
     }
 
     function openSettings(id, opener) {
-      editing = id;
+      settingsId = id;
       returnFocus = opener;
       build();
       dialog.showModal();
     }
 
     dialog.addEventListener('close', function () {
-      editing = null;
+      settingsId = null;
       if (returnFocus && returnFocus.isConnected) {
         returnFocus.focus();
       }
@@ -1169,10 +1173,300 @@
       });
     }
 
+    // ---- Header rows --------------------------------------------------------------------------
+
+    // The patient bar's items (chartspace-header.js), while editing: drag an item by its grip to
+    // another place in its row or another row (an empty row, shown while editing, starts a new
+    // one); the grip's arrow keys move it one place, or to the row above or below; x takes it out.
+    // "Edit layout" has no x. Taking out the patient's name asks first: without it, whose chart is
+    // open is easy to mistake. "Add to header" lists what is not in the header yet.
+    var headerItems = root.ChartSpace.header;
+    var headerBar = doc.getElementById('cs-header');
+    var headerValues = options.headerValues && typeof options.headerValues === 'object' ? options.headerValues : {};
+    var headerLabels = (i18n.header && i18n.header.labels) || {};
+    var headerDrag = null;
+
+    /** The place of the header item holding node: {row, index, id, wrapper}, or null. */
+    function headerPlace(node) {
+      var wrapper = node && node.closest ? node.closest('.cs-hi') : null;
+      if (!wrapper || !headerBar || !headerBar.contains(wrapper)) {
+        return null;
+      }
+      return {
+        row: parseInt(wrapper.getAttribute('data-row'), 10),
+        index: parseInt(wrapper.getAttribute('data-index'), 10),
+        id: wrapper.getAttribute('data-header-item'),
+        wrapper: wrapper
+      };
+    }
+
+    /** Focuses the grip of the item now at row/index after the header was placed again. */
+    function focusHeaderItem(layout, id, row) {
+      var rows = edit.headerOf(layout);
+      var at = null;
+      rows.forEach(function (items, r) {
+        items.forEach(function (item, i) {
+          if (item === id && (at === null || (id === 'spacer' && r === Math.min(row, rows.length - 1)))) {
+            at = { row: r, index: i };
+          }
+        });
+      });
+      if (!at) {
+        return;
+      }
+      var grip = headerBar.querySelector('.cs-hi[data-row="' + at.row + '"][data-index="' + at.index + '"] .cs-hi-grip');
+      if (grip) {
+        grip.focus();
+      }
+    }
+
+    function headerLabel(id) {
+      return typeof headerLabels[id] === 'string' ? headerLabels[id] : id;
+    }
+
+    /** Where in a row a drop lands: before the first item the pointer is before, else the end. */
+    function headerDropIndex(rowEl, event) {
+      var wrappers = Array.prototype.filter.call(rowEl.children, function (n) {
+        return n.classList.contains('cs-hi');
+      });
+      for (var i = 0; i < wrappers.length; i++) {
+        var r = wrappers[i].getBoundingClientRect();
+        if (event.clientY < r.top || (event.clientY <= r.bottom && event.clientX < r.left + r.width / 2)) {
+          return { index: parseInt(wrappers[i].getAttribute('data-index'), 10), before: wrappers[i] };
+        }
+      }
+      return { index: wrappers.length ? parseInt(wrappers[wrappers.length - 1].getAttribute('data-index'), 10) + 1 : 0 };
+    }
+
+    function clearHeaderMarks() {
+      if (!headerBar) {
+        return;
+      }
+      Array.prototype.forEach.call(headerBar.querySelectorAll('.cs-hi-drop-before, .cs-row-drop'), function (n) {
+        n.classList.remove('cs-hi-drop-before', 'cs-row-drop');
+      });
+    }
+
+    if (headerBar && headerItems) {
+      headerBar.addEventListener('dragstart', function (event) {
+        var grip = event.target.closest ? event.target.closest('.cs-hi-grip') : null;
+        var at = editMode && grip ? headerPlace(grip) : null;
+        if (!at) {
+          return;
+        }
+        headerDrag = at;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', headerLabel(at.id));
+        // A header item cannot go among the boxes, nor a box into the header.
+        event.stopPropagation();
+        root.setTimeout(function () {
+          body.classList.add('cs-header-dragging');
+        }, 0);
+      });
+      headerBar.addEventListener('dragover', function (event) {
+        var rowEl = headerDrag && event.target.closest ? event.target.closest('.cs-header-row') : null;
+        if (!rowEl) {
+          return;
+        }
+        event.preventDefault();
+        clearHeaderMarks();
+        var drop = headerDropIndex(rowEl, event);
+        if (drop.before) {
+          drop.before.classList.add('cs-hi-drop-before');
+        } else {
+          rowEl.classList.add('cs-row-drop');
+        }
+      });
+      headerBar.addEventListener('drop', function (event) {
+        var rowEl = headerDrag && event.target.closest ? event.target.closest('.cs-header-row') : null;
+        if (!rowEl) {
+          return;
+        }
+        event.preventDefault();
+        var from = headerDrag;
+        var to = { row: parseInt(rowEl.getAttribute('data-row'), 10), index: headerDropIndex(rowEl, event).index };
+        endHeaderDrag();
+        var next = edit.moveHeaderItem(page.layout(), from, to);
+        if (next) {
+          change(next);
+        }
+      });
+      headerBar.addEventListener('dragend', endHeaderDrag);
+
+      headerBar.addEventListener('keydown', function (event) {
+        var grip = event.target.closest ? event.target.closest('.cs-hi-grip') : null;
+        var at = editMode && grip ? headerPlace(grip) : null;
+        if (!at) {
+          return;
+        }
+        var to = {
+          ArrowLeft: { row: at.row, index: at.index - 1 },
+          ArrowRight: { row: at.row, index: at.index + 2 },
+          ArrowUp: { row: at.row - 1, index: Number.MAX_SAFE_INTEGER },
+          ArrowDown: { row: at.row + 1, index: Number.MAX_SAFE_INTEGER }
+        }[event.key];
+        if (!to) {
+          return;
+        }
+        event.preventDefault();
+        if (to.index < 0 || to.row < 0) {
+          return;
+        }
+        var next = edit.moveHeaderItem(page.layout(), at, to);
+        if (next) {
+          change(next);
+          focusHeaderItem(next, at.id, to.row);
+        }
+      });
+
+      headerBar.addEventListener('click', function (event) {
+        var button = event.target.closest ? event.target.closest('.cs-hi-remove') : null;
+        var at = editMode && button ? headerPlace(button) : null;
+        if (!at) {
+          return;
+        }
+        if (at.id === 'name' && !root.confirm(t.confirmRemoveName || '')) {
+          return;
+        }
+        var next = edit.removeHeaderItem(page.layout(), at);
+        if (next) {
+          change(next);
+          say(fmt(t.headerRemoved, [headerLabel(at.id)]));
+        }
+      });
+    }
+
+    function endHeaderDrag() {
+      headerDrag = null;
+      clearHeaderMarks();
+      body.classList.remove('cs-header-dragging');
+    }
+
+    // "Add to header": what is not in the header yet, patient details first, and the row to add to.
+    var headerButton = doc.getElementById('cs-layout-add-header');
+    var headerAdder = el('dialog', 'cs-dialog cs-header-adder');
+    headerAdder.setAttribute('aria-labelledby', 'cs-header-adder-title');
+    body.appendChild(headerAdder);
+
+    function openHeaderAdder() {
+      while (headerAdder.firstChild) {
+        headerAdder.removeChild(headerAdder.firstChild);
+      }
+      var heading = el('h2', 'cs-dialog-title', t.addToHeader || '');
+      heading.id = 'cs-header-adder-title';
+      headerAdder.appendChild(heading);
+      var rows = edit.headerOf(page.layout());
+      var rowChoices = [];
+      for (var r = 0; r < Math.min(rows.length + 1, headerItems.MAX_ROWS); r++) {
+        rowChoices.push([String(r), fmt(t.headerRow, [r + 1])]);
+      }
+      var rowSelect = select('cs-ha-row', rowChoices, String(rows.length - 1));
+      headerAdder.appendChild(field(t.headerRowLabel, rowSelect));
+      var message = el('p', 'cs-dialog-msg');
+      message.setAttribute('role', 'status');
+      var choices = edit.headerChoices(page.layout());
+      // Several items may be picked, then added together: the page saves and reloads at most once.
+      var picked = [];
+      var addButton2 = el('button', 'btn btn-sm btn-primary', t.headerAddPicked || '');
+      addButton2.setAttribute('type', 'button');
+      addButton2.disabled = true;
+      function showPicked() {
+        addButton2.disabled = !picked.length;
+        addButton2.textContent = fmt(t.headerAddPicked, [picked.length]);
+      }
+      [['patient', t.headerPatient], ['other', t.headerControls]].forEach(function (group) {
+        var ids = choices.filter(function (id) {
+          return (headerItems.ITEMS[id] === 'patient') === (group[0] === 'patient');
+        });
+        if (!ids.length) {
+          return;
+        }
+        headerAdder.appendChild(el('h3', 'cs-dialog-sub', group[1] || ''));
+        var list = el('div', 'cs-header-choices');
+        ids.forEach(function (id) {
+          var button = el('button', 'btn btn-sm btn-outline-secondary', headerLabel(id));
+          button.setAttribute('type', 'button');
+          button.setAttribute('aria-pressed', 'false');
+          button.addEventListener('click', function () {
+            var at = picked.indexOf(id);
+            if (at === -1) {
+              picked.push(id);
+            } else {
+              picked.splice(at, 1);
+            }
+            button.setAttribute('aria-pressed', at === -1 ? 'true' : 'false');
+            showPicked();
+          });
+          list.appendChild(button);
+        });
+        headerAdder.appendChild(list);
+      });
+      addButton2.addEventListener('click', function () {
+        var row = parseInt(rowSelect.value, 10);
+        var next = page.layout();
+        var added = [];
+        picked.forEach(function (id) {
+          var after = edit.addHeaderItem(next, id, row);
+          if (after) {
+            next = after;
+            added.push(id);
+          }
+        });
+        if (!added.length) {
+          return;
+        }
+        var needsValues = added.some(function (id) {
+          return headerItems.ITEMS[id] === 'patient' && !Object.prototype.hasOwnProperty.call(headerValues, id);
+        });
+        if (needsValues) {
+          // The page has only the details already in the header: save, then reload once for the new ones.
+          addButton2.disabled = true;
+          root.clearTimeout(saveTimer);
+          message.textContent = t.saving || '';
+          post({ method: 'save', scope: 'provider', layout: JSON.stringify(next) }).then(function () {
+            try {
+              root.sessionStorage.setItem(REOPEN_KEY, '1');
+            } catch (e) {
+              // Without storage the page simply opens with the editor off.
+            }
+            root.location.reload();
+          }).catch(function () {
+            addButton2.disabled = false;
+            message.textContent = t.saveFailed || '';
+          });
+          return;
+        }
+        change(next);
+        headerAdder.close();
+        say(fmt(t.headerAdded, [added.map(headerLabel).join(', ')]));
+      });
+      headerAdder.appendChild(message);
+      var actions = el('div', 'cs-dialog-actions');
+      var close = el('button', 'btn btn-sm btn-outline-secondary', t.cancel || t.close || '');
+      close.setAttribute('type', 'button');
+      close.addEventListener('click', function () {
+        headerAdder.close();
+      });
+      actions.appendChild(addButton2);
+      actions.appendChild(close);
+      headerAdder.appendChild(actions);
+      showPicked();
+      headerAdder.showModal();
+      rowSelect.focus();
+    }
+
+    if (headerButton) {
+      headerButton.addEventListener('click', openHeaderAdder);
+      headerAdder.addEventListener('close', function () {
+        headerButton.focus();
+      });
+    }
+
     // ---- Edit mode ------------------------------------------------------------------------
 
     var editButton = doc.getElementById('cs-layout-edit');
-    var editing = false;
+    var doneButton = doc.getElementById('cs-layout-done');
+    var editMode = false;
 
     /**
      * Turns the layout editor on or off: the title bars and "More boxes" chips become draggable
@@ -1180,7 +1474,7 @@
      * (chartspace.css). Turning it off closes any open dialog.
      */
     function setEditing(on) {
-      editing = on;
+      editMode = on;
       body.classList.toggle('cs-editing', on);
       Object.keys(page.cards).forEach(function (id) {
         var head = page.cards[id].querySelector('.cs-block-head');
@@ -1200,23 +1494,37 @@
         }
       });
       if (!on) {
-        [dialog, adder, sizer].forEach(function (open) {
+        [dialog, adder, sizer, headerAdder].forEach(function (open) {
           if (open.open) {
             open.close();
           }
         });
       }
       if (editButton) {
+        // While editing, "Edit layout" is a header item to move like the others (by its grip); the
+        // editing controls, Done among them, are in the fixed bar at the top of the patient bar.
         editButton.setAttribute('aria-pressed', on ? 'true' : 'false');
-        editButton.textContent = on ? (t.doneEditing || '') : (t.editLayout || '');
+        editButton.disabled = on;
       }
       say(on ? t.editingOn : '');
       placeHandles();
     }
 
+    if (doneButton) {
+      doneButton.addEventListener('click', function () {
+        setEditing(false);
+        if (editButton) {
+          editButton.focus();
+        }
+      });
+    }
     if (editButton) {
       editButton.addEventListener('click', function () {
-        setEditing(!editing);
+        setEditing(true);
+        // The button is disabled while editing, so the keyboard goes on to Done.
+        if (doneButton) {
+          doneButton.focus();
+        }
       });
     }
     var reopen = false;

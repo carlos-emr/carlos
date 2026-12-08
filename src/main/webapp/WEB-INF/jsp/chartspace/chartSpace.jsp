@@ -198,6 +198,18 @@
 <fmt:message key="chartspace.edit.handleHint" var="csEdit_handleHint"/>
 <fmt:message key="chartspace.edit.percent" var="csEdit_percent"/>
 <fmt:message key="chartspace.edit.rowsValue" var="csEdit_rowsValue"/>
+<fmt:message key="chartspace.edit.addToHeader" var="csEdit_addToHeader"/>
+<fmt:message key="chartspace.edit.headerRow" var="csEdit_headerRow"/>
+<fmt:message key="chartspace.edit.headerRowLabel" var="csEdit_headerRowLabel"/>
+<fmt:message key="chartspace.edit.headerPatient" var="csEdit_headerPatient"/>
+<fmt:message key="chartspace.edit.headerControls" var="csEdit_headerControls"/>
+<fmt:message key="chartspace.edit.headerAdded" var="csEdit_headerAdded"/>
+<fmt:message key="chartspace.edit.headerRemoved" var="csEdit_headerRemoved"/>
+<fmt:message key="chartspace.edit.confirmRemoveName" var="csEdit_confirmRemoveName"/>
+<fmt:message key="chartspace.edit.headerEmptyRow" var="csEdit_headerEmptyRow"/>
+<fmt:message key="chartspace.edit.headerMove" var="csEdit_headerMove"/>
+<fmt:message key="chartspace.edit.headerRemove" var="csEdit_headerRemove"/>
+<fmt:message key="chartspace.edit.headerAddPicked" var="csEdit_headerAddPicked"/>
 <fmt:message key="chartspace.edit.colour" var="csEdit_colour"/>
 <fmt:message key="chartspace.edit.colourDefault" var="csEdit_colourDefault"/>
 <fmt:message key="chartspace.edit.bold" var="csEdit_bold"/>
@@ -309,23 +321,13 @@
 <fmt:message key="chartspace.layout.label" var="csLayoutLabel"/>
 <fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>
 <header class="cs-header" id="cs-header">
-    <div class="cs-header-row" data-row="0"></div>
-    <div class="cs-header-row" data-row="1" hidden></div>
-    <div class="cs-header-row" data-row="2" hidden></div>
-    <div id="cs-header-parts" hidden>
-    <%-- The page's one h1: when the layout leaves the name out of the header, it stays, visually hidden. --%>
-    <h1 class="cs-title" data-header-item="name"><carlos:encode value="${csPatientName}"/></h1>
-    <c:if test="${not empty csPatientAge}">
-        <span class="cs-patient-age" data-header-item="age"><carlos:encode value="${csPatientAge}"/></span>
-    </c:if>
-    <span id="cs-layout-name" class="cs-layout-name" data-header-item="layoutName"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csLayoutCustomised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span></span>
     <c:if test="${csCanEditLayout}">
-        <%-- The layout editor is a mode (chartspace-editor.js): the buttons after this one, the gears and
-             dragging appear only while it is on. They move with "Edit layout" as one header item. --%>
-        <span class="cs-edit-cluster" data-header-item="editLayout">
-        <button type="button" id="cs-layout-edit" class="btn btn-outline-secondary btn-sm" aria-pressed="false"><carlos:encode value="${csEdit_editLayout}"/></button>
+        <%-- The layout editor's controls (chartspace-editor.js): shown only while editing, always here at
+             the top of the patient bar, never among its items. Done turns editing off. --%>
+        <div id="cs-edit-bar" class="cs-edit-bar cs-edit-only">
+        <button type="button" id="cs-layout-done" class="btn btn-primary btn-sm"><carlos:encode value="${csEdit_doneEditing}"/></button>
         <%-- Switching preset replaces the provider's own layout (chartspace-editor.js asks first). --%>
-        <span class="cs-edit-only">
+        <span>
             <label class="visually-hidden" for="cs-layout-preset"><carlos:encode value="${csEdit_preset}"/></label>
             <select id="cs-layout-preset" class="form-select form-select-sm cs-layout-preset" title="<carlos:encode value="${csEdit_preset}" context="htmlAttribute"/>">
                 <c:forEach var="csPreset" items="${csLayoutPresets}">
@@ -334,14 +336,33 @@
                 </c:forEach>
             </select>
         </span>
-        <button type="button" id="cs-layout-sizes" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_sizes}"/></button>
-        <button type="button" id="cs-layout-add-widget" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_addWidget}"/></button>
-        <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm cs-edit-only" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
+        <button type="button" id="cs-layout-add-header" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_addToHeader}"/></button>
+        <button type="button" id="cs-layout-sizes" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_sizes}"/></button>
+        <button type="button" id="cs-layout-add-widget" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_addWidget}"/></button>
+        <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
         <c:if test="${csCanSaveClinicLayout}">
-            <button type="button" id="cs-layout-save-clinic" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_saveClinic}"/></button>
-            <button type="button" id="cs-layout-reset-clinic" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_resetClinic}"/></button>
+            <button type="button" id="cs-layout-save-clinic" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_saveClinic}"/></button>
+            <button type="button" id="cs-layout-reset-clinic" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_resetClinic}"/></button>
         </c:if>
         <span id="cs-layout-status" class="cs-layout-status" role="status" aria-live="polite"></span>
+        </div>
+    </c:if>
+    <div class="cs-header-row" data-row="0" data-empty="<carlos:encode value="${csEdit_headerEmptyRow}" context="htmlAttribute"/>"></div>
+    <div class="cs-header-row" data-row="1" data-empty="<carlos:encode value="${csEdit_headerEmptyRow}" context="htmlAttribute"/>" hidden></div>
+    <div class="cs-header-row" data-row="2" data-empty="<carlos:encode value="${csEdit_headerEmptyRow}" context="htmlAttribute"/>" hidden></div>
+    <div id="cs-header-parts" hidden>
+    <%-- The page's one h1: when the layout leaves the name out of the header, it stays, visually hidden. --%>
+    <h1 class="cs-title" data-header-item="name"><carlos:encode value="${csPatientName}"/></h1>
+    <c:if test="${not empty csPatientAge}">
+        <span class="cs-patient-age" data-header-item="age"><carlos:encode value="${csPatientAge}"/></span>
+    </c:if>
+    <span id="cs-layout-name" class="cs-layout-name" data-header-item="layoutName"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csLayoutCustomised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span></span>
+    <c:if test="${csCanEditLayout}">
+        <%-- The layout editor is a mode (chartspace-editor.js). This button turns it on; it is a header
+             item like any other, which every layout has and which may be moved, never taken out. While
+             editing it stays in its place, to be moved, and the editing controls are in #cs-edit-bar. --%>
+        <span class="cs-edit-cluster" data-header-item="editLayout">
+        <button type="button" id="cs-layout-edit" class="btn btn-outline-secondary btn-sm" aria-pressed="false"><carlos:encode value="${csEdit_editLayout}"/></button>
         </span>
     </c:if>
     <%-- Chart search (#4349, chartspace-search.js): filters the boxes as you type; "/" jumps here. --%>
@@ -481,6 +502,8 @@
             i18n: {
                 header: {
                     clickToCopy: '${carlos:forJavaScript(csHeader_clickToCopy)}',
+                    move: '${carlos:forJavaScript(csEdit_headerMove)}',
+                    remove: '${carlos:forJavaScript(csEdit_headerRemove)}',
                     copied: '${carlos:forJavaScript(csHeader_copied)}',
                     labels: {
                     name: '${carlos:forJavaScript(csHeader_name)}',
@@ -594,6 +617,15 @@
                     handleHint: '${carlos:forJavaScript(csEdit_handleHint)}',
                     percent: '${carlos:forJavaScript(csEdit_percent)}',
                     rowsValue: '${carlos:forJavaScript(csEdit_rowsValue)}',
+                    addToHeader: '${carlos:forJavaScript(csEdit_addToHeader)}',
+                    headerRow: '${carlos:forJavaScript(csEdit_headerRow)}',
+                    headerRowLabel: '${carlos:forJavaScript(csEdit_headerRowLabel)}',
+                    headerPatient: '${carlos:forJavaScript(csEdit_headerPatient)}',
+                    headerControls: '${carlos:forJavaScript(csEdit_headerControls)}',
+                    headerAdded: '${carlos:forJavaScript(csEdit_headerAdded)}',
+                    headerRemoved: '${carlos:forJavaScript(csEdit_headerRemoved)}',
+                    headerAddPicked: '${carlos:forJavaScript(csEdit_headerAddPicked)}',
+                    confirmRemoveName: '${carlos:forJavaScript(csEdit_confirmRemoveName)}',
                     colour: '${carlos:forJavaScript(csEdit_colour)}',
                     colourDefault: '${carlos:forJavaScript(csEdit_colourDefault)}',
                     bold: '${carlos:forJavaScript(csEdit_bold)}',

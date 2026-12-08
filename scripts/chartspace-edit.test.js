@@ -129,3 +129,36 @@ test('setSize sets one page size, checks it as the server does, and null puts ba
   assert.deepEqual(edit.setSize(edit.setSize(BASE, 'left', 40), 'right', 40).sizes, { left: 40, right: 30 });
   assert.deepEqual(edit.resetSizes(edit.setSize(sized, 'topColumns', 3)).sizes, {});
 });
+
+const HEAD = Object.assign({}, BASE, { header: [['name', 'age', 'editLayout', 'spacer', 'search'], ['hin', 'city']] });
+
+test('moveHeaderItem moves within a row, to another row, and to a new row, without changing its input', () => {
+  assert.deepEqual(edit.moveHeaderItem(HEAD, { row: 0, index: 0 }, { row: 0, index: 3 }).header[0],
+    ['age', 'editLayout', 'name', 'spacer', 'search'], 'index counted before the item is taken out');
+  assert.deepEqual(edit.moveHeaderItem(HEAD, { row: 1, index: 1 }, { row: 0, index: 0 }).header,
+    [['city', 'name', 'age', 'editLayout', 'spacer', 'search'], ['hin']]);
+  assert.deepEqual(edit.moveHeaderItem(HEAD, { row: 0, index: 4 }, { row: 2, index: 0 }).header,
+    [['name', 'age', 'editLayout', 'spacer'], ['hin', 'city'], ['search']], 'a third row');
+  assert.deepEqual(edit.moveHeaderItem(HEAD, { row: 1, index: 0 }, { row: 1, index: 99 }).header[1], ['city', 'hin']);
+  const emptied = edit.moveHeaderItem(edit.moveHeaderItem(HEAD, { row: 1, index: 0 }, { row: 0, index: 0 }),
+    { row: 1, index: 0 }, { row: 0, index: 0 });
+  assert.equal(emptied.header.length, 1, 'an emptied row goes');
+  assert.equal(edit.moveHeaderItem(HEAD, { row: 3, index: 0 }, { row: 0, index: 0 }), null);
+  assert.equal(edit.moveHeaderItem(HEAD, { row: 0, index: 0 }, { row: 3, index: 0 }), null, 'no fourth row');
+  assert.deepEqual(HEAD.header[0], ['name', 'age', 'editLayout', 'spacer', 'search'], 'input unchanged');
+});
+
+test('removeHeaderItem never takes out Edit layout; addHeaderItem adds once (the spacer once per row)', () => {
+  assert.equal(edit.removeHeaderItem(HEAD, { row: 0, index: 2 }), null);
+  assert.deepEqual(edit.removeHeaderItem(HEAD, { row: 0, index: 0 }).header[0], ['age', 'editLayout', 'spacer', 'search']);
+  assert.deepEqual(edit.addHeaderItem(HEAD, 'email', 1).header[1], ['hin', 'city', 'email']);
+  assert.deepEqual(edit.addHeaderItem(HEAD, 'spacer', 1).header[1], ['hin', 'city', 'spacer']);
+  assert.equal(edit.addHeaderItem(HEAD, 'spacer', 0), null);
+  assert.equal(edit.addHeaderItem(HEAD, 'hin', 0), null, 'already in the header');
+  assert.equal(edit.addHeaderItem(HEAD, 'bogus', 0), null);
+  assert.deepEqual(edit.addHeaderItem(HEAD, 'mrp', 2).header[2], ['mrp']);
+  const choices = edit.headerChoices(HEAD);
+  assert.ok(choices.includes('spacer') && choices.includes('email'));
+  assert.ok(!choices.includes('hin') && !choices.includes('editLayout'));
+  assert.deepEqual(edit.headerOf({}).length, 1, 'no header: the default');
+});

@@ -118,6 +118,29 @@
 button.cs-hd-value { cursor: copy; }
 a.cs-hd-value { text-decoration: underline; }
 .cs-hd-value.is-copied::after { content: " \2713 " attr(data-copied); font-weight: 400; }
+/* Header items in the layout editor (chartspace-header.js wraps each one): outside it the wrapper
+   takes no room and its grip and x do not show. While editing, each item is outlined with a grip
+   (drag it, or use the arrow keys) and an x ("Edit layout" has none); a space is named; empty rows
+   show as places to drop, to start another row. */
+.cs-hi { display: contents; }
+.cs-hi-grip, .cs-hi-remove { display: none; }
+.cs-header-spacer > span { display: none; }
+.cs-editing .cs-hi { display: inline-flex; align-items: center; gap: .125rem; padding: 0 .125rem; outline: 1px dashed rgba(0, 0, 0, .35); border-radius: 2px; }
+.cs-editing .cs-hi[data-header-item="spacer"] { margin-left: auto; }
+.cs-editing .cs-header-spacer > span { display: inline; font-size: .85em; opacity: .7; }
+.cs-editing :is(.cs-hi-grip, .cs-hi-remove) { display: inline-block; border: 0; background: none; padding: 0 .125rem; color: inherit; font: inherit; line-height: 1; }
+.cs-editing .cs-hi-grip { cursor: grab; }
+.cs-editing .cs-hi-remove { font-weight: 700; }
+.cs-editing :is(.cs-hi-grip, .cs-hi-remove):hover { background: rgba(255, 255, 255, .5); }
+.cs-editing .cs-header-row[hidden] { display: flex !important; min-height: 1.25rem; border: 1px dashed rgba(0, 0, 0, .3); border-radius: 2px; }
+.cs-editing .cs-header-row[hidden]::before { content: attr(data-empty); font-size: .85em; opacity: .7; padding: 0 .25rem; }
+.cs-hi.cs-hi-drop-before { box-shadow: -3px 0 0 var(--cs-link); }
+.cs-header-row.cs-row-drop { box-shadow: inset -3px 0 0 var(--cs-link); }
+.cs-header-choices { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
+.cs-header-choices .btn[aria-pressed="true"] { background: var(--cs-link); border-color: var(--cs-link); color: #fff; }
+/* The layout editor's controls: a fixed bar at the top of the patient bar, only while editing. */
+.cs-edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding-bottom: .125rem; border-bottom: 1px solid rgba(255, 255, 255, .45); }
+.cs-dialog-sub { font-size: .9rem; font-weight: 700; margin: .5rem 0 .25rem; }
 .cs-title { font-size: 1em; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .cs-patient-age { font-weight: 400; color: inherit; }
 .cs-layout-name { font-size: .92em; background: rgba(255, 255, 255, .35); border-radius: 999px; padding: 0 .5rem; }

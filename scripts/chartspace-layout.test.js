@@ -189,8 +189,9 @@ test('JSP offers the presets in the layout editor only, the current one selected
   const jsp = readJsp();
   const at = jsp.indexOf('id="cs-layout-preset"');
   assert.ok(at > -1, 'preset select present');
-  const wrapper = jsp.lastIndexOf('<span class="cs-edit-only">', at);
-  assert.ok(wrapper > -1 && at - wrapper < 400, 'inside an edit-only wrapper');
+  // In the layout editor's bar, shown only while editing.
+  const wrapper = jsp.lastIndexOf('<div id="cs-edit-bar" class="cs-edit-bar cs-edit-only">', at);
+  assert.ok(wrapper > -1 && at - wrapper < 900, 'inside the edit-only bar');
   assert.ok(jsp.includes("${csPreset.id() == csLayoutPresetId ? ' selected' : ''}"), 'current preset selected');
   assert.ok(jsp.indexOf('<c:if test="${csCanEditLayout}">') < wrapper, 'only for providers who can edit');
 });
@@ -213,10 +214,11 @@ test('CSS styles the patient age as normal-weight, name-coloured text', () => {
 test('JSP declares the core taglib only for the layout controls, and no redundant setLocale', () => {
   const jsp = readJsp();
   assert.equal(jsp.split('prefix="c"').length - 1, 1, 'core taglib declared once');
-  // Every core tag guards the age item (drawn only with an age), a layout control behind
-  // csCanEditLayout/csCanSaveClinicLayout, or the Ocean toolbar's loader behind csOceanScript.
+  // Every core tag guards the layout editor's bar (csCanEditLayout, with the clinic buttons behind
+  // csCanSaveClinicLayout), the age item (drawn only with an age), the Edit layout item, or the
+  // Ocean toolbar's loader behind csOceanScript.
   const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
-  assert.deepEqual(tests, ['not empty csPatientAge', 'csCanEditLayout', 'csCanSaveClinicLayout', 'csOceanScript']);
+  assert.deepEqual(tests, ['csCanEditLayout', 'csCanSaveClinicLayout', 'not empty csPatientAge', 'csCanEditLayout', 'csOceanScript']);
   // ...and the one c:forEach lists the presets inside the layout editor.
   assert.equal(jsp.split('<c:forEach').length - 1, 1, 'one c:forEach');
   assert.ok(jsp.includes('<c:forEach var="csPreset" items="${csLayoutPresets}">'), 'the preset choices');
