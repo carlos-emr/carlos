@@ -252,6 +252,8 @@ function boolean latestRotaNextDatePassed(Prevention prev) {
 
 // A rotavirus refusal or "ineligible" record, under any of the three names, dated on or after the latest dose given:
 // a decline of the next dose. One dated before the doses (declined, then accepted) does not stop the reminder.
+// "Dated" is the calendar day: the prevention page saves a date only, but an imported record can keep a time of day,
+// and a decline on the day of the dose counts whichever way the two times fall.
 function boolean rotaDeclinedSinceLastDose(Prevention prev) {
     String[] names = {"Rota", "Rota-1", "Rota-5"};
     java.util.Date lastDose = null;
@@ -264,12 +266,16 @@ function boolean rotaDeclinedSinceLastDose(Prevention prev) {
     if (lastDose == null) {
         return false;
     }
+    java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+    // Through epoch milliseconds: a java.sql.Date from the database refuses toInstant().
+    java.time.LocalDate lastDoseDay = java.time.Instant.ofEpochMilli(lastDose.getTime()).atZone(zone).toLocalDate();
     for (String name : names) {
         java.util.Vector records = prev.getPreventionData(name);
         for (int i = 0; i < records.size(); i++) {
             PreventionItem record = (PreventionItem) records.get(i);
             java.util.Date date = record.getDatePreformed();
-            if (!isDoseGiven(record) && date != null && !date.before(lastDose)) {
+            if (!isDoseGiven(record) && date != null
+                    && !java.time.Instant.ofEpochMilli(date.getTime()).atZone(zone).toLocalDate().isBefore(lastDoseDay)) {
                 return true;
             }
         }
