@@ -125,6 +125,11 @@ async function regenerate(page, filename) {
   await assertNotErrorPage(page, 'Regenerated OHIP disk');
   assert(await page.locator('form[name="form1"]').count() === 1,
     'Regeneration did not return to the diskette page; it failed (see the server log incident id)');
+  // A claim refused by validation returns this same page (HTTP 200, form1 present) with the
+  // banner, and leaves the file as it was: the byte comparisons below would then pass vacuously.
+  const refused = page.locator('#ohip-generation-validation');
+  assert(await refused.count() === 0,
+    `Regeneration was refused by claim validation: ${(await refused.first().innerText().catch(() => '')).trim()}`);
 }
 
 function assertFiledClaims(db, records, claims, when) {

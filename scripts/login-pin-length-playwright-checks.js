@@ -10,13 +10,16 @@
  * blanked every other one, so those providers could never sign in where a PIN is required.
  *
  * Asserted, with a throwaway account whose stored PIN is set to each length: the right five digit
- * and six digit PINs reach the schedule; a six digit PIN one digit off, and the right PIN followed
- * by a seventh digit, are refused as a wrong PIN is; the four digit PIN still works afterwards.
+ * and six digit PINs reach the schedule; the four digit PIN still works afterwards; a six digit
+ * PIN one digit off, and the right PIN followed by a seventh digit, are refused as a wrong PIN is.
  *
  * Requires: the PIN stored as typed (ENCRYPT_PIN off, the packaged default) and required for this
  * address; SKIPs otherwise, because the fixture could not then set a PIN by SQL.
  * Fixtures: a throwaway login (lib/throwaway-login-fixture.js); only its security.pin is changed,
- * and cleanup removes every row it owns. Two refused attempts are made, below any lockout.
+ * and cleanup removes every row it owns. The two refused attempts come last, after every sign-in
+ * that must succeed. They stay below the shipped lockout (login_max_failed_times=3); where the
+ * threshold, with failures already counted against this address, leaves less room, a refusal
+ * answered with the lockout message cannot be told from a wrong PIN and the check SKIPs.
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
@@ -57,18 +60,25 @@ async function workflow(s) {
     });
   }
 
-  await s.step('a six digit PIN one digit off, or with a seventh digit after it, is refused as a wrong PIN is', async () => {
-    setPin('482913');
-    const wrong = await attempt('482914', 'wrong');
-    h.assert(wrong === 'failed', `A six digit PIN one digit off was not refused (${wrong})`);
-    const longer = await attempt('4829130', 'seven');
-    h.assert(longer === 'failed', `The right PIN followed by a seventh digit was not refused (${longer})`);
-  });
-
   await s.step('the four digit PIN the account started with still signs in', async () => {
     setPin(config.testPin);
     const outcome = await attempt(config.testPin, 'four');
     h.assert(outcome === 'schedule', `The four digit PIN did not reach the schedule (${outcome})`);
+  });
+
+  // Last, so that a lockout they trip cannot refuse a sign-in this check needs to succeed.
+  await s.step('a six digit PIN one digit off, or with a seventh digit after it, is refused as a wrong PIN is', async () => {
+    setPin('482913');
+    const refused = async (pin, label, what) => {
+      const outcome = await attempt(pin, label);
+      if (outcome === 'locked') {
+        throw new h.SkipCheck(`${what} was answered with the lockout message: login_max_failed_times, with the`
+          + ' failures already counted for this address, leaves no room for two refused attempts');
+      }
+      h.assert(outcome === 'failed', `${what} was not refused (${outcome})`);
+    };
+    await refused('482914', 'wrong', 'A six digit PIN one digit off');
+    await refused('4829130', 'seven', 'The right PIN followed by a seventh digit');
   });
 }
 
