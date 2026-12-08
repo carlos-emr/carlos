@@ -38,6 +38,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterAll;
@@ -232,12 +233,28 @@ class CaseManagementOwnedNoteLockSaveIntegrationTest {
                 return 601L;
             }, id -> id));
             assertThat(saveStarted.await(30, TimeUnit.SECONDS)).isTrue();
-            Future<Integer> takeover = threads.submit(() -> write(em -> locks.claimIdle(observed.getId(), cutoff,
-                    new Date(now.getTime() + 300_000L), "999997", "192.0.2.8", "FAKE-other-provider", now)));
+            AtomicReference<Thread> taker = new AtomicReference<>();
+            CountDownLatch takeoverAttempting = new CountDownLatch(1);
+            Future<Integer> takeover = threads.submit(() -> write(em -> {
+                taker.set(Thread.currentThread());
+                takeoverAttempting.countDown();
+                return locks.claimIdle(observed.getId(), cutoff, new Date(now.getTime() + 300_000L), "999997",
+                        "192.0.2.8", "FAKE-other-provider", now);
+            }));
 
+            // Checkpoint: the takeover has started and reached its update of the lock row. Only
+            // then does "not finished yet" say that the row is held, not that the thread is slow.
+            assertThat(takeoverAttempting.await(30, TimeUnit.SECONDS)).as("the takeover started").isTrue();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            while (!claimingIdleLock(taker.get())) {
+                assertThat(takeover.isDone()).as("the lock changed hands while the save held its row").isFalse();
+                assertThat(System.nanoTime()).as("the takeover never reached its update").isLessThan(deadline);
+                Thread.sleep(5);
+            }
             assertThatThrownBy(() -> takeover.get(500, TimeUnit.MILLISECONDS))
                     .as("the lock must not change hands while the save holds its row")
                     .isInstanceOf(TimeoutException.class);
+            assertThat(claimingIdleLock(taker.get())).as("the takeover is still waiting in its update").isTrue();
             finishSave.countDown();
 
             assertThat(save.get(30, TimeUnit.SECONDS)).isEqualTo(601L);
@@ -253,6 +270,17 @@ class CaseManagementOwnedNoteLockSaveIntegrationTest {
         assertThat(after.getProviderNo()).isEqualTo("999997");
         assertThat(after.getSessionId()).isEqualTo("FAKE-other-provider");
         assertThat(after.getNoteId()).isEqualTo(601L);
+    }
+
+    /** Whether the thread is inside {@code claimIdle}: the update of the lock row, on either engine. */
+    private static boolean claimingIdleLock(Thread thread) {
+        for (StackTraceElement frame : thread.getStackTrace()) {
+            if (frame.getClassName().equals(CasemgmtNoteLockDaoImpl.class.getName())
+                    && frame.getMethodName().equals("claimIdle")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static CasemgmtNoteLock storeLock(Long noteId, String provider, String session) {

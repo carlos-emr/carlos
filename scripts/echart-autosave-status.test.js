@@ -432,7 +432,8 @@ function legacy() {
     open() {}
     setRequestHeader() {}
     send(body) { this.body = body; }
-    finish(code) { this.status = code; this.readyState = 4; this.onreadystatechange(); }
+    finish(code, headers = {}) { this.status = code; this.headers = headers; this.readyState = 4; this.onreadystatechange(); }
+    getResponseHeader(name) { return this.headers && name in this.headers ? this.headers[name] : null; }
     abort() { this.aborted = true; this.onabort(); }
   }
   const context = {
@@ -470,8 +471,10 @@ for (const code of [0, 403, 500]) {
   });
 }
 
+const LOCK_LOST = { 'X-Carlos-Note-Lock-Lost': 'true' };
+
 test('legacy lock conflict stops further autosaves and page teardown cancellation stays silent', () => {
-  const conflict = legacy(); conflict.context.autoSave(); conflict.requests[0].finish(409);
+  const conflict = legacy(); conflict.context.autoSave(); conflict.requests[0].finish(409, LOCK_LOST);
   conflict.context.autoSave();
   assert.equal(conflict.requests.length, 1); assert.equal(conflict.timers.length, 0);
   assert.equal(conflict.status.attributes['data-autosave-state'], 'conflict');
@@ -479,6 +482,25 @@ test('legacy lock conflict stops further autosaves and page teardown cancellatio
   assert.equal(teardown.timers.length, 0);
   assert.notEqual(teardown.status.attributes['data-autosave-state'], 'failed');
 });
+
+for (const [description, headers] of [['no lock header', {}], ['a lock header that is not true', { 'X-Carlos-Note-Lock-Lost': 'false' }]]) {
+  test(`legacy 409 with ${description} keeps autosaving: the lock is not known to be lost`, () => {
+    // A pending session handoff or a failed lock read answers 409 without the header. The lock is
+    // still this editor's, and its autosaves are what keep the lease from going idle.
+    const h = legacy(); h.context.autoSave(); h.requests[0].finish(409, headers);
+    assert.equal(h.context.legacyAutosaveStopped, false);
+    assert.equal(h.status.attributes['data-autosave-state'], 'failed');
+    assert.equal(h.status.textContent, labels.draftSaveFailedLabel);
+    assert.equal(h.activeTimers.size, 1, 'one retry is scheduled');
+    h.editor.value = 'Later H&P text';
+    h.timers.at(-1)();
+    assert.equal(h.requests.length, 2);
+    assert.equal(new URLSearchParams(h.requests[1].body).get('note'), 'Later H&P text');
+    h.requests[1].finish(200);
+    assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+    assert.equal(h.activeTimers.size, 1);
+  });
+}
 
 test('legacy persisted page restoration resumes one timer and saves the latest text after aborting the old transport', () => {
   const h = legacy(); h.context.autoSave();
@@ -519,7 +541,7 @@ test('legacy ordinary pageshow never restarts a hidden editor or replaces an exi
 
 for (const hide of [false, true]) {
   test(`legacy conflict remains stopped on persisted pageshow ${hide ? 'after pagehide' : 'without pagehide'}`, () => {
-    const h = legacy(); h.context.autoSave(); h.requests[0].finish(409);
+    const h = legacy(); h.context.autoSave(); h.requests[0].finish(409, LOCK_LOST);
     if (hide) h.listeners.pagehide();
     h.listeners.pageshow({ persisted: true });
     h.context.autoSave();
