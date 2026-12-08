@@ -12150,7 +12150,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owned FAKE- patient whose province and residential province are set by SQL before each open; cleanup removes the archive rows the saves leave and asserts they are gone. Skips where iso3166.2.enabled is off (the packaged default is on).",
+      "fixtures": "Owned FAKE- patient whose province and residential province are set by SQL before each open; cleanup removes the archive, extension and demographiccust rows the saves leave and asserts they are gone. Skips where iso3166.2.enabled is off (the packaged default is on).",
       "notes": "Pins #6986: a master record holding the bare codes an OSCAR 19 database and the CDS import store (BC, AB) opens on those provinces and saves them as CA-BC and CA-AB; OT and US, and CA-QC and CA-NS, are kept through a save. Before the fix every one of them was saved as Ontario."
     },
     {

@@ -17,7 +17,8 @@
  *
  * Requires: iso3166.2.enabled=true (the packaged default); SKIPs otherwise.
  * Fixtures: the owned FAKE- patient, whose provinces are set by SQL before each open; cleanup
- * removes the patient's archive rows and asserts they are gone.
+ * removes the archive, extension and demographiccust rows the saves leave and asserts they are
+ * gone. The owned-patient teardown does not remove demographiccust, which every save writes.
  */
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
@@ -44,11 +45,13 @@ async function workflow(s) {
   s.cleanup(() => {
     sql.execute(`DELETE FROM demographicExtArchive WHERE demographic_no=${patient};
       DELETE FROM demographicExt WHERE demographic_no=${patient};
-      DELETE FROM demographicArchive WHERE demographic_no=${patient}`);
+      DELETE FROM demographicArchive WHERE demographic_no=${patient};
+      DELETE FROM demographiccust WHERE demographic_no=${patient}`);
     h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM demographicArchive WHERE demographic_no=${patient})
       + (SELECT COUNT(*) FROM demographicExt WHERE demographic_no=${patient})
-      + (SELECT COUNT(*) FROM demographicExtArchive WHERE demographic_no=${patient})`) === '0',
-    'The patient\'s archive and extension rows were not removed');
+      + (SELECT COUNT(*) FROM demographicExtArchive WHERE demographic_no=${patient})
+      + (SELECT COUNT(*) FROM demographiccust WHERE demographic_no=${patient})`) === '0',
+    'The patient\'s archive, extension and demographiccust rows were not removed');
   });
   const stored = () => sql.value(`SELECT CONCAT(COALESCE(province,''),'|',COALESCE(residentialProvince,''))
     FROM demographic WHERE demographic_no=${patient}`);
