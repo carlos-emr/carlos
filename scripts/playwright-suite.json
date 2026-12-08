@@ -4516,6 +4516,34 @@
       "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician; its unique practitioner number keeps Generate to the owned claims) and two MSP claims on the workflow's own FAKE patient, made a BC patient; cleanup deletes every BC billing row of the patient and the physician and asserts each is gone. Records the clinic-wide Teleplan state first (the billactivity, log_teleplantx and teleplan_submission_link high-water marks and the teleplan_sequence property) and restores it at the end: it deletes the rows written after the record, once each is proven the run's (each batch written during the run, each log line an owned claim's or a batch header, each link a run batch's to an owned claim) and the HOME_DIR files those batches name (batch file names only, inside HOME_DIR), puts the sequence back or removes it, and asserts all of it. Needs HOME_DIR, the server's Teleplan output directory reachable from the runner (SKIP without it). The batch number and the sequence are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
+      "name": "billing-bc-teleplan-send-once",
+      "script": "scripts/billing-bc-teleplan-send-once-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "BC"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "TELEPLAN_FAKE_BROKER_PORT",
+        "HOME_DIR",
+        "DOCUMENT_DIR"
+      ],
+      "mutates": [
+        "provider",
+        "billactivity",
+        "teleplan_response_log",
+        "property:teleplan_username",
+        "property:teleplan_password",
+        "file:teleplan-home-dir",
+        "file:document-dir"
+      ],
+      "notes": "Issue #7011 and CodeRabbit on #7019: Send on the BC Teleplan submission page, against a fake Teleplan broker the check runs on 127.0.0.1 (nothing reaches MSP). A refused login uploads nothing and says so. An upload whose reply never comes leaves the batch unsent, says to check with MSP, and the page shows that warning beside the batch with Send again. A second window opened before that upload presses its plain Send: nothing logs in or uploads, and the page says an earlier upload is unconfirmed (that window never saw the first one's warning). Send again asks first; a dismissed question posts nothing. While one window's Send again is uploading, the other's is refused at once without logging in (the login now runs under the batch's lock), and the first marks the batch sent. The page then shows Sent with no warning. The broker counts every login and upload, and the run must make exactly 3 and 2. Before the fix the stale window's Send uploaded the batch a second time and the check failed at that step.",
+      "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician), one unsent billactivity batch naming it with a synthetic claim file in HOME_DIR, and a fake Teleplan account (the teleplan_username and teleplan_password property rows). Cleanup deletes the batch and its file, the teleplan_response_log rows written after its record (asserting there are no more than the broker's exchanges), the two account rows and, when DOCUMENT_DIR is set, the teleplan.msp response files TeleplanResponse left there during the run, and asserts each is gone. Needs TELEPLAN_FAKE_BROKER_PORT, with the server's TELEPLAN_URL at http://127.0.0.1:<port>/TeleplanBroker (SKIP without the variable, FAIL when the server never calls the broker), and HOME_DIR, the server's Teleplan output directory writable by this runner (SKIP without it). SKIPs when a Teleplan account is configured: it never sends with a real account, and its first Send uses the fake account with a login the broker refuses, so a server pointed at the real Teleplan uploads nothing. The Teleplan account and response log are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
       "name": "billing-bc-teleplan-sequence",
       "script": "scripts/billing-bc-teleplan-sequence-playwright-checks.js",
       "tiers": [

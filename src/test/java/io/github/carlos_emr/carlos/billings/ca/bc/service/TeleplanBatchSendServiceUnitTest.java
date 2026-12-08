@@ -66,7 +66,7 @@ class TeleplanBatchSendServiceUnitTest {
     @Test
     @DisplayName("an accepted upload marks the batch sent, after locking its row without waiting")
     void shouldMarkTheBatchSent_whenTeleplanAcceptsTheUpload() {
-        SendResult result = service.sendOnce(7, replying("SUCCESS", null));
+        SendResult result = service.sendOnce(7, null, replying("SUCCESS", null));
 
         assertThat(result.outcome()).isEqualTo(Outcome.SENT);
         assertThat(uploads).hasValue(1);
@@ -80,7 +80,7 @@ class TeleplanBatchSendServiceUnitTest {
     void shouldNotUpload_whenTheBatchIsAlreadySent() {
         batch.setStatus("S");
 
-        assertThat(service.sendOnce(7, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.ALREADY_SENT);
+        assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.ALREADY_SENT);
         assertThat(uploads).hasValue(0);
     }
 
@@ -90,7 +90,7 @@ class TeleplanBatchSendServiceUnitTest {
     void shouldNotUpload_whenTheBatchIsNeitherUnsentNorSent(String status) {
         batch.setStatus(status);
 
-        assertThat(service.sendOnce(7, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.NOT_FOUND);
+        assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.NOT_FOUND);
         assertThat(uploads).hasValue(0);
         assertThat(batch.getStatus()).isEqualTo(status);
     }
@@ -98,14 +98,14 @@ class TeleplanBatchSendServiceUnitTest {
     @Test
     @DisplayName("a missing batch is not found and nothing is uploaded")
     void shouldNotUpload_whenTheBatchIsMissing() {
-        assertThat(service.sendOnce(8, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.NOT_FOUND);
+        assertThat(service.sendOnce(8, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.NOT_FOUND);
         assertThat(uploads).hasValue(0);
     }
 
     @Test
     @DisplayName("Teleplan's refusal leaves the batch unsent with its messages")
     void shouldLeaveTheBatchUnsent_whenTeleplanRefusesTheUpload() {
-        SendResult result = service.sendOnce(7, replying("FAILURE", "Invalid file"));
+        SendResult result = service.sendOnce(7, null, replying("FAILURE", "Invalid file"));
 
         assertThat(result).isEqualTo(new SendResult(Outcome.REFUSED_BY_TELEPLAN, "Invalid file"));
         assertThat(batch.getStatus()).isEqualTo("A");
@@ -115,7 +115,7 @@ class TeleplanBatchSendServiceUnitTest {
     @Test
     @DisplayName("no reply at all is an unknown outcome, never a refusal, and the batch stays unsent")
     void shouldReportUnknown_whenTeleplanGivesNoReply() {
-        SendResult result = service.sendOnce(7, () -> {
+        SendResult result = service.sendOnce(7, null, () -> {
             uploads.incrementAndGet();
             return null;
         });
@@ -127,14 +127,14 @@ class TeleplanBatchSendServiceUnitTest {
     @Test
     @DisplayName("a reply without a result line is an unknown outcome")
     void shouldReportUnknown_whenTheReplyHasNoResult() {
-        assertThat(service.sendOnce(7, replying(null, null)).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+        assertThat(service.sendOnce(7, null, replying(null, null)).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
         assertThat(batch.getStatus()).isEqualTo("A");
     }
 
     @Test
     @DisplayName("an upload that fails part way is an unknown outcome, reported rather than thrown")
     void shouldReportUnknown_whenTheUploadThrows() {
-        SendResult result = service.sendOnce(7, () -> {
+        SendResult result = service.sendOnce(7, null, () -> {
             uploads.incrementAndGet();
             throw new IOException("synthetic read timeout");
         });
@@ -147,7 +147,7 @@ class TeleplanBatchSendServiceUnitTest {
     @Test
     @DisplayName("an upload that never reached Teleplan is reported as not sent, and the batch stays unsent")
     void shouldReportNotSent_whenTheUploadNeverReachedTeleplan() {
-        SendResult result = service.sendOnce(7, () -> {
+        SendResult result = service.sendOnce(7, null, () -> {
             uploads.incrementAndGet();
             throw new TeleplanNotSentException(new java.net.ConnectException("synthetic connection refused"));
         });
@@ -159,9 +159,105 @@ class TeleplanBatchSendServiceUnitTest {
     }
 
     @Test
+    @DisplayName("after an upload of unknown outcome only a Send again naming it uploads, and sending clears it")
+    void shouldUploadOnlyForTheSendAgainNamingIt_afterAnUploadOfUnknownOutcome() {
+        assertThat(service.sendOnce(7, null, replying(null, null)).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+        TeleplanBatchSendService.UnconfirmedSend unconfirmed = service.unconfirmedSends().get(7);
+        assertThat(unconfirmed).isNotNull();
+        assertThat(unconfirmed.at()).isNotNull();
+
+        assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
+                .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+        assertThat(service.sendOnce(7, unconfirmed.attempt() - 1, replying("SUCCESS", null)).outcome())
+                .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+        assertThat(uploads).hasValue(1);
+        assertThat(batch.getStatus()).isEqualTo("A");
+
+        assertThat(service.sendOnce(7, unconfirmed.attempt(), replying("SUCCESS", null)).outcome())
+                .isEqualTo(Outcome.SENT);
+        assertThat(uploads).hasValue(2);
+        assertThat(service.unconfirmedSends()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a second unknown outcome gets a new number, so a Send again offered for the first is refused")
+    void shouldRefuseASendAgainForAnOlderUpload_whenALaterOneIsAlsoUnconfirmed() {
+        service.sendOnce(7, null, replying(null, null));
+        long first = service.unconfirmedSends().get(7).attempt();
+        assertThat(service.sendOnce(7, first, () -> {
+            uploads.incrementAndGet();
+            throw new IOException("synthetic read timeout");
+        }).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+        long second = service.unconfirmedSends().get(7).attempt();
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(service.sendOnce(7, first, replying("SUCCESS", null)).outcome())
+                .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+        assertThat(uploads).hasValue(2);
+    }
+
+    @Test
+    @DisplayName("an upload that reached nothing or that Teleplan refused leaves the earlier warning in place")
+    void shouldKeepTheEarlierWarning_whenTheSendAgainDoesNotSendTheBatch() {
+        service.sendOnce(7, null, replying(null, null));
+        TeleplanBatchSendService.UnconfirmedSend unconfirmed = service.unconfirmedSends().get(7);
+
+        assertThat(service.sendOnce(7, unconfirmed.attempt(), replying("FAILURE", "Invalid file")).outcome())
+                .isEqualTo(Outcome.REFUSED_BY_TELEPLAN);
+        assertThat(service.sendOnce(7, unconfirmed.attempt(), () -> {
+            throw new TeleplanNotSentException(new java.net.ConnectException("synthetic connection refused"));
+        }).outcome()).isEqualTo(Outcome.NOT_SENT);
+
+        assertThat(service.unconfirmedSends()).containsEntry(7, unconfirmed);
+    }
+
+    @Test
+    @DisplayName("a commit failure the caller records blocks a plain Send of that batch only")
+    void shouldBlockOnlyThatBatch_whenTheCallerRecordsAnUnconfirmedUpload() {
+        BillActivity other = new BillActivity();
+        other.setStatus("A");
+        when(entityManager.find(BillActivity.class, 8, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
+                .thenReturn(other);
+
+        TeleplanBatchSendService.UnconfirmedSend recorded = service.recordUnconfirmed(7);
+
+        assertThat(service.unconfirmedSends()).containsOnlyKeys(7).containsEntry(7, recorded);
+        assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
+                .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+        assertThat(service.sendOnce(8, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.SENT);
+    }
+
+    @Test
+    @DisplayName("a batch found sent or gone drops its warning")
+    void shouldDropTheWarning_whenTheBatchIsAlreadySentOrGone() {
+        service.recordUnconfirmed(7);
+        batch.setStatus("S");
+        assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.ALREADY_SENT);
+        assertThat(service.unconfirmedSends()).isEmpty();
+
+        service.recordUnconfirmed(7);
+        batch.setStatus("D");
+        assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.NOT_FOUND);
+        assertThat(service.unconfirmedSends()).isEmpty();
+        assertThat(uploads).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("an unconfirmed upload's time cannot be changed through the record")
+    void shouldCopyTheTime_forAnUnconfirmedUpload() {
+        java.util.Date at = new java.util.Date(1_000L);
+        TeleplanBatchSendService.UnconfirmedSend unconfirmed = new TeleplanBatchSendService.UnconfirmedSend(5L, at);
+
+        at.setTime(2_000L);
+        unconfirmed.at().setTime(3_000L);
+
+        assertThat(unconfirmed.at()).hasTime(1_000L);
+    }
+
+    @Test
     @DisplayName("the send runs in one transaction, so the lock is held until the batch is marked sent")
     void shouldRunInOneTransaction_forTheWholeSend() throws Exception {
-        assertThat(TeleplanBatchSendService.class.getMethod("sendOnce", int.class,
+        assertThat(TeleplanBatchSendService.class.getMethod("sendOnce", int.class, Long.class,
                 TeleplanBatchSendService.BatchUpload.class).getAnnotation(Transactional.class)).isNotNull();
     }
 

@@ -40,8 +40,9 @@ class FakeElement {
   removeAttribute(name) { this.attributes.delete(name); }
 }
 
-// Loads the page script with carlosSubmitForm answering each submit with the next of `answers`.
-function loadPage(answers) {
+// Loads the page script with carlosSubmitForm answering each submit with the next of `answers`, and
+// window.confirm answering each question with the next of `confirms` (true when none are left).
+function loadPage(answers, confirms = []) {
   const submitted = [];
   const listeners = {};
   const links = [];
@@ -54,8 +55,13 @@ function loadPage(answers) {
       return links.filter((link) => link.getAttribute('data-send-label') !== null);
     },
   };
+  const asked = [];
   const window = {
     addEventListener: (type, listener) => { listeners[type] = listener; },
+    confirm: (question) => {
+      asked.push(question);
+      return confirms.length ? confirms.shift() : true;
+    },
   };
   const context = {
     document,
@@ -74,7 +80,7 @@ function loadPage(answers) {
     links.push(link);
     return link;
   };
-  return { context, submitted, listeners, newLink };
+  return { context, submitted, listeners, newLink, asked };
 }
 
 test('a double click on Send posts one Send', async () => {
@@ -138,4 +144,47 @@ test('Back to a cached page gives Send back without posting anything', () => {
 
 test('the Send link passes itself to the guard', () => {
   assert.match(PAGE, /onclick="sendTeleplanFile\('\$\{billAct\.id\}', this\);"/);
+});
+
+// An upload whose outcome CARLOS could not confirm is shown beside its batch with Send again, which names that
+// upload. The server refuses every other Send of the batch, so the user is asked first whether MSP confirmed the
+// earlier upload did not arrive.
+test('Send again names the unconfirmed upload once the user confirms', async () => {
+  const page = loadPage([]);
+  const link = page.newLink();
+  link.setAttribute('data-confirm', 'Send it again now?');
+
+  page.context.sendTeleplanFile('7', link, '1765000000123');
+
+  assert.deepEqual(page.asked, ['Send it again now?']);
+  assert.equal(page.submitted.length, 1);
+  assert.deepEqual(page.submitted[0].fields, { id: '7', method: 'sendFile', reconciledAttempt: '1765000000123' });
+});
+
+test('Send again posts nothing when the user does not confirm, and stays usable', () => {
+  const page = loadPage([], [false]);
+  const link = page.newLink();
+  link.setAttribute('data-confirm', 'Send it again now?');
+  const label = link.textContent;
+
+  page.context.sendTeleplanFile('7', link, '1765000000123');
+
+  assert.equal(page.submitted.length, 0);
+  assert.equal(link.textContent, label);
+  page.context.sendTeleplanFile('7', link, '1765000000123');
+  assert.equal(page.submitted.length, 1);
+});
+
+test('a plain Send asks nothing and names no upload', () => {
+  const page = loadPage([]);
+
+  page.context.sendTeleplanFile('7', page.newLink());
+
+  assert.deepEqual(page.asked, []);
+  assert.deepEqual(page.submitted[0].fields, { id: '7', method: 'sendFile' });
+});
+
+test('the Send again link asks first and names the upload the page warns about', () => {
+  assert.match(PAGE, /class="teleplan-send-again"\s+data-confirm="<carlos:encode value='\$\{sendAgainConfirm\}' context='htmlAttribute'\/>"/);
+  assert.match(PAGE, /onclick="sendTeleplanFile\('\$\{billAct\.id\}', this, '<carlos:encode value='\$\{unconfirmedAttempt\[billAct\.id\]\}' context='javaScriptAttribute'\/>'\);"/);
 });

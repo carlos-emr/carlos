@@ -50,6 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -71,6 +72,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     @Mock private LoggedInInfo loggedInInfo;
     @Mock private TeleplanAPI teleplanApi;
     @Mock private TeleplanResponse teleplanResponse;
+
+    /** How many times the last {@link #sendAsClinicBillingAdmin} logged in to Teleplan. */
+    private int teleplanLogins;
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -283,7 +287,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             verify(teleplanApi).putMSPFileForSend(sent.capture());
             assertThat(sent.getValue().toPath().toAbsolutePath().normalize())
                     .isEqualTo(homeDir.resolve("H1201231_120000_001").toAbsolutePath().normalize());
-            verify(sender).sendOnce(eq(7), any());
+            verify(sender).sendOnce(eq(7), any(), any());
             verify(legacyDao.constructed().getFirst(), org.mockito.Mockito.never()).setStatusToSent(any());
             assertThat(request.getAttribute("error")).isNull();
             assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
@@ -294,38 +298,66 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** A clinic-wide billing administrator is not checked, and the page it returns to offers All Providers. */
+    /**
+     * The login to Teleplan happens inside the send, under the batch's lock, and sends no claims: when it fails the
+     * page says nothing was sent. A clinic-wide billing administrator is not checked, and the page it returns to
+     * offers All Providers.
+     */
     @Test
-    void shouldReturnToTheSubmissionPageWithTheCallersScopes_whenTeleplanCannotBeReached() throws Exception {
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), nullable(String.class)))
-                .thenReturn(true);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("r"), nullable(String.class)))
-                .thenReturn(true);
-        var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
-        legacyBatch.setOhipfilename("H1201231_120000_001");
-        var batches = createAndRegisterMock(io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
-        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
+    void shouldSayNothingWasSent_whenTheLoginToTeleplanFails(@TempDir Path homeDir) throws Exception {
+        TeleplanBatchSendService sender = runningSender();
 
-        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
-                     mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
-                             (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
-                     (client, context) -> when(client.getTeleplanAPI("fake-user", "fake-pass"))
-                             .thenThrow(new IllegalStateException("unreachable")))) {
-            assertThat(postAs("999998", null, "sendFile", "42", "7")).isEqualTo("submission");
+        assertThat(sendAsClinicBillingAdmin(homeDir, true, true)).isEqualTo("submission");
 
-            assertThat(request.getAttribute("error")).isNotNull();
-            assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
-                    .isEqualTo(Boolean.TRUE);
-            assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE))
-                    .isEqualTo(new io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator.Scope(
-                            true, java.util.Set.of(), java.util.Set.of()));
-            verifyNoInteractions(batches);
-            verifyNoInteractions(sender);
-        }
+        assertThat(request.getAttribute("error")).isEqualTo("CARLOS could not log in to Teleplan, so nothing was "
+                + "sent. The batch is still shown as not sent and can be sent again. If this keeps happening, check "
+                + "the Teleplan user name and password set up in CARLOS.");
+        assertThat(teleplanLogins).isEqualTo(1);
+        verify(sender).sendOnce(eq(7), isNull(), any());
+        verify(teleplanApi, org.mockito.Mockito.never()).putMSPFileForSend(any(File.class));
+        verify(sender, org.mockito.Mockito.never()).recordUnconfirmed(org.mockito.ArgumentMatchers.anyInt());
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
+                .isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE))
+                .isEqualTo(new io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator.Scope(
+                        true, java.util.Set.of(), java.util.Set.of()));
+    }
+
+    /**
+     * Teleplan is logged in to only once the batch's lock is held: a Send refused because another holds it never
+     * waits on a login, so it cannot upload after the other's outcome turned out unknown.
+     */
+    @Test
+    void shouldNotLogIn_whenTheSendIsRefusedBeforeItsUpload(@TempDir Path homeDir) throws Exception {
+        answeringSender(new TeleplanBatchSendService.SendResult(
+                TeleplanBatchSendService.Outcome.EARLIER_SEND_UNCONFIRMED, null));
+
+        sendAsClinicBillingAdmin(homeDir);
+
+        assertThat(request.getAttribute("error")).isEqualTo("CARLOS could not confirm an earlier upload of this "
+                + "batch, so this Send sent nothing. Check with MSP whether those claims arrived. Only if they did "
+                + "not, use Send again beside the batch below.");
+        assertThat(teleplanLogins).isZero();
+        verify(teleplanApi, org.mockito.Mockito.never()).putMSPFileForSend(any(File.class));
+    }
+
+    /** Send again names the unconfirmed upload the page warned about; anything that is not a number names none. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "NONE", value = {
+            "1765000000123 | 1765000000123",
+            "' 42 '        | 42",
+            "abc           | NONE",
+            "''            | NONE"
+    })
+    @DisplayName("should pass on the upload a Send again names")
+    void shouldPassOnTheUpload_thatASendAgainNames(String posted, Long expected, @TempDir Path homeDir)
+            throws Exception {
+        TeleplanBatchSendService sender = uploadingSender(TeleplanBatchSendService.Outcome.SENT);
+        request.addParameter("reconciledAttempt", posted);
+
+        sendAsClinicBillingAdmin(homeDir);
+
+        verify(sender).sendOnce(eq(7), eq(expected), any());
     }
 
     /**
@@ -350,7 +382,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         sendAsClinicBillingAdmin(homeDir);
 
         assertThat(request.getAttribute("error")).isEqualTo(message);
-        verify(sender).sendOnce(eq(7), any());
+        verify(sender).sendOnce(eq(7), any(), any());
         verify(teleplanApi, org.mockito.Mockito.times(uploads ? 1 : 0)).putMSPFileForSend(any(File.class));
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
@@ -374,16 +406,16 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "false | This batch could not be sent just now, and nothing went to Teleplan. It may be being sent from another window: reload this page to see whether it is marked sent before trying again.",
+            "false | Another Send of this batch is still under way, so this one sent nothing. Wait for it to finish, then open the Teleplan submission page again: the batch will show as sent or, if CARLOS could not confirm that upload, with a warning beside it.",
             "true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice."
     })
     @DisplayName("should tell the user whether anything may have been sent when the send fails")
     void shouldSayWhetherAnythingWasSent_whenTheSendServiceThrows(boolean uploadStarted, String message,
             @TempDir Path homeDir) throws Exception {
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any())).thenAnswer(invocation -> {
+        when(sender.sendOnce(eq(7), any(), any())).thenAnswer(invocation -> {
             if (uploadStarted) {
-                invocation.<TeleplanBatchSendService.BatchUpload>getArgument(1).upload();
+                invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
                 throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
             }
             throw new jakarta.persistence.LockTimeoutException("synthetic lock wait timeout");
@@ -393,6 +425,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(request.getAttribute("error")).isEqualTo(message);
         verify(teleplanApi, org.mockito.Mockito.times(uploadStarted ? 1 : 0)).putMSPFileForSend(any(File.class));
+        assertThat(teleplanLogins).isEqualTo(uploadStarted ? 1 : 0);
+        // A commit that failed after Teleplan was sent the batch is remembered, so other windows cannot resend it.
+        verify(sender, org.mockito.Mockito.times(uploadStarted ? 1 : 0)).recordUnconfirmed(7);
     }
 
     /**
@@ -441,9 +476,26 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     /** Registers a send service that runs the upload it is given once and then reports {@code outcome}. */
     private TeleplanBatchSendService uploadingSender(TeleplanBatchSendService.Outcome outcome) {
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any())).thenAnswer(invocation -> {
-            invocation.<TeleplanBatchSendService.BatchUpload>getArgument(1).upload();
+        when(sender.sendOnce(eq(7), any(), any())).thenAnswer(invocation -> {
+            invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
             return new TeleplanBatchSendService.SendResult(outcome, null);
+        });
+        return sender;
+    }
+
+    /**
+     * Registers a send service that runs the upload it is given once and reports, as the real one does,
+     * {@code NOT_SENT} when it says nothing reached Teleplan and {@code SENT} when it returns.
+     */
+    private TeleplanBatchSendService runningSender() {
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
+        when(sender.sendOnce(eq(7), any(), any())).thenAnswer(invocation -> {
+            try {
+                invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
+            } catch (io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException _) {
+                return new TeleplanBatchSendService.SendResult(TeleplanBatchSendService.Outcome.NOT_SENT, null);
+            }
+            return new TeleplanBatchSendService.SendResult(TeleplanBatchSendService.Outcome.SENT, null);
         });
         return sender;
     }
@@ -451,20 +503,27 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     /** Registers a send service that answers {@code result} without uploading anything. */
     private TeleplanBatchSendService answeringSender(TeleplanBatchSendService.SendResult result) {
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any())).thenReturn(result);
+        when(sender.sendOnce(eq(7), any(), any())).thenReturn(result);
         return sender;
     }
 
     /** A clinic-wide billing administrator sends batch 7, whose claim file is under {@code homeDir}. */
     private String sendAsClinicBillingAdmin(Path homeDir) throws Exception {
-        return sendAsClinicBillingAdmin(homeDir, true);
+        return sendAsClinicBillingAdmin(homeDir, true, false);
+    }
+
+    /** As {@link #sendAsClinicBillingAdmin(Path, boolean, boolean)}, with a login that succeeds. */
+    private String sendAsClinicBillingAdmin(Path homeDir, boolean withClaimFile) throws Exception {
+        return sendAsClinicBillingAdmin(homeDir, withClaimFile, false);
     }
 
     /**
      * A clinic-wide billing administrator sends batch 7; its claim file is written under {@code homeDir} only when
-     * {@code withClaimFile} is set.
+     * {@code withClaimFile} is set, and the login to Teleplan fails when {@code loginFails} is. Records in
+     * {@link #teleplanLogins} how many times the action logged in.
      */
-    private String sendAsClinicBillingAdmin(Path homeDir, boolean withClaimFile) throws Exception {
+    private String sendAsClinicBillingAdmin(Path homeDir, boolean withClaimFile, boolean loginFails)
+            throws Exception {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), nullable(String.class)))
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("r"), nullable(String.class)))
@@ -484,9 +543,17 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
                      (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
              MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
-                     (client, context) -> when(client.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
+                     (client, context) -> {
+                         if (loginFails) {
+                             when(client.getTeleplanAPI("fake-user", "fake-pass"))
+                                     .thenThrow(new Exception("synthetic login refused"));
+                         } else {
+                             when(client.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi);
+                         }
+                     })) {
             String result = postAs("999998", null, "sendFile", "42", "7");
             verify(legacyDao.constructed().getFirst(), org.mockito.Mockito.never()).setStatusToSent(any());
+            teleplanLogins = service.constructed().size();
             return result;
         } finally {
             if (previousHome == null) CarlosProperties.getInstance().remove("HOME_DIR");

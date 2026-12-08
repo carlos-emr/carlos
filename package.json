@@ -381,6 +381,7 @@
     "test:billing-bc-legacy-teleplan-playwright": "node scripts/billing-bc-legacy-teleplan-playwright-checks.js",
     "test:billing-bc-legacy-teleplan-scope-playwright": "node scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js",
     "test:billing-bc-teleplan-file-playwright": "node scripts/billing-bc-teleplan-file-playwright-checks.js",
+    "test:billing-bc-teleplan-send-once-playwright": "node scripts/billing-bc-teleplan-send-once-playwright-checks.js",
     "test:billing-bc-teleplan-sequence-playwright": "node scripts/billing-bc-teleplan-sequence-playwright-checks.js",
     "test:billing-bc-bill-status-filters-playwright": "node scripts/billing-bc-bill-status-filters-playwright-checks.js",
     "test:billing-bc-invoice-list-bulk-settle-playwright": "node scripts/billing-bc-invoice-list-bulk-settle-playwright-checks.js",

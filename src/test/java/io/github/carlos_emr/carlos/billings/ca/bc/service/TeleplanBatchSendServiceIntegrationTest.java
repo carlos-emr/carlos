@@ -86,7 +86,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             assertThat(stored.getStatus()).isEqualTo("S");
             assertThat(stored.getSentDate()).isNotNull();
             // A Send after the first has finished finds the batch sent.
-            assertThat(sender.sendOnce(id, () -> {
+            assertThat(sender.sendOnce(id, null, () -> {
                 secondUploads.incrementAndGet();
                 return reply("SUCCESS");
             }).outcome()).isEqualTo(Outcome.ALREADY_SENT);
@@ -132,7 +132,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
         var uploading = new CountDownLatch(1);
         var teleplanAnswers = new CountDownLatch(1);
         try (var lockWait = lockWaitOutlastingTheTest(); var threads = Executors.newFixedThreadPool(2)) {
-            var first = threads.submit(() -> sender.sendOnce(id, () -> {
+            var first = threads.submit(() -> sender.sendOnce(id, null, () -> {
                 firstUploads.incrementAndGet();
                 uploading.countDown();
                 await(teleplanAnswers);
@@ -140,7 +140,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             }));
             try {
                 await(uploading);
-                var second = threads.submit(() -> sender.sendOnce(id, () -> {
+                var second = threads.submit(() -> sender.sendOnce(id, null, () -> {
                     secondUploads.incrementAndGet();
                     return reply("SUCCESS");
                 }));
@@ -209,21 +209,36 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @DisplayName("a batch whose upload outcome is unknown is committed unsent and can be sent once later")
+    @DisplayName("a batch whose upload outcome is unknown is committed unsent and is sent again only from its warning")
     void shouldLeaveTheBatchUnsent_whenTheUploadOutcomeIsUnknown() throws Exception {
         var tx = new TransactionTemplate(transactions);
         int id = insertUnsentBatch(tx);
         var sender = applicationContext.getAutowireCapableBeanFactory().createBean(TeleplanBatchSendService.class);
         try {
-            assertThat(sender.sendOnce(id, () -> null).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
-            assertThat(sender.sendOnce(id, () -> reply("FAILURE")).outcome())
+            assertThat(sender.sendOnce(id, null, () -> null).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+            TeleplanBatchSendService.UnconfirmedSend unconfirmed = sender.unconfirmedSends().get(id);
+            assertThat(unconfirmed).isNotNull();
+
+            // A Send from a page that did not show the warning (another window, a reload) uploads nothing.
+            var uploads = new java.util.concurrent.atomic.AtomicInteger();
+            assertThat(sender.sendOnce(id, null, () -> {
+                uploads.incrementAndGet();
+                return reply("SUCCESS");
+            }).outcome()).isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+            assertThat(uploads).hasValue(0);
+
+            // Send again for the upload the page warned about; Teleplan's refusal keeps the warning.
+            assertThat(sender.sendOnce(id, unconfirmed.attempt(), () -> reply("FAILURE")).outcome())
                     .isEqualTo(Outcome.REFUSED_BY_TELEPLAN);
+            assertThat(sender.unconfirmedSends()).containsEntry(id, unconfirmed);
             BillActivity unsent = tx.execute(status -> entityManager.find(BillActivity.class, id));
             assertThat(unsent.getStatus()).isEqualTo("A");
             assertThat(unsent.getSentDate()).isNull();
 
-            assertThat(sender.sendOnce(id, () -> reply("SUCCESS")).outcome()).isEqualTo(Outcome.SENT);
-            assertThat(sender.sendOnce(id, () -> reply("SUCCESS")).outcome()).isEqualTo(Outcome.ALREADY_SENT);
+            assertThat(sender.sendOnce(id, unconfirmed.attempt(), () -> reply("SUCCESS")).outcome())
+                    .isEqualTo(Outcome.SENT);
+            assertThat(sender.unconfirmedSends()).doesNotContainKey(id);
+            assertThat(sender.sendOnce(id, null, () -> reply("SUCCESS")).outcome()).isEqualTo(Outcome.ALREADY_SENT);
             assertThat(tx.execute(status -> entityManager.find(BillActivity.class, id)).getStatus()).isEqualTo("S");
         } finally {
             delete(tx, id);

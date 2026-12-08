@@ -57,6 +57,7 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.model.BillActivity" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -151,6 +152,20 @@
     pageContext.setAttribute("downloadableHtml", downloadableHtml);
     pageContext.setAttribute("sendableMsp", sendableMsp);
 
+    // An upload whose outcome CARLOS could not confirm is shown beside its batch, with Send again for that upload
+    // only (issue #7011). TeleplanBatchSendService refuses any other Send of the batch until it is sent, so a window
+    // that never showed this warning cannot upload the claims a second time.
+    Map<Integer, String> unconfirmedAttempt = new HashMap<Integer, String>();
+    Map<Integer, String> unconfirmedAt = new HashMap<Integer, String>();
+    java.text.SimpleDateFormat unconfirmedTime = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm");
+    for (Map.Entry<Integer, TeleplanBatchSendService.UnconfirmedSend> unconfirmed
+            : SpringUtils.getBean(TeleplanBatchSendService.class).unconfirmedSends().entrySet()) {
+        unconfirmedAttempt.put(unconfirmed.getKey(), String.valueOf(unconfirmed.getValue().attempt()));
+        unconfirmedAt.put(unconfirmed.getKey(), unconfirmedTime.format(unconfirmed.getValue().at()));
+    }
+    pageContext.setAttribute("unconfirmedAttempt", unconfirmedAttempt);
+    pageContext.setAttribute("unconfirmedAt", unconfirmedAt);
+
 %>
 <html>
 <head>
@@ -207,8 +222,14 @@
         // and shows that the upload is on its way, which can take a while.
         var teleplanSendStarted = false;
 
-        function sendTeleplanFile(id, link) {
+        // Send again (reconciledAttempt set) is offered only beside an upload CARLOS could not confirm; it names that
+        // upload, and the user first confirms that MSP did not receive it.
+        function sendTeleplanFile(id, link, reconciledAttempt) {
             if (teleplanSendStarted) {
+                return;
+            }
+            var question = link ? link.getAttribute('data-confirm') : null;
+            if (question && !window.confirm(question)) {
                 return;
             }
             teleplanSendStarted = true;
@@ -221,6 +242,9 @@
             form.method = 'post';
             form.action = '<%= request.getContextPath() %>/billing/CA/BC/ManageTeleplan';
             var fields = {id: id, method: 'sendFile'};
+            if (reconciledAttempt) {
+                fields.reconciledAttempt = reconciledAttempt;
+            }
             for (var key in fields) {
                 var input = document.createElement('input');
                 input.type = 'hidden';
@@ -341,6 +365,18 @@
             <td>${carlos:forHtml(billAct.updatedatetime)}&nbsp;</td>
             <td>${carlos:forHtml(billAct.claimrecord)}&nbsp;</td>
             <td><c:choose>
+                <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)
+                        && not empty unconfirmedAttempt[billAct.id]}">
+                    <fmt:message key="billing.bc.manageTeleplan.sendAgainConfirm" var="sendAgainConfirm"/>
+                    <span class="text-danger teleplan-unconfirmed"><fmt:message
+                            key="billing.bc.manageTeleplan.unconfirmedUpload"/>
+                        (<carlos:encode value="${unconfirmedAt[billAct.id]}"/>)</span><br>
+                    <a href="javascript:void(0);" class="teleplan-send-again"
+                       data-confirm="<carlos:encode value='${sendAgainConfirm}' context='htmlAttribute'/>"
+                       onclick="sendTeleplanFile('${billAct.id}', this, '<carlos:encode value='${unconfirmedAttempt[billAct.id]}' context='javaScriptAttribute'/>');">
+                        <fmt:message key="billing.bc.manageTeleplan.sendAgain"/>
+                    </a>
+                </c:when>
                 <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)}">
                     <a href="javascript:void(0);" onclick="sendTeleplanFile('${billAct.id}', this);">
                         Send

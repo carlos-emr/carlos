@@ -452,9 +452,16 @@ corrected by the upgrade.
   [#6944](https://github.com/carlos-emr/carlos/issues/6944)
 - Ontario: double-clicking a service code from row 10 of the code lists onward copies the
   code itself, not a code with a digit of the row number in front.
-- British Columbia: a Teleplan batch is sent to MSP at most once. A second Send of a batch
-  that is being sent is refused at once and uploads nothing, and every outcome tells the
-  user what happened, including a claim file the server cannot read (nothing is sent).
+- British Columbia: Send no longer uploads a Teleplan batch twice by accident. A batch marked
+  sent is never sent again, and a second Send of a batch that is being sent (a double click,
+  another window) is refused at once and uploads nothing. When CARLOS cannot confirm that
+  Teleplan received an upload, the batch stays unsent and the submission page shows a warning
+  beside it: check with MSP whether the claims arrived before sending it again, because a
+  resend after an upload that did arrive submits the claims twice. Until then the batch can be
+  sent again only from that warning's Send again, after confirming the check, and a Send from
+  a window opened before the upload sends nothing. CARLOS keeps that warning in memory, so a
+  restart clears it. Every outcome tells the user what happened, including a failed Teleplan
+  login and a claim file the server cannot read (nothing is sent).
   [#7011](https://github.com/carlos-emr/carlos/issues/7011)
 - British Columbia: a service time picked with the mouse reaches the bill.
   [#6937](https://github.com/carlos-emr/carlos/issues/6937)

@@ -63,6 +63,7 @@ import io.github.carlos_emr.carlos.entities.Billactivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MspErrorCodes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanCodesManager;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
@@ -460,12 +461,15 @@ public class ManageTeleplan2Action extends ActionSupport {
      *
      * <p>{@link TeleplanBatchSendService#sendOnce} holds the batch locked from its status check until it is marked
      * sent, and a second Send of the batch (a double click, another window) is refused at once rather than queued
-     * behind the first: it uploads nothing and the page asks the user to reload and see whether the batch is marked
-     * sent. A Send after the first has finished is told the batch was already sent. Every outcome returns to the
-     * submission page with a message, and a batch whose upload may have reached Teleplan without a confirmed reply
-     * stays unsent with a message asking the user to check with MSP before sending it again. A batch whose claim
-     * file cannot be read, or whose upload could not reach Teleplan at all, is not sent, and the page says so
-     * rather than asking the user to check with MSP.</p>
+     * behind the first: it uploads nothing and the page asks the user to wait for the other Send's message. Logging
+     * in to Teleplan happens inside that lock, so a second Send cannot wait on the login while the first uploads and
+     * then upload again. A Send after the first has finished is told the batch was already sent. Every outcome
+     * returns to the submission page with a message, and a batch whose upload may have reached Teleplan without a
+     * confirmed reply stays unsent with a message asking the user to check with MSP before sending it again. The page
+     * then shows that warning beside the batch and offers Send again, which posts the upload's number as
+     * {@code reconciledAttempt}; every other Send of the batch is refused until it is sent. A batch whose claim file
+     * cannot be read, or whose upload never reached Teleplan (the login failed, or Teleplan could not be reached), is
+     * not sent, and the page says so rather than asking the user to check with MSP.</p>
      */
     public String sendFile()
             throws Exception {
@@ -481,22 +485,6 @@ public class ManageTeleplan2Action extends ActionSupport {
         Billactivity b = (Billactivity) l.get(0);
         String filename = b.getOhipfilename();
         requireSendScope(loggedInInfo, filename);
-
-        TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
-        String[] userpass = dao.getUsernamePassword();
-        TeleplanService tService = new TeleplanService();
-        TeleplanAPI tAPI = null;
-        try {
-            tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
-        } catch (Exception e) {
-            log.debug("Failed to connect to Teleplan API in sendFile: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute("error", "Failed to connect to Teleplan. Please try again or contact support.");
-            GenerateTeleplanFile2Action.publishPageScopes(request, securityInfoManager, loggedInInfo);
-            return "submission";
-        }
-
-
-        //TODO: validate username - make sure url is not null
 
         CarlosProperties prop = CarlosProperties.getInstance();
         File homeDir = new File(prop.getProperty("HOME_DIR", ""));
@@ -520,11 +508,23 @@ public class ManageTeleplan2Action extends ActionSupport {
             return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendFileMissing");
         }
 
-        final TeleplanAPI teleplan = tAPI;
+        TeleplanBatchSendService sender = SpringUtils.getBean(TeleplanBatchSendService.class);
+        AtomicBoolean loginFailed = new AtomicBoolean(false);
         AtomicBoolean uploadStarted = new AtomicBoolean(false);
         TeleplanBatchSendService.SendResult sent;
         try {
-            sent = SpringUtils.getBean(TeleplanBatchSendService.class).sendOnce(batchId, () -> {
+            sent = sender.sendOnce(batchId, parseAttempt(request.getParameter("reconciledAttempt")), () -> {
+                // Logged in under the batch's lock: a second Send waiting here while this one uploaded could, once
+                // this upload's outcome turned out unknown, take the lock and upload the claims again.
+                TeleplanAPI teleplan;
+                try {
+                    String[] userpass = new TeleplanUserPassDAO().getUsernamePassword();
+                    teleplan = new TeleplanService().getTeleplanAPI(userpass[0], userpass[1]);
+                } catch (Exception e) {
+                    // The login sends no claims, so nothing of the batch reached Teleplan.
+                    loginFailed.set(true);
+                    throw new TeleplanNotSentException(e);
+                }
                 uploadStarted.set(true);
                 log.info("sending file");
                 return teleplan.putMSPFileForSend(f);
@@ -535,9 +535,11 @@ public class ManageTeleplan2Action extends ActionSupport {
             // sent failed, so Teleplan may hold the claims while the batch still reads unsent.
             log.warn("Teleplan send did not finish (upload started: {}): {}", uploadStarted.get(),
                     LogSafe.exceptionTrace(e));
-            return sendFinished(loggedInInfo, uploadStarted.get()
-                    ? "billing.bc.manageTeleplan.sendOutcomeUnknown"
-                    : "billing.bc.manageTeleplan.sendNotStarted");
+            if (uploadStarted.get()) {
+                sender.recordUnconfirmed(batchId);
+                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
+            }
+            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
         }
         log.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));
 
@@ -557,7 +559,11 @@ public class ManageTeleplan2Action extends ActionSupport {
                 }
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendRefused");
             case NOT_SENT:
-                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotDelivered");
+                return sendFinished(loggedInInfo, loginFailed.get()
+                        ? "billing.bc.manageTeleplan.sendLoginFailed"
+                        : "billing.bc.manageTeleplan.sendNotDelivered");
+            case EARLIER_SEND_UNCONFIRMED:
+                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendEarlierUnconfirmed");
             case OUTCOME_UNKNOWN:
             default:
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
@@ -571,6 +577,21 @@ public class ManageTeleplan2Action extends ActionSupport {
         }
         try {
             return Integer.valueOf(id.trim());
+        } catch (NumberFormatException _) {
+            return null;
+        }
+    }
+
+    /**
+     * The unconfirmed upload a Send again names, or {@code null} for a plain Send or a value that is not a number:
+     * a {@code null} is never taken as reconciling an upload, so a mangled value sends nothing.
+     */
+    private static Long parseAttempt(String attempt) {
+        if (attempt == null || attempt.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.valueOf(attempt.trim());
         } catch (NumberFormatException _) {
             return null;
         }
