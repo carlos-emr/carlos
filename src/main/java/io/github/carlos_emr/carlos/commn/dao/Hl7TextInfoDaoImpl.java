@@ -374,7 +374,8 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return findLabAndDocsViaMagic(providerNo, demographicNo, patientFirstName, patientLastName, patientHealthNumber, status, isPaged, page, pageSize, mixLabsAndDocs, isAbnormal, searchProvider, patientSearch, startDate, endDate, null);
     }
 
-    // S3776: this query body is unchanged from release/2026.08 b4c0dfc94e6.
+    // S3776: this query body is unchanged from release/2026.08 b4c0dfc94e6, apart from the
+    // Normal/Abnormal predicate added to the two patient-scoped shapes (#6926).
     // #5483 changes only encoding elsewhere in this file; restructuring this
     // permission-sensitive SQL builder needs its own behavior-preservation review.
     @SuppressWarnings({"unchecked", "java:S3776"})
@@ -424,6 +425,11 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         // otherwise an Any provider search lists the lab once per routing row (#5016). With Any
         // provider and All statuses, the routing status shown is then one of the lab's rows.
         String oneRowPerLabSql = " GROUP BY info.lab_no ";
+        // The Normal/Abnormal choice for the shapes that list one patient's labs, which applied
+        // neither: a provider filtering a patient's inbox to Abnormal saw every lab.
+        String abnormalSql = isAbnormal == null ? ""
+                : isAbnormal ? " AND info.result_status = 'A' "
+                : " AND (info.result_status IS NULL OR info.result_status != 'A') ";
 
         if (mixLabsAndDocs) {
             if ("0".equals(demographicNo)) {
@@ -471,6 +477,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " ) AS X "
                         + " WHERE X.lab_type = 'HL7' and X.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
                         + dateSql
+                        + abnormalSql
                         + oneRowPerLabSql
                         + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
                         + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
@@ -562,6 +569,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " ) AS X "
                         + " WHERE X.lab_type = 'HL7' and X.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
                         + dateSql
+                        + abnormalSql
                         + oneRowPerLabSql
                         + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
                         + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
