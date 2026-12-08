@@ -268,7 +268,9 @@ class DocumentLinkUnitTest {
                 "http://example.org/\\101", "http://example.org/\\01", "http://example.org/\\x4",
                 "http://example.org/\\x٤١", "http://example.org/\\uD800", "http://example.org/\\u",
                 "http://example.org/\\u12G4", "http://example.org/\\u{41", "http://example.org/\\u{110000}",
-                "http://example.org/\\u{}"
+                "http://example.org/\\u{}",
+                // Longer than any code point, including one a 32-bit wraparound would read as "A".
+                "http://example.org/\\u{FFFFFFFFFFFFFFFFFFFF}", "http://example.org/\\u{100000041}"
         })
         void shouldGiveNoRedirect_whenTheFormerAddressIsNotAnAcceptableWebLink(String literal) {
             assertThat(DocumentLink.upgradeLegacyRedirectHtml(formerPage(literal))).isEmpty();
