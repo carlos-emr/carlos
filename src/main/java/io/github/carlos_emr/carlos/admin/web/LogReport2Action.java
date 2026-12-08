@@ -168,11 +168,12 @@ public class LogReport2Action extends ActionSupport {
             String providerNo = request.getParameter("providerNo");
             boolean bAll = "*".equals(providerNo);
 
-            // Allowlist the content parameter — only known values pass through literally;
-            // everything else becomes a wildcard.
+            // Allowlist the content parameter: only "login" passes through literally.
+            // The page's "Admin" choice means every content type, as OSCAR 19 read it;
+            // no log row has the content "admin", so matching it literally listed nothing.
             String contentParam = request.getParameter("content");
             String content;
-            if ("login".equals(contentParam) || "admin".equals(contentParam)) {
+            if ("login".equals(contentParam)) {
                 content = contentParam;
             } else {
                 content = "%";
