@@ -609,7 +609,8 @@ class BillingOnSave2ActionUnitTest extends CarlosUnitTestBase {
         when(mockSaveService.saveBillingWithExtAndPayee(any(BillingClaimSubmissionService.BillingClaimSubmission.class),
                 any(),anyString(),any())).thenReturn(new BillingClaimSubmissionService.SaveResult(true,4321));
         when(mockCorrectionRecordService.getBillingNoStatusByBillNo("9")).thenReturn(java.util.List.of("9","O"));
-        when(mockCorrectionRecordService.deleteBilling("9","D","999998")).thenReturn(false,true);
+        when(mockCorrectionRecordService.unbillClaim(9,"999998")).thenReturn(
+                BillingCorrectionRecordService.UnbillOutcome.NOT_FOUND,BillingCorrectionRecordService.UnbillOutcome.DELETED);
         var props=org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
         when(props.getProperty("isNewONbilling","")).thenReturn("true");
         try(var singleton=mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
@@ -617,7 +618,7 @@ class BillingOnSave2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(newAction().execute()).isEqualTo("failure");assertThat(transactions.rollbacks).isEqualTo(1);
             repeatOf(mockRequest);assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(transactions.commits).isEqualTo(1);
-            verify(mockCorrectionRecordService,times(2)).deleteBilling("9","D","999998");
+            verify(mockCorrectionRecordService,times(2)).unbillClaim(9,"999998");
         }
     }
 
