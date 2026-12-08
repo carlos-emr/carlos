@@ -73,12 +73,15 @@ final class ClinicalSummaryGenerationPipeline {
             // A long chart's passes are independent; run them side by side, assembled in planned order.
             // Closing the pool waits for every pass, so nothing is in flight against the cache or agent on return.
             GenerationDeadline deadline = GenerationDeadline.current();
+            SummaryLaneGate.Lane lane = SummaryLaneGate.currentLane();
             try (ExecutorService pool = Executors.newFixedThreadPool(Math.min(PARALLEL_PASSES, requests.size()))) {
                 List<Future<List<JsonNode>>> futures = new ArrayList<>();
                 for (ObjectNode part : requests) {
                     futures.add(pool.submit(() -> {
                         // The pass runs under the generation's deadline: its model calls are cut to the time left (F3).
-                        try (GenerationDeadline.Scope ignored = deadline == null ? null : deadline.enter()) {
+                        // It also keeps the starting thread's lane, so prepared work never gains a clinician's priority.
+                        try (GenerationDeadline.Scope ignored = deadline == null ? null : deadline.enter();
+                                SummaryLaneGate.LaneScope laneScope = SummaryLaneGate.enter(lane)) {
                             List<JsonNode> own = new ArrayList<>();
                             run(snapshot, part, true, own);
                             return own;
