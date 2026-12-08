@@ -92,6 +92,18 @@ async function workflow(s) {
   const waitIssues = () => chart.waitForFunction(() => typeof issueUpdatesPending === 'undefined'
     || issueUpdatesPending === 0, null, { timeout: TIMEOUT });
 
+  /**
+   * The response to the next CaseManagementEntry POST of `method`. Start it before the click that
+   * sends the request: a waiter sees only responses that arrive after it starts, and the save a
+   * dialog answer sends can finish before the click returns. The no-op catch keeps a step that fails
+   * earlier from leaving the waiter's own timeout unhandled.
+   */
+  const nextEntry = method => {
+    const response = chart.waitForResponse(isEntry(method), { timeout: TIMEOUT });
+    response.catch(() => {});
+    return response;
+  };
+
   /** Clicks Edit on `noteId` with the given answer to every dialog; returns the dialogs seen. */
   async function editWithAnswer(noteId, accept, afterClick) {
     return h.withExpectedDialogs(chart, async () => {
@@ -128,8 +140,9 @@ async function workflow(s) {
 
   await s.step('Edit on note A with unsaved text in a new note: one question, the new note is saved, A opens', async () => {
     let saved;
+    const saving = nextEntry('ajaxsave');
     const dialogs = await editWithAnswer(noteA, true, async () => {
-      saved = await chart.waitForResponse(isEntry('ajaxsave'), { timeout: TIMEOUT });
+      saved = await saving;
       await waitVisible(chart.locator(`#n${noteA} textarea[name="caseNote_note"]`), 'note A editor');
       await waitIssues();
     });
@@ -154,8 +167,9 @@ async function workflow(s) {
     await opened.fill(`${loaded.trimEnd()}\n${addedA}`);
     await waitVisible(chart.locator(`#edit${noteB}`), 'note B Edit link');
     let saved;
+    const saving = nextEntry('ajaxsave');
     const dialogs = await editWithAnswer(noteB, true, async () => {
-      saved = await chart.waitForResponse(isEntry('ajaxsave'), { timeout: TIMEOUT });
+      saved = await saving;
       await waitVisible(chart.locator(`#n${noteB} textarea[name="caseNote_note"]`), 'note B editor');
       await waitIssues();
     });
@@ -180,9 +194,10 @@ async function workflow(s) {
     await openB.fill(`${loaded.trimEnd()}\n${textC}`);
     await waitVisible(chart.locator(`#edit${latestA}`), 'note A Edit link');
     const before = sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}`);
+    // The lock taken for note A is given back by a release POST.
+    const releasing = nextEntry('releaseNoteLock');
     const dialogs = await editWithAnswer(latestA, false, async () => {
-      // The lock taken for note A is given back by a release POST.
-      await chart.waitForResponse(isEntry('releaseNoteLock'), { timeout: TIMEOUT });
+      await releasing;
     });
     h.assert(dialogs.length === 1 && UNSAVED.test(dialogs[0].text),
       `Expected one save question, saw: ${JSON.stringify(dialogs.map(d => d.text))}`);
@@ -220,8 +235,8 @@ async function workflow(s) {
       }
     };
     chart.on('request', onRequest);
-    const saving = chart.waitForResponse(isEntry('ajaxsave'), { timeout: TIMEOUT });
-    const moving = chart.waitForResponse(isEntry('updateNoteLock'), { timeout: TIMEOUT });
+    const saving = nextEntry('ajaxsave');
+    const moving = nextEntry('updateNoteLock');
     let dialogs;
     let saved;
     try {

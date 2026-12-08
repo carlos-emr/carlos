@@ -51,6 +51,9 @@ async function workflow(s) {
 
   await s.step(`searching ${searchTerm} offers the brand name's drug class beside it`, async () => {
     await page.locator('#searchString').fill(searchTerm);
+    // The page opens with only Drug Classes ticked (setDefaults); brand names are searched only
+    // when Brand Names is ticked as well.
+    await page.locator('#type1').check();
     const [answer] = await Promise.all([page.waitForResponse(isPost('/rx/searchAllergy2'), { timeout: 60000 }),
       page.locator('#searchStringButton').click()]);
     h.assert(answer.status() === 200, `searchAllergy2 answered HTTP ${answer.status()}`);

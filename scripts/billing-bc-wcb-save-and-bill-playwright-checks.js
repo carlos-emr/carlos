@@ -64,10 +64,18 @@ async function workflow(s) {
     await h.assertNotErrorPage(page, 'WCB form');
     h.assert(await page.locator('input[name="saveandbill"]').count() === 1, 'The WCB form offers no Save and Bill');
     await page.locator('input[name="w_reporttype"][value="C"]').check();
+    // 19937 needs the whole form at Continue (WCB.verifyEverythingOnForm), the worker's address and
+    // city included; the harness patient has none for the form to fill them from.
     for (const [name, text] of [['w_empname', 'FAKE-PW Employer'], ['w_opaddress', '1 FAKE Way'], ['w_opcity', 'Vancouver'],
+      ['w_address', '2 FAKE Street'], ['w_city', 'Victoria'],
       ['w_emparea', '604'], ['w_empphone', '5550199'], ['w_diagnosis', 'FAKE diagnosis'], ['w_icd9', DX],
       ['w_feeitem', WCB_FORM_CODE], ['w_extrafeeitem', SECOND_CODE]]) {
       await page.locator(`input[name="${name}"]`).fill(text);
+    }
+    // The full form also needs these answers; the action's defaults (regular physician: yes) would
+    // require a duration the check does not enter.
+    for (const id of ['w_rphysician_N', 'w_work_N', 'w_capability_Y', 'w_rehab_N']) {
+      await page.locator(`#${id}`).evaluate((radio) => { radio.checked = true; });
     }
     await page.locator('#w_problem').fill('FAKE prior problem');
     await page.locator('#w_clinicinfo').fill('FAKE clinical information');

@@ -32,13 +32,20 @@ const { openOntarioBillForm } = require('./lib/billing-on-bill-form');
 
 async function workflow(s) {
   const { page } = await openOntarioBillForm(s, 'bill-form');
-  // Every code in the lists, with its row number read from its id ("sc" + row + code) and its text.
+  // Every code in the lists, with its row number read from its id ("sc" + row + code), its text, and
+  // the billing form whose lists hold it (the page renders every form's lists and shows only one).
   const spans = await page.locator('span[id^="sc"][ondblclick], span[id^="sc"][onDblClick]').evaluateAll(nodes => nodes
-    .map((node, index) => ({ index, row: Number((/^sc(\d+)/.exec(node.id) || [])[1]), code: node.textContent.trim(), id: node.id }))
-    .filter(entry => Number.isInteger(entry.row) && entry.code));
-  const first = spans.find(entry => entry.row === 0);
+    .map((node, index) => ({ index, row: Number((/^sc(\d+)/.exec(node.id) || [])[1]), code: node.textContent.trim(), id: node.id,
+      form: (/^group[123]_(.+)$/.exec((node.closest('div[id^="group"]') || {}).id || '') || [])[1] }))
+    .filter(entry => Number.isInteger(entry.row) && entry.code && entry.form));
   const late = spans.find(entry => entry.row >= 10 && entry.id === `sc${entry.row}${entry.code}`);
+  const first = late && spans.find(entry => entry.row === 0 && entry.form === late.form);
   if (!first || !late) throw new h.SkipCheck('No service code list on this install has 11 rows');
+  // Show the form that holds both codes, as choosing it from the form list does, unless it is the
+  // form the page opened with.
+  if (!await page.locator(`[id="group1_${late.form}"]`).isVisible()) {
+    await page.evaluate(form => window.toggleDiv(form, form, ''), late.form);
+  }
   const codeSpan = entry => page.locator('span[id^="sc"][ondblclick], span[id^="sc"][onDblClick]').nth(entry.index);
   const box = n => page.locator(`input[name="serviceCode${n}"]`);
 

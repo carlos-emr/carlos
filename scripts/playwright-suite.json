@@ -20772,8 +20772,13 @@
       ],
       "timeoutSec": 360,
       "env": [],
+      "mutates": [
+        "provider",
+        "security",
+        "secUserRole"
+      ],
       "notes": "#6921 (item 22): an appointment whose type is no longer listed keeps it on an unchanged save; choosing a type with no duration no longer writes undefined; Add Appointment keeps a posted unlisted type. Fails against both pages without the fix.",
-      "fixtures": "A throwaway login owning no appointments (lib/gap-provider-fixture.js) with one seeded appointment and the booking step 3 makes; one demo appointment type is read, never changed. Removed with archive rows."
+      "fixtures": "A throwaway login owning no appointments (lib/gap-provider-fixture.js) with one seeded appointment and the booking step 3 makes; one demo appointment type is read, never changed. Removed with archive rows. The throwaway login's provider, security and role rows are clinic-wide while the check runs. It must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "billing-bc-icons",
@@ -20804,7 +20809,8 @@
       "env": [],
       "mutates": [
         "billingservice",
-        "diagnosticcode"
+        "diagnosticcode",
+        "provider"
       ],
       "notes": "#6937 (item 13): start and end times picked with the mouse reach the hidden fields, the Continue post and billingmaster.",
       "fixtures": "One owned billing physician, one BC fee code and one diagnostic code described by the run marker. The fee and diagnostic code tables are clinic-wide, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). BC billing rows, codes and physician removed in cleanup."
@@ -20821,8 +20827,11 @@
       ],
       "timeoutSec": 300,
       "env": [],
+      "mutates": [
+        "provider"
+      ],
       "notes": "#6938: Save and Bill on a WCB form opens a WCB bill with the handed-over fee codes and diagnosis, and choosing the billing physician keeps the bill type.",
-      "fixtures": "One owned billing physician; the patient's wcb rows and BC billing rows, then the physician, removed in cleanup. Stops at the review; no bill is saved."
+      "fixtures": "One owned billing physician; the patient's wcb rows and BC billing rows, then the physician, removed in cleanup. Stops at the review; no bill is saved. The billing physician is a clinic-wide provider row while the check runs. It must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "billing-on-code-grid-double-click",
@@ -20928,8 +20937,11 @@
       ],
       "timeoutSec": 240,
       "env": [],
+      "mutates": [
+        "provider"
+      ],
       "notes": "BUG-D16-05: editing a tickler keeps its assignee when that provider has been made inactive.",
-      "fixtures": "One inactive provider (run marker as last name) and one tickler assigned to it; tickler, comment and history rows, then the provider, removed in cleanup."
+      "fixtures": "One inactive provider (run marker as last name) and one tickler assigned to it; tickler, comment and history rows, then the provider, removed in cleanup. The inactive provider is a clinic-wide provider row while the check runs. It must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "tickler-list-print",

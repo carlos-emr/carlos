@@ -30,6 +30,23 @@ const { waitForTicklerTable } = require('./tickler-forward-filters-playwright-ch
 
 const TIMEOUT = 30000;
 
+/**
+ * Shows the active ticklers of every provider, which includes the seeded one, whatever list view the
+ * test user saved: the page restores a saved status, provider, assignee and MRP. Create Report reloads
+ * the table with them and, unlike Save View, stores nothing. A choice the page does not offer (the
+ * multisite assignee list, say) is left as it is.
+ */
+async function showEveryActiveTickler(page) {
+  for (const [id, value] of [['ticklerview', 'A'], ['providerview', 'all'], ['assignedTo', 'all'], ['mrpview', 'all']]) {
+    const select = page.locator(`select#${id}`);
+    if (await select.count() === 1 && await select.locator(`option[value="${value}"]`).count() > 0) {
+      await select.selectOption(value);
+    }
+  }
+  await page.locator('#formSubmitBtn').click();
+  await waitForTicklerTable(page);
+}
+
 async function workflow(s) {
   const tickler = seedTickler(s, 'printed tickler');
   let list;
@@ -41,6 +58,7 @@ async function workflow(s) {
     list = opened.page;
     h.assert(h.pathOnly(list.url()).endsWith('/tickler/ViewTicklerMain'), 'The schedule Tickler link did not open the tickler list');
     await waitForTicklerTable(list);
+    await showEveryActiveTickler(list);
     await list.locator('#ticklerResults_filter input[type="search"]').fill(tickler.message);
     await row().waitFor({ state: 'visible', timeout: TIMEOUT });
     h.assert(await list.locator('.searchBox').first().isVisible(), 'The search box is not shown on screen');
