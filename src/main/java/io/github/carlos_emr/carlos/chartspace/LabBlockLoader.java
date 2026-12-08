@@ -84,6 +84,9 @@ public class LabBlockLoader implements ChartSpaceBlockLoader {
         List<LabResultData> labs = new ArrayList<>(reads.latestLabs(info, demographicNo));
         Collections.sort(labs);
         String providerNo = info.getLoggedInProviderNo();
+        // Which labs this provider has read, in one query rather than one per lab.
+        java.util.Set<String> read = reads.readSegments(providerNo,
+                labs.stream().map(LabResultData::getSegmentID).toList());
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (LabResultData lab : labs) {
             Date date = reads.serviceDate(info, lab);
@@ -91,7 +94,7 @@ public class LabBlockLoader implements ChartSpaceBlockLoader {
             if (lab.isAbnormal()) {
                 flags.add(RowFlag.ABNORMAL);
             }
-            if (!reads.hasRead(providerNo, lab.getSegmentID())) {
+            if (!read.contains(lab.getSegmentID())) {
                 flags.add(RowFlag.UNREAD);
             }
             rows.add(new RowBlockDto.Row(displayName(lab), "",
@@ -136,13 +139,31 @@ public class LabBlockLoader implements ChartSpaceBlockLoader {
         /** The lab's service date, else its stored date; {@code null} when neither is known. */
         Date serviceDate(LoggedInInfo info, LabResultData lab);
 
-        boolean hasRead(String providerNo, String segmentId);
+        /** The lab segment ids, of those given, the provider has opened (an audit "read" entry). */
+        java.util.Set<String> readSegments(String providerNo, java.util.Collection<String> segmentIds);
     }
 
-    /** The legacy box's reads. Stateless: the loader is a shared bean. */
+    /**
+     * The legacy box's reads. The loader is a shared bean: nothing about one provider's view is kept
+     * here, only each HL7 lab version's service date (see {@link #serviceDates}).
+     */
     static final class LegacyLabReads implements LabReads {
 
+        /** How long a parsed service date is kept, and how many. */
+        static final java.time.Duration DATE_KEEP = java.time.Duration.ofHours(1);
+        static final int DATE_ENTRIES = 20_000;
+
         private final OscarLogDao oscarLogDao;
+        /**
+         * Service dates of HL7 lab versions, by segment id. Finding one means parsing the stored
+         * message (several ms each, so most of this box's time for a patient with many labs). A
+         * stored version does not change: a corrected result arrives as a new version with its own
+         * segment id. Only dates found are kept, so a failed read is tried again next time. Kept in
+         * this server's memory only, never sent anywhere but the page that shows the lab.
+         */
+        private final com.github.benmanes.caffeine.cache.Cache<String, Date> serviceDates =
+                com.github.benmanes.caffeine.cache.Caffeine.newBuilder().expireAfterWrite(DATE_KEEP)
+                        .maximumSize(DATE_ENTRIES).build();
 
         LegacyLabReads(OscarLogDao oscarLogDao) {
             this.oscarLogDao = oscarLogDao;
@@ -157,13 +178,23 @@ public class LabBlockLoader implements ChartSpaceBlockLoader {
 
         @Override
         public Date serviceDate(LoggedInInfo info, LabResultData lab) {
-            Date date = new EctDisplayLabAction22Action.ServiceDateLoader(lab).determineResultDate(info);
-            return date != null ? date : lab.getDateObj();
+            Date date = null;
+            if (LabResultData.HL7TEXT.equals(lab.labType) && lab.getSegmentID() != null) {
+                // Only HL7 labs have a message to parse (ServiceDateLoader.getLocalHandler).
+                date = serviceDates.getIfPresent(lab.getSegmentID());
+                if (date == null) {
+                    date = new EctDisplayLabAction22Action.ServiceDateLoader(lab).determineResultDate(info);
+                    if (date != null) {
+                        serviceDates.put(lab.getSegmentID(), date);
+                    }
+                }
+            }
+            return date != null ? new Date(date.getTime()) : lab.getDateObj();
         }
 
         @Override
-        public boolean hasRead(String providerNo, String segmentId) {
-            return oscarLogDao.hasRead(providerNo, "lab", segmentId);
+        public java.util.Set<String> readSegments(String providerNo, java.util.Collection<String> segmentIds) {
+            return oscarLogDao.findReadContentIds(providerNo, "lab", segmentIds);
         }
     }
 }

@@ -324,8 +324,8 @@ class RecordBlockLoadersUnitTest {
                 }
 
                 @Override
-                public boolean hasRead(String providerNo, String reportId) {
-                    return "4".equals(reportId);
+                public java.util.Set<String> readReports(String providerNo, java.util.Collection<String> reportIds) {
+                    return reportIds.stream().filter(reportId -> "4".equals(reportId)).collect(java.util.stream.Collectors.toSet());
                 }
             });
 

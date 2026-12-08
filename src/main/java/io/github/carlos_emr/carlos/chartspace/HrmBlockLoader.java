@@ -63,8 +63,8 @@ public class HrmBlockLoader implements ChartSpaceBlockLoader {
             }
 
             @Override
-            public boolean hasRead(String providerNo, String reportId) {
-                return oscarLogDao.hasRead(providerNo, "hrm", reportId);
+            public java.util.Set<String> readReports(String providerNo, java.util.Collection<String> reportIds) {
+                return oscarLogDao.findReadContentIds(providerNo, "hrm", reportIds);
             }
         });
     }
@@ -86,15 +86,21 @@ public class HrmBlockLoader implements ChartSpaceBlockLoader {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
         List<RowBlockDto.Row> rows = new ArrayList<>();
+        List<Map<String, ?>> reports = new ArrayList<>();
         for (Map<String, ?> report : reads.reports(info, String.valueOf(demographicNo))) {
-            String id = String.valueOf(report.get("id"));
-            if (!id.matches("\\d+")) {
-                continue;
+            if (String.valueOf(report.get("id")).matches("\\d+")) {
+                reports.add(report);
             }
+        }
+        // Which reports this provider has read, in one query rather than one per report.
+        java.util.Set<String> read = reads.readReports(info.getLoggedInProviderNo(),
+                reports.stream().map(report -> String.valueOf(report.get("id"))).toList());
+        for (Map<String, ?> report : reports) {
+            String id = String.valueOf(report.get("id"));
             String name = report.get("name") == null ? "" : String.valueOf(report.get("name"));
             Object stored = report.get("report_date");
             String date = stored != null && DAY.matcher(String.valueOf(stored)).matches() ? String.valueOf(stored).substring(0, 10) : "";
-            List<RowFlag> flags = reads.hasRead(info.getLoggedInProviderNo(), id) ? List.of() : List.of(RowFlag.UNREAD);
+            List<RowFlag> flags = read.contains(id) ? List.of() : List.of(RowFlag.UNREAD);
             rows.add(new RowBlockDto.Row(name, "", date, name, "/hospitalReportManager/Display?id=" + id + "&segmentID=" + id
                     + "&demographicNo=" + demographicNo, flags));
         }
@@ -109,6 +115,7 @@ public class HrmBlockLoader implements ChartSpaceBlockLoader {
 
         List<? extends Map<String, ?>> reports(LoggedInInfo info, String demographicNo);
 
-        boolean hasRead(String providerNo, String reportId);
+        /** The report ids, of those given, the provider has opened (an audit "read" entry). */
+        java.util.Set<String> readReports(String providerNo, java.util.Collection<String> reportIds);
     }
 }

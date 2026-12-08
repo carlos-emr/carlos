@@ -59,6 +59,17 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
 
     public boolean hasRead(String providerNo, String content, String contentId);
 
+    /**
+     * {@link #hasRead} for many items at once: which of {@code contentIds} the provider has a read
+     * entry for. One query per {@value OscarLogDaoImpl#READ_BATCH} ids, instead of one per item.
+     *
+     * @param providerNo the provider
+     * @param content    the content type, such as {@code lab} or {@code hrm}
+     * @param contentIds the items; {@code null} ids are ignored
+     * @return the ids, of those given, that have a read entry; never {@code null}
+     */
+    public java.util.Set<String> findReadContentIds(String providerNo, String content, java.util.Collection<String> contentIds);
+
     public List<OscarLog> findByActionAndData(String action, String data);
 
     public List<OscarLog> findByAction(String action, int start, int length, String orderBy, String orderByDirection);
