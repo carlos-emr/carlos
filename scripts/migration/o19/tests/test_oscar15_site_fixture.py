@@ -26,7 +26,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 SITE = Path(__file__).resolve().parents[1] / "fixtures" / "oscar15-site"
 
@@ -151,16 +150,17 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
     run left aside. Nothing here touches the real expected/."""
 
     def setUp(self):
+        # load_reproduce() runs reproduce.py into a module of this test's
+        # own, so pointing it at a scratch directory changes nothing that
+        # any other test sees
         self.reproduce = load_reproduce()
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.here = Path(scratch.name) / "oscar15-site"
         self.here.mkdir(mode=0o755)
         self.expected = self.here / "expected"
-        for name, value in (("HERE", self.here), ("EXPECTED", self.expected)):
-            patcher = mock.patch.object(self.reproduce, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        self.reproduce.HERE = self.here
+        self.reproduce.EXPECTED = self.expected
         self.out = Path(scratch.name) / "run"
         self.out.mkdir()
         self.write_set(self.out, "new")
@@ -173,14 +173,19 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
             (directory / name).write_text(marker + " " + name + "\n",
                                           encoding="utf-8")
 
+    @contextlib.contextmanager
     def held(self, mode):
-        """Another run's hold on the fixture directory, as a descriptor of
-        its own: flock locks belong to the open file, so two in one process
-        exclude each other as two processes would."""
+        """Another run's hold on the fixture directory for the length of
+        the with block, on a descriptor of its own: flock locks belong to
+        the open file, so two in one process exclude each other as two
+        processes would."""
         fd = os.open(self.here, os.O_RDONLY)
-        self.addCleanup(os.close, fd)
-        fcntl.flock(fd, mode)
-        return fd
+        try:
+            fcntl.flock(fd, mode)
+            yield
+        finally:
+            # closing the descriptor releases the lock
+            os.close(fd)
 
     def beside(self):
         return sorted(p.name for p in self.here.iterdir() if p.name != "expected")
@@ -204,22 +209,22 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
     def test_a_second_writer_is_refused_at_once_and_changes_nothing(self):
         self.write_set(self.expected, "old")
         for mode in (fcntl.LOCK_SH, fcntl.LOCK_EX):
-            with self.subTest(mode=mode):
-                fd = self.held(mode | fcntl.LOCK_NB)
+            with self.subTest(mode=mode), self.held(mode | fcntl.LOCK_NB):
                 with self.assertRaises(SystemExit) as refused:
                     self.reproduce.write_expected(self.out)
                 self.assertIn("in use", str(refused.exception))
-                fcntl.flock(fd, fcntl.LOCK_UN)
         self.assertEqual((self.expected / "adaptation-ledger.txt").read_text(
             encoding="utf-8"), "old adaptation-ledger.txt\n")
         self.assertEqual(self.beside(), [])
 
     def test_checks_share_the_lock_and_a_writer_holds_it_alone(self):
         self.write_set(self.expected, "new")
-        self.held(fcntl.LOCK_SH | fcntl.LOCK_NB)
-        # another check does not wait for this one
-        code, printed = self.quietly(self.reproduce.check_expected, self.out)
-        self.assertEqual(code, 0, printed)
+        with self.held(fcntl.LOCK_SH | fcntl.LOCK_NB):
+            # another check does not wait for this one
+            code, printed = self.quietly(self.reproduce.check_expected,
+                                         self.out)
+            self.assertEqual(code, 0, printed)
+        # a check's own hold refuses a writer
         with (self.reproduce.expected_lock(exclusive=False),
               self.assertRaises(SystemExit),
               self.reproduce.expected_lock(exclusive=True)):
