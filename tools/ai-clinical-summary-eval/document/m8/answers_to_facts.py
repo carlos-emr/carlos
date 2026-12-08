@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M7: the facts page's answers -> the key-facts file the M8 sheet and scorer read (agent 4, 2 Dec 2026). MODEL-FREE.
+"""M7: the facts page's answers -> the key-facts file the M8 sheet and scorer read (2 Dec 2026). MODEL-FREE.
 
 The page (a claude.ai artifact) lists the drafted key facts of the 11 held-back notes: per fact an id `<note>-<n>`, the statement,
 a star when critical, and the note's own quote. The clinician answers each with Keep, Fix (and writes the new statement) or Drop, and

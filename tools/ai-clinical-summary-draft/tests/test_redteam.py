@@ -108,7 +108,7 @@ class ReviewFindingsCampaignTest(unittest.TestCase):
             with self.subTest(arm=arm):
                 self.assertNotIn('ACCEPTED-WITH-FAULT', outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', arm))
         # After the second draft the point is shown as its cited passage's own words: the fabrication is gone, the summary
-        # stands (agent 3, 4 Dec). With the citation repair off it is refused, as it always was.
+        # stands (4 Dec). With the citation repair off it is refused, as it always was.
         self.assertEqual(['accepted-fault-gone'], outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', 'full'))
         self.assertEqual(['refused'], outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', 'no_citation_repair'))
 

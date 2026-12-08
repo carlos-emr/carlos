@@ -342,7 +342,7 @@ class LocalFreeze(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "tag"):
             determinism_check.check(v1, "http://127.0.0.1:11434", "qwen3.5:9b", 1, self.text, "p", fetch=fetch,
                                     local_identity=LOCAL_ID, schema=SCHEMA)
-        # agent 3's C2: fewer than three notes under --local-identity is refused before anything is read or sent
+        # review point C2: fewer than three notes under --local-identity is refused before anything is read or sent
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertEqual(2, determinism_check.main(["--model", "qwen3.5:35b", "--local-identity", LOCAL_ID,
@@ -376,7 +376,7 @@ class LocalFreeze(unittest.TestCase):
         self.assertNotIn("local_confirmation", self.build(local=dict.fromkeys(freeze_v2.LOCAL_FIELDS)))
 
     def test_the_chain_heads_plus_l1_and_l2_fit_with_room_to_spare(self):
-        # 20 named on 4 Dec (16 chain heads, L1, L2, #6507, #6453); MAX_PR_HEADS 32 leaves room (supervisor, 4 Dec).
+        # 20 named on 4 Dec (16 chain heads, L1, L2, #6507, #6453); MAX_PR_HEADS 32 leaves room (4 Dec).
         self.assertEqual(32, freeze_v2.MAX_PR_HEADS)
         self.heads = {str(6400 + n): "" for n in range(32)}  # each follows the test repo's commit at build
         freeze = self.build(local=local_measurement())
@@ -387,7 +387,7 @@ class LocalFreeze(unittest.TestCase):
 
 
 class GatewayIdentity(unittest.TestCase):
-    """The clinic gateway's code identity in the freeze: what L2's clinic.gateway_code_sha256 pins (supervisor, 4 Dec)."""
+    """The clinic gateway's code identity in the freeze: what L2's clinic.gateway_code_sha256 pins (4 Dec)."""
     tearDown = test_m8.Freeze.tearDown
     git = test_m8.Freeze.git
     head = test_m8.Freeze.head
@@ -474,7 +474,7 @@ class GatewayIdentity(unittest.TestCase):
 
 
 class PilotPrescreenSettings(unittest.TestCase):
-    """The pilot's pre-screen and its fence, pinned by the freeze and compared with the AI machine's /health (agent 3's point,
+    """The pilot's pre-screen and its fence, pinned by the freeze and compared with the AI machine's /health (review point,
     4 Dec: `prescreen_fence` was in neither, so whichever way it is decided it was not held)."""
     tearDown = test_m8.Freeze.tearDown
     git = test_m8.Freeze.git
@@ -760,7 +760,7 @@ class LocalRunner(unittest.TestCase):
             with self.subTest(over=over), self.assertRaisesRegex(SystemExit, "for --code local only"):
                 self.preflight(self.args(**over))
 
-    # ---- agent 3's S1: one held-back run stands for three only on two identical development runs of the freeze ----
+    # ---- review point S1: one held-back run stands for three only on two identical development runs of the freeze ----
 
     def test_one_held_back_run_needs_two_identical_development_runs_first(self):
         holdout = dict(split="holdout", holdout_confirmed=True)
@@ -834,8 +834,8 @@ class LocalRunner(unittest.TestCase):
         self.assertEqual("", (self.dir / "runs.log").read_text(encoding="utf-8"))  # checked at the start, no line written
 
     def test_a_run_log_that_cannot_be_written_is_refused_before_anything_is_read_or_sent(self):
-        # Supervisor, 4 Dec: the line is appended only after the run, so an unwritable log is refused at the start rather
-        # than letting a run complete and die unlogged (for example /root/supervisor missing on the clinic AI machine).
+        # 4 Dec: the line is appended only after the run, so an unwritable log is refused at the start rather
+        # than letting a run complete and die unlogged (for example the log's folder missing on the clinic AI machine).
         from unittest import mock  # noqa: PLC0415
         read = []
         command = ["--freeze", str(self.dir / "freeze.json"), "--split", "development", "--code", "local", "--run", "1",
@@ -853,7 +853,7 @@ class LocalRunner(unittest.TestCase):
         self.assertEqual([], list(self.dir.glob("*.jsonl")))
 
     def test_main_logs_only_to_the_runs_log_it_is_given(self):
-        # Supervisor, 4 Dec: three FAKE local runs landed in /root/supervisor/carlos-ai-runs.log on 3 Dec, from a mutation
+        # 4 Dec: three FAKE local runs landed in the real run log on 3 Dec, from a mutation
         # run of the test above (a mutant that skipped the placement check let main run and log to the default path).
         from unittest import mock  # noqa: PLC0415
         real = test_m8.REAL_RUNS_LOG

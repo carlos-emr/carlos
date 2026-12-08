@@ -88,7 +88,7 @@ class StillBlocks(unittest.TestCase):
 
 class OnTheCurrentKind(unittest.TestCase):
     """``kind`` reads a quoted misspelling as the note's own only with the draft text (3ff7e549f69); ``set_aside`` gives it
-    the host's copy of the named passages and nothing else (agent 3, 4 Dec, bringing this rule into the C5 chain)."""
+    the host's copy of the named passages and nothing else (4 Dec, bringing this rule into the C5 chain)."""
 
     def test_a_contradiction_naming_only_a_copied_passage_still_blocks(self):
         issue = "Source 2 says to start IV cefuroxime, but the summary says it was stopped."

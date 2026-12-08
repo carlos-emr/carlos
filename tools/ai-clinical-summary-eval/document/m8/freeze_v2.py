@@ -30,7 +30,7 @@ cannot be frozen without it. `check --health-code-sha256 HEX` compares the AI ma
 without git, naming each file that is missing, changed or added, and prints the pilot's value.
 
 The local freeze also pins the pre-screen settings the local run measured: `prescreen` must be on and `prescreen_fence` set
-(true or false) in the run configuration, or `write` refuses (agent 3's point: the fence was pinned nowhere). Both commands
+(true or false) in the run configuration, or `write` refuses (review point: the fence was pinned nowhere). Both commands
 take `--health-json FILE`, the AI machine's saved `/health` report: its `code_sha256`, `prescreen`, `prescreen_fence`
 (reported from #6510 on), `model` and `digest` must be the freeze's.
 
@@ -81,7 +81,7 @@ DECISION_RULE = (
     "dms.incomingDocs.*) are NOT frozen. "
     "Clinical validity: not established.")
 # The local-route candidate names 20 on 4 Dec (the 16 chain heads, L1, L2, #6507 itself and #6453); raised from 20 to 32
-# so one more pull request does not block the freeze (supervisor, 4 Dec).
+# so one more pull request does not block the freeze (4 Dec).
 MAX_PR_HEADS = 32
 
 
@@ -95,7 +95,7 @@ def merge_resolution(root, sha, parents):
     - resolution_files: the files with such a hunk;
     - resolution_lines: the changed lines in those hunks (the size of the resolved region);
     - new_lines: the lines in no parent at all (added or removed in every column): code the merge itself wrote.
-    Recorded so the freeze reviewer sees which merges carry a resolution and how big (agent 1's COULD, supervisor 4 Dec); it
+    Recorded so the freeze reviewer sees which merges carry a resolution and how big (review finding, 4 Dec); it
     does not refuse."""
     combined = git(root, "diff-tree", "--cc", "--no-commit-id", "-p", "--no-color", sha)
     width = len(parents)
@@ -122,7 +122,7 @@ def resolution_report(made_of):
 
 
 def composition(root, heads, allowed=(), at="HEAD"):
-    """(record, problems): what the candidate commit (`at`, HEAD of `root` by default) is made of (agent 3's point, 4 Dec:
+    """(record, problems): what the candidate commit (`at`, HEAD of `root` by default) is made of (review point, 4 Dec:
     checking only that the named heads did not move says nothing about what ELSE the candidate holds).
 
     - Every named head must be an ancestor of the candidate.
@@ -160,7 +160,7 @@ def composition(root, heads, allowed=(), at="HEAD"):
 
 
 def freeze_commit_problems(root, repo_commit, freeze_path):
-    """What may follow the frozen candidate commit in the checked-out repository (agent 3's freeze-day rehearsal, 4 Dec: the
+    """What may follow the frozen candidate commit in the checked-out repository (freeze-day rehearsal, 4 Dec: the
     freeze is committed after it is written, so HEAD is then one commit past the candidate). Allowed: nothing, or exactly ONE
     commit, a child of the candidate commit that is not a merge, whose only change is the freeze file itself. Anything
     else is refused (the composition is judged at the candidate commit, so a later commit would otherwise go unseen)."""
@@ -182,7 +182,7 @@ def freeze_commit_problems(root, repo_commit, freeze_path):
         changed = git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", "--no-renames", sha).splitlines()
         if parents == [repo_commit] and relative is not None and changed == [relative]:
             return []
-        # Say what is wrong with the one commit, so the refusal does not read like the allowed case (agent 3's nit).
+        # Say what is wrong with the one commit, so the refusal does not read like the allowed case (review nit).
         others = [name for name in changed if name != relative]
         if parents != [repo_commit]:
             why = f"; {sha[:12]} is a merge, not a commit made on the candidate"
@@ -412,7 +412,7 @@ def baseline_problems_for(freeze, baseline_tools, v1=V1_FILE):
 
 
 def pin_problems(freeze_path, expected_sha256, repo=None):
-    """The freeze FILE itself: tracked, unmodified in git, and exactly the file whose sha256 the supervisor recorded."""
+    """The freeze FILE itself: tracked, unmodified in git, and exactly the file whose sha256 the run's owner recorded."""
     path = Path(freeze_path).resolve()
     problems = []
     if not expected_sha256:
@@ -469,7 +469,7 @@ def local_sections(local, run_config):
 
 
 def machine_problems(freeze, asset):
-    """The AI machine's check (agent 3's S2): `--code local` runs only where the operator names the frozen machine's asset
+    """The AI machine's check (review point S2): `--code local` runs only where the operator names the frozen machine's asset
     tag. (Each run record also carries it, with the model's CPU/GPU placement; `local_evidence` compares those.)"""
     frozen = (freeze.get("ai_machine") or {}).get("asset_tag")
     if not asset:
@@ -559,7 +559,7 @@ def pilot_gateway_settings(freeze):
 
 def health_problems(freeze, health):
     """What the AI machine's /health report (a dict) says that is not the freeze: the gateway code, the pre-screen and its fence
-    (agent 3's point: the fence was pinned nowhere), the model and its digest."""
+    (review point: the fence was pinned nowhere), the model and its digest."""
     if isinstance(health, UnreadableHealth):
         return [health.why]
     if not isinstance(health, dict):
@@ -676,7 +676,7 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
                              "configuration: the pilot's /health is held to both")
         # runs_allowed 1 is a promise the freeze cannot prove by itself: the held-back run is refused, and the gate is
         # refused, until two DEVELOPMENT local runs of this very freeze gave identical answers through the whole pipeline on
-        # this machine (local_evidence.py; agent 3's S1). Without them the freeze must be written with 3.
+        # this machine (local_evidence.py; review point S1). Without them the freeze must be written with 3.
         frozen["policy"]["gate"] = "local"
         frozen["policy"]["local_runs"] = local["runs_allowed"]
     return frozen
@@ -796,7 +796,7 @@ def _health(path):
     `UnreadableHealth` when the file is missing or is not JSON. Never None."""
     try:
         value = json.loads(Path(path).read_text(encoding="utf-8"))
-        # A file holding the JSON literal null parses to None, which check() reads as "no report given" (agent 3).
+        # A file holding the JSON literal null parses to None, which check() reads as "no report given".
         return UnreadableHealth("the /health report is not a JSON object") if value is None else value
     except OSError:
         return UnreadableHealth("the /health report file is missing or cannot be read")
@@ -853,7 +853,7 @@ def main(argv=None):
     group = verify.add_mutually_exclusive_group()
     group.add_argument("--live-heads", action="store_true")
     group.add_argument("--heads-file", type=Path)
-    printer = sub.add_parser("sha", help="print the sha256 of the freeze file, for the supervisor to record before the first held-back call")
+    printer = sub.add_parser("sha", help="print the sha256 of the freeze file, for the run's owner to record before the first held-back call")
     printer.add_argument("--freeze", type=Path, default=DEFAULT_OUT)
     gateway = sub.add_parser("gateway", help="check a copy of the clinic gateway (on the AI machine; no git needed) against the "
                              "frozen code identity, and print the value for clinic.gateway_code_sha256")
@@ -892,7 +892,7 @@ def main(argv=None):
         except ValueError as refused:
             sys.exit(f"refused: {refused}")
         args.out.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        print("freeze sha256 (the supervisor records this before the first held-back call):", common.file_sha(args.out))
+        print("freeze sha256 (the run's owner records this before the first held-back call):", common.file_sha(args.out))
         for line in resolution_report(freeze["candidate"]["composition"]):
             print(line)  # for the freeze review: each merge that changes lines of its own
         print(json.dumps({"written": args.out.name, "pr_heads": len(freeze["candidate"]["pr_heads"]),

@@ -8,14 +8,14 @@ tested on development data and on synthetic records. Clinical validity: not esta
 | Tool | What it does |
 | --- | --- |
 | `freeze_v2.py write` / `check` | Writes `FIXTURE-FREEZE-v2.json` and refuses (exit 1, one line per thing that moved) if anything moved since. It NAMES the candidate chain: the head of each pull request (`--pr N=<40-hex>`; `check --live-heads` reads `gh pr view`, or `--heads-file`), the sha256 of the gateway (Python), Java and resource files of the candidate's checkout (`--candidate-tools`, or `CARLOS_DRAFT_TOOLS`), v1's own hash and documents, the model identity, the decision rule text and these tools. It refuses to freeze uncommitted files, a missing or short head, a document that no longer matches v1, and an unverifiable head. |
-| `holdout_runner.py` | One run of three: the frozen candidate (`--code candidate`) or the baseline code (`--code baseline`) over a split, raw answers recorded one line per document. It checks the freeze first (a moved freeze sends nothing), checks each document's hash before sending it, stops after three failures in a row (reported incomplete, never retried), logs one cost line to the required `--runs-log FILE` (real runs: `/root/supervisor/carlos-ai-runs.log`; there is no default, so a test cannot reach the real log), and for the held-back split needs `--holdout-confirmed`, never overwrites or resumes a file, and prints only the position, answered or not, and seconds: no label, no text. |
+| `holdout_runner.py` | One run of three: the frozen candidate (`--code candidate`) or the baseline code (`--code baseline`) over a split, raw answers recorded one line per document. It checks the freeze first (a moved freeze sends nothing), checks each document's hash before sending it, stops after three failures in a row (reported incomplete, never retried), logs one cost line to the required `--runs-log FILE` (real runs: the run owner's log; there is no default, so a test cannot reach the real log), and for the held-back split needs `--holdout-confirmed`, never overwrites or resumes a file, and prints only the position, answered or not, and seconds: no label, no text. |
 | `tolerance.py` | The three-run comparison by the tolerance written before the run: refusals (the candidate's worst run against the baseline's worst), points shown as the document's own words and points left out (at most 2 points of the points written, mean against mean), flags from the frozen scorer (any candidate run above the baseline's worst), latency (at most 30 % above, gaps inside the baseline's own spread are no difference) and the documents the baseline always answered. Rule 1 is PENDING until the clinician's sheet exists. Rules 2 and 3 are PENDING until `--facts FILE` (the key facts, from `answers_to_facts.py`; `facts_rules.py`) is given; the tool refuses pending facts unless `--allow-pending-facts`, and open facts give PENDING, never PASS. **Rule 2** fails when a fact the baseline found in ALL THREE of its runs of that document is missing from any candidate run, and when a fact the baseline found in at least one run is found in NONE of the candidate's three runs (never finding what the baseline sometimes finds is not noise; this closes the case where the baseline's own spread would otherwise hide it from rule 3). A fact the baseline found in only one or two runs that some candidate run misses while another finds it is reported, not failed, and the any-baseline-run reading is printed beside it as information, never as the gate. The screens freeze skips the shared keys the screens also use (`global.btnClose`, `global.btnBack`, `dms.incomingDocs.*`); the freeze text says so. **Rule 3** fails when the candidate's mean facts found per run is below the baseline's mean by more than the baseline's own spread (largest minus smallest run), for all required facts and for the critical ones separately. A fact counts as found when its patterns match the points' text with the M5 measures' matcher: a candidate until a person confirms it on the sheet. These readings are also in the freeze's decision-rule text. Its report names a document by position, never by label. |
 | `review_sheet.py generate` / `check` | The clinician's CSV (and a cover page): every flagged point, a seeded fifth of the others, at least one per document, every point left out, every point shown as the document's own words, every added negative. Rows are content-bound (`review_id`); `check` refuses an edited, stale, duplicate or unknown row, a duplicate column and a verdict not allowed for the kind of row, treats a blank as pending, and fails the candidate on one `wrong` or `unsupported` (any of two reviewers). |
 | `determinism_check.py` | Two identical requests per development note to the local Ollama model, compared by sha256. Only a model already on the host (it reads `/api/tags` first); no code path pulls, creates or deletes. Prints identical or not, lengths and times, never an answer. |
 
-## What the run is bound to (review of #6450, taken over from agent 1 by agent 4)
+## What the run is bound to (review of #6450)
 
-Agent 2's independent review found that the freeze, the runs and the verdicts were not bound to each other. Now:
+An independent review found that the freeze, the runs and the verdicts were not bound to each other. Now:
 
 - **The freeze covers the whole chain.** The Java summary chain is hashed recursively (the `web/*2Action` entry points of the
   document route, `DocumentSummaryMessages`, anything added below the package folder), and so are the resources. The freeze records
@@ -28,7 +28,7 @@ Agent 2's independent review found that the freeze, the runs and the verdicts we
   (found by grepping for the class names of the `*2Action` files of `clinical/summary/web`: today `struts-document.xml` and
   `struts-clinical.xml`) are hashed in `candidate.files.routes`, and a dirty one blocks `write`: which URL reaches which class and
   method is part of the candidate. Other struts files are not.
-- **The freeze file is pinned.** `freeze_v2.py sha` prints its sha256 for the supervisor to record before the first held-back call;
+- **The freeze file is pinned.** `freeze_v2.py sha` prints its sha256 for the run's owner to record before the first held-back call;
   a held-back run needs `--expect-freeze-sha256`, and the file must be tracked and unmodified in git (`freeze_v2.pin_problems`).
 - **The files are THE three runs of THEIR side.** `tolerance.py --freeze` and `review_sheet.py` read each record's `code`, `split`,
   `run`, `freeze_sha256`, `model_identity`, `config_sha256` and documents and refuse: a run number repeated or not 1, 2, 3; the same
@@ -58,10 +58,10 @@ Agent 2's independent review found that the freeze, the runs and the verdicts we
 
 1. Every pull request of the chain green at its recorded head (`gh pr checks`); the heads read, not remembered.
 2. `freeze_v2.py write --pr 5656=... --pr 6442=... --pr 6444=... --pr 6445=... --pr 6447=... --pr 6448=... --model-identity ... --baseline-tools ...`
-   in a clean checkout of the candidate. Commit the file, run `freeze_v2.py sha --freeze FILE`, and have the supervisor RECORD that
+   in a clean checkout of the candidate. Commit the file, run `freeze_v2.py sha --freeze FILE`, and have the run's owner RECORD that
    sha256. **This comes before any held-back output exists.**
 3. Three candidate runs: `holdout_runner.py --split holdout --code candidate --run 1 --out-dir DIR --holdout-confirmed
-   --expect-freeze-sha256 <recorded> --live-heads --runs-log /root/supervisor/carlos-ai-runs.log`, then 2 and 3 (no `--limit`; each run is started once: see the ledger).
+   --expect-freeze-sha256 <recorded> --live-heads --runs-log FILE`, then 2 and 3 (no `--limit`; each run is started once: see the ledger).
 4. Three baseline runs on the same notes (`--code baseline`, `--baseline-tools` the code v1 froze), only after the freeze, so the
    baseline is not seen before the candidate is fixed.
 5. `review_sheet.py generate --runs C1 C2 C3 --baseline-runs B1 B2 B3 --freeze F --split holdout --out DIR` (the BLINDED sheet and
@@ -72,7 +72,7 @@ Agent 2's independent review found that the freeze, the runs and the verdicts we
 ## The local route: the run that gates the pilot (plan D2, 3 Dec)
 
 The held-back run on the clinic AI machine's local model gates the pilot; the hosted candidate and baseline runs are the
-comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's commands: `m8-freeze-day-commands-local-agent3-20261203.md`.
+comparison. The freeze plan and the day's commands were kept with the pilot's run records.
 
 - `freeze_v2.py write ... --local-model-identity ollama:<tag>@<digest>:temp0:seed<n>:ctx32768:predict4096:think0:<mode>
   --local-digest <64 hex> --local-seed N --local-runs-allowed 1|3 --ollama-version V --ai-machine-spki <64 hex> --ai-machine-asset TAG`
@@ -81,7 +81,7 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
   with the digest and seed beside it and must say the transport's own settings (ctx 32768, predict 4096, think off).
   `--pr` takes up to 20 heads: the 16 chain heads, then L1 and L2.
 - **Freeze day uses `--local-runs-allowed 3`.** One held-back local run may stand for three (`--local-runs-allowed 1`) only on
-  evidence from the run's own path (agent 3's S1; `local_evidence.py`): development local runs 1 and 2 of THIS freeze, made
+  evidence from the run's own path (review point S1; `local_evidence.py`): development local runs 1 and 2 of THIS freeze, made
   with `holdout_runner.py --split development --code local --run 1|2 --asset TAG`, through the pre-screen, fencing, review and
   repair and L1's transport.
   - They count only if all of these hold:
@@ -96,7 +96,7 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
   - If the two runs differ, the freeze is written again with 3: no held-back note has been sent yet.
   - `determinism_check.py --local-identity` (one direct chat per note, under the run's options) is only an early hint for
     choosing; it is not evidence.
-- **The machine is part of the measurement** (agent 3's S2). Every local record carries `machine`: the asset tag
+- **The machine is part of the measurement** (review point S2). Every local record carries `machine`: the asset tag
   (`--asset`, which must be the freeze's `ai_machine.asset_tag`; `check --code local --asset TAG` refuses another machine)
   and the model's placement from Ollama's `/api/ps` (`size`, `size_vram`), read after each document.
   - The first document fixes the placement, or the evidence's does for a held-back run standing for three. A CPU fallback or
@@ -107,7 +107,7 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
   the local run rebuilds its configuration from the freeze. The loopback URL is configuration, not part of it.
 - `freeze_v2.py check --code local --model-identity <the local identity>` is the AI machine's check: everything the hosted check
   compares except re-reading the hosted private config, plus the freeze's local sections against each other.
-- **The clinic gateway's code identity** (supervisor, 4 Dec; L2's `clinic.gateway_code_sha256` pins it).
+- **The clinic gateway's code identity** (4 Dec; L2's `clinic.gateway_code_sha256` pins it).
   - When the candidate has the clinic gateway (`local_mode.py`), `write` records `gateway_identity`:
     - `code_sha256`, the value of the gateway's `local_mode.code_identity()` and what its `/health` reports;
     - the sha256 and size of every file that value covers: each `.py`, `.txt` and `.json` file directly in the gateway
@@ -121,7 +121,7 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
     `GATEWAY FROZEN: clinic.gateway_code_sha256=<value>`, the line the pilot configuration copies.
   - A private config file left in the gateway folder counts as an added `.json` and changes `/health`'s value: keep it
     outside the folder.
-- **What the candidate is made of** (agent 3 and the supervisor, 4 Dec). Checking that the named heads did not move says
+- **What the candidate is made of** (review point, 4 Dec). Checking that the named heads did not move says
   nothing about what else the candidate holds, so `write` and `check` also read its history:
   - every named head must be an ancestor of the candidate's commit;
   - every commit no named head reaches must be a merge whose other parents bring in nothing beyond the named heads, or a
@@ -131,7 +131,7 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
     frozen heads, at the frozen candidate commit (`candidate.repo_commit`, which must be in the checked-out history).
   - Committing the freeze (freeze-day step 1.4) puts one commit on top of the candidate. `check` (and the run's
     preflight) accepts exactly that: nothing after the candidate commit, or ONE commit, a non-merge child of it, whose
-    only change is the freeze file being checked (`--freeze`). Any other commit after the freeze is refused (agent 3's
+    only change is the freeze file being checked (`--freeze`). Any other commit after the freeze is refused (freeze-day
     rehearsal, 4 Dec: before this, a committed freeze failed `check`, and an uncommitted one failed
     `--expect-freeze-sha256`'s "not tracked").
   - Merge resolutions are not judged here (the candidate's files are frozen by hash, and resolutions are reviewed), but
@@ -141,7 +141,7 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
     record. On C3 `2a5e91978da`, 3 of 13 merges carry one: `7b6a5bffbb4` (openrouter_agent.py, 14 lines, 2 in no
     parent), `f8b312b47ed` (DocumentSummaryExcerptUnitTest.java, 66, 0) and `b881199095e` (openrouter_agent.py, 12, 0).
   - `MAX_PR_HEADS` is 32. 20 pull requests were named on 4 Dec.
-- **The pilot's pre-screen settings** (agent 3, 4 Dec: `prescreen_fence` was in neither the freeze nor `/health`).
+- **The pilot's pre-screen settings** (review point, 4 Dec: `prescreen_fence` was in neither the freeze nor `/health`).
   - A local freeze requires `prescreen` on and `prescreen_fence` set (true or false) in the run configuration it records.
     The real config reader always fills both from the gateway's defaults, so this refuses only an edited configuration.
   - `check --health-json FILE` and `gateway --health-json FILE` compare the AI machine's saved `/health` report with the
@@ -167,7 +167,7 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
 ## Record fields the sheet and the tolerance read
 
 The records are `run_candidate.py`'s: `label`, `accepted`, `output.points[{text, evidence[]}]`, `seconds`, `calls`, `review_trace`.
-Beyond those, the gateway (`document_distill.run`, commit `7721c4bc99` on `agent9/summary-negatives-20261201`, #6448) writes on the
+Beyond those, the gateway (`document_distill.run`, commit `7721c4bc99`, #6448) writes on the
 **accepted entry of `review_trace`**: `kinds` (one per output point, in order: `model`, `protected`, `own_words`, `citation_added`,
 `added_negative`) and `left_out` (always empty today: the gateway refuses a summary rather than drop a point). They are never on the
 points of `output`, which the Java host parses strictly. Records from before that change have neither: those kinds and rule 4c are

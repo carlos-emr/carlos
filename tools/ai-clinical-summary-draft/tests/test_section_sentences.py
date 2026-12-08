@@ -160,7 +160,7 @@ class ReviewOfSixFourFiveOne(unittest.TestCase):
 
 
 class SignatureBlocks(unittest.TestCase):
-    """An email signature block is the sender's sign-off: its sentences are never added back (agent 3, 4 Dec)."""
+    """An email signature block is the sender's sign-off: its sentences are never added back (4 Dec)."""
     LINE = 'For the record: no abnormalities, discharge home.'
 
     def added(self, passage):

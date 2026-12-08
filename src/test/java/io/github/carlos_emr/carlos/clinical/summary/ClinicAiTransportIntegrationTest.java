@@ -243,7 +243,7 @@ class ClinicAiTransportIntegrationTest {
         assertThat(served).containsExactly("GET /health");
     }
 
-    // Agent 1's L2 review, S2 (4 Dec 2026): the clinic machine's sends go through the model gate (#6503). These run the real
+    // L2 review, S2 (4 Dec 2026): the clinic machine's sends go through the model gate (#6503). These run the real
     // mutual-TLS transport: a cancel before the connection opens sends nothing, and one in flight closes the request.
 
     @Test
@@ -284,7 +284,7 @@ class ClinicAiTransportIntegrationTest {
 
     @Test
     void shouldReportAnUncancelledRefusalAsTheErrorItIs_notAsACancellation() throws Exception {
-        // Agent 2's review of #6513 (C1): only a request the gate cancelled becomes ModelCallCancelledException. A closed
+        // Review of #6513 (C1): only a request the gate cancelled becomes ModelCallCancelledException. A closed
         // connection pool also makes HttpClient refuse unchecked, and that must stay the error it is.
         int port = serveJson("{}");
         ClinicAiTransport transport = transport(port, pin(serverKeys));

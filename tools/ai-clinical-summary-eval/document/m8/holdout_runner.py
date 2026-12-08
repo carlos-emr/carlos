@@ -13,16 +13,16 @@ the freeze, two more times for the baseline code. This script is one run of the 
   * prints ONLY counts for the held-back split (the position of a document, answered or refused, seconds): never a
     label, a document or an answer;
   * stops after three failures in a row and reports the run as incomplete: it is never retried on a better prompt;
-  * appends one cost line to the run log named by the required `--runs-log` (real runs: /root/supervisor/carlos-ai-runs.log,
-    the $5/day cap is the supervisor's to watch; tests: a temporary file).
+  * appends one cost line to the run log named by the required `--runs-log` (real runs: the run owner's
+    log, which carries the $5/day cap; tests: a temporary file).
 
 `--code candidate` uses the candidate's gateway named by `--candidate-tools` (CARLOS_DRAFT_TOOLS); `--code baseline` uses
 the baseline's, `--baseline-tools`. Build and test on DEVELOPMENT data only; the held-back split runs once the freeze is
-written and the supervisor has the decision. The credential is read by openrouter_agent from its private config and is
+written and the run's owner has the decision. The credential is read by openrouter_agent from its private config and is
 never printed or written here.
 The held-back split is started once per (freeze, code, run): the record file's name is DERIVED from the freeze's sha256, the
 split, the code and the run number (`--out-dir`, no `--out`), `--limit` is refused, the freeze file must be the committed one whose
-sha256 the supervisor recorded (`--expect-freeze-sha256`), and `<freeze>.ledger.jsonl` gets a `start` line BEFORE the first note is
+sha256 the run's owner recorded (`--expect-freeze-sha256`), and `<freeze>.ledger.jsonl` gets a `start` line BEFORE the first note is
 sent (a second start needs Ben's `reset`, see ledger.py). Every run also refuses a run configuration (the private config file under
 the freeze's own model settings) that is not the frozen one, and a baseline that is not the code v1 froze.
 `--code local --ollama-url http://127.0.0.1:<port>` (plan D2: the local run gates the pilot) runs the candidate's code on
@@ -168,7 +168,7 @@ def local_model_for(args, tools, freeze, document_text=None):
 
 
 def warm_up_where(tools, freeze, model, document_text):
-    """Before a held-back run that stands for three writes its ledger start (agent 3's COULD on 29fb537b9c): one DEVELOPMENT
+    """Before a held-back run that stands for three writes its ledger start (review of 29fb537b9c): one DEVELOPMENT
     note through the same path loads the model, and its placement is read. Not the evidence's placement: SystemExit with no
     held-back note sent and no start written, so the one allowed run is not spent. The answer is discarded."""
     entry = freeze["documents"]["development"][0]
@@ -191,7 +191,7 @@ def summarize_with_local(tools, freeze, body, model):
     request = {"contract_version": 1, "request_id": str(uuid.uuid4()), "workflow": "single-document-summary",
                "data_classification": "clinical-document", "instructions": document.PROMPT,
                "output_schema": document.SCHEMA, "sources": [{"id": "document", "title": "Document", "text": body}]}
-    # validate_request WITHOUT real_text_permitted, deliberately (agent 3's C4): M8 sends only the committed synthetic notes,
+    # validate_request WITHOUT real_text_permitted, deliberately (review point C4): M8 sends only the committed synthetic notes,
     # which this call enforces, so the real-text permission the pilot's gateway grants is never needed or exercised here.
     document.validate_request(request, notes, config["request_bytes"])
     calls = []
@@ -270,7 +270,7 @@ def run(freeze, split, code, number, out, summarize, document_text, model_identi
                "calls": calls_total, "cost_usd": round(cost, 5), "seconds": round(time.monotonic() - started_all),
                "incomplete": failures >= common.STOP_AFTER_FAILURES}
     if log is not None:
-        line = (f"{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} agent1 m8-{code}-run{number} "
+        line = (f"{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} holdout_runner m8-{code}-run{number} "
                 f"{model_identity} split={split} documents={fresh} answered={answered} calls={calls_total} "
                 f"cost_usd={cost:.5f} seconds={summary['seconds']}{log_extra}\n")
         with log.open("a", encoding="utf-8") as handle:
@@ -321,7 +321,7 @@ def preflight(args, freeze_text, check=freeze_v2.check, heads_reader=freeze_v2.r
         sys.exit("--ollama-url and --asset are for --code local only: the hosted runs never call a local model")
     if args.split == "holdout":
         if not args.holdout_confirmed:
-            sys.exit("the held-back notes need --holdout-confirmed, after the freeze and the supervisor's decision")
+            sys.exit("the held-back notes need --holdout-confirmed, after the freeze and the run owner's decision")
         if getattr(args, "limit", 0):
             sys.exit("--limit is refused on the held-back split: a few notes sent again and again would let a better run be kept")
         pinned = pin(args.freeze, getattr(args, "expect_freeze_sha256", None))
@@ -377,7 +377,7 @@ def main(argv=None):
     parser.add_argument("--out-dir", type=Path, required=True,
                         help="where the record file goes; its NAME is derived from the freeze, split, code and run number")
     parser.add_argument("--expect-freeze-sha256",
-                        help="the freeze file's sha256 as the supervisor recorded it (`freeze_v2.py sha`); needed on the held-back split")
+                        help="the freeze file's sha256 as the run's owner recorded it (`freeze_v2.py sha`); needed on the held-back split")
     parser.add_argument("--model-identity", required=True)
     parser.add_argument("--candidate-tools", type=Path,
                         default=Path(os.environ.get("CARLOS_DRAFT_TOOLS") or common.REPO / freeze_v2.DRAFT_RELATIVE))
@@ -386,8 +386,8 @@ def main(argv=None):
     parser.add_argument("--heads-file", type=Path)
     parser.add_argument("--holdout-confirmed", action="store_true")
     parser.add_argument("--limit", type=int, default=0)
-    # No default (supervisor, 4 Dec): three FAKE local runs of a mutation test landed in the real run log on 3 Dec because
-    # main wrote to common.RUNS_LOG whatever ran it. A real run names the log (the supervisor's, for the daily cap); a test
+    # No default (4 Dec): three FAKE local runs of a mutation test landed in the real run log on 3 Dec because
+    # main wrote to common.RUNS_LOG whatever ran it. A real run names the log (its owner's, for the daily cap); a test
     # names a temporary file. Leaving it out is refused before anything is read or sent.
     parser.add_argument("--runs-log", type=Path, required=True, metavar="FILE",
                         help=f"the run log the cost line is appended to (real runs: {common.RUNS_LOG})")

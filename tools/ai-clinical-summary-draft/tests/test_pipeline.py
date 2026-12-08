@@ -110,7 +110,7 @@ class PipelineTest(unittest.TestCase):
         self.assertNotIn("not used", entry["reason"])
 
     def test_a_note_the_add_back_restores_is_shown_cited_without_the_not_used_label_through_generate(self):
-        # Agent 3's reproduction (F1 on #6459): the model reviews note-2 and does not cite it, so the part's coverage pass
+        # Reproduction of F1 on #6459: the model reviews note-2 and does not cite it, so the part's coverage pass
         # labels it "not used"; the overview add-back then restores note-2's own follow-up sentence, which cites it.
         sources = [{"id": "note-1", "date": "2026-09-01", "text": "HF review. Symptoms stable. Continue bisoprolol 5 mg OD."},
                    {"id": "note-2", "date": "2026-09-10", "text": "Seen in clinic. Cardiology f/u in 6 wks."}]
@@ -129,7 +129,7 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual("note-2: Clinic visit only.", entry["reason"])
 
     def test_a_note_split_over_passes_and_cited_by_the_add_back_loses_the_not_used_label_too(self):
-        # Agent 3's follow-up: merge's reason for a split note carries the label in the middle, not in front.
+        # Follow-up: merge's reason for a split note carries the label in the middle, not in front.
         filler = " ".join(f"Day {n} on the ward was uneventful and observations were stable." for n in range(1, 800))
         sources = [{"id": "note-1", "date": "2026-09-01", "text": "HF review. Symptoms stable. Continue bisoprolol 5 mg OD."},
                    {"id": "note-2", "date": "2026-09-10", "text": filler + " Cardiology f/u in 6 wks."}]

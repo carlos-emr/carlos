@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
-"""May ONE held-back local run stand for three? Only on evidence from the run's own path (agent 3's M8-local S1 and S2).
+"""May ONE held-back local run stand for three? Only on evidence from the run's own path (M8-local review, S1 and S2).
 
 A freeze written with `--local-runs-allowed 1` promises that the local model on the clinic AI machine answers the same way
 every time. The promise is tested here, on two DEVELOPMENT runs of that very freeze made with

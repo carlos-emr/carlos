@@ -119,8 +119,8 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
         requireHealthy();
         return ClinicalSummaryAgentProtocol.throughGate(gate, path, body, timeoutMs, (left, permit) -> {
             // A /health re-read here (only when the passing report lapsed while the call queued) spends the same budget as
-            // the wait and the send: what it took is taken off the send, so the call never runs past timeoutMs (agent 4's
-            // review of #6513).
+            // the wait and the send: what it took is taken off the send, so the call never runs past timeoutMs (review
+            // of #6513).
             long checking = System.nanoTime();
             requireHealthy();
             int remaining = (int) Math.max(1, left - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - checking));

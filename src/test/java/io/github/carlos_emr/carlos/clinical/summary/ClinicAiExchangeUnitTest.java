@@ -74,7 +74,7 @@ class ClinicAiExchangeUnitTest {
     }
 
     /**
-     * Review by agent 4, rated SHOULD by agent 2 (4 Dec 2026): the machine must report the gateway code the freeze measured. A
+     * Review finding, rated SHOULD (4 Dec 2026): the machine must report the gateway code the freeze measured. A
      * gateway updated on the machine after the freeze (another prompt, schema or check) is refused; the refusal is not cached.
      */
     @Test
@@ -102,7 +102,7 @@ class ClinicAiExchangeUnitTest {
     }
 
     /**
-     * Agent 1's SHOULD, required by the supervisor (4 Dec 2026): the gateway's pre-screen fence changes the answers and sits
+     * Review finding, rated SHOULD and made required (4 Dec 2026): the gateway's pre-screen fence changes the answers and sits
      * in its private config, outside code_sha256. A gateway restarted with the other fence value, or one that does not report
      * the fence as a JSON boolean, is refused at every send, and the refusal is not cached.
      */
@@ -223,7 +223,7 @@ class ClinicAiExchangeUnitTest {
                         .hasMessage("The clinic AI pre-screen fence setting must be true or false"));
     }
 
-    // Agent 1's L2 review, S2 (4 Dec 2026): the clinic machine runs the one model the loopback agents share, so its sends
+    // L2 review, S2 (4 Dec 2026): the clinic machine runs the one model the loopback agents share, so its sends
     // go through the same gate (#6503): clinicians first, and a background summary cancelled for one.
 
     private ClinicAiExchange gated(SummaryLaneGate gate, ClinicAiExchange.Health health, ClinicAiExchange.Send send) {
@@ -322,7 +322,7 @@ class ClinicAiExchangeUnitTest {
 
     @Test
     void shouldTakeTheHealthReReadOffTheSendsTime_soTheCallNeverRunsPastItsBudget() throws Exception {
-        // Agent 4's review of #6513: the re-read after admission spends the same budget as the wait and the send.
+        // Review of #6513: the re-read after admission spends the same budget as the wait and the send.
         SummaryLaneGate gate = new SummaryLaneGate(1, 0);
         List<Integer> sendTimeouts = new ArrayList<>();
         ClinicAiExchange exchange = gated(gate, timeout -> {

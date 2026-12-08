@@ -275,7 +275,7 @@ class ThroughTheDocumentRun(unittest.TestCase):
 
 
 class SignatureBlocks(unittest.TestCase):
-    """A negative in an email signature block is the sender's line, never added back (agent 3, 4 Dec)."""
+    """A negative in an email signature block is the sender's line, never added back (4 Dec)."""
 
     def test_the_delimiter_line_must_open_the_passage(self):
         self.assertTrue(neg.signature_block('--\nFAKE Doctor'))
