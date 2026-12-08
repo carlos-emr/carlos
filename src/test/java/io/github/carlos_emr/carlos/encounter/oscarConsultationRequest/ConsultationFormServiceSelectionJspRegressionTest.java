@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest;
 
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -173,6 +174,10 @@ class ConsultationFormServiceSelectionJspRegressionTest {
         assertThat(body).startsWith(
                 "alert('<carlos:encode value=\"${signatureCaptureLostMessage}\" context=\"javaScriptBlock\"/>');");
         assertThat(jsp).contains("<fmt:message key=\"tabletSignature.msgCaptureLost\" var=\"signatureCaptureLostMessage\"/>");
+        // The encoder must leave the flag a bare JavaScript boolean. A quoted "false" would be a non-empty string, which a
+        // script treats as true, and the alert would show on every rejected form.
+        assertThat(SafeEncode.forJavaScript(String.valueOf(true))).isEqualTo("true");
+        assertThat(SafeEncode.forJavaScript(String.valueOf(false))).isEqualTo("false");
     }
 
     /**
