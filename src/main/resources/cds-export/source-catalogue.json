@@ -543,7 +543,9 @@
     "portal_booking_offer": "REQUIRE_EMPTY",
     "sms_config": "OPERATIONAL",
     "sms_provider_rate_limit": "OPERATIONAL",
-    "sms_transaction": "REQUIRE_EMPTY"
+    "sms_transaction": "REQUIRE_EMPTY",
+    "clinical_chart_update_receipt": "OPERATIONAL",
+    "clinical_reading_aid_approval": "OPERATIONAL"
   },
   "requiredScopes": {
     "Demographics": [
@@ -1559,6 +1561,8 @@
     "portal_booking_offer": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
     "sms_config": "Deployment SMS configuration and transport credentials, never patient clinical content or export material.",
     "sms_provider_rate_limit": "Provider-wide transport rate counters, with no patient message or clinical record.",
-    "sms_transaction": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational."
+    "sms_transaction": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
+    "clinical_chart_update_receipt": "Reviewed chart update receipt: a durable replay guard for an AI-assisted chart update a clinician accepted (a proposal key, the chart, the document, the accepting provider, the kind and id of the record it created, a source hash and a time). It holds no clinical prose: the accepted content lives in the clinician-approved target record, which exports through its own tables. A guard of this installation, not a patient clinical occurrence.",
+    "clinical_reading_aid_approval": "Reading aid approval: a clinician's recorded approval of one AI summary of one document, kept so a reading aid can be sent after the review session ended (an opaque approval id, the document and chart, hashes of the summary and the source, the notice version and language, the reviewing provider and Unix times). It holds no summary text and no patient message; the document stays in its own tables. Approval and delivery metadata, like patient_portal_invite_delivery, not clinical content."
   }
 }

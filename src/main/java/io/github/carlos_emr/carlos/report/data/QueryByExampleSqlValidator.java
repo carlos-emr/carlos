@@ -99,6 +99,8 @@ public final class QueryByExampleSqlValidator {
             "appdefinition",
             "appuser",
             "casemgmt_note_lock",
+            "clinical_chart_update_receipt",
+            "clinical_reading_aid_approval",
             "consent_migration_audit",
             "emailfooterlogo",
             "outboundemailarchive",

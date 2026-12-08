@@ -34,8 +34,8 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 
 /** Local text extraction only. No browser, external resources, scripts, OCR, or model calls. */
-final class ClinicalSummaryTextExtractor {
-    record Extract(String text, boolean complete, String reason) { }
+public final class ClinicalSummaryTextExtractor {
+    public record Extract(String text, boolean complete, String reason) { }
     private record Cached(Extract extract, long created, int bytes) { }
     private static final int MAX_FILE_BYTES = 20 * 1024 * 1024;
     private static final int CACHE_BYTES = 8 * 1024 * 1024;
@@ -45,7 +45,7 @@ final class ClinicalSummaryTextExtractor {
     // FindSecBugs PATH_TRAVERSAL_IN: the stored filename must be one path component, and the resolved file must stay
     // inside DOCUMENT_DIR (canonical-path containment), as for outbound email attachments.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "persisted eDoc filename validated as one path component; real-path containment within DOCUMENT_DIR")
-    static Extract document(String filename, String contentType) throws IOException {
+    public static Extract document(String filename, String contentType) throws IOException {
         // One stored document is read under the display limits too (file size, pages, decoded size, the raw-byte scan,
         // time): the single-document route is a production caller, and an unbounded read of a hostile PDF is the
         // heap exhaustion the budgeted path exists to prevent.
@@ -80,7 +80,13 @@ final class ClinicalSummaryTextExtractor {
             return new ExtractionBudget(maxRecords, Long.MAX_VALUE / 2, DISPLAY_TIME);
         }
 
-        static ExtractionBudget unlimited() { return new ExtractionBudget(Integer.MAX_VALUE, Long.MAX_VALUE, Duration.ofDays(1)); }
+        /**
+         * One document already in memory (the reviewed summary's exact-bytes capture): the same raw pre-scan, page and
+         * decoded-size limits and time as the single-document route. There is deliberately no unlimited budget: a stored
+         * PDF whose page tree sits in an object stream that decodes to gigabytes runs PDFBox out of heap while it only
+         * opens the file, so every reader of a stored document is bounded before PDFBox sees it.
+         */
+        static ExtractionBudget singleDocument() { return new ExtractionBudget(1, MAX_FILE_BYTES, DISPLAY_TIME); }
 
         /** Reserves one document of this size; false (and nothing reserved) when a limit would be passed. */
         synchronized boolean tryStart(long size) {
@@ -91,19 +97,18 @@ final class ClinicalSummaryTextExtractor {
         }
 
         boolean timeLeft() { return System.nanoTime() - deadlineNanos < 0; }
-
-        /** False only for {@link #unlimited()}: the display-path page cap does not apply to the other callers. */
-        boolean limited() { return maxDocuments != Integer.MAX_VALUE; }
     }
 
     /** Largest stored file the chart overview reads; the generation path never reads documents at all. */
     private static final int MAX_DISPLAY_FILE_BYTES = 8 * 1024 * 1024;
     /** Most PDF pages one overview extracts from one document. */
     private static final int MAX_DISPLAY_PDF_PAGES = 150;
-    static final String LIMIT_REASON = "The overview's document reading limit was reached; open the original.";
+    // Shown on both the chart overview and the document summary screens, so the refusals name
+    // the AI rather than either screen (pilot wording review, decision 11).
+    static final String LIMIT_REASON = "The AI's document reading limit was reached; open the original.";
     /** Most decoded stream data one PDF may hold at once while the overview reads it. */
     private static final long MAX_DISPLAY_DECODED_BYTES = 16L * 1024 * 1024;
-    static final String DECODED_LIMIT_REASON = "PDF content expands beyond the overview's limit; open the original.";
+    static final String DECODED_LIMIT_REASON = "This PDF's content is too large for the AI to read; open the original.";
 
     /**
      * Whether every stream of a loaded PDF would decode to at most {@code limit} bytes in all, before any of them is
@@ -165,11 +170,11 @@ final class ClinicalSummaryTextExtractor {
         String key = "file:" + type + ":" + size + ":" + file.lastModified() + ":" + file.getPath();
         Extract cached = cachedExtract(key);
         if (cached != null) return cached;
-        if (size > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "File exceeds the overview's size limit; open the original.");
+        if (size > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "This file is too large for the AI to read; open the original.");
         if (!budget.tryStart(size)) return new Extract("", false, LIMIT_REASON);
         try (var input = Files.newInputStream(file.toPath())) {
             byte[] bytes = input.readNBytes(MAX_DISPLAY_FILE_BYTES + 1);
-            if (bytes.length > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "File exceeds the overview's size limit; open the original.");
+            if (bytes.length > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "This file is too large for the AI to read; open the original.");
             Extract extract = read(bytes, type, budget);
             // A result cut short by the time limit is not the document's text: never remember it.
             if (!LIMIT_REASON.equals(extract.reason())) rememberExtract(key, extract);
@@ -217,7 +222,7 @@ final class ClinicalSummaryTextExtractor {
             Cached cached = CACHE.get(key);
             if (cached != null && System.nanoTime() - cached.created() < Duration.ofMinutes(15).toNanos()) return cached.extract();
         }
-        Extract extract = read(bytes, type, ExtractionBudget.unlimited());
+        Extract extract = read(bytes, type, ExtractionBudget.singleDocument());
         int size = 2 * (extract.text().length() + extract.reason().length());
         if (size <= CACHE_BYTES) {
             synchronized (CACHE) {
@@ -238,7 +243,7 @@ final class ClinicalSummaryTextExtractor {
         if ("application/pdf".equals(type)) {
             // PDFBox can be made to decode a stream while it only opens the file (an object stream holding the page
             // tree), so the raw bytes are checked first: a 1.5 MB file that decodes to 1.5 GiB must never reach it.
-            if (budget.limited() && !PdfDecodedSizeCheck.rawStreamsWithinLimit(bytes, MAX_DISPLAY_DECODED_BYTES)) {
+            if (!PdfDecodedSizeCheck.rawStreamsWithinLimit(bytes, MAX_DISPLAY_DECODED_BYTES)) {
                 return new Extract("", false, DECODED_LIMIT_REASON);
             }
             try (PDDocument pdf = Loader.loadPDF(bytes)) {
@@ -246,11 +251,11 @@ final class ClinicalSummaryTextExtractor {
                     return new Extract("", false, "PDF does not permit text extraction.");
                 }
                 // The page count is read from the page tree, before any page is rendered to text.
-                if (budget.limited() && pdf.getNumberOfPages() > MAX_DISPLAY_PDF_PAGES) {
-                    return new Extract("", false, "PDF has more pages than the overview reads; open the original.");
+                if (pdf.getNumberOfPages() > MAX_DISPLAY_PDF_PAGES) {
+                    return new Extract("", false, "This PDF has more pages than the AI reads; open the original.");
                 }
                 // No stream is decoded for text until the whole document is known to stay within the decoded limit.
-                if (budget.limited() && !withinDecodedLimit(pdf, MAX_DISPLAY_DECODED_BYTES)) {
+                if (!withinDecodedLimit(pdf, MAX_DISPLAY_DECODED_BYTES)) {
                     return new Extract("", false, DECODED_LIMIT_REASON);
                 }
                 PDFTextStripper stripper = new PDFTextStripper();
