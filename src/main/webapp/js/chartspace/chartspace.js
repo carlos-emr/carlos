@@ -139,6 +139,8 @@
   var PHONE_QUERY = '(max-width: 639.98px)';
   // Fallback row height in px when no row has been drawn yet (18px is the CSS default).
   var DEFAULT_ROW_PX = 18;
+  // chartspace-editor.js's key: set when the page reloads to come back in editing.
+  var EDITOR_REOPEN_KEY = 'chartspace.editing.reopen';
   // The first load: these blocks take longest on the server (they read and parse the most), so each
   // is asked for alone; the others are asked for in groups of BATCH_SIZE (loadAll).
   var SOLO_BLOCKS = ['preventions', 'labs', 'hrm', 'forms'];
@@ -566,6 +568,63 @@
       ids.forEach(size);
       fitListeners.forEach(function (listener) {
         listener();
+      });
+    }
+
+    /**
+     * The layout editor (chartspace-editor.js, the page's largest script), for a provider who may
+     * edit. Most chart openings never edit, so unless the page already has it, it is loaded only
+     * when "Edit layout" is clicked, and then turns editing on as that click would; or at once when
+     * the page reopens in editing (after adding a widget, chartspace-editor.js REOPEN_KEY).
+     */
+    function startEditor(page) {
+      if (cs.editor) {
+        cs.editor.attach(page);
+        return;
+      }
+      var button = doc.getElementById('cs-layout-edit');
+      if (!options.editorScript || !button) {
+        return;
+      }
+      var loading = null;
+      function load() {
+        if (!loading) {
+          loading = new Promise(function (resolve, reject) {
+            var script = doc.createElement('script');
+            script.src = options.editorScript;
+            script.onload = resolve;
+            script.onerror = reject;
+            doc.head.appendChild(script);
+          }).then(function () {
+            return cs.editor.attach(page);
+          });
+          loading.catch(function () {
+            // The editor could not be loaded: the next click tries again.
+            loading = null;
+          });
+        }
+        return loading;
+      }
+      var reopen = false;
+      try {
+        reopen = root.sessionStorage.getItem(EDITOR_REOPEN_KEY) === '1';
+      } catch (e) {
+        reopen = false;
+      }
+      if (reopen) {
+        load();
+        return;
+      }
+      button.addEventListener('click', function first() {
+        if (cs.editor) {
+          return; // loaded: the editor's own click handler turns editing on
+        }
+        load().then(function (editor) {
+          button.removeEventListener('click', first);
+          if (editor) {
+            editor.open();
+          }
+        });
       });
     }
 
@@ -1037,26 +1096,27 @@
       cs.notes.attach({ contextPath: options.contextPath });
     }
 
-    if (options.canEdit && cs.editor) {
-      cs.editor.attach({
-        doc: doc,
-        options: options,
-        cards: cards,
-        regions: regions,
-        drawer: drawer,
-        layout: function () {
-          return serverLayout;
-        },
-        relayout: relayout,
-        layoutEl: layoutEl,
-        topRoom: topRoom,
-        onFit: function (listener) {
-          fitListeners.push(listener);
-        },
-        hasData: function (id) {
-          return statuses[id] === 'OK';
-        }
-      });
+    var editorPage = {
+      doc: doc,
+      options: options,
+      cards: cards,
+      regions: regions,
+      drawer: drawer,
+      layout: function () {
+        return serverLayout;
+      },
+      relayout: relayout,
+      layoutEl: layoutEl,
+      topRoom: topRoom,
+      onFit: function (listener) {
+        fitListeners.push(listener);
+      },
+      hasData: function (id) {
+        return statuses[id] === 'OK';
+      }
+    };
+    if (options.canEdit) {
+      startEditor(editorPage);
     }
 
     if (typeof root.addEventListener === 'function') {

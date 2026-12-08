@@ -58,6 +58,21 @@ one place per box:
 `ChartSpaceLayoutValidator` checks every value on the way in and out; only listed modes, sizes,
 `#rrggbb` colours and registered widget types survive. A layout never contains patient data.
 
+## How the page loads
+
+- The page itself carries the layout and the header's patient details; every box loads after it.
+- The first load asks for the boxes in a few requests, not one each (`encounter/chartspace/block?ids=a,b,c`,
+  `chartspace.js loadAll`, `chartspace-block-fetch.js fetchBlocks`): a browser opens only a few
+  connections to one server, so 30-odd requests used to queue, and each repeated the patient checks.
+  Each box in a batch still has its own gate, privileges and error state. Preventions, Labs, HRM and
+  Forms take longest, so each is asked for alone. A refresh of one box asks for that box alone.
+- Read checks ("read by me?") for Labs and HRM are one query for all the rows
+  (`OscarLogDao.findReadContentIds`); Preventions reads the patient's records and the clinic's hidden
+  types once, not once per prevention type; an HL7 lab's service date is parsed from its message once
+  and kept for an hour (a stored version never changes).
+- The layout editor (`chartspace-editor.js`) is loaded only when "Edit layout" is clicked, or when
+  the page reopens in editing.
+
 ## Test patients
 
 Every ChartSpace change is checked against two demo patients from the development database
