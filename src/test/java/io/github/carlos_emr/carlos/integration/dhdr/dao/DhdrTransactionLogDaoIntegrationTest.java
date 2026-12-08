@@ -219,6 +219,8 @@ class DhdrTransactionLogDaoIntegrationTest extends CarlosTestBase {
         assertThat(found.getDocumentIds()).isEqualTo(manyDocumentIds);
         assertThat(found.getDispenseRefs()).isEqualTo("ref-1,ref-2");
         assertThat(found.getSupportRef()).isEqualTo(row.getSupportRef());
+        assertThat(found.getLastUpdateUser()).isEqualTo(PROVIDER);
+        assertThat(found.getLastUpdateDate()).isEqualTo(T0);
     }
 
     private DhdrTransactionLog persist(
@@ -233,6 +235,8 @@ class DhdrTransactionLogDaoIntegrationTest extends CarlosTestBase {
         row.setStatus("COMPLETE");
         row.setOutcome(outcome);
         row.setSupportRef("support-" + emrTransactionId);
+        row.setLastUpdateUser(providerNo);
+        row.setLastUpdateDate(startedAt);
         logDao.persist(row);
         return row;
     }

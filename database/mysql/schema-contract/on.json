@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "204a30b3322d9541775e9cd9533cd17136da219cacec7478a9bbfee1d033962e",
+ "migration_sha256": "b3f1b830568c4e6c6f629fe87dd3f6a21a701f5cdf0db33722f42e0f854d17d9",
  "province": "on",
  "schema": {
   "checks": [
@@ -18367,6 +18367,30 @@
    ],
    [
     "cms_context_log",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    20
+   ],
+   [
+    "cms_context_log",
+    "lastUpdateUser",
+    "varchar(6)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    19
+   ],
+   [
+    "cms_context_log",
     "provider_no",
     "varchar(6)",
     "NO",
@@ -18496,6 +18520,30 @@
     null,
     null,
     1
+   ],
+   [
+    "cms_context_session",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    14
+   ],
+   [
+    "cms_context_session",
+    "lastUpdateUser",
+    "varchar(6)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    13
    ],
    [
     "cms_context_session",
@@ -23883,19 +23931,7 @@
     null,
     null,
     null,
-    15
-   ],
-   [
-    "dhdr_config",
-    "cms_response_wait_seconds",
-    "int(11)",
-    "NO",
-    "15",
-    "",
-    null,
-    null,
-    null,
-    9
+    14
    ],
    [
     "dhdr_config",
@@ -23919,7 +23955,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    10
+    9
    ],
    [
     "dhdr_config",
@@ -23931,7 +23967,7 @@
     null,
     null,
     null,
-    13
+    12
    ],
    [
     "dhdr_config",
@@ -23943,7 +23979,7 @@
     null,
     null,
     null,
-    14
+    13
    ],
    [
     "dhdr_config",
@@ -23955,7 +23991,7 @@
     null,
     null,
     null,
-    12
+    11
    ],
    [
     "dhdr_config",
@@ -23967,7 +24003,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    11
+    10
    ],
    [
     "dhdr_config",
@@ -23979,7 +24015,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    20
+    19
    ],
    [
     "dhdr_config",
@@ -23991,7 +24027,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    22
+    21
    ],
    [
     "dhdr_config",
@@ -24043,6 +24079,30 @@
    ],
    [
     "dhdr_config",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    24
+   ],
+   [
+    "dhdr_config",
+    "lastUpdateUser",
+    "varchar(6)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    23
+   ],
+   [
+    "dhdr_config",
     "max_events",
     "int(11)",
     "NO",
@@ -24051,7 +24111,7 @@
     null,
     null,
     null,
-    17
+    16
    ],
    [
     "dhdr_config",
@@ -24063,7 +24123,7 @@
     null,
     null,
     null,
-    19
+    18
    ],
    [
     "dhdr_config",
@@ -24075,7 +24135,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    21
+    20
    ],
    [
     "dhdr_config",
@@ -24087,7 +24147,7 @@
     null,
     null,
     null,
-    16
+    15
    ],
    [
     "dhdr_config",
@@ -24123,7 +24183,7 @@
     null,
     null,
     null,
-    18
+    17
    ],
    [
     "dhdr_config",
@@ -24139,30 +24199,6 @@
    ],
    [
     "dhdr_config",
-    "updated_at",
-    "datetime(3)",
-    "NO",
-    null,
-    "",
-    null,
-    null,
-    null,
-    25
-   ],
-   [
-    "dhdr_config",
-    "updated_by",
-    "varchar(6)",
-    "YES",
-    "NULL",
-    "",
-    "utf8mb4",
-    "utf8mb4_general_ci",
-    null,
-    24
-   ],
-   [
-    "dhdr_config",
     "version",
     "bigint(20)",
     "NO",
@@ -24171,7 +24207,7 @@
     null,
     null,
     null,
-    23
+    22
    ],
    [
     "dhdr_consent_override",
@@ -24256,6 +24292,30 @@
     null,
     null,
     1
+   ],
+   [
+    "dhdr_consent_override",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    20
+   ],
+   [
+    "dhdr_consent_override",
+    "lastUpdateUser",
+    "varchar(6)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    19
    ],
    [
     "dhdr_consent_override",
@@ -24571,6 +24631,30 @@
    ],
    [
     "dhdr_transaction_log",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    28
+   ],
+   [
+    "dhdr_transaction_log",
+    "lastUpdateUser",
+    "varchar(6)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    27
+   ],
+   [
+    "dhdr_transaction_log",
     "outcome",
     "varchar(32)",
     "NO",
@@ -24736,6 +24820,30 @@
     null,
     null,
     1
+   ],
+   [
+    "dhdr_viewlet_attempt",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "dhdr_viewlet_attempt",
+    "lastUpdateUser",
+    "varchar(6)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
    ],
    [
     "dhdr_viewlet_attempt",
@@ -139531,6 +139639,28 @@
    ],
    [
     "cms_context_log",
+    "idx_cms_log_demographic",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "cms_context_log",
+    "idx_cms_log_demographic",
+    1,
+    2,
+    "created_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "cms_context_log",
     "idx_cms_log_provider",
     1,
     1,
@@ -139553,10 +139683,21 @@
    ],
    [
     "cms_context_log",
-    "idx_cms_log_topic",
+    "idx_cms_log_request",
     1,
     1,
-    "hub_topic",
+    "x_request_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "cms_context_log",
+    "idx_cms_log_support",
+    1,
+    1,
+    "support_ref",
     "A",
     null,
     "BTREE",
@@ -140763,6 +140904,17 @@
    ],
    [
     "dhdr_transaction_log",
+    "idx_dhdr_txlog_gateway",
+    1,
+    1,
+    "gateway_transaction_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "dhdr_transaction_log",
     "idx_dhdr_txlog_provider",
     1,
     1,
@@ -140800,6 +140952,17 @@
     1,
     1,
     "started_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "dhdr_transaction_log",
+    "idx_dhdr_txlog_support",
+    1,
+    1,
+    "support_ref",
     "A",
     null,
     "BTREE",

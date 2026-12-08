@@ -35,9 +35,10 @@ import java.time.Instant;
 /**
  * The Context Management Service hub topic of one ONE ID grant ({@code cms_context_session}).
  *
- * <p>Records the topic, what was last sent on it (so an organisation or language change is sent
- * only when the value differs), and the patient context currently open. There is at most one row
- * per grant.</p>
+ * <p>Records the topic, the organisation and language sent with the sign-in event, and the
+ * patient context currently open. There is at most one row per grant. A grant is one ONE ID
+ * authorisation for one organisation, so the organisation on a topic never changes: switching
+ * organisation creates a new grant and with it a new topic.</p>
  *
  * <p>{@code grantId} is a plain column, as the ONE ID account link maps its own cascading key. In
  * MariaDB the row is removed with its grant by a foreign key with cascading delete, so a purged
@@ -85,6 +86,14 @@ public class CmsContextSession extends AbstractModel<Long> {
 
     @Column(name = "patient_opened_at")
     private Instant patientOpenedAt;
+
+    /** Provider number of the user whose request last wrote this row. */
+    @Column(name = "lastUpdateUser", nullable = false, length = 6)
+    private String lastUpdateUser;
+
+    /** When this row was last written. */
+    @Column(name = "lastUpdateDate", nullable = false)
+    private Instant lastUpdateDate;
 
     @Version
     @Column(name = "version", nullable = false)
@@ -177,6 +186,22 @@ public class CmsContextSession extends AbstractModel<Long> {
 
     public void setPatientOpenedAt(Instant patientOpenedAt) {
         this.patientOpenedAt = patientOpenedAt;
+    }
+
+    public String getLastUpdateUser() {
+        return lastUpdateUser;
+    }
+
+    public void setLastUpdateUser(String lastUpdateUser) {
+        this.lastUpdateUser = lastUpdateUser;
+    }
+
+    public Instant getLastUpdateDate() {
+        return lastUpdateDate;
+    }
+
+    public void setLastUpdateDate(Instant lastUpdateDate) {
+        this.lastUpdateDate = lastUpdateDate;
     }
 
     public Long getVersion() {

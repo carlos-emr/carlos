@@ -120,6 +120,8 @@ class CmsContextSessionDaoIntegrationTest extends CarlosTestBase {
         row.setCreatedAt(T0);
         row.setOpenDemographicNo(openDemographicNo);
         row.setPatientOpenedAt(openedAt);
+        row.setLastUpdateUser(providerNo);
+        row.setLastUpdateDate(T0);
         sessionDao.persist(row);
         return row;
     }

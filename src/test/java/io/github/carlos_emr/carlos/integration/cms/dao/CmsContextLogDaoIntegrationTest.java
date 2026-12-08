@@ -148,6 +148,8 @@ class CmsContextLogDaoIntegrationTest extends CarlosTestBase {
         assertThat(found.getGatewayClientId()).isEqualTo("synthetic-client");
         assertThat(found.getDemographicNo()).isEqualTo(90001);
         assertThat(found.getSupportRef()).isEqualTo("support-req-full");
+        assertThat(found.getLastUpdateUser()).isEqualTo(PROVIDER);
+        assertThat(found.getLastUpdateDate()).isEqualTo(T0);
     }
 
     private CmsContextLog persist(String providerNo, Integer demographicNo, Instant createdAt, String requestId) {
@@ -160,6 +162,8 @@ class CmsContextLogDaoIntegrationTest extends CarlosTestBase {
         row.setXRequestId(requestId);
         row.setDemographicNo(demographicNo);
         row.setSupportRef("support-" + requestId);
+        row.setLastUpdateUser(providerNo);
+        row.setLastUpdateDate(createdAt);
         logDao.persist(row);
         return row;
     }

@@ -98,6 +98,8 @@ class DhdrViewletAttemptDaoIntegrationTest extends CarlosTestBase {
         row.setViewletEndpoint("https://viewlet.example.invalid/pcoi");
         row.setProviderNo("900101");
         row.setStatus(status);
+        row.setLastUpdateUser("900101");
+        row.setLastUpdateDate(T0.plusSeconds(attemptNo));
         attemptDao.persist(row);
         return row;
     }

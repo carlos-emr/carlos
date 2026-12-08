@@ -82,7 +82,9 @@ class DhdrConfigDaoIntegrationTest extends CarlosTestBase {
         assertThat(found.getDefaultSearchDays()).isEqualTo(120);
         assertThat(found.getDefaultRangeFromDaysAgo()).isNull();
         assertThat(found.getAllEventsFromDate()).isEqualTo(LocalDate.of(2010, 1, 1));
-        assertThat(found.getUpdatedAt()).isEqualTo(Instant.parse("2026-12-01T15:00:00Z"));
+        // Seeded by the migration, so no user has written the row yet.
+        assertThat(found.getLastUpdateUser()).isNull();
+        assertThat(found.getLastUpdateDate()).isEqualTo(Instant.parse("2026-12-01T15:00:00Z"));
         assertThat(found.getVersion()).isZero();
     }
 
@@ -120,7 +122,6 @@ class DhdrConfigDaoIntegrationTest extends CarlosTestBase {
         config.setFhirIssuerToolbarKey("fhir_iss");
         config.setPcoiToolbarKey("pcoi_url");
         config.setCmsToolbarKey("cms_url");
-        config.setCmsResponseWaitSeconds(15);
         config.setConsentTarget("http://ehealthontario.ca/StructureDefinition/ca-on-consent-pcoi");
         config.setDefaultSearchMode("DAYS_BACK");
         config.setDefaultSearchDays(120);
@@ -132,7 +133,7 @@ class DhdrConfigDaoIntegrationTest extends CarlosTestBase {
         config.setDisclaimerInfoUrl("https://example.invalid/disclaimer");
         config.setOdbFormularyUrl("https://example.invalid/formulary");
         config.setEapUrl("https://example.invalid/eap");
-        config.setUpdatedAt(Instant.parse("2026-12-01T15:00:00Z"));
+        config.setLastUpdateDate(Instant.parse("2026-12-01T15:00:00Z"));
         return config;
     }
 }

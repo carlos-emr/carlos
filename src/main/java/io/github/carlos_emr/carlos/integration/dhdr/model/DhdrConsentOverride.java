@@ -104,6 +104,14 @@ public class DhdrConsentOverride extends AbstractModel<Long> {
     @Column(name = "resubmit_outcome", length = 32)
     private String resubmitOutcome;
 
+    /** Provider number of the user whose request last wrote this row. */
+    @Column(name = "lastUpdateUser", nullable = false, length = 6)
+    private String lastUpdateUser;
+
+    /** When this row was last written. */
+    @Column(name = "lastUpdateDate", nullable = false)
+    private Instant lastUpdateDate;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
@@ -243,6 +251,22 @@ public class DhdrConsentOverride extends AbstractModel<Long> {
 
     public void setResubmitOutcome(String resubmitOutcome) {
         this.resubmitOutcome = resubmitOutcome;
+    }
+
+    public String getLastUpdateUser() {
+        return lastUpdateUser;
+    }
+
+    public void setLastUpdateUser(String lastUpdateUser) {
+        this.lastUpdateUser = lastUpdateUser;
+    }
+
+    public Instant getLastUpdateDate() {
+        return lastUpdateDate;
+    }
+
+    public void setLastUpdateDate(Instant lastUpdateDate) {
+        this.lastUpdateDate = lastUpdateDate;
     }
 
     public Long getVersion() {

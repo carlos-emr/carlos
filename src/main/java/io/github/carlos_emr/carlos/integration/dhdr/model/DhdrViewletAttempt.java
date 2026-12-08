@@ -74,6 +74,14 @@ public class DhdrViewletAttempt extends AbstractModel<Long> {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    /** Provider number of the user whose request last wrote this row. */
+    @Column(name = "lastUpdateUser", nullable = false, length = 6)
+    private String lastUpdateUser;
+
+    /** When this row was last written. */
+    @Column(name = "lastUpdateDate", nullable = false)
+    private Instant lastUpdateDate;
+
     @Override
     public Long getId() {
         return id;
@@ -145,5 +153,21 @@ public class DhdrViewletAttempt extends AbstractModel<Long> {
 
     public void setCompletedAt(Instant completedAt) {
         this.completedAt = completedAt;
+    }
+
+    public String getLastUpdateUser() {
+        return lastUpdateUser;
+    }
+
+    public void setLastUpdateUser(String lastUpdateUser) {
+        this.lastUpdateUser = lastUpdateUser;
+    }
+
+    public Instant getLastUpdateDate() {
+        return lastUpdateDate;
+    }
+
+    public void setLastUpdateDate(Instant lastUpdateDate) {
+        this.lastUpdateDate = lastUpdateDate;
     }
 }

@@ -144,6 +144,8 @@ class DhdrConsentOverrideDaoIntegrationTest extends CarlosTestBase {
         row.setSearchTransactionId(searchTransactionId);
         row.setSearchMode("DAYS_BACK");
         row.setState("DECIDED");
+        row.setLastUpdateUser("900101");
+        row.setLastUpdateDate(createdAt);
         overrideDao.persist(row);
         return row;
     }

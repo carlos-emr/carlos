@@ -102,6 +102,14 @@ public class CmsContextLog extends AbstractModel<Long> {
     @Column(name = "support_ref", nullable = false, length = 64)
     private String supportRef;
 
+    /** Provider number of the user whose request last wrote this row. */
+    @Column(name = "lastUpdateUser", nullable = false, length = 6)
+    private String lastUpdateUser;
+
+    /** When this row was last written. */
+    @Column(name = "lastUpdateDate", nullable = false)
+    private Instant lastUpdateDate;
+
     @Override
     public Long getId() {
         return id;
@@ -245,5 +253,21 @@ public class CmsContextLog extends AbstractModel<Long> {
 
     public void setSupportRef(String supportRef) {
         this.supportRef = supportRef;
+    }
+
+    public String getLastUpdateUser() {
+        return lastUpdateUser;
+    }
+
+    public void setLastUpdateUser(String lastUpdateUser) {
+        this.lastUpdateUser = lastUpdateUser;
+    }
+
+    public Instant getLastUpdateDate() {
+        return lastUpdateDate;
+    }
+
+    public void setLastUpdateDate(Instant lastUpdateDate) {
+        this.lastUpdateDate = lastUpdateDate;
     }
 }

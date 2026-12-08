@@ -39,8 +39,9 @@ import java.util.Set;
 
 /**
  * Lazy JDBC metadata verifier confirming that all 12 Ontario {@code oneid_*} tables, required
- * key columns, and unique constraints from {@code V1.0.83} are present before ONE ID profile
- * validation or activation proceeds.
+ * key columns, and unique constraints from {@code V1.0.83}, and the grant's launch-context
+ * column from {@code V1.0.84}, are present before ONE ID profile validation or activation
+ * proceeds.
  *
  * <p>This verifier is intentionally never invoked during application startup so BC deployments
  * and pre-Flyway / {@code carlos.flyway.onBoot=off} Ontario installations boot normally without

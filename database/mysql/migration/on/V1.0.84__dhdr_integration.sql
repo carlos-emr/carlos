@@ -17,6 +17,11 @@
 -- report is displayed. Messages returned by DHDR or the Context Management Service (CMS) are
 -- length-bounded and have long digit runs removed before they are stored.
 --
+-- Every table carries the project's audit columns, `lastUpdateUser` and `lastUpdateDate`
+-- (docs/database-schema-management.md): the provider number of the user whose request last
+-- wrote the row, and when. Like every other time in these tables, `lastUpdateDate` is an
+-- instant stored in UTC.
+--
 -- Every statement is safe to run twice. Plain DDL and guarded inserts only: no prepared or
 -- dynamic SQL, because the OSCAR 19 import-manifest generator parses every migration.
 
@@ -30,7 +35,6 @@ CREATE TABLE IF NOT EXISTS `dhdr_config` (
     `fhir_issuer_toolbar_key` VARCHAR(64) NOT NULL DEFAULT 'FHIR_iss',
     `pcoi_toolbar_key` VARCHAR(64) NOT NULL DEFAULT 'PCOI_url',
     `cms_toolbar_key` VARCHAR(64) NOT NULL DEFAULT 'hub.url',
-    `cms_response_wait_seconds` INT NOT NULL DEFAULT 15,
     `consent_target` VARCHAR(1024) NOT NULL,
     `default_search_mode` VARCHAR(16) NOT NULL DEFAULT 'DAYS_BACK',
     `default_search_days` INT NOT NULL DEFAULT 120,
@@ -45,8 +49,9 @@ CREATE TABLE IF NOT EXISTS `dhdr_config` (
     `odb_formulary_url` VARCHAR(512) NOT NULL,
     `eap_url` VARCHAR(512) NOT NULL,
     `version` BIGINT NOT NULL DEFAULT 0,
-    `updated_by` VARCHAR(6) DEFAULT NULL,
-    `updated_at` DATETIME(3) NOT NULL,
+    -- NULL until a user first saves the settings: the migration seeds the row.
+    `lastUpdateUser` VARCHAR(6) DEFAULT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -79,11 +84,15 @@ CREATE TABLE IF NOT EXISTS `dhdr_transaction_log` (
     `document_ids` MEDIUMTEXT DEFAULT NULL,
     `dispense_refs` MEDIUMTEXT DEFAULT NULL,
     `support_ref` VARCHAR(64) NOT NULL,
+    `lastUpdateUser` VARCHAR(6) NOT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL,
     PRIMARY KEY (`id`),
     KEY `idx_dhdr_txlog_started` (`started_at`),
     KEY `idx_dhdr_txlog_demographic` (`demographic_no`, `started_at`),
     KEY `idx_dhdr_txlog_provider` (`provider_no`, `started_at`),
-    KEY `idx_dhdr_txlog_request` (`emr_transaction_id`)
+    KEY `idx_dhdr_txlog_request` (`emr_transaction_id`),
+    KEY `idx_dhdr_txlog_gateway` (`gateway_transaction_id`),
+    KEY `idx_dhdr_txlog_support` (`support_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- One row per answer to the consent-block prompt (continue, refuse or cancel), linked to the
@@ -108,6 +117,8 @@ CREATE TABLE IF NOT EXISTS `dhdr_consent_override` (
     `resubmit_transaction_id` BIGINT DEFAULT NULL,
     `resubmit_outcome` VARCHAR(32) DEFAULT NULL,
     `version` BIGINT NOT NULL DEFAULT 0,
+    `lastUpdateUser` VARCHAR(6) NOT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL,
     PRIMARY KEY (`id`),
     KEY `idx_dhdr_override_created` (`created_at`),
     KEY `idx_dhdr_override_demographic` (`demographic_no`, `created_at`),
@@ -127,6 +138,8 @@ CREATE TABLE IF NOT EXISTS `dhdr_viewlet_attempt` (
     `status` VARCHAR(16) NOT NULL,
     `return_codes` VARCHAR(1024) DEFAULT NULL,
     `completed_at` DATETIME(3) DEFAULT NULL,
+    `lastUpdateUser` VARCHAR(6) NOT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_dhdr_viewlet_attempt` (`override_id`, `attempt_no`),
     KEY `idx_dhdr_viewlet_started` (`started_at`)
@@ -147,6 +160,8 @@ CREATE TABLE IF NOT EXISTS `cms_context_session` (
     `open_override_id` BIGINT DEFAULT NULL,
     `patient_opened_at` DATETIME(3) DEFAULT NULL,
     `version` BIGINT NOT NULL DEFAULT 0,
+    `lastUpdateUser` VARCHAR(6) NOT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_cms_session_grant` (`grant_id`),
     KEY `idx_cms_session_provider` (`provider_no`),
@@ -174,10 +189,14 @@ CREATE TABLE IF NOT EXISTS `cms_context_log` (
     `gateway_client_id` VARCHAR(255) DEFAULT NULL,
     `demographic_no` INT DEFAULT NULL,
     `support_ref` VARCHAR(64) NOT NULL,
+    `lastUpdateUser` VARCHAR(6) NOT NULL,
+    `lastUpdateDate` DATETIME(3) NOT NULL,
     PRIMARY KEY (`id`),
     KEY `idx_cms_log_created` (`created_at`),
     KEY `idx_cms_log_provider` (`provider_no`, `created_at`),
-    KEY `idx_cms_log_topic` (`hub_topic`)
+    KEY `idx_cms_log_demographic` (`demographic_no`, `created_at`),
+    KEY `idx_cms_log_request` (`x_request_id`),
+    KEY `idx_cms_log_support` (`support_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- The viewlet launch values ONE ID returns with the access token (toolbar addresses, authzid
@@ -189,13 +208,13 @@ ALTER TABLE `oneid_browser_grant`
 -- it at onboarding, and DHDR cannot be enabled while it is blank.
 INSERT INTO `dhdr_config` (
     `id`, `enabled`, `service_label`, `query_profile`, `endpoint_value`,
-    `fhir_issuer_toolbar_key`, `pcoi_toolbar_key`, `cms_toolbar_key`, `cms_response_wait_seconds`,
+    `fhir_issuer_toolbar_key`, `pcoi_toolbar_key`, `cms_toolbar_key`,
     `consent_target`,
     `default_search_mode`, `default_search_days`, `all_events_from_date`,
     `page_size`, `max_events`, `search_deadline_seconds`, `min_token_seconds_for_override`,
-    `disclaimer_info_url`, `odb_formulary_url`, `eap_url`, `version`, `updated_at`)
+    `disclaimer_info_url`, `odb_formulary_url`, `eap_url`, `version`, `lastUpdateDate`)
 SELECT 1, 0, 'DHDR EHR Service', 'DOCUMENT_BUNDLE_2025', NULL,
-       'FHIR_iss', 'PCOI_url', 'hub.url', 15,
+       'FHIR_iss', 'PCOI_url', 'hub.url',
        'http://ehealthontario.ca/fhir/StructureDefinition/ca-on-medications-profile-MedicationDispense',
        'DAYS_BACK', 120, '1900-01-01',
        50, 1000, 120, 120,

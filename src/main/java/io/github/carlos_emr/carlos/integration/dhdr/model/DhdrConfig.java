@@ -77,9 +77,6 @@ public class DhdrConfig extends AbstractModel<Integer> {
     @Column(name = "cms_toolbar_key", nullable = false, length = 64)
     private String cmsToolbarKey;
 
-    @Column(name = "cms_response_wait_seconds", nullable = false)
-    private int cmsResponseWaitSeconds;
-
     @Column(name = "consent_target", nullable = false, length = 1024)
     private String consentTarget;
 
@@ -119,11 +116,13 @@ public class DhdrConfig extends AbstractModel<Integer> {
     @Column(name = "eap_url", nullable = false, length = 512)
     private String eapUrl;
 
-    @Column(name = "updated_by", length = 6)
-    private String updatedBy;
+    /** Provider number of the user who last saved the settings; null while only the migration has written the row. */
+    @Column(name = "lastUpdateUser", length = 6)
+    private String lastUpdateUser;
 
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
+    /** When this row was last written. */
+    @Column(name = "lastUpdateDate", nullable = false)
+    private Instant lastUpdateDate;
 
     @Version
     @Column(name = "version", nullable = false)
@@ -192,14 +191,6 @@ public class DhdrConfig extends AbstractModel<Integer> {
 
     public void setCmsToolbarKey(String cmsToolbarKey) {
         this.cmsToolbarKey = cmsToolbarKey;
-    }
-
-    public int getCmsResponseWaitSeconds() {
-        return cmsResponseWaitSeconds;
-    }
-
-    public void setCmsResponseWaitSeconds(int cmsResponseWaitSeconds) {
-        this.cmsResponseWaitSeconds = cmsResponseWaitSeconds;
     }
 
     public String getConsentTarget() {
@@ -306,20 +297,20 @@ public class DhdrConfig extends AbstractModel<Integer> {
         this.eapUrl = eapUrl;
     }
 
-    public String getUpdatedBy() {
-        return updatedBy;
+    public String getLastUpdateUser() {
+        return lastUpdateUser;
     }
 
-    public void setUpdatedBy(String updatedBy) {
-        this.updatedBy = updatedBy;
+    public void setLastUpdateUser(String lastUpdateUser) {
+        this.lastUpdateUser = lastUpdateUser;
     }
 
-    public Instant getUpdatedAt() {
-        return updatedAt;
+    public Instant getLastUpdateDate() {
+        return lastUpdateDate;
     }
 
-    public void setUpdatedAt(Instant updatedAt) {
-        this.updatedAt = updatedAt;
+    public void setLastUpdateDate(Instant lastUpdateDate) {
+        this.lastUpdateDate = lastUpdateDate;
     }
 
     public Long getVersion() {
