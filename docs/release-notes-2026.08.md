@@ -805,7 +805,7 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
     (`^\\b(no)\\b$` does not, `^\\b(no)\\b` does).
   - This rewrite and the one-time Help link rewrite (`resource_base_url`) change `carlos.properties`
     in place, under its lock: a symlink to a managed file stays a symlink, and the file keeps its
-    inode, owner, mode, ACLs and extended attributes. `carlos-ctl` (1.3.5 and 1.3.6) does not: each
+    inode, owner, mode, ACLs and extended attributes. `carlos-ctl` (1.3.5 through 1.3.9) does not: each
     setting it writes replaces the file with a new one that keeps only its owner, group and mode, as in
     earlier releases. That includes `carlos-ctl init-config` and `carlos-ctl db-users`, which the
     configure runs after these rewrites (`db-users` whenever MariaDB answers) and
