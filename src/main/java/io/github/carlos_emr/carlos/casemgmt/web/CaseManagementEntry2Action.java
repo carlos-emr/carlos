@@ -804,7 +804,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         cform.setIssueCheckList(issueCheckList(useNewCaseMgmt, note, providerNo, demographicNo, programId));
 
         cform.setSign("off");
-        cform.setIncludeIssue(note.isIncludeissue() ? "on" : "off");
+        cform.setIncludeIssue(includeIssueSetting(note));
 
         String chain = request.getParameter("chain");
 
@@ -849,7 +849,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             caseManagementMgr.getEditors(note);
             cform.setCaseNote(note);
             cform.setIssueCheckList(issueCheckList(useNewCaseMgmt, note, providerNo, demographicNo, programId));
-            cform.setIncludeIssue(note.isIncludeissue() ? "on" : "off");
+            cform.setIncludeIssue(includeIssueSetting(note));
             request.setAttribute("newNote", "true"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a literal, not user input
             request.setAttribute("issueStatusChanged", "false"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- a literal, not user input
             note_id = 0L;
@@ -1223,6 +1223,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             }
         }
         return checkedList;
+    }
+
+    /** The form's include-issues setting for the note the editor is about to show. */
+    private static String includeIssueSetting(CaseManagementNote note) {
+        return note.isIncludeissue() ? "on" : "off";
     }
 
     private void setChecked_oldCme(List<CheckBoxBean> checkedList, CaseManagementIssue cmi) {

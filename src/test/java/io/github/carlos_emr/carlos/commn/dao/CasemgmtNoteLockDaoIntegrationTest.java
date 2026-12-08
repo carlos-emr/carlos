@@ -386,6 +386,7 @@ class CasemgmtNoteLockDaoIntegrationTest {
             assertThat(dao(em).pointAtRevision(id + 1, "1001", "this-window", 43L)).isZero();
             assertThat(dao(em).pointAtRevision(null, "1001", "this-window", 43L)).isZero();
             assertThat(dao(em).pointAtRevision(id, "1001", " ", 43L)).isZero();
+            assertThat(dao(em).pointAtRevision(id, "1001", null, 43L)).isZero();
             assertThat(dao(em).pointAtRevision(id, "1001", "this-window", null)).isZero();
             em.getTransaction().commit();
         }
