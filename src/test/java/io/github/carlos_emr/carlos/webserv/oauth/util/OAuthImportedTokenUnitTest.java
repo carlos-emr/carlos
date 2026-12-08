@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.commn.model.ServiceOAuthNonce;
 import io.github.carlos_emr.carlos.login.AppOAuth1Config;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -88,7 +89,7 @@ class OAuthImportedTokenUnitTest {
     @Test
     void shouldAcceptOriginalCredentials_whenImportedTokenHasNoExpiry() throws Exception {
         MockHttpServletRequest request = signed("fixture-o19-consumer", "fixture-o19-consumer-secret");
-        assertThat(verifier.verifySignature(request, config("fixture-o19-consumer", "fixture-o19-consumer-secret")))
+        assertThat(verifier.verifySignature(request, config("fixture-o19-consumer", "fixture-o19-consumer-secret"), OAuth1Leg.RESOURCE))
                 .isEqualTo(token.getTokenId());
         assertThat(token.getIssued()).isEqualTo(1550000000L);
         assertThat(token.getLifetime()).isEqualTo(-1);
@@ -99,7 +100,7 @@ class OAuthImportedTokenUnitTest {
     void shouldRejectDifferentConsumer_evenWithAValidHmacAndTheTokenSecret() throws Exception {
         MockHttpServletRequest request = signed("other-consumer", "other-secret");
         AppOAuth1Config config = config("other-consumer", "other-secret");
-        assertThatThrownBy(() -> verifier.verifySignature(request, config))
+        assertThatThrownBy(() -> verifier.verifySignature(request, config, OAuth1Leg.RESOURCE))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(tokens, never()).remove(token);
     }
@@ -108,8 +109,8 @@ class OAuthImportedTokenUnitTest {
     void shouldRejectReplay_withoutRevokingTheOriginalGrant() throws Exception {
         MockHttpServletRequest request = signed("fixture-o19-consumer", "fixture-o19-consumer-secret");
         AppOAuth1Config config = config("fixture-o19-consumer", "fixture-o19-consumer-secret");
-        verifier.verifySignature(request, config);
-        assertThatThrownBy(() -> verifier.verifySignature(request, config)).isInstanceOf(OAuth1Exception.class);
+        verifier.verifySignature(request, config, OAuth1Leg.RESOURCE);
+        assertThatThrownBy(() -> verifier.verifySignature(request, config, OAuth1Leg.RESOURCE)).isInstanceOf(OAuth1Exception.class);
         verify(tokens, never()).remove(token);
     }
 
@@ -118,7 +119,7 @@ class OAuthImportedTokenUnitTest {
         token.setLifetime(3600);
         MockHttpServletRequest request = signed("fixture-o19-consumer", "fixture-o19-consumer-secret");
         AppOAuth1Config config = config("fixture-o19-consumer", "fixture-o19-consumer-secret");
-        assertThatThrownBy(() -> verifier.verifySignature(request, config))
+        assertThatThrownBy(() -> verifier.verifySignature(request, config, OAuth1Leg.RESOURCE))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(tokens).remove(token);
         assertThat(token.getIssued()).isEqualTo(1550000000L);
@@ -129,7 +130,7 @@ class OAuthImportedTokenUnitTest {
         when(tokens.findByTokenId(token.getTokenId())).thenReturn(null);
         MockHttpServletRequest request = signed("fixture-o19-consumer", "fixture-o19-consumer-secret");
         AppOAuth1Config config = config("fixture-o19-consumer", "fixture-o19-consumer-secret");
-        assertThatThrownBy(() -> verifier.verifySignature(request, config))
+        assertThatThrownBy(() -> verifier.verifySignature(request, config, OAuth1Leg.RESOURCE))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(tokens, never()).persist(any(ServiceAccessToken.class));
     }
@@ -138,7 +139,7 @@ class OAuthImportedTokenUnitTest {
     void shouldRejectForgery_withoutDeletingTheImportedGrant() throws Exception {
         MockHttpServletRequest request = signed("fixture-o19-consumer", "wrong-consumer-secret");
         AppOAuth1Config config = config("fixture-o19-consumer", "fixture-o19-consumer-secret");
-        assertThatThrownBy(() -> verifier.verifySignature(request, config))
+        assertThatThrownBy(() -> verifier.verifySignature(request, config, OAuth1Leg.RESOURCE))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(tokens, never()).remove(token);
     }
@@ -148,10 +149,10 @@ class OAuthImportedTokenUnitTest {
         for (String value : new String[]{"ASCII", "José", "患者🩺"}) {
             var request = signed("fixture-o19-consumer", "fixture-o19-consumer-secret", value);
             assertThat(verifier.verifySignature(request,
-                    config("fixture-o19-consumer", "fixture-o19-consumer-secret")))
+                    config("fixture-o19-consumer", "fixture-o19-consumer-secret"), OAuth1Leg.RESOURCE))
                     .isEqualTo(token.getTokenId());
             assertThatThrownBy(() -> verifier.verifySignature(request,
-                    config("fixture-o19-consumer", "fixture-o19-consumer-secret")))
+                    config("fixture-o19-consumer", "fixture-o19-consumer-secret"), OAuth1Leg.RESOURCE))
                     .isInstanceOf(OAuth1Exception.class);
         }
     }
@@ -161,7 +162,7 @@ class OAuthImportedTokenUnitTest {
         var request = signed("fixture-o19-consumer", "fixture-o19-consumer-secret");
         request.setQueryString("name=%C3");
         assertThatThrownBy(() -> verifier.verifySignature(request,
-                config("fixture-o19-consumer", "fixture-o19-consumer-secret")))
+                config("fixture-o19-consumer", "fixture-o19-consumer-secret"), OAuth1Leg.RESOURCE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid percent-encoded UTF-8");
     }

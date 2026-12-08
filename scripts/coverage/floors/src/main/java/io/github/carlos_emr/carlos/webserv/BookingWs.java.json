@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/BookingWs.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 33.333333333333336,
+    "instructions": 37.142857142857146,
+    "branches": 100.0,
+    "sourceBlob": "a2fca92b7517c748b33180d3dbbeda72ccf290df"
+  },
+  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+}

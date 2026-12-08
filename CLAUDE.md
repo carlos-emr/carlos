@@ -36,7 +36,7 @@
 ## Core Context
 
 **Domain**: Canadian healthcare EMR system with multi-jurisdictional compliance (BC, ON, generic)
-**Stack**: Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
+**Stack**: Java 25, Spring 7.0.11, Struts 7.5.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
 
@@ -92,21 +92,39 @@
   rules must stay identical: `scripts/fixtures/eform/data-uri-carrier-cases.json` drives both sides'
   tests, and `scripts/waf/check-clinical-policy.py` (`data-uri-*`) pins the real-engine behaviour.
 
+## eForm Library Privilege
+
+`EFormLibraryAccess` requires `_admin.eform` write or `_admin` write on library endpoints.
+Clinical `_eform` write covers patient forms. Stream clinic-disk editor documents with the
+no-script policy and the HTML injection skip attribute. Both patient form renderers use
+`EFormContentSecurityPolicy.RENDERED_FORM`. See [eForm library privilege](docs/eform-library-privilege.md).
+
 ## Query by Example Reporting Account
 
 - Query by Example runs every query as the read-only database account `carlos_report`
   (`db_reporting_username` / `db_reporting_password`), never as `db_username`, and refuses to run
-  without it (issue #3372). There is no fallback to the application account.
+  without it (issue #3372).
+- Report by Template uses the same account for report queries and parameter choices via
+  `ReportTemplateQueryService` (issue #6522). Both workflows fail closed if the reporting
+  account is unavailable. Saving, uploading and deleting templates requires write access
+  to `_admin` or `_admin.reporting`.
 - `src/main/resources/db/reporting/carlos_report_grants.sql` lists every table as `reportable` or
   `restricted` and rebuilds the account's grants. A migration that creates a table must add its
   row there; `QueryByExampleReportingClassificationUnitTest` fails the build until it does, and
   when the restricted rows differ from `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES`.
 - The application reads the same file from the WAR (`ReportingGrantList`) and refuses an account
   whose `SHOW GRANTS` reach past it, so keep its one-row-per-line format: a row the reader cannot
-  parse closes Query by Example rather than being skipped.
+  parse makes the reporting account unavailable to both workflows.
 - Provisioning: `carlos-ctl db-users` / `db-migrate` on packaged installs; `populate_db.sh` and
   the `qbe-reporting-account` helper in the devcontainer. See
   `docs/query-by-example-least-privilege.md`.
+
+## Demographic Report Tool SQL
+
+Both demographic query builders select SQL projections from `DemographicReportColumns`.
+Update the report checkbox, column title, and registry together when adding a column.
+`AgeMonthsParser` supplies the SQL interval quantity for demographic and prevention reports.
+The save and execution paths validate report criteria, including criteria loaded from existing favourites.
 
 ## PDF and Report Fonts
 
@@ -123,6 +141,24 @@
 - Non-scripted HTML-to-PDF (forms, HRM reports, email, Messenger) goes through
   `HtmlPdfRenderService`, never a new `ITextRenderer`; see `docs/html-pdf-rendering.md`.
 
+## Patient Letter Templates
+
+- A patient letter template is HTML data, never code (AUTH-CRIT-01). Uploaded and stored `.jrxml`
+  is never compiled: no class in `report.letter`, `PatientLetterBatchService`, `ManageLetters` or
+  the letter actions may reference `net.sf.jasperreports` (`PatientLetterArchitectureUnitTest`).
+- `PatientLetterTemplateParser` is the trust boundary: default-deny elements, attributes, styles
+  (`PatientLetterCss`), embedded images (`PatientLetterImage`) and `${token}` placeholders. Only its
+  canonical output is stored, and stored rows are parsed again on every use.
+- Patient values enter a letter only as DOM text nodes (`PatientLetterHtmlComposer`). Never build
+  letter markup from a value with `html()`, `append()` or string concatenation.
+- Letters print through `PatientLetterPdfService`, which gives `HtmlPdfRenderService` one empty
+  private directory and refuses a degraded render. Templates are never served as pages: downloads
+  are attachments, previews are PDFs.
+- Managing templates needs `_admin` or `_admin.reporting` write (`PatientLetterTemplateAccess`);
+  generating letters needs `_report` read. To extend the vocabulary, add the name, add it to
+  `accepted/every-name.html`, and add a refused fixture for what it must not allow. See
+  `docs/patient-letter-templates.md`.
+
 ## Container-Provided Jakarta APIs
 
 - Tomcat 11 supplies Servlet 6.1, Pages 4.0, Expression Language 6.0 and Annotations 3.0 and
@@ -134,6 +170,18 @@
   (the built WAR, run by `debian/rules`) enforce this from
   `scripts/fixtures/tomcat-container-packages.json`. The `jspc` profile compiles with Tomcat 11's
   Jasper (`${tomcat.version}`), not the plugin's default 10.1. See `docs/container-provided-apis.md`.
+
+## Dependency Convergence
+
+- The `require-converged-dependencies` enforcer execution fails `validate` when a library family
+  splits (`requireSameVersions`), when a resolved version is below one a dependency asks for
+  (`requireUpperBoundDeps`), or when two WAR jars define one class differently
+  (`banDuplicateClasses`) (#5711: `httpclient5-cache` 5.3.1 and `jackson-datatype-jsr310` 2.17.1
+  had shipped beside 5.6.5 and 2.22.4).
+- Jackson comes from `jackson-bom` at `${jackson.version}`: declare Jackson dependencies without a
+  version. Fix a failure by managing the artifact at its family's version, then `make lock`; a
+  deliberate downgrade needs a reasoned `requireUpperBoundDeps` exclude. See
+  `docs/dependency-convergence.md`.
 ## HAPI HL7 v2 Parsing
 
 - `ca.uhn.hapi` (HL7 v2, 2.6.0; not the `ca.uhn.hapi.fhir` line) reads lab and PHS/STAR messages
@@ -251,7 +299,9 @@ CARLOS provides null-safe wrappers around OWASP Encoder. **Use the CARLOS wrappe
 
 **Why the CARLOS wrapper?** `Encode.forHtmlContent(null)` returns the literal 4-character string `"null"` — `<e:forHtmlContent value='<%= x %>'/>` renders the word `null` in every cell where `x` is a nullable DB field. JSTL `<c:out>` rendered null as empty; the mass `<c:out>` → OWASP migration silently broke this. `<carlos:encode>`, `${carlos:forXxx(...)}`, and `SafeEncode.forXxx(...)` coalesce null to empty before delegating to OWASP.
 
-**CI enforces this.** `scripts/lint/check-encoder-null-safety.sh` runs on every PR and fails if new code uses `<e:forXxx>`, `${e:forXxx(...)}`, or `<%= Encode.forXxx(...) %>`.
+**CI enforces this.** `scripts/lint/check-encoder-null-safety.sh` runs on every PR and fails if new code uses `<e:forXxx>`, an `e:forXxx(...)` call anywhere inside `${...}`/`#{...}` (nested calls included), or `<%= Encode.forXxx(...) %>`. It also fails any JSP that declares the OWASP encoder taglib: `encoder-jakarta-jsp` is not shipped, so such a page cannot translate (#5477).
+
+`JspOutputEncodingPolicyUnitTest` rejects direct request-derived EL in JSP output without a CARLOS encoder. The rule has no file allowlist. It also records two counts per file for unencoded JSP expressions and direct scriptlet writer calls in `src/test/resources/policy/jsp-raw-scriptlet-baseline.txt`. After removing raw output, regenerate the baseline with `mvn test -Dtest=JspOutputEncodingPolicyUnitTest -Dcarlos.jspRawOutput.writeBaseline=true` and commit the reduced counts.
 
 **Taglib declaration** (once per JSP that uses the tag or EL functions):
 ```jsp
@@ -275,12 +325,12 @@ CARLOS provides null-safe wrappers around OWASP Encoder. **Use the CARLOS wrappe
 
 **When to use which:**
 - **JSP tag** (preferred): `<carlos:encode value="${v}"/>` — declarative, null-safe, XSS-safe, context-selectable.
-- **EL function** (inline in attribute strings, URL components, JSON): `href="?id=${carlos:forUriComponent(v)}"` — use where a tag element can't fit.
+- **EL function** (inline in attribute strings and URL components): `href="?id=${carlos:forUriComponent(v)}"` — use where a tag element can't fit.
+- **JSON values**: serialize with Jackson, not an HTML, URI or JavaScript encoder. When placing serialized JSON in an HTML data attribute, HTML-attribute encode the complete JSON string and read it back through the DOM.
 - **Java code / scriptlets**: `SafeEncode.forHtmlContent(v)` — drop-in replacement for `Encode.forHtmlContent(v)` with null-safety.
 
 **Legacy forms — DO NOT use in new code:**
-- `<e:forHtmlContent>` and friends (renders null as literal `"null"`; silently drops if the taglib isn't declared).
-- `${e:forXxx(...)}` EL functions (same null bug).
+- `<e:forHtmlContent>` and friends, and `${e:forXxx(...)}` EL functions: the OWASP encoder taglib they need is not in the WAR (#5477).
 - `Encode.forXxx(...)` static calls (same null bug).
 - `<c:out>` and `fn:escapeXml()` (only basic XML entity escaping; not context-aware).
 
@@ -468,7 +518,7 @@ legacy-heavy slice where one mutator is migrated first, add that specific
 class to `IN_SCOPE_EXPLICIT_CLASSES` and file/track the broader slice-audit
 work instead of sweeping unreviewed legacy actions into the manifest.
 
-### Struts 7.1.1 Notes
+### Struts 7.5.1 Notes
 
 `*2Action` files extend `org.apache.struts2.ActionSupport` (the Struts 7
 package location). The deprecated `com.opensymphony.xwork2.*` packages
@@ -480,7 +530,17 @@ default for new code.
 **Migration History**:
 - Struts 2.5.33 → 6.8.0 (January 2026, PR #88) — security fix for CVE-2025-64775
 - Struts 6.8.0 → 7.1.1 (March 2026) — Jakarta EE namespace migration, `com.opensymphony.xwork2.*` → `org.apache.struts2.*`
-- Caffeine 3.2.4 cache dependency required by Struts for internal caching
+- Struts 7.4.0 → 7.5.1 (December 2026) — CVE-2026-133642 (S2-086) and CVE-2026-133637.
+  Struts picks the action from the container-decoded `servletPath + pathInfo`, not the raw request URI. That was
+  already true of 7.4, so `/tickler/%61ddTickler` runs `addTickler` on both. Struts 7.5 routes on that decoded path
+  alone, so `/tickler/addTickler;.ico` now runs `addTickler` too; 7.4 answered it with 404.
+  A filter that decides by path must therefore use `ContainerRequestPath.of(request)`. `HttpMethodGuardFilter`,
+  `LoginFilter`, `RateLimitFilter`, `UserActivityFilter`, `ResponseDefaultsFilter` and the CSRF validation in
+  `CarlosCsrfGuardFilter` do.
+  The CARLOS stacks carry the new `actionExtension` interceptor after `httpMethod`. Fetch Metadata refuses cross-site
+  POST navigations by returning the result `"403"`, which `carlos-default` maps to an HTTP 403. A blank field binds
+  `null` to a boxed type. 7.5.0 is skipped (String-trim regression WW-5871).
+- Caffeine 3.3.1 cache dependency required by Struts for internal caching
 
 ### Direct Response Actions
 
@@ -781,6 +841,9 @@ public Example2Action(SomeManager someManager) {
 - `DroolsCompilationException` — checked exception for DRL compilation failures
 - `RuleBaseCreator` — generates DRL from `DSCondition` objects, compiles and caches
 - `TargetColour` / `Recommendation` — generate DRL from flowsheet XML for color indicators and clinical reminders
+- `DSCondition` / `DrlLiteral` — validate source fragments and render raw operands as literals.
+  The generated-rule boundary, compatibility fixture, and rejected-rule log are documented
+  in the Generated rule text boundary section of `docs/drools-decision-support-system.md`.
 - `WorkFlowDS` — wraps `KieBase` for workflow rule execution (e.g., Rh pregnancy management)
 
 **Test Coverage**: Tests under `src/test/` tagged `@Tag("drools")`. Run with `make install --run-unit-tests` or `mvn test -Dgroups="drools"`. See `docs/drools-decision-support-system.md#test-coverage` for details.
@@ -789,18 +852,19 @@ public Example2Action(SomeManager someManager) {
 
 ### Core Technologies
 - **Java 25** with modern language features and Jakarta XML Binding
-- **Spring Framework 7.0.6**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
-- **Spring Security 7.0.4**: Crypto module for password hashing
+- **Spring Framework 7.0.11**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
+- **Spring Security 7.1.3**: Crypto module for password hashing
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
 - **MariaDB/MySQL**: Database with custom connection tracking (`OscarTrackingBasicDataSource`)
 
 ### Web Technologies
-- **Struts 7.1.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
-  - Upgraded from 6.8.0 (March 2026) - Jakarta EE namespace migration
+- **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
+  - Upgraded from 7.4.0 (December 2026) for CVE-2026-133642 (S2-086) and CVE-2026-133637; see the Struts 7.5.1 notes
+  - Jakarta EE namespace migration came with the 6.8.0 → 7.1.1 upgrade (March 2026)
   - `*2Action` classes migrated from `com.opensymphony.xwork2.*` to `org.apache.struts2.*`
-  - Requires Caffeine 3.2.4 cache dependency for internal caching
+  - Requires Caffeine 3.3.1 cache dependency for internal caching
 - **Apache CXF 4.1.8**: Web services framework for healthcare integrations (Jakarta EE 10, upgrade to 4.2.x pending Jackson 3 migration)
 - **JSP/JSTL**: View layer with extensive medical form templates
 - **Bootstrap 5.3.0**: Modern UI framework loaded from CDN for responsive design
@@ -810,7 +874,7 @@ public Example2Action(SomeManager someManager) {
 ### Security Libraries
 - **OWASP CSRFGuard 4.5 (Jakarta edition)**: CSRF protection with auto-injected tokens (see `docs/csrf-protection-architecture.md`)
 - **OWASP Encoder** (`encoder` 1.4.0): `Encode.*` static methods for Java code and JSP scriptlets
-- **OWASP Encoder JSP** (`encoder-jakarta-jsp` 1.4.0): underlying tag library behind the CARLOS null-safe wrapper (TLD URI `owasp.encoder.jakarta.advanced`). Do not reference `<e:forXxx>` / `${e:forXxx()}` directly in new code — use `<carlos:encode>` / `${carlos:forXxx()}`.
+- **OWASP Encoder JSP** (`encoder-jakarta-jsp`): removed (#5477). `<carlos:encode>` / `${carlos:forXxx()}` are CARLOS's own taglib (`carlos-tag.tld`) over `SafeEncode` and the `encoder` jar; a JSP that declares `owasp.encoder.jakarta[.advanced]` fails to translate and fails the encoder lint.
 - **BCrypt**: Password hashing for provider authentication
 - **Bouncy Castle**: Cryptographic functions for PHI protection
 

@@ -27,28 +27,18 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-
-
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
+<%@page import="jakarta.servlet.http.HttpServletResponse" %>
 <%@page import="io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean" %>
-
-
-<%@page import="java.util.HashMap" %>
-
-
-
-
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
-    HashMap<String, String[]> parameters = new HashMap(request.getParameterMap());
+    String providerNo = request.getParameter("provider_no");
+    if (providerNo == null || providerNo.isBlank()) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return;
+    }
 
-    String providerNo = parameters.get("provider_no")[0];
-
-    ProviderPreferenceDao preferenceDao = (ProviderPreferenceDao) SpringUtils.getBean(ProviderPreferenceDao.class);
-    ProviderPreference preference = ProviderPreferencesUIBean.updateOrCreateProviderPreferences(request);
+    ProviderPreferencesUIBean.updateOrCreateProviderPreferences(request);
 
     response.sendRedirect(request.getContextPath() + "/provider/ViewProviderDefaultDxCode?provider_no=" + SafeEncode.forUriComponent(providerNo));
 %>

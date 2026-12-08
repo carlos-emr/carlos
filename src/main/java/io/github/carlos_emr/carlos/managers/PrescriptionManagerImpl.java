@@ -87,6 +87,22 @@ public class PrescriptionManagerImpl implements PrescriptionManager {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Prescription> getPrescriptionUpdatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Prescription>, List<Prescription>> visible) {
+        List<Prescription> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> prescriptionDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
+                rows -> {
+                    patientConsentManager.filterProviderSpecificConsent(caller, rows);
+                    return visible.apply(rows);
+                }, Prescription::getLastUpdateDate, Prescription::getId);
+        LogAction.addLogSynchronous(caller, "PrescriptionManager.getPrescriptionUpdatedAfterDate",
+                "updatedAfterThisDateExclusive=" + after);
+        return results;
+    }
+
+    @Override
     public List<Prescription> getPrescriptionUpdatedAfterDate(LoggedInInfo loggedInInfo,
                                                               Date updatedAfterThisDateExclusive, int itemsToReturn) {
         List<Prescription> results = prescriptionDao.findByUpdateDate(updatedAfterThisDateExclusive, itemsToReturn);

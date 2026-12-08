@@ -29,6 +29,7 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
@@ -36,16 +37,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * POST-only endpoint that soft-deletes a document. Replaces the
- * GET-triggerable scriptlet in the legacy {@code documentBrowser.jsp} and
- * {@code documentReport.jsp} which ran
- * {@code EDocUtil.deleteDocument(request.getParameter("delDocumentNo"))}
- * behind only an {@code _edoc r} taglib gate, allowing any user with
- * document-read rights to destroy documents via a crafted GET link.
- *
- * Redirects back to the caller's view: {@code source=browser} returns to
- * {@code ViewDocumentBrowser} (preserving browser filter state), otherwise
- * to {@code ViewDocumentReport}.
+ * POST-only endpoint that soft-deletes a document after checking access to its stored source.
+ * Returns to the document browser or report, or closes the document popup and reloads its opener.
  */
 public class DocumentDelete2Action extends ActionSupport {
 
@@ -81,11 +74,16 @@ public class DocumentDelete2Action extends ActionSupport {
         }
 
         if (delDocumentNo != null && !delDocumentNo.isEmpty()) {
-            if (!isPositiveInteger(delDocumentNo)) {
+            if (!IncomingDocumentCapacityResponse.positiveId(delDocumentNo)) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid delDocumentNo");
                 return NONE;
             }
+            requireDocumentWriteAccess(sim, loggedInInfo, delDocumentNo);
             deleteDocument(delDocumentNo);
+        }
+
+        if ("popup".equals(source)) {
+            return "closePopup";
         }
 
         String target = "browser".equalsIgnoreCase(source)
@@ -113,12 +111,8 @@ public class DocumentDelete2Action extends ActionSupport {
         EDocUtil.deleteDocument(docNo);
     }
 
-    private static boolean isPositiveInteger(String s) {
-        if (s == null || s.isEmpty()) return false;
-        for (int i = 0; i < s.length(); i++) {
-            if (!Character.isDigit(s.charAt(i))) return false;
-        }
-        return true;
+    protected void requireDocumentWriteAccess(SecurityInfoManager security, LoggedInInfo info, String docNo) {
+        IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(security, info, docNo);
     }
 
     public String getDelDocumentNo() { return delDocumentNo; }
