@@ -313,6 +313,83 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should send the approved resource profiles as one _profile parameter when the gateway is on")
+    void shouldSendResourceProfiles_whenGatewayIsOn() {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        profile.setApprovedGatewayScopes(List.of("user/MedicationDispense.read"));
+        profile.setApprovedResourceProfiles(List.of(
+                "http://ehealthontario.ca/StructureDefinition/ca-on-dhdr-profile-MedicationDispense",
+                " http://ehealthontario.ca/StructureDefinition/ca-on-dhir-profile-Immunization ",
+                "http://ehealthontario.ca/StructureDefinition/ca-on-dhdr-profile-MedicationDispense"));
+
+        String url = launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP);
+
+        // One parameter; the profiles in order, each once, separated by a space as the scopes are.
+        assertThat(url.split("[?&]_profile=", -1)).hasSize(2);
+        assertThat(parseUrlQuery(url).get("_profile")).isEqualTo(
+                "http://ehealthontario.ca/StructureDefinition/ca-on-dhdr-profile-MedicationDispense"
+                        + " http://ehealthontario.ca/StructureDefinition/ca-on-dhir-profile-Immunization");
+        // Percent-encoded on the wire: no raw space, colon or slash inside the value.
+        String rawValue = url.substring(url.indexOf("_profile=") + "_profile=".length());
+        assertThat(rawValue).doesNotContain(" ").doesNotContain("://");
+    }
+
+    @Test
+    @DisplayName("should send the resource profiles on an organisation switch as well")
+    void shouldSendResourceProfiles_whenSwitchingOrganisation() {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        profile.setApprovedResourceProfiles(List.of("http://ehealthontario.ca/StructureDefinition/a"));
+
+        String url = launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH);
+
+        assertThat(parseUrlQuery(url).get("_profile")).isEqualTo("http://ehealthontario.ca/StructureDefinition/a");
+    }
+
+    @Test
+    @DisplayName("should send no _profile parameter when the gateway is off")
+    void shouldSendNoResourceProfiles_whenGatewayIsOff() {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        profile.setApprovedResourceProfiles(List.of("http://ehealthontario.ca/StructureDefinition/a"));
+
+        assertThat(launchFor(profile, false, OneIdAuthorizationFlowService.FLOW_STEP_UP)).doesNotContain("_profile");
+    }
+
+    @Test
+    @DisplayName("should send no _profile parameter when linking an account, which asks for no gateway access")
+    void shouldSendNoResourceProfiles_whenLinkingAnAccount() {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        profile.setApprovedResourceProfiles(List.of("http://ehealthontario.ca/StructureDefinition/a"));
+
+        assertThat(launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_LINK)).doesNotContain("_profile");
+    }
+
+    @Test
+    @DisplayName("should send no _profile parameter when none is registered")
+    void shouldSendNoResourceProfiles_whenNoneIsRegistered() {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        // A profile stored before the field existed, and one with only blank entries.
+        assertThat(launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP)).doesNotContain("_profile");
+
+        profile.setApprovedResourceProfiles(java.util.Arrays.asList(" ", "", null));
+        assertThat(launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP)).doesNotContain("_profile");
+    }
+
+    /** Launches one authorization for a signed-in user and returns the address the browser is sent to. */
+    private String launchFor(OneIdRegistrationProfile profile, boolean gatewayEnabled, String flowType) {
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(
+                new OneIdProfileRuntimeLoader.LoadedProfile(activeConfig(true, true, gatewayEnabled), profile)));
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/connect");
+        req.setContextPath("/carlos");
+        String requestedUao = OneIdAuthorizationFlowService.FLOW_UAO_SWITCH.equals(flowType)
+                ? "2.16.840.1.113883.3.239.9:100000000002" : null;
+        OneIdAuthorizationFlowService.LaunchOutcome out = flowService.launchAuthorization(
+                req, new MockHttpServletResponse(), flowType,
+                202, "999998", OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, requestedUao, "127.0.0.1");
+        assertThat(out.launched()).as("launch reason %s", out.reasonCode()).isTrue();
+        return out.authorizeRedirectUrl();
+    }
+
+    @Test
     @DisplayName("should reject duplicate known callback keys while ignoring unknown extension parameters")
     void shouldRejectDuplicateKnownKeysAndIgnoreUnknownParams_onCallbackParse() {
         Map<String, String> ok = OneIdAuthorizationFlowService.parseStrictFormEncoded(

@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAcces
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenExchangeClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.servlet.http.Cookie;
@@ -48,6 +49,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 
 import java.security.interfaces.RSAPrivateKey;
 import java.time.Clock;
@@ -78,6 +80,11 @@ import static org.mockito.Mockito.when;
  * claim first, because the ONE ID specification makes only that claim mandatory: a switch must
  * not fail because the ID token left its optional claim out.</p>
  *
+ * <p>ONE ID writes one organisation two ways, with and without the UPI namespace. The requested
+ * and the returned organisation match when they differ only in that. And when the callback has
+ * to send the user to the organisation picker, it keeps the attempt's return destination for the
+ * picker; when it does not, nothing kept earlier survives.</p>
+ *
  * @since 2026-12-08
  */
 @Tag("unit")
@@ -92,6 +99,9 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
     private static final String ATTEMPT_HEX8 = "0a1b2c3d";
     private static final String REQUESTED = "2.16.840.1.113883.3.239.9:100000000002";
     private static final String OTHER = "2.16.840.1.113883.3.239.9:100000000001";
+    private static final String REQUESTED_BARE = "100000000002";
+    private static final String OTHER_BARE = "100000000001";
+    private static final String STEP_UP_HANDLE = "step-up-handle-synthetic-1";
 
     private OneIdEnvelopeCipher cipher;
     private OneIdProfileRuntimeLoader profileLoader;
@@ -197,6 +207,103 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
         assertSwitchRefused(callback(false, tokens(null, REQUESTED)));
     }
 
+    @Test
+    @DisplayName("should complete the switch when the request named the bare UPI and the token writes it with the namespace")
+    void shouldCompleteSwitch_whenRequestIsBareAndTokenIsPrefixed() {
+        assertThat(callback(true, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH, REQUESTED_BARE,
+                OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, null, tokens(null, REQUESTED)).success()).isTrue();
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should complete the switch when the request named the namespace and the tokens write the bare UPI")
+    void shouldCompleteSwitch_whenRequestIsPrefixedAndTokensAreBare() {
+        assertThat(callback(true, tokens(REQUESTED_BARE, REQUESTED_BARE)).success()).isTrue();
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should complete the switch when the two tokens write the requested organisation in different notations")
+    void shouldCompleteSwitch_whenTokensDifferOnlyInNotation() {
+        assertThat(callback(true, tokens(REQUESTED_BARE, REQUESTED)).success()).isTrue();
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should go by the ID token in either notation when the gateway is off")
+    void shouldAcceptEitherNotation_whenGatewayOff() {
+        assertThat(callback(false, tokens(REQUESTED_BARE, null)).success()).isTrue();
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should refuse the switch when the token names another organisation in the other notation")
+    void shouldRefuseSwitch_whenTokenNamesAnotherOrganisationInOtherNotation() {
+        assertSwitchRefused(callback(true, tokens(null, OTHER_BARE)));
+    }
+
+    @Test
+    @DisplayName("should keep the reconnect's destination for the picker when the user must still choose an organisation")
+    void shouldKeepDestinationForPicker_whenPickerIsRequired() {
+        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), any())).thenReturn(
+                new OneIdStepUpService.StepUpCompletionOutcome(true, true, 501L, null, "ONEID-0123456789ABCDEF"));
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, STEP_UP_HANDLE);
+
+        OneIdAuthorizationFlowService.CallbackOutcome outcome = callback(
+                true, OneIdAuthorizationFlowService.FLOW_STEP_UP, null,
+                OneIdReturnDestination.DHDR_RESUME, session, tokens(null, null));
+
+        assertThat(outcome.success()).isTrue();
+        assertThat(outcome.redirectPath())
+                .isEqualTo(OneIdReturnDestination.ONEID_UAO_SELECT.resolvePath("/carlos"));
+        String grantSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(STEP_UP_HANDLE));
+        assertThat(OneIdPickerReturn.resolve(session, grantSha, NOW.plusSeconds(30)))
+                .isEqualTo(OneIdReturnDestination.DHDR_RESUME);
+        // Kept for that grant only.
+        assertThat(OneIdPickerReturn.resolve(session, "0".repeat(64), NOW.plusSeconds(30)))
+                .isEqualTo(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
+    }
+
+    @Test
+    @DisplayName("should go straight to the reconnect's destination and keep nothing when no picker is needed")
+    void shouldGoStraightToDestination_whenNoPickerIsNeeded() {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, STEP_UP_HANDLE);
+        String grantSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(STEP_UP_HANDLE));
+        // Left behind by an earlier reconnect that was abandoned at the picker.
+        OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, grantSha, NOW);
+
+        OneIdAuthorizationFlowService.CallbackOutcome outcome = callback(
+                true, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH, REQUESTED,
+                OneIdReturnDestination.DHDR_RESUME, session, tokens(null, REQUESTED));
+
+        assertThat(outcome.success()).isTrue();
+        assertThat(outcome.redirectPath()).isEqualTo("/carlos/dhdr/resume");
+        assertThat(OneIdPickerReturn.resolve(session, grantSha, NOW.plusSeconds(30)))
+                .isEqualTo(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
+    }
+
+    @Test
+    @DisplayName("should keep nothing for the picker when the reconnect asked for the account page")
+    void shouldKeepNothingForPicker_whenDestinationIsAccountPage() {
+        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), any())).thenReturn(
+                new OneIdStepUpService.StepUpCompletionOutcome(true, true, 501L, null, "ONEID-0123456789ABCDEF"));
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, STEP_UP_HANDLE);
+        String grantSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(STEP_UP_HANDLE));
+        OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, grantSha, NOW);
+
+        OneIdAuthorizationFlowService.CallbackOutcome outcome = callback(
+                true, OneIdAuthorizationFlowService.FLOW_STEP_UP, null,
+                OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, session, tokens(null, null));
+
+        assertThat(outcome.redirectPath())
+                .isEqualTo(OneIdReturnDestination.ONEID_UAO_SELECT.resolvePath("/carlos"));
+        assertThat(OneIdPickerReturn.resolve(session, grantSha, NOW.plusSeconds(30)))
+                .isEqualTo(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
+    }
+
     private void assertSwitchRefused(OneIdAuthorizationFlowService.CallbackOutcome outcome) {
         assertThat(outcome.success()).isFalse();
         assertThat(outcome.reasonCode()).isEqualTo("UAO_SWITCH_MISMATCH");
@@ -208,6 +315,20 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
 
     /** Runs a switch callback for {@link #REQUESTED} with the validator returning the given tokens. */
     private OneIdAuthorizationFlowService.CallbackOutcome callback(boolean gatewayEnabled, OneIdVerifiedTokens tokens) {
+        return callback(gatewayEnabled, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH, REQUESTED,
+                OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, null, tokens);
+    }
+
+    /**
+     * Runs a callback of the given flow with the validator returning the given tokens.
+     *
+     * @param requestedUao the organisation the attempt asked ONE ID for, or {@code null} for none
+     * @param destination  where the attempt asked to end
+     * @param session      the browser's session, or {@code null} for a request without one
+     */
+    private OneIdAuthorizationFlowService.CallbackOutcome callback(
+            boolean gatewayEnabled, String flowType, String requestedUao,
+            OneIdReturnDestination destination, MockHttpSession session, OneIdVerifiedTokens tokens) {
         OneIdProfileConfig config = new OneIdProfileConfig();
         config.setDeploymentIdFromString(DEPLOY_ID);
         config.setProfileStatus(OneIdProfileStatus.ACTIVE.name());
@@ -224,7 +345,7 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
         attempt.setId(42L);
         attempt.setDeploymentId(OneIdExactBytes.toUtf8Bytes(DEPLOY_ID));
         attempt.setAttemptHex8(ATTEMPT_HEX8);
-        attempt.setFlowType(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH);
+        attempt.setFlowType(flowType);
         attempt.setStatus(OneIdAuthorizationFlowService.STATUS_LAUNCHED);
         attempt.setStateSha256(stateSha);
         attempt.setCorrelationCookieSha256(
@@ -234,9 +355,9 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
         attempt.setExpectedClientId(profile.getClientId());
         attempt.setExpiresAt(NOW.plusSeconds(200));
         attempt.setIntendedSecurityNo(202);
-        attempt.setRequestedUaoUpi(REQUESTED);
+        attempt.setRequestedUaoUpi(requestedUao);
         attempt.setRequestedScopes("openid");
-        attempt.setReturnDestination(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.name());
+        attempt.setReturnDestination(destination.name());
         attempt.setEncryptedPkceVerifier(cipher.seal(new OneIdCryptoContext(
                 DEPLOY_ID, "oneid_auth_attempt", "encrypted_pkce_verifier", stateSha, "pkce_verifier"),
                 "pkce-verifier-synthetic-0123456789"));
@@ -248,6 +369,9 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         request.setQueryString("code=abc&state=" + STATE);
         request.setCookies(new Cookie(OneIdCorrelationCookie.cookieName(DEPLOY_ID, ATTEMPT_HEX8), correlationValue));
+        if (session != null) {
+            request.setSession(session);
+        }
         return flowService.handleCallback(request, new MockHttpServletResponse(), "127.0.0.1");
     }
 

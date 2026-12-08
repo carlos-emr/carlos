@@ -83,6 +83,8 @@ class OneIdTokenOrganisationUnitTest extends CarlosUnitTestBase {
     private static final String ORG_A = "2.16.840.1.113883.3.239.9:100000000001";
     private static final String ORG_B = "2.16.840.1.113883.3.239.9:100000000002";
     private static final String ORG_OTHER = "2.16.840.1.113883.3.239.9:100000000009";
+    /** {@link #ORG_B} as ONE ID also writes it: the UPI without its namespace. */
+    private static final String ORG_B_BARE = "100000000002";
 
     private OneIdUaoAuthorityDao uaoDao;
     private OneIdBrowserGrantDao grantDao;
@@ -301,6 +303,95 @@ class OneIdTokenOrganisationUnitTest extends CarlosUnitTestBase {
         assertThat(unnamed.getTokenUaoUpi()).isNull();
         verify(grantDao).merge(matching);
         verify(grantDao).merge(unnamed);
+    }
+
+    // ---- one organisation, two notations ----
+
+    @Test
+    @DisplayName("should not call it a disagreement when the two tokens write one organisation with and without the UPI namespace")
+    void shouldNotReportDisagreement_whenTokensDifferOnlyInNotation() {
+        OneIdUaoService.TokenOrganisation organisation =
+                OneIdUaoService.tokenOrganisation(tokens(ORG_B, ORG_B_BARE));
+
+        assertThat(organisation.claimsDisagree()).isFalse();
+        // The access token's own notation is the one kept.
+        assertThat(organisation.uaoUpi()).isEqualTo(ORG_B_BARE);
+        assertThat(OneIdUaoService.tokenOrganisation(tokens(ORG_B_BARE, ORG_B)).uaoUpi()).isEqualTo(ORG_B);
+        // Another organisation is still a disagreement, whatever the notation.
+        assertThat(OneIdUaoService.tokenOrganisation(tokens(ORG_A, ORG_B_BARE)).claimsDisagree()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should resolve to the stored organisation when the token writes it without the namespace the administrator entered")
+    void shouldResolveToStoredOrganisation_whenTokenIsBareAndRowIsPrefixed() {
+        OneIdUaoService.ResolutionResult result =
+                uaoService.resolveInitialUao(pickerProfile(), tokens(null, ORG_B_BARE), PROVIDER, true);
+
+        assertThat(result.status()).isEqualTo(OneIdUaoService.ResolutionStatus.RESOLVED);
+        // What is selected is the administrator's row, in the notation it was stored in.
+        assertThat(result.selectedUao().uaoUpi()).isEqualTo(ORG_B);
+        assertThat(result.selectedUao().friendlyName()).isEqualTo("Clinic B");
+    }
+
+    @Test
+    @DisplayName("should resolve to the stored organisation when the administrator entered the bare UPI and the token writes the namespace")
+    void shouldResolveToStoredOrganisation_whenRowIsBareAndTokenIsPrefixed() {
+        OneIdUaoAuthority bare = authority(ORG_B_BARE, "Clinic B");
+        when(uaoDao.findActiveByProviderNo(PROVIDER)).thenReturn(List.of(authority(ORG_A, "Clinic A"), bare));
+
+        OneIdUaoService.ResolutionResult result =
+                uaoService.resolveInitialUao(pickerProfile(), tokens(ORG_B, ORG_B), PROVIDER, true);
+
+        assertThat(result.status()).isEqualTo(OneIdUaoService.ResolutionStatus.RESOLVED);
+        assertThat(result.selectedUao().uaoUpi()).isEqualTo(ORG_B_BARE);
+    }
+
+    @Test
+    @DisplayName("should still deny an organisation the user is not authorised for, in either notation")
+    void shouldDeny_whenTokenOrganisationInOtherNotationIsNotAuthorised() {
+        OneIdUaoService.ResolutionResult result =
+                uaoService.resolveInitialUao(pickerProfile(), tokens(null, "100000000009"), PROVIDER, true);
+
+        assertThat(result.status()).isEqualTo(OneIdUaoService.ResolutionStatus.DENIED);
+        assertThat(result.reasonCode()).isEqualTo("UAO_NOT_AUTHORIZED");
+    }
+
+    @Test
+    @DisplayName("should resolve a federation user when the entitlement and the token write one organisation in different notations")
+    void shouldResolveFederationUser_whenEntitlementAndTokenDifferOnlyInNotation() {
+        OneIdRegistrationProfile federation = pickerProfile();
+        federation.setAuthorityMode(OneIdAuthorityMode.FEDERATION_ENTITLEMENT);
+        String entitlements = Base64.getEncoder().encodeToString(("{\"UAO\":["
+                + "{\"type\":\"Organization\",\"id\":\"" + ORG_A + "\",\"friendName\":\"Clinic A\"},"
+                + "{\"type\":\"Organization\",\"id\":\"" + ORG_B + "\",\"friendName\":\"Clinic B\"}]}")
+                .getBytes(StandardCharsets.UTF_8));
+
+        OneIdUaoService.ResolutionResult resolved = uaoService.resolveInitialUao(
+                federation, tokens(null, ORG_B_BARE, entitlements), PROVIDER, true);
+
+        assertThat(resolved.status()).isEqualTo(OneIdUaoService.ResolutionStatus.RESOLVED);
+        assertThat(resolved.selectedUao().uaoUpi()).isEqualTo(ORG_B);
+    }
+
+    @Test
+    @DisplayName("should bind a picker choice that is the token's organisation in the other notation, and refuse another organisation")
+    void shouldBindChoice_whenItIsTheTokenOrganisationInOtherNotation() {
+        OneIdBrowserGrant matching = pendingGrant();
+        matching.setTokenUaoUpi(ORG_B_BARE);
+        OneIdBrowserGrant other = pendingGrant();
+        other.setId(79L);
+        other.setTokenUaoUpi("100000000009");
+
+        uaoService.bindSelectedUao(matching, pickerProfile(), gatewayConfig(), ORG_B, PROVIDER, false, "127.0.0.1");
+
+        assertThat(matching.getSelectedUaoUpi()).isEqualTo(ORG_B);
+        // The token's own notation is left as it arrived.
+        assertThat(matching.getTokenUaoUpi()).isEqualTo(ORG_B_BARE);
+        assertThatThrownBy(() -> uaoService.bindSelectedUao(
+                other, pickerProfile(), gatewayConfig(), ORG_B, PROVIDER, false, "127.0.0.1"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("token was issued for");
+        assertThat(other.getSelectedUaoUpi()).isNull();
     }
 
     // ---- fixtures ----

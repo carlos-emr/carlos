@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
@@ -503,11 +504,79 @@ public class OneIdGrantEnforcementService {
         }
         // Last, so that it is reported only for a grant that is otherwise usable: the token must
         // name the organisation selected on the grant.
-        if (!grant.getSelectedUaoUpi().equals(grant.getTokenUaoUpi())) {
+        if (!OneIdUaoIdentifier.same(grant.getSelectedUaoUpi(), grant.getTokenUaoUpi())) {
             return GatewayGrantDecision.refused(GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED);
         }
 
         return GatewayGrantDecision.of(new VerifiedGatewayGrant(config, profile, grant));
+    }
+
+    /**
+     * Returns the organisation selected on the grant this session would use for the gateway, so
+     * that a reconnect can ask ONE ID for the same one and the user is not asked to choose again.
+     *
+     * <p>The grant is chosen as {@link #resolveGatewayGrant} chooses it (step-up first). Unlike
+     * that method, this one does not require a live access token: the commonest reason to
+     * reconnect is that the ten-minute token has run out. It is not a statement that the grant
+     * can be used for anything. The answer is empty unless the grant is active, belongs to the
+     * signed-in user and, where organisations are authorised locally, its organisation is still
+     * an active authority for that user; a reconnect that named an organisation the user has
+     * since lost would be refused on return, and would be refused again on every retry.</p>
+     *
+     * @param request HttpServletRequest current authenticated request
+     * @return Optional&lt;String&gt; the organisation identifier as stored on the grant, or empty
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> findSessionGrantOrganisation(HttpServletRequest request) {
+        if (request == null) {
+            return Optional.empty();
+        }
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("user") == null) {
+            return Optional.empty();
+        }
+        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
+        if (loadedOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        String stepUpHandle = nonBlankSessionString(session, OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
+        String rawHandle = stepUpHandle != null
+                ? stepUpHandle
+                : nonBlankSessionString(session, SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
+        if (rawHandle == null) {
+            return Optional.empty();
+        }
+        Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(
+                OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle)));
+        if (grantOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        OneIdBrowserGrant grant = grantOpt.get();
+        if (!PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus())) {
+            return Optional.empty();
+        }
+        Object sessionSecurity = session.getAttribute(SessionConstants.LOGGED_IN_SECURITY);
+        if (!(sessionSecurity instanceof Security security)
+                || security.getSecurityNo() == null
+                || !Objects.equals(security.getSecurityNo(), grant.getSecurityNo())) {
+            return Optional.empty();
+        }
+        String organisation = grant.getSelectedUaoUpi();
+        if (organisation == null || organisation.isBlank()) {
+            return Optional.empty();
+        }
+        if (loadedOpt.get().profile().getAuthorityMode() == OneIdAuthorityMode.LOCAL_AUTHORIZATION
+                && uaoAuthorityDao != null) {
+            boolean stillAuthorised = uaoAuthorityDao
+                    .findByProviderNoAndUaoUpi(
+                            grant.getExpectedProviderNo(), OneIdExactBytes.toUtf8Bytes(organisation))
+                    .filter(OneIdUaoAuthority::isActive)
+                    .isPresent();
+            if (!stillAuthorised) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(organisation);
     }
 
     private static String nonBlankSessionString(HttpSession session, String attributeName) {

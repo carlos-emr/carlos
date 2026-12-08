@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdStrictJsonReader;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.ByteBuffer;
@@ -358,7 +359,10 @@ public class OneIdUaoService {
         Objects.requireNonNull(tokens, "tokens");
         String fromAccessToken = sanitizeBrokerUao(tokens.accessTokenUaoUpi());
         String fromIdToken = sanitizeBrokerUao(tokens.brokerSelectedUaoUpi());
-        if (fromAccessToken != null && fromIdToken != null && !fromAccessToken.equals(fromIdToken)) {
+        // The same organisation written two ways (with and without the UPI namespace) is not a
+        // disagreement; the access token's notation is the one kept.
+        if (fromAccessToken != null && fromIdToken != null
+                && !OneIdUaoIdentifier.same(fromAccessToken, fromIdToken)) {
             return new TokenOrganisation(null, true);
         }
         return new TokenOrganisation(fromAccessToken != null ? fromAccessToken : fromIdToken, false);
@@ -384,7 +388,7 @@ public class OneIdUaoService {
         // gateway is enabled. Otherwise (RP_PICKER, gateway off) a token organisation is not looked at.
         if (tokenDecides && tokenUao != null) {
             Optional<UaoOption> matched = options.stream()
-                    .filter(opt -> opt.uaoUpi().equals(tokenUao))
+                    .filter(opt -> OneIdUaoIdentifier.same(opt.uaoUpi(), tokenUao))
                     .findFirst();
             if (matched.isPresent()) {
                 return new ResolutionResult(ResolutionStatus.RESOLVED, matched.get(), options, null);
@@ -421,7 +425,7 @@ public class OneIdUaoService {
 
         if (brokerUao != null) {
             Optional<UaoOption> matched = federationOptions.stream()
-                    .filter(opt -> opt.uaoUpi().equals(brokerUao))
+                    .filter(opt -> OneIdUaoIdentifier.same(opt.uaoUpi(), brokerUao))
                     .findFirst();
             if (matched.isPresent()) {
                 return new ResolutionResult(ResolutionStatus.RESOLVED, matched.get(), federationOptions, null);
@@ -493,7 +497,8 @@ public class OneIdUaoService {
         // A grant whose token names an organisation is never bound to another one: the gateway
         // would run every call under the token's. Initial resolution already settles such a grant
         // without the picker, so this refuses only a request that should not have been possible.
-        if (grant.getTokenUaoUpi() != null && !grant.getTokenUaoUpi().equals(verifiedOption.uaoUpi())) {
+        if (grant.getTokenUaoUpi() != null
+                && !OneIdUaoIdentifier.same(grant.getTokenUaoUpi(), verifiedOption.uaoUpi())) {
             throw new IllegalArgumentException("Selected UAO is not the organisation the ONE ID token was issued for");
         }
 

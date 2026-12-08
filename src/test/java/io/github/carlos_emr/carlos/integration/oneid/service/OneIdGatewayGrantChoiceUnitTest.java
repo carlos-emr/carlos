@@ -346,6 +346,163 @@ class OneIdGatewayGrantChoiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should use a grant whose token and selection write one organisation with and without the UPI namespace")
+    void shouldUseGrant_whenTokenAndSelectionDifferOnlyInNotation() {
+        OneIdBrowserGrant tokenBare = stepUpGrant();
+        tokenBare.setTokenUaoUpi("100000000002");
+        storeGrant(tokenBare);
+        assertThat(enforcementService.resolveGatewayGrant(request(false, true, true)).isVerified()).isTrue();
+
+        OneIdBrowserGrant selectionBare = directGrant();
+        selectionBare.setSelectedUaoUpi("100000000001");
+        storeGrant(selectionBare);
+        assertThat(enforcementService.resolveGatewayGrant(request(true, false, false)).isVerified()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should still refuse a grant whose token names another organisation in the other notation")
+    void shouldRefuseWithOrganisationReason_whenTokenNamesAnotherOrganisationInOtherNotation() {
+        OneIdBrowserGrant direct = directGrant();
+        direct.setTokenUaoUpi("100000000002");
+        storeGrant(direct);
+
+        assertRefusedAsOrganisationUnconfirmed(request(true, false, false));
+    }
+
+    // ---- the organisation a reconnect should ask for ----
+
+    @Test
+    @DisplayName("should give the step-up grant's organisation for a reconnect when the session holds both grants")
+    void shouldGiveStepUpOrganisation_whenSessionHoldsBothGrants() {
+        storeGrant(directGrant());
+        storeGrant(stepUpGrant());
+
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(true, true, true), 202)))
+                .contains(STEP_UP_UAO);
+    }
+
+    @Test
+    @DisplayName("should give the direct grant's organisation for a reconnect when the session holds no step-up handle")
+    void shouldGiveDirectOrganisation_whenSessionHoldsNoStepUpHandle() {
+        storeGrant(directGrant());
+
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(true, false, false), 202)))
+                .contains(DIRECT_UAO);
+    }
+
+    @Test
+    @DisplayName("should still give the organisation when the grant's token has run out, which is why the user is reconnecting")
+    void shouldGiveOrganisation_whenTokenHasExpired() {
+        OneIdBrowserGrant stepUp = stepUpGrant();
+        stepUp.setAccessTokenExpiresAt(NOW.minusSeconds(120));
+        stepUp.setEncryptedAccessToken(null);
+        storeGrant(stepUp);
+        MockHttpServletRequest request = signedIn(request(false, true, false), 202);
+
+        // The gateway refuses this grant; the reconnect form can still name its organisation.
+        assertThat(enforcementService.resolveGatewayGrant(request).isVerified()).isFalse();
+        assertThat(enforcementService.findSessionGrantOrganisation(request)).contains(STEP_UP_UAO);
+    }
+
+    @Test
+    @DisplayName("should give the organisation in the notation stored on the grant")
+    void shouldGiveStoredNotation_whenTokenWroteAnotherOne() {
+        OneIdBrowserGrant stepUp = stepUpGrant();
+        stepUp.setTokenUaoUpi("100000000002");
+        storeGrant(stepUp);
+
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(false, true, true), 202)))
+                .contains(STEP_UP_UAO);
+    }
+
+    @Test
+    @DisplayName("should give no organisation when the grant is not active, has none selected, or belongs to another user")
+    void shouldGiveNoOrganisation_whenGrantCannotNameOne() {
+        OneIdBrowserGrant pending = stepUpGrant();
+        pending.setStatus(OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
+        storeGrant(pending);
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(false, true, true), 202)))
+                .isEmpty();
+
+        OneIdBrowserGrant revoked = stepUpGrant();
+        revoked.setStatus("REVOKED");
+        storeGrant(revoked);
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(false, true, true), 202)))
+                .isEmpty();
+
+        OneIdBrowserGrant unselected = stepUpGrant();
+        unselected.setSelectedUaoUpi(" ");
+        storeGrant(unselected);
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(false, true, true), 202)))
+                .isEmpty();
+
+        storeGrant(stepUpGrant());
+        // Another user's session holding this handle learns nothing from it.
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(false, true, true), 303)))
+                .isEmpty();
+        // Nor does a session with no security record at all.
+        assertThat(enforcementService.findSessionGrantOrganisation(request(false, true, true))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should never fall back to the direct grant's organisation when the step-up grant cannot name one")
+    void shouldNotFallBackToDirectOrganisation_whenStepUpGrantCannotNameOne() {
+        storeGrant(directGrant());
+        OneIdBrowserGrant revoked = stepUpGrant();
+        revoked.setStatus("REVOKED");
+        storeGrant(revoked);
+
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(true, true, true), 202)))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("should give no organisation when the user's authority for it is no longer active")
+    void shouldGiveNoOrganisation_whenAuthorityIsInactive() {
+        storeGrant(stepUpGrant());
+        OneIdUaoAuthority inactive = new OneIdUaoAuthority();
+        inactive.setActive(false);
+        when(uaoAuthorityDao.findByProviderNoAndUaoUpi(eq("999998"), any())).thenReturn(Optional.of(inactive));
+
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(false, true, true), 202)))
+                .isEmpty();
+
+        when(uaoAuthorityDao.findByProviderNoAndUaoUpi(eq("999998"), any())).thenReturn(Optional.empty());
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(false, true, true), 202)))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("should give no organisation when there is no request, no signed-in session or no grant handle")
+    void shouldGiveNoOrganisation_whenSessionHoldsNothingToGoBy() {
+        storeGrant(directGrant());
+
+        assertThat(enforcementService.findSessionGrantOrganisation(null)).isEmpty();
+        assertThat(enforcementService.findSessionGrantOrganisation(
+                new MockHttpServletRequest("GET", "/carlos/dhdr/search"))).isEmpty();
+
+        MockHttpServletRequest notSignedIn = signedIn(request(true, false, false), 202);
+        notSignedIn.getSession(false).removeAttribute("user");
+        assertThat(enforcementService.findSessionGrantOrganisation(notSignedIn)).isEmpty();
+
+        assertThat(enforcementService.findSessionGrantOrganisation(signedIn(request(false, false, false), 202)))
+                .isEmpty();
+
+        // A handle the store does not know.
+        MockHttpServletRequest unknownHandle = signedIn(request(false, true, true), 202);
+        assertThat(enforcementService.findSessionGrantOrganisation(unknownHandle)).isEmpty();
+    }
+
+    /** Adds the signed-in user's security record to the request's session. */
+    private static MockHttpServletRequest signedIn(MockHttpServletRequest request, int securityNo) {
+        Security security = new Security();
+        security.setSecurityNo(securityNo);
+        security.setProviderNo("999998");
+        request.getSession(false).setAttribute(SessionConstants.LOGGED_IN_SECURITY, security);
+        return request;
+    }
+
+    @Test
     @DisplayName("should refuse before reading any grant when there is no request, no signed-in session, or clinical access is held")
     void shouldRefuseAsNoGrant_whenSessionOrClinicalAccessIsUnavailable() {
         storeGrant(directGrant());

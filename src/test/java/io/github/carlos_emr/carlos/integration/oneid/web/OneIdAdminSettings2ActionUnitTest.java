@@ -856,6 +856,155 @@ class OneIdAdminSettings2ActionUnitTest {
         }
     }
 
+    // ---- resource profiles and subscribed gateway products ----
+
+    @Test
+    @DisplayName("should read the resource profiles split on white space, each once and in order")
+    void shouldBindTheResourceProfiles_whenTheyAreSentOneToALine() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("approvedResourceProfiles",
+                    " http://fake.example/StructureDefinition/a\r\nhttp://fake.example/StructureDefinition/b"
+                            + "  http://fake.example/StructureDefinition/a\n");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getApprovedResourceProfiles()).containsExactly(
+                    "http://fake.example/StructureDefinition/a", "http://fake.example/StructureDefinition/b");
+        }
+    }
+
+    @ParameterizedTest(name = "approvedResourceProfiles=\"{0}\" clears the stored profiles")
+    @ValueSource(strings = {"", "   ", "\r\n"})
+    @DisplayName("should clear the stored resource profiles when the field is sent empty, unlike every other field")
+    void shouldClearTheResourceProfiles_whenTheFieldIsSentEmpty(String raw) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftListingAsProvisional(java.util.Set.of(), profile ->
+                    profile.setApprovedResourceProfiles(java.util.List.of("http://fake.example/StructureDefinition/a")));
+            scenario.request.setParameter("approvedResourceProfiles", raw);
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getApprovedResourceProfiles()).isEmpty();
+            // And an empty list is left out of the stored text, so an older release can read it.
+            assertThat(OneIdProfileRuntimeLoader.serializeProfileJson(draft)).doesNotContain("approvedResourceProfiles");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep the stored resource profiles when the request does not carry the field")
+    void shouldKeepTheResourceProfiles_whenTheFieldIsNotSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftListingAsProvisional(java.util.Set.of(), profile ->
+                    profile.setApprovedResourceProfiles(java.util.List.of("http://fake.example/StructureDefinition/a")));
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getApprovedResourceProfiles())
+                    .containsExactly("http://fake.example/StructureDefinition/a");
+        }
+    }
+
+    @Test
+    @DisplayName("should read the subscribed products one to a line or comma, with =, : or a space before the version")
+    void shouldBindTheSubscribedProducts_whenTheyAreSentInAnyAcceptedForm() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("gatewaySubscribedProductVersions",
+                    " DHDR=1.0.0.0\r\nDHIR : 2.1.0.3\n\nOLIS 3.0.0.1, PCOI=4.0.0.0 ; HRM = 5.0.0.0 ");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getGatewaySubscribedProductVersions()).containsExactly(
+                    java.util.Map.entry("DHDR", "1.0.0.0"),
+                    java.util.Map.entry("DHIR", "2.1.0.3"),
+                    java.util.Map.entry("OLIS", "3.0.0.1"),
+                    java.util.Map.entry("PCOI", "4.0.0.0"),
+                    java.util.Map.entry("HRM", "5.0.0.0"));
+        }
+    }
+
+    @Test
+    @DisplayName("should replace the stored products with the ones sent")
+    void shouldReplaceTheSubscribedProducts_whenAListIsSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftListingAsProvisional(java.util.Set.of(), profile ->
+                    profile.setGatewaySubscribedProductVersions(java.util.Map.of("OLD", "9.9.9.9")));
+            scenario.request.setParameter("gatewaySubscribedProductVersions", "DHDR=1.0.0.0");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getGatewaySubscribedProductVersions())
+                    .containsExactly(java.util.Map.entry("DHDR", "1.0.0.0"));
+        }
+    }
+
+    @ParameterizedTest(name = "gatewaySubscribedProductVersions=\"{0}\" keeps the stored products")
+    @ValueSource(strings = {"", "   ", "\r\n"})
+    @DisplayName("should keep the stored products when the field is sent blank")
+    void shouldKeepTheSubscribedProducts_whenTheFieldIsSentBlank(String raw) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftListingAsProvisional(java.util.Set.of(), profile ->
+                    profile.setGatewaySubscribedProductVersions(java.util.Map.of("DHDR", "1.0.0.0")));
+            scenario.request.setParameter("gatewaySubscribedProductVersions", raw);
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getGatewaySubscribedProductVersions())
+                    .containsExactly(java.util.Map.entry("DHDR", "1.0.0.0"));
+        }
+    }
+
+    @Test
+    @DisplayName("should keep a line that has no version or no name, so that validation can refuse it")
+    void shouldKeepAnIncompleteProductLine_whenItIsSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("gatewaySubscribedProductVersions", "DHDR\n=1.0.0.0");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            // Neither line vanishes: one has an empty version, the other is kept whole as a
+            // name no product can have. Validation refuses both.
+            assertThat(draft.getGatewaySubscribedProductVersions()).containsOnly(
+                    java.util.Map.entry("DHDR", ""),
+                    java.util.Map.entry("=1.0.0.0", "1.0.0.0"));
+        }
+    }
+
+    @ParameterizedTest(name = "\"{0}\" is refused")
+    @ValueSource(strings = {"DHDR=1.0.0.0\nDHDR=2.0.0.0", "DHDR=1.0.0.0, DHDR 1.0.0.0", "DHDR\nDHDR:1.0.0.0"})
+    @DisplayName("should save nothing and say why when a product is named twice")
+    void shouldSaveNothing_whenAProductIsNamedTwice(String raw) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("clientId", "fake-client");
+            scenario.request.setParameter("gatewaySubscribedProductVersions", raw);
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            verify(configService, never()).saveDraft(anyLong(), any(), any(), any(), anyString(), anyString());
+            assertThat(scenario.request.getAttribute("oneIdActionSuccess")).isEqualTo(Boolean.FALSE);
+            assertThat(scenario.request.getAttribute("oneIdErrors")).asInstanceOf(
+                    org.assertj.core.api.InstanceOfAssertFactories.list(String.class))
+                    .singleElement().asString()
+                    .contains("more than once")
+                    // What was typed is not echoed.
+                    .doesNotContain("DHDR");
+        }
+    }
+
+    @Test
+    @DisplayName("should treat product names that differ only in case as different products")
+    void shouldKeepBothProducts_whenTheNamesDifferOnlyInCase() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("gatewaySubscribedProductVersions", "DHDR=1.0.0.0\ndhdr=2.0.0.0");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            // The gateway client compares the service code exactly; the page does not fold case either.
+            assertThat(draft.getGatewaySubscribedProductVersions()).containsOnlyKeys("DHDR", "dhdr");
+        }
+    }
+
     @Test
     @DisplayName("should start from the default draft when the stored draft text is blank")
     void shouldStartFromTheDefaultDraft_whenTheStoredDraftTextIsBlank() throws Exception {

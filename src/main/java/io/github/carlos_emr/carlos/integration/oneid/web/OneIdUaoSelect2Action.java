@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginSer
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoService;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
@@ -63,6 +64,10 @@ import java.util.Optional;
  * carrying {@code uao=<OID:UPI>} rather than mutating {@code selected_uao_upi} onto an existing
  * bearer token. Authenticated grant operations enforce {@code _oneid.use r} and dual-proof Step-Up
  * verification.</p>
+ *
+ * <p>A "Connect ONE ID" that had to stop here ends where it asked to end, when the callback kept
+ * that destination for this grant ({@link OneIdPickerReturn}); otherwise on the ONE ID account
+ * page. Every outcome of a submission discards the kept destination.</p>
  *
  * @since 2026-12-05
  */
@@ -181,6 +186,8 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         boolean midSession = PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus());
         req.setAttribute("oneIdUaoOptions", options);
         req.setAttribute("oneIdCurrentUaoUpi", grant.getSelectedUaoUpi());
+        // Only a signed-in user can have another CARLOS window to tell about the change.
+        req.setAttribute("oneIdAnnounceSwitch", !binding.pendingDirectLogin());
         req.setAttribute("oneIdRequiresReauthSwitch",
                 midSession && uaoSvc.requiresReauthForMidSessionUaoSwitch(
                         loadedOpt.get().profile(), loadedOpt.get().config()));
@@ -188,6 +195,17 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
     }
 
     private String handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+        try {
+            return submitSelection(req, resp);
+        } finally {
+            // A destination kept for this picker is used at most once. Whatever this submission
+            // came to (the redirect, an error, a fresh sign-in for a switch, an exception), it
+            // must not be left behind to redirect a later, unrelated use of the picker.
+            OneIdPickerReturn.discard(req.getSession(false));
+        }
+    }
+
+    private String submitSelection(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
         if (!avail.isOntarioBillingRegion()) {
             return sendUnavailable(resp, avail);
@@ -296,7 +314,11 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
                 dao.merge(grant);
             }
         }
-        return redirectSeeOther(resp, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath(req.getContextPath()));
+        // Back to where the reconnect started, when the callback kept that for this grant;
+        // otherwise the ONE ID account page, as before.
+        OneIdReturnDestination destination = OneIdPickerReturn.resolve(
+                req.getSession(false), grant.getGrantHandleSha256(), Instant.now());
+        return redirectSeeOther(resp, destination.resolvePath(req.getContextPath()));
     }
 
     private List<OneIdUaoService.UaoOption> loadEligibleOptions(

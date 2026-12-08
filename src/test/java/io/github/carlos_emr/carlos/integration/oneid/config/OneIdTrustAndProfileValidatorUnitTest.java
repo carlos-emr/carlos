@@ -244,6 +244,180 @@ class OneIdTrustAndProfileValidatorUnitTest {
     }
 
     @Test
+    @DisplayName("should accept resource profile addresses that are absolute, free of white space and listed once")
+    void shouldAcceptResourceProfiles_whenEachIsAnAbsoluteAddress() {
+        OneIdRegistrationProfile profile = validPstProfile();
+        profile.setApprovedResourceProfiles(List.of(
+                "http://ehealthontario.ca/StructureDefinition/ca-on-dhdr-profile-MedicationDispense",
+                "https://fake.example:8443/fhir/StructureDefinition/a_b~c%20d"));
+
+        assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
+        // None at all is valid too: most registrations have no profile to name.
+        profile.setApprovedResourceProfiles(List.of());
+        assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should refuse a resource profile that is blank, relative, of another scheme, or carries white space or markup")
+    void shouldRefuseResourceProfile_whenItIsNotOneAbsoluteAddress() {
+        String[] refused = {
+                " ",
+                "StructureDefinition/a",
+                "/StructureDefinition/a",
+                "ftp://fake.example/StructureDefinition/a",
+                "javascript:alert(1)",
+                "http://fake.example/a http://fake.example/b",
+                "http://fake.example/a\thttp://fake.example/b",
+                "http://fake.example/a\"onmouseover=\"x",
+                "http://fake.example/<script>",
+                "http://fake.example/a?x=1",
+                "http://fake.example/a#frag",
+                "http://user@fake.example/a",
+                "http://",
+                "http://fake.example/" + "a".repeat(OneIdRegistrationProfileValidator.MAX_RESOURCE_PROFILE_LENGTH),
+        };
+        for (String address : refused) {
+            OneIdRegistrationProfile profile = validPstProfile();
+            profile.setApprovedResourceProfiles(List.of(address));
+
+            OneIdRegistrationProfileValidator.ValidationResult result =
+                    validator.validateForIdentityActivation(profile, defaultPstTrustRoots());
+
+            assertThat(result.isValid()).as("resource profile '%s'", address).isFalse();
+            assertThat(result.errors()).as("resource profile '%s'", address)
+                    .anyMatch(e -> e.contains("approvedResourceProfiles"));
+            // The message never repeats what was typed.
+            if (!address.isBlank()) {
+                assertThat(result.errors()).noneMatch(e -> e.contains(address));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a repeated resource profile and more of them than the limit")
+    void shouldRefuseResourceProfiles_whenRepeatedOrTooMany() {
+        OneIdRegistrationProfile repeated = validPstProfile();
+        repeated.setApprovedResourceProfiles(List.of("http://fake.example/a", "http://fake.example/a"));
+        assertThat(validator.validateForIdentityActivation(repeated, defaultPstTrustRoots()).errors())
+                .anyMatch(e -> e.contains("must not repeat"));
+
+        OneIdRegistrationProfile tooMany = validPstProfile();
+        List<String> addresses = new java.util.ArrayList<>();
+        for (int i = 0; i <= OneIdRegistrationProfileValidator.MAX_RESOURCE_PROFILES; i++) {
+            addresses.add("http://fake.example/StructureDefinition/p" + i);
+        }
+        tooMany.setApprovedResourceProfiles(addresses);
+        assertThat(validator.validateForIdentityActivation(tooMany, defaultPstTrustRoots()).errors())
+                .anyMatch(e -> e.contains("cannot exceed " + OneIdRegistrationProfileValidator.MAX_RESOURCE_PROFILES));
+
+        addresses.remove(0);
+        tooMany.setApprovedResourceProfiles(addresses);
+        assertThat(validator.validateForIdentityActivation(tooMany, defaultPstTrustRoots()).isValid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should apply the resource profile checks to gateway activation as well")
+    void shouldRefuseGatewayActivation_whenAResourceProfileIsInvalid() {
+        OneIdRegistrationProfile profile = validGatewayProfile();
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).isValid()).isTrue();
+
+        profile.setApprovedResourceProfiles(List.of("not an address"));
+
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+                .anyMatch(e -> e.contains("approvedResourceProfiles"));
+    }
+
+    @Test
+    @DisplayName("should refuse a gateway product whose name is not a plain service code, without repeating the name")
+    void shouldRefuseGatewayProduct_whenItsNameIsNotAPlainCode() {
+        String[] refused = {"=1.0.0.0", "DHDR 1.0.0.0", "DH/DR", "-DHDR", ".DHDR", "DHDR<script>", "D".repeat(65), " "};
+        for (String name : refused) {
+            OneIdRegistrationProfile profile = validGatewayProfile();
+            profile.setGatewaySubscribedProductVersions(Map.of(name, "1.0.0.0"));
+
+            OneIdRegistrationProfileValidator.ValidationResult result =
+                    validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true);
+
+            assertThat(result.isValid()).as("product name '%s'", name).isFalse();
+            assertThat(result.errors()).as("product name '%s'", name)
+                    .anyMatch(e -> e.contains("Gateway API product names"));
+            if (!name.isBlank()) {
+                assertThat(result.errors()).noneMatch(e -> e.contains(name));
+            }
+        }
+
+        for (String name : new String[] {"DHDR", "dhdr", "DHDR-R4", "OLIS_2", "PCOI.v1", "1DHDR", "D".repeat(64)}) {
+            OneIdRegistrationProfile profile = validGatewayProfile();
+            profile.setGatewaySubscribedProductVersions(Map.of(name, "1.0.0.0"));
+            assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).isValid())
+                    .as("product name '%s'", name).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should name the product whose version is missing or not four-part")
+    void shouldNameTheProduct_whenItsVersionIsMissing() {
+        OneIdRegistrationProfile profile = validGatewayProfile();
+        profile.setGatewaySubscribedProductVersions(Map.of("DHDR", ""));
+
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+                .anyMatch(e -> e.contains("<Major>.<minor>.<revision>.<build> for DHDR"));
+    }
+
+    @Test
+    @DisplayName("should refuse more gateway products than the limit")
+    void shouldRefuseGatewayProducts_whenThereAreTooMany() {
+        OneIdRegistrationProfile profile = validGatewayProfile();
+        Map<String, String> products = new java.util.LinkedHashMap<>();
+        for (int i = 0; i <= OneIdRegistrationProfileValidator.MAX_SUBSCRIBED_PRODUCTS; i++) {
+            products.put("P" + i, "1.0.0.0");
+        }
+        profile.setGatewaySubscribedProductVersions(products);
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+                .anyMatch(e -> e.contains("cannot exceed " + OneIdRegistrationProfileValidator.MAX_SUBSCRIBED_PRODUCTS));
+
+        products.remove("P0");
+        profile.setGatewaySubscribedProductVersions(products);
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).isValid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should leave an empty resource profile list out of the stored profile and read a profile stored without it")
+    void shouldOmitEmptyResourceProfiles_fromTheStoredProfile() {
+        OneIdRegistrationProfile profile = validPstProfile();
+
+        String withoutField = io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader
+                .serializeProfileJson(profile);
+        assertThat(withoutField).doesNotContain("approvedResourceProfiles");
+        // What an earlier release wrote, and what this one writes while the list is empty, reads back empty.
+        assertThat(io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader
+                .parseProfileJson(withoutField).getApprovedResourceProfiles()).isEmpty();
+
+        profile.setApprovedResourceProfiles(List.of("http://fake.example/a", "http://fake.example/b"));
+        String withField = io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader
+                .serializeProfileJson(profile);
+        assertThat(withField).contains("\"approvedResourceProfiles\"");
+        assertThat(io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader
+                .parseProfileJson(withField).getApprovedResourceProfiles())
+                .containsExactly("http://fake.example/a", "http://fake.example/b");
+
+        // Emptied again, the property goes away again.
+        profile.setApprovedResourceProfiles(List.of());
+        assertThat(io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader
+                .serializeProfileJson(profile)).isEqualTo(withoutField);
+    }
+
+    /** A PST profile that passes gateway activation with a secret present. */
+    private static OneIdRegistrationProfile validGatewayProfile() {
+        OneIdRegistrationProfile profile = validPstProfile();
+        profile.setGatewayClientId("gtwy-client-01");
+        profile.setGatewayMtlsKeystorePath("gateway-mtls.p12");
+        profile.setGatewayMtlsKeyAlias("gtwy-mtls-2026");
+        profile.setGatewaySubscribedProductVersions(Map.of("DHDR", "1.0.0.0"));
+        return profile;
+    }
+
+    @Test
     @DisplayName("should purge compromised key alias across signing, decryption, and mTLS slots")
     void shouldPurgeCompromisedAlias_whenWithdrawInvoked() {
         OneIdRegistrationProfile profile = validPstProfile();

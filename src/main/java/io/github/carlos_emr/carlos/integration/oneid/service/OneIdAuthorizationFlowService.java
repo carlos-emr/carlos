@@ -41,10 +41,13 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdStrictJsonRea
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenExchangeClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidationException;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
@@ -323,6 +326,19 @@ public class OneIdAuthorizationFlowService {
         }
         String requestedScopes = String.join(" ", scopeSet);
 
+        // Resource profiles travel with the gateway scopes and under the same condition: Ontario
+        // Health reads the two together to decide which resource the token is for. Several are
+        // separated by a space, as the scopes are.
+        Set<String> resourceProfileSet = new LinkedHashSet<>();
+        if (config.isGatewayEnabled() && !FLOW_LINK.equals(flowType)) {
+            for (String resourceProfile : profile.getApprovedResourceProfiles()) {
+                if (resourceProfile != null && !resourceProfile.isBlank()) {
+                    resourceProfileSet.add(resourceProfile.trim());
+                }
+            }
+        }
+        String requestedResourceProfiles = String.join(" ", resourceProfileSet);
+
         Instant now = clock.instant();
         OneIdAuthAttempt attempt = new OneIdAuthAttempt();
         attempt.setDeploymentId(config.getDeploymentId());
@@ -361,7 +377,8 @@ public class OneIdAuthorizationFlowService {
                 profile.getResponseMode());
 
         String authorizeUrl = buildAuthorizeRedirectUrl(
-                profile, requestedScopes, state, nonce, pkceChallenge, attempt.getRequestedUaoUpi());
+                profile, requestedScopes, requestedResourceProfiles, state, nonce, pkceChallenge,
+                attempt.getRequestedUaoUpi());
 
         auditService.record(
                 deploymentId,
@@ -852,10 +869,11 @@ public class OneIdAuthorizationFlowService {
                         ? OneIdUaoService.tokenOrganisation(verifiedTokens).uaoUpi()
                         : verifiedTokens.brokerSelectedUaoUpi();
                 String returnedUao = claimedUao != null ? claimedUao.trim() : "";
+                // "Matches" allows for the two notations ONE ID uses for one organisation.
                 if (requestedUao.isEmpty()
                         || returnedUao.isEmpty()
                         || OneIdUaoService.NOT_AUTHORIZED_PLACEHOLDER.equalsIgnoreCase(returnedUao)
-                        || !requestedUao.equals(returnedUao)) {
+                        || !OneIdUaoIdentifier.same(requestedUao, returnedUao)) {
                     runInNewTransaction(() -> {
                         tokenCleanupService.quarantineTokens(
                                 deploymentId,
@@ -882,16 +900,43 @@ public class OneIdAuthorizationFlowService {
             if (!stepUpOutcome.success()) {
                 return statusRedirectOutcome(request, stepUpOutcome.reasonCode(), stepUpOutcome.supportRef());
             }
+            OneIdReturnDestination requested = OneIdReturnDestination.parseOrDefault(
+                    attempt.getReturnDestination(), OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
+            HttpSession stepUpSession = request.getSession(false);
+            if (stepUpOutcome.pickerRequired()) {
+                // The picker ends this flow. Keep the way back, for the grant it is about to
+                // complete and for a short time only, so the user still lands where the
+                // reconnect started.
+                OneIdPickerReturn.keep(
+                        stepUpSession, requested, pendingStepUpHandleSha(stepUpSession), clock.instant());
+            } else {
+                // A destination kept for an earlier, abandoned picker must not outlive this grant.
+                OneIdPickerReturn.discard(stepUpSession);
+            }
             OneIdReturnDestination dest = stepUpOutcome.pickerRequired()
                     ? OneIdReturnDestination.ONEID_UAO_SELECT
-                    : OneIdReturnDestination.parseOrDefault(
-                            attempt.getReturnDestination(), OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
+                    : requested;
             return new CallbackOutcome(true, dest.resolvePath(request.getContextPath()), null, stepUpOutcome.supportRef());
         } catch (RuntimeException postRedemptionError) {
             persistAttemptStatus(attempt, STATUS_EXCHANGE_UNKNOWN, null, null);
             return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                     "UNKNOWN_REMOTE_OUTCOME", remoteIp, "post-redemption completion failure");
         }
+    }
+
+    /**
+     * Returns the SHA-256 of the step-up grant handle the session holds, or {@code null}.
+     * {@link OneIdStepUpService#completeStepUp} has just put the new grant's handle there.
+     */
+    private static String pendingStepUpHandleSha(HttpSession session) {
+        if (session == null) {
+            return null;
+        }
+        Object handle = session.getAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
+        if (!(handle instanceof String raw) || raw.isBlank()) {
+            return null;
+        }
+        return OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(raw));
     }
 
     private void persistAttemptStatus(
@@ -1051,6 +1096,7 @@ public class OneIdAuthorizationFlowService {
     private static String buildAuthorizeRedirectUrl(
             OneIdRegistrationProfile profile,
             String requestedScopes,
+            String requestedResourceProfiles,
             String state,
             String nonce,
             String codeChallenge,
@@ -1070,6 +1116,9 @@ public class OneIdAuthorizationFlowService {
         }
         if (requestedUaoUpi != null && !requestedUaoUpi.isBlank()) {
             appendQueryParam(sb, "uao", requestedUaoUpi, false);
+        }
+        if (requestedResourceProfiles != null && !requestedResourceProfiles.isBlank()) {
+            appendQueryParam(sb, "_profile", requestedResourceProfiles, false);
         }
         return sb.toString();
     }

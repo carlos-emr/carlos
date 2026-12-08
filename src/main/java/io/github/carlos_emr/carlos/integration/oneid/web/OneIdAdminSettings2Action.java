@@ -35,9 +35,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -130,17 +133,25 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
                         && !existingCfg.getDraftProfileJson().isBlank())
                         ? OneIdProfileRuntimeLoader.parseProfileJson(existingCfg.getDraftProfileJson())
                         : OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST);
-                OneIdRegistrationProfile draft = bindDraftProfile(req, baseDraft, deploymentId);
-                OneIdProfileRuntimeLoader.ProfileSecrets secrets = new OneIdProfileRuntimeLoader.ProfileSecrets(
-                        req.getParameter("signingKeystorePassword"),
-                        req.getParameter("signingKeyPassword"),
-                        req.getParameter("decryptionKeystorePassword"),
-                        req.getParameter("decryptionKeyPassword"),
-                        req.getParameter("oidcMtlsKeystorePassword"),
-                        req.getParameter("gatewayMtlsKeystorePassword"),
-                        req.getParameter("gatewayClientSecret"));
-                outcome = svc.saveDraft(
-                        expectedVersion, draft, secrets, actorSecNo, info.getLoggedInProviderNo(), req.getRemoteAddr());
+                List<String> bindErrors = new ArrayList<>();
+                OneIdRegistrationProfile draft = bindDraftProfile(req, baseDraft, deploymentId, bindErrors);
+                if (!bindErrors.isEmpty()) {
+                    // What was submitted cannot be stored as it was meant (a product named twice
+                    // has no single version). Nothing is saved; the page says why.
+                    outcome = new OneIdProfileConfigService.ConfigActionOutcome(false, bindErrors, existingCfg, null);
+                } else {
+                    OneIdProfileRuntimeLoader.ProfileSecrets secrets = new OneIdProfileRuntimeLoader.ProfileSecrets(
+                            req.getParameter("signingKeystorePassword"),
+                            req.getParameter("signingKeyPassword"),
+                            req.getParameter("decryptionKeystorePassword"),
+                            req.getParameter("decryptionKeyPassword"),
+                            req.getParameter("oidcMtlsKeystorePassword"),
+                            req.getParameter("gatewayMtlsKeystorePassword"),
+                            req.getParameter("gatewayClientSecret"));
+                    outcome = svc.saveDraft(
+                            expectedVersion, draft, secrets, actorSecNo, info.getLoggedInProviderNo(),
+                            req.getRemoteAddr());
+                }
             }
             req.setAttribute("oneIdActionSuccess", outcome.success());
             req.setAttribute("oneIdErrors", outcome.errors());
@@ -169,7 +180,8 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
     }
 
     private static OneIdRegistrationProfile bindDraftProfile(
-            HttpServletRequest req, OneIdRegistrationProfile existingDraft, String deploymentId) {
+            HttpServletRequest req, OneIdRegistrationProfile existingDraft, String deploymentId,
+            List<String> bindErrors) {
         OneIdRegistrationProfile p = existingDraft != null
                 ? existingDraft
                 : OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST);
@@ -267,7 +279,55 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
                     .toList();
             p.setApprovedGatewayScopes(scopes);
         }
+
+        // The one field a submitted empty value clears. Every other field is left as it was
+        // when submitted blank, but going back to a release that does not know this field
+        // depends on being able to empty it here (the stored profile is read strictly).
+        String rawResourceProfiles = req.getParameter("approvedResourceProfiles");
+        if (rawResourceProfiles != null) {
+            p.setApprovedResourceProfiles(Arrays.stream(rawResourceProfiles.split("\\s+"))
+                    .filter(s -> !s.isBlank())
+                    .distinct()
+                    .toList());
+        }
+
+        String rawProducts = req.getParameter("gatewaySubscribedProductVersions");
+        if (rawProducts != null && !rawProducts.isBlank()) {
+            p.setGatewaySubscribedProductVersions(parseProductVersions(rawProducts, bindErrors));
+        }
         return p;
+    }
+
+    /**
+     * Reads the subscribed gateway products, one to a line or separated by commas, each as a
+     * product name and its four-part version ({@code DHDR=1.0.0.0}; a colon or a space also
+     * separates the two). A line with no version keeps its name with an empty version, so the
+     * validator names it instead of the line vanishing unnoticed. A product named twice is
+     * reported in {@code bindErrors}: one of the two versions would otherwise be dropped silently.
+     */
+    private static Map<String, String> parseProductVersions(String raw, List<String> bindErrors) {
+        Map<String, String> products = new LinkedHashMap<>();
+        boolean repeated = false;
+        for (String entry : raw.split("[\\r\\n,;]+")) {
+            String trimmed = entry.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            String[] parts = trimmed.split("\\s*[=:]\\s*|\\s+", 2);
+            String name = parts[0].trim();
+            if (name.isEmpty()) {
+                // "=1.0.0.0": keep the line visible to the validator under a name it will refuse.
+                name = trimmed;
+            }
+            if (products.putIfAbsent(name, parts.length > 1 ? parts[1].trim() : "") != null) {
+                repeated = true;
+            }
+        }
+        if (repeated) {
+            // The name is not echoed: it is whatever was typed.
+            bindErrors.add("gatewaySubscribedProductVersions names a product more than once; nothing was saved");
+        }
+        return products;
     }
 
     private static void clearIfPopulated(Set<String> provisional, String fieldName, String value) {

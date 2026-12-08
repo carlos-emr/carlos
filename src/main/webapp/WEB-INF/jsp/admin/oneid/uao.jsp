@@ -58,7 +58,9 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label" for="uaoUpi"><fmt:message key="oneid.admin.uao.uaoUpi"/></label>
-                        <input id="uaoUpi" name="uaoUpi" type="text" class="form-control" required/>
+                        <input id="uaoUpi" name="uaoUpi" type="text" class="form-control" required
+                               aria-describedby="uaoUpiHelp"/>
+                        <div id="uaoUpiHelp" class="form-text"><fmt:message key="oneid.admin.uao.uaoUpiHelp"/></div>
                     </div>
                     <div class="col-md-5">
                         <label class="form-label" for="friendlyName"><fmt:message key="oneid.admin.uao.friendlyName"/></label>
