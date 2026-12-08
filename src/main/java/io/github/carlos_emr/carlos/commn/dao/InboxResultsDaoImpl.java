@@ -576,7 +576,11 @@ public class InboxResultsDaoImpl implements InboxResultsDao {
                 if (documentNo == null) { omittedRows++; continue; }
                 DocumentDao documentDao = SpringUtils.getBean(DocumentDao.class);
                 Document document = documentDao.find(documentNo.intValue());
-                if (document == null || document.getStatus() == 'D') { omittedRows++; continue; }
+                if (document == null) { omittedRows++; continue; }
+                // A deleted document keeps its routing rows so that it can be restored. It is not
+                // an inbox item, and not a row the inbox failed to read: counting it warned "results
+                // are incomplete" on every load of that page.
+                if (document.getStatus() == 'D') { continue; }
                 LabResultData lbData = new LabResultData(LabResultData.DOCUMENT);
                 lbData.labType = LabResultData.DOCUMENT;
 

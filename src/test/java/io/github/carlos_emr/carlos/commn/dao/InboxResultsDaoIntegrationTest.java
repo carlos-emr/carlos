@@ -414,6 +414,29 @@ public class InboxResultsDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        @DisplayName("should leave a deleted document out without reporting an incomplete page")
+        void shouldSkipDeletedDocument_withoutReportingIncompletePage() {
+            // Given: a document still routed, unread, to the provider, and one deleted afterwards;
+            // deleting keeps the routing so that the document can be restored.
+            Document kept = createDocument("lab", PROVIDER_NO, 'A');
+            createCtlDocument("demographic", demoId, kept.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, kept.getDocumentNo(), "DOC", "N");
+            Document deleted = createDocument("lab", PROVIDER_NO, 'D');
+            createCtlDocument("demographic", demoId, deleted.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, deleted.getDocumentNo(), "DOC", "N");
+
+            // When
+            InboxDocumentResults result = inboxResultsDao.readDocumentResults(
+                    PROVIDER_NO, String.valueOf(demoId), "", "", "", "N",
+                    false, null, null, false, null, null, null, null);
+
+            // Then
+            assertThat(result.items()).extracting(row -> row.segmentID)
+                    .containsExactly(String.valueOf(kept.getDocumentNo()));
+            assertThat(result.omittedRows()).isZero();
+        }
+
+        @Test
         @DisplayName("should return documents filtered by status")
         @SuppressWarnings("unchecked")
         void shouldReturnDocuments_filteredByStatus() {
