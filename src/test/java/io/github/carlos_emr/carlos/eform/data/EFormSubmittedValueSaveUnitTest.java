@@ -297,6 +297,20 @@ class EFormSubmittedValueSaveUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should check the submitted radio when an earlier write removed the group's first radio")
+    void shouldCheckSubmittedRadio_whenEarlierWriteDetachedTheGroupsFirstRadio() {
+        // The textarea's text is written into the first field named "x", the div, which drops the
+        // radio inside it. The group is then found in the form, not through that detached radio.
+        EForm form = formOf("", "<div name=\"x\"><input type=\"radio\" name=\"r\" value=\"a\" /></div>"
+                + "<textarea name=\"x\"></textarea><input type=\"radio\" name=\"r\" value=\"b\" />");
+
+        form.setValues(list("x", "r"), list("hello", "b"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(saved.select("input[type=radio][checked]").eachAttr("value")).containsExactly("b");
+    }
+
+    @Test
     @DisplayName("should keep an edit already made to the parsed form when there is nothing to write")
     void shouldKeepEarlierDocumentEdit_whenNoSubmittedNameIsAField() {
         EForm form = formOf("", "<input type=\"text\" name=\"t\" value=\"kept\" />");

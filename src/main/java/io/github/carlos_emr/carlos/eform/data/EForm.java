@@ -1170,7 +1170,10 @@ public class EForm extends EFormBase {
                 break;
             case "radio":
                 // The group is every radio of that name: check the submitted one, clear the rest.
-                for (Element radio : field.ownerDocument().select("input[type=radio]")) {
+                // Search the form itself: an earlier write can detach the field passed in (text
+                // written into a div of another name drops the radios inside it), and a detached
+                // element has no owner document.
+                for (Element radio : getDocument().select("input[type=radio]")) {
                     if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE))) continue;
                     if (value.equals(radio.attr(VALUE_ATTRIBUTE))) {
                         radio.attr("checked", "checked");
