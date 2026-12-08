@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
@@ -154,6 +155,12 @@ public class SendMostResponProv2Action extends ActionSupport {
                 // The report was linked to another patient while this request waited for it, so
                 // this patient's MRP is no longer its provider. Nothing was routed.
                 response.sendError(HttpServletResponse.SC_CONFLICT);
+            } catch (CommonLabResultData.RoutingNotConfirmedException unconfirmed) {
+                // The commit failed after the writes: the item may have been sent. The page has
+                // only its "could not send" marker; sending again is safe, as routing to a
+                // provider who already has the item changes nothing.
+                MiscUtils.getLogger().error("Send to MRP outcome is unconfirmed", unconfirmed);
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
         } else {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);

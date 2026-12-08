@@ -87,11 +87,22 @@ test('shouldWarnAgainstFilingAgain_whenTheServerMayHaveFiledPartOfTheSelection',
 });
 
 test('shouldAskTheUserToTryAgain_whenTheApplicationSaysNothingWasForwarded', () => {
-  // The forward is one transaction: its own "success: false" answer means it was rolled back.
+  // The forward is one transaction: its own "success: false" answer, without "accepted", means
+  // it was rolled back.
   const seen = run('/carlos/oscarMDS/ReportReassign', { status: 500, body: { success: false } });
 
   assert.equal(seen.alerts.length, 1);
   assert.match(seen.alerts[0], /were not forwarded\. Please try again\.$/);
+});
+
+test('shouldWarnAgainstForwardingAgain_whenTheForwardCommitWasNotConfirmed', () => {
+  // "accepted": every write was made and the commit's answer was lost, so it may be stored.
+  const seen = run('/carlos/oscarMDS/ReportReassign', { status: 500, body: { success: false, accepted: true } });
+
+  assert.equal(seen.alerts.length, 1);
+  assert.match(seen.alerts[0], /may have been forwarded/);
+  assert.match(seen.alerts[0], /Refresh the inbox/);
+  assert.doesNotMatch(seen.alerts[0], /were not forwarded/);
 });
 
 test('shouldAskTheUserToTryAgain_whenTheSelectionIsRefusedBeforeAnyWrite', () => {

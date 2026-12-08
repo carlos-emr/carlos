@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.lab.ca.on;
 
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
@@ -856,6 +857,15 @@ public class CommonLabResultData {
     /**
      * Forwards the selection to the providers named in one comma-separated value.
      *
+     * @param flaggedLabs ArrayList&lt;String[]&gt; the selection, as [id, type] pairs
+     * @param selectedProviders String the recipients' provider numbers, separated by commas
+     * @param actor LoggedInInfo the signed-in user making the change, as for
+     *        {@link #updateLabRouting(ArrayList, String[], LoggedInInfo)}
+     * @return boolean true when the selection was routed; false when it was not and nothing was
+     *         written
+     * @throws SecurityException when the actor may not change a hospital report in the selection
+     *         by the time its row is held; nothing was written
+     * @throws RoutingNotConfirmedException when the commit failed after every write was made
      * @see #updateLabRouting(ArrayList, String[], LoggedInInfo)
      */
     public static boolean updateLabRouting(ArrayList<String[]> flaggedLabs, String selectedProviders,
@@ -881,6 +891,8 @@ public class CommonLabResultData {
      * @return true when the selection was routed; false when it was not and nothing was written
      * @throws SecurityException when the actor may not change a hospital report in the selection
      *         by the time its row is held; nothing was written
+     * @throws RoutingNotConfirmedException when every write was made but the commit failed, so the
+     *         selection may or may not have been routed
      */
     public static boolean updateLabRouting(ArrayList<String[]> flaggedLabs, String[] providersArray,
                                            LoggedInInfo actor) {
@@ -905,6 +917,7 @@ public class CommonLabResultData {
      * @throws SecurityException as for {@link #updateLabRouting(ArrayList, String[], LoggedInInfo)}
      * @throws HRMReportAccess.NotFiledToPatientException when a hospital report in the selection
      *         is not filed to {@code patient} by the time its row is held; nothing was written
+     * @throws RoutingNotConfirmedException as for {@link #updateLabRouting(ArrayList, String[], LoggedInInfo)}
      */
     public static boolean sendToPatientMrp(ArrayList<String[]> flaggedLabs, String mrp, int patient,
                                            LoggedInInfo actor) {
@@ -933,27 +946,42 @@ public class CommonLabResultData {
             }
             var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-            transaction.executeWithoutResult(status -> {
-                // Hospital reports have their own numbers and their own routing table, so they
-                // take the report lock of that table and never the lab routing lock.
-                versions.stream().filter(version -> !LabResultData.HRM.equals(version.type()))
-                        .map(ForwardVersion::id).distinct().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
-                List<Integer> hospitalReports = versions.stream().filter(version -> LabResultData.HRM.equals(version.type()))
-                        .map(ForwardVersion::id).distinct().sorted().toList();
-                for (Integer report : hospitalReports) {
-                    forwardHrmReport(report, providersArray, actor, hospitalReportPatient);
-                }
-                ProviderLabRouting routing = new ProviderLabRouting();
-                for (ForwardVersion version : versions) {
-                    if (LabResultData.HRM.equals(version.type())) continue;
-                    for (String provider : providersArray) routing.routeMagic(version.id(), provider, version.type());
-                    for (ProviderLabRoutingModel unassigned : providerLabRoutingDao.findByLabNoAndLabTypeAndProviderNo(
-                            version.id(), version.type(), "0")) {
-                        providerLabRoutingDao.remove(unassigned.getId());
+            boolean[] routed = {false};
+            try {
+                transaction.executeWithoutResult(status -> {
+                    // Hospital reports have their own numbers and their own routing table, so they
+                    // take the report lock of that table and never the lab routing lock.
+                    versions.stream().filter(version -> !LabResultData.HRM.equals(version.type()))
+                            .map(ForwardVersion::id).distinct().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
+                    List<Integer> hospitalReports = versions.stream()
+                            .filter(version -> LabResultData.HRM.equals(version.type()))
+                            .map(ForwardVersion::id).distinct().sorted().toList();
+                    for (Integer report : hospitalReports) {
+                        forwardHrmReport(report, providersArray, actor, hospitalReportPatient);
                     }
+                    ProviderLabRouting routing = new ProviderLabRouting();
+                    for (ForwardVersion version : versions) {
+                        if (LabResultData.HRM.equals(version.type())) continue;
+                        for (String provider : providersArray) routing.routeMagic(version.id(), provider, version.type());
+                        for (ProviderLabRoutingModel unassigned : providerLabRoutingDao.findByLabNoAndLabTypeAndProviderNo(
+                                version.id(), version.type(), "0")) {
+                            providerLabRoutingDao.remove(unassigned.getId());
+                        }
+                    }
+                    routed[0] = true;
+                });
+            } catch (RuntimeException commitFailure) {
+                // Every write was made and the commit then failed. Unless the transaction was
+                // marked rollback-only (then it certainly rolled back), the database may have
+                // committed before its answer was lost: the outcome is not known.
+                if (routed[0] && !(commitFailure instanceof UnexpectedRollbackException)) {
+                    throw new RoutingNotConfirmedException(commitFailure);
                 }
-            });
+                throw commitFailure;
+            }
             return true;
+        } catch (RoutingNotConfirmedException unconfirmed) {
+            throw unconfirmed;
         } catch (SecurityException | HRMReportAccess.NotFiledToPatientException refused) {
             // Refused under the report lock; the transaction is rolled back. This is the caller's
             // refusal or conflict to answer, not a routing failure.
@@ -962,6 +990,20 @@ public class CommonLabResultData {
             Logger l = MiscUtils.getLogger();
             l.error("exception in CommonLabResultData.updateLabRouting()", e);
             return false;
+        }
+    }
+
+    /**
+     * A forward whose writes were all made but whose commit failed. The database may have committed
+     * before its answer was lost, so the caller must not report the selection as not routed; a
+     * repeat is safe, because routing a report to a provider who already has it changes nothing.
+     */
+    public static final class RoutingNotConfirmedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        /** Wraps the commit failure; the message names no report and no provider. */
+        public RoutingNotConfirmedException(Throwable commitFailure) {
+            super("routing outcome is unconfirmed: the commit failed", commitFailure);
         }
     }
 

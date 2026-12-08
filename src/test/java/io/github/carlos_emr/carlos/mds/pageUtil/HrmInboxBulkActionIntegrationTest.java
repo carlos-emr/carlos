@@ -30,7 +30,9 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
@@ -45,6 +47,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -93,12 +96,15 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private static final int PATIENT = 984570;
     private static final int OTHER_PATIENT = 984571;
     private static final String MRP = "984563";
+    /** A provider number no provider has: Forward must refuse it, not route the report to nobody. */
+    private static final String NO_SUCH_PROVIDER = "984569";
 
     @Autowired private HRMDocumentDao documents;
     @Autowired private HRMDocumentToProviderDao routes;
     @Autowired private HRMDocumentToDemographicDao patientLinks;
     @Autowired private ProviderLabRoutingDao labRoutes;
     @Autowired private ProviderLabRoutingFavoritesDao favoritesDao;
+    @Autowired private ProviderDao providerDao;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
 
@@ -111,6 +117,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private MockedStatic<LoggedInInfo> sessions;
     private TransactionTemplate tx;
     private Integer reportId;
+    private final List<String> createdProviders = new ArrayList<>();
 
     @BeforeEach
     void fixture() {
@@ -120,6 +127,17 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
             document.setDescription("Issue 6990 synthetic hospital report");
             documents.persist(document);
             return document.getId();
+        });
+        // Forward refuses a recipient no provider has, so the providers it routes to are real rows.
+        tx.executeWithoutResult(status -> {
+            for (String providerNo : new String[]{ACTING_PROVIDER, RECIPIENT}) {
+                if (em.find(Provider.class, providerNo) == null) {
+                    Provider provider = new Provider(providerNo, "Synthetic", "doctor", "F", "", "Hrm" + providerNo);
+                    provider.setStatus("1");
+                    em.persist(provider);
+                    createdProviders.add(providerNo);
+                }
+            }
         });
         // CommonLabResultData resolves these once, when the class loads. A unit test in the same
         // Surefire fork may have loaded it under a mocked Spring context.
@@ -157,6 +175,9 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
                 documents.remove(reportId);
             });
         }
+        if (!createdProviders.isEmpty()) {
+            tx.executeWithoutResult(status -> createdProviders.forEach(providerNo -> em.remove(em.find(Provider.class, providerNo))));
+        }
     }
 
     private void routedTo(String providerNo) {
@@ -191,7 +212,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setParameter("ajax", "yes");
         request.setParameter("flaggedLabs", selected());
         request.setParameter("selectedProviders", "{\"providers\":[\"" + providerNo + "\"]}");
-        new ReportReassign2Action(security, favoritesDao, patientLinks).execute();
+        new ReportReassign2Action(security, favoritesDao, patientLinks, providerDao).execute();
     }
 
     /** The Inbox's Send to MRP for the report, naming {@link #PATIENT}, whose MRP is {@link #MRP}. */
@@ -277,6 +298,19 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("Forward to a provider number no provider has is refused and leaves the report unclaimed")
+    void shouldKeepReportUnclaimed_whenForwardedToANumberNoProviderHas() throws Exception {
+        routedTo(UNCLAIMED);
+
+        forwardTo(NO_SUCH_PROVIDER);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("\"success\":false");
+        assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo).containsExactly(UNCLAIMED);
+        assertThat(inInboxOf(UNCLAIMED)).as("the report is still in the unclaimed inbox").isTrue();
+    }
+
+    @Test
     @DisplayName("Forward twice does not add a second row for the recipient")
     void shouldNotDuplicateRecipientRow_whenForwardedTwice() throws Exception {
         routedTo(ACTING_PROVIDER);
@@ -309,7 +343,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
         request.setParameter("selectedProviders", "{\"providers\":[\"" + RECIPIENT + "\"]}");
 
-        new ReportReassign2Action(security, favoritesDao, patientLinks).execute();
+        new ReportReassign2Action(security, favoritesDao, patientLinks, providerDao).execute();
 
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(routingRowsOf(missing)).isEmpty();
@@ -413,6 +447,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         CountDownLatch relinkHeld = new CountDownLatch(1);
         AtomicBoolean callerWaited = new AtomicBoolean();
         AtomicReference<Throwable> relinkFailure = new AtomicReference<>();
+        AtomicBoolean stop = new AtomicBoolean();
         // Another user moves the report to OTHER_PATIENT, as the viewer's (remove) and patient
         // search do: under the report lock, committed only once Send to MRP is waiting for it.
         Thread relink = new Thread(() -> {
@@ -426,7 +461,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
                     patientLinks.persist(link);
                     relinkHeld.countDown();
                     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-                    while (System.nanoTime() < deadline) {
+                    while (!stop.get() && System.nanoTime() < deadline) {
                         if (waitingForARowLock(caller)) {
                             callerWaited.set(true);
                             return;
@@ -440,12 +475,18 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
             }
         }, "hrm-relink");
         relink.start();
-        assertThat(relinkHeld.await(10, TimeUnit.SECONDS)).isTrue();
+        try {
+            assertThat(relinkHeld.await(10, TimeUnit.SECONDS)).isTrue();
 
-        // Before the lock the report is still filed to PATIENT, as the request says.
-        sendToMrp();
-
-        relink.join(TimeUnit.SECONDS.toMillis(20));
+            // Before the lock the report is still filed to PATIENT, as the request says.
+            sendToMrp();
+        } finally {
+            // On every path the relink commits and ends before teardown deletes the report: a
+            // failure above must not leave it holding the report lock while the fixtures go.
+            stop.set(true);
+            relink.join(TimeUnit.SECONDS.toMillis(20));
+        }
+        assertThat(relink.isAlive()).as("the relink thread ended").isFalse();
         assertThat(relinkFailure.get()).isNull();
         assertThat(callerWaited).as("Send to MRP waited for the report lock the relink held").isTrue();
         assertThat(response.getStatus()).isEqualTo(409);

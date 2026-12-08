@@ -85,6 +85,8 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
     private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao hrmDocuments;
     @Autowired
     private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao hrmRoutes;
+    @Autowired
+    private io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao providerDao;
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -138,7 +140,7 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
         if (files != null) request.setParameter("flaggedLabs", files);
         if (providers != null) request.setParameter("selectedProviders", providers);
         if (favorites != null) request.setParameter("selectedFavorites", favorites);
-        String result = new ReportReassign2Action(security, favoritesDao, hrmPatientLinks).execute();
+        String result = new ReportReassign2Action(security, favoritesDao, hrmPatientLinks, providerDao).execute();
         em.flush();
         em.clear();
         return result;
@@ -169,6 +171,24 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
         assertThat(statusOf(MDS_LAB, "MDS", SENDER)).isEqualTo("N");
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/oscarMDS/ViewSegmentDisplay?segmentID=" + MDS_LAB + "&providerNo=" + SENDER);
+    }
+
+    @Test
+    @DisplayName("a recipient no provider has routes nothing and leaves an unassigned lab unassigned")
+    void shouldLeaveUnassignedLabUnassigned_whenARecipientIsNotAProvider() {
+        // Routing removes a lab's unassigned ("0") row once it reaches anyone, so a number no
+        // provider has would take the lab out of the unassigned queue into no inbox at all.
+        em.persist(new ProviderLabRoutingModel("0", MDS_LAB, "N", "", new Date(), "MDS"));
+        em.flush();
+        request.setParameter("ajax", "yes");
+
+        forward("/oscarMDS/ReportReassign", "{\"files\":[\"" + MDS_LAB + ":MDS\"]}",
+                "{\"providers\":[\"" + RECIPIENT + "\",\"984559\"]}", null);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(statusOf(MDS_LAB, "MDS", "0")).isEqualTo("N");
+        assertThat(statusOf(MDS_LAB, "MDS", RECIPIENT)).isNull();
+        assertThat(statusOf(MDS_LAB, "MDS", "984559")).isNull();
     }
 
     @Test

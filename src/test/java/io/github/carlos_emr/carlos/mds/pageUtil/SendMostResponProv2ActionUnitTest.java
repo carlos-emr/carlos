@@ -307,6 +307,21 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should answer 500, not an error page, when the routing commit is not confirmed")
+    void shouldAnswerServerError_whenTheRoutingCommitIsNotConfirmed() throws Exception {
+        // An exception reaching Struts would be answered with its error page, which the page's
+        // fetch could take for success. The page shows "could not send"; sending again is safe.
+        request.setMethod("POST");
+        request.setParameter("docLabType", "DOC");
+        routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
+                .thenThrow(new CommonLabResultData.RoutingNotConfirmedException(new RuntimeException("commit lost")));
+
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(500);
+    }
+
+    @Test
     @DisplayName("should answer 409 when the report is linked to another patient while the request waits for it")
     void shouldAnswerConflict_whenRoutingFindsTheReportFiledToAnotherPatientUnderTheReportLock() throws Exception {
         // The report was filed to patient 42 when the action checked, and to another patient by

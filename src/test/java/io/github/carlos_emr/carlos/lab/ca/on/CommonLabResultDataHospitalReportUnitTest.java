@@ -297,6 +297,50 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldReportAnUnconfirmedForward_whenCommitAcknowledgementIsLost() {
+            registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source) {
+                @Override
+                protected void doCommit(DefaultTransactionStatus status) {
+                    super.doCommit(status);
+                    throw new TransactionSystemException("Commit acknowledgement lost");
+                }
+            });
+
+            // Every write was made and may be stored: "not forwarded" would be untrue.
+            assertThatThrownBy(() -> CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user))
+                    .isInstanceOf(CommonLabResultData.RoutingNotConfirmedException.class)
+                    .hasCauseInstanceOf(TransactionSystemException.class);
+
+            verify(hrmRouting).assignProvider(REPORT, "991002");
+        }
+
+        @Test
+        void shouldReportNothingForwarded_whenTheCommitFindsTheTransactionRolledBack() {
+            registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source) {
+                @Override
+                protected void doCommit(DefaultTransactionStatus status) {
+                    // Marked rollback-only by a participant: the commit rolls back, certainly.
+                    throw new org.springframework.transaction.UnexpectedRollbackException("rolled back");
+                }
+            });
+
+            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user)).isFalse();
+        }
+
+        @Test
+        void shouldReportNothingForwarded_whenTheTransactionCannotBegin() {
+            registerMock(PlatformTransactionManager.class, new DataSourceTransactionManager(source) {
+                @Override
+                protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
+                    throw new org.springframework.transaction.CannotCreateTransactionException("No connection available");
+                }
+            });
+
+            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user)).isFalse();
+            verifyNoInteractions(reports, hrmRouting);
+        }
+
+        @Test
         void shouldLockAndAssignOnce_whenSelectionNamesTheSameHospitalReportTwice() {
             assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM", "77:HRM"), new String[]{"991002"}, user)).isTrue();
 

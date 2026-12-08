@@ -32,7 +32,9 @@
  * (lib/throwaway-login-fixture.js); three owned text HRM XML files in DOCUMENT_DIR (one rewritten
  * without its ResultStatus element) with their HRMDocument, HRMDocumentToDemographic and
  * HRMDocumentToProvider rows. Cleanup removes exactly those rows and files and the throwaway
- * login, and asserts them gone. Requires DOCUMENT_DIR; SKIPs without it.
+ * login, and asserts them gone; a providerLabRouting row that already carried one of the new
+ * report numbers (the pre-fix Forward wrote such rows) is left as it was. Requires DOCUMENT_DIR
+ * (or RX_FAX_DOCUMENT_DIR); SKIPs without it, before any database setup.
  */
 const fs = require('node:fs');
 const h = require('./lib/playwright-harness');
@@ -81,10 +83,17 @@ async function workflow(s) {
   const routing = (id, providerNo) => sql.value(`SELECT IFNULL(GROUP_CONCAT(CONCAT(IFNULL(signedOff,'null'),'|',
       IF(signedOffTimestamp IS NULL,'no time','time')) ORDER BY id),'') FROM HRMDocumentToProvider
     WHERE hrmDocumentId=${q(id)} AND providerNo=${q(providerNo)}`);
-  const labRouting = () => sql.value(`SELECT COUNT(*) FROM providerLabRouting
-    WHERE lab_type='HRM' AND lab_no IN (${all.join(',')})`);
   h.assert(all.every(id => /^[1-9]\d*$/.test(id)), 'An owned report has no numeric id');
-  s.cleanup(() => sql.execute(`DELETE FROM providerLabRouting WHERE lab_type='HRM' AND lab_no IN (${all.join(',')})`));
+  // providerLabRouting rows are not tied to an HRMDocument: one the pre-fix Forward wrote may
+  // already carry a new report's number. Such rows are not this check's; it neither counts them as
+  // written by Forward or File nor deletes them.
+  const labRoutingIds = () => sql.value(`SELECT IFNULL(GROUP_CONCAT(id ORDER BY id),'') FROM providerLabRouting
+    WHERE lab_type='HRM' AND lab_no IN (${all.join(',')})`);
+  const preexisting = labRoutingIds();
+  h.assert(/^(\d+(,\d+)*)?$/.test(preexisting), 'The existing lab routing rows could not be read');
+  const labRoutingUnchanged = () => labRoutingIds() === preexisting;
+  s.cleanup(() => sql.execute(`DELETE FROM providerLabRouting WHERE lab_type='HRM' AND lab_no IN (${all.join(',')})${
+    preexisting ? ` AND id NOT IN (${preexisting})` : ''}`));
 
   let sender;
   let second;
@@ -119,7 +128,7 @@ async function workflow(s) {
     h.assert(routing(reports.forward, provider) === before, 'Forwarding changed the sender\'s own row');
     h.assert(routing(reports.file, recipientNo) === '' && routing(reports.nostatus, recipientNo) === '',
       'Forwarding one report routed another one to the recipient');
-    h.assert(labRouting() === '0', 'Forwarding a hospital report wrote a lab routing row, which the hospital-report inbox never reads');
+    h.assert(labRoutingUnchanged(), 'Forwarding a hospital report wrote a lab routing row, which the hospital-report inbox never reads');
   });
 
   await s.step('the recipient finds the forwarded hospital report, and only that one, in their own Inbox', async () => {
@@ -153,7 +162,7 @@ async function workflow(s) {
     h.assert(routing(reports.forward, provider) === '0|no time' && routing(reports.nostatus, provider) === '0|no time',
       'Filing one report signed off another one');
     h.assert(routing(reports.forward, recipientNo) === '0|no time', 'Filing changed the recipient\'s row');
-    h.assert(labRouting() === '0', 'Filing a hospital report wrote a lab routing row');
+    h.assert(labRoutingUnchanged(), 'Filing a hospital report wrote a lab routing row');
     await search(recipientInbox);
     h.assert(JSON.stringify(await shownRows(recipientInbox)) === JSON.stringify(identities([reports.forward])),
       'The recipient no longer sees the report forwarded to them');
@@ -161,4 +170,12 @@ async function workflow(s) {
 }
 
 module.exports = { workflow };
-if (require.main === module) runWorkflow(NAME, workflow, { openPatient: true });
+/** The report files go to the installed document store: SKIP before any setup without one. */
+function preflightConfig() {
+  if (!process.env.DOCUMENT_DIR && !process.env.RX_FAX_DOCUMENT_DIR) {
+    throw new h.SkipCheck('Set DOCUMENT_DIR to the installed document store');
+  }
+}
+
+module.exports.preflightConfig = preflightConfig;
+if (require.main === module) runWorkflow(NAME, workflow, { openPatient: true, preflightConfig });
