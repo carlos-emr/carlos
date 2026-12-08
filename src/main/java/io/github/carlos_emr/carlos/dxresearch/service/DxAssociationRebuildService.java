@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.commn.dao.DxDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.DxAssociation;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,8 +46,12 @@ public class DxAssociationRebuildService {
     private final DxresearchDAO dxresearchDao;
     private final CaseManagementManager caseManagementManager;
 
-    public DxAssociationRebuildService(CaseManagementIssueDAO caseManagementIssueDao, IssueDAO issueDao, DxDao dxDao,
-            DxresearchDAO dxresearchDao, CaseManagementManager caseManagementManager) {
+    // applicationContext.xml defines some of these DAOs twice (CaseManagementIssueDAO and caseManagementIssueDAO, and
+    // the XML beans beside their scanned @Repository classes): name the ones the rest of the application uses.
+    public DxAssociationRebuildService(@Qualifier("CaseManagementIssueDAO") CaseManagementIssueDAO caseManagementIssueDao,
+            @Qualifier("IssueDAO") IssueDAO issueDao, @Qualifier("DxDao") DxDao dxDao,
+            @Qualifier("DxresearchDAO") DxresearchDAO dxresearchDao,
+            @Qualifier("caseManagementManager") CaseManagementManager caseManagementManager) {
         this.caseManagementIssueDao = caseManagementIssueDao;
         this.issueDao = issueDao;
         this.dxDao = dxDao;

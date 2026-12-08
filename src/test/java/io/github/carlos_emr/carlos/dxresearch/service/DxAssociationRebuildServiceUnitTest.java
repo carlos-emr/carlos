@@ -111,6 +111,38 @@ class DxAssociationRebuildServiceUnitTest {
                 .getAnnotation(Transactional.class)).isNotNull();
     }
 
+    /**
+     * applicationContext.xml defines CaseManagementIssueDAO twice, and DxDao and DxresearchDAO also exist as their
+     * scanned @Repository beans. A constructor that asked for these by type alone stopped the web application from
+     * starting; it names the beans the rest of the application uses.
+     */
+    @Test
+    @DisplayName("the service is wired from the application's named beans when their types are defined twice")
+    void shouldWireTheNamedBeans_whenTheApplicationDefinesTheirTypesTwice() {
+        CaseManagementIssueDAO namedIssues = mock(CaseManagementIssueDAO.class);
+        DxDao namedDx = mock(DxDao.class);
+        DxresearchDAO namedRegistry = mock(DxresearchDAO.class);
+        try (var context = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            var beans = context.getBeanFactory();
+            beans.registerSingleton("CaseManagementIssueDAO", namedIssues);
+            beans.registerSingleton("caseManagementIssueDAO", mock(CaseManagementIssueDAO.class));
+            beans.registerSingleton("IssueDAO", issueDao);
+            beans.registerSingleton("DxDao", namedDx);
+            beans.registerSingleton("dxDaoImpl", mock(DxDao.class));
+            beans.registerSingleton("DxresearchDAO", namedRegistry);
+            beans.registerSingleton("dxresearchDAOImpl", mock(DxresearchDAO.class));
+            beans.registerSingleton("caseManagementManager", charts);
+            context.register(DxAssociationRebuildService.class);
+            context.refresh();
+
+            when(namedIssues.getAllCertainIssues()).thenReturn(List.of());
+            context.getBean(DxAssociationRebuildService.class).rebuildAssociatedDiagnoses(admin);
+
+            verify(namedRegistry).removeAllAssociationEntries();
+            verify(namedIssues).getAllCertainIssues();
+        }
+    }
+
     private CaseManagementIssue certainIssue(long issueId, int demographicNo, String type, String code) {
         Issue issue = new Issue();
         issue.setId(issueId);
