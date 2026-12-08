@@ -601,6 +601,11 @@ public class LabDataController {
     }
 
     private String encodeURL(String url) {
+        // An HRM report without a ResultStatus element has no status at all (#7001). One such
+        // report must not stop the links for every other result on the page from being built.
+        if (url == null) {
+            return "";
+        }
         String encodedUrl = "";
         try {
             encodedUrl = URLEncoder.encode(url, StandardCharsets.UTF_8.toString());

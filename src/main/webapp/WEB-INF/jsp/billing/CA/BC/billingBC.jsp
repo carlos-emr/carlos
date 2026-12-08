@@ -2316,10 +2316,9 @@
                                             </tr>
                                             <%for (int i = 0; i < billlist3.length; i++) { %>
                                             <tr>
-                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist3[i].getServiceCode()) + "')"; %>
                                                 <td width="25%">
                                                     <div class="form-check"><label class="form-check-label">
-                                                        <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist3[i].getServiceCode() %>' context="htmlAttribute"/>"/>
+                                                        <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist3[i].getServiceCode() %>' context="htmlAttribute"/>" onclick="addSvcCode('<carlos:encode value='<%= billlist3[i].getServiceCode() %>' context="javaScriptAttribute"/>')"/>
                                                         <carlos:encode value='<%= billlist3[i].getServiceCode() %>'/>
                                                     </label></div>
                                                 </td>

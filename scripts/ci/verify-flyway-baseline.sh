@@ -66,6 +66,16 @@ unique_single_column_index_count() {
     ) AS exact_index"
 }
 
+# The BC billing reference lists bc/V1.0.59.70 seeds, in one row: status types, bill
+# types, MSP start-time codes, service code conditions, CDM service codes, age rules,
+# Teleplan adjustment codes, Teleplan explanatory codes.
+BC_BILLING_LIST_COUNTS="SELECT CONCAT_WS(',',
+  (SELECT COUNT(*) FROM billingstatus_types), (SELECT COUNT(*) FROM billingtypes),
+  (SELECT COUNT(*) FROM billing_msp_servicecode_times), (SELECT COUNT(*) FROM billing_service_code_conditions),
+  (SELECT COUNT(*) FROM billing_cdm_service_codes), (SELECT COUNT(*) FROM ctl_billingservice_age_rules),
+  (SELECT COUNT(*) FROM teleplan_adj_codes), (SELECT COUNT(*) FROM teleplan_refusal_code))"
+BC_BILLING_LIST_EXPECTED="16,4,47,8,3,149,70,698"
+
 # jdbc:mariadb — the MariaDB driver bundled in the pinned Flyway CLI, matching the
 # jdbc:mariadb URLs release/postinst and carlos-ctl use against the same server.
 JDBC="jdbc:mariadb://127.0.0.1:3306/carlos_${PROV}?allowPublicKeyRetrieval=true&useSSL=false"
@@ -226,6 +236,18 @@ if [ "${PROV}" = "bc" ]; then
     exit 1
   fi
 
+  # A fresh BC install must hold the eight billing reference lists (#6997): they were
+  # created empty, which left the claim status and bill type pickers, the MSP age and
+  # start-time rules and the Teleplan explanatory codes with nothing to read. The row
+  # counts are the legacy lists'; the migration test checks every row against them.
+  BC_BILLING_LISTS=$($MYSQL -N carlos_bc -e "${BC_BILLING_LIST_COUNTS}")
+  if [ "${BC_BILLING_LISTS}" != "${BC_BILLING_LIST_EXPECTED}" ]; then
+    echo "::error::BC billing reference lists differ from the seed after migrate (found ${BC_BILLING_LISTS}, expected ${BC_BILLING_LIST_EXPECTED})"
+    exit 1
+  fi
+  # Empty, partly filled and clinic-edited lists, on disposable schemas of this server.
+  MYSQL_HOST=127.0.0.1 MYSQL_USER=root python3 ../../scripts/test-bc-billing-reference-migration.py
+
   # formBCNewBorn2008 is a 649-column legacy form. Its free-text fields must stay
   # off-row-capable under utf8mb4 or MariaDB rejects the definition with error 1118.
   BC_TABLE_OPTIONS=$($MYSQL -N -e "SELECT LOWER(CONCAT(engine, '|', row_format, '|', table_collation)) FROM information_schema.tables WHERE table_schema='carlos_bc' AND table_name='formBCNewBorn2008'")
@@ -350,6 +372,12 @@ if [ "${PROV}" = "bc" ]; then
   ADOPT_BC_SENTINEL=$($MYSQL -N "${ADOPT_DB}" -e "SELECT COUNT(*) FROM formBCNewBorn2008 WHERE demographic_no=-2008 AND Section16Text='legacy-sentinel'")
   if [ "${ADOPT_BC_TYPE}" != "1" ] || [ "${ADOPT_BC_SENTINEL}" != "1" ]; then
     echo "::error::BC adopted formBCNewBorn2008 was altered or its sentinel data was lost"
+    exit 1
+  fi
+  # An adopted install gets the same lists: bc/V1.0.6 creates the tables, V1.0.59.70 fills them.
+  ADOPT_BC_BILLING_LISTS=$($MYSQL -N "${ADOPT_DB}" -e "${BC_BILLING_LIST_COUNTS}")
+  if [ "${ADOPT_BC_BILLING_LISTS}" != "${BC_BILLING_LIST_EXPECTED}" ]; then
+    echo "::error::adopted BC billing reference lists differ from the seed (found ${ADOPT_BC_BILLING_LISTS}, expected ${BC_BILLING_LIST_EXPECTED})"
     exit 1
   fi
 fi

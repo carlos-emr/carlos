@@ -413,6 +413,17 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("alert", alert);
         request.setAttribute("notes", notes);
         request.setAttribute("midwife", midwife);
+        // The care-team lists offer active providers only. Each one also carries the provider the
+        // patient is assigned to now, so saving the form cannot clear an assignment (#7003).
+        request.setAttribute("mrpOptions",
+                CareTeamProviderOptions.of(doctors, demographic.getProviderNo(), providerDao::getProvider));
+        request.setAttribute("nurseOptions", CareTeamProviderOptions.of(nurses, nurse, providerDao::getProvider));
+        request.setAttribute("midwifeOptions",
+                CareTeamProviderOptions.of(midwifes, midwife, providerDao::getProvider));
+        request.setAttribute("residentOptions",
+                CareTeamProviderOptions.of(doctors, resident, providerDao::getProvider));
+        request.setAttribute("enrolledToOptions",
+                CareTeamProviderOptions.of(doctors, demographic.getRosterEnrolledTo(), providerDao::getProvider));
         request.setAttribute("birthYear", birthYear);
         request.setAttribute("birthMonth", birthMonth);
         request.setAttribute("birthDate", birthDate);
