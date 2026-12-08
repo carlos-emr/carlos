@@ -66,6 +66,46 @@ class OneIdTrustAndProfileValidatorUnitTest {
     }
 
     @Test
+    @DisplayName("should frame no viewlet origin by default and only the origins the server lists")
+    void shouldAllowViewletOrigins_onlyWhenServerListsThem() {
+        OneIdDeploymentTrustRoots defaults = OneIdDeploymentTrustRoots.fromProperties(new Properties());
+        assertThat(defaults.getAllowedViewletOrigins()).isEmpty();
+        assertThat(defaults.isAllowedViewletUrl("https://consent.ehealthontario.ca/pcoi/launch")).isFalse();
+        // A gateway origin is not a viewlet origin: the two lists are separate.
+        assertThat(defaults.isAllowedViewletUrl("https://provider.ehealthontario.ca/viewlet")).isFalse();
+
+        Properties props = new Properties();
+        props.setProperty(OneIdDeploymentTrustRoots.PROP_ALLOWED_VIEWLET_ORIGINS,
+                " https://Consent.EHealthOntario.ca , https://viewlet.example.test:8443/ignored/path ");
+        OneIdDeploymentTrustRoots listed = OneIdDeploymentTrustRoots.fromProperties(props);
+
+        assertThat(listed.getAllowedViewletOrigins())
+                .containsExactly("https://consent.ehealthontario.ca", "https://viewlet.example.test:8443");
+        assertThat(listed.isAllowedViewletUrl("https://consent.ehealthontario.ca/pcoi/launch?x=1")).isTrue();
+        assertThat(listed.isAllowedViewletUrl("https://consent.ehealthontario.ca:443/pcoi")).isTrue();
+        assertThat(listed.isAllowedViewletUrl("https://viewlet.example.test:8443/")).isTrue();
+        assertThat(listed.isAllowedViewletUrl("https://viewlet.example.test/")).isFalse();
+        assertThat(listed.isAllowedViewletUrl("http://consent.ehealthontario.ca/pcoi")).isFalse();
+        assertThat(listed.isAllowedViewletUrl("https://user@consent.ehealthontario.ca/pcoi")).isFalse();
+        assertThat(listed.isAllowedViewletUrl("https://consent.ehealthontario.ca.evil.example/pcoi")).isFalse();
+        assertThat(listed.isAllowedViewletUrl("javascript:alert(1)")).isFalse();
+        assertThat(listed.isAllowedViewletUrl("not a url")).isFalse();
+        assertThat(listed.isAllowedViewletUrl("")).isFalse();
+        assertThat(listed.isAllowedViewletUrl(null)).isFalse();
+        // Listing viewlet origins leaves the gateway list at its defaults.
+        assertThat(listed.isAllowedGatewayUrl("https://consent.ehealthontario.ca/pcoi")).isFalse();
+        assertThat(listed.isAllowedGatewayUrl("https://provider.ehealthontario.ca/fhir")).isTrue();
+
+        // The earlier constructor, kept for existing callers, allows no viewlet origin.
+        OneIdDeploymentTrustRoots viaEarlierConstructor = new OneIdDeploymentTrustRoots(
+                "clinic-on-1", Set.of(), Set.of("https://provider.ehealthontario.ca"),
+                null, null, null, null, false);
+        assertThat(viaEarlierConstructor.getAllowedViewletOrigins()).isEmpty();
+        assertThatThrownBy(() -> listed.getAllowedViewletOrigins().add("https://added.example.test"))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
     @DisplayName("should allow only PROD and PST origins by default and require opt-in for PPE/QA/DEV")
     void shouldAllowOnlyProdAndPst_whenDefaultTrustRootsLoaded() {
         OneIdDeploymentTrustRoots defaults = OneIdDeploymentTrustRoots.fromProperties(new Properties());

@@ -367,6 +367,18 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
             }
         });
 
+        // Endpoint: /dhir/v1/oversize (returns 4.5 MiB, past the 4 MiB hard ceiling)
+        server.createContext("/dhir/v1/oversize", exchange -> {
+            requestCounter.incrementAndGet();
+            byte[] big = new byte[4_718_592];
+            java.util.Arrays.fill(big, (byte) 'B');
+            exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+            exchange.sendResponseHeaders(200, big.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(big);
+            }
+        });
+
         server.start();
         serverPort = server.getAddress().getPort();
     }
@@ -470,6 +482,9 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
         profileConfig.setEncryptedSecretsJson(profileLoader.encryptSecrets(DEPLOYMENT_ID, secrets));
 
         grantEnforcementService = mock(OneIdGrantEnforcementService.class);
+        // Pre-flight asks for the decision (grant or refusal reason); the check under the
+        // dispatch lock asks for the grant alone.
+        when(grantEnforcementService.resolveGatewayGrant(any())).thenReturn(verifiedDecision(activeGrant));
         when(grantEnforcementService.verifyActiveGrantForGateway(any()))
                 .thenReturn(Optional.of(new OneIdGrantEnforcementService.VerifiedGatewayGrant(
                         profileConfig, profile, activeGrant)));
@@ -497,6 +512,40 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
                 host -> new InetAddress[]{InetAddress.getLoopbackAddress()},
                 false,
                 clientTrustFactory.getTrustManagers());
+    }
+
+    private OneIdGrantEnforcementService.GatewayGrantDecision verifiedDecision(OneIdBrowserGrant grant) {
+        return new OneIdGrantEnforcementService.GatewayGrantDecision(
+                new OneIdGrantEnforcementService.VerifiedGatewayGrant(profileConfig, profile, grant), null);
+    }
+
+    private static OneIdGrantEnforcementService.GatewayGrantDecision refusedDecision(String reason) {
+        return new OneIdGrantEnforcementService.GatewayGrantDecision(null, reason);
+    }
+
+    /** Replaces the server-owned gateway allowlist; the sealed profile secrets stay readable. */
+    private void allowGatewayOrigins(Set<String> gatewayOrigins) {
+        trustRoots = new OneIdDeploymentTrustRoots(
+                DEPLOYMENT_ID,
+                Set.of("https://login.pst.oneid.ehealthontario.ca"),
+                gatewayOrigins,
+                keystoreDir,
+                keystoreDir,
+                null,
+                "https://emr.example.ca/carlos",
+                true);
+        keystoreAccess = new OneIdKeystoreAccess(trustRoots, Clock.fixed(fixedNow, ZoneOffset.UTC));
+        profileLoader = new OneIdProfileRuntimeLoader(
+                mock(OneIdProfileConfigDao.class), trustRoots, new OneIdFeatureAvailability(() -> "ON"), cipher, null);
+    }
+
+    private static OneAccessGatewayRequest.Builder immunizationSearch() {
+        return OneAccessGatewayRequest.builder()
+                .httpMethod("GET")
+                .serviceCode("DHIR")
+                .operationName("Immunization.search")
+                .endpointPath("/dhir/v1/Immunization")
+                .requiredClinicalPrivilege("_prevention", "r");
     }
 
     private MockHttpServletRequest authenticatedHttpRequest() {
@@ -722,7 +771,8 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(any(), eq("_prevention"), eq("r"), any())).thenReturn(true);
 
             // 5. No active gateway grant -> reauthRequired == true.
-            when(grantEnforcementService.verifyActiveGrantForGateway(any())).thenReturn(Optional.empty());
+            when(grantEnforcementService.resolveGatewayGrant(any()))
+                    .thenReturn(refusedDecision(OneIdGrantEnforcementService.GATEWAY_REFUSAL_NO_ACTIVE_GRANT));
             OneAccessGatewayResponse rGrant = client.execute(authenticatedHttpRequest(), gwReq);
             assertThat(rGrant.getPreflightReasonCode()).isEqualTo("NO_ACTIVE_GATEWAY_GRANT");
             assertThat(rGrant.isReauthRequired()).isTrue();
@@ -968,11 +1018,8 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should block outbound dispatch when grant is revoked concurrently before token decryption")
     void shouldBlockDispatch_whenGrantRevokedBetweenPreflightAndOutboundBuild() {
-        // First verifyActiveGrantForGateway (pre-flight) succeeds; second (under per-grant lock) returns empty.
-        when(grantEnforcementService.verifyActiveGrantForGateway(any()))
-                .thenReturn(Optional.of(new OneIdGrantEnforcementService.VerifiedGatewayGrant(
-                        profileConfig, profile, activeGrant)))
-                .thenReturn(Optional.empty());
+        // The pre-flight decision succeeds (setUp); the check under the per-grant lock finds no grant.
+        when(grantEnforcementService.verifyActiveGrantForGateway(any())).thenReturn(Optional.empty());
 
         try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
             OneAccessGatewayRequest gwReq = OneAccessGatewayRequest.builder()
@@ -989,6 +1036,247 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
             assertThat(resp.isReauthRequired()).isTrue();
             assertThat(requestCounter.get()).isEqualTo(0);
         }
+    }
+
+    @Test
+    @DisplayName("should refuse with the picker's own reason and no re-authentication while the authority picker is unfinished")
+    void shouldRefuseWithoutReauth_whenAuthoritySelectionIsPending() {
+        when(grantEnforcementService.resolveGatewayGrant(any())).thenReturn(refusedDecision(
+                OneIdGrantEnforcementService.GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING));
+
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayResponse resp = client.execute(authenticatedHttpRequest(), immunizationSearch().build());
+
+            assertThat(resp.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED);
+            assertThat(resp.getPreflightReasonCode())
+                    .isEqualTo(OneAccessGatewayClient.REASON_AUTHORITY_SELECTION_PENDING)
+                    .isEqualTo("ONEID_AUTHORITY_SELECTION_PENDING");
+            assertThat(resp.isReauthRequired()).isFalse();
+            assertThat(requestCounter.get()).isEqualTo(0);
+            assertThat(persistedLogs).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should send a call bound to the session's grant and refuse one bound to another grant before any socket")
+    void shouldRefuseBoundCall_whenSessionGrantIsAnotherGrant() {
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayResponse bound = client.execute(
+                    authenticatedHttpRequest(), immunizationSearch().requireGrantId(42L).build());
+            assertThat(bound.isSuccess()).isTrue();
+            assertThat(requestCounter.get()).isEqualTo(1);
+
+            OneAccessGatewayResponse other = client.execute(
+                    authenticatedHttpRequest(), immunizationSearch().requireGrantId(41L).build());
+            assertThat(other.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED);
+            assertThat(other.getPreflightReasonCode()).isEqualTo("GATEWAY_GRANT_CHANGED");
+            assertThat(other.isReauthRequired()).isFalse();
+            // Nothing sent and no audit row started for the refused call.
+            assertThat(requestCounter.get()).isEqualTo(1);
+            assertThat(persistedLogs).hasSize(1);
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse dispatch when the grant verified under the dispatch lock is not the grant verified at pre-flight")
+    void shouldRefuseDispatch_whenGrantChangesUnderDispatchLock() {
+        // A second live grant for the same session (a reconnect that finished between the two checks).
+        String otherHandleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes("grant-handle-2"));
+        OneIdBrowserGrant otherGrant = new OneIdBrowserGrant();
+        otherGrant.setId(43L);
+        otherGrant.setDeploymentId(OneIdExactBytes.toUtf8Bytes(DEPLOYMENT_ID));
+        otherGrant.setGrantHandleSha256(otherHandleSha);
+        otherGrant.setSecurityNo(202);
+        otherGrant.setExpectedProviderNo("999998");
+        otherGrant.setStatus("ACTIVE");
+        otherGrant.setSelectedUaoUpi("2.16.840.1.113883.3.239.22.1:UAO-2");
+        otherGrant.setProfileGeneration(3L);
+        otherGrant.setGatewayGeneration(2L);
+        otherGrant.setAccessTokenExpiresAt(fixedNow.plusSeconds(600));
+        otherGrant.setEncryptedAccessToken(cipher.seal(
+                new OneIdCryptoContext(
+                        DEPLOYMENT_ID, "oneid_browser_grant", "encrypted_access_token",
+                        otherHandleSha, "grant_access_token"),
+                "other-grant-bearer-token"));
+        when(grantEnforcementService.verifyActiveGrantForGateway(any()))
+                .thenReturn(Optional.of(new OneIdGrantEnforcementService.VerifiedGatewayGrant(
+                        profileConfig, profile, otherGrant)));
+
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayResponse resp = client.execute(authenticatedHttpRequest(), immunizationSearch().build());
+
+            assertThat(resp.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED);
+            assertThat(resp.getPreflightReasonCode())
+                    .isEqualTo(OneAccessGatewayClient.REASON_GRANT_CHANGED_BEFORE_DISPATCH);
+            // Neither grant's token left the process.
+            assertThat(requestCounter.get()).isEqualTo(0);
+            assertThat(capturedHeaders).isEmpty();
+            // The audit row that was started names the first grant and is closed as refused.
+            assertThat(persistedLogs).hasSize(1);
+            assertThat(persistedLogs.get(0).getGrantId()).isEqualTo(42L);
+            assertThat(persistedLogs.get(0).getOutcomeCategory()).isEqualTo("PREFLIGHT_DENIED");
+            assertThat(persistedLogs.get(0).getHttpStatus()).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should send to the request's target origin when the server allowlist holds it and record that origin in the audit row")
+    void shouldSendToTargetOrigin_whenOriginIsInServerAllowlist() {
+        String liveOrigin = "https://" + GATEWAY_HOST + ":" + serverPort;
+        String profileOrigin = "https://profile-gateway.example.test";
+        allowGatewayOrigins(Set.of(liveOrigin, profileOrigin));
+        // The profile now names an origin nothing listens on; only the request's origin can answer.
+        profile.setGatewayBaseOrigin(profileOrigin);
+
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayResponse resp = client.execute(
+                    authenticatedHttpRequest(), immunizationSearch().targetOrigin(liveOrigin + "/").build());
+
+            assertThat(resp.isSuccess()).isTrue();
+            assertThat(requestCounter.get()).isEqualTo(1);
+            assertThat(capturedHeaders.get(0).get("authorization")).isEqualTo("Bearer " + RAW_BEARER_TOKEN);
+            assertThat(persistedLogs).hasSize(1);
+            assertThat(persistedLogs.get(0).getEndpointOrigin()).isEqualTo(liveOrigin);
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a target origin outside the server allowlist before any socket or audit row")
+    void shouldRefuseTargetOrigin_whenOriginIsOutsideServerAllowlist() {
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayResponse resp = client.execute(
+                    authenticatedHttpRequest(),
+                    immunizationSearch().targetOrigin("https://not-listed.example.test").build());
+
+            assertThat(resp.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED);
+            assertThat(resp.getPreflightReasonCode()).isEqualTo("GATEWAY_ORIGIN_REJECTED");
+            assertThat(requestCounter.get()).isEqualTo(0);
+            assertThat(persistedLogs).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should keep an error response's body only when the request asks for it and never on the success accessors")
+    void shouldRetainErrorBody_onlyWhenRequestAsksForIt() {
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayRequest.Builder badRequest = OneAccessGatewayRequest.builder()
+                    .httpMethod("GET")
+                    .serviceCode("DHIR")
+                    .operationName("Immunization.status")
+                    .endpointPath("/dhir/v1/status/400")
+                    .requiredClinicalPrivilege("_prevention", "r");
+
+            OneAccessGatewayResponse byDefault = client.execute(authenticatedHttpRequest(), badRequest.build());
+            assertThat(byDefault.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.CLIENT_ERROR);
+            assertThat(byDefault.getErrorBodyBytes()).isEmpty();
+            assertThat(byDefault.getErrorBodyUtf8()).isEmpty();
+            assertThat(byDefault.getBodyBytes()).isEmpty();
+
+            OneAccessGatewayResponse retained =
+                    client.execute(authenticatedHttpRequest(), badRequest.retainErrorBody(true).build());
+            assertThat(retained.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.CLIENT_ERROR);
+            assertThat(retained.getErrorBodyUtf8()).contains("RAW_UPSTREAM_ERROR_BODY_400");
+            // The success accessors and toString() still never expose it.
+            assertThat(retained.getBodyBytes()).isEmpty();
+            assertThat(retained.getBodyUtf8()).isEmpty();
+            assertThat(retained.toString()).doesNotContain("RAW_UPSTREAM_ERROR_BODY");
+
+            // A success has no error body even when one was asked for.
+            OneAccessGatewayResponse success = client.execute(
+                    authenticatedHttpRequest(), immunizationSearch().retainErrorBody(true).build());
+            assertThat(success.isSuccess()).isTrue();
+            assertThat(success.getErrorBodyBytes()).isEmpty();
+            assertThat(success.getBodyUtf8()).contains("OperationOutcome");
+        }
+    }
+
+    @Test
+    @DisplayName("should withhold a retained error body when the completion audit could not be written")
+    void shouldWithholdRetainedErrorBody_whenCompletionAuditFails() {
+        doThrow(new IllegalStateException("audit commit failed")).when(txLogDao).merge(any());
+
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayResponse resp = client.execute(authenticatedHttpRequest(),
+                    OneAccessGatewayRequest.builder()
+                            .httpMethod("GET")
+                            .serviceCode("DHIR")
+                            .operationName("Immunization.status")
+                            .endpointPath("/dhir/v1/status/400")
+                            .requiredClinicalPrivilege("_prevention", "r")
+                            .retainErrorBody(true)
+                            .build());
+
+            assertThat(resp.getHttpStatus()).isEqualTo(400);
+            assertThat(resp.getErrorBodyBytes()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should raise the response size limit for one request and never read past the hard ceiling")
+    void shouldRaiseResponseLimit_withoutPassingHardCeiling() {
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayRequest.Builder huge = OneAccessGatewayRequest.builder()
+                    .httpMethod("GET")
+                    .serviceCode("DHIR")
+                    .operationName("Immunization.huge")
+                    .endpointPath("/dhir/v1/huge")
+                    .requiredClinicalPrivilege("_prevention", "r");
+
+            // 1.5 MiB under a 2 MiB limit for this call.
+            OneAccessGatewayResponse raised = client.execute(
+                    authenticatedHttpRequest(), huge.maxResponseBytesOverride(2 * 1024 * 1024).build());
+            assertThat(raised.isSuccess()).isTrue();
+            assertThat(raised.getBodyBytes()).hasSize(1_500_000);
+
+            // The same body under a limit lowered for this call.
+            OneAccessGatewayResponse lowered = client.execute(
+                    authenticatedHttpRequest(), huge.maxResponseBytesOverride(1024).build());
+            assertThat(lowered.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.TRANSPORT_ERROR);
+            assertThat(lowered.getBodyBytes()).isEmpty();
+
+            // 4.5 MiB with the largest limit a request can name: capped at the 4 MiB ceiling.
+            OneAccessGatewayResponse pastCeiling = client.execute(authenticatedHttpRequest(),
+                    OneAccessGatewayRequest.builder()
+                            .httpMethod("GET")
+                            .serviceCode("DHIR")
+                            .operationName("Immunization.oversize")
+                            .endpointPath("/dhir/v1/oversize")
+                            .requiredClinicalPrivilege("_prevention", "r")
+                            .maxResponseBytesOverride(Integer.MAX_VALUE)
+                            .build());
+            assertThat(pastCeiling.getOutcomeCategory())
+                    .isEqualTo(OneAccessGatewayResponse.OutcomeCategory.TRANSPORT_ERROR);
+            assertThat(pastCeiling.getBodyBytes()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should reject malformed request options when the request is built")
+    void shouldRejectMalformedOptions_whenRequestIsBuilt() {
+        assertThatThrownBy(() -> immunizationSearch().targetOrigin("http://provider.example.test").build())
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> immunizationSearch().targetOrigin("https://user@provider.example.test").build())
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> immunizationSearch().targetOrigin("https://provider.example.test/fhir").build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("path, query or fragment");
+        assertThatThrownBy(() -> immunizationSearch().targetOrigin("https://provider.example.test?x=1").build())
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> immunizationSearch().requireGrantId(0L).build())
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> immunizationSearch().maxResponseBytesOverride(0).build())
+                .isInstanceOf(IllegalArgumentException.class);
+
+        OneAccessGatewayRequest plain = immunizationSearch().build();
+        assertThat(plain.getTargetOrigin()).isNull();
+        assertThat(plain.getRequiredGrantId()).isNull();
+        assertThat(plain.isRetainErrorBody()).isFalse();
+        assertThat(plain.getMaxResponseBytesOverride()).isNull();
+
+        OneAccessGatewayRequest withOrigin =
+                immunizationSearch().targetOrigin(" HTTPS://Provider.Example.Test:443/ ").build();
+        assertThat(withOrigin.getTargetOrigin()).isEqualTo("https://provider.example.test");
+        assertThat(withOrigin.toString()).doesNotContain("provider.example.test");
     }
 
     @Test

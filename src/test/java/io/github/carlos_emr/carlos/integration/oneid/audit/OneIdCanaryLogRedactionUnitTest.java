@@ -235,6 +235,10 @@ class OneIdCanaryLogRedactionUnitTest extends CarlosUnitTestBase {
                     ALL_CANARIES.get(1))); // CANARY_ACCESS
 
             OneIdGrantEnforcementService grantEnforcement = mock(OneIdGrantEnforcementService.class);
+            when(grantEnforcement.resolveGatewayGrant(any()))
+                    .thenReturn(new OneIdGrantEnforcementService.GatewayGrantDecision(
+                            new OneIdGrantEnforcementService.VerifiedGatewayGrant(profileConfig, profile, activeGrant),
+                            null));
             when(grantEnforcement.verifyActiveGrantForGateway(any()))
                     .thenReturn(Optional.of(new OneIdGrantEnforcementService.VerifiedGatewayGrant(
                             profileConfig, profile, activeGrant)));

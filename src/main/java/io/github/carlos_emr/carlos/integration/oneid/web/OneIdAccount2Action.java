@@ -132,11 +132,15 @@ public class OneIdAccount2Action extends OneIdActionSupport {
         if (session == null) {
             return null;
         }
+        // The grant the gateway uses: the step-up grant whenever the session holds one, and the
+        // Direct ONE ID grant only when it holds none (OneIdGrantEnforcementService#resolveGatewayGrant).
+        // A session that signed in with ONE ID and then reconnected or switched organisation holds
+        // both; showing the direct one here would name an organisation that is no longer in use.
         Object directObj = session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
         Object stepUpObj = session.getAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
-        String raw = (directObj instanceof String s && !s.isBlank())
+        String raw = (stepUpObj instanceof String s && !s.isBlank())
                 ? s
-                : (stepUpObj instanceof String s && !s.isBlank() ? s : null);
+                : (directObj instanceof String s && !s.isBlank() ? s : null);
         if (raw == null) {
             return null;
         }
