@@ -161,7 +161,9 @@
                             String firstNameVal = "";
                             String chartNoVal = "";
 
-                            if (searchMode != null) {
+                            // The search's terms arrive with "Create new patient" (#6918); a post can name a
+                            // search mode without a keyword (an appointment picker's selection), so both are needed.
+                            if (searchMode != null && keyWord != null) {
                                 if ("search_name".equals(searchMode)) {
                                     int commaIdx = keyWord.indexOf(",");
                                     if (commaIdx == -1)
