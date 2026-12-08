@@ -363,6 +363,44 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
 
     @Test
     @ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+    @DisplayName("should print no page when the caller may see none of the day sheet's appointments")
+    void shouldPrintNoPage_whenEveryAppointmentIsWithheldFromTheCaller(@TempDir Path tempHome) throws Exception {
+        FixedJasperReportDao reports = mock(FixedJasperReportDao.class);
+        // The caller is locked out of patient 801: the snapshot allows no patient record.
+        when(reports.daySheet(java.time.LocalDate.parse("2026-08-01")))
+                .thenReturn(List.of(daySheetRow(1, "999998", 801, "North Clinic")));
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
+        FixedDaySheetReportService service = createDaySheetService(reports, resolver);
+
+        String previous = System.getProperty("user.home");
+        try {
+            System.setProperty("user.home", tempHome.toString());
+            MockHttpServletResponse withheld = new MockHttpServletResponse();
+            service.writePdf(loggedInInfo, withheld, "2026-08-01", FixedDaySheetReportService.Style.LAB);
+
+            assertThat(withheld.getStatus()).isEqualTo(204);
+            assertThat(withheld.getContentAsByteArray()).isEmpty();
+
+            // The same appointment prints once the caller may read the patient.
+            allowEveryPatient(List.of(801));
+            MockHttpServletResponse printed = new MockHttpServletResponse();
+            service.writePdf(loggedInInfo, printed, "2026-08-01", FixedDaySheetReportService.Style.LAB);
+
+            assertThat(printed.getStatus()).isEqualTo(200);
+            assertThat(printed.getContentAsByteArray())
+                    .startsWith("%PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        } finally {
+            if (previous == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previous);
+            }
+        }
+    }
+
+    @Test
+    @ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
     @DisplayName("should filter locked patients and out-of-site appointments in FixedDaySheetReportService")
     void shouldExcludeLockedAndOutOfSiteRows_inFixedDaySheetReportService(@TempDir Path tempHome) throws Exception {
         FixedJasperReportDao reports = mock(FixedJasperReportDao.class);
