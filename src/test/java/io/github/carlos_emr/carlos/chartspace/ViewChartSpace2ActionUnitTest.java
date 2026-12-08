@@ -72,6 +72,7 @@ class ViewChartSpace2ActionUnitTest {
     private ViewChartSpace2Action action;
     private ChartSpaceLayoutService layoutService;
     private EchartDisplayPreferenceResolver displayPreferences;
+    private ChartSpaceHeaderViewModelAssembler headerValues;
 
     @BeforeEach
     void setUp() {
@@ -91,14 +92,17 @@ class ViewChartSpace2ActionUnitTest {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(true);
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(true);
         demographicManager = mock(DemographicManager.class);
-        when(demographicManager.getDemographic(any(), eq(2))).thenReturn(fakePatient());
+        when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(fakePatient());
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
+        headerValues = mock(ChartSpaceHeaderViewModelAssembler.class);
+        when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of(
+                "name", new ChartSpaceHeaderViewModelAssembler.Value("FAKE-Given FAKE-Family", "")));
         displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
         action = new ViewChartSpace2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                demographicManager, layoutService, displayPreferences, securityInfoManager);
+                demographicManager, layoutService, displayPreferences, securityInfoManager, headerValues);
     }
 
     private static Demographic fakePatient() {
@@ -377,7 +381,7 @@ class ViewChartSpace2ActionUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         Demographic noAge = spy(fakePatient());
         when(noAge.getAgeAsOf(any(java.util.Date.class), any(java.util.Locale.class))).thenReturn(null);
-        when(demographicManager.getDemographic(any(), eq(2))).thenReturn(noAge);
+        when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(noAge);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute("csPatientName")).isEqualTo("FAKE-Family, FAKE-Given");
@@ -401,7 +405,7 @@ class ViewChartSpace2ActionUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         Demographic noYear = fakePatient();
         noYear.setYearOfBirth(yearOfBirth);
-        when(demographicManager.getDemographic(any(), eq(2))).thenReturn(noYear);
+        when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(noYear);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute("csPatientName")).isEqualTo("FAKE-Family, FAKE-Given");
@@ -412,7 +416,7 @@ class ViewChartSpace2ActionUnitTest {
     void shouldReturn404_whenPatientDoesNotExist() throws Exception {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
-        when(demographicManager.getDemographic(any(), eq(2))).thenReturn(null);
+        when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(null);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);

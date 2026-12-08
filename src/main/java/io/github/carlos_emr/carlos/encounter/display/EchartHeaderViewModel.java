@@ -94,6 +94,17 @@ public record EchartHeaderViewModel(
      * @return the URI, or {@code ""} when no address is shown
      */
     public String mailtoHref() {
+        return mailto(email);
+    }
+
+    /**
+     * The {@code mailto:} URI for an address, built as {@link #mailtoHref()} describes; also used by
+     * ChartSpace's header.
+     *
+     * @param email the address, may be {@code null}
+     * @return the URI, or {@code ""} for no address
+     */
+    public static String mailto(String email) {
         if (email == null || email.isEmpty()) {
             return "";
         }

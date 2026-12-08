@@ -136,19 +136,19 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   assert.ok(title.includes(sepEl + '<carlos:encode value="${csPatientAge}"/> &middot; <carlos:encode value="${csTitle}"/>'),
     'title separates name, age and ChartSpace with a constant separator outside carlos:encode');
   assert.ok(!title.includes('<c:') && !title.includes('.concat('), 'title uses no core taglib or concat');
-  const h1 = /<h1 class="cs-title">([\s\S]*?)<\/h1>/.exec(jsp)[1];
-  assert.ok(h1.includes('<carlos:encode value="${csPatientName}"/>'), 'h1 uses csPatientName');
-  assert.ok(h1.includes('<span class="cs-patient-age">' +
-    "${empty csPatientAge ? '' : '<span aria-hidden=" + '"true"' + ">&middot;</span> '}" +
-    '<carlos:encode value="${csPatientAge}"/></span>'),
-    'h1 renders an aria-hidden separator only with an age, then the encoded age, in its own span');
+  // The header items (chartspace-header.js): the h1 holds the name alone, the age is its own item,
+  // drawn only when there is one.
+  const h1 = /<h1 class="cs-title" data-header-item="name">([\s\S]*?)<\/h1>/.exec(jsp)[1];
+  assert.equal(h1, '<carlos:encode value="${csPatientName}"/>', 'h1 holds the encoded name only');
+  assert.ok(jsp.includes('<c:if test="${not empty csPatientAge}">\n        <span class="cs-patient-age" data-header-item="age">'
+    + '<carlos:encode value="${csPatientAge}"/></span>'), 'the age is an item of its own, only with an age');
   assert.ok(jsp.includes('<%@ include file="/WEB-INF/jspf/bootstrap-css.jspf" %>'));
   assert.ok(jsp.includes('${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css'));
   assert.ok(!jsp.includes('/library/bootstrap/'), 'Bootstrap asset versions belong in the shared include');
   // Every external script of the page, in order: each is loaded through the encoded context path,
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
-  const SCRIPTS = ['chartspace-layout.js', 'chartspace-edit.js', 'chartspace-editor.js', 'chartspace-block-fetch.js', 'chartspace-tip.js', 'chartspace-allergies.js',
+  const SCRIPTS = ['chartspace-layout.js', 'chartspace-header.js', 'chartspace-edit.js', 'chartspace-editor.js', 'chartspace-block-fetch.js', 'chartspace-tip.js', 'chartspace-allergies.js',
     'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-photo.js', 'chartspace-notes.js',
     'chartspace-search.js', 'chartspace-note-hits.js', 'chartspace.js'];
   // The encounter notes: the legacy notes-only page in a titled frame, its URL attribute-encoded.
@@ -207,16 +207,16 @@ test('CSS styles the patient age as normal-weight, name-coloured text', () => {
   const css = fs.readFileSync(path.join(__dirname, '../src/main/webapp/css/chartspace.css'), 'utf8');
   const m = /\.cs-patient-age\s*\{([^}]*)\}/.exec(css);
   assert.ok(m, '.cs-patient-age rule present');
-  ['font-weight: 400', 'color: inherit', 'margin-left: .25rem'].forEach((d) => assert.ok(m[1].includes(d), d));
+  ['font-weight: 400', 'color: inherit'].forEach((d) => assert.ok(m[1].includes(d), d));
 });
 
 test('JSP declares the core taglib only for the layout controls, and no redundant setLocale', () => {
   const jsp = readJsp();
   assert.equal(jsp.split('prefix="c"').length - 1, 1, 'core taglib declared once');
-  // Every core tag guards a layout control behind csCanEditLayout/csCanSaveClinicLayout, or the
-  // Ocean toolbar's loader behind csOceanScript.
+  // Every core tag guards the age item (drawn only with an age), a layout control behind
+  // csCanEditLayout/csCanSaveClinicLayout, or the Ocean toolbar's loader behind csOceanScript.
   const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
-  assert.deepEqual(tests, ['csCanEditLayout', 'csCanSaveClinicLayout', 'csOceanScript']);
+  assert.deepEqual(tests, ['not empty csPatientAge', 'csCanEditLayout', 'csCanSaveClinicLayout', 'csOceanScript']);
   // ...and the one c:forEach lists the presets inside the layout editor.
   assert.equal(jsp.split('<c:forEach').length - 1, 1, 'one c:forEach');
   assert.ok(jsp.includes('<c:forEach var="csPreset" items="${csLayoutPresets}">'), 'the preset choices');
