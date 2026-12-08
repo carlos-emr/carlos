@@ -224,6 +224,16 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
         }
     }
 
+    /**
+     * True once this review is disposed: discarded, unbound, or swept when another user's generation closed it
+     * after it expired. A closed review holds no draft and can never answer again.
+     */
+    public boolean isClosed() {
+        synchronized (LOCK) {
+            return closed;
+        }
+    }
+
     /** Identity guard for cleanup ownership; it grants no source access or approval capability. */
     public boolean belongsTo(LoggedInInfo actor, DocumentSummaryReviewBinding.Scope currentScope, UUID displayedDraftId) {
         synchronized (LOCK) {

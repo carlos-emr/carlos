@@ -209,6 +209,12 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
             }
             synchronized (session) {
                 var current = session.getAttribute(DocumentSummaryReviewSession.SESSION_KEY);
+                if (current instanceof DocumentSummaryReviewSession swept && swept.isClosed()) {
+                    // Another user's generation closes expired reviews in every session, but the closed object
+                    // stayed in this one and answered 409 to every view until logout. It is no review at all.
+                    removeReview(session);
+                    current = null;
+                }
                 if (!(current instanceof DocumentSummaryReviewSession review)) {
                     if ("original".equals(operation)) {
                         // A download has no page to explain itself on: a disposed or never-made
@@ -305,6 +311,12 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 if ("original".equals(operation)) {
                     byte[] bytes = review.copyOriginalForReview(currentActor, fresh.scope(), draftId, source);
                     try {
+                        // The original leaves CARLOS here, so it is audited for GET and HEAD alike, before any
+                        // header (a precondition before real patients, local-route design v2 §3). Unlike the other
+                        // rows, whose addLogSynchronous swallows a failed write, this one must be persisted before
+                        // anything is sent: addLogSynchronousOrThrow propagates. No header is written yet, the
+                        // review is kept (no clearOwned for a download) and the clinician gets the error page.
+                        auditOrThrow(currentActor, "DocumentSummary.reviewOriginal", fresh.scope());
                         String type = fresh.metadata().contentType().split(";", 2)[0];
                         response.setContentType(type);
                         response.setHeader("Content-Disposition", "attachment; filename=\"reviewed-original"
@@ -328,7 +340,10 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
             }
             return SUCCESS;
         } catch (ClinicalSummaryGenerationException | IOException | IllegalArgumentException | IllegalStateException unavailable) {
-            clearOwned(session, ownedGeneration, observedReview);
+            // A download only reads the review: a cancelled transfer (ClientAbortException is an IOException) or
+            // a source read that failed must not destroy the draft and its approval. The next view re-checks
+            // the source and decides. A revoked authorization (SecurityException, below) still disposes it.
+            clearOwned(session, ownedGeneration, "original".equals(operation) ? null : observedReview);
             if ("original".equals(operation)) {
                 // The download mapping has no view result; an uncommitted failure is a plain 409.
                 if (response.isCommitted()) throw unavailable;
@@ -390,6 +405,11 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                               String sentTo) {
         LogAction.addLogSynchronous(actor, action, AUDIT_CONTENT, Integer.toString(scope.documentId()),
                 scope.patientId(), "documentId=" + scope.documentId() + (sentTo == null ? "" : "," + sentTo));
+    }
+    /** The same row as {@link #audit}, but a failed write is thrown, never only logged. */
+    private static void auditOrThrow(LoggedInInfo actor, String action, io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewBinding.Scope scope) {
+        LogAction.addLogSynchronousOrThrow(actor, action, AUDIT_CONTENT, Integer.toString(scope.documentId()),
+                scope.patientId(), "documentId=" + scope.documentId());
     }
     private static void clearOwned(HttpSession session, UUID generation, DocumentSummaryReviewSession observed) {
         try {
