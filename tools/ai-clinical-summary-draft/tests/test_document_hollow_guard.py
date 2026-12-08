@@ -52,7 +52,7 @@ class HollowGuardTest(unittest.TestCase):
         context = distill.source_context(source)
         self.assertFalse(distill.hollow_document(source + ' ' * 1200, context))
 
-    # ---- review of #6454 (agent 4): a note whose few long sections carry their own headings is a complete note ----
+    # ---- review of #6454: a note whose few long sections carry their own headings is a complete note ----
 
     TWO_LONG_SECTIONS = (
         "Plan\n" + "\n".join(
@@ -85,7 +85,7 @@ class HollowGuardTest(unittest.TestCase):
             "at rest. There has been no recent travel and no sick contacts at home. ")
 
     def test_a_long_note_with_any_heading_the_host_recognises_is_answered(self):
-        # Review of agent 2 on b450a32ef2: the guard's own heading list was shorter than the host's recogniser.
+        # Review on b450a32ef2: the guard's own heading list was shorter than the host's recogniser.
         for first, second in [("Initial Observations", "ED Diagnosis"), ("Drug Allergies", "Transfer"),
                               ("Investigation", "Medication"), ("Reason for Admission", "Course in Hospital"),
                               ("Labs", "Imaging"), ("Past Surgical History", "Plan"), ("PLAN:", "MEDICATIONS:"),
