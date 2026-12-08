@@ -37,7 +37,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
  * a device the patient removed in the portal (fenced by the delivery sync, still current in CARLOS) allows a
  * re-enrolment, and a patient who still has one device that can receive gets no challenge.
  *
- * <p>The schema is the Flyway migrations themselves (V1.0.21/22 for the coordination row, V1.0.83 to V1.0.85),
+ * <p>The schema is the Flyway migrations themselves (V1.0.21/22 for the coordination row, V1.0.84 to V1.0.86),
  * with only what H2 cannot read rewritten: character sets, collations and engines are dropped, {@code BOOLEAN}
  * becomes MariaDB's own {@code TINYINT}, {@code DATE_ADD(x, INTERVAL n SECOND)} becomes H2's {@code DATEADD},
  * the preflight procedures and security-object rows are skipped, and a check constraint whose name another table
@@ -58,8 +58,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 class PortalMyCarlosReenrolmentH2IntegrationTest extends PortalMyCarlosReenrolmentMariaIntegrationTest {
     private static final Path MIGRATIONS = Path.of("database/mysql/migration/common");
     private static final List<String> SCHEMA = List.of("V1.0.21__serialize_missing_lab_routing_creation.sql",
-            "V1.0.22__add_lab_routing_lock_audit_columns.sql", "V1.0.83__mycarlos_accepted_device_approval.sql",
-            "V1.0.84__mycarlos_sender_outbox.sql", "V1.0.85__mycarlos_device_approval_code.sql");
+            "V1.0.22__add_lab_routing_lock_audit_columns.sql", "V1.0.84__mycarlos_accepted_device_approval.sql",
+            "V1.0.85__mycarlos_sender_outbox.sql", "V1.0.86__mycarlos_device_approval_code.sql");
     private static final String FIFTH_REQUEST = "1e6c7b8a-9f0e-4dbd-8c2b-5a6f7e8d9c0b";
 
     /** Replaces the MariaDB suite's start: builds the H2 schema and the same Spring context over it. */
