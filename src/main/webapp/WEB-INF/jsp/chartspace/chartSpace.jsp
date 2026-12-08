@@ -244,6 +244,7 @@
 <fmt:message key="chartspace.photo.saved" var="csPhoto_saved"/>
 <fmt:message key="chartspace.photo.failed" var="csPhoto_failed"/>
 <fmt:message key="chartspace.photo.wrongType" var="csPhoto_wrongType"/>
+<fmt:message key="chartspace.photo.open" var="csPhoto_open"/>
 <fmt:message key="chartspace.photo.cameraStarting" var="csPhoto_cameraStarting"/>
 <fmt:message key="chartspace.photo.noCamera" var="csPhoto_noCamera"/>
 <fmt:message key="chartspace.chartSpace.oceanOff" var="csOceanOff"/>
@@ -439,6 +440,7 @@
                     saved: '${carlos:forJavaScript(csPhoto_saved)}',
                     failed: '${carlos:forJavaScript(csPhoto_failed)}',
                     wrongType: '${carlos:forJavaScript(csPhoto_wrongType)}',
+                    open: '${carlos:forJavaScript(csPhoto_open)}',
                     cameraStarting: '${carlos:forJavaScript(csPhoto_cameraStarting)}',
                     noCamera: '${carlos:forJavaScript(csPhoto_noCamera)}'
                 },

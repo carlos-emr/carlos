@@ -252,12 +252,18 @@
         widgetTypes[id] = widget.type;
       } else if (widget && widget.type === 'photos' && typeof cs.photoBlock === 'function'
           && !Object.prototype.hasOwnProperty.call(blocks, id)) {
-        // The camera / upload bar (chartspace-photo.js); a filed photo shows in Documents.
+        // The patient's photos with the camera / upload bar (chartspace-photo.js); a filed photo
+        // shows here and in Documents.
         blocks[id] = cs.photoBlock(id, {
           contextPath: options.contextPath,
           demographicNo: options.demographicNo,
           canWrite: !!(options.photo && options.photo.canWrite),
+          onResize: function () {
+            refit();
+          },
           onSaved: function () {
+            // The new photo shows first in the widget, and in Documents.
+            refresh(id);
             refresh('documents');
           }
         });
@@ -386,6 +392,49 @@
       return cs.layout.rowLimit(id, boxSettings(id).rows);
     }
 
+    /**
+     * Whether a loaded box is sized by height rather than by rows: one whose block can fit its
+     * content to a height (the Photos widget scales its photo, chartspace-photo.js fitTo). Such a
+     * box takes part in sharing a column's height like a list, asking for the rows its content
+     * would like (wantRows) and drawing itself in the rows it gets.
+     */
+    function resizable(id) {
+      var block = blocks[id];
+      return statuses[id] === 'OK' && !!block && typeof block.fitTo === 'function' && typeof block.wantRows === 'function';
+    }
+
+    /** The rows a loaded box has (a list) or would like (a resizable box), for sharing a column. */
+    function rowsOf(id, rowPx) {
+      if (statuses[id] !== 'OK') {
+        return 0;
+      }
+      return resizable(id) ? Math.max(0, Math.ceil(blocks[id].wantRows(bodies[id], rowPx)) || 0) : itemCount(bodies[id]);
+    }
+
+    /** One row of text in px (--cs-row-h), for turning a resizable box's rows into a height. */
+    function rowHeight() {
+      try {
+        var value = String(root.getComputedStyle(doc.body).getPropertyValue('--cs-row-h') || '').trim();
+        var n = parseFloat(value);
+        if (/rem$/.test(value)) {
+          n *= parseFloat(root.getComputedStyle(doc.documentElement).fontSize) || 16;
+        }
+        return n > 0 ? n : DEFAULT_ROW_PX;
+      } catch (e) {
+        return DEFAULT_ROW_PX;
+      }
+    }
+
+    // A resizable box whose content changed size (a photo loaded) asks for the page to fit again.
+    var refitTimer = null;
+    function refit() {
+      if (!root.setTimeout) {
+        return;
+      }
+      root.clearTimeout(refitTimer);
+      refitTimer = root.setTimeout(fit, 30);
+    }
+
     function gapOf(node) {
       return root.getComputedStyle ? (parseFloat(root.getComputedStyle(node).marginBottom) || 0) : 0;
     }
@@ -430,6 +479,17 @@
      */
     function size(id) {
       var card = cards[id];
+      if (resizable(id)) {
+        // Drawn in the rows the column gave it (or its own setting, or, where nothing is fitted,
+        // as large as it would like), never as a list with "6 of 18".
+        var limit = ownRows(id) === Infinity ? Infinity : fitRows[id] || ownRows(id) || Infinity;
+        card.className = 'cs-block' + (card.className.indexOf('is-hover') !== -1 ? ' is-hover' : '');
+        card.removeAttribute('style');
+        counts[id].hidden = true;
+        mores[id].hidden = true;
+        blocks[id].fitTo(bodies[id], limit === Infinity ? Infinity : limit * rowHeight());
+        return;
+      }
       var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
       var pinned = card.className.indexOf('is-open') !== -1;
       // A box with no limit shows every row, whatever room the column has.
@@ -564,12 +624,12 @@
     function naturalHeight(card, rowPx) {
       var id = card.getAttribute('data-block');
       var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
-      var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+      var total = rowsOf(id, rowPx);
       if (!total) {
         return card.getBoundingClientRect().height + gap;
       }
       var own = ownRows(id);
-      var rows = own === Infinity ? total : Math.min(total, own || visibleRows);
+      var rows = own === Infinity ? total : Math.min(total, own || (resizable(id) ? total : visibleRows));
       return card.querySelector('.cs-block-head').getBoundingClientRect().height + gap + rows * rowPx;
     }
 
@@ -625,14 +685,14 @@
       var perLine = height / lines;
       cards.forEach(function (card) {
         var id = card.getAttribute('data-block');
-        var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+        var total = rowsOf(id, rowPx);
         if (!total || ownRows(id) === Infinity) {
           return;
         }
         var headPx = card.querySelector('.cs-block-head').getBoundingClientRect().height;
         var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
         var rows = Math.max(1, Math.floor((perLine - headPx - gap) / rowPx));
-        var cap = ownRows(id) || (sizes.topRows === undefined ? visibleRows : rows);
+        var cap = ownRows(id) || (resizable(id) ? total : sizes.topRows === undefined ? visibleRows : rows);
         fitRows[id] = Math.min(rows, cap);
       });
     }
@@ -656,7 +716,7 @@
         }
         var id = card.getAttribute('data-block');
         var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
-        var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+        var total = rowsOf(id, rowPx);
         if (total && ownRows(id) === Infinity) {
           // No limit: every row, taken from the room before the other boxes share it.
           room -= card.querySelector('.cs-block-head').getBoundingClientRect().height + gap + total * rowPx;
@@ -1033,7 +1093,7 @@
      * outlined for a moment. Ocean is never reloaded (it holds the Ocean toolbar, not chart data).
      */
     function refresh(id) {
-      if (!own(cards, id) || widgetTypes[id] === 'ocean' || widgetTypes[id] === 'photos' || !root.setTimeout) {
+      if (!own(cards, id) || widgetTypes[id] === 'ocean' || !root.setTimeout) {
         return;
       }
       root.clearTimeout(refreshTimers[id]);

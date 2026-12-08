@@ -9,8 +9,10 @@ const MODULE = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'charts
 const I18N = {
   msgNoAccess: 'You do not have access to this section',
   msgError: 'This section could not be loaded',
-  photo: { take: 'Take a photo', upload: 'Upload a photo', saving: 'Saving', saved: 'Saved', failed: 'Failed', wrongType: 'Wrong type' }
+  photo: { take: 'Take a photo', upload: 'Upload a photo', saving: 'Saving', saved: 'Saved', failed: 'Failed', wrongType: 'Wrong type', open: 'Open the photo' }
 };
+const NONE = { status: 'EMPTY', items: [] };
+const photo = (n) => ({ title: 'FAKE photo ' + n, date: '2026-12-0' + n, path: '/documentManager/ManageDocument?method=display&doc_no=' + n + '&providerNo=999998' });
 
 /** Loads the module on a fake window; fetch answers from a queue the test controls. */
 function setUp(windowProps) {
@@ -39,11 +41,11 @@ const settle = async () => {
   }
 };
 
-test('without document write the box says so and offers no buttons', async () => {
+test('without document read the box says so and offers no buttons', async () => {
   const page = setUp();
   try {
     const block = page.api.photoBlock('w1', { canWrite: false });
-    const vm = block.toViewModel(await block.load());
+    const vm = block.toViewModel({ status: 'NO_ACCESS', items: [] });
     const body = page.doc.createElement('div');
     block.render(body, vm, I18N);
     assert.equal(body.textContent, 'You do not have access to this section');
@@ -59,7 +61,7 @@ test('the bar has "+" always and the camera only where the browser has a camera 
     try {
       const block = page.api.photoBlock('w1', { canWrite: true });
       const body = page.doc.createElement('div');
-      block.render(body, block.toViewModel(await block.load()), I18N);
+      block.render(body, block.toViewModel(NONE), I18N);
       assert.equal(byClass(body, 'cs-photo-add').length, 1);
       assert.equal(byClass(body, 'cs-photo-add')[0].getAttribute('aria-label'), 'Upload a photo');
       assert.equal(byClass(body, 'cs-photo-camera').length, camera);
@@ -76,7 +78,7 @@ test('a chosen file is posted as multipart with the CSRF header, then the box sa
     let saved = 0;
     const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '/carlos', demographicNo: '2', onSaved: () => saved++ });
     const body = page.doc.createElement('div');
-    block.render(body, block.toViewModel(await block.load()), I18N);
+    block.render(body, block.toViewModel(NONE), I18N);
     const picker = byClass(body, 'cs-photo-file')[0];
     picker.files = [{ name: 'FAKE.jpg' }];
     picker.dispatch('change');
@@ -104,7 +106,7 @@ test('a file the server will not take as an image says which files can be saved'
     let saved = 0;
     const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2', onSaved: () => saved++ });
     const body = page.doc.createElement('div');
-    block.render(body, block.toViewModel(await block.load()), I18N);
+    block.render(body, block.toViewModel(NONE), I18N);
     const picker = byClass(body, 'cs-photo-file')[0];
     picker.files = [{ name: 'FAKE.svg' }];
     picker.dispatch('change');
@@ -113,6 +115,135 @@ test('a file the server will not take as an image says which files can be saved'
     await settle();
     assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Wrong type');
     assert.equal(saved, 0);
+  } finally {
+    page.done();
+  }
+});
+
+test('load asks the widget block for the patient\'s photos', async () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w3', { canWrite: true });
+    const seen = [];
+    const answer = await block.load('/carlos', '2', (url) => {
+      seen.push(url);
+      return Promise.resolve({ ok: true, headers: { get: () => 'application/json' }, json: () => Promise.resolve({ status: 'OK', items: [photo(1)] }) });
+    });
+    assert.deepEqual(seen, ['/carlos/encounter/chartspace/block?id=w3&demographicNo=2']);
+    assert.equal(answer.items.length, 1);
+  } finally {
+    page.done();
+  }
+});
+
+test('the newest photo is shown large, opening the document, with the others as thumbnails that show theirs', async () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '/carlos' });
+    const body = page.doc.createElement('div');
+    const vm = block.toViewModel({ status: 'OK', items: [photo(3), photo(2), photo(1)] });
+    assert.equal(vm.state, 'OK');
+    block.render(body, vm, I18N);
+    const big = byClass(body, 'cs-photo-img')[0];
+    const link = byClass(body, 'cs-photo-main')[0];
+    assert.equal(big.getAttribute('src'), '/carlos' + photo(3).path);
+    assert.equal(big.getAttribute('alt'), 'FAKE photo 3 \u00b7 2026-12-03');
+    assert.equal(link.getAttribute('href'), '/carlos' + photo(3).path);
+    assert.equal(link.getAttribute('target'), '_blank');
+    assert.equal(link.getAttribute('rel'), 'noopener');
+    const thumbs = byClass(body, 'cs-photo-thumb');
+    assert.equal(thumbs.length, 3);
+    assert.equal(thumbs[0].getAttribute('aria-pressed'), 'true');
+    thumbs[2].dispatch('click');
+    assert.equal(big.getAttribute('src'), '/carlos' + photo(1).path);
+    assert.equal(byClass(body, 'cs-photo-caption')[0].textContent, 'FAKE photo 1 \u00b7 2026-12-01');
+    assert.equal(thumbs[2].getAttribute('aria-pressed'), 'true');
+    assert.equal(thumbs[0].getAttribute('aria-pressed'), 'false');
+    assert.equal(byClass(body, 'cs-photo-add').length, 1, 'the bar stays above the photos');
+  } finally {
+    page.done();
+  }
+});
+
+test('one photo has no thumbnails, and a provider who may only look sees photos without the bar', async () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w1', { canWrite: false, contextPath: '' });
+    const body = page.doc.createElement('div');
+    block.render(body, block.toViewModel({ status: 'OK', items: [photo(1)] }), I18N);
+    assert.equal(byClass(body, 'cs-photo-img').length, 1);
+    assert.equal(byClass(body, 'cs-photo-thumb').length, 0);
+    assert.equal(byClass(body, 'cs-photo-add').length, 0);
+    assert.equal(block.toViewModel(NONE).state, 'EMPTY', 'nothing to show and nothing to add: tucked like any empty box');
+  } finally {
+    page.done();
+  }
+});
+
+test('a provider who may add photos keeps the box before the first one; a path off the document display is dropped', () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w1', { canWrite: true });
+    assert.deepEqual(block.toViewModel(NONE), { state: 'OK', items: [] });
+    const vm = block.toViewModel({ status: 'OK', items: [photo(1),
+      { title: 'x', date: '', path: 'javascript:alert(1)' },
+      { title: 'y', date: '', path: '//elsewhere.example/ManageDocument?x' },
+      { title: 'z', date: '', path: '/documentManager/ViewShowDocument?segmentID=1' }] });
+    assert.deepEqual(vm.items.map((item) => item.title), ['FAKE photo 1']);
+    assert.equal(block.toViewModel({ status: 'ERROR' }).state, 'ERROR');
+    assert.equal(block.toViewModel(null).state, 'ERROR');
+  } finally {
+    page.done();
+  }
+});
+
+test('the saved message stays when the box is drawn again after a save', async () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2', onSaved: () => {} });
+    const body = page.doc.createElement('div');
+    block.render(body, block.toViewModel(NONE), I18N);
+    const picker = byClass(body, 'cs-photo-file')[0];
+    picker.files = [{ name: 'FAKE.jpg' }];
+    picker.dispatch('change');
+    await settle();
+    page.requests[0].resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: () => Promise.resolve({ id: 7 }) });
+    await settle();
+    const again = page.doc.createElement('div');
+    block.render(again, block.toViewModel({ status: 'OK', items: [photo(7)] }), I18N);
+    assert.equal(byClass(again, 'cs-photo-status')[0].textContent, 'Saved');
+  } finally {
+    page.done();
+  }
+});
+
+test('the box asks for the photo at its width in its own proportions, and scales it to the height it gets', () => {
+  const page = setUp();
+  try {
+    let resized = 0;
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', onResize: () => resized++ });
+    const body = page.doc.createElement('div');
+    assert.equal(block.wantRows(body, 18), 0, 'no photos: the bar keeps its own height');
+    block.render(body, block.toViewModel({ status: 'OK', items: [photo(1), photo(2)] }), I18N);
+    const img = byClass(body, 'cs-photo-img')[0];
+    img.style = {};
+    img.clientWidth = 300;
+    img.naturalWidth = 0;
+    img.getBoundingClientRect = () => ({ height: 100 });
+    // The bar, caption and thumbnails take the other 60px.
+    body.getBoundingClientRect = () => ({ height: 160 });
+    assert.equal(block.wantRows(body, 18), (60 + page.api.DEFAULT_PHOTO_PX) / 18, 'not loaded yet: a default height');
+    img.naturalWidth = 600;
+    img.naturalHeight = 400;
+    img.dispatch('load');
+    assert.equal(resized, 1, 'a loaded photo asks for the page to fit again');
+    assert.equal(block.wantRows(body, 18), (60 + 200) / 18);
+    block.fitTo(body, 180);
+    assert.equal(img.style.maxHeight, '120px');
+    block.fitTo(body, 40);
+    assert.equal(img.style.maxHeight, page.api.MIN_PHOTO_PX + 'px', 'never smaller than its minimum');
+    block.fitTo(body, Infinity);
+    assert.equal(img.style.maxHeight, 'none');
   } finally {
     page.done();
   }
