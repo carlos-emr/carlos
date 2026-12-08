@@ -7,7 +7,8 @@ choice on a compose screen containing exactly one saved eDoc. The sender uses
 the existing document renderer and PAdES producer; it does not send email.
 
 The route is off by default. patient_portal.mycarlos.sender.enabled=true also
-requires the existing portal, myCarlos delivery and staff approval gates, an
+requires patient_portal.mycarlos.mode=demo or clinic (below), the existing
+portal, myCarlos delivery and staff approval gates, an
 active published clinic P-256 signing identity, DELIVERY_SYNC job credentials,
 a stable pdf.signing.document_id.secret, and a locally verified accepted device.
 A missing eDoc observation/service date is sent as Date not recorded. New
@@ -21,9 +22,76 @@ original exact bytes even when source metadata changes.
 
 Staff require patient access, demographic read, eDoc read, the existing
 _newCasemgmt.documents renderer read permission and
-_mycarlos_delivery write privileges. Deploy approved database migrations81/82
+_mycarlos_delivery write privileges. Deploy approved database migrations V1.0.84 and V1.0.85
 with the normal database procedure before enabling. No startup schema repair
 or key creation is performed.
+
+Mode: the per-clinic on-switch
+patient_portal.mycarlos.mode is off (the default, also when the property is
+absent), demo or clinic; any other value is a configuration error and nothing
+is enabled. The four gates above stay separate switches; the mode decides only
+which public base URLs they accept (patient_portal.public_base_url, the address
+the patient's phone uses):
+- off: nothing a patient or staff member uses is enabled, whatever the gates
+  say. A setup that used the synthetic milestone with only the gates must now
+  also set mode=demo. One background job does not read the mode: publishing
+  the clinic's public-key catalogue (PortalMyCarlosKeyPublicationService) still
+  runs while patient_portal.mycarlos_delivery.enabled=true and the portal is
+  configured. It sends public keys only.
+- demo: exactly the synthetic milestone: https://localhost[:port][/path].
+  Staff screens say "demo mode".
+- clinic: a real portal. The public base must be https at a lower-case public DNS
+  name (two or more labels, an alphabetic last label), with no query, fragment,
+  user-info, "..", upper case, trailing slash or spelled-out port 443, at most
+  1024 bytes. An IP address (any spelling), localhost and the private-network
+  names (.local, .lan, .home, .internal, .intranet, .corp, .private,
+  .localdomain, .test, .example, .invalid, .onion and every .arpa name) are
+  refused, and so are wildcard-DNS names that carry an address (nip.io, sslip.io,
+  xip.io, lvh.me, localtest.me and similar, or any name holding four
+  dot- or dash-separated numbers); there is no setting that allows them. The
+  name is not resolved, so these lists are the whole check. A top-level domain
+  must be plain letters, so an internationalised (xn--) top-level domain is
+  refused. A portal on a private network is a separate decision.
+Clinic mode also needs a passing readiness check, or the feature is paused
+(staff see "Paused: <reason>", no send button, nothing is queued, and queued
+copies stay Waiting to send and resume when the check passes):
+- the portal connection settings load (HTTPS portal origin, clinic id, certificate
+  pins, service token and staff assertion key);
+- the public base is valid for clinic mode;
+- patient_portal.mycarlos.go_live_ref is set: free text, 1 to 200 printable
+  characters, naming the approval, for example the id of the signed portal
+  readiness record and the privacy sign-off. It is not machine-verifiable; it is
+  written to the log so the person who turned the feature on is on record;
+- the DEVICE_APPROVAL_SYNC job credentials exist;
+- and, for the sender: the DELIVERY_SYNC job credentials, pdf.signing.document_id.secret
+  and the sealing keyring (below) load.
+The check reads only CARLOS's own configuration. It does not test that the portal
+is reachable with the pinned certificate, that the clinic key is in the portal's
+published inventory, that migrations are applied or that the security objects are
+assigned; each of those still fails closed where it is used, and checking them
+first needs a portal or database probe. Nor does it check that the public base
+equals the address the portal itself publishes: that is the operator's step
+(the portal's readiness record), and a mismatch shows only when a device fails
+to bind. Each change of state (ready, off, or failed with the row's name, in
+demo or clinic mode) writes one entry to the audit log (content
+mycarlosReadiness, provider -1 for the system) with the mode, the level
+(approval or sender) and the go-live reference, never a value or secret; the
+go-live reference must name a record, never a patient. A server that starts
+with the feature off writes nothing; one that starts with it on writes a
+"ready" entry at each start. The settings change only at a restart, but the
+check reruns at each use, so a keyring file that becomes unreadable while
+CARLOS runs pauses the sender at once.
+Order of enabling: the portal with its own readiness record first, then CARLOS
+mode=clinic with the approval and delivery gates, then the sender gate last.
+CARLOS reads carlos.properties once, at start-up: every change to these settings,
+including a rollback, takes effect only when CARLOS is restarted.
+Rollback: set patient_portal.mycarlos.sender.enabled=false (or mode=off) and
+restart CARLOS. This pauses: queued copies stay Waiting to send. Do not change patient_portal.public_base_url,
+patient_portal.clinic_id or patient_portal.base_url while sending is on: each is
+part of the configuration identity every queued copy and every approval is bound
+to, so a change fences queued copies for good and every bound device stops working
+until it is enrolled again. Pause first, drain or accept the loss of queued copies,
+change the value, and re-enrol patients.
 
 Dedicated encrypted custody
 Set patient_portal.mycarlos.delivery.keyring_file to an operator-provisioned,

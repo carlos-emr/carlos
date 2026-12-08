@@ -32,6 +32,7 @@
 
 <%@ page import="io.github.carlos_emr.carlos.login.UAgentInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.MfaManager" %>
+<%@ page import="io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri='jakarta.tags.core' prefix="c" %>
@@ -41,6 +42,14 @@
 <%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" session="false" %>
 
 <%
+    // Pre-flush Direct ONE ID Login bootstrap: creates zero HttpSession and runs zero SQL
+    // when Direct ONE ID Login is disabled, outside Ontario, before startup readiness, or
+    // during an active CDS maintenance/chart hold.
+    OneIdLoginPageBootstrap.State oneIdBootstrap = OneIdLoginPageBootstrap.prepare(request);
+    pageContext.setAttribute("oneIdDirectLoginEnabled", oneIdBootstrap.directLoginEnabled());
+    pageContext.setAttribute("oneIdCsrfTokenName", oneIdBootstrap.csrfTokenName());
+    pageContext.setAttribute("oneIdCsrfTokenValue", oneIdBootstrap.csrfTokenValue());
+
     // detect if mobile device.
     String userAgent = request.getHeader("User-Agent");
     String accept = request.getHeader("Accept");
@@ -705,6 +714,17 @@ body {
                             </div>
 
                         </form>
+
+                        <c:if test="${ oneIdDirectLoginEnabled }">
+                            <form action="${pageContext.request.contextPath}/oneId/login" method="POST" name="oneIdLoginForm" class="mt-2">
+                                <c:if test="${ not empty oneIdCsrfTokenValue }">
+                                    <input type="hidden" name="${carlos:forHtmlAttribute(oneIdCsrfTokenName)}" value="${carlos:forHtmlAttribute(oneIdCsrfTokenValue)}"/>
+                                </c:if>
+                                <button type="submit" id="oneIdSignInBtn" class="btn btn-outline-primary w-100 mb-2">
+                                    <fmt:message key="oneid.login.signInButton"/>
+                                </button>
+                            </form>
+                        </c:if>
 
                         <c:if test="${ LoginResourceBean.acceptableUseAgreementManager.auaAvailable }">
     			            <span class="extrasmall">

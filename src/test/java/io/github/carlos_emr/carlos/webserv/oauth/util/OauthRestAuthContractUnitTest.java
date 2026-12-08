@@ -136,7 +136,7 @@ class OauthRestAuthContractUnitTest extends CarlosUnitTestBase {
     void shouldReject_whenSignatureDoesNotMatchToken() {
         Message message = oauthMessage("OAuth oauth_consumer_key=\"consumer-key\", oauth_token=\"access-token\"");
         when(oauthDataProvider.getClient("consumer-key")).thenReturn(mock(Client.class));
-        when(verifier.verifySignature(any(HttpServletRequest.class), any())).thenReturn("a-different-token");
+        when(verifier.verifySignature(any(HttpServletRequest.class), any(), any())).thenReturn("a-different-token");
 
         assertFaultStatus(message, 401, "invalid_signature");
     }

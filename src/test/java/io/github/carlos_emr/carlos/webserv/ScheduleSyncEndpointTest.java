@@ -24,7 +24,6 @@ class ScheduleSyncEndpointTest extends CarlosSoapTestBase {
     @Mock private ScheduleManager schedules;
     @Override protected Object getServiceBean() {
         var service = new ScheduleWs();
-        injectDependency(service,"securityInfoManager",authorizeEndpoint("r", "_appointment"));
         injectDependency(service,"scheduleManager",schedules);
         return service;
     }

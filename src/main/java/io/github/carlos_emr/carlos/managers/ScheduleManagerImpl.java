@@ -79,6 +79,8 @@ import io.github.carlos_emr.carlos.log.LogConst;
 
 @Service
 public class ScheduleManagerImpl implements ScheduleManager {
+    private static final String APPOINTMENT_ID_AUDIT_PREFIX = "appointmentId=";
+
 
     private static Logger logger = MiscUtils.getLogger();
 
@@ -219,7 +221,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
         oscarAppointmentDao.persist(appointment);
 
         //--- log action ---
-        LogAction.addLogSynchronous(loggedInInfo, "AppointmentManager.addAppointment", appointment.toString());
+        LogAction.addLogSynchronous(loggedInInfo, "AppointmentManager.addAppointment",
+                APPOINTMENT_ID_AUDIT_PREFIX + appointment.getId() + ";demographicNo=" + appointment.getDemographicNo()
+                        + ";providerNo=" + io.github.carlos_emr.carlos.utility.LogSafe.sanitize(appointment.getProviderNo()));
     }
 
     public List<Appointment> getAppointmentsForPatient(LoggedInInfo loggedInInfo, Integer demographicId, int startIndex, int itemsToReturn) {
@@ -235,9 +239,10 @@ public class ScheduleManagerImpl implements ScheduleManager {
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public List<Appointment> getAppointmentsByProgramProviderDemographicDate(LoggedInInfo actor, Integer programId,
             String providerNo, Integer demographicId, Calendar after, int limit) {
+        requireAppointmentRead(actor);
         if (limit == 0) return new ArrayList<>();
         if (after == null) throw new IllegalArgumentException("Schedule update timestamp is required");
-        List<Appointment> rows = filteredUpdates(programId, providerNo, demographicId).timestampOnly(after.getTime(), limit);
+        List<Appointment> rows = filteredUpdates(actor, programId, providerNo, demographicId).timestampOnly(after.getTime(), limit);
         logFilteredUpdates(actor, programId, providerNo, demographicId, after.getTime());
         return rows;
     }
@@ -247,21 +252,10 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
         //--- log action ---
         if (result != null) {
-            LogAction.addLogSynchronous(loggedInInfo, "AppointmentManager.getAppointment", "appointmentId=" + appointmentId);
+            LogAction.addLogSynchronous(loggedInInfo, "AppointmentManager.getAppointment", APPOINTMENT_ID_AUDIT_PREFIX + appointmentId);
         }
 
         return (result);
-    }
-
-    public void updateAppointment(LoggedInInfo loggedInInfo, Appointment appointment) {
-        //--- log action ---
-        auditUpdate(loggedInInfo, appointment, null);
-
-        // generate archive object
-        oscarAppointmentDao.archiveAppointment(appointment.getId());
-
-        // save new changes
-        oscarAppointmentDao.merge(appointment);
     }
 
     /**
@@ -276,11 +270,18 @@ public class ScheduleManagerImpl implements ScheduleManager {
      *
      * @param newStatus the status the edit set, or {@code null} when it left the status as it was
      */
-    private static void auditUpdate(LoggedInInfo loggedInInfo, Appointment appointment, String newStatus) {
-        LogAction.addLogSynchronous(loggedInInfo, "AppointmentManager.updateAppointment", LogConst.CON_APPT,
-                String.valueOf(appointment.getId()),
-                appointment.getDemographicNo() > 0 ? String.valueOf(appointment.getDemographicNo()) : null,
-                "appointmentId=" + appointment.getId() + (newStatus == null ? "" : "; status=" + newStatus));
+    private static void auditUpdate(LoggedInInfo loggedInInfo, Appointment appointment, String newStatus,
+            AppointmentUpdateAction auditAction) {
+        String appointmentId = String.valueOf(appointment.getId());
+        String patientId = appointment.getDemographicNo() > 0 ? String.valueOf(appointment.getDemographicNo()) : null;
+        if (auditAction == AppointmentUpdateAction.UPDATE) {
+            String data = APPOINTMENT_ID_AUDIT_PREFIX + appointmentId + (newStatus == null ? "" : "; status=" + newStatus);
+            LogAction.addLogSynchronous(loggedInInfo, auditAction.auditName(), LogConst.CON_APPT,
+                    appointmentId, patientId, data);
+        } else {
+            LogAction.addLogStrict(loggedInInfo, auditAction.auditName(), LogConst.CON_APPT,
+                    appointmentId, patientId, "id=" + appointmentId);
+        }
     }
 
     /**
@@ -293,6 +294,14 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Transactional
     public Appointment updateAppointment(LoggedInInfo loggedInInfo, Integer appointmentId,
             String expectedVersion, Consumer<Appointment> edit) {
+        return updateAppointment(loggedInInfo, appointmentId, expectedVersion, AppointmentUpdateAction.UPDATE, edit);
+    }
+
+    @Override
+    @Transactional
+    public Appointment updateAppointment(LoggedInInfo loggedInInfo, Integer appointmentId,
+            String expectedVersion, AppointmentUpdateAction auditAction, Consumer<Appointment> edit) {
+        java.util.Objects.requireNonNull(auditAction, "Appointment audit action required");
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
@@ -322,7 +331,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
         // Run the version callback before serializing the response token.
         oscarAppointmentDao.flush();
         auditUpdate(loggedInInfo, current,
-                java.util.Objects.equals(statusBefore, current.getStatus()) ? null : current.getStatus());
+                java.util.Objects.equals(statusBefore, current.getStatus()) ? null : current.getStatus(), auditAction);
         return current;
     }
 
@@ -377,6 +386,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public List<Appointment> getAppointmentUpdatedAfterDate(LoggedInInfo actor, Date after, int limit) {
+        requireAppointmentRead(actor);
         if (limit == 0) return new ArrayList<>();
         List<Appointment> rows = currentUpdates(actor).timestampOnly(after, limit);
         LogAction.addLogSynchronous(actor, "ScheduleManager.getAppointmentUpdatedAfterDate", "updatedAfterThisDateExclusive=" + after);
@@ -396,8 +406,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public List<AppointmentArchive> getAppointmentArchiveUpdatedAfterDate(LoggedInInfo actor, Date after, int limit) {
+        requireAppointmentRead(actor);
         if (limit == 0) return new ArrayList<>();
-        List<AppointmentArchive> rows = archiveUpdates().timestampOnly(after, limit);
+        List<AppointmentArchive> rows = archiveUpdates(actor).timestampOnly(after, limit);
         LogAction.addLogSynchronous(actor, "ScheduleManager.getAppointmentArchiveUpdatedAfterDate", "updatedAfterThisDateExclusive=" + after);
         return rows;
     }
@@ -537,6 +548,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     @Override
     public AppointmentUpdatePage<Appointment> getAppointmentUpdatedPage(LoggedInInfo actor, Date after, int afterId, int limit) {
+        requireAppointmentRead(actor);
         return currentUpdatePage(actor, after, afterId, limit);
     }
 
@@ -544,6 +556,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     @Override
     public AppointmentUpdatePage<AppointmentArchive> getAppointmentArchiveUpdatedPage(LoggedInInfo actor, Date after, int afterId, int limit) {
+        requireAppointmentRead(actor);
         return archiveUpdatePage(actor, after, afterId, limit);
     }
 
@@ -552,6 +565,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Override
     public AppointmentUpdatePage<Appointment> getAppointmentsByProgramProviderDemographicPage(LoggedInInfo actor,
             Integer programId, String providerNo, Integer demographicId, Date after, int afterId, int limit) {
+        requireAppointmentRead(actor);
         return filteredUpdatePage(actor, programId, providerNo, demographicId, after, afterId, limit);
     }
 
@@ -566,7 +580,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
         boolean unrestrictedConsent = securityInfoManager.hasPrivilege(actor, "_appointment.UpdatedAfterDate", "x", null);
         return new AppointmentUpdatePages.Source<>(
                 (position, batch) -> oscarAppointmentDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
-                rows -> unrestrictedConsent ? rows : consentFiltered(actor, rows), Appointment::getUpdateDateTime, Appointment::getId);
+                rows -> AppointmentPatientAccess.readable(actor, securityInfoManager,
+                        unrestrictedConsent ? rows : consentFiltered(actor, rows), Appointment::getDemographicNo),
+                Appointment::getUpdateDateTime, Appointment::getId);
     }
 
     private List<Appointment> consentFiltered(LoggedInInfo actor, List<Appointment> rows) {
@@ -582,29 +598,37 @@ public class ScheduleManagerImpl implements ScheduleManager {
     }
 
     private AppointmentUpdatePage<AppointmentArchive> archiveUpdatePage(LoggedInInfo actor, Date after, int afterId, int limit) {
-        var page = archiveUpdates().page(after, afterId, limit);
+        var page = archiveUpdates(actor).page(after, afterId, limit);
         LogAction.addLogSynchronous(actor, "ScheduleManager.getAppointmentArchiveUpdatedAfterDate", "updatedAfterThisDateExclusive=" + after);
         return page;
     }
 
-    private AppointmentUpdatePages.Source<AppointmentArchive> archiveUpdates() {
+    private AppointmentUpdatePages.Source<AppointmentArchive> archiveUpdates(LoggedInInfo actor) {
         return new AppointmentUpdatePages.Source<>(
                 (position, batch) -> appointmentArchiveDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
-                java.util.function.Function.identity(), AppointmentArchive::getUpdateDateTime, AppointmentArchive::getId);
+                rows -> AppointmentPatientAccess.readable(actor, securityInfoManager, rows, AppointmentArchive::getDemographicNo),
+                AppointmentArchive::getUpdateDateTime, AppointmentArchive::getId);
     }
 
     private AppointmentUpdatePage<Appointment> filteredUpdatePage(LoggedInInfo actor, Integer programId, String providerNo,
             Integer demographicId, Date after, int afterId, int limit) {
-        var page = filteredUpdates(programId, providerNo, demographicId).page(after, afterId, limit);
+        var page = filteredUpdates(actor, programId, providerNo, demographicId).page(after, afterId, limit);
         logFilteredUpdates(actor, programId, providerNo, demographicId, after);
         return page;
     }
 
-    private AppointmentUpdatePages.Source<Appointment> filteredUpdates(Integer programId, String providerNo, Integer demographicId) {
+    private AppointmentUpdatePages.Source<Appointment> filteredUpdates(LoggedInInfo actor, Integer programId, String providerNo, Integer demographicId) {
         return new AppointmentUpdatePages.Source<>(
                 (position, batch) -> oscarAppointmentDao.findByProgramProviderDemographicDateAndId(
                         programId, providerNo, demographicId, new Date(position.millis()), position.id(), batch),
-                java.util.function.Function.identity(), Appointment::getUpdateDateTime, Appointment::getId);
+                rows -> AppointmentPatientAccess.readable(actor, securityInfoManager, rows, Appointment::getDemographicNo),
+                Appointment::getUpdateDateTime, Appointment::getId);
+    }
+
+    private void requireAppointmentRead(LoggedInInfo actor) {
+        if (actor == null || !securityInfoManager.hasPrivilege(actor, "_appointment", "r", null)) {
+            throw new SecurityException("missing required sec object (_appointment)");
+        }
     }
 
     private void logFilteredUpdates(LoggedInInfo actor, Integer programId, String providerNo, Integer demographicId, Date after) {

@@ -74,8 +74,27 @@ public class MsgMessengerCreateGroup2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    private MessengerGroupManager messengerGroupManager = SpringUtils.getBean(MessengerGroupManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient MessengerGroupManager messengerGroupManager;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MsgMessengerCreateGroup2Action() {
+        this(SpringUtils.getBean(MessengerGroupManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param messengerGroupManager MessengerGroupManager the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public MsgMessengerCreateGroup2Action(MessengerGroupManager messengerGroupManager, SecurityInfoManager securityInfoManager) {
+        this.messengerGroupManager = messengerGroupManager;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Main execution method that handles group creation or renaming operations.

@@ -56,4 +56,38 @@ class ResponseDefaultsFilterUnitTest {
 
         assertThat(response.getHeader("Referrer-Policy")).isEqualTo("same-origin");
     }
+
+    /**
+     * Tomcat strips a path parameter before mapping, so {@code consultationClinicalData;.png} runs
+     * the clinical-data action (Struts 7.5 dispatches it). The cache decision must follow the path
+     * that runs, not the raw URI's static-looking suffix.
+     */
+    @Test
+    @DisplayName("should disable caching when a path parameter makes an action URI look static")
+    void shouldDisableCaching_whenPathParameterGivesActionStaticSuffix() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET",
+                "/carlos/oscarConsultationRequest/consultationClinicalData;.png");
+        request.setContextPath("/carlos");
+        request.setServletPath("/oscarConsultationRequest/consultationClinicalData");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (servletRequest, servletResponse) -> { });
+
+        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+    }
+
+    @Test
+    @DisplayName("should leave caching alone for a real static file")
+    void shouldLeaveCachingUnset_forStaticImage() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/images/Logo.png");
+        request.setContextPath("/carlos");
+        request.setServletPath("/images/Logo.png");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (servletRequest, servletResponse) -> { });
+
+        assertThat(response.getHeader("Cache-Control")).isNull();
+    }
 }

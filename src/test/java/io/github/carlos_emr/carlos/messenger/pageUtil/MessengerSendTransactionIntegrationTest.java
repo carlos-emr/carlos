@@ -166,9 +166,17 @@ class MessengerSendTransactionIntegrationTest extends CarlosTestBase {
             fail.set(false);
             var replayResponse = new MockHttpServletResponse();
             servlet.when(ServletActionContext::getResponse).thenReturn(replayResponse);
-            assertThat(send(marker)).isEqualTo("conflict");
-            assertThat(replayResponse.getStatus()).isEqualTo(409);
-            assertThat(request.getAttribute("messageSubmissionErrorKey")).isEqualTo("messenger.SubmissionConflict.msgUnavailable");
+            request.removeAttribute("messageSubmissionErrorKey");
+            if ("afterCommit".equals(failure)) {
+                assertThat(send(marker)).isEqualTo("conflict");
+                assertThat(replayResponse.getStatus()).isEqualTo(409);
+                assertThat(request.getAttribute("messageSubmissionErrorKey"))
+                        .isEqualTo("messenger.SubmissionConflict.msgUnavailable");
+            } else {
+                assertThat(send(marker)).isEqualTo("success");
+                assertThat(replayResponse.getStatus()).isEqualTo(200);
+                assertThat(request.getAttribute("messageSubmissionErrorKey")).isNull();
+            }
             assertRows(ownedIds, 1);
         } finally {
             if (!ownedIds.isEmpty()) new TransactionTemplate(transactions).executeWithoutResult(status -> {

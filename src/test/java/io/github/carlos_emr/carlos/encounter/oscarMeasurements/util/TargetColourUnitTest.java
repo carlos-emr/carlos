@@ -135,26 +135,13 @@ class TargetColourUnitTest {
             assertThat(drl).contains("m.setIndicationColor(\"HIGH\");");
         }
 
-        /**
-         * Verifies that when an additional consequence is configured (via
-         * {@link TargetColour#setAdditionConsequence(String)}), it is appended
-         * to the standard indication color consequence in the {@code then} block.
-         *
-         * <p>Additional consequences are used for side effects beyond color-coding,
-         * such as triggering alerts or updating related measurements.</p>
-         */
         @Test
-        @DisplayName("should append additional consequence when set")
-        void shouldAppendAdditionalConsequence_whenSet() {
-            TargetColour tc = createTargetColourWithDoubleValueCondition("HIGH", ">=2.0");
-            // Set an extra side-effect in addition to the color change
-            tc.setAdditionConsequence(" m.doSomethingExtra();");
+        void shouldMarkValueInRange_whenEnabled() {
+            TargetColour target = createTargetColourWithDoubleValueCondition("HIGH", ">=2.0");
+            target.setMarksInRange(true);
 
-            String drl = tc.getRuleBaseElement("TEST_RULE");
-
-            // Both the standard color consequence and the extra consequence must appear
-            assertThat(drl).contains("m.setIndicationColor(\"HIGH\");");
-            assertThat(drl).contains("m.doSomethingExtra();");
+            assertThat(target.getRuleBaseElement("TEST_RULE"))
+                    .contains("m.setIndicationColor(\"HIGH\");m.setInRange(true);");
         }
 
         /**

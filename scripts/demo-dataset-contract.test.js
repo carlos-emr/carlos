@@ -307,8 +307,8 @@ let reapplied = null;
 
 // The migrations reapply_security_migrations.sh replays through their security seed only (its case list).
 const SEED_ONLY_REPLAYS = new Set([
-  'V1.0.83__mycarlos_accepted_device_approval.sql',
-  'V1.0.84__mycarlos_sender_outbox.sql',
+  'V1.0.84__mycarlos_accepted_device_approval.sql',
+  'V1.0.85__mycarlos_sender_outbox.sql',
 ]);
 
 /**
@@ -342,7 +342,7 @@ function reappliedSecurityMigrations() {
       const stream = fs.readFileSync(path.join(captured, streams[i]), 'utf8');
       const migration = fs.readFileSync(candidates[0], 'utf8');
       if (stream !== migration) {
-        // The two myCarlos migrations (V1.0.83, V1.0.84) refuse tables that already exist, so the
+        // The two myCarlos migrations (V1.0.84, V1.0.85) refuse tables that already exist, so the
         // script replays only their closing security seed: the file's non-blank lines from the first
         // `INSERT INTO secObjectName` on (#5292). Accept exactly that, only for the migrations the
         // script's case list names (listed here on purpose: another partial replay must change this

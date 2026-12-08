@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/LoginCheckLoginBean.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "fd80b62c347fdc4bdac68df71b95f136581995ab"
+  },
+  "evidenceSha256": "50f31ec40f2bfbcf4ed7ebcad0afa00baec03336577fcf843b9913aa654e2f7b"
+}

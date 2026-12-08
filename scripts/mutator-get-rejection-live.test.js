@@ -87,9 +87,9 @@ test('a route that ends the session is driven last', () => {
   // ends the session and every route after it reports 401/403 -- one real
   // finding turning into thirty misleading ones.
   const ordered = orderedRoutes(mutatorRoutes().routes);
-  const last = ordered[ordered.length - 1];
-  assert.match(last.route, /logout/i);
-  assert.equal(ordered.filter((entry) => /logout/i.test(entry.route)).length, 1);
+  const logoutRoutes = ordered.filter((entry) => /logout/i.test(entry.route));
+  assert.ok(logoutRoutes.some((entry) => entry.route === 'logout'));
+  assert.deepEqual(ordered.slice(-logoutRoutes.length), logoutRoutes);
   // And nothing was lost by the reordering.
   assert.equal(ordered.length, mutatorRoutes().routes.length);
 });
@@ -232,4 +232,12 @@ test('the province predicate is the interceptor\'s own', () => {
   assert.deepEqual(literals.sort(), ['billing/CA/BC/', 'quickBillingBC', 'saveQuickBillingBC']);
   assert.ok(BC_ONLY_ROUTE.test('billing/CA/BC/anything') && BC_ONLY_ROUTE.test('quickBillingBC')
     && BC_ONLY_ROUTE.test('saveQuickBillingBC') && !BC_ONLY_ROUTE.test('billing/CA/BC'));
+});
+
+test('demographic merge mutation action resolves to admin/MergeRecords instead of the view gate', () => {
+  const routes = routesForClass(
+    'io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action',
+    strutsActions(),
+  );
+  assert.deepEqual(routes, ['admin/MergeRecords']);
 });

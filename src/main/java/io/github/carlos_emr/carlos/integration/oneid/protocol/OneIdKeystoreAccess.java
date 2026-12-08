@@ -1,0 +1,286 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.protocol;
+
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.KeyUse;
+import com.nimbusds.jose.jwk.RSAKey;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.security.GeneralSecurityException;
+import java.security.Key;
+import java.security.KeyStore;
+import java.security.SecureRandom;
+import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Loads server-owned PKCS#12 keystores strictly within {@link OneIdDeploymentTrustRoots#getKeystoreDir()},
+ * validates RSA key length (&gt;= 2048 bits) and X.509 certificate expiry, builds mTLS
+ * {@link SSLContext} instances, and exports public-only client {@link JWKSet} views for
+ * {@code /oneId/jwks}.
+ *
+ * @since 2026-12-05
+ */
+public class OneIdKeystoreAccess {
+
+    /** Minimum permitted RSA modulus bit length for OIDC signing, decryption, and mTLS keys. */
+    public static final int MIN_RSA_KEY_BITS = 2048;
+
+    private final OneIdDeploymentTrustRoots trustRoots;
+    private final Clock clock;
+
+    /**
+     * Constructs keystore access bound to server trust roots and an injectable clock.
+     *
+     * @param trustRoots OneIdDeploymentTrustRoots immutable server trust roots
+     * @param clock      Clock injectable UTC clock
+     */
+    public OneIdKeystoreAccess(OneIdDeploymentTrustRoots trustRoots, Clock clock) {
+        this.trustRoots = Objects.requireNonNull(trustRoots, "trustRoots");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * Loaded RSA private/public key material paired with its X.509 certificate metadata.
+     *
+     * @param alias       String keystore alias / JWK {@code kid}
+     * @param privateKey  RSAPrivateKey private signing or decryption key
+     * @param publicKey   RSAPublicKey corresponding public key
+     * @param certificate X509Certificate optional X.509 certificate
+     */
+    public record LoadedRsaKeyEntry(
+            String alias,
+            RSAPrivateKey privateKey,
+            RSAPublicKey publicKey,
+            X509Certificate certificate) {
+
+        /**
+         * Returns days remaining until certificate expiration, or {@code Long.MAX_VALUE} if absent.
+         *
+         * @param now Instant reference UTC instant
+         * @return long days remaining (negative when expired)
+         */
+        public long daysToExpiry(Instant now) {
+            if (certificate == null) {
+                return Long.MAX_VALUE;
+            }
+            return Duration.between(now, certificate.getNotAfter().toInstant()).toDays();
+        }
+    }
+
+    /**
+     * Loads a PKCS#12 keystore from a {@code PathValidationUtils}-verified path inside
+     * {@code oneid.keystore.dir}.
+     *
+     * @param keystorePath String filename or absolute path within {@code oneid.keystore.dir}
+     * @param password     char[] keystore password
+     * @return KeyStore loaded PKCS#12 keystore
+     */
+    public KeyStore loadPkcs12(String keystorePath, char[] password) {
+        File validated = trustRoots.resolveValidatedKeystoreFile(keystorePath);
+        try (InputStream in = Files.newInputStream(validated.toPath())) {
+            KeyStore ks = KeyStore.getInstance("PKCS12");
+            ks.load(in, password);
+            return ks;
+        } catch (IOException | GeneralSecurityException e) {
+            throw new IllegalStateException("Failed to load ONE ID PKCS#12 keystore", e);
+        }
+    }
+
+    /**
+     * Loads and validates an RSA key entry (&gt;= 2048 bits, non-expired X.509 certificate if present).
+     *
+     * @param keystorePath     String keystore path inside {@code oneid.keystore.dir}
+     * @param keystorePassword char[] keystore password
+     * @param keyPassword      char[] key entry password (defaults to keystorePassword if null)
+     * @param alias            String key alias
+     * @return LoadedRsaKeyEntry validated RSA key pair
+     */
+    public LoadedRsaKeyEntry loadValidatedRsaKey(
+            String keystorePath, char[] keystorePassword, char[] keyPassword, String alias) {
+        KeyStore ks = loadPkcs12(keystorePath, keystorePassword);
+        return extractValidatedRsaKey(ks, alias, keyPassword != null ? keyPassword : keystorePassword);
+    }
+
+    /**
+     * Extracts and validates an RSA key entry from an already-loaded {@link KeyStore}.
+     *
+     * @param keyStore    KeyStore loaded keystore
+     * @param alias       String key alias
+     * @param keyPassword char[] key password
+     * @return LoadedRsaKeyEntry validated RSA key entry
+     */
+    public LoadedRsaKeyEntry extractValidatedRsaKey(KeyStore keyStore, String alias, char[] keyPassword) {
+        if (alias == null || alias.isBlank()) {
+            throw new IllegalArgumentException("Key alias must not be blank");
+        }
+        try {
+            Key key = keyStore.getKey(alias, keyPassword);
+            if (!(key instanceof RSAPrivateKey rsaPrivate)) {
+                throw new IllegalStateException("Key alias '" + alias + "' is not an RSA private key");
+            }
+            Certificate cert = keyStore.getCertificate(alias);
+            if (cert == null || !(cert.getPublicKey() instanceof RSAPublicKey rsaPublic)) {
+                throw new IllegalStateException("Key alias '" + alias + "' lacks an RSA public certificate");
+            }
+            if (rsaPrivate.getModulus().bitLength() < MIN_RSA_KEY_BITS
+                    || rsaPublic.getModulus().bitLength() < MIN_RSA_KEY_BITS
+                    || !rsaPrivate.getModulus().equals(rsaPublic.getModulus())) {
+                throw new IllegalStateException(
+                        "RSA key '" + alias + "' is below mandatory minimum of " + MIN_RSA_KEY_BITS
+                                + " bits or does not match its certificate modulus");
+            }
+            X509Certificate x509 = cert instanceof X509Certificate x ? x : null;
+            if (x509 != null) {
+                Instant now = clock.instant();
+                if (now.isBefore(x509.getNotBefore().toInstant())
+                        || now.isAfter(x509.getNotAfter().toInstant())) {
+                    throw new IllegalStateException("X.509 certificate for alias '" + alias + "' is expired or not yet valid");
+                }
+            }
+            return new LoadedRsaKeyEntry(alias, rsaPrivate, rsaPublic, x509);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Unable to extract validated RSA key for alias '" + alias + "'", e);
+        }
+    }
+
+    /**
+     * Exports public-only RSA signing JWKs for the active alias plus bounded overlap aliases
+     * (never exporting private key parameters).
+     *
+     * @param keyStore        KeyStore loaded signing keystore
+     * @param activeAlias     String active signing key alias
+     * @param previousAliases List&lt;String&gt; bounded overlap public key aliases
+     * @return JWKSet public-only JWK set safe to publish on {@code GET /oneId/jwks}
+     */
+    public JWKSet buildPublicSigningJwkSet(
+            KeyStore keyStore, String activeAlias, List<String> previousAliases) {
+        List<String> aliases = new ArrayList<>();
+        if (activeAlias != null && !activeAlias.isBlank()) {
+            aliases.add(activeAlias);
+        }
+        if (previousAliases != null) {
+            for (String prev : previousAliases) {
+                if (prev != null && !prev.isBlank() && !aliases.contains(prev)) {
+                    aliases.add(prev);
+                }
+            }
+        }
+        List<JWK> publicJwks = new ArrayList<>();
+        for (String alias : aliases) {
+            try {
+                Certificate cert = keyStore.getCertificate(alias);
+                if (cert == null || !(cert.getPublicKey() instanceof RSAPublicKey rsaPublic)) {
+                    throw new IllegalStateException("Public RSA certificate missing for alias '" + alias + "'");
+                }
+                if (rsaPublic.getModulus().bitLength() < MIN_RSA_KEY_BITS) {
+                    throw new IllegalStateException("Public RSA key '" + alias + "' is smaller than 2048 bits");
+                }
+                RSAKey jwk = new RSAKey.Builder(rsaPublic)
+                        .keyID(alias)
+                        .keyUse(KeyUse.SIGNATURE)
+                        .algorithm(JWSAlgorithm.RS256)
+                        .build()
+                        .toPublicJWK();
+                publicJwks.add(jwk);
+            } catch (GeneralSecurityException e) {
+                throw new IllegalStateException("Failed exporting public JWK for alias '" + alias + "'", e);
+            }
+        }
+        return new JWKSet(publicJwks);
+    }
+
+    /**
+     * Builds an mTLS {@link SSLContext} using a dedicated validated PKCS#12 client keystore.
+     *
+     * @param keystorePath     String mTLS keystore path inside {@code oneid.keystore.dir}
+     * @param keystorePassword char[] keystore password
+     * @param alias            String required client certificate alias (verified present and non-expired)
+     * @param trustManagers    TrustManager[] optional trust managers (null uses platform default CAs)
+     * @return SSLContext TLS 1.2/1.3 mTLS SSL context
+     */
+    public SSLContext buildMtlsSslContext(
+            String keystorePath,
+            char[] keystorePassword,
+            String alias,
+            TrustManager[] trustManagers) {
+        KeyStore ks = loadPkcs12(keystorePath, keystorePassword);
+        return buildMtlsSslContext(ks, keystorePassword, alias, trustManagers);
+    }
+
+    /**
+     * Builds an mTLS {@link SSLContext} from an already-loaded {@link KeyStore}, restricting client
+     * certificate selection strictly to the single validated {@code alias}.
+     *
+     * @param keyStore      KeyStore loaded client certificate keystore
+     * @param keyPassword   char[] key password
+     * @param alias         String required client alias
+     * @param trustManagers TrustManager[] optional custom trust managers
+     * @return SSLContext configured mTLS context
+     */
+    public SSLContext buildMtlsSslContext(
+            KeyStore keyStore,
+            char[] keyPassword,
+            String alias,
+            TrustManager[] trustManagers) {
+        LoadedRsaKeyEntry validated = extractValidatedRsaKey(keyStore, alias, keyPassword);
+        try {
+            Certificate[] chain = keyStore.getCertificateChain(alias);
+            if (chain == null || chain.length == 0) {
+                Certificate leaf = keyStore.getCertificate(alias);
+                chain = leaf != null ? new Certificate[] {leaf} : new Certificate[0];
+            }
+            // Isolate ONLY the configured alias into an ephemeral in-memory keystore so JSSE
+            // cannot select any other certificate present in a rotated/multi-key PKCS#12 file.
+            KeyStore singleEntryStore = KeyStore.getInstance("PKCS12");
+            singleEntryStore.load(null, null);
+            char[] ephemeralPass = keyPassword != null ? keyPassword : new char[0];
+            singleEntryStore.setKeyEntry(alias, validated.privateKey(), ephemeralPass, chain);
+
+            KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            kmf.init(singleEntryStore, ephemeralPass);
+            SSLContext sslContext = SSLContext.getInstance("TLS");
+            sslContext.init(kmf.getKeyManagers(), trustManagers, new SecureRandom());
+            return sslContext;
+        } catch (GeneralSecurityException | IOException e) {
+            throw new IllegalStateException("Failed initializing mTLS SSLContext for alias '" + alias + "'", e);
+        }
+    }
+}

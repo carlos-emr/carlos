@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -81,13 +82,11 @@ public class DocumentPreview2Action extends ActionSupport {
     private enum PreviewError {
         INVALID_REQUEST("invalid_request", "Invalid preview request."),
         EDOC_RENDER_FAILED("edoc_render_failed", "Failed to render document PDF."),
-        EFORM_RENDER_FAILED("eform_render_failed", "Failed to render eForm PDF."),
-        EFORM_RENDER_BUSY("eform_render_busy", "The eForm renderer is busy. Waiting for a preview slot."),
-        EFORM_APPROVAL_INVALID("eform_approval_invalid",
-                "The incomplete-render approval is invalid or expired. Render the preview again."),
-        EFORM_MISSING_CONTENT("eform_missing_content",
-                "This eForm could not be fully rendered because required content or behavior is missing. "
-                        + "You can render it only after approving the listed issues, but the document may be incomplete."),
+        // The eForm render messages come from the resource bundle, in the page's language (#6162).
+        EFORM_RENDER_FAILED("eform_render_failed", EFormRenderMessage.PREVIEW_RENDER_FAILED),
+        EFORM_RENDER_BUSY("eform_render_busy", EFormRenderMessage.PREVIEW_RENDER_BUSY),
+        EFORM_APPROVAL_INVALID("eform_approval_invalid", EFormRenderMessage.PREVIEW_APPROVAL_INVALID),
+        EFORM_MISSING_CONTENT("eform_missing_content", EFormRenderMessage.PREVIEW_MISSING_CONTENT),
         HRM_RENDER_FAILED("hrm_render_failed", "Failed to render HRM PDF."),
         LAB_RENDER_FAILED("lab_render_failed", "Failed to render lab PDF."),
         LAB_SOURCE_UNSUPPORTED("lab_source_unsupported",
@@ -96,29 +95,91 @@ public class DocumentPreview2Action extends ActionSupport {
 
         private final String code;
         private final String message;
+        private final EFormRenderMessage translated;
 
         PreviewError(String code, String message) {
             this.code = code;
             this.message = message;
+            this.translated = null;
+        }
+
+        PreviewError(String code, EFormRenderMessage translated) {
+            this.code = code;
+            this.message = translated.english();
+            this.translated = translated;
+        }
+
+        /** The message in the request's language where it has a bundle key, otherwise the fixed English. */
+        String message(HttpServletRequest request) {
+            return translated == null ? message : translated.text(request);
         }
     }
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
-    private final DocumentAttachmentManager documentAttachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
-    private final EFormRenderApprovalService renderApprovalService = SpringUtils.getBean(EFormRenderApprovalService.class);
-    private final PdfPreviewCapabilityService pdfPreviewCapabilityService =
-            SpringUtils.getBean(PdfPreviewCapabilityService.class);
-    private final FormsManager formsManager = SpringUtils.getBean(FormsManager.class);
-    private final transient EFormDataDao eFormDataDao = SpringUtils.getBean(EFormDataDao.class);
-    private final transient PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
-    private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
-    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao = SpringUtils.getBean(OutboundEmailArchiveDao.class);
+    private final transient DocumentAttachmentManager documentAttachmentManager;
+    private final transient EFormRenderApprovalService renderApprovalService;
+    private final transient PdfPreviewCapabilityService pdfPreviewCapabilityService;
+    private final transient FormsManager formsManager;
+    private final transient EFormDataDao eFormDataDao;
+    private final transient PatientLabRoutingDao patientLabRoutingDao;
+    private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public DocumentPreview2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(DocumentAttachmentManager.class),
+                SpringUtils.getBean(EFormRenderApprovalService.class),
+                SpringUtils.getBean(PdfPreviewCapabilityService.class),
+                SpringUtils.getBean(FormsManager.class),
+                SpringUtils.getBean(EFormDataDao.class),
+                SpringUtils.getBean(PatientLabRoutingDao.class),
+                SpringUtils.getBean(HRMDocumentToDemographicDao.class),
+                SpringUtils.getBean(OutboundEmailArchiveDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param documentAttachmentManager DocumentAttachmentManager document attachment service
+     * @param renderApprovalService EFormRenderApprovalService eForm render approval service
+     * @param pdfPreviewCapabilityService PdfPreviewCapabilityService PDF preview capability service
+     * @param formsManager FormsManager forms manager
+     * @param eFormDataDao EFormDataDao eForm data DAO
+     * @param patientLabRoutingDao PatientLabRoutingDao patient lab routing DAO
+     * @param hrmDocumentToDemographicDao HRMDocumentToDemographicDao HRM-to-demographic DAO
+     * @param outboundEmailArchiveDao OutboundEmailArchiveDao outbound archive DAO
+     */
+    // Constructor injection of action collaborators (#3043)
+    @SuppressWarnings("java:S107")
+    public DocumentPreview2Action(SecurityInfoManager securityInfoManager,
+            DocumentAttachmentManager documentAttachmentManager,
+            EFormRenderApprovalService renderApprovalService,
+            PdfPreviewCapabilityService pdfPreviewCapabilityService,
+            FormsManager formsManager,
+            EFormDataDao eFormDataDao,
+            PatientLabRoutingDao patientLabRoutingDao,
+            HRMDocumentToDemographicDao hrmDocumentToDemographicDao,
+            OutboundEmailArchiveDao outboundEmailArchiveDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.documentAttachmentManager = documentAttachmentManager;
+        this.renderApprovalService = renderApprovalService;
+        this.pdfPreviewCapabilityService = pdfPreviewCapabilityService;
+        this.formsManager = formsManager;
+        this.eFormDataDao = eFormDataDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+        this.outboundEmailArchiveDao = outboundEmailArchiveDao;
+    }
 
     /**
      * Main execution entry point for the DocumentPreview2Action.
@@ -295,7 +356,7 @@ public class DocumentPreview2Action extends ActionSupport {
     private void generateRenderBusyResponse(String retryApproval) {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("errorCode", PreviewError.EFORM_RENDER_BUSY.code);
-        json.put("errorMessage", PreviewError.EFORM_RENDER_BUSY.message);
+        json.put("errorMessage", PreviewError.EFORM_RENDER_BUSY.message(request));
         json.put("retryable", true);
         json.put("retryAfterSeconds", 2);
         json.put("renderApproval", retryApproval);
@@ -659,7 +720,7 @@ public class DocumentPreview2Action extends ActionSupport {
     private void generateResponse(HttpServletResponse response, PreviewError error) {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("errorCode", error.code);
-        json.put("errorMessage", error.message);
+        json.put("errorMessage", error.message(request));
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
         try {
@@ -682,7 +743,7 @@ public class DocumentPreview2Action extends ActionSupport {
             List<String> severeConsoleErrorDetails) {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("errorCode", error.code);
-        json.put("errorMessage", error.message);
+        json.put("errorMessage", error.message(request));
         json.put("missingContent", true);
         json.put("renderApproval", approvalToken);
         json.put("failedContentResources", report.failedContentResources());
