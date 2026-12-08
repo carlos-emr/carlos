@@ -39,8 +39,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -109,6 +113,31 @@ class LabPDFCreatorIntegrationTest {
             Path path = Paths.get(createPDF(zipEntry, handler));
             assertThat(Files.exists(path)).isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("should print a two-exam radiology report's text once, under its own exam's heading")
+    void shouldPrintReportTextOnce_forTwoExamMeditechReport() throws IOException {
+        // Two OBRs, the first (ABDOMEN) with no result lines, the second (CHEST) with the report text. Each
+        // OBR has its own heading; the text printed once under each of them.
+        Enumeration<? extends ZipEntry> entries = openZipFile("MEDITECH_test_data.zip");
+        ZipEntry report = null;
+        while (entries.hasMoreElements()) {
+            ZipEntry entry = entries.nextElement();
+            if (entry.getName().endsWith("POI_RESULTS_TO_0029_TEST-334838.txt")) {
+                report = entry;
+            }
+        }
+        assertThat(report).isNotNull();
+
+        Path pdf = Paths.get(createPDF(report, new MEDITECHHandler()));
+        String text;
+        try (PDDocument document = Loader.loadPDF(pdf.toFile())) {
+            text = new PDFTextStripper().getText(document);
+        }
+
+        assertThat(text).contains("ABDOMEN 2-3 VIEWS").contains("CHEST 2 VIEWS");
+        assertThat(StringUtils.countMatches(text, "Testing POI for Sunset Family Health Team")).isEqualTo(1);
     }
 
     @Test

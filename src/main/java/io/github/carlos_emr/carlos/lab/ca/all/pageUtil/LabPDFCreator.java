@@ -846,7 +846,10 @@ public class LabPDFCreator extends PdfPageEventHelper {
                         // end if not DNS
                     } else if (
                             (handler.getMsgType().equals("EPSILON") && header.equals(handler.getOBXIdentifier(j, k)) && obxName.isEmpty())
-                                    || (handler.getMsgType().equals("MEDITECH") && obxName.isEmpty())
+                                    // Only under this OBR's own heading: a two-exam report has a heading per exam, and
+                                    // the report text printed once under each of them.
+                                    || (handler.getMsgType().equals("MEDITECH") && obxName.isEmpty()
+                                        && handler instanceof MEDITECHHandler meditech && header.equals(meditech.getHeading(j)))
                     ) {
 
                         cell.setBorder(Rectangle.NO_BORDER);

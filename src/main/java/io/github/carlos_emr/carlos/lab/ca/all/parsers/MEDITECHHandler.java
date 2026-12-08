@@ -480,13 +480,22 @@ public class MEDITECHHandler implements MessageHandler {
         Set<String> headers = new LinkedHashSet<>();
         int obrCount = this.getOBRCount();
         for (int i = 0; i < obrCount; i++) {
-            String header = getObservationHeader(i, 0);
-            if (header.isEmpty()) {
-                header = getOBRName(i);
-            }
-            headers.add(header);
+            headers.add(getHeading(i));
         }
         return new ArrayList<>(headers);
+    }
+
+    /**
+     * The heading OBR {@code obr} is listed under in {@link #getHeaders()}: its
+     * {@link #getObservationHeader(int, int)}, or its OBR name when that is empty. The lab PDF prints an OBR's
+     * unnamed report text only under this heading, so a report with two headings does not print it twice.
+     *
+     * @param obr the OBR's index
+     * @return the OBR's heading
+     */
+    public String getHeading(int obr) {
+        String header = getObservationHeader(obr, 0);
+        return header.isEmpty() ? getOBRName(obr) : header;
     }
 
     @Override
