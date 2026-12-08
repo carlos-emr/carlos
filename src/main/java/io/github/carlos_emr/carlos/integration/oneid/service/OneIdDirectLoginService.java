@@ -411,7 +411,8 @@ public class OneIdDirectLoginService {
 
         // Pre-validate UAO / federation entitlements so 0 active UAOs or invalid entitlements fail early.
         OneIdUaoService.ResolutionResult uaoCheck =
-                uaoService.resolveInitialUao(profile, tokens, link.getExpectedProviderNo());
+                uaoService.resolveInitialUao(
+                        profile, tokens, link.getExpectedProviderNo(), config.isGatewayEnabled());
         if (uaoCheck.status() == OneIdUaoService.ResolutionStatus.DENIED) {
             quarantineRejected(deploymentId, link.getSecurityNo(), config, profile, tokens);
             String ref = auditService.record(deploymentId, "ONEID_DIRECT_UAO_DENIED", "DENIED",
@@ -462,6 +463,14 @@ public class OneIdDirectLoginService {
                             "grant_access_token"),
                     tokens.rawAccessToken()));
             grant.setAccessTokenExpiresAt(tokens.accessTokenExpiresAt());
+            // Kept with the token they came with, and only when the gateway is enabled.
+            grant.setEncryptedLaunchContext(OneIdSealedLaunchContext.seal(
+                    cipher, deploymentId, handleSha, tokens.launchParameters()));
+        }
+        if (config.isGatewayEnabled()) {
+            // The organisation the token itself names. The gateway refuses the grant unless
+            // this is the organisation selected on it.
+            grant.setTokenUaoUpi(OneIdUaoService.tokenOrganisation(tokens).uaoUpi());
         }
         grant.setUpstreamIdp(tokens.upstreamIdp());
         grant.setAcrValue(tokens.acrValue());

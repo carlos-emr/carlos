@@ -1058,6 +1058,26 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should refuse with the organisation's own reason and ask for re-authentication when the token did not confirm the selected organisation")
+    void shouldRefuseWithReauth_whenTokenDidNotConfirmTheSelectedOrganisation() {
+        when(grantEnforcementService.resolveGatewayGrant(any())).thenReturn(refusedDecision(
+                OneIdGrantEnforcementService.GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED));
+
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayResponse resp = client.execute(authenticatedHttpRequest(), immunizationSearch().build());
+
+            assertThat(resp.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED);
+            assertThat(resp.getPreflightReasonCode())
+                    .isEqualTo(OneAccessGatewayClient.REASON_ORGANISATION_UNCONFIRMED)
+                    .isEqualTo("ONEID_ORGANISATION_UNCONFIRMED");
+            // Signing in again for the selected organisation is what fixes it.
+            assertThat(resp.isReauthRequired()).isTrue();
+            assertThat(requestCounter.get()).isEqualTo(0);
+            assertThat(persistedLogs).isEmpty();
+        }
+    }
+
+    @Test
     @DisplayName("should send a call bound to the session's grant and refuse one bound to another grant before any socket")
     void shouldRefuseBoundCall_whenSessionGrantIsAnotherGrant() {
         try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {

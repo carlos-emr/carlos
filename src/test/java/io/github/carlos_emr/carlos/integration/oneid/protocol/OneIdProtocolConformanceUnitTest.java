@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdConsumedTokenJtiDao;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedLogoutToken;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
@@ -77,6 +78,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
@@ -421,6 +423,152 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("oneid.trust.allowedOrigins");
         }
+    }
+
+    @Test
+    @DisplayName("should keep the toolbar, authzid, rid and the access token's organisation of a validated token response, and never fail over them")
+    void shouldCaptureLaunchParametersAndTokenOrganisation_whenTokenResponseCarriesThem() throws Exception {
+        Instant fixedNow = Instant.parse("2026-12-05T12:00:00Z");
+        Clock fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC);
+        nextJwksStatus.set(200);
+        currentJwksJson.set(jwksJson("broker-k1", (RSAPublicKey) brokerKey1.getPublic()));
+        nextTokenStatus.set(200);
+        nextTokenDelayMillis.set(0);
+
+        OneIdRegistrationProfile profile = simulatorProfile(OneIdJweMode.REQUIRED);
+        String organisation = "2.16.840.1.113883.3.239.9:100000000002";
+        String toolbarJson = "{\"hub.url\":\"https://cms.example/fhir4/cms\","
+                + "\"pcoi_url\":\"https://pcoi.example\",\"FHIR_iss\":\"https://gateway.example\"}";
+        String toolbar = Base64.getEncoder().encodeToString(toolbarJson.getBytes(StandardCharsets.UTF_8));
+        List<String> rid = new ArrayList<>();
+        rid.add("https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-physician|12345");
+        rid.add("  URP  ");
+        rid.add("x".repeat(OneIdTokenValidator.MAX_LAUNCH_RID_CHARS + 1));
+        rid.add("line\nbreak");
+        for (int i = 0; i < OneIdTokenValidator.MAX_LAUNCH_RID_VALUES + 5; i++) {
+            rid.add("extra-" + i);
+        }
+
+        OneIdConsumedTokenJtiDao jtiDao = mock(OneIdConsumedTokenJtiDao.class);
+        when(jtiDao.tryRecordConsumed(any(), any(), any(), any(), any())).thenReturn(true);
+
+        try (OneIdPinnedHttpsTransport transport = simulatorTransport(Duration.ofSeconds(5), Duration.ofSeconds(8))) {
+            OneIdTokenExchangeClient exchangeClient =
+                    new OneIdTokenExchangeClient(transport, new OneIdClientAssertionSigner(fixedClock));
+            OneIdTokenValidator validator = new OneIdTokenValidator(
+                    new OneIdJwksCacheService(transport, fixedClock), jtiDao, fixedClock);
+            Map<String, RSAPrivateKey> decKeys = Map.of("rp-dec-1", (RSAPrivateKey) rpDecryptionKey.getPrivate());
+
+            // 1. Everything present. The response's authzid wins over a claim of the same name.
+            OneIdVerifiedTokens full = exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "launch-1", organisation, null, rid, "claim-authzid",
+                    ",\"toolbar\":\"" + toolbar + "\",\"authzid\":\" response-authzid \"");
+
+            assertThat(full.accessTokenUaoUpi()).isEqualTo(organisation);
+            assertThat(full.brokerSelectedUaoUpi()).isNull();
+            assertThat(full.launchParameters().toolbarValues()).containsExactly(
+                    Map.entry("hub.url", "https://cms.example/fhir4/cms"),
+                    Map.entry("pcoi_url", "https://pcoi.example"),
+                    Map.entry("FHIR_iss", "https://gateway.example"));
+            assertThat(full.launchParameters().authzid()).isEqualTo("response-authzid");
+            // Trimmed; the over-long and the control-character values dropped; capped at the limit.
+            assertThat(full.launchParameters().rid())
+                    .hasSize(OneIdTokenValidator.MAX_LAUNCH_RID_VALUES)
+                    .startsWith("https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-physician|12345",
+                            "URP", "extra-0")
+                    .noneMatch(value -> value.contains("\n") || value.startsWith("xxx"));
+            assertThat(full.toString()).doesNotContain("gateway.example").doesNotContain("response-authzid")
+                    .doesNotContain(organisation);
+
+            // 2. No toolbar and no authzid in the response: the ID token's authzid claim is used, the
+            //    ID token's own organisation claim is kept apart from the access token's.
+            OneIdVerifiedTokens fallback = exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "launch-2", null, organisation, List.of(), "claim-authzid", "");
+
+            assertThat(fallback.accessTokenUaoUpi()).isNull();
+            assertThat(fallback.brokerSelectedUaoUpi()).isEqualTo(organisation);
+            assertThat(fallback.launchParameters().toolbarValues()).isEmpty();
+            assertThat(fallback.launchParameters().authzid()).isEqualTo("claim-authzid");
+            assertThat(fallback.launchParameters().rid()).isEmpty();
+
+            // 3. A toolbar that cannot be read, an authzid of the wrong type and an organisation
+            //    claim of the wrong type: the sign-in still validates, and nothing is kept.
+            OneIdVerifiedTokens unreadable = exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "launch-3", 12345, null, List.of(), null,
+                    ",\"toolbar\":\"%%% not base64 %%%\",\"authzid\":{\"x\":1}");
+
+            assertThat(unreadable.accessTokenUaoUpi()).isNull();
+            assertThat(unreadable.launchParameters()).isEqualTo(OneIdLaunchParameters.EMPTY);
+        }
+    }
+
+    /** Signs a token pair, serves it from the simulator, exchanges a code for it and validates it. */
+    private OneIdVerifiedTokens exchangeAndValidate(
+            OneIdTokenExchangeClient exchangeClient,
+            OneIdTokenValidator validator,
+            Map<String, RSAPrivateKey> decKeys,
+            OneIdRegistrationProfile profile,
+            Instant now,
+            String serial,
+            Object accessTokenUao,
+            String idTokenUao,
+            List<String> rid,
+            String idTokenAuthzid,
+            String extraResponseMembers) throws Exception {
+        String nonce = "nonce-" + serial;
+        String authCode = "code-" + serial;
+        JWTClaimsSet.Builder accessClaims = new JWTClaimsSet.Builder()
+                .issuer(baseOrigin())
+                .subject("sub-" + serial)
+                .audience(List.of("carlos-sim-client", "https://provider.pst.ehealthontario.ca"))
+                .claim("azp", "carlos-sim-client")
+                .issueTime(Date.from(now.minusSeconds(5)))
+                .expirationTime(Date.from(now.plusSeconds(600)))
+                .jwtID("access-jti-" + serial);
+        if (accessTokenUao != null) {
+            accessClaims.claim("uao", accessTokenUao);
+        }
+        String accessToken = signJwt(brokerKey1, "broker-k1", accessClaims.build());
+
+        JWTClaimsSet.Builder idClaims = new JWTClaimsSet.Builder()
+                .issuer(baseOrigin())
+                .subject("sub-" + serial)
+                .audience("carlos-sim-client")
+                .claim("azp", "carlos-sim-client")
+                .claim("idp", "ONEID")
+                .claim("nonce", nonce)
+                .claim("at_hash", leftHalfSha256(accessToken))
+                .claim("c_hash", leftHalfSha256(authCode))
+                .issueTime(Date.from(now.minusSeconds(5)))
+                .expirationTime(Date.from(now.plusSeconds(3600)));
+        if (idTokenUao != null) {
+            idClaims.claim("uao", idTokenUao);
+        }
+        if (!rid.isEmpty()) {
+            idClaims.claim("rid", rid);
+        }
+        if (idTokenAuthzid != null) {
+            idClaims.claim("authzid", idTokenAuthzid);
+        }
+        String outerIdJwe = encryptJwe(signJwt(brokerKey1, "broker-k1", idClaims.build()),
+                (RSAPublicKey) rpDecryptionKey.getPublic(), "rp-dec-1");
+
+        nextTokenResponseBody.set("{"
+                + "\"token_type\":\"Bearer\","
+                + "\"expires_in\":600,"
+                + "\"scope\":\"openid dhir.read\","
+                + "\"id_token\":\"" + outerIdJwe + "\","
+                + "\"access_token\":\"" + accessToken + "\""
+                + extraResponseMembers
+                + "}");
+
+        OneIdTokenExchangeClient.TokenExchangeResult exchanged = exchangeClient.exchangeCode(
+                profile, (RSAPrivateKey) rpSigningKey.getPrivate(), authCode,
+                "pkce-verifier-synthetic-0123456789", Set.of("openid", "dhir.read"), true, null);
+        assertThat(exchanged.status()).isEqualTo(OneIdTokenExchangeClient.ExchangeStatus.SUCCESS);
+        // The exchange result's own text shows none of the captured values.
+        assertThat(exchanged.toString()).doesNotContain("gateway.example").doesNotContain("response-authzid");
+        return validator.validateTokenPair(profile, 1L, exchanged, nonce, authCode, true, decKeys, null);
     }
 
     @Test

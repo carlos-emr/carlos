@@ -203,6 +203,14 @@
         <constructor-arg ref="oneIdClock"/>
     </bean>
 
+    <!-- Reads a verified grant's sealed launch parameters (toolbar addresses, inheritance
+         identifier, professional designations) for provincial service calls. -->
+    <bean id="oneIdLaunchContextResolver"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdLaunchContextResolver"
+          lazy-init="true">
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+    </bean>
+
     <bean id="oneIdStepUpService"
           class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService"
           lazy-init="true">

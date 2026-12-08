@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdUpstreamIdpPolicy;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdConsumedTokenJtiDao;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedLogoutToken;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
@@ -80,6 +81,12 @@ public class OneIdTokenValidator {
 
     /** Maximum byte length for {@code jti} column ({@code VARBINARY(255)}). */
     public static final int MAX_JTI_BYTES = 255;
+
+    /** Most {@code rid} values kept for a grant's launch context. */
+    static final int MAX_LAUNCH_RID_VALUES = 32;
+
+    /** Longest {@code rid} value kept for a grant's launch context. */
+    static final int MAX_LAUNCH_RID_CHARS = 512;
 
     /** Maximum accepted token lifetime window (24 hours defensive bound). */
     public static final long MAX_TOKEN_LIFETIME_SECONDS = 86_400L;
@@ -215,6 +222,12 @@ public class OneIdTokenValidator {
         List<String> amrValues = extractStringList(idClaims, "amr");
         String rawServiceEntitlements = optionalText(idClaims, "serviceEntitlements");
         String brokerSelectedUao = optionalText(idClaims, "uao");
+        // The token response's toolbar and authzid, plus the ID token's rid. Ontario Health's
+        // documents put authzid in the token response; a claim of that name is accepted as well,
+        // and only when the response had none.
+        OneIdLaunchParameters launchParameters = exchangeResult.launchParameters()
+                .withAuthzidIfAbsent(OneIdToolbarParser.cleanValue(optionalText(idClaims, "authzid")))
+                .withRid(launchRid(idClaims));
 
         // 4. Validate access_token & DC_GR_10 atomic jti replay prevention.
         if (profile.getAccessTokenReplayMode() != OneIdAccessTokenReplayMode.JWT_JTI) {
@@ -242,6 +255,10 @@ public class OneIdTokenValidator {
         validateAccessTokenAudience(accessClaims, profile, gatewayEnabled);
         validateMandatoryAzp(accessClaims, profile.getClientId());
         TokenTimes accessTimes = validateTokenTimes(accessClaims, now, skew);
+        // The organisation this access token was issued for. Read, never required here: a token
+        // that names none still signs the user in, and the gateway is what refuses it (see
+        // OneIdGrantEnforcementService#resolveGatewayGrant).
+        String accessTokenUao = optionalText(accessClaims, "uao");
 
         String accessJti = requireNonEmptyText(accessClaims, "jti",
                 OneIdTokenValidationException.Reason.MALFORMED_TOKEN);
@@ -284,7 +301,9 @@ public class OneIdTokenValidator {
                 outerWireIdToken,
                 exchangeResult.rawAccessToken(),
                 exchangeResult.rawRefreshToken(),
-                exchangeResult.grantedScopes());
+                exchangeResult.grantedScopes(),
+                accessTokenUao,
+                launchParameters);
     }
 
     /**
@@ -857,6 +876,22 @@ public class OneIdTokenValidator {
             }
         }
         return out;
+    }
+
+    /**
+     * The ID token's {@code rid} values worth keeping for a provincial message: text without
+     * control characters, each within {@link #MAX_LAUNCH_RID_CHARS}, and no more than
+     * {@link #MAX_LAUNCH_RID_VALUES} of them, so the sealed launch context stays small.
+     */
+    private static List<String> launchRid(JsonNode idClaims) {
+        List<String> kept = new ArrayList<>();
+        for (String value : extractStringList(idClaims, "rid")) {
+            String clean = OneIdToolbarParser.cleanValue(value);
+            if (clean != null && clean.length() <= MAX_LAUNCH_RID_CHARS && kept.size() < MAX_LAUNCH_RID_VALUES) {
+                kept.add(clean);
+            }
+        }
+        return kept;
     }
 
     private static Instant minInstant(Instant a, Instant b) {

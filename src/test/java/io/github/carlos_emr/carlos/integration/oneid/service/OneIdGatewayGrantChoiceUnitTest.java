@@ -300,6 +300,52 @@ class OneIdGatewayGrantChoiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should refuse with the organisation reason when the grant's token named no organisation")
+    void shouldRefuseWithOrganisationReason_whenTokenNamedNoOrganisation() {
+        OneIdBrowserGrant stepUp = stepUpGrant();
+        stepUp.setTokenUaoUpi(null);
+        storeGrant(stepUp);
+
+        assertRefusedAsOrganisationUnconfirmed(request(false, true, true));
+    }
+
+    @Test
+    @DisplayName("should refuse with the organisation reason when the grant's token names another organisation than the one selected")
+    void shouldRefuseWithOrganisationReason_whenTokenNamesAnotherOrganisation() {
+        // The case the rule exists for: the user chose one organisation locally and ONE ID
+        // issued the token for another. A call would run under the token's.
+        OneIdBrowserGrant direct = directGrant();
+        direct.setTokenUaoUpi(STEP_UP_UAO);
+        storeGrant(direct);
+
+        assertRefusedAsOrganisationUnconfirmed(request(true, false, false));
+    }
+
+    @Test
+    @DisplayName("should refuse as no grant, not with the organisation reason, when an unconfirmed grant also fails another check")
+    void shouldRefuseAsNoGrant_whenUnconfirmedGrantFailsAnotherCheck() {
+        OneIdBrowserGrant stepUp = stepUpGrant();
+        stepUp.setTokenUaoUpi(null);
+        stepUp.setAccessTokenExpiresAt(NOW.minusSeconds(1));
+        storeGrant(stepUp);
+
+        assertRefusedAsNoGrant(request(false, true, true));
+    }
+
+    @Test
+    @DisplayName("should refuse as no grant, not with the organisation reason, when an unconfirmed grant's authority is no longer active")
+    void shouldRefuseAsNoGrant_whenUnconfirmedGrantAuthorityIsInactive() {
+        OneIdBrowserGrant stepUp = stepUpGrant();
+        stepUp.setTokenUaoUpi(DIRECT_UAO);
+        storeGrant(stepUp);
+        OneIdUaoAuthority inactive = new OneIdUaoAuthority();
+        inactive.setActive(false);
+        when(uaoAuthorityDao.findByProviderNoAndUaoUpi(eq("999998"), any())).thenReturn(Optional.of(inactive));
+
+        assertRefusedAsNoGrant(request(false, true, true));
+    }
+
+    @Test
     @DisplayName("should refuse before reading any grant when there is no request, no signed-in session, or clinical access is held")
     void shouldRefuseAsNoGrant_whenSessionOrClinicalAccessIsUnavailable() {
         storeGrant(directGrant());
@@ -338,7 +384,19 @@ class OneIdGatewayGrantChoiceUnitTest extends CarlosUnitTestBase {
         OneIdGrantEnforcementService.GatewayGrantDecision decision = enforcementService.resolveGatewayGrant(request);
         assertThat(decision.isVerified()).isFalse();
         assertThat(decision.isAuthoritySelectionPending()).isFalse();
+        assertThat(decision.isOrganisationUnconfirmed()).isFalse();
         assertThat(decision.refusalReason()).isEqualTo(OneIdGrantEnforcementService.GATEWAY_REFUSAL_NO_ACTIVE_GRANT);
+        assertThat(enforcementService.verifyActiveGrantForGateway(request)).isEmpty();
+    }
+
+    private void assertRefusedAsOrganisationUnconfirmed(MockHttpServletRequest request) {
+        OneIdGrantEnforcementService.GatewayGrantDecision decision = enforcementService.resolveGatewayGrant(request);
+        assertThat(decision.isVerified()).isFalse();
+        assertThat(decision.isOrganisationUnconfirmed()).isTrue();
+        assertThat(decision.isAuthoritySelectionPending()).isFalse();
+        assertThat(decision.refusalReason())
+                .isEqualTo(OneIdGrantEnforcementService.GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED)
+                .isEqualTo("ONEID_ORGANISATION_UNCONFIRMED");
         assertThat(enforcementService.verifyActiveGrantForGateway(request)).isEmpty();
     }
 
@@ -363,6 +421,7 @@ class OneIdGatewayGrantChoiceUnitTest extends CarlosUnitTestBase {
         OneIdBrowserGrant grant = baseGrant(55L, DIRECT_HANDLE);
         grant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
         grant.setSelectedUaoUpi(DIRECT_UAO);
+        grant.setTokenUaoUpi(DIRECT_UAO);
         return grant;
     }
 
@@ -370,6 +429,7 @@ class OneIdGatewayGrantChoiceUnitTest extends CarlosUnitTestBase {
         OneIdBrowserGrant grant = baseGrant(77L, STEP_UP_HANDLE);
         grant.setFlowMode(OneIdStepUpService.FLOW_MODE_STEP_UP);
         grant.setSelectedUaoUpi(STEP_UP_UAO);
+        grant.setTokenUaoUpi(STEP_UP_UAO);
         grant.setAssuranceCookieSha256(
                 OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(assuranceCookieValue)));
         return grant;

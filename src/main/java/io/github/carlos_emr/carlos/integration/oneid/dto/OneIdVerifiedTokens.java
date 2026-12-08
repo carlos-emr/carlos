@@ -33,6 +33,11 @@ import java.util.Set;
  * {@code OneIdTokenValidator}. {@link #toString()} omits all token strings, subjects, and
  * entitlements to prevent accidental log leakage.
  *
+ * <p><strong>Two organisation claims.</strong> {@link #brokerSelectedUaoUpi()} is the ID token's
+ * {@code uao} claim, which the ONE ID specification makes optional. {@link #accessTokenUaoUpi()}
+ * is the access token's, which it makes mandatory, and it is the access token the gateway is
+ * sent. {@code OneIdUaoService#tokenOrganisation} reads the two together.</p>
+ *
  * @since 2026-12-05
  */
 public record OneIdVerifiedTokens(
@@ -54,7 +59,9 @@ public record OneIdVerifiedTokens(
         String exactOuterWireIdToken,
         String rawAccessToken,
         String unsolicitedRefreshToken,
-        Set<String> grantedScopes) {
+        Set<String> grantedScopes,
+        String accessTokenUaoUpi,
+        OneIdLaunchParameters launchParameters) {
 
     public OneIdVerifiedTokens {
         issuerExact = OneIdExactBytes.copy(issuerExact);
@@ -62,6 +69,38 @@ public record OneIdVerifiedTokens(
         brokerSidExact = OneIdExactBytes.copy(brokerSidExact);
         amrValues = amrValues == null ? List.of() : Collections.unmodifiableList(List.copyOf(amrValues));
         grantedScopes = grantedScopes == null ? Set.of() : Collections.unmodifiableSet(Set.copyOf(grantedScopes));
+        launchParameters = launchParameters == null ? OneIdLaunchParameters.EMPTY : launchParameters;
+    }
+
+    /**
+     * The claims as they were before the access token's organisation and the launch parameters
+     * were kept: no access-token organisation and no launch parameters. For callers that rebuild
+     * an identity from a staged payload, which holds neither.
+     */
+    public OneIdVerifiedTokens(
+            byte[] issuerExact,
+            byte[] subjectExact,
+            String subjectFingerprint,
+            byte[] brokerSidExact,
+            String upstreamIdp,
+            String acrValue,
+            List<String> amrValues,
+            Instant brokerIat,
+            Instant brokerAuthTime,
+            Instant idTokenExpiresAt,
+            Instant accessTokenExpiresAt,
+            Instant brokerExpiresAt,
+            String accessTokenJti,
+            String rawServiceEntitlementsClaim,
+            String brokerSelectedUaoUpi,
+            String exactOuterWireIdToken,
+            String rawAccessToken,
+            String unsolicitedRefreshToken,
+            Set<String> grantedScopes) {
+        this(issuerExact, subjectExact, subjectFingerprint, brokerSidExact, upstreamIdp, acrValue, amrValues,
+                brokerIat, brokerAuthTime, idTokenExpiresAt, accessTokenExpiresAt, brokerExpiresAt,
+                accessTokenJti, rawServiceEntitlementsClaim, brokerSelectedUaoUpi, exactOuterWireIdToken,
+                rawAccessToken, unsolicitedRefreshToken, grantedScopes, null, OneIdLaunchParameters.EMPTY);
     }
 
     @Override

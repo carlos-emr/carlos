@@ -131,6 +131,15 @@ public class OneIdGrantEnforcementService {
     public static final String GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING = "ONEID_AUTHORITY_SELECTION_PENDING";
 
     /**
+     * Refusal reason: the grant passes every other check, but its token does not name the
+     * organisation selected on it: the token named none when the grant was created, or names
+     * another. The gateway acts under the token's organisation, so a call would run under an
+     * organisation CARLOS cannot state. The remedy is a new ONE ID sign-in for the selected
+     * organisation.
+     */
+    public static final String GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED = "ONEID_ORGANISATION_UNCONFIRMED";
+
+    /**
      * Outcome of choosing the session's gateway grant and verifying it: either the verified grant
      * or the reason no gateway call may be made. Exactly one of the two components is set.
      *
@@ -166,6 +175,14 @@ public class OneIdGrantEnforcementService {
          */
         public boolean isAuthoritySelectionPending() {
             return GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING.equals(refusalReason);
+        }
+
+        /**
+         * @return boolean {@code true} when the only thing wrong is that the grant's token does not
+         *         name the organisation selected on it
+         */
+        public boolean isOrganisationUnconfirmed() {
+            return GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED.equals(refusalReason);
         }
     }
 
@@ -350,6 +367,12 @@ public class OneIdGrantEnforcementService {
      * {@link #GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING}, so the caller can send the user back
      * to the picker. The direct grant is not used in its place.</p>
      *
+     * <p><strong>The token's organisation.</strong> A verified grant's selected organisation is
+     * the one its access token names ({@code token_uao_upi}, recorded when the grant was created).
+     * A grant that passes everything else but whose token named no organisation, or another one,
+     * is refused with {@link #GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED}. A caller may therefore
+     * state a verified grant's selected organisation in a provincial message or audit row.</p>
+     *
      * @param request HttpServletRequest current authenticated request
      * @return GatewayGrantDecision the verified grant, or the reason for refusing; never {@code null}
      */
@@ -477,6 +500,11 @@ public class OneIdGrantEnforcementService {
             if (!uaoStillActive) {
                 return noGrant;
             }
+        }
+        // Last, so that it is reported only for a grant that is otherwise usable: the token must
+        // name the organisation selected on the grant.
+        if (!grant.getSelectedUaoUpi().equals(grant.getTokenUaoUpi())) {
+            return GatewayGrantDecision.refused(GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED);
         }
 
         return GatewayGrantDecision.of(new VerifiedGatewayGrant(config, profile, grant));

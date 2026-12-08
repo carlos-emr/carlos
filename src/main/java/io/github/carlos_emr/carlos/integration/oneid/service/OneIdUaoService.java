@@ -73,6 +73,12 @@ import java.util.Optional;
  *       {@code gatewayEnabled == true}), mid-session UAO switching MUST launch a fresh OIDC
  *       authorization transaction carrying {@code uao=<OID:UPI>} rather than mutating
  *       {@code selected_uao_upi} in place onto an existing bearer token.</li>
+ *   <li>With the gateway enabled, the organisation the tokens name is the grant's organisation
+ *       ({@link #tokenOrganisation}). The gateway acts under the organisation in the access
+ *       token it is sent, whatever CARLOS has recorded, so a locally chosen organisation that
+ *       differs from the token's would put one organisation in a provincial message and audit
+ *       row while the call ran under another. A token organisation the user is not authorised
+ *       for locally is refused, never adopted.</li>
  * </ul>
  *
  * @since 2026-12-05
@@ -81,6 +87,13 @@ public class OneIdUaoService {
 
     /** Literal Ontario Health placeholder returned when federation entitlements are not enrolled ({@code DC_GR_16}). */
     public static final String NOT_AUTHORIZED_PLACEHOLDER = "Not Authorized";
+
+    /**
+     * Denial reason: the ID token and the access token of one sign-in name different
+     * organisations. No message key is mapped to it, so the status page shows its general message
+     * and the audit row keeps the reason.
+     */
+    public static final String REASON_TOKEN_CLAIMS_DISAGREE = "UAO_TOKEN_CLAIMS_DISAGREE";
 
     private static final int MAX_ENTITLEMENT_JSON_BYTES = 32 * 1024;
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -121,6 +134,17 @@ public class OneIdUaoService {
             UaoOption selectedUao,
             List<UaoOption> availableOptions,
             String reasonCode) {
+    }
+
+    /**
+     * The organisation a verified token pair was issued for, as the tokens themselves name it.
+     *
+     * @param uaoUpi         String the organisation, or {@code null} when neither token names one
+     *                       or the two disagree
+     * @param claimsDisagree boolean {@code true} when both tokens name an organisation and the
+     *                       names differ
+     */
+    public record TokenOrganisation(String uaoUpi, boolean claimsDisagree) {
     }
 
     private final OneIdUaoAuthorityDao uaoAuthorityDao;
@@ -264,19 +288,86 @@ public class OneIdUaoService {
             OneIdRegistrationProfile profile,
             OneIdVerifiedTokens tokens,
             String providerNo) {
+        return resolveInitialUao(profile, tokens, providerNo, false);
+    }
+
+    /**
+     * Resolves initial UAO context for a newly verified token pair, with the gateway's rule when
+     * the gateway is enabled.
+     *
+     * <p>With the gateway off this is {@link #resolveInitialUao(OneIdRegistrationProfile,
+     * OneIdVerifiedTokens, String)} unchanged. With it on, the organisation the tokens name
+     * ({@link #tokenOrganisation}) decides, whatever the registered selection source:</p>
+     * <ul>
+     *   <li>it is one of the user's eligible organisations: resolved to it, with no picker;</li>
+     *   <li>it is not: denied, with the reason the selection source {@code BROKER} already gives;</li>
+     *   <li>the two tokens name different organisations: denied with
+     *       {@link #REASON_TOKEN_CLAIMS_DISAGREE};</li>
+     *   <li>neither token names one: resolved as with the gateway off. The grant then records no
+     *       token organisation, and the gateway refuses it.</li>
+     * </ul>
+     *
+     * @param profile        OneIdRegistrationProfile active registration profile
+     * @param tokens         OneIdVerifiedTokens verified OIDC tokens
+     * @param providerNo     String CARLOS {@code provider_no}
+     * @param gatewayEnabled boolean whether the gateway is enabled for this deployment
+     * @return ResolutionResult resolved UAO, picker requirement, or denial
+     */
+    public ResolutionResult resolveInitialUao(
+            OneIdRegistrationProfile profile,
+            OneIdVerifiedTokens tokens,
+            String providerNo,
+            boolean gatewayEnabled) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(tokens, "tokens");
 
-        if (profile.getAuthorityMode() == OneIdAuthorityMode.FEDERATION_ENTITLEMENT) {
-            return resolveFederationEntitlementUao(profile, tokens);
+        String tokenUao;
+        boolean tokenDecides;
+        if (gatewayEnabled) {
+            TokenOrganisation organisation = tokenOrganisation(tokens);
+            if (organisation.claimsDisagree()) {
+                return new ResolutionResult(
+                        ResolutionStatus.DENIED, null, Collections.emptyList(), REASON_TOKEN_CLAIMS_DISAGREE);
+            }
+            tokenUao = organisation.uaoUpi();
+            tokenDecides = true;
+        } else {
+            tokenUao = sanitizeBrokerUao(tokens.brokerSelectedUaoUpi());
+            tokenDecides = profile.getUaoSelectionSource() == OneIdUaoSelectionSource.BROKER;
         }
-        return resolveLocalAuthorizationUao(profile, tokens, providerNo);
+
+        if (profile.getAuthorityMode() == OneIdAuthorityMode.FEDERATION_ENTITLEMENT) {
+            return resolveFederationEntitlementUao(tokens, tokenUao);
+        }
+        return resolveLocalAuthorizationUao(providerNo, tokenUao, tokenDecides);
+    }
+
+    /**
+     * Returns the organisation a verified token pair was issued for.
+     *
+     * <p>The access token's {@code uao} claim comes first: the ONE ID specification makes it
+     * mandatory, and the access token is what the gateway receives. The ID token's claim, which
+     * the specification makes optional, is used when the access token has none. Ontario Health's
+     * literal {@code "Not Authorized"} placeholder counts as no organisation. When both name one
+     * and the names differ there is no organisation to rely on, and the result says so.</p>
+     *
+     * @param tokens OneIdVerifiedTokens verified OIDC tokens
+     * @return TokenOrganisation the organisation, or none, or the fact that the tokens disagree
+     */
+    public static TokenOrganisation tokenOrganisation(OneIdVerifiedTokens tokens) {
+        Objects.requireNonNull(tokens, "tokens");
+        String fromAccessToken = sanitizeBrokerUao(tokens.accessTokenUaoUpi());
+        String fromIdToken = sanitizeBrokerUao(tokens.brokerSelectedUaoUpi());
+        if (fromAccessToken != null && fromIdToken != null && !fromAccessToken.equals(fromIdToken)) {
+            return new TokenOrganisation(null, true);
+        }
+        return new TokenOrganisation(fromAccessToken != null ? fromAccessToken : fromIdToken, false);
     }
 
     private ResolutionResult resolveLocalAuthorizationUao(
-            OneIdRegistrationProfile profile,
-            OneIdVerifiedTokens tokens,
-            String providerNo) {
+            String providerNo,
+            String tokenUao,
+            boolean tokenDecides) {
         // Under LOCAL_AUTHORIZATION, ignore Ontario's literal "Not Authorized" placeholder (DC_GR_16).
         List<OneIdUaoAuthority> activeRows = uaoAuthorityDao.findActiveByProviderNo(providerNo);
         List<UaoOption> options = activeRows == null
@@ -289,33 +380,25 @@ public class OneIdUaoService {
                                 row.isDefaultAuthority()))
                         .toList();
 
-        String brokerUao = sanitizeBrokerUao(tokens.brokerSelectedUaoUpi());
-
-        if (profile.getUaoSelectionSource() == OneIdUaoSelectionSource.BROKER) {
-            if (brokerUao != null) {
-                Optional<UaoOption> matched = options.stream()
-                        .filter(opt -> opt.uaoUpi().equals(brokerUao))
-                        .findFirst();
-                if (matched.isPresent()) {
-                    return new ResolutionResult(ResolutionStatus.RESOLVED, matched.get(), options, null);
-                }
-                // Under LOCAL_AUTHORIZATION, never synthesize an unapproved broker UAO when 0 local rows match.
-                return new ResolutionResult(
-                        ResolutionStatus.DENIED,
-                        null,
-                        options,
-                        options.isEmpty() ? "NO_ACTIVE_UAO" : "UAO_NOT_AUTHORIZED");
+        // The tokens decide when the registered selection source is BROKER, and always when the
+        // gateway is enabled. Otherwise (RP_PICKER, gateway off) a token organisation is not looked at.
+        if (tokenDecides && tokenUao != null) {
+            Optional<UaoOption> matched = options.stream()
+                    .filter(opt -> opt.uaoUpi().equals(tokenUao))
+                    .findFirst();
+            if (matched.isPresent()) {
+                return new ResolutionResult(ResolutionStatus.RESOLVED, matched.get(), options, null);
             }
-            if (options.size() == 1) {
-                return new ResolutionResult(ResolutionStatus.RESOLVED, options.get(0), options, null);
-            }
-            if (options.isEmpty()) {
-                return new ResolutionResult(ResolutionStatus.DENIED, null, Collections.emptyList(), "NO_ACTIVE_UAO");
-            }
-            return new ResolutionResult(ResolutionStatus.PICKER_REQUIRED, null, options, null);
+            // Under LOCAL_AUTHORIZATION, never synthesize an unapproved broker UAO when 0 local rows match.
+            return new ResolutionResult(
+                    ResolutionStatus.DENIED,
+                    null,
+                    options,
+                    options.isEmpty() ? "NO_ACTIVE_UAO" : "UAO_NOT_AUTHORIZED");
         }
 
-        // RP_PICKER mode: MUST deny grant when 0 active UAOs exist (never fall through with null UAO).
+        // No token organisation to go by: MUST deny grant when 0 active UAOs exist (never fall
+        // through with null UAO), take the only one, or ask.
         if (options.isEmpty()) {
             return new ResolutionResult(ResolutionStatus.DENIED, null, Collections.emptyList(), "NO_ACTIVE_UAO");
         }
@@ -326,8 +409,8 @@ public class OneIdUaoService {
     }
 
     private ResolutionResult resolveFederationEntitlementUao(
-            OneIdRegistrationProfile profile,
-            OneIdVerifiedTokens tokens) {
+            OneIdVerifiedTokens tokens,
+            String brokerUao) {
         List<UaoOption> federationOptions;
         try {
             federationOptions = parseFederationEntitlements(tokens.rawServiceEntitlementsClaim());
@@ -336,7 +419,6 @@ public class OneIdUaoService {
                     ResolutionStatus.DENIED, null, Collections.emptyList(), "FEDERATION_ENTITLEMENT_DENIED");
         }
 
-        String brokerUao = sanitizeBrokerUao(tokens.brokerSelectedUaoUpi());
         if (brokerUao != null) {
             Optional<UaoOption> matched = federationOptions.stream()
                     .filter(opt -> opt.uaoUpi().equals(brokerUao))
@@ -370,7 +452,8 @@ public class OneIdUaoService {
      * @param remoteIp        String client IP for audit hashing
      * @return UaoOption bound UAO option
      * @throws IllegalStateException    if mid-session switch requires fresh OIDC re-authorization
-     * @throws IllegalArgumentException if {@code selectedUaoUpi} is not actively authorized
+     * @throws IllegalArgumentException if {@code selectedUaoUpi} is not actively authorized, or is
+     *                                  not the organisation the grant's token was issued for
      */
     @Transactional
     public UaoOption bindSelectedUao(
@@ -405,6 +488,13 @@ public class OneIdUaoService {
                     .orElseThrow(() -> new IllegalArgumentException("Selected UAO is not actively authorized for provider"));
             verifiedOption = new UaoOption(
                     authority.getUaoUpiAsString(), authority.getFriendlyName(), "LOCAL", authority.isDefaultAuthority());
+        }
+
+        // A grant whose token names an organisation is never bound to another one: the gateway
+        // would run every call under the token's. Initial resolution already settles such a grant
+        // without the picker, so this refuses only a request that should not have been possible.
+        if (grant.getTokenUaoUpi() != null && !grant.getTokenUaoUpi().equals(verifiedOption.uaoUpi())) {
+            throw new IllegalArgumentException("Selected UAO is not the organisation the ONE ID token was issued for");
         }
 
         grant.setSelectedUaoUpi(verifiedOption.uaoUpi());

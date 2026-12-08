@@ -228,7 +228,8 @@ public class OneIdStepUpService {
         }
 
         OneIdAccountLink link = linkOpt.get();
-        OneIdUaoService.ResolutionResult uaoResult = uaoService.resolveInitialUao(profile, tokens, providerNo);
+        OneIdUaoService.ResolutionResult uaoResult = uaoService.resolveInitialUao(
+                profile, tokens, providerNo, config.isGatewayEnabled());
         if (uaoResult.status() == OneIdUaoService.ResolutionStatus.DENIED) {
             quarantineRejectedTokens(deploymentId, security.getSecurityNo(), config, profile, tokens);
             String ref = auditService.record(deploymentId, "ONEID_STEPUP_UAO_DENIED", "DENIED",
@@ -291,6 +292,14 @@ public class OneIdStepUpService {
                                 "grant_access_token"),
                         tokens.rawAccessToken()));
                 grant.setAccessTokenExpiresAt(tokens.accessTokenExpiresAt());
+                // Kept with the token they came with, and only when the gateway is enabled.
+                grant.setEncryptedLaunchContext(OneIdSealedLaunchContext.seal(
+                        cipher, deploymentId, grantHandleSha, tokens.launchParameters()));
+            }
+            if (config.isGatewayEnabled()) {
+                // The organisation the token itself names. The gateway refuses the grant unless
+                // this is the organisation selected on it.
+                grant.setTokenUaoUpi(OneIdUaoService.tokenOrganisation(tokens).uaoUpi());
             }
             grant.setUpstreamIdp(tokens.upstreamIdp());
             grant.setAcrValue(tokens.acrValue());

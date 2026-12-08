@@ -188,7 +188,8 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
 
         OneIdAccountLink link = activeLink(101, "999998", profile.getIssuer(), "sub-clinician-1");
         when(linkDao.findByDeploymentAndSecurityNo(config.getDeploymentId(), 101)).thenReturn(Optional.of(link));
-        when(uaoService.resolveInitialUao(eq(profile), any(), eq("999998")))
+        // The gateway is on in this configuration, and the service must say so when it resolves.
+        when(uaoService.resolveInitialUao(eq(profile), any(), eq("999998"), eq(true)))
                 .thenReturn(new OneIdUaoService.ResolutionResult(
                         OneIdUaoService.ResolutionStatus.RESOLVED,
                         new OneIdUaoService.UaoOption("2.16.840.1:CLINIC-A", "Clinic A", "LOCAL", true),
@@ -289,7 +290,8 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilegeReadOnly(any(), eq(OneIdPrivileges.USE), eq("r"), eq(null)))
                 .thenReturn(true);
         when(linkDao.findByDeploymentAndSecurityNo(config.getDeploymentId(), 202)).thenReturn(Optional.of(link));
-        when(uaoService.resolveInitialUao(eq(profile), any(), eq("999998")))
+        // The gateway is off in this configuration.
+        when(uaoService.resolveInitialUao(eq(profile), any(), eq("999998"), eq(false)))
                 .thenReturn(new OneIdUaoService.ResolutionResult(
                         OneIdUaoService.ResolutionStatus.RESOLVED,
                         new OneIdUaoService.UaoOption("2.16.840.1:CLINIC-A", "Clinic A", "LOCAL", true),

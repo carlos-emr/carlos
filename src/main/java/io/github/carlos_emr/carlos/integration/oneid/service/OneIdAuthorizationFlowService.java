@@ -842,11 +842,16 @@ public class OneIdAuthorizationFlowService {
             }
 
             // For UAO_SWITCH, verify the broker-returned UAO claim matches the clinician's requested UAO.
+            // With the gateway off that claim is the ID token's, as before. With it on, it is the
+            // organisation the token pair names (the access token's claim first): the ID token's
+            // claim is optional, and a switch must not fail because only the access token carries it.
             if (FLOW_UAO_SWITCH.equals(attempt.getFlowType())) {
                 String requestedUao = attempt.getRequestedUaoUpi() != null
                         ? attempt.getRequestedUaoUpi().trim() : "";
-                String returnedUao = verifiedTokens.brokerSelectedUaoUpi() != null
-                        ? verifiedTokens.brokerSelectedUaoUpi().trim() : "";
+                String claimedUao = config.isGatewayEnabled()
+                        ? OneIdUaoService.tokenOrganisation(verifiedTokens).uaoUpi()
+                        : verifiedTokens.brokerSelectedUaoUpi();
+                String returnedUao = claimedUao != null ? claimedUao.trim() : "";
                 if (requestedUao.isEmpty()
                         || returnedUao.isEmpty()
                         || OneIdUaoService.NOT_AUTHORIZED_PLACEHOLDER.equalsIgnoreCase(returnedUao)

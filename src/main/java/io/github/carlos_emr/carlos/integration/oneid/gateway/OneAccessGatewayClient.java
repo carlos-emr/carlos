@@ -158,6 +158,14 @@ public class OneAccessGatewayClient implements Closeable {
             OneIdGrantEnforcementService.GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING;
 
     /**
+     * Pre-flight reason: the session's grant is usable in every other way, but its token does not
+     * name the organisation selected on it. Nothing was sent. Re-authentication is signalled: a
+     * new ONE ID sign-in for the selected organisation is the remedy.
+     */
+    public static final String REASON_ORGANISATION_UNCONFIRMED =
+            OneIdGrantEnforcementService.GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED;
+
+    /**
      * Pre-flight reason: the request was bound to one grant
      * ({@link OneAccessGatewayRequest#getRequiredGrantId()}) and the session's gateway grant is now
      * another. Nothing was sent.
@@ -373,6 +381,11 @@ public class OneAccessGatewayClient implements Closeable {
                 // The grant is waiting at the authority picker: the remedy is the picker, so no
                 // re-authentication is signalled.
                 return preflightDenied(supportRef, REASON_AUTHORITY_SELECTION_PENDING, false);
+            }
+            if (decision != null && decision.isOrganisationUnconfirmed()) {
+                // Signing in again for the selected organisation is the remedy, so
+                // re-authentication is signalled, under a reason of its own.
+                return preflightDenied(supportRef, REASON_ORGANISATION_UNCONFIRMED, true);
             }
             return preflightDenied(supportRef, "NO_ACTIVE_GATEWAY_GRANT", true);
         }
