@@ -161,6 +161,12 @@ leaves unfilled, keyed by CARLOS's spelling:
   `--accept` clears, and none of its values changes. Any other column is
   archived as before, and the preflight asks for a ruling and gives the
   reason. `origin` is cited in the operator's ledger.
+
+  `type` and `nullable` are what a migrated CARLOS database declares, so
+  `test_manifest_integrity` holds every ruling to the physical schema
+  contract (`database/mysql/schema-contract/`). A guarded migration whose
+  DDL the generator does not model, such as a widening built with CONCAT,
+  fails that test instead of shipping a stale declaration.
 - `held`: `{column: reason}`, never filled this way. The reasons, first match
   wins: a merge table (its rows are matched against the CARLOS seed); a login
   or credential table (`ADAPTIVE_LOGIN_TABLES`, `CREDENTIAL_TABLES`); a

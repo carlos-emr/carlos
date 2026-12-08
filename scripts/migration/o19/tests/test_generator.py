@@ -2149,6 +2149,50 @@ class TestAdaptiveColumnRulings(unittest.TestCase):
             with self.subTest(definition=definition):
                 self.assertIs(self.gen.column_nullable(definition), expected)
 
+    def test_a_guarded_widening_reaches_the_ruled_type_and_never_narrows(self):
+        # V1.0.59.8.1 and V1.0.59.15 widen residentialCity in DDL built
+        # with CONCAT, behind a length guard, which the parser masks; the
+        # adaptive ruling states the type that results
+        baseline = ("CREATE TABLE demographic (demographic_no INT NOT NULL,"
+                    " residentialCity varchar(50) DEFAULT NULL,"
+                    " PRIMARY KEY (demographic_no));\n"
+                    "CREATE TABLE demographicArchive (id INT NOT NULL,"
+                    " residentialCity varchar(50) DEFAULT NULL,"
+                    " PRIMARY KEY (id));\n")
+        with tempfile.TemporaryDirectory() as d:
+            files = []
+            for name, text in (
+                    ("V1__baseline_schema.sql", baseline),
+                    ("V1.0.59.8.1__cds_import_ledger.sql", "SELECT 1;\n"),
+                    ("V1.0.59.15__cds_file_verification_epoch.sql",
+                     "SELECT 1;\n")):
+                files.append(Path(d) / name)
+                files[-1].write_text(text, encoding="utf-8")
+            carlos = self.gen.load_schema(files)
+        for table in ("demographic", "demographicArchive"):
+            with self.subTest(table=table):
+                declared = carlos.tables[table]["residentialCity"]
+                self.assertEqual(self.gen.column_base_type(declared),
+                                 "varchar(80)")
+                self.assertIs(self.gen.column_nullable(declared), True)
+
+        schema = self.gen.Schema()
+        schema.feed("CREATE TABLE w (c VARCHAR(120) NOT NULL DEFAULT '',"
+                    " n VARCHAR(10) NOT NULL, t TEXT);\n")
+        # wider storage stays as it is, and the reference is case-blind
+        self.gen.widen_varchar(schema, "w", "C", 80)
+        self.assertEqual(self.gen.column_base_type(schema.tables["w"]["c"]),
+                         "varchar(120)")
+        # the rest of the declaration is kept
+        self.gen.widen_varchar(schema, "w", "n", 80)
+        self.assertEqual(self.gen.column_base_type(schema.tables["w"]["n"]),
+                         "varchar(80)")
+        self.assertIs(self.gen.column_nullable(schema.tables["w"]["n"]), False)
+        for column in ("t", "missing"):
+            with self.subTest(column=column):
+                with self.assertRaises(ValueError):
+                    self.gen.widen_varchar(schema, "w", column, 80)
+
     def rulings(self, tables, extra_sql="", origins=None, primitives=None):
         """classify_unfilled_columns over a two-file CARLOS migration set:
         a genesis baseline and one forward migration (`extra_sql`)."""

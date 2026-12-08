@@ -1209,6 +1209,22 @@ def load_schema(files: List[Path],
     return schema
 
 
+def widen_varchar(schema: Schema, table: str, column: str, length: int) -> None:
+    """Model one guarded widen-only MODIFY of a CARLOS migration: the
+    column becomes VARCHAR(`length`) unless it is already at least that
+    wide, and keeps the rest of its declaration, which the migration
+    re-states from information_schema (nullability, default, comment)."""
+    cols = schema.tables.get(table, {})
+    declared = next((c for c in cols if c.lower() == column.lower()), None)
+    m = re.match(r"varchar\((\d+)\)(.*)$", cols.get(declared) or "", re.I | re.S)
+    if not m:
+        raise ValueError("widening {0}.{1} requires its VARCHAR declaration"
+                         .format(table, column))
+    if int(m.group(1)) < length:
+        schema.apply_alter(table, "MODIFY COLUMN `{0}` varchar({1}){2}".format(
+            declared, length, m.group(2)))
+
+
 def feed_schema_file(schema: Schema, f: Path) -> None:
     """Apply one SQL file to `schema`, including the modeled effects of
     the CARLOS migrations whose DDL is dynamic.
@@ -1235,6 +1251,17 @@ def feed_schema_file(schema: Schema, f: Path) -> None:
                            "usingMfa TINYINT(1) NULL DEFAULT NULL")
     elif f.name == "V1.0.59.36__preserve_bc_history_amount.sql":
         schema.apply_alter("billing_history", "MODIFY COLUMN amount VARCHAR(9) NOT NULL DEFAULT ''")
+    elif f.name in ("V1.0.59.8.1__cds_import_ledger.sql",
+                    "V1.0.59.15__cds_file_verification_epoch.sql"):
+        # Of these migrations' guarded widenings, residentialCity's is the
+        # one a shipped ruling reads: the map copies the other columns, but
+        # it leaves residentialCity unfilled, so its type is the declaration
+        # an adaptive ruling states and carlos-ctl decides the copy from.
+        # test_manifest_integrity holds every adaptive ruling to the
+        # physical schema contract, which a migrated database exports.
+        table = ("demographic" if f.name.startswith("V1.0.59.8.1__")
+                 else "demographicArchive")
+        widen_varchar(schema, table, "residentialCity", 80)
     elif f.name == "V1.0.57__preserve_rourke2020_immunization_notes.sql":
         for column in ("p3_immunization", "p4_immunization"):
             schema.apply_alter("formRourke2020", "ADD COLUMN IF NOT EXISTS "

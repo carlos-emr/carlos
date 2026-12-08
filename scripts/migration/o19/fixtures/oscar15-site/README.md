@@ -156,7 +156,9 @@ assumptions:
 
 ## What the run reports
 
-The figures below come from carlos-ctl `a8e17d1`, manifest `o19map-9+0d112e86`, province `on`.
+The figures below come from carlos-ctl `a8e17d1` with this repository's manifest
+`o19map-9+ead76794`, province `on`. Source mode runs that commit's own standalone
+`o19_preflight.py`, so its report names the manifest the commit embeds, `o19map-9+0d112e86`.
 
 ### Ledger summary
 
@@ -269,7 +271,7 @@ CARLOS schema to compare against.
 **Only the ledger's second line differs (`manifest o19map-9+…`).** The manifests in
 `debian/assets/o19-manifest` were regenerated after `expected/` was recorded. Read the rest of the
 diff. If every other change is intended, record the run with `--write-expected` and commit it with
-the manifest change.
+the manifest change, along with the manifest version named under "What the run reports".
 
 **Everything differs, starting with the province.** `expected/` is Ontario. With `--province bc`
 the manifest version, the provincial tables and the counts all differ.

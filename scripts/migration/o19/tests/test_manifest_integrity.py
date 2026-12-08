@@ -1182,6 +1182,32 @@ class TestAdaptiveAndHeldColumns(unittest.TestCase):
                             rule["origin"],
                             r"^(|update-\d{4}-\d{2}-\d{2}.*\.sql)$")
 
+    def test_every_adaptive_rule_states_the_migrated_declaration(self):
+        # carlos-ctl decides an adaptive copy from the ruling's type and
+        # nullability, not from the target's (o19etl.adaptive_decisions),
+        # so they must be what a migrated CARLOS database declares. The
+        # physical contract is exported from one, independently of the
+        # generator's model of the migrations: a guarded widening that
+        # model misses (DDL built with CONCAT) would archive a column that
+        # fits and report drift on every packaged import.
+        root = Path(__file__).resolve().parents[4]
+        for province, data in self.profiles():
+            contract = json.loads(
+                (root / "database" / "mysql" / "schema-contract"
+                 / (province + ".json")).read_text(encoding="utf-8"))
+            physical = {(row[0], row[1]): row
+                        for row in contract["schema"]["columns"]}
+            for table, entry in data["TABLES"].items():
+                for col, rule in (entry.get("adaptive") or {}).items():
+                    with self.subTest(province=province,
+                                      column=table + "." + col):
+                        row = physical.get((table, col))
+                        self.assertIsNotNone(row)
+                        self.assertEqual(rule["type"], row[2])
+                        if rule["nullable"] is not None:
+                            self.assertEqual(rule["nullable"],
+                                             row[3] == "YES")
+
     def test_login_and_credential_tables_copy_nothing_new(self):
         for province, data in self.profiles():
             for table in (tuple(load_overrides().ADAPTIVE_LOGIN_TABLES)

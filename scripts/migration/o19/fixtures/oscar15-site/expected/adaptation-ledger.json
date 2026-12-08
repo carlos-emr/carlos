@@ -93,7 +93,7 @@
  ],
  "manifest_tables_absent_cleared": [],
  "province": "on",
- "schema_map_version": "o19map-9+0d112e86",
+ "schema_map_version": "o19map-9+ead76794",
  "source_fingerprint": {
   "absent_before_level": [
    "update-2008-02-21.sql",
