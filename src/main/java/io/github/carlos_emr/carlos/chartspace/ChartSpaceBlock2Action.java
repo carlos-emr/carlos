@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -47,6 +48,9 @@ import java.util.Optional;
  * patient); an unknown or missing {@code id} is then a 404. The block's own privilege and its data
  * belong to its {@link ChartSpaceBlockLoader}.</p>
  *
+ * <p>{@code ids=a,b,c} asks for several boxes at once ({@link #writeBatch}), each answered as it
+ * would be alone; the page's first load uses it.</p>
+ *
  * <p>GET/HEAD only: the endpoint is a pure read, so it is not a mutator and needs no CSRF token. The
  * body carries PHI, hence {@code Cache-Control: no-store}. Failures before the body is written use
  * {@code sendError} or a {@link SecurityException}; this action always ends with {@code NONE} so
@@ -61,6 +65,9 @@ public class ChartSpaceBlock2Action extends ActionSupport {
     public static final String SPRING_BEAN_NAME = "chartSpaceBlock2Action";
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final org.apache.logging.log4j.Logger LOGGER = io.github.carlos_emr.carlos.utility.MiscUtils.getLogger();
+    /** The most boxes one request may ask for: every box a layout can place, with room to spare. */
+    static final int MAX_BATCH = 64;
 
     private final transient ChartSpaceRequestValidator validator;
     private final transient ChartSpaceBlockResolver blocks;
@@ -110,37 +117,86 @@ public class ChartSpaceBlock2Action extends ActionSupport {
             return NONE;
         }
 
-        Optional<ChartSpaceBlockLoader> loader = blocks.find(request.getParameter("id"));
-        if (loader.isEmpty()) {
-            // A widget of the provider's own layout (w1, w2...): its settings come from that layout.
-            Optional<ChartSpaceWidgetResolver.Found> widget = widgets.find(
-                    validated.get().loggedInInfo().getLoggedInProviderNo(), request.getParameter("id"));
-            if (widget.isPresent()) {
-                String program = widget.get().type().needsProgram()
-                        ? ChartProgramContext.resolveForPrint(request, validated.get().loggedInInfo()) : null;
-                return write(response, widget.get().type().load(new ChartSpaceBlockContext(validated.get().loggedInInfo(),
-                        validated.get().demographicNo(), roleNames(request), program), widget.get().widget().settings()));
-            }
+        if (request.getParameter("ids") != null) {
+            return writeBatch(request, response, validated.get());
+        }
+        Optional<ChartSpaceBlockData> data = load(request, validated.get(), request.getParameter("id"));
+        if (data.isEmpty()) {
             // The requested id is not echoed: it is caller-controlled text.
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
+        }
+        return write(response, data.get());
+    }
+
+    /**
+     * Several boxes in one answer ({@code ids=a,b,c}, at most {@link #MAX_BATCH}): the page asks for
+     * its boxes in a few requests rather than one each, so they do not queue for the browser's few
+     * connections, and the patient checks above run once. Each box still has its own gate, privileges
+     * and data, exactly as when asked for alone. The answer is {@code {"blocks": {id: data}}}; an
+     * unknown id is left out, and a box whose load fails is {@code {"status":"ERROR"}} without
+     * failing the others. The ids are not echoed for anything not found.
+     */
+    private String writeBatch(HttpServletRequest request, HttpServletResponse response,
+                              ChartSpaceRequestValidator.Validated validated) throws IOException {
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>(java.util.Arrays.asList(request.getParameter("ids").split(",", -1)));
+        ids.remove("");
+        if (ids.isEmpty() || ids.size() > MAX_BATCH) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        java.util.Map<String, Object> answer = new java.util.LinkedHashMap<>();
+        for (String id : ids) {
+            try {
+                load(request, validated, id).ifPresent(data -> answer.put(id, data));
+            } catch (RuntimeException failure) {
+                // As a failed single request: this box shows its error state. Logged by box id only.
+                LOGGER.warn("ChartSpace box {} could not be loaded in a batch: {}", LogSafe.sanitize(id),
+                        failure.getClass().getSimpleName());
+                answer.put(id, java.util.Map.of("status", BlockStatus.ERROR.name()));
+            }
+        }
+        byte[] body = JSON.writeValueAsBytes(java.util.Map.of("blocks", answer));
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.getOutputStream().write(body);
+        return NONE;
+    }
+
+    /**
+     * One box's data, as the single request answers it: a block, else a widget of the provider's own
+     * layout; empty for an id that is neither.
+     */
+    private Optional<ChartSpaceBlockData> load(HttpServletRequest request, ChartSpaceRequestValidator.Validated validated,
+                                               String id) {
+        Optional<ChartSpaceBlockLoader> loader = blocks.find(id);
+        if (loader.isEmpty()) {
+            // A widget of the provider's own layout (w1, w2...): its settings come from that layout.
+            Optional<ChartSpaceWidgetResolver.Found> widget = widgets.find(
+                    validated.loggedInInfo().getLoggedInProviderNo(), id);
+            if (widget.isEmpty()) {
+                return Optional.empty();
+            }
+            String program = widget.get().type().needsProgram()
+                    ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;
+            return Optional.of(widget.get().type().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
+                    validated.demographicNo(), roleNames(request), program), widget.get().widget().settings()));
         }
 
         // The legacy page's gate on every navbar box (LegacyNavbarCommands): a role denied the box's
         // object sees "no access", whatever the box's own privileges, and nothing is read.
         Optional<String> gate = LegacyNavbarCommands.gateObject(loader.get().blockId());
         if (gate.isPresent() && !roles.hasReadAccess(gate.get(), roleNames(request))) {
-            return write(response, new RowBlockDto(BlockStatus.NO_ACCESS, List.of()));
+            return Optional.of(new RowBlockDto(BlockStatus.NO_ACCESS, List.of()));
         }
 
         // The chart's program, as the legacy chart window would use it: the program captured for this
         // patient in this session, else the provider's default available program. Read only; this
         // never issues a chart context or widens what the program filter lets through.
         String programId = loader.get().needsProgram()
-                ? ChartProgramContext.resolveForPrint(request, validated.get().loggedInInfo()) : null;
-        ChartSpaceBlockData data = loader.get().load(new ChartSpaceBlockContext(validated.get().loggedInInfo(),
-                validated.get().demographicNo(), roleNames(request), programId));
-        return write(response, data);
+                ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;
+        return Optional.of(loader.get().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
+                validated.demographicNo(), roleNames(request), programId)));
     }
 
     private String write(HttpServletResponse response, ChartSpaceBlockData data) throws IOException {

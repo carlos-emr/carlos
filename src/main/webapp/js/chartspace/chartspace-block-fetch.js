@@ -22,7 +22,7 @@
 
 /*
  * ChartSpace block request (#4349): GET encounter/chartspace/block?id=<blockId>
- * for one block. Shared by every block module so each one loads, times out and
+ * for one block, or ?ids=<a,b,c> for several (fetchBlocks). Shared by every block module so each one loads, times out and
  * fails the same way: the promise always resolves, and anything that is not the
  * expected JSON becomes {status: 'ERROR'}.
  */
@@ -31,6 +31,8 @@
 
   // Upper bound for one block request; a hung request ends as the ERROR state.
   var LOAD_TIMEOUT_MS = 15000;
+  // A request for several blocks: the server loads them one after another.
+  var BATCH_TIMEOUT_MS = 30000;
 
   /**
    * GET the block data. Always resolves: the parsed JSON on success, or
@@ -47,6 +49,12 @@
    * The timer is always cleared.
    */
   function fetchBlock(contextPath, blockId, demographicNo, fetchImpl, options) {
+    return getJson(contextPath + '/encounter/chartspace/block?id=' + encodeURIComponent(blockId) +
+      '&demographicNo=' + encodeURIComponent(demographicNo), fetchImpl, options);
+  }
+
+  /** GET url as fetchBlock describes: always resolves, to the JSON or {status: 'ERROR'}. */
+  function getJson(url, fetchImpl, options) {
     var doFetch = fetchImpl || (typeof root.fetch === 'function' ? root.fetch.bind(root) : null);
     var failure = { status: 'ERROR' };
     if (!doFetch) {
@@ -57,8 +65,6 @@
     var setTimer = opts.setTimeoutImpl || function (fn, ms) { return setTimeout(fn, ms); };
     var clearTimer = opts.clearTimeoutImpl || function (id) { clearTimeout(id); };
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
-    var url = contextPath + '/encounter/chartspace/block?id=' + encodeURIComponent(blockId) +
-      '&demographicNo=' + encodeURIComponent(demographicNo);
     var timerId = null;
 
     var deadline = new Promise(function (resolve) {
@@ -102,12 +108,39 @@
     });
   }
 
-  var api = { fetchBlock: fetchBlock, LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS };
+  /**
+   * GET several blocks in one request (ChartSpaceBlock2Action, ids=a,b,c): the page's first load
+   * asks for its boxes in a few requests rather than one each. Always resolves: an object of block
+   * id to that block's JSON, as fetchBlock would give it. A block the answer leaves out (an unknown
+   * id) and every block of a request that failed, timed out or did not answer JSON is
+   * {status: 'ERROR'}, so each box settles exactly as it would after a failed single request.
+   *
+   * The last two parameters exist for tests only, as for fetchBlock.
+   */
+  function fetchBlocks(contextPath, blockIds, demographicNo, fetchImpl, options) {
+    var ids = Array.isArray(blockIds) ? blockIds : [];
+    var opts = Object.assign({ timeoutMs: BATCH_TIMEOUT_MS }, options || {});
+    var url = contextPath + '/encounter/chartspace/block?ids=' + ids.map(encodeURIComponent).join(',')
+      + '&demographicNo=' + encodeURIComponent(demographicNo);
+    return getJson(url, fetchImpl, opts).then(function (result) {
+      var blocks = result && result.blocks && typeof result.blocks === 'object' ? result.blocks : {};
+      var out = {};
+      ids.forEach(function (id) {
+        var block = Object.prototype.hasOwnProperty.call(blocks, id) ? blocks[id] : null;
+        out[id] = block && typeof block === 'object' ? block : { status: 'ERROR' };
+      });
+      return out;
+    });
+  }
+
+  var api = { fetchBlock: fetchBlock, fetchBlocks: fetchBlocks, LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS,
+    BATCH_TIMEOUT_MS: BATCH_TIMEOUT_MS };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   } else {
     root.ChartSpace = root.ChartSpace || {};
     root.ChartSpace.fetchBlock = fetchBlock;
+    root.ChartSpace.fetchBlocks = fetchBlocks;
   }
 })(typeof window !== 'undefined' ? window : this);

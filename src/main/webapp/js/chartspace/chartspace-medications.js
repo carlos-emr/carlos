@@ -146,6 +146,8 @@
   }
 
   var api = {
+    // Loads through the shared block request, so the page may ask for it together with others.
+    batchable: true,
     id: 'medications',
     toViewModel: toViewModel,
     load: load,
