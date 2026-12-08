@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingFavorite;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -84,6 +86,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
     private final LoggedInInfo info = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final ProviderLabRoutingFavoritesDao favorites = mock(ProviderLabRoutingFavoritesDao.class);
+    private final HRMDocumentToDemographicDao hrmPatientLinks = mock(HRMDocumentToDemographicDao.class);
 
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> sessions;
@@ -129,7 +132,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private ReportReassign2Action action() {
-        return new ReportReassign2Action(security, favorites);
+        return new ReportReassign2Action(security, favorites, hrmPatientLinks);
     }
 
     private JsonNode json() throws Exception {
@@ -506,6 +509,99 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             routing.verifyNoInteractions();
             verifyNoInteractions(favorites);
+        }
+    }
+
+    /**
+     * A hospital report in the selection (issue #6990). The lab right says nothing about the HRM
+     * module or about the patient the report is filed to, so the action asks for what the HRM
+     * viewer's own "assign provider" asks, for the whole selection, before anything is routed.
+     */
+    @Nested
+    @DisplayName("a hospital report in the selection")
+    class HospitalReports {
+
+        private static final int PATIENT = 4410;
+
+        @BeforeEach
+        void postInboxSelection() {
+            request.setParameter("ajax", "yes");
+            post("{\"files\":[\"12:HL7\",\"77:HRM\"]}", "{\"providers\":[\"100001\"]}", null);
+        }
+
+        private void filedToPatient() {
+            HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+            link.setHrmDocumentId(77);
+            link.setDemographicNo(PATIENT);
+            when(hrmPatientLinks.findByHrmDocumentId(77)).thenReturn(List.of(link));
+        }
+
+        private void mayReadPatient(boolean chartOpen) {
+            when(security.isAllowedAccessToPatientRecord(info, PATIENT)).thenReturn(chartOpen);
+            when(security.hasPrivilege(info, "_demographic", "r", String.valueOf(PATIENT))).thenReturn(true);
+            when(security.hasPrivilege(info, "_hrm", "r", String.valueOf(PATIENT))).thenReturn(true);
+        }
+
+        @Test
+        @DisplayName("is routed with the rest of the selection for a user with HRM write access")
+        void shouldRouteWholeSelection_whenUserMayChangeTheHospitalReport() throws Exception {
+            when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+            filedToPatient();
+            mayReadPatient(true);
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(json().path("success").asBoolean()).isTrue();
+            assertThat(routedLabs()).hasSize(2);
+            assertThat(routedLabs().get(1)).containsExactly("77", "HRM");
+        }
+
+        @Test
+        @DisplayName("is routed without a patient check when it is filed to no patient")
+        void shouldRoute_whenHospitalReportIsFiledToNoPatient() throws Exception {
+            when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(routedLabs()).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("refuses the whole selection with 403 for a user without HRM write access")
+        void shouldRefuseWholeSelection_whenHrmWriteIsMissing() throws Exception {
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(json().path("success").asBoolean()).isFalse();
+            routing.verifyNoInteractions();
+            verifyNoInteractions(favorites);
+        }
+
+        @Test
+        @DisplayName("refuses the whole selection with 403 when the report is filed to a patient the user is locked out of")
+        void shouldRefuseWholeSelection_whenReportPatientIsNotReadable() throws Exception {
+            when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+            filedToPatient();
+            mayReadPatient(false);
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            routing.verifyNoInteractions();
+        }
+
+        @Test
+        @DisplayName("asks nothing of the HRM module when the selection holds no hospital report")
+        void shouldNotAskForHrmAccess_whenSelectionHoldsNoHospitalReport() throws Exception {
+            request.setParameter("flaggedLabs", "{\"files\":[\"12:HL7\",\"13:DOC\"]}");
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(security, never()).hasPrivilege(info, "_hrm", "w", null);
+            verifyNoInteractions(hrmPatientLinks);
         }
     }
 }

@@ -131,7 +131,9 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"HL7", "HRM", "Spire", "ALPHA", "TRUENORTH"})
+    // A hospital report is not filed through lab routing at all (issue #6990); its cases, the
+    // shared-number one included, are in CommonLabResultDataHospitalReportUnitTest.
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"HL7", "Spire", "ALPHA", "TRUENORTH"})
     void labWithSameNumericIdCannotDeactivateOrDeleteDocumentQueueLinks(String type) {
         ArrayList<String[]> selected = new ArrayList<>(); selected.add(new String[]{"42", type});
         try (var construction = mockConstruction(CommonLabResultData.class,

@@ -79,6 +79,12 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
     private ProviderLabRoutingDao routes;
     @Autowired
     private ProviderLabRoutingFavoritesDao favoritesDao;
+    @Autowired
+    private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao hrmPatientLinks;
+    @Autowired
+    private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao hrmDocuments;
+    @Autowired
+    private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao hrmRoutes;
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -127,7 +133,7 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
         if (files != null) request.setParameter("flaggedLabs", files);
         if (providers != null) request.setParameter("selectedProviders", providers);
         if (favorites != null) request.setParameter("selectedFavorites", favorites);
-        String result = new ReportReassign2Action(security, favoritesDao).execute();
+        String result = new ReportReassign2Action(security, favoritesDao, hrmPatientLinks).execute();
         em.flush();
         em.clear();
         return result;
@@ -158,6 +164,28 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
         assertThat(statusOf(MDS_LAB, "MDS", SENDER)).isEqualTo("N");
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/oscarMDS/ViewSegmentDisplay?segmentID=" + MDS_LAB + "&providerNo=" + SENDER);
+    }
+
+    @Test
+    @DisplayName("a selection of a lab and a hospital report routes each in its own table (issue #6990)")
+    void shouldRouteLabAndHospitalReportInTheirOwnTables_whenInboxPostsBoth() {
+        var report = new io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument();
+        report.setDescription("Issue 6990 synthetic hospital report");
+        hrmDocuments.persist(report);
+        em.flush();
+        int reportId = report.getId();
+        when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+        request.setParameter("ajax", "yes");
+
+        forward("/oscarMDS/ReportReassign", "{\"files\":[\"" + MDS_LAB + ":MDS\",\"" + reportId + ":HRM\"]}",
+                "{\"providers\":[\"" + RECIPIENT + "\"]}", null);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(statusOf(MDS_LAB, "MDS", RECIPIENT)).isEqualTo("N");
+        assertThat(hrmRoutes.findByHrmDocumentIdAndProviderNoList(reportId, RECIPIENT))
+                .singleElement().satisfies(row -> assertThat(row.getSignedOff()).isZero());
+        // The hospital report's number is not a lab number: no lab routing row may carry it.
+        assertThat(routes.findAllLabRoutingByIdandType(reportId, "HRM")).isEmpty();
     }
 
     @Test

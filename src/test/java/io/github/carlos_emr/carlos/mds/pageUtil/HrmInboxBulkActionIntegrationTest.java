@@ -1,0 +1,349 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.mds.pageUtil;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.pageUtil.FileLabs2Action;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The Inbox's bulk Forward and File for a hospital report, against the database (issue #6990).
+ *
+ * <p>The two Inbox actions run with the real routing code, the real HRM routing service and real
+ * commits; only the servlet context, the session lookup and the privilege decisions are stubbed.
+ * Each outcome is read back with the query the HRM inbox itself runs
+ * ({@code HRMDocumentToProviderDao.findForInbox} for unsigned reports), because the defect was
+ * that both actions reported success while that query's answer never changed.</p>
+ *
+ * @since 2026-12-08
+ */
+@Tag("integration")
+@Tag("lab")
+@Tag("hrm")
+@DisplayName("Inbox bulk Forward and File for a hospital report, against H2")
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
+
+    private static final String ACTING_PROVIDER = "984561";
+    private static final String RECIPIENT = "984562";
+    private static final String UNCLAIMED = "-1";
+    private static final int PATIENT = 984570;
+
+    @Autowired private HRMDocumentDao documents;
+    @Autowired private HRMDocumentToProviderDao routes;
+    @Autowired private HRMDocumentToDemographicDao patientLinks;
+    @Autowired private ProviderLabRoutingDao labRoutes;
+    @Autowired private ProviderLabRoutingFavoritesDao favoritesDao;
+    @Autowired private PlatformTransactionManager transactions;
+    @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
+
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final Map<String, Object> originals = new LinkedHashMap<>();
+    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<LoggedInInfo> sessions;
+    private TransactionTemplate tx;
+    private Integer reportId;
+
+    @BeforeEach
+    void fixture() {
+        tx = new TransactionTemplate(transactions);
+        reportId = tx.execute(status -> {
+            HRMDocument document = new HRMDocument();
+            document.setDescription("Issue 6990 synthetic hospital report");
+            documents.persist(document);
+            return document.getId();
+        });
+        // CommonLabResultData resolves these once, when the class loads. A unit test in the same
+        // Surefire fork may have loaded it under a mocked Spring context.
+        for (String field : new String[]{"securityInfoManager", "providerLabRoutingDao"}) {
+            originals.put(field, ReflectionTestUtils.getField(CommonLabResultData.class, field));
+        }
+        ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
+        ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", labRoutes);
+
+        servlet = mockStatic(ServletActionContext.class);
+        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        sessions = mockStatic(LoggedInInfo.class);
+        sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
+        when(user.getLoggedInProviderNo()).thenReturn(ACTING_PROVIDER);
+        when(security.hasPrivilege(user, "_lab", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(true);
+        request.setMethod("POST");
+        request.setContextPath("/carlos");
+    }
+
+    @AfterEach
+    void removeFixtures() {
+        if (sessions != null) sessions.close();
+        if (servlet != null) servlet.close();
+        originals.forEach((field, value) -> ReflectionTestUtils.setField(CommonLabResultData.class, field, value));
+        if (reportId != null) {
+            tx.executeWithoutResult(status -> {
+                for (String entity : new String[]{"HRMDocumentToProvider", "HRMDocumentToDemographic"}) {
+                    em.createQuery("DELETE FROM " + entity + " WHERE hrmDocumentId = :id")
+                            .setParameter("id", reportId).executeUpdate();
+                }
+                em.createQuery("DELETE FROM ProviderLabRoutingModel WHERE labNo = :id AND labType = 'HRM'")
+                        .setParameter("id", reportId).executeUpdate();
+                documents.remove(reportId);
+            });
+        }
+    }
+
+    private void routedTo(String providerNo) {
+        tx.executeWithoutResult(status -> {
+            HRMDocumentToProvider row = new HRMDocumentToProvider();
+            row.setHrmDocumentId(reportId);
+            row.setProviderNo(providerNo);
+            row.setSignedOff(0);
+            routes.persist(row);
+        });
+    }
+
+    /** Files the report to a patient whose chart the user is, or is not, locked out of. */
+    private void filedToPatient(boolean chartOpen) {
+        tx.executeWithoutResult(status -> {
+            HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+            link.setHrmDocumentId(reportId);
+            link.setDemographicNo(PATIENT);
+            patientLinks.persist(link);
+        });
+        when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(chartOpen);
+        when(security.hasPrivilege(user, "_demographic", "r", String.valueOf(PATIENT))).thenReturn(true);
+        when(security.hasPrivilege(user, "_hrm", "r", String.valueOf(PATIENT))).thenReturn(true);
+    }
+
+    private String selected() {
+        return "{\"files\":[\"" + reportId + ":HRM\"]}";
+    }
+
+    private void forwardTo(String providerNo) {
+        request.setRequestURI("/carlos/oscarMDS/ReportReassign");
+        request.setParameter("ajax", "yes");
+        request.setParameter("flaggedLabs", selected());
+        request.setParameter("selectedProviders", "{\"providers\":[\"" + providerNo + "\"]}");
+        new ReportReassign2Action(security, favoritesDao, patientLinks).execute();
+    }
+
+    private void file() {
+        request.setRequestURI("/carlos/oscarMDS/FileLabs");
+        request.setParameter("flaggedLabs", selected());
+        new FileLabs2Action().execute();
+    }
+
+    /** Whether the provider's HRM inbox (unsigned reports) lists the report: the inbox's own query. */
+    private boolean inInboxOf(String providerNo) {
+        return Boolean.TRUE.equals(tx.execute(status -> routes
+                .findForInbox(providerNo, null, null, null, null, 2, 0, false, 0, 0, null).stream()
+                .anyMatch(row -> reportId.equals(row.getHrmDocumentId()))));
+    }
+
+    private List<HRMDocumentToProvider> routingRows() {
+        return routingRowsOf(reportId);
+    }
+
+    private List<HRMDocumentToProvider> routingRowsOf(int report) {
+        return tx.execute(status -> List.copyOf(routes.findByHrmDocumentId(report)));
+    }
+
+    private boolean hasLabRoutingRow() {
+        return Boolean.TRUE.equals(tx.execute(status -> !labRoutes.findAllLabRoutingByIdandType(reportId, "HRM").isEmpty()));
+    }
+
+    @Test
+    @DisplayName("Forward puts the report in the recipient's HRM inbox and leaves the sender's alone")
+    void shouldListReportInRecipientInbox_whenForwardedFromInbox() throws Exception {
+        routedTo(ACTING_PROVIDER);
+        assertThat(inInboxOf(RECIPIENT)).isFalse();
+
+        forwardTo(RECIPIENT);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+        assertThat(inInboxOf(RECIPIENT)).isTrue();
+        assertThat(inInboxOf(ACTING_PROVIDER)).isTrue();
+        assertThat(hasLabRoutingRow()).as("a lab routing row for a hospital report").isFalse();
+    }
+
+    @Test
+    @DisplayName("Forward of an unclaimed report hands it to the recipient")
+    void shouldMoveUnclaimedReportToRecipient_whenForwardedFromInbox() throws Exception {
+        routedTo(UNCLAIMED);
+
+        forwardTo(RECIPIENT);
+
+        assertThat(inInboxOf(RECIPIENT)).isTrue();
+        assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo).containsExactly(RECIPIENT);
+    }
+
+    @Test
+    @DisplayName("Forward twice does not add a second row for the recipient")
+    void shouldNotDuplicateRecipientRow_whenForwardedTwice() throws Exception {
+        routedTo(ACTING_PROVIDER);
+
+        forwardTo(RECIPIENT);
+        forwardTo(RECIPIENT);
+
+        assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo)
+                .containsExactlyInAnyOrder(ACTING_PROVIDER, RECIPIENT);
+    }
+
+    @Test
+    @DisplayName("Forward is refused with 403 and routes nothing without HRM write access")
+    void shouldRouteNothing_whenForwardingUserLacksHrmWrite() throws Exception {
+        routedTo(ACTING_PROVIDER);
+        when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(false);
+
+        forwardTo(RECIPIENT);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(inInboxOf(RECIPIENT)).isFalse();
+    }
+
+    @Test
+    @DisplayName("Forward of a report that does not exist fails and creates no routing row")
+    void shouldCreateNoRoutingRow_whenForwardedReportDoesNotExist() throws Exception {
+        int missing = reportId + 100_000;
+        request.setRequestURI("/carlos/oscarMDS/ReportReassign");
+        request.setParameter("ajax", "yes");
+        request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
+        request.setParameter("selectedProviders", "{\"providers\":[\"" + RECIPIENT + "\"]}");
+
+        new ReportReassign2Action(security, favoritesDao, patientLinks).execute();
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(routingRowsOf(missing)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("File signs every one of the acting provider's rows off, so the report leaves their inbox")
+    void shouldRemoveReportFromActingProvidersInbox_whenFiledFromInbox() throws Exception {
+        // Two rows for one provider: the table has no unique key, and one left unsigned keeps
+        // the report listed.
+        routedTo(ACTING_PROVIDER);
+        routedTo(ACTING_PROVIDER);
+        routedTo(RECIPIENT);
+        assertThat(inInboxOf(ACTING_PROVIDER)).isTrue();
+
+        file();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+        assertThat(inInboxOf(ACTING_PROVIDER)).isFalse();
+        assertThat(inInboxOf(RECIPIENT)).as("another provider's copy").isTrue();
+        assertThat(routingRows()).filteredOn(row -> ACTING_PROVIDER.equals(row.getProviderNo()))
+                .hasSize(2).allSatisfy(row -> {
+                    assertThat(row.getSignedOff()).isEqualTo(1);
+                    assertThat(row.getSignedOffTimestamp()).isNotNull();
+                });
+        assertThat(hasLabRoutingRow()).as("a lab status row for a hospital report").isFalse();
+    }
+
+    @Test
+    @DisplayName("File of a report filed to a readable patient signs it off")
+    void shouldSignOff_whenFiledReportBelongsToAReadablePatient() throws Exception {
+        routedTo(ACTING_PROVIDER);
+        filedToPatient(true);
+
+        file();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(inInboxOf(ACTING_PROVIDER)).isFalse();
+    }
+
+    @Test
+    @DisplayName("File is refused with 403 and signs nothing off without HRM write access")
+    void shouldLeaveReportInInbox_whenFilingUserLacksHrmWrite() throws Exception {
+        routedTo(ACTING_PROVIDER);
+        when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(false);
+
+        file();
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("\"success\":false", "\"accepted\":false");
+        assertThat(inInboxOf(ACTING_PROVIDER)).isTrue();
+    }
+
+    @Test
+    @DisplayName("File is refused with 403 when the report is filed to a patient the user is locked out of")
+    void shouldLeaveReportInInbox_whenFiledReportBelongsToALockedChart() throws Exception {
+        routedTo(ACTING_PROVIDER);
+        filedToPatient(false);
+
+        file();
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(inInboxOf(ACTING_PROVIDER)).isTrue();
+    }
+
+    @Test
+    @DisplayName("File of a report that does not exist is refused and creates no sign-off row")
+    void shouldCreateNoSignOffRow_whenFiledReportDoesNotExist() throws Exception {
+        int missing = reportId + 100_000;
+        request.setRequestURI("/carlos/oscarMDS/FileLabs");
+        request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
+
+        new FileLabs2Action().execute();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(routingRowsOf(missing)).isEmpty();
+    }
+}

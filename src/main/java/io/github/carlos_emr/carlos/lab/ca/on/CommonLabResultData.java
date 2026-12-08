@@ -44,9 +44,12 @@ import io.github.carlos_emr.carlos.utility.*;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.labs.LabIdAndType;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -875,9 +878,16 @@ public class CommonLabResultData {
             var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
             transaction.executeWithoutResult(status -> {
-                versions.stream().map(ForwardVersion::id).distinct().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
+                // Hospital reports have their own numbers and their own routing table, so they
+                // take the report lock of that table and never the lab routing lock.
+                versions.stream().filter(version -> !LabResultData.HRM.equals(version.type()))
+                        .map(ForwardVersion::id).distinct().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
+                List<Integer> hospitalReports = versions.stream().filter(version -> LabResultData.HRM.equals(version.type()))
+                        .map(ForwardVersion::id).distinct().sorted().toList();
+                for (Integer report : hospitalReports) forwardHrmReport(report, providersArray);
                 ProviderLabRouting routing = new ProviderLabRouting();
                 for (ForwardVersion version : versions) {
+                    if (LabResultData.HRM.equals(version.type())) continue;
                     for (String provider : providersArray) routing.routeMagic(version.id(), provider, version.type());
                     for (ProviderLabRoutingModel unassigned : providerLabRoutingDao.findByLabNoAndLabTypeAndProviderNo(
                             version.id(), version.type(), "0")) {
@@ -891,6 +901,28 @@ public class CommonLabResultData {
             l.error("exception in CommonLabResultData.updateLabRouting()", e);
             return false;
         }
+    }
+
+    /**
+     * Forwards one hospital report, the way the HRM viewer's "assign provider" does (issue #6990).
+     *
+     * <p>The HRM inbox is read from {@code HRMDocumentToProvider} alone. A {@code providerLabRouting}
+     * row for a hospital report is read by nothing, so writing one, as this path did for every
+     * type, reported a forward that reached nobody. The recipient's own HRM forwarding rules apply
+     * and the report's unclaimed rows are dropped, as for any assignment.</p>
+     *
+     * <p>Joins the caller's transaction and holds the report row until it ends. The caller has
+     * authorized the change ({@code HRMReportAccess.requireWrite}).</p>
+     *
+     * @throws IllegalArgumentException when the report does not exist: a routing row for no
+     *         report breaks every later inbox load for its provider
+     */
+    private static void forwardHrmReport(int report, String[] providers) {
+        if (SpringUtils.getBean(HRMDocumentDao.class).findForUpdate(report) == null) {
+            throw new IllegalArgumentException("HRM report does not exist");
+        }
+        HrmProviderRoutingService routing = SpringUtils.getBean(HrmProviderRoutingService.class);
+        for (String provider : providers) routing.assignProvider(report, provider);
     }
 
     public static boolean fileLabs(ArrayList<String[]> flaggedLabs, LoggedInInfo loggedInInfo) {
@@ -918,6 +950,7 @@ public class CommonLabResultData {
                 throw new IllegalArgumentException("Invalid filing selection");
             }
             if ("DOC".equals(selection[1])) requireDocumentFilingAccess(info, Integer.parseInt(selection[0]));
+            if (LabResultData.HRM.equals(selection[1])) requireHrmFilingAccess(info, Integer.parseInt(selection[0]));
         }
         CommonLabResultData data = new CommonLabResultData();
         java.util.Map<String, String> cmlChains = new java.util.HashMap<>();
@@ -936,6 +969,11 @@ public class CommonLabResultData {
                 }
                 if ("CML".equals(selection[1])) {
                     fileCmlChain(cmlChains.get(selection[0]), provider);
+                    committed = true;
+                    continue;
+                }
+                if (LabResultData.HRM.equals(selection[1])) {
+                    fileHrmReport(Integer.parseInt(selection[0]), provider, info);
                     committed = true;
                     continue;
                 }
@@ -988,6 +1026,52 @@ public class CommonLabResultData {
                 io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(
                         securityInfoManager, info, String.valueOf(queue.getQueueId()));
             }
+        }
+    }
+
+    /**
+     * A hospital report is changed from the Inbox under the HRM viewer's rules: {@code _hrm} write
+     * and read access to every patient it is filed to. A caller with no authenticated user cannot
+     * be decided for and is refused.
+     */
+    private static void requireHrmFilingAccess(LoggedInInfo info, int report) {
+        HRMReportAccess.requireWrite(securityInfoManager, SpringUtils.getBean(HRMDocumentToDemographicDao.class), info, report);
+    }
+
+    /**
+     * Files one hospital report: the acting provider signs it off, as the HRM viewer's "Sign-Off"
+     * does (issue #6990).
+     *
+     * <p>The HRM inbox lists the reports whose {@code HRMDocumentToProvider} row is unsigned. The
+     * lab status this path used to write for every type lives in {@code providerLabRouting},
+     * which the HRM inbox never reads, so the report came back on the next refresh.</p>
+     *
+     * <p>One transaction per report, holding the report row. Access is decided again under that
+     * lock, because the report can be matched to another patient between the selection check and
+     * this write.</p>
+     */
+    private static void fileHrmReport(int report, String provider, LoggedInInfo info) {
+        var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        transaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        int[] completion = {-1};
+        try {
+            transaction.executeWithoutResult(status -> {
+                completion[0] = org.springframework.transaction.support.TransactionSynchronization.STATUS_UNKNOWN;
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override public void afterCompletion(int result) { completion[0] = result; }
+                        });
+                if (SpringUtils.getBean(HRMDocumentDao.class).findForUpdate(report) == null) {
+                    throw new IllegalArgumentException("HRM report does not exist");
+                }
+                requireHrmFilingAccess(info, report);
+                SpringUtils.getBean(HrmProviderRoutingService.class).setSignedOff(report, provider, 1, new Date());
+            });
+        } catch (RuntimeException failure) {
+            // Refused or rolled back is safe to report as not filed; an unknown commit outcome is not.
+            throw new FilingFailure(failure, completion[0] != -1
+                    && completion[0] != org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
         }
     }
 

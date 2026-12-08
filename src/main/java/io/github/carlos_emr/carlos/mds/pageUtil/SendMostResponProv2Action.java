@@ -48,7 +48,10 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 
 /**
  * @author jackson
@@ -61,8 +64,22 @@ public class SendMostResponProv2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    private DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final DemographicManager demographicManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+
+    /** Struts builds this action with its no-arg constructor; the beans are resolved here once. */
+    public SendMostResponProv2Action() {
+        this(SpringUtils.getBean(DemographicManager.class), SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(HRMDocumentToDemographicDao.class));
+    }
+
+    SendMostResponProv2Action(DemographicManager demographicManager, SecurityInfoManager securityInfoManager,
+                              HRMDocumentToDemographicDao hrmDocumentToDemographicDao) {
+        this.demographicManager = demographicManager;
+        this.securityInfoManager = securityInfoManager;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+    }
 
     public String execute()
             throws ServletException, IOException {
@@ -97,6 +114,16 @@ public class SendMostResponProv2Action extends ActionSupport {
             }
             String mrp = demog.getProviderNo();
             //MiscUtils.getLogger().info(mrp);
+            // A hospital report is routed under the HRM viewer's rules, as in ReportReassign2Action.
+            if (LabResultData.HRM.equals(docLabType)) {
+                Integer report = HRMReportAccess.number(docLabId);
+                if (report == null) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                HRMReportAccess.requireWrite(securityInfoManager, hrmDocumentToDemographicDao,
+                        LoggedInInfo.getLoggedInInfoFromSession(request), report);
+            }
             String[] la = new String[]{docLabId, docLabType};
             listFlaggedLabs.add(la);
             CommonLabResultData.updateLabRouting(listFlaggedLabs, mrp);

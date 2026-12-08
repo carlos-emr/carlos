@@ -49,6 +49,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingFavorite;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -81,8 +83,12 @@ import org.apache.struts2.ServletActionContext;
  * routes nothing (issue #4558: the lab pages posted bare id lists and every one of them was
  * dropped, while one shared array let a failed provider parse route the lab to the favourites).
  *
+ * <p><b>Hospital reports.</b> An {@code HRM} entry is routed in the HRM module's own table, through
+ * the service the HRM viewer's "assign provider" uses, and only for a user who could assign it
+ * there ({@link HRMReportAccess#requireWrite}); see {@link CommonLabResultData#updateLabRouting}.
+ *
  * <p><b>Response.</b> {@code ajax=yes} (the Inbox) answers JSON {@code {"success":..,"files":[..]}}:
- * 200 routed, 400 refused before any write, 500 routing failed. A page post answers a redirect to
+ * 200 routed, 400 or 403 refused before any write, 500 routing failed. A page post answers a redirect to
  * the page it came from: the lab page's own display for the routed lab, or the patient lab list
  * for {@code oscarMDS/ReportReassign}. The redirect target is chosen from a fixed table by route,
  * never from the request, so it is always a same-origin application path.
@@ -113,15 +119,19 @@ public class ReportReassign2Action extends ActionSupport {
     private final Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final ProviderLabRoutingFavoritesDao favoritesDao;
+    private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
 
     /** Struts builds this action with its no-arg constructor; the beans are resolved here once. */
     public ReportReassign2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ProviderLabRoutingFavoritesDao.class));
+        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ProviderLabRoutingFavoritesDao.class),
+                SpringUtils.getBean(HRMDocumentToDemographicDao.class));
     }
 
-    ReportReassign2Action(SecurityInfoManager securityInfoManager, ProviderLabRoutingFavoritesDao favoritesDao) {
+    ReportReassign2Action(SecurityInfoManager securityInfoManager, ProviderLabRoutingFavoritesDao favoritesDao,
+                          HRMDocumentToDemographicDao hrmDocumentToDemographicDao) {
         this.securityInfoManager = securityInfoManager;
         this.favoritesDao = favoritesDao;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
     }
 
     /** A request the action refuses before any write; its message never reaches the browser. */
@@ -160,6 +170,20 @@ public class ReportReassign2Action extends ActionSupport {
         } catch (InvalidSelection invalid) {
             logger.warn("Lab forward refused: {}", invalid.getMessage());
             return refuse(ajax, HttpServletResponse.SC_BAD_REQUEST);
+        }
+        // A hospital report is forwarded under the HRM viewer's rules, decided for the whole
+        // selection before anything is routed (issue #6990): _hrm write, and read access to every
+        // patient the report is filed to. The _lab right above does not speak for either.
+        try {
+            for (String[] lab : labs) {
+                if (LabResultData.HRM.equals(lab[1])) {
+                    HRMReportAccess.requireWrite(securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo,
+                            Integer.parseInt(lab[0]));
+                }
+            }
+        } catch (SecurityException denied) {
+            logger.warn("Lab forward refused: a hospital report in the selection is not this user's to forward");
+            return refuse(ajax, HttpServletResponse.SC_FORBIDDEN);
         }
         logger.debug("Forwarding {} lab(s) to {} provider(s)", labs.size(), providers.length);
 

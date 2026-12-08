@@ -72,13 +72,15 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private DemographicManager demographics;
+    private SecurityInfoManager security;
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedStatic<CommonLabResultData> routing;
 
     @BeforeEach
     void setUp() {
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_lab"), eq("w"), isNull())).thenReturn(true);
         demographics = createAndRegisterMock(DemographicManager.class);
         Demographic patient = new Demographic();
@@ -152,6 +154,48 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenParameterMissing() throws Exception {
         request.setMethod("POST");
         request.removeParameter("docLabId");
+
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString()), never());
+    }
+    // A hospital report is routed under the HRM viewer's rules (issue #6990).
+
+    @Test
+    @DisplayName("should refuse a hospital report for a user without HRM write access and route nothing")
+    void shouldRefuseHospitalReport_whenHrmWriteIsMissing() {
+        request.setMethod("POST");
+        request.setParameter("docLabType", "HRM");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SendMostResponProv2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_hrm)");
+
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString()), never());
+    }
+
+    @Test
+    @DisplayName("should route a hospital report to the patient's MRP for a user with HRM write access")
+    @SuppressWarnings("unchecked")
+    void shouldRouteHospitalReportToMrp_whenUserHoldsHrmWrite() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("docLabType", "HRM");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
+
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        routing.verify(() -> CommonLabResultData.updateLabRouting(
+                argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "HRM".equals(labs.get(0)[1])),
+                eq("999001")));
+    }
+
+    @Test
+    @DisplayName("should answer 400 and route nothing for a hospital report id that is not a number")
+    void shouldAnswerBadRequest_whenHospitalReportIdIsNotANumber() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("docLabType", "HRM");
+        request.setParameter("docLabId", "seventy-seven");
 
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 

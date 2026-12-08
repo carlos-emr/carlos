@@ -159,6 +159,30 @@ public final class HRMReportAccess {
     }
 
     /**
+     * Refuses a change to a report unless the user could make it in the HRM viewer.
+     *
+     * <p>The viewer's modify route asks for {@code _hrm} write and for read access to every
+     * patient the report is filed to. The Inbox's bulk Forward and File reach the same report
+     * through the lab routes, whose own right is {@code _lab} write, so they ask here for each
+     * HRM report they name (issue #6990): the report must not be easier to change from the list
+     * than from its own page.</p>
+     *
+     * @param security the privilege service
+     * @param linkDao the report-to-patient links
+     * @param user the logged-in user; {@code null} is refused
+     * @param hrmDocumentId the report
+     * @throws SecurityException when the user lacks {@code _hrm} write, or may not read a patient
+     *         the report is filed to; neither message names a patient or a report
+     */
+    public static void requireWrite(SecurityInfoManager security, HRMDocumentToDemographicDao linkDao,
+                                    LoggedInInfo user, int hrmDocumentId) {
+        if (user == null || !security.hasPrivilege(user, HRM, SecurityInfoManager.WRITE, null)) {
+            throw new SecurityException("missing required sec object (_hrm)");
+        }
+        requireReport(security, linkDao, user, hrmDocumentId);
+    }
+
+    /**
      * The refusal the HRM actions throw. The document package maps a {@link SecurityException} to
      * the 403 security page; the message carries no identifier.
      *

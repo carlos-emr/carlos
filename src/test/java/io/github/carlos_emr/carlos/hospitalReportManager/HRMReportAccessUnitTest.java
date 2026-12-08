@@ -210,4 +210,52 @@ class HRMReportAccessUnitTest {
     void shouldReadNoNumber_whenValueIsNotAnInteger(String value) {
         assertThat(HRMReportAccess.number(value)).isNull();
     }
+
+    // requireWrite: what the Inbox's bulk Forward and File ask for a hospital report (issue #6990).
+
+    @Test
+    @DisplayName("should permit a change for a user with HRM write and a readable patient")
+    void shouldPermitChange_whenUserHoldsHrmWriteAndPatientIsReadable() {
+        permit(PATIENT);
+        when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(true);
+        when(links.findByHrmDocumentId(7)).thenReturn(List.of(link(PATIENT)));
+
+        HRMReportAccess.requireWrite(security, links, user, 7);
+
+        verify(links).findByHrmDocumentId(7);
+    }
+
+    @Test
+    @DisplayName("should refuse a change without HRM write, before the report's patients are looked up")
+    void shouldRefuseChangeBeforePatientLookup_whenHrmWriteIsMissing() {
+        permit(PATIENT);
+
+        assertThatThrownBy(() -> HRMReportAccess.requireWrite(security, links, user, 7))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_hrm)");
+
+        verifyNoInteractions(links);
+    }
+
+    @Test
+    @DisplayName("should refuse a change to a report filed to a patient the user is locked out of")
+    void shouldRefuseChange_whenPatientIsLocked() {
+        permit(PATIENT);
+        when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(false);
+        when(links.findByHrmDocumentId(7)).thenReturn(List.of(link(PATIENT)));
+
+        assertThatThrownBy(() -> HRMReportAccess.requireWrite(security, links, user, 7))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required patient read access");
+    }
+
+    @Test
+    @DisplayName("should refuse a change when no user is logged in, without asking for any privilege")
+    void shouldRefuseChange_whenNoUserIsLoggedIn() {
+        assertThatThrownBy(() -> HRMReportAccess.requireWrite(security, links, null, 7))
+                .isInstanceOf(SecurityException.class);
+
+        verifyNoInteractions(security, links);
+    }
 }

@@ -904,8 +904,29 @@ function bulkInboxAction(url, filelabs) {
 
                 jQuery("#dialog").dialog("close");
             }
+        },
+        error: function (xhr) {
+            // Nothing left the list. Say so: a refused File or Forward used to look like a
+            // click that did nothing (issue #6990).
+            alert(bulkInboxFailureMessage(url, xhr));
         }
     });
+}
+
+// What to tell the user when a bulk File or Forward was refused or failed. The filing route
+// answers "accepted" when part of the selection may already be filed; that must not be retried
+// without looking at the list again.
+function bulkInboxFailureMessage(url, xhr) {
+    const done = url.includes("FileLabs") ? "filed" : "forwarded";
+    const reply = xhr && xhr.responseJSON ? xhr.responseJSON : {};
+    if (reply.accepted === true) {
+        return "Some of the selected items may have been " + done + ". Refresh the inbox before trying again.";
+    }
+    if (xhr && xhr.status === 403) {
+        return "The selected items were not " + done + ". Your account does not have access to one or more of them."
+            + " Hospital reports need HRM write access.";
+    }
+    return "The selected items were not " + done + ". Please try again.";
 }
 
 function isRowShown(rowid) {
