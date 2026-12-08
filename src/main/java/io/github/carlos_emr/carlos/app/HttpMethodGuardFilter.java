@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -508,12 +509,18 @@ public class HttpMethodGuardFilter implements Filter {
         }
         path = normalizePath(path);
 
-        if (path.endsWith(".jsp")) {
-            if (isMutatorJsp(path, httpRequest)) {
-                blockRequest(httpRequest, httpResponse, path);
-                return;
-            }
-        } else if (isActionPath(path) && isMutatorAction(path, httpRequest)) {
+        boolean mutator;
+        try {
+            mutator = path.endsWith(".jsp")
+                    ? isMutatorJsp(path, httpRequest)
+                    : isActionPath(path) && isMutatorAction(path, httpRequest);
+        } catch (InvalidParameterException malformed) {
+            // Judging the route reads the request's parameters, and the container refuses to
+            // decode a stray "%". The request is answered here; nothing downstream runs (#6991).
+            MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+            return;
+        }
+        if (mutator) {
             blockRequest(httpRequest, httpResponse, path);
             return;
         }
