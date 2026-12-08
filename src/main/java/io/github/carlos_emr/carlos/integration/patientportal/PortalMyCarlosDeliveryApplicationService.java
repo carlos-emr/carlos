@@ -247,7 +247,7 @@ public final class PortalMyCarlosDeliveryApplicationService {
                 .findByClinicPatientForUpdate(runtime.current().clinic, patient)
                 .map(binding -> runtime.outbox().sendingStopped(runtime.current().clinic, binding.recipientId())).orElse(false));
         if (stopped) throw new SendingStopped();
-        var existing =transactions.withApprovalState(() -> runtime.outbox().findForDelivery(runtime.current().clinic, deliveryId));
+        var existing = transactions.withApprovalState(() -> runtime.outbox().findForDelivery(runtime.current().clinic, deliveryId));
         long rowId;
         if (!existing.isEmpty()) {
             if (existing.size() != 1) throw unavailable();
@@ -306,7 +306,10 @@ public final class PortalMyCarlosDeliveryApplicationService {
      * collection is applied (and that patient's copies fenced) before anything is staged or uploaded. Best effort:
      * the portal enforces the stop itself (409 {@code sending_stopped}), so a feed that is busy, quarantined or
      * unreachable, or a collection the database refuses, leaves the send to that refusal rather than failing it
-     * here. Other failures (a security refusal, a programming error) still end the send.
+     * here. That includes every {@link IllegalStateException} from {@code poll()}: a disabled or changed
+     * configuration, a lost writer lease, a binding that needs reconciliation, and also a sync service wired
+     * without its own transaction boundary, which is a programming error but leaves the portal's refusal in place
+     * all the same. Other failures (a security refusal, any other runtime error) still end the send.
      */
     static void latestStop(PortalMyCarlosDeliverySyncService sync) {
         try { sync.poll(); }
