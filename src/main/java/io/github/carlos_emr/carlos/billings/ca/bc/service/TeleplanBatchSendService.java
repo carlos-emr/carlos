@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
+import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Date;
@@ -155,11 +156,12 @@ public class TeleplanBatchSendService {
 
     /**
      * Uploads the batch's claim file to Teleplan and returns Teleplan's reply, or {@code null} for none. Throws
-     * {@link TeleplanNotSentException} only when nothing reached Teleplan.
+     * {@link TeleplanNotSentException} only when nothing reached Teleplan; any other {@link IOException} or runtime
+     * failure leaves it unknown whether Teleplan received the batch.
      */
     @FunctionalInterface
     public interface BatchUpload {
-        TeleplanResponse upload() throws Exception;
+        TeleplanResponse upload() throws IOException;
     }
 
     /**
@@ -224,7 +226,7 @@ public class TeleplanBatchSendService {
             // Settled: this upload sent nothing. An earlier unconfirmed upload stays on record.
             records.delete(List.of(thisUpload.id()));
             return SendResult.of(Outcome.NOT_SENT);
-        } catch (Exception e) {
+        } catch (IOException | RuntimeException e) {
             // The request may have reached Teleplan before it failed (a timeout waiting for the reply), so this is
             // not a refusal: the batch stays unsent and the user is asked to check with MSP.
             log.warn("Teleplan upload failed; whether Teleplan received the batch is unknown: {}",

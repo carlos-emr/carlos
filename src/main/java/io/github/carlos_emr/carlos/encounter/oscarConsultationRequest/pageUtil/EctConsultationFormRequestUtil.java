@@ -476,7 +476,6 @@ public class EctConsultationFormRequestUtil {
             specFax = ps.getFaxNumber();
             specAddr = ps.getStreetAddress();
             specEmail = ps.getEmailAddress();
-            MiscUtils.getLogger().debug("getting Null" + specEmail + "<");
             if (specPhone == null || specPhone.equals("null")) {
                 specPhone = "";
             }

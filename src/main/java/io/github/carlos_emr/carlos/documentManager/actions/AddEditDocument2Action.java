@@ -557,7 +557,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                 // The note names and links the document saved above, not the clinic's newest one:
                 // the newest belongs to whoever uploaded last, so two uploads at once put each
                 // note on the other patient's document (#6927).
-                String docDesc = newDoc.getDescription();
+                String savedDescription = newDoc.getDescription();
 
                 CaseManagementNote cmn = new CaseManagementNote();
                 cmn.setUpdate_date(now);
@@ -579,7 +579,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                     provLastName = provider.getLastName();
                 }
 
-                String strNote = "Document" + " " + docDesc + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
+                String strNote = "Document" + " " + savedDescription + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
 
                 cmn.setNote(strNote);
                 cmn.setSigned(true);

@@ -133,7 +133,7 @@ public final class ApCacheLookupParameterResolver {
             // Integer.valueOf, not a digits-only match: the page passes Integer.valueOf(demographic_no)
             // to the query, so this is the patient whose rows it would read.
             patient = Integer.valueOf(demographicNo);
-        } catch (NumberFormatException notANumber) {
+        } catch (NumberFormatException _) {
             return false;
         }
         if (patient <= 0) {
@@ -152,7 +152,7 @@ public final class ApCacheLookupParameterResolver {
         }
         try {
             return SpringUtils.getBean(EFormDataDao.class).find(Integer.valueOf(fdid));
-        } catch (NumberFormatException tooLarge) {
+        } catch (NumberFormatException _) {
             return null;
         }
     }

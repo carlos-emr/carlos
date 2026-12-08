@@ -75,7 +75,9 @@ public class TeleplanAPI {
     public static String ExternalActionGetAscii = "AgetAscii";
     public static String ExternalActionGetAsciiMF = "AgetAsciiMF";
     public static String ExternalActionPutAscii = "AputAscii";
-    public static String ExternalActionPutRemit = "AputRemit";
+    /** The broker action that uploads a claim file (both upload calls below send it). */
+    private static final String PUT_REMIT_ACTION = "AputRemit";
+    public static String ExternalActionPutRemit = PUT_REMIT_ACTION;
     public static String ExternalActionCheckE45 = "AcheckE45";
 
 
@@ -151,7 +153,7 @@ public class TeleplanAPI {
     private TeleplanResponse processRequest(String url, Map<String, Object> parts) {
         try {
             return processRequest(url, parts, false);
-        } catch (TeleplanNotSentException unreachable) {
+        } catch (TeleplanNotSentException _) {
             // Not thrown when reportNotSent is false.
             return null;
         }
@@ -451,7 +453,7 @@ public class TeleplanAPI {
      */
     public TeleplanResponse putMSPFile(File f) throws FileNotFoundException {
         Map<String, Object> parts = new HashMap<>();
-        parts.put("ExternalAction", "AputRemit");
+        parts.put("ExternalAction", PUT_REMIT_ACTION);
         parts.put("submitFile", f);
         return processRequest(CONTACT_URL, parts);
 //
@@ -487,7 +489,7 @@ public class TeleplanAPI {
      */
     public TeleplanResponse putMSPFileForSend(File f) throws TeleplanNotSentException {
         Map<String, Object> parts = new HashMap<>();
-        parts.put("ExternalAction", "AputRemit");
+        parts.put("ExternalAction", PUT_REMIT_ACTION);
         parts.put("submitFile", f);
         return processRequest(CONTACT_URL, parts, true);
     }

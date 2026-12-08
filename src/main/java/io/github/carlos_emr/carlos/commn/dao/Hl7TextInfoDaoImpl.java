@@ -427,9 +427,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         String oneRowPerLabSql = " GROUP BY info.lab_no ";
         // The Normal/Abnormal choice for the shapes that list one patient's labs, which applied
         // neither: a provider filtering a patient's inbox to Abnormal saw every lab.
-        String abnormalSql = isAbnormal == null ? ""
-                : isAbnormal ? " AND info.result_status = 'A' "
-                : " AND (info.result_status IS NULL OR info.result_status != 'A') ";
+        String abnormalSql = abnormalFilterSql(isAbnormal);
 
         if (mixLabsAndDocs) {
             if ("0".equals(demographicNo)) {
@@ -636,6 +634,21 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         if (patientHealthNumber != null && sql.contains(":patientHealthNumber")) query.setParameter("patientHealthNumber", "%" + patientHealthNumber + "%");
 
         return query.getResultList();
+    }
+
+    /**
+     * The Normal/Abnormal filter for the shapes that list one patient's labs.
+     *
+     * @param isAbnormal {@code true} for abnormal labs only, {@code false} for normal ones only (a
+     *                   lab with no result status counts as normal), {@code null} for both
+     * @return a fixed SQL fragment, empty when both are wanted
+     */
+    private static String abnormalFilterSql(Boolean isAbnormal) {
+        if (isAbnormal == null) {
+            return "";
+        }
+        return isAbnormal ? " AND info.result_status = 'A' "
+                : " AND (info.result_status IS NULL OR info.result_status != 'A') ";
     }
 
     @Override

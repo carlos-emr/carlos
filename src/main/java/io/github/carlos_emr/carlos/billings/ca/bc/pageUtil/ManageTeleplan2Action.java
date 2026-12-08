@@ -542,7 +542,9 @@ public class ManageTeleplan2Action extends ActionSupport {
             }
             return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
         }
-        log.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));
+        if (log.isDebugEnabled()) {
+            log.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));
+        }
 
         switch (sent.outcome()) {
             case SENT:
