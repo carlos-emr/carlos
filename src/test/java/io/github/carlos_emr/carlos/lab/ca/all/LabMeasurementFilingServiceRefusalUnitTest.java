@@ -112,7 +112,8 @@ class LabMeasurementFilingServiceRefusalUnitTest extends CarlosUnitTestBase {
         // A stored measurement gets its own id, which its extensions name.
         var ids = new java.util.concurrent.atomic.AtomicInteger(1000);
         lenient().doAnswer(invocation -> {
-            ReflectionTestUtils.setField(invocation.getArgument(0), "id", ids.incrementAndGet());
+            Measurement stored = invocation.getArgument(0);
+            ReflectionTestUtils.setField(stored, "id", ids.incrementAndGet());
             return null;
         }).when(measurementDao).persist(any(Measurement.class));
     }
