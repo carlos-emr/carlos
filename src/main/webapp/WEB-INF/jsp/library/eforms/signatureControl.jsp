@@ -17,8 +17,13 @@
     <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
     <%@ taglib uri="jakarta.tags.fmt" prefix="fmt"%>
     <%@ taglib uri="carlos" prefix="carlos"%>
-    <%-- Served as text/javascript, but still a JSP: the note below resolves from the user's locale
-         and is written through carlos:forJavaScript, because it lands inside a JS string literal. --%>
+    <%-- Purpose: the eForm signature library. It opens the signature pad in a frame, shows a saved
+         signature when an eForm opens and the new one after the pad saves, and keeps the stored-signature
+         address in the form's value. Parameters: none; eForms call signatureControl.initialize(options).
+         @since 2012-08-13
+
+         Served as text/javascript, but still a JSP: the notes below resolve from the user's locale
+         and are written through carlos:forJavaScript, because they land inside JS string literals. --%>
     <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
     <fmt:setBundle basename="oscarResources"/>
     <fmt:message key="tabletSignature.msgSavedSignatureNotShown" var="signatureNotShownNote"/>

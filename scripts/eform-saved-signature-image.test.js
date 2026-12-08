@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 // The eForm signature library (signatureControl.jsp) shows a saved signature when an eForm opens and a new
 // one after the signature pad saves. This runs the library's own initialize() against a small jQuery
 // stand-in: a saved signature value is applied as an image source only, and only when it is the stored-
