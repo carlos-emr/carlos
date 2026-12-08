@@ -453,7 +453,8 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     }
 
     public void removeAllAssociationEntries() {
-        String hql = "DELETE from Dxresearch dx WHERE dx.association='1'";
+        // association is a numeric flag: Hibernate 6+ refuses to compare it with the text '1'.
+        String hql = "DELETE from Dxresearch dx WHERE dx.association=1";
         Query query = entityManager.createQuery(hql);
 
         query.executeUpdate();

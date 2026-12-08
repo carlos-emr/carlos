@@ -210,4 +210,26 @@ public class DxresearchDaoIntegrationTest extends CarlosTestBase {
             assertThat(result).noneMatch(dx -> dx.getStatus().equals('D'));
         }
     }
+
+    @Nested
+    @DisplayName("Association reload")
+    class AssociationReload {
+
+        @Test
+        @Tag("delete")
+        @DisplayName("should remove only the rows added by association before an auto-populate reload")
+        void shouldRemoveOnlyAssociationRows_whenAssociationsAreReloaded() throws Exception {
+            Dxresearch added = createDxresearch(950, "AS1", "ICD9", 'A');
+            added.setAssociation((byte) 1);
+            Dxresearch charted = createDxresearch(950, "AS2", "ICD9", 'A');
+            charted.setAssociation((byte) 0);
+            dao.merge(added);
+            dao.merge(charted);
+
+            dao.removeAllAssociationEntries();
+
+            List<Dxresearch> remaining = dao.findNonDeletedByDemographicNo(950);
+            assertThat(remaining).extracting(Dxresearch::getDxresearchCode).containsExactly("AS2");
+        }
+    }
 }
