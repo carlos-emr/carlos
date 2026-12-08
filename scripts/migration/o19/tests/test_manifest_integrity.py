@@ -1117,6 +1117,89 @@ class TestTheShippedManifestRanksConsent(unittest.TestCase):
                     self.assertIn(column, entry["cols"])
 
 
+class TestAdaptiveAndHeldColumns(unittest.TestCase):
+
+    """The generated rulings on the CARLOS columns a map leaves unfilled
+    (generate_manifests.py, "adaptive column mapping"): `adaptive` ones
+    carlos-ctl may fill from a source's same-named column, `held` ones it
+    may not. Read as plain manifest data, so these hold whichever
+    carlos-ctl release is pinned."""
+
+    def profiles(self):
+        return [(p, profile_data(p)) for p in ("on", "bc")]
+
+    def test_rulings_sit_only_on_tables_whose_rows_land(self):
+        for province, data in self.profiles():
+            for table, entry in data["TABLES"].items():
+                with self.subTest(province=province, table=table):
+                    if entry.get("adaptive"):
+                        self.assertEqual(entry["class"], "copy")
+                    if entry.get("held"):
+                        self.assertIn(entry["class"], ("copy", "merge"))
+
+    def test_every_ruled_column_is_a_carlos_column_the_map_leaves_alone(self):
+        for province, data in self.profiles():
+            carlos = data["CARLOS_COLUMNS"]
+            for table, entry in data["TABLES"].items():
+                adaptive = set(entry.get("adaptive") or {})
+                held = set(entry.get("held") or {})
+                if not adaptive and not held:
+                    continue
+                with self.subTest(province=province, table=table):
+                    self.assertFalse(adaptive & held)
+                    self.assertLessEqual(adaptive | held, set(carlos[table]))
+                    mapped = {c.lower() for c in entry.get("cols", [])}
+                    mapped.update(c.lower() for c in entry.get("dropped", {}))
+                    mapped.update(c.lower()
+                                  for c in entry.get("value_exprs", {}))
+                    mapped.update(c.lower()
+                                  for c in entry.get("renames", {}).values())
+                    self.assertFalse(
+                        {c.lower() for c in adaptive | held} & mapped)
+
+    def test_every_adaptive_rule_names_a_type_and_its_origin(self):
+        for province, data in self.profiles():
+            for table, entry in data["TABLES"].items():
+                for col, rule in (entry.get("adaptive") or {}).items():
+                    with self.subTest(province=province,
+                                      column=table + "." + col):
+                        self.assertEqual(set(rule), {"origin", "type"})
+                        self.assertTrue(rule["type"])
+                        self.assertEqual(rule["type"], rule["type"].strip())
+                        self.assertRegex(
+                            rule["origin"],
+                            r"^(|update-\d{4}-\d{2}-\d{2}.*\.sql)$")
+
+    def test_login_and_credential_tables_copy_nothing_new(self):
+        for province, data in self.profiles():
+            for table in (tuple(load_overrides().ADAPTIVE_LOGIN_TABLES)
+                          + tuple(o19map_schema.CREDENTIAL_TABLES)):
+                entry = data["TABLES"].get(table) or {}
+                self.assertFalse(entry.get("adaptive"),
+                                 "{0}: {1}".format(province, table))
+
+    def test_the_rulings_this_was_built_for(self):
+        # the columns a clinic on an older OSCAR or on Open-O brings and
+        # CARLOS has, and the ones it must not fill from them
+        for province, data in self.profiles():
+            tables = data["TABLES"]
+            with self.subTest(province=province):
+                self.assertEqual(
+                    tables["preventions"]["adaptive"]["snomedId"]["origin"],
+                    "update-2018-01-08.sql")
+                self.assertIn("practitionerNoType",
+                              tables["provider"]["adaptive"])
+                self.assertIn("login table",
+                              tables["security"]["held"]["mfaSecret"])
+                self.assertIn(
+                    "added by CARLOS",
+                    tables["HRMDocumentToProvider"]["held"]
+                    ["mrpDemographicNo"])
+                self.assertIn("merge table",
+                              tables["HRMCategory"]["held"]
+                              ["sendingFacilityId"])
+
+
 class TestTheOntarioProfile(unittest.TestCase):
 
     """What is true of the Ontario profile ALONE.

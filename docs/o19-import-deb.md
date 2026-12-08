@@ -815,6 +815,21 @@ number of rows but the wrong values fails too:
 | a merge table (CARLOS seeds it, the clinic also has rows) | `o19_archive.<table>` — every clinic row, including the ones a CARLOS seed row overrode |
 | a column CARLOS does not have (dropped or clinic fork) | `<emr-schema>.<table>.import_archived_<column>`, source type and character set, every row, plus an `o19_archive` shadow capture |
 
+A dump from another OSCAR line (an older OSCAR, an Open-O build) can also
+carry a column OSCAR 19 lacks but CARLOS has under the same name: a
+prevention's SNOMED code, a patient's residential address or pronouns. The
+manifest rules on each such CARLOS column (`adaptive` or `held`; see
+`scripts/migration/o19/README.md`). A carlos-ctl at ETL contract 8 or later
+copies an `adaptive` column into CARLOS's own column when the dump's type
+fills CARLOS's unchanged. It archives every other one as in the table above,
+including all `held` columns (login tables, keys, columns CARLOS added
+itself). The preflight lists both groups (`adaptive-columns`,
+`columns-need-ruling`), and a `source-fingerprint` finding names the dump's
+OSCAR line and patch level. P2 writes `adaptation-ledger.txt` and `.json`
+beside the report: one line for each table and each non-routine column, with
+the decision and its reason. It records names, types and scripts, never row
+values. An earlier carlos-ctl ignores the rulings and archives these columns.
+
 A merge is the one place where a *live* row can be a CARLOS row rather
 than the clinic's. Merge policy is that CARLOS's seed wins on a shared
 natural key — the clinic's row on that key is never inserted, so its

@@ -83,10 +83,11 @@ Use the exact source commit recorded in `fixtures/PROVENANCE.md`: the
 the shipped manifests. For verification, add `--check` to generation.
 
 Outputs (generated — never hand-edit): `debian/assets/o19-manifest/
-o19map_schema.json`, `o19map_props.json`, `o19_preflight.json` (each with
-schema `"format": 2` and properties/preflight `"format": 1`, which the
-CLI's loader checks) and, with `--ctl-src`, the
-marker-delimited data block in the CLI's `o19_preflight.py`. Any O19 table
+o19map_schema.json`, `o19map_props.json`, `o19_preflight.json` (schema
+`"format": 4`, properties `"format": 1`, preflight `"format": 2`, which the
+CLI's loader checks) and, with `--ctl-src`, the two
+marker-delimited blocks in the CLI's `o19_preflight.py` (the data block and
+the schema-patch block, below). Any O19 table
 the overlays don't classify is emitted as
 class `unknown`, which `test_manifest_integrity.py` refuses — classify it in
 `overrides_schema.py` and bump `SCHEMA_MAP_VERSION` (`o19map-N`; deliberately
@@ -94,7 +95,7 @@ not CalVer-shaped so it can't be misread as a CARLOS release version).
 
 `--check` regenerates in memory and exits non-zero on drift (for review);
 it covers the three JSON manifests and, with `--ctl-src`, the generated
-block in `o19_preflight.py`. The outputs carry no wall-clock stamp, only the O19
+blocks in `o19_preflight.py`. The outputs carry no wall-clock stamp, only the O19
 source commit, so an unchanged input regenerates byte-identical output.
 Credential-bearing stock defaults are never emitted (`SECRET_DEFAULT_KEYS`
 lists the keys instead; the props phase always surfaces them for review).
@@ -116,6 +117,58 @@ but lacks digest format 4 fails the medication transfer check. For older CLIs
 that lack the charset repair itself, `--require-exact-special-repair` makes
 the missing capability a failure. [Charset repair](https://github.com/carlos-emr/carlos-ctl/pull/18),
 [exact transfer qualification](https://github.com/carlos-emr/carlos/issues/6420)
+
+### Columns from other OSCAR lines: `adaptive` and `held`
+
+A clinic on another OSCAR line (an older OSCAR, an Open-O build) can bring
+columns OSCAR 19 lacks but CARLOS has under the same name: a prevention's
+SNOMED code, a patient's residential address or pronouns. For every copy or
+merge table, `classify_unfilled_columns` rules on each CARLOS column the map
+leaves unfilled, keyed by CARLOS's spelling:
+
+- `adaptive`: `{column: {"origin": <dated script or "">, "type": <CARLOS
+  COLUMN_TYPE>}}`, on copy tables only. carlos-ctl (ETL contract 8 or later)
+  copies the dump's same-named column into it only when the dump's
+  `COLUMN_TYPE` fills CARLOS's type unchanged: the same type; an integer into
+  a wider or equal one (signed into unsigned never, unsigned into signed only
+  when the target is wider); text into text or bytes into bytes, with the
+  values' widths measured first. Any other type is archived as before, and
+  the preflight asks for a ruling. `origin` is cited in the operator's ledger.
+- `held`: `{column: reason}`, never filled this way. The reasons, first match
+  wins: a merge table (its rows are matched against the CARLOS seed); a login
+  or credential table (`ADAPTIVE_LOGIN_TABLES`, `CREDENTIAL_TABLES`); a
+  primary or unique key; a generated column; a column naming ids of a table
+  whose rows the import does not carry; a column a CARLOS forward migration
+  added (no OSCAR line has it).
+
+A column gets neither ruling when the map fills it, or when the map already
+reads the dump's column of that name under another name, or drops it. Both keys are
+additions the pinned carlos-ctl's loader passes over, so the manifest still
+loads in the release `debian/carlos-ctl.pin` names; that release archives
+these columns as before. `test_manifest_integrity.py`
+(`TestAdaptiveAndHeldColumns`) checks the shipped lists against the CARLOS
+columns and the overlays.
+
+### The schema-patch block
+
+With `--ctl-src`, the generator also rewrites a second block in
+`o19_preflight.py`, between `BEGIN GENERATED SCHEMA PATCHES` and its end
+marker: the dated `update-YYYY-MM-DD*.sql` scripts and, for each, the tables
+and columns it left standing. The CLI's `source-fingerprint` finding matches
+a dump against it to report the dump's OSCAR line and patch level. The finding
+is informational and changes nothing in the run. The scripts come
+from the O19 checkout (`oscar`) and from CARLOS's frozen legacy set,
+`database/mysql/updates/`, dated before `CARLOS_LEGACY_PATCHES_FROM`
+(`later`: what stable lines and Open-O added after OSCAR 19 forked). A `later`
+script is never credited with an object an OSCAR 19 install creates itself,
+and a script whose objects all sit on one province's tables is tagged with
+that province, so the other province's dumps do not report it missing. A
+carlos-ctl checkout older than the block has no markers: the generator notes
+that and leaves it alone rather than failing. CI's
+`scripts/ci/prepare-cli-manifest-test-copy.py` refreshes only the data block,
+so a carlos-ctl release carries the patch list it was committed with;
+regenerate with `--ctl-src` and commit the block in carlos-ctl when the O19
+pin or the legacy set changes.
 
 ## Verifying the DDL parse
 
