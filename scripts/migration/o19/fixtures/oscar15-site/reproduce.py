@@ -253,7 +253,9 @@ def write_expected(out):
         text = (out / "preflight-source.txt").read_text(encoding="utf-8")
         (staged / "preflight-source.txt").write_text(
             text.replace(str(out), "<run directory>"), encoding="utf-8")
-        os.chmod(staged, 0o755)
+        # mkdtemp leaves the directory owner-only: give expected/ the mode
+        # of the fixture directory it sits in, not one of its own
+        shutil.copymode(HERE, staged)
         if EXPECTED.exists():
             retired = HERE / (staged.name + ".old")
             os.replace(EXPECTED, retired)
