@@ -13,7 +13,7 @@ import jakarta.persistence.UniqueConstraint;
  * random reference, never derived from the reviewer, and it is the only part of this row that
  * reaches the patient's device. Times are Unix seconds, as the delivery contract's claims.
  *
- * <p>One row per document and summary version: the unique key is the migration's (V1.0.84),
+ * <p>One row per document and summary version: the unique key is the migration's (V1.0.89),
  * repeated here so a schema generated from the entities (the H2 test database) has it too.
  */
 @Entity

@@ -125,7 +125,7 @@ class ReadingAidApprovalStoreUnitTest {
 
     @Test
     void theEntityColumnsAreExactlyTheMigrationsColumns() throws Exception {
-        String sql = Files.readString(Path.of("database", "mysql", "migration", "common", "V1.0.84__reading_aid_approval.sql"));
+        String sql = Files.readString(Path.of("database", "mysql", "migration", "common", "V1.0.89__reading_aid_approval.sql"));
         String body = sql.substring(sql.indexOf("CREATE TABLE IF NOT EXISTS clinical_reading_aid_approval"));
         List<String> sqlColumns = body.lines().map(String::strip)
                 .filter(line -> line.matches("[a-z_0-9]+ (VARCHAR|CHAR|INT|BIGINT).*")).map(line -> line.split(" ")[0]).toList();
