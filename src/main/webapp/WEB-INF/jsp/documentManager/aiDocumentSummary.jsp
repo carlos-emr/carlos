@@ -62,8 +62,16 @@
         </details>
         <section class="document-summary-points" aria-labelledby="points-heading">
             <h2 id="points-heading" class="h4"><fmt:message key="documentSummary.points"/></h2>
+            <%-- Points the model wrote that could not be tied to a line of the document were left out: said here, so a
+                 smaller summary is never read as a complete one. A point shown as the document's own words says so in its text. --%>
+            <c:if test="${documentSummaryLeftOut gt 0}">
+                <p class="alert alert-warning" role="status"><fmt:message key="documentSummary.leftOut"><fmt:param value="${documentSummaryLeftOut}"/></fmt:message></p>
+            </c:if>
             <c:forEach items="${documentSummaryPoints}" var="point">
                 <article class="card mb-3"><div class="card-body">
+                    <%-- A point the model wrote that its own quote did not support, shown as the document's words: the flag is set
+                         by the host only (a model cannot set it), never read from the point's wording. --%>
+                    <c:if test="${point.repaired}"><span class="badge text-bg-warning mb-2"><fmt:message key="documentSummary.quotedPoint"/></span></c:if>
                     <p class="card-text document-summary-text"><carlos:encode value="${point.text}"/></p>
                     <details><summary><fmt:message key="documentSummary.evidence"/></summary>
                         <c:forEach items="${point.evidence}" var="evidence"><blockquote class="border-start ps-3 mt-2 document-summary-text"><carlos:encode value="${evidence}"/></blockquote></c:forEach>

@@ -14,7 +14,7 @@ import openrouter_agent as agent
 class DocumentDistillTest(unittest.TestCase):
     def setUp(self):
         self.source = 'Impression\nPossible infection.\n\nPlan\nStart drug A 1 mg daily if needed.'
-        self.config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret', provider='parasail')
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret', provider='parasail')
         self.draft = {'points': [
             {'text': 'Possible infection.', 'evidence_ids': ['1']},
             {'text': 'Plan: start drug A 1 mg daily if needed.', 'evidence_ids': ['2']}]}
@@ -99,7 +99,7 @@ class DocumentDistillTest(unittest.TestCase):
 
 class BalancedDocumentTest(unittest.TestCase):
     def setUp(self):
-        self.config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret')
         self.source = ('History\nConfused for three days.\n\nImpression\nPossible infection.\n\n'
                        'Observations\nHR 112\nBP 96/60\n\nPlan\nStart drug A 1 mg daily if needed.')
         self.context = {'points': [{'text': 'Confusion for three days.', 'evidence_ids': ['1']}]}
@@ -129,6 +129,78 @@ class BalancedDocumentTest(unittest.TestCase):
         self.assertEqual(4, len(review['passages']))
         self.assertEqual(['2', '3', '4'], review['protected_ids'])
         self.assertEqual(['Plan\nStart drug A 1 mg daily if needed.'], output['points'][-1]['evidence'])
+
+    def test_a_pertinent_negative_the_paraphrase_dropped_comes_back_as_the_documents_own_sentence(self):
+        source = ('History of Presenting Complaint\nVomiting for a day. No fever, no abdo pain, no blood in vomit.\n\n'
+                  'Impression\nPossible infection.\n\nPlan\nStart drug A 1 mg daily if needed.')
+        draft = {'points': [{'text': 'A day of vomiting.', 'evidence_ids': ['1']}]}
+        replies = iter([draft, {'issues': []}])
+        output = distill.run(self.config, source, lambda _: next(replies), protect=True)
+        texts = [p['text'] for p in output['points']]
+        self.assertEqual(['A day of vomiting.', 'No fever, no abdo pain, no blood in vomit.',
+                          'Impression\nPossible infection.', 'Plan\nStart drug A 1 mg daily if needed.'], texts)
+        # the added point cites the whole passage it came from, and the model's own point is untouched
+        self.assertEqual(output['points'][0]['evidence'], output['points'][1]['evidence'])
+        # a paraphrase that kept the negative needs nothing added
+        kept = iter([{'points': [{'text': 'Vomiting; no fever, no abdo pain and no blood in the vomit.',
+                                  'evidence_ids': ['1']}]}, {'issues': []}])
+        again = distill.run(self.config, source, lambda _: next(kept), protect=True)
+        self.assertEqual(3, len(again['points']))
+
+    # ---- where each final point came from (`kinds`, for the evaluation's review sheet) ----
+
+    def run_traced(self, source, replies):
+        replies = iter(replies)
+        trace = []
+        output = distill.run(self.config, source, lambda _: next(replies), trace, protect=True)
+        return output, trace[-1]
+
+    def test_the_accepted_trace_entry_says_which_points_are_the_models_and_which_are_copied(self):
+        output, entry = self.run_traced(self.source, [self.context, {'issues': []}])
+        self.assertEqual(['model', 'protected', 'protected', 'protected'], entry['kinds'])
+        self.assertEqual(len(output['points']), len(entry['kinds']))
+        self.assertEqual([], entry['left_out'])
+        self.assertTrue(all(set(point) == {'text', 'evidence'} for point in output['points']))  # nothing on the points
+
+    def test_an_added_negative_is_marked_where_the_sort_puts_it_not_at_the_end(self):
+        source = ('History of Presenting Complaint\nVomiting for a day. No fever, no abdo pain, no blood in vomit.\n\n'
+                  'Impression\nPossible infection.\n\nPlan\nStart drug A 1 mg daily if needed.')
+        draft = {'points': [{'text': 'A day of vomiting.', 'evidence_ids': ['1']}]}
+        output, entry = self.run_traced(source, [draft, {'issues': []}])
+        self.assertEqual(['A day of vomiting.', 'No fever, no abdo pain, no blood in vomit.',
+                          'Impression\nPossible infection.', 'Plan\nStart drug A 1 mg daily if needed.'],
+                         [point['text'] for point in output['points']])
+        self.assertEqual(['model', 'added_negative', 'protected', 'protected'], entry['kinds'])
+
+    def test_a_point_the_numeric_repair_replaced_by_the_documents_words_is_marked_own_words(self):
+        source = 'History\nChest pain for two days.\n\nPlan\nReview in clinic.'
+        bad = {'points': [{'text': 'Chest pain for 2 days, 7 out of 10.', 'evidence_ids': ['1']}]}
+        output, entry = self.run_traced(source, [bad, {'issues': ['Check the numbers.']}, bad, {'issues': []}])
+        self.assertEqual(['own_words', 'protected'], entry['kinds'])
+        self.assertEqual('History\nChest pain for two days.', output['points'][0]['text'])
+        self.assertEqual({'numeric-own-words': 1}, entry['repairs'])
+
+    def test_a_point_that_only_gained_a_citation_is_marked_citation_added(self):
+        source = 'History\nA man with a cough for a week.\n\nSocial\nHe is 43 years old.\n\nPlan\nReview in clinic.'
+        draft = {'points': [{'text': 'A 43-year-old with a cough.', 'evidence_ids': ['1']}]}
+        output, entry = self.run_traced(source, [draft, {'issues': ['Check the numbers.']}, draft, {'issues': []}])
+        self.assertEqual('A 43-year-old with a cough.', output['points'][0]['text'])
+        self.assertEqual('citation_added', entry['kinds'][0])
+        self.assertEqual(len(output['points']), len(entry['kinds']))
+
+    def test_the_helpers_keep_kinds_aligned_when_nothing_changes_or_the_count_differs(self):
+        points = {'points': [{'text': 'a', 'evidence_ids': ['1']}, {'text': 'b', 'evidence_ids': ['2']}]}
+        self.assertEqual(['model', 'protected'], distill.kinds_after_repair(points, copy.deepcopy(points), ['model', 'protected']))
+        self.assertEqual(['model', 'protected'], distill.kinds_after_repair(points, {'points': []}, ['model', 'protected']))
+        extra = {'points': points['points'] + [{'text': 'a', 'evidence_ids': ['1']}]}  # a repeat of an existing text
+        self.assertEqual(['model', 'protected', 'added_negative'],
+                         distill.kinds_after_addition(points, extra, ['model', 'protected']))
+
+    def test_an_all_protected_document_records_that_too(self):
+        trace = []
+        distill.run(self.config, 'Plan\nReview tomorrow.\n\nObservations\nHR 80', lambda _: self.fail('no model'),
+                    trace, protect=True)
+        self.assertEqual(['protected', 'protected'], trace[-1]['kinds'])
 
     def test_all_protected_document_needs_no_model_call_and_loses_no_observations(self):
         source = 'Plan\nReview tomorrow.\n\nObservations\nHR 80'

@@ -13,7 +13,10 @@ import static io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryAgentP
 
 /** Default single-call agent. Model-specific behavior stays out of the host generation service. */
 public final class OllamaClinicalSummaryAgent implements ClinicalSummaryAgent {
-    private static final Set<String> MODELS = Set.of("qwen3.5:0.8b", "qwen3.5:2b", "qwen3.5:4b", "qwen3.5:9b");
+    // "qwen3.5:35b" is the 35B-A3B mixture-of-experts model, the production model (Ben, 1 Dec 2026): about 24 GB of
+    // RAM or a GPU with as much memory. The smaller tags stay for development machines and comparison runs.
+    private static final Set<String> MODELS = Set.of("qwen3.5:0.8b", "qwen3.5:2b", "qwen3.5:4b", "qwen3.5:9b",
+            "qwen3.5:35b");
     private final int port;
     private final String model;
     private final int timeoutMs;

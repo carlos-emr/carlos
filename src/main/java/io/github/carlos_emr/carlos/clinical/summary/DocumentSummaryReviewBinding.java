@@ -12,7 +12,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -245,6 +244,9 @@ public final class DocumentSummaryReviewBinding {
             // These values are already validated strings/lists. Hash each value with an unambiguous
             // length frame, preserving point/excerpt order and exact Unicode, not normalized prose.
             String pointsHash = fingerprint("points", ClinicalSummaryAgentProtocol.JSON.valueToTree(summary.points()).toString());
+            // Points the model wrote that could not be tied to the document (said on the review screen) are part of
+            // what the clinician approved; only when there are some, so a summary with none keeps its version.
+            if (summary.leftOut() > 0) pointsHash = fingerprint("points+leftOut", pointsHash, Integer.toString(summary.leftOut()));
             version = fingerprint("draft", id.toString(), source.fingerprint, summary.overview(), pointsHash,
                     modelIdentity, language, generatedAt.toString(), noticeVersion(language), noticeHeading(language), noticeBody(language),
                     Objects.toString(revisedAt, null));
@@ -277,8 +279,9 @@ public final class DocumentSummaryReviewBinding {
         if (source.extraction.text().isBlank()) {
             throw new IllegalStateException("Readable source text is required for review.");
         }
-        var value = ClinicalSummaryAgentProtocol.JSON.valueToTree(Map.of(
-                "overview", summary.overview(), "points", summary.points()));
+        var value = ClinicalSummaryAgentProtocol.JSON.createObjectNode().put("overview", summary.overview());
+        value.set("points", ClinicalSummaryAgentProtocol.JSON.valueToTree(summary.points()));
+        if (summary.leftOut() > 0) value.put("leftOut", summary.leftOut());
         DocumentSummaryService.validate(value, source.extraction.text());
         Instant generatedAt = now();
         return new Draft(source, new DocumentSummary(value), modelIdentity, language, generatedAt, null);
@@ -303,8 +306,16 @@ public final class DocumentSummaryReviewBinding {
             if (!removedPoints.contains(index)) {
                 var point = points.addObject().put("text", pointTexts.get(index));
                 point.set("evidence", existing.get(index).get("evidence").deepCopy());
+                // A point shown as the document's own words keeps its flag while its text is untouched; once a
+                // clinician has changed the words they are no longer the document's.
+                if (existing.get(index).path("repaired").asBoolean(false)
+                        && pointTexts.get(index).equals(existing.get(index).path("text").asText())) {
+                    point.put("repaired", true);
+                }
             }
         }
+        // What was left out stays left out: a correction cannot bring it back or make it disappear.
+        if (prior.summary.leftOut() > 0) value.put("leftOut", prior.summary.leftOut());
         DocumentSummaryService.validate(value, prior.source.extraction.text());
         Instant revisedAt = now();
         if (revisedAt.isBefore(prior.generatedAt)

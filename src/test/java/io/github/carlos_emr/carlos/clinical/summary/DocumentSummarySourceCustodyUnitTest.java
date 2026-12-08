@@ -92,7 +92,8 @@ class DocumentSummarySourceCustodyUnitTest {
             assertThat(hash(handoff)).isEqualTo(approved.sourceSha256());
             approved.requireCurrent(DocumentSummaryReviewBinding.capture(SCOPE, metadata, handoff), draft);
             assertThat(approved.extractionComplete()).isFalse();
-            assertThat(approved.extractionDisclosure()).contains("One or more pages have no readable text");
+            // Names the page since #3630's empty-pages change; the shared part is asserted so this holds before and after it.
+            assertThat(approved.extractionDisclosure()).contains("no readable text");
             handoff[0] ^= 1;
             assertThat(captured.copyBytes()).isEqualTo(original);
             assertThat(captured.source().originalSha256()).isEqualTo(hash(original));

@@ -173,7 +173,13 @@ class DocumentSummaryStatusLanguageUnitTest {
         assertThat(submitted.path("title").asText()).isEqualTo("Document");
         assertThat(submitted.path("text").asText()).isEqualTo(source);
         assertThat(result.overview()).isEqualTo(facts.get(0));
-        assertThat(result.points()).hasSize(facts.size());
+        // A document that holds a line addressed to an AI also gets the host's one visible notice, after the facts.
+        int notices = result.points().size() == facts.size() + 1 ? 1 : 0;
+        if (notices == 1) {
+            assertThat(String.valueOf(result.points().get(facts.size()).get("text")))
+                    .startsWith(DocumentSummaryInstructionResolver.NOTICE_POINT);
+        }
+        assertThat(result.points()).hasSize(facts.size() + notices);
         for (int i = 0; i < facts.size(); i++) {
             assertThat(result.points().get(i).get("text")).isEqualTo(facts.get(i));
             assertThat(result.points().get(i).get("evidence")).isEqualTo(List.of(facts.get(i)));

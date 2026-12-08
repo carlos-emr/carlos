@@ -88,8 +88,8 @@ Install Ollama in the same environment as CARLOS, then run:
 
 ```bash
 sh tools/ai-clinical-summary-draft/serve-local-model.sh
-# In another terminal:
-ollama pull qwen3.5:2b
+# In another terminal (the production model, about 24 GB: see "Start small and compare model sizes"):
+ollama pull qwen3.5:35b
 ```
 
 The launcher binds numeric loopback and disables cloud features. Model downloads
@@ -101,7 +101,7 @@ clinical.ai_summary_prototype.enabled=true
 clinical.ai_summary_generation.enabled=true
 clinical.ai_summary_generation.agent=ollama
 clinical.ai_summary_generation.ollama.port=11434
-clinical.ai_summary_generation.ollama.model=qwen3.5:2b
+clinical.ai_summary_generation.ollama.model=qwen3.5:35b
 # Optional for slow CPU development machines (default 600; maximum 1800):
 clinical.ai_summary_generation.ollama.timeoutSeconds=1800
 ```
@@ -163,17 +163,20 @@ schema validation remain safeguards against malformed drafts, not proof of accur
 
 ## Start small and compare model sizes
 
-Start with `qwen3.5:2b`, the CARLOS default, after confirming GPU access. Use the
-same synthetic charts and expected clinical facts to review completeness,
-contradictions, medication details, chronology and citation support alongside
-readability. The earlier 2B experiments missed facts, so fluent prose alone is
-not a passing result. The historical 27B experiments do not establish 2B quality.
+**The production model is Qwen 3.5 35B-A3B (Ollama tag `qwen3.5:35b`, a mixture of experts with about
+3 B parameters active), and it is the CARLOS default** (Ben, 1 December 2026). **Hardware: the model file is
+about 24 GB, so plan for roughly 24 GB of free RAM, or a GPU with that much memory (24 GB of VRAM, or a smaller
+GPU with the rest in RAM, which is slower).** Check `ollama ps` for CPU offloading. Use the same synthetic
+charts and expected clinical facts to review completeness, contradictions, medication details, chronology and
+citation support alongside readability: fluent prose alone is not a passing result.
 
-If 2B falls short, explicitly install `qwen3.5:4b`, then `qwen3.5:9b` as hardware
-permits, update `clinical.ai_summary_generation.ollama.model`, and restart CARLOS.
-These tags are already supported by the Java adapter. There is no need to begin
-laptop development with 27B. Keep the prompt, sources and checks unchanged while
-comparing model sizes, and check `ollama ps` for CPU offloading at each size.
+For a development machine without that memory, explicitly install a smaller tag (`qwen3.5:2b`, `4b` or `9b`),
+set `clinical.ai_summary_generation.ollama.model` to it, and restart CARLOS. These tags are supported by the
+Java adapter, but the earlier 2B experiments missed facts and the historical 27B experiments say nothing about
+a 2B: a smaller model is for working on the code, not for a result. Keep the prompt, sources and checks
+unchanged while comparing model sizes. A hosted run of the same family through OpenRouter
+(`qwen/qwen3.5-35b-a3b`, `tools/ai-clinical-summary-eval/document/`) uses a different quantisation from the
+4-bit Ollama file, and is a development aid, not the deployed model.
 
 Set `clinical.ai_summary_generation.cache.enabled=false` during repeated
 quality/latency experiments so each trial really invokes the model; enable it
@@ -417,7 +420,7 @@ The example number is allocated locally; select the actual seeded demographic.
 This check exercises method/CSRF rejection, pending state, agent generation,
 unchanged evidence, citations, three viewport sizes and return to recorded facts.
 Set `AI_SUMMARY_AGENT_LABEL` to the configured adapter's display name when using
-an HTTP agent; by default the check expects `qwen3.5:2b via local Ollama`.
+an HTTP agent; by default the check expects `qwen3.5:35b via local Ollama`.
 Use `AI_SUMMARY_EXPECT=error` with an unavailable configured agent to check the
 failure state. It sends synthetic sources to loopback and writes only temporary
 synthetic-chart screenshots. Full-fixture generation on a slow CPU can exceed

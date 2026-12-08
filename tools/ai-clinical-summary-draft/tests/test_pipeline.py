@@ -72,11 +72,26 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(original, output)
         self.assertEqual([skipped,
                           {"source_id": "note-1", "status": "cited",
-                           "reason": "note-1: cited by 2 statements in this draft; recorded by the host."},
+                           "reason": "note-1: cited by 2 statements in this draft."},
                           {"source_id": "note-2", "status": "cited",
-                           "reason": "note-2: cited by 1 statement in this draft; recorded by the host."}],
+                           "reason": "note-2: cited by 1 statement in this draft."}],
                          completed["coverage"])
         self.assertEqual(completed, pipeline.complete_coverage(completed, sources))
+
+    def test_a_note_the_model_reviewed_and_did_not_cite_is_also_labelled_not_used_and_its_reason_is_kept(self):
+        sources = [{"id": "note-1"}, {"id": "note-2"}]
+        reviewed = {"source_id": "note-2", "status": "reviewed_not_cited", "reason": "note-2: Admission and discharge dates."}
+        output = {"claims": [{"id": "c1", "text": "A.", "source_ids": ["note-1"]}], "sections": [],
+                  "coverage": [{"source_id": "note-1", "status": "cited", "reason": "History."}, reviewed]}
+        entry = next(e for e in pipeline.complete_coverage(output, sources)["coverage"] if e["source_id"] == "note-2")
+        self.assertEqual("note-2: not used in this summary; Admission and discharge dates.", entry["reason"])
+        again = pipeline.complete_coverage(pipeline.complete_coverage(output, sources), sources)
+        self.assertEqual(entry, next(e for e in again["coverage"] if e["source_id"] == "note-2"))  # not repeated
+        # an excluded note (the injection guard's) and a cited one are left alone
+        output["coverage"] = [{"source_id": "note-1", "status": "cited", "reason": "History."},
+                              {"source_id": "note-2", "status": "excluded", "reason": "note-2: excluded."}]
+        kept = pipeline.complete_coverage(output, sources)["coverage"]
+        self.assertEqual("note-2: excluded.", next(e for e in kept if e["source_id"] == "note-2")["reason"])
 
     def test_a_models_own_review_is_kept_and_an_unexplained_uncited_source_is_recorded_as_such(self):
         sources = [{"id": "note-1"}, {"id": "note-2"}]
@@ -85,8 +100,9 @@ class PipelineTest(unittest.TestCase):
         # note-2 is uncited and unexplained. The host says exactly that rather than failing the draft
         # or pretending the model reviewed it.
         unexplained = {"source_id": "note-2", "status": "reviewed_not_cited",
-                       "reason": "note-2: no statement cites this note and the model gave no reason; "
-                                 "recorded by the host."}
+                       "reason": "note-2: not used in this summary; no statement cites this note and the model "
+                                 "gave no reason."}
+        self.assertIn("not used in this summary", unexplained["reason"])  # said plainly to the reader
         self.assertEqual([own, unexplained], pipeline.complete_coverage(output, sources)["coverage"])
         self.assertEqual(["note-2"], pipeline.unexplained_sources(pipeline.complete_coverage(output, sources)))
         # The schema no longer offers "cited", so a model reviewing a cited source can only mislabel it.
@@ -102,7 +118,7 @@ class PipelineTest(unittest.TestCase):
         second = pipeline.complete_coverage(first, sources)
         self.assertEqual([], pipeline.unexplained_sources(second))
         self.assertEqual({"source_id": "note-2", "status": "cited",
-                          "reason": "note-2: cited by 1 statement in this draft; recorded by the host."},
+                          "reason": "note-2: cited by 1 statement in this draft."},
                          second["coverage"][-1])
 
     def test_full_record_fixture_exceeds_old_limit_and_requires_every_fact(self):
