@@ -17,6 +17,13 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
+import org.springframework.web.context.WebApplicationContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -1379,6 +1386,87 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
             // Not the five-argument form, which leaves demographic_no empty.
             logActionMock.verify(() -> LogAction.addLog(any(String.class), eq(LogConst.ADD), eq(LogConst.CON_DOCUMENT),
                     any(String.class), any(String.class)), never());
+        } finally {
+            if (originalDocumentDir == null) {
+                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+            } else {
+                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
+            }
+            File[] writtenFiles = documentDir.toFile().listFiles();
+            if (writtenFiles != null) {
+                for (File writtenFile : writtenFiles) {
+                    Files.deleteIfExists(writtenFile.toPath());
+                }
+            }
+            Files.deleteIfExists(documentDir);
+        }
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("should name and link the chart note to the document just saved, not the clinic's newest")
+    void shouldLinkChartNoteToTheSavedDocument_whenAnotherUploadIsNewer() throws Exception {
+        tempUploadFile = File.createTempFile("add-edit-document-note", ".txt");
+        Files.writeString(tempUploadFile.toPath(), "test");
+        Path documentDir = Files.createTempDirectory("add-edit-document-note-output");
+        String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+
+        action.setMode("add");
+        action.setFunction("demographic");
+        action.setFunctionId("987");
+        action.setDocDesc("FAKE-DESCRIPTION consult letter");
+        action.setDocType("Consultant Report");
+        action.setDocCreator("999998");
+        action.setResponsibleId("999998");
+        action.setSource("local");
+        action.setDocPublic("0");
+        action.setObservationDate("2026-05-21");
+        action.setAppointmentNo("45");
+        bindDocFileUpload(tempUploadFile, "consult-note.txt", "text/plain");
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), eq("987"))).thenReturn(true);
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(987))).thenReturn(true);
+
+        // The chart note is written through the web application context the session belongs to.
+        CaseManagementManager notes = mock(CaseManagementManager.class);
+        when(notes.saveNoteSimpleReturnID(any(CaseManagementNote.class))).thenReturn(77L);
+        EctProgramManager programs = mock(EctProgramManager.class);
+        when(programs.getProgramBeans("999998", null)).thenReturn(new ArrayList<>());
+        WebApplicationContext context = mock(WebApplicationContext.class);
+        when(context.getBean(CaseManagementManager.class)).thenReturn(notes);
+        when(context.getBean("ectProgramManager")).thenReturn(programs);
+        request.getSession().getServletContext()
+                .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
+        request.getSession().setAttribute("user", "999998");
+        SecRole doctor = mock(SecRole.class);
+        when(doctor.getId()).thenReturn(5);
+        SecRoleDao roles = createAndRegisterMock(SecRoleDao.class);
+        when(roles.findByName("doctor")).thenReturn(doctor);
+
+        try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
+            eDocUtilMock.when(() -> EDocUtil.getDoctypes("demographic"))
+                    .thenReturn(new ArrayList<>(List.of("Consultant Report")));
+            eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
+            eDocUtilMock.when(() -> EDocUtil.getProvider("999998")).thenReturn(null);
+            // Another provider's upload, saved after this one: the clinic's newest document.
+            eDocUtilMock.when(EDocUtil::getLastDocumentNo).thenReturn("654");
+            eDocUtilMock.when(EDocUtil::getLastDocumentDesc).thenReturn("FAKE-OTHER referral");
+            eDocUtilMock.when(() -> EDocUtil.addCaseMgmtNoteLink(any(CaseManagementNoteLink.class)))
+                    .thenAnswer(call -> null);
+
+            assertThat(action.execute2()).isEqualTo(ActionSupport.NONE);
+
+            ArgumentCaptor<CaseManagementNoteLink> link = ArgumentCaptor.forClass(CaseManagementNoteLink.class);
+            eDocUtilMock.verify(() -> EDocUtil.addCaseMgmtNoteLink(link.capture()));
+            assertThat(link.getValue().getTableName()).isEqualTo(CaseManagementNoteLink.DOCUMENT);
+            assertThat(link.getValue().getTableId()).isEqualTo(321L);
+            assertThat(link.getValue().getNoteId()).isEqualTo(77L);
+            ArgumentCaptor<CaseManagementNote> note = ArgumentCaptor.forClass(CaseManagementNote.class);
+            verify(notes).saveNoteSimpleReturnID(note.capture());
+            assertThat(note.getValue().getDemographic_no()).isEqualTo("987");
+            assertThat(note.getValue().getNote())
+                    .startsWith("Document FAKE-DESCRIPTION consult letter created at ")
+                    .doesNotContain("FAKE-OTHER");
         } finally {
             if (originalDocumentDir == null) {
                 CarlosProperties.getInstance().remove("DOCUMENT_DIR");

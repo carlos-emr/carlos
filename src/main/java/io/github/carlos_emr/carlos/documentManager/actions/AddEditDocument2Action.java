@@ -554,7 +554,10 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
 
                 Date now = EDocUtil.getDmsDateTimeAsDate();
 
-                String docDesc = EDocUtil.getLastDocumentDesc();
+                // The note names and links the document saved above, not the clinic's newest one:
+                // the newest belongs to whoever uploaded last, so two uploads at once put each
+                // note on the other patient's document (#6927).
+                String docDesc = newDoc.getDescription();
 
                 CaseManagementNote cmn = new CaseManagementNote();
                 cmn.setUpdate_date(now);
@@ -597,7 +600,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                 // Add a noteLink to casemgmt_note_link
                 CaseManagementNoteLink cmnl = new CaseManagementNoteLink();
                 cmnl.setTableName(CaseManagementNoteLink.DOCUMENT);
-                cmnl.setTableId(Long.parseLong(EDocUtil.getLastDocumentNo()));
+                cmnl.setTableId(Long.parseLong(doc_no));
                 cmnl.setNoteId(note_id);
 
                 EDocUtil.addCaseMgmtNoteLink(cmnl);
