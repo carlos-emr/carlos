@@ -158,6 +158,26 @@ class PneuCRotaPreventionRulesDroolsUnitTest {
         return new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null));
     }
 
+    /**
+     * A rotavirus record dated that many days ago at the given hour, as an import that keeps the time of day stores
+     * it: a dose given unless refused or "ineligible".
+     */
+    private static PreventionItem timedRotaRecord(String type, int daysAgo, int hour, boolean refused, boolean ineligible) {
+        io.github.carlos_emr.carlos.commn.model.Prevention record = new io.github.carlos_emr.carlos.commn.model.Prevention();
+        record.setPreventionType(type);
+        Calendar when = Calendar.getInstance();
+        when.setTime(daysFromToday(-daysAgo));
+        when.set(Calendar.HOUR_OF_DAY, hour);
+        record.setPreventionDate(when.getTime());
+        if (refused) {
+            record.setRefused(true);
+        }
+        if (ineligible) {
+            record.setIneligible(true);
+        }
+        return new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null));
+    }
+
     /** A rotavirus record dated that many days ago, saved as "ineligible". */
     private static PreventionItem rotaIneligibleRecord(String type, int daysAgo) {
         io.github.carlos_emr.carlos.commn.model.Prevention record = new io.github.carlos_emr.carlos.commn.model.Prevention();
@@ -554,6 +574,30 @@ class PneuCRotaPreventionRulesDroolsUnitTest {
         void shouldRemind_whenBothDosesWereRecordedUnderThePlainName() {
             // An unknown product counts as possibly Rot-5 (owner's decision): only an all-Rot-1 series ends at two.
             Prevention prev = infantWithRotaRecords(4, rotaRecord("Rota", 60, false, null), rotaRecord("Rota", 30, false, null));
+            assertThat(reminders(prev, NEEDS_THIRD_ROTA)).isEqualTo(1);
+        }
+
+        // A declined or "ineligible" record dated the same day as the latest dose declines the next one, as a refusal
+        // saved from the prevention page (date only) already does. An imported record can also carry a time; the
+        // reminder must not turn on whether it sorts before or after the dose within that day.
+        @Test
+        void shouldNotRemind_whenAnIneligibleRecordIsEarlierOnTheDayOfTheSecondDose() {
+            Prevention prev = infantWithRotaRecords(5, rotaRecord("Rota-5", 70, false, null),
+                    timedRotaRecord("Rota", 40, 9, false, true), timedRotaRecord("Rota-5", 40, 18, false, false));
+            assertThat(reminders(prev, NEEDS_THIRD_ROTA)).isZero();
+        }
+
+        @Test
+        void shouldNotRemind_whenARefusalIsLaterOnTheDayOfTheSecondDose() {
+            Prevention prev = infantWithRotaRecords(5, rotaRecord("Rota-5", 70, false, null),
+                    timedRotaRecord("Rota-5", 40, 9, false, false), timedRotaRecord("Rota-5", 40, 18, true, false));
+            assertThat(reminders(prev, NEEDS_THIRD_ROTA)).isZero();
+        }
+
+        @Test
+        void shouldRemind_whenAnIneligibleRecordIsOnTheDayBeforeTheSecondDose() {
+            Prevention prev = infantWithRotaRecords(5, rotaRecord("Rota-5", 70, false, null),
+                    timedRotaRecord("Rota", 41, 18, false, true), timedRotaRecord("Rota-5", 40, 9, false, false));
             assertThat(reminders(prev, NEEDS_THIRD_ROTA)).isEqualTo(1);
         }
 
