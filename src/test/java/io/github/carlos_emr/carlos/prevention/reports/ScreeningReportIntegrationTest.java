@@ -90,6 +90,29 @@ class ScreeningReportIntegrationTest extends CarlosTestBase {
         assertThat(report).containsEntry("up2date", bonus.equals("Y") ? "1" : "0");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        // As of 2026-09-19 the cutoff is 2023-03-19 for PAP and 2024-03-19 for MAM and FOBT.
+        "PAP,2023-03-19", "MAM,2024-03-19", "FOBT,2024-03-19"
+    })
+    void shouldReportDue_whenLastScreeningIsExactlyOnCutoffDay(String type, String date) throws Exception {
+        Hashtable report = report(type, new ArrayList<>(List.of(history(date, "0"))), "normal");
+        PreventionReportDisplay row = (PreventionReportDisplay) ((List<?>) report.get("returnReport")).get(0);
+        assertThat(row.state).isEqualTo("due");
+        assertThat(row.color).isEqualTo("yellow");
+        assertThat(row.lastDate).isEqualTo(date);
+        assertThat(row.nextSuggestedProcedure).isEqualTo("L1");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PAP,2023-03-18", "MAM,2024-03-18", "FOBT,2024-03-18"})
+    void shouldReportOverdue_whenLastScreeningIsTheDayBeforeCutoff(String type, String date) throws Exception {
+        Hashtable report = report(type, new ArrayList<>(List.of(history(date, "0"))), "normal");
+        PreventionReportDisplay row = (PreventionReportDisplay) ((List<?>) report.get("returnReport")).get(0);
+        assertThat(row.state).isEqualTo("Overdue");
+        assertThat(row.color).isEqualTo("red");
+    }
+
     private Map<String, Object> history(String date, String refused) {
         return Map.of("id", "880001", "prevention_date", date, "refused", refused);
     }
