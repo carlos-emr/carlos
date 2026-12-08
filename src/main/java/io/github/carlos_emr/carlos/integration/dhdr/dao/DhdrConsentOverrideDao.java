@@ -82,14 +82,20 @@ public interface DhdrConsentOverrideDao extends AbstractDao<DhdrConsentOverride>
     Optional<DhdrConsentOverride> findOpenByProviderNo(String providerNo);
 
     /**
-     * Finds the most recently opened consent session that ran under one ONE ID grant, leaving one
-     * decision out. Used when a patient context is refused on a topic that may still hold an
-     * earlier patient: the earlier session on the same grant is the one whose close may be
-     * outstanding. Sessions that never sent a patient context are not returned.
+     * Finds the user's most recently opened consent session that ran under one ONE ID grant,
+     * leaving one decision out. Used when a patient context is refused on a topic that may still
+     * hold an earlier patient: the earlier session on the same grant is the one whose close may
+     * be outstanding. Sessions that never sent a patient context are not returned.
+     *
+     * <p>The user is part of the look-up although a grant belongs to one user. The decision row
+     * outlives its grant and holds the grant's number without a foreign key, so the number alone
+     * would name another user's session if a grant number were ever issued twice, and the close
+     * would then be built from that session's patient.</p>
      *
      * @param grantId    Long the ONE ID grant
+     * @param providerNo String the signed-in user
      * @param excludedId Long the decision to leave out (the one being opened), or null
      * @return Optional&lt;DhdrConsentOverride&gt; the latest such session, open or closed, or empty
      */
-    Optional<DhdrConsentOverride> findLatestOpenedByGrantId(Long grantId, Long excludedId);
+    Optional<DhdrConsentOverride> findLatestOpenedByGrantAndProvider(Long grantId, String providerNo, Long excludedId);
 }

@@ -132,7 +132,6 @@ CREATE TABLE IF NOT EXISTS `dhdr_consent_override` (
     PRIMARY KEY (`id`),
     KEY `idx_dhdr_override_created` (`created_at`),
     KEY `idx_dhdr_override_demographic` (`demographic_no`, `created_at`),
-    KEY `idx_dhdr_override_provider` (`provider_no`, `created_at`),
     UNIQUE KEY `uq_dhdr_override_search` (`search_transaction_id`),
     UNIQUE KEY `uq_dhdr_override_open` (`open_provider_no`),
     KEY `idx_dhdr_override_grant` (`grant_id`, `patient_opened_at`)
@@ -156,8 +155,7 @@ CREATE TABLE IF NOT EXISTS `dhdr_viewlet_attempt` (
     `lastUpdateUser` VARCHAR(6) NOT NULL,
     `lastUpdateDate` DATETIME(3) NOT NULL,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uq_dhdr_viewlet_attempt` (`override_id`, `attempt_no`),
-    KEY `idx_dhdr_viewlet_started` (`started_at`)
+    UNIQUE KEY `uq_dhdr_viewlet_attempt` (`override_id`, `attempt_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- The CMS hub topic of one ONE ID grant and what was sent on it at sign-in. Removed with its

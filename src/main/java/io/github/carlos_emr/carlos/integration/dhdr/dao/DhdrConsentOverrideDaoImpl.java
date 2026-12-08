@@ -103,12 +103,14 @@ public class DhdrConsentOverrideDaoImpl extends AbstractDaoImpl<DhdrConsentOverr
     }
 
     @Override
-    public Optional<DhdrConsentOverride> findLatestOpenedByGrantId(Long grantId, Long excludedId) {
-        if (grantId == null) {
+    public Optional<DhdrConsentOverride> findLatestOpenedByGrantAndProvider(
+            Long grantId, String providerNo, Long excludedId) {
+        if (grantId == null || providerNo == null || providerNo.isBlank()) {
             return Optional.empty();
         }
         StringBuilder jpql = new StringBuilder(
                 "SELECT o FROM DhdrConsentOverride o WHERE o.grantId = :grantId"
+                        + " AND o.providerNo = :providerNo"
                         + " AND o.patientOpenedAt IS NOT NULL");
         if (excludedId != null) {
             jpql.append(" AND o.id <> :excludedId");
@@ -117,6 +119,7 @@ public class DhdrConsentOverrideDaoImpl extends AbstractDaoImpl<DhdrConsentOverr
         jpql.append(" ORDER BY o.patientOpenedAt DESC, o.id DESC");
         TypedQuery<DhdrConsentOverride> query = entityManager.createQuery(jpql.toString(), DhdrConsentOverride.class);
         query.setParameter("grantId", grantId);
+        query.setParameter("providerNo", providerNo.trim());
         if (excludedId != null) {
             query.setParameter("excludedId", excludedId);
         }

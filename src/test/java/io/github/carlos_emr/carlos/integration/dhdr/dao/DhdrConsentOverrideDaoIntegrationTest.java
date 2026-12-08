@@ -222,8 +222,8 @@ class DhdrConsentOverrideDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
-    @DisplayName("should find the latest session opened under a grant, leaving one decision out")
-    void shouldFindLatestOpenedSession_byGrantId() {
+    @DisplayName("should find the user's latest session opened under a grant, leaving one decision out")
+    void shouldFindLatestOpenedSession_byGrantAndProvider() {
         DhdrConsentOverride never = persist(90001, 4711L, T0);
         never.setGrantId(770001L);
         DhdrConsentOverride earlier = persist(90001, 4712L, T0.plusSeconds(10));
@@ -235,18 +235,28 @@ class DhdrConsentOverrideDaoIntegrationTest extends CarlosTestBase {
         DhdrConsentOverride otherGrant = persist(90003, 4714L, T0.plusSeconds(30));
         otherGrant.setGrantId(770002L);
         otherGrant.setPatientOpenedAt(T0.plusSeconds(31));
+        // A colleague's session under the same grant number, later than every one above. It can
+        // exist only if a grant number were issued twice; the look-up must not return it.
+        DhdrConsentOverride colleague = persist(90004, 4715L, T0.plusSeconds(40));
+        colleague.setProviderNo(COLLEAGUE);
+        colleague.setGrantId(770001L);
+        colleague.setPatientOpenedAt(T0.plusSeconds(41));
         flushAndClear();
 
-        assertThat(overrideDao.findLatestOpenedByGrantId(770001L, null)).get()
+        assertThat(overrideDao.findLatestOpenedByGrantAndProvider(770001L, PROVIDER, null)).get()
                 .extracting(DhdrConsentOverride::getId).isEqualTo(later.getId());
         // The decision being opened is left out, so its predecessor on the grant is found.
-        assertThat(overrideDao.findLatestOpenedByGrantId(770001L, later.getId())).get()
+        assertThat(overrideDao.findLatestOpenedByGrantAndProvider(770001L, PROVIDER, later.getId())).get()
                 .extracting(DhdrConsentOverride::getId).isEqualTo(earlier.getId());
-        assertThat(overrideDao.findLatestOpenedByGrantId(770001L, earlier.getId())).get()
+        assertThat(overrideDao.findLatestOpenedByGrantAndProvider(770001L, PROVIDER, earlier.getId())).get()
                 .extracting(DhdrConsentOverride::getId).isEqualTo(later.getId());
+        assertThat(overrideDao.findLatestOpenedByGrantAndProvider(770001L, COLLEAGUE, null)).get()
+                .extracting(DhdrConsentOverride::getId).isEqualTo(colleague.getId());
         // A session that never sent a patient context has no close outstanding.
-        assertThat(overrideDao.findLatestOpenedByGrantId(770003L, null)).isEmpty();
-        assertThat(overrideDao.findLatestOpenedByGrantId(null, null)).isEmpty();
+        assertThat(overrideDao.findLatestOpenedByGrantAndProvider(770003L, PROVIDER, null)).isEmpty();
+        assertThat(overrideDao.findLatestOpenedByGrantAndProvider(null, PROVIDER, null)).isEmpty();
+        assertThat(overrideDao.findLatestOpenedByGrantAndProvider(770001L, null, null)).isEmpty();
+        assertThat(overrideDao.findLatestOpenedByGrantAndProvider(770001L, " ", null)).isEmpty();
     }
 
     @Test

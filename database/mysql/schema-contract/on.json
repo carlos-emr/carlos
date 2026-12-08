@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "2fd64ce02c840f67fb14014d3d3486f4b3785586e02d387da1acf9a92a1a38a0",
+ "migration_sha256": "a6afd5b4b9d750d11d43b67b0d29b70a60838c38610e87d870e0c455376fdfa6",
  "province": "on",
  "schema": {
   "checks": [
@@ -140873,28 +140873,6 @@
    ],
    [
     "dhdr_consent_override",
-    "idx_dhdr_override_provider",
-    1,
-    1,
-    "provider_no",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "dhdr_consent_override",
-    "idx_dhdr_override_provider",
-    1,
-    2,
-    "created_at",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "dhdr_consent_override",
     "uq_dhdr_override_open",
     0,
     1,
@@ -141020,17 +140998,6 @@
     0,
     1,
     "id",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "dhdr_viewlet_attempt",
-    "idx_dhdr_viewlet_started",
-    1,
-    1,
-    "started_at",
     "A",
     null,
     "BTREE",
