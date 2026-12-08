@@ -73,7 +73,13 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     private ArrayList<String> preventionTypeList = new ArrayList<String>();
 
-    private Set<String> listMatches;
+    /**
+     * The stop-sign set last read from the database. This bean is shared by every request, so
+     * each read builds its set locally and publishes it whole and unmodifiable: a concurrent
+     * day sheet never sees a set that is still being filled, or the field cleared mid-read
+     * (#6894).
+     */
+    private volatile Set<String> listMatches;
 
     @Override
     @org.springframework.transaction.annotation.Transactional(
@@ -317,8 +323,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      */
     @Override
     public boolean isDisabled() {
-        this.listMatches = null;
-        Set<String> preventionStopSigns = getPreventionStopSigns();
+        Set<String> preventionStopSigns = loadPreventionStopSigns();
+        this.listMatches = preventionStopSigns;
         // Missing settings mean enabled, matching the legacy manager and settings page.
         return preventionStopSigns.contains("master");
     }
@@ -338,45 +344,57 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      */
     @Override
     public Set<String> getPreventionStopSigns() {
-        if (this.listMatches == null) {
-            listMatches = new HashSet<>();
-            String preventionStopSigns = getDisabledPreventionList();
-
-            /*
-             * short circuit if "false" indicates that the
-             * entire module is enabled with no restrictions.
-             */
-            if ("false".equals(preventionStopSigns)) {
-                listMatches.add(preventionStopSigns);
-                return listMatches;
-            }
-
-            /*
-             * short circuit if "master" indicates that the
-             * entire module is disabled.
-             */
-            if ("master".equals(preventionStopSigns)) {
-                listMatches.add(preventionStopSigns);
-                return listMatches;
-            }
-
-            /*
-             * Values are stored in the database as a delim string.
-             */
-            Pattern pattern = Pattern.compile("(\\[)(.*?)(\\])");
-            Matcher matcher = null;
-
-            if (preventionStopSigns != null) {
-                matcher = pattern.matcher(preventionStopSigns);
-            }
-            /*
-             * This list should get loaded once.
-             */
-            while (matcher != null && matcher.find()) {
-                listMatches.add(matcher.group(2));
-            }
+        Set<String> snapshot = this.listMatches;
+        if (snapshot == null) {
+            snapshot = loadPreventionStopSigns();
+            this.listMatches = snapshot;
         }
-        return listMatches;
+        return snapshot;
+    }
+
+    /**
+     * Reads the stop-sign setting into a new, unmodifiable set owned by this call.
+     *
+     * @return the disabled prevention names, or the single value {@code master} or {@code false}
+     */
+    private Set<String> loadPreventionStopSigns() {
+        Set<String> matches = new HashSet<>();
+        String preventionStopSigns = getDisabledPreventionList();
+
+        /*
+         * short circuit if "false" indicates that the
+         * entire module is enabled with no restrictions.
+         */
+        if ("false".equals(preventionStopSigns)) {
+            matches.add(preventionStopSigns);
+            return Collections.unmodifiableSet(matches);
+        }
+
+        /*
+         * short circuit if "master" indicates that the
+         * entire module is disabled.
+         */
+        if ("master".equals(preventionStopSigns)) {
+            matches.add(preventionStopSigns);
+            return Collections.unmodifiableSet(matches);
+        }
+
+        /*
+         * Values are stored in the database as a delim string.
+         */
+        Pattern pattern = Pattern.compile("(\\[)(.*?)(\\])");
+        Matcher matcher = null;
+
+        if (preventionStopSigns != null) {
+            matcher = pattern.matcher(preventionStopSigns);
+        }
+        /*
+         * This list should get loaded once.
+         */
+        while (matcher != null && matcher.find()) {
+            matches.add(matcher.group(2));
+        }
+        return Collections.unmodifiableSet(matches);
     }
 
     /**
