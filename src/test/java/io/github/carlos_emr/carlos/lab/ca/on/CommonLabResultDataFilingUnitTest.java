@@ -247,7 +247,7 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
                     if (fail && id == 42) throw new IllegalStateException("injected failure");
                     return null;
                 }).when(bean).routeMagic(anyInt(), anyString(), eq("CML")))) {
-            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"})).isEqualTo(!fail);
+            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, null)).isEqualTo(!fail);
         }
         assertThat(jdbc.queryForList("SELECT id FROM forwarded ORDER BY id", Integer.class))
                 .containsExactlyElementsOf(fail ? java.util.List.of() : java.util.List.of(41, 42));
@@ -261,7 +261,7 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
                 when(bean.getMatchingLabsForMutation("99", "CML")).thenThrow(new IllegalStateException("ambiguous chain"));
              });
              var routing = mockConstruction(io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting.class)) {
-            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"})).isFalse();
+            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, null)).isFalse();
             assertThat(routing.constructed()).isEmpty();
         }
     }

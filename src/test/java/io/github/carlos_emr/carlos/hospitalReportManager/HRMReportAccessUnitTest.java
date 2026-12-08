@@ -258,4 +258,24 @@ class HRMReportAccessUnitTest {
 
         verifyNoInteractions(security, links);
     }
+    @Test
+    @DisplayName("should say a report is filed to a patient only when one of its links names that patient")
+    void shouldMatchOnlyAPatientTheReportIsFiledTo_whenARouteNamesBoth() {
+        when(links.findByHrmDocumentId(7)).thenReturn(List.of(link(PATIENT), link(null), link(0)));
+
+        assertThat(HRMReportAccess.isFiledTo(links, 7, PATIENT)).isTrue();
+        assertThat(HRMReportAccess.isFiledTo(links, 7, OTHER_PATIENT)).isFalse();
+        // A link with no patient, or the placeholder 0, files the report to nobody.
+        assertThat(HRMReportAccess.isFiledTo(links, 7, 0)).isFalse();
+        assertThat(HRMReportAccess.isFiledTo(links, 7, null)).isFalse();
+        verifyNoInteractions(security);
+    }
+
+    @Test
+    @DisplayName("should say a report filed to no patient is filed to none")
+    void shouldMatchNoPatient_whenTheReportIsFiledToNone() {
+        when(links.findByHrmDocumentId(7)).thenReturn(List.of());
+
+        assertThat(HRMReportAccess.isFiledTo(links, 7, PATIENT)).isFalse();
+    }
 }

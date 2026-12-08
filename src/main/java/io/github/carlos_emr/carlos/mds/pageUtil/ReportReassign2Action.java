@@ -189,7 +189,12 @@ public class ReportReassign2Action extends ActionSupport {
 
         boolean success;
         try {
-            success = CommonLabResultData.updateLabRouting(labs, providers);
+            success = CommonLabResultData.updateLabRouting(labs, providers, loggedInInfo);
+        } catch (SecurityException denied) {
+            // A hospital report was matched to another patient after the check above; access was
+            // decided again with the report held, and nothing was routed.
+            logger.warn("Lab forward refused: a hospital report in the selection is no longer this user's to forward");
+            return refuse(ajax, HttpServletResponse.SC_FORBIDDEN);
         } catch (RuntimeException e) {
             logger.error("exception in ReportReassign2Action", e);
             return refuse(ajax, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

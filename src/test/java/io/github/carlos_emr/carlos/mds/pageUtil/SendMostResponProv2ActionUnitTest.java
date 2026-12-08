@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -71,8 +73,11 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
+    /** The signed-in user every lookup of the session answers with. */
+    private final LoggedInInfo info = mock(LoggedInInfo.class);
     private DemographicManager demographics;
     private SecurityInfoManager security;
+    private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao reportLinks;
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedStatic<CommonLabResultData> routing;
@@ -80,10 +85,16 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         security = createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class);
+        reportLinks = createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_lab"), eq("w"), isNull())).thenReturn(true);
+        // Report 77 is filed to patient 42, whose chart the user may read.
+        when(reportLinks.findByHrmDocumentId(77)).thenReturn(List.of(reportLink(42)));
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42))).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("42"))).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("r"), eq("42"))).thenReturn(true);
         demographics = createAndRegisterMock(DemographicManager.class);
         Demographic patient = new Demographic();
+        patient.setDemographicNo(42);
         patient.setProviderNo("999001");
         when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
         // CommonLabResultData looks these up when its class initializes.
@@ -94,8 +105,9 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
-        loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(mock(LoggedInInfo.class));
+        loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
         routing = mockStatic(CommonLabResultData.class);
+        routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any())).thenReturn(true);
         request.setParameter("demoId", "42");
         request.setParameter("docLabId", "77");
         request.setParameter("docLabType", "DOC");
@@ -118,7 +130,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString()), never());
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()), never());
         verify(demographics, never()).getDemographic(any(LoggedInInfo.class), anyInt());
     }
 
@@ -132,7 +144,56 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
 
         routing.verify(() -> CommonLabResultData.updateLabRouting(
                 argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "DOC".equals(labs.get(0)[1])),
-                eq("999001")));
+                eq("999001"), eq(info)));
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"DOC,NULL", "DOC,''", "DOC,'  '", "HL7,''", "HRM,NULL", "HRM,''"}, nullValues = "NULL")
+    @DisplayName("should answer 409 and route nothing when the patient has no MRP")
+    void shouldAnswerConflictAndRouteNothing_whenThePatientHasNoMrp(String type, String mrp) throws Exception {
+        // Routing to a blank provider writes a row nobody's inbox reads and takes the item out of
+        // the unclaimed inbox. The page shows its "could not send" marker for any non-success.
+        request.setMethod("POST");
+        request.setParameter("docLabType", type);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(42);
+        patient.setProviderNo(mrp);
+        when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
+
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String.class), any()), never());
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
+    }
+
+    @Test
+    @DisplayName("should still check HRM write access before saying the patient has no MRP")
+    void shouldRefuseHospitalReportFirst_whenHrmWriteIsMissingAndThePatientHasNoMrp() {
+        request.setMethod("POST");
+        request.setParameter("docLabType", "HRM");
+        Demographic patient = new Demographic();
+        when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SendMostResponProv2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_hrm)");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DOC", "HRM"})
+    @DisplayName("should answer 500 when nothing could be routed, not success")
+    void shouldAnswerServerError_whenRoutingFails(String type) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("docLabType", type);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
+        routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any())).thenReturn(false);
+
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(500);
     }
 
     @ParameterizedTest
@@ -146,7 +207,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString()), never());
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()), never());
     }
 
     @Test
@@ -158,7 +219,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString()), never());
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()), never());
     }
     // A hospital report is routed under the HRM viewer's rules (issue #6990).
 
@@ -172,7 +233,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_hrm)");
 
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString()), never());
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()), never());
     }
 
     @Test
@@ -187,7 +248,60 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
 
         routing.verify(() -> CommonLabResultData.updateLabRouting(
                 argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "HRM".equals(labs.get(0)[1])),
-                eq("999001")));
+                eq("999001"), eq(info)));
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"another-patient", "no-patient"})
+    @DisplayName("should answer 409 and route nothing when the hospital report is not filed to the named patient")
+    void shouldAnswerConflictAndRouteNothing_whenTheHospitalReportIsNotFiledToTheNamedPatient(String filedTo) throws Exception {
+        // The request names report and patient separately; the provider is the patient's MRP.
+        request.setMethod("POST");
+        request.setParameter("docLabType", "HRM");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(43))).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("43"))).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("r"), eq("43"))).thenReturn(true);
+        when(reportLinks.findByHrmDocumentId(77)).thenReturn(
+                "no-patient".equals(filedTo) ? List.of() : List.of(reportLink(43)));
+
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String.class), any()), never());
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
+    }
+
+    @Test
+    @DisplayName("should send a document to the MRP of the patient typed on its page, whatever it is filed to")
+    void shouldRouteADocumentToTheNamedPatientsMrp_withoutAskingWhereAHospitalReportIsFiled() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("docLabType", "DOC");
+
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        org.mockito.Mockito.verifyNoInteractions(reportLinks);
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), eq("999001"), eq(info)));
+    }
+
+    @Test
+    @DisplayName("should refuse, not report a routing failure, when the report is refused once its row is held")
+    void shouldRefuse_whenRoutingRefusesTheUserUnderTheReportLock() {
+        request.setMethod("POST");
+        request.setParameter("docLabType", "HRM");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
+        routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()))
+                .thenThrow(new SecurityException("missing required patient read access"));
+
+        // The action's own refusals are SecurityExceptions the application answers with 403.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SendMostResponProv2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required patient read access");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.isCommitted()).isFalse();
     }
 
     @Test
@@ -200,6 +314,13 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString()), never());
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), anyString(), any()), never());
+    }
+
+    private static io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic reportLink(int patient) {
+        var link = new io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic();
+        link.setDemographicNo(patient);
+        link.setHrmDocumentId(77);
+        return link;
     }
 }

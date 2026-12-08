@@ -55,6 +55,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -105,7 +106,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         routing = mockStatic(CommonLabResultData.class);
-        routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class))).thenReturn(true);
+        routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any())).thenReturn(true);
         when(info.getLoggedInProviderNo()).thenReturn(SENDER);
         when(security.hasPrivilege(info, "_lab", "w", null)).thenReturn(true);
         request.setMethod("POST");
@@ -143,13 +144,13 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
     private ArrayList<String[]> routedLabs() {
         ArgumentCaptor<ArrayList<String[]>> labs = ArgumentCaptor.forClass(ArrayList.class);
         ArgumentCaptor<String[]> providers = ArgumentCaptor.forClass(String[].class);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(labs.capture(), providers.capture()));
+        routing.verify(() -> CommonLabResultData.updateLabRouting(labs.capture(), providers.capture(), eq(info)));
         return labs.getValue();
     }
 
     private String[] routedProviders() {
         ArgumentCaptor<String[]> providers = ArgumentCaptor.forClass(String[].class);
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), providers.capture()));
+        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), providers.capture(), eq(info)));
         return providers.getValue();
     }
 
@@ -275,13 +276,28 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("a routing failure is not reported as success")
         void shouldAnswerFailure_whenRoutingFails() throws Exception {
-            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class))).thenReturn(false);
+            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any())).thenReturn(false);
             post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", null);
 
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(json().path("success").asBoolean()).isFalse();
+        }
+
+        @Test
+        @DisplayName("a hospital report refused once its row is held is answered 403, not a routing failure")
+        void shouldAnswerForbidden_whenRoutingRefusesTheUserUnderTheReportLock() throws Exception {
+            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()))
+                    .thenThrow(new SecurityException("missing required patient read access"));
+            post("{\"files\":[\"42:HL7\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[\"100001\"]}");
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(json().path("success").asBoolean()).isFalse();
+            // Nothing was forwarded, so the sender's favourites are not touched either.
+            verifyNoInteractions(favorites);
         }
 
         @Test
@@ -293,7 +309,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(json().path("success").asBoolean()).isFalse();
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
         }
     }
 
@@ -311,7 +327,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
             verifyNoInteractions(favorites);
         }
 
@@ -325,7 +341,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
             verifyNoInteractions(favorites);
         }
 
@@ -337,7 +353,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
         }
 
         @ParameterizedTest(name = "flaggedLabs={0}")
@@ -361,7 +377,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
         }
 
         @ParameterizedTest(name = "selectedProviders={0}")
@@ -381,7 +397,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
         }
 
         @Test
@@ -392,7 +408,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
             verifyNoInteractions(favorites);
         }
 
@@ -405,7 +421,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             action().execute();
 
             assertThat(response.getStatus()).isEqualTo(400);
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)), never());
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
         }
     }
 
@@ -420,7 +436,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
 
             action().execute();
 
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)));
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()));
             verifyNoInteractions(favorites);
         }
 
@@ -448,7 +464,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
 
             action().execute();
 
-            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class)));
+            routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()));
             assertThat(response.getRedirectedUrl())
                     .isEqualTo(CONTEXT + "/lab/CA/ON/ViewCMLDisplay?segmentID=12&providerNo=" + SENDER);
         }
@@ -456,7 +472,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("a forward whose routing fails leaves the stored favourites alone")
         void shouldNotTouchFavorites_whenRoutingFails() throws Exception {
-            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class))).thenReturn(false);
+            routing.when(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any())).thenReturn(false);
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", "{\"favorites\":[]}");
 
             action().execute();

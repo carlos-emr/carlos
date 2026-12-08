@@ -84,9 +84,15 @@ public class HrmProviderRoutingService {
      * @param providerNo the provider to route to
      * @return {@code true} when a routing row was created for {@code providerNo} itself;
      *         {@code false} when the provider already had one
+     * @throws IllegalArgumentException when {@code providerNo} is blank, before anything is
+     *         written: a row for no provider is in nobody's inbox, and adding it would still
+     *         drop the unclaimed rows that keep the report visible
      */
     @Transactional
     public boolean assignProvider(int hrmDocumentId, String providerNo) {
+        if (StringUtils.isBlank(providerNo)) {
+            throw new IllegalArgumentException("an HRM report cannot be routed to a blank provider");
+        }
         boolean created = addRoutingIfAbsent(hrmDocumentId, providerNo, null);
         applyForwardingRules(hrmDocumentId, providerNo);
         removeUnclaimedRouting(hrmDocumentId);

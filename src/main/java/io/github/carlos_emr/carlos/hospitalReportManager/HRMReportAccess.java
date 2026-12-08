@@ -183,6 +183,23 @@ public final class HRMReportAccess {
     }
 
     /**
+     * Whether this report is filed to this patient.
+     *
+     * <p>A route that acts on a report on behalf of a patient the request names (Send to MRP
+     * sends it to that patient's provider) asks here, so a request cannot pair a report with a
+     * patient it is not filed to.</p>
+     *
+     * @param linkDao the report-to-patient links
+     * @param hrmDocumentId the report
+     * @param demographicNo the patient the request names; {@code null} is never a match
+     * @return {@code true} when one of the report's patient links names this patient
+     */
+    public static boolean isFiledTo(HRMDocumentToDemographicDao linkDao, int hrmDocumentId, Integer demographicNo) {
+        return demographicNo != null
+                && patients(linkDao.findByHrmDocumentId(Integer.valueOf(hrmDocumentId))).contains(demographicNo);
+    }
+
+    /**
      * The refusal the HRM actions throw. The document package maps a {@link SecurityException} to
      * the 403 security page; the message carries no identifier.
      *

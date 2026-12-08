@@ -280,7 +280,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldAssignEachRecipientThroughHrmRouting_whenHospitalReportIsForwarded() {
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
                 assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"),
-                        new String[]{"991002", "991003"})).isTrue();
+                        new String[]{"991002", "991003"}, user)).isTrue();
 
                 InOrder order = inOrder(reports, hrmRouting);
                 order.verify(reports).findForUpdate(REPORT);
@@ -296,7 +296,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldLockAndAssignOnce_whenSelectionNamesTheSameHospitalReportTwice() {
-            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM", "77:HRM"), new String[]{"991002"})).isTrue();
+            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM", "77:HRM"), new String[]{"991002"}, user)).isTrue();
 
             verify(reports).findForUpdate(REPORT);
             verify(hrmRouting).assignProvider(REPORT, "991002");
@@ -306,16 +306,81 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldRouteNothing_whenForwardedHospitalReportDoesNotExist() {
             when(reports.findForUpdate(REPORT)).thenReturn(null);
 
-            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"})).isFalse();
+            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user)).isFalse();
 
             verifyNoInteractions(hrmRouting, labRouting);
+        }
+
+        @Test
+        void shouldReportNothingForwarded_whenHrmRoutingRefusesTheRecipient() {
+            // HRM routing refuses a blank provider (a patient with no MRP). The refusal undoes
+            // the whole selection and the caller is told nothing was forwarded.
+            when(hrmRouting.assignProvider(REPORT, ""))
+                    .thenThrow(new IllegalArgumentException("an HRM report cannot be routed to a blank provider"));
+            try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
+                assertThat(CommonLabResultData.updateLabRouting(selection("42:DOC", "77:HRM"), "", user)).isFalse();
+
+                // Hospital reports are routed first, so no lab row was written before the refusal.
+                for (ProviderLabRouting route : labRoutes.constructed()) {
+                    verify(route, never()).routeMagic(anyInt(), any(), anyString());
+                }
+            }
+        }
+
+        @Test
+        void shouldDecideAccessAgainUnderTheReportLock_whenForwardedReportIsMatchedWhileWaiting() {
+            // The caller checked the selection while the report was unmatched. By the time its row
+            // is held it is filed to a patient whose chart this user is locked out of.
+            filedToPatient(false);
+            try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
+                assertThatThrownBy(() -> CommonLabResultData.updateLabRouting(selection("42:DOC", "77:HRM"),
+                        new String[]{"991002"}, user))
+                        .isInstanceOf(SecurityException.class)
+                        .hasMessage("missing required patient read access");
+
+                // Decided with the row held, and before anything in the selection was routed.
+                verify(reports).findForUpdate(REPORT);
+                verifyNoInteractions(hrmRouting);
+                for (ProviderLabRouting route : labRoutes.constructed()) {
+                    verify(route, never()).routeMagic(anyInt(), anyString(), anyString());
+                }
+            }
+        }
+
+        @Test
+        void shouldRefuseUnderTheReportLock_whenTheUserLacksHrmWrite() {
+            when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(false);
+
+            assertThatThrownBy(() -> CommonLabResultData.updateLabRouting(selection("77:HRM"), new String[]{"991002"}, user))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_hrm)");
+
+            verifyNoInteractions(hrmRouting);
+        }
+
+        @Test
+        void shouldForwardNoHospitalReport_whenCallerNamesNoAuthenticatedUser() {
+            assertThatThrownBy(() -> CommonLabResultData.updateLabRouting(selection("77:HRM"), "991002", null))
+                    .isInstanceOf(SecurityException.class);
+
+            verifyNoInteractions(hrmRouting);
+        }
+
+        @Test
+        void shouldForwardToEachProviderOfACommaSeparatedValue_whenTheUserMayChangeTheReport() {
+            filedToPatient(true);
+
+            assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), "991002,991003", user)).isTrue();
+
+            verify(hrmRouting).assignProvider(REPORT, "991002");
+            verify(hrmRouting).assignProvider(REPORT, "991003");
         }
 
         @Test
         void shouldKeepLabAndHospitalRoutingApart_whenSelectionHoldsBoth() {
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
                 assertThat(CommonLabResultData.updateLabRouting(selection("42:DOC", "77:HRM"),
-                        new String[]{"991002"})).isTrue();
+                        new String[]{"991002"}, user)).isTrue();
 
                 assertThat(labRoutes.constructed()).hasSize(1);
                 ProviderLabRouting route = labRoutes.constructed().get(0);
@@ -333,7 +398,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             when(reports.findForUpdate(REPORT)).thenReturn(null);
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
                 assertThat(CommonLabResultData.updateLabRouting(selection("42:DOC", "77:HRM"),
-                        new String[]{"991002"})).isFalse();
+                        new String[]{"991002"}, user)).isFalse();
 
                 // The report is checked before any lab row is written, so nothing needs undoing.
                 for (ProviderLabRouting route : labRoutes.constructed()) {

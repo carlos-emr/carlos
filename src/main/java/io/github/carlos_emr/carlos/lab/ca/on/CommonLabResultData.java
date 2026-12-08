@@ -853,17 +853,37 @@ public class CommonLabResultData {
         }
     }
 
-    public static boolean updateLabRouting(ArrayList<String[]> flaggedLabs, String selectedProviders) {
+    /**
+     * Forwards the selection to the providers named in one comma-separated value.
+     *
+     * @see #updateLabRouting(ArrayList, String[], LoggedInInfo)
+     */
+    public static boolean updateLabRouting(ArrayList<String[]> flaggedLabs, String selectedProviders,
+                                           LoggedInInfo actor) {
         String[] providersArray;
         if (selectedProviders != null && selectedProviders.contains(",")) {
             providersArray = selectedProviders.split(",");
         } else {
             providersArray = new String[]{selectedProviders};
         }
-        return updateLabRouting(flaggedLabs, providersArray);
+        return updateLabRouting(flaggedLabs, providersArray, actor);
     }
 
-    public static boolean updateLabRouting(ArrayList<String[]> flaggedLabs, String[] providersArray) {
+    /**
+     * Forwards every lab, document and hospital report of the selection to the providers, in
+     * one transaction: all of it is routed or none of it is.
+     *
+     * @param flaggedLabs the selection, as [id, type] pairs
+     * @param providersArray the recipients' provider numbers
+     * @param actor the signed-in user making the change. A hospital report is forwarded only for
+     *        a user the HRM viewer would let assign it, and that is decided again once the report
+     *        row is held; {@code null} forwards no hospital report
+     * @return true when the selection was routed; false when it was not and nothing was written
+     * @throws SecurityException when the actor may not change a hospital report in the selection
+     *         by the time its row is held; nothing was written
+     */
+    public static boolean updateLabRouting(ArrayList<String[]> flaggedLabs, String[] providersArray,
+                                           LoggedInInfo actor) {
         try {
             CommonLabResultData data = new CommonLabResultData();
             record ForwardVersion(int id, String type) { }
@@ -884,7 +904,7 @@ public class CommonLabResultData {
                         .map(ForwardVersion::id).distinct().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
                 List<Integer> hospitalReports = versions.stream().filter(version -> LabResultData.HRM.equals(version.type()))
                         .map(ForwardVersion::id).distinct().sorted().toList();
-                for (Integer report : hospitalReports) forwardHrmReport(report, providersArray);
+                for (Integer report : hospitalReports) forwardHrmReport(report, providersArray, actor);
                 ProviderLabRouting routing = new ProviderLabRouting();
                 for (ForwardVersion version : versions) {
                     if (LabResultData.HRM.equals(version.type())) continue;
@@ -896,6 +916,10 @@ public class CommonLabResultData {
                 }
             });
             return true;
+        } catch (SecurityException denied) {
+            // Refused under the report lock; the transaction is rolled back. This is the caller's
+            // refusal to answer, not a routing failure.
+            throw denied;
         } catch (Exception e) {
             Logger l = MiscUtils.getLogger();
             l.error("exception in CommonLabResultData.updateLabRouting()", e);
@@ -912,15 +936,19 @@ public class CommonLabResultData {
      * and the report's unclaimed rows are dropped, as for any assignment.</p>
      *
      * <p>Joins the caller's transaction and holds the report row until it ends. The caller has
-     * authorized the change ({@code HRMReportAccess.requireWrite}).</p>
+     * authorized the selection ({@code HRMReportAccess.requireWrite}); access is decided again
+     * under that lock, as for filing, because the report can be matched to another patient
+     * between the caller's check and this write.</p>
      *
      * @throws IllegalArgumentException when the report does not exist: a routing row for no
      *         report breaks every later inbox load for its provider
+     * @throws SecurityException when the actor may not change the report as it is now
      */
-    private static void forwardHrmReport(int report, String[] providers) {
+    private static void forwardHrmReport(int report, String[] providers, LoggedInInfo actor) {
         if (SpringUtils.getBean(HRMDocumentDao.class).findForUpdate(report) == null) {
             throw new IllegalArgumentException("HRM report does not exist");
         }
+        requireHrmWriteAccess(actor, report);
         HrmProviderRoutingService routing = SpringUtils.getBean(HrmProviderRoutingService.class);
         for (String provider : providers) routing.assignProvider(report, provider);
     }
@@ -950,7 +978,7 @@ public class CommonLabResultData {
                 throw new IllegalArgumentException("Invalid filing selection");
             }
             if ("DOC".equals(selection[1])) requireDocumentFilingAccess(info, Integer.parseInt(selection[0]));
-            if (LabResultData.HRM.equals(selection[1])) requireHrmFilingAccess(info, Integer.parseInt(selection[0]));
+            if (LabResultData.HRM.equals(selection[1])) requireHrmWriteAccess(info, Integer.parseInt(selection[0]));
         }
         CommonLabResultData data = new CommonLabResultData();
         java.util.Map<String, String> cmlChains = new java.util.HashMap<>();
@@ -1034,7 +1062,7 @@ public class CommonLabResultData {
      * and read access to every patient it is filed to. A caller with no authenticated user cannot
      * be decided for and is refused.
      */
-    private static void requireHrmFilingAccess(LoggedInInfo info, int report) {
+    private static void requireHrmWriteAccess(LoggedInInfo info, int report) {
         HRMReportAccess.requireWrite(securityInfoManager, SpringUtils.getBean(HRMDocumentToDemographicDao.class), info, report);
     }
 
@@ -1065,7 +1093,7 @@ public class CommonLabResultData {
                 if (SpringUtils.getBean(HRMDocumentDao.class).findForUpdate(report) == null) {
                     throw new IllegalArgumentException("HRM report does not exist");
                 }
-                requireHrmFilingAccess(info, report);
+                requireHrmWriteAccess(info, report);
                 SpringUtils.getBean(HrmProviderRoutingService.class).setSignedOff(report, provider, 1, new Date());
             });
         } catch (RuntimeException failure) {

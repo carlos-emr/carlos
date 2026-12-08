@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
  * @author jackson
  */
 import org.apache.struts2.ActionSupport;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ServletActionContext;
 
 public class SendMostResponProv2Action extends ActionSupport {
@@ -123,10 +124,30 @@ public class SendMostResponProv2Action extends ActionSupport {
                 }
                 HRMReportAccess.requireWrite(securityInfoManager, hrmDocumentToDemographicDao,
                         LoggedInInfo.getLoggedInInfoFromSession(request), report);
+                // The request names the report and the patient separately, and the provider it
+                // goes to is that patient's. A report is only sent to the MRP of a patient it is
+                // filed to; a document's patient may still be the one typed on its page.
+                if (!HRMReportAccess.isFiledTo(hrmDocumentToDemographicDao, report, demog.getDemographicNo())) {
+                    response.sendError(HttpServletResponse.SC_CONFLICT);
+                    return NONE;
+                }
+            }
+            if (StringUtils.isBlank(mrp)) {
+                // No MRP to send to. Routing anyway writes a row for no provider and takes the
+                // item out of the unclaimed inbox, so it is then in nobody's. The page shows its
+                // "could not send" marker for any answer that is not a success.
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+                return NONE;
             }
             String[] la = new String[]{docLabId, docLabType};
             listFlaggedLabs.add(la);
-            CommonLabResultData.updateLabRouting(listFlaggedLabs, mrp);
+            // The signed-in user goes with the selection: a hospital report's access is decided
+            // again once its row is held, and a refusal there is this action's 403 as above.
+            if (!CommonLabResultData.updateLabRouting(listFlaggedLabs, mrp,
+                    LoggedInInfo.getLoggedInInfoFromSession(request))) {
+                // Nothing was routed (the change is one transaction). Say so instead of success.
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            }
         } else {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
         }

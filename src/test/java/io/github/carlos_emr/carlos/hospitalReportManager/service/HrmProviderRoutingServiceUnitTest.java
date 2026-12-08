@@ -42,6 +42,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
@@ -95,6 +98,20 @@ class HrmProviderRoutingServiceUnitTest {
 
         verify(routingDao).persist(argThat((HRMDocumentToProvider row) -> row.getHrmDocumentId() == REPORT
                 && "101".equals(row.getProviderNo()) && row.getSignedOff() == 0));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    @DisplayName("should refuse a blank provider before reading or writing anything")
+    void shouldRefuseBeforeAnyWrite_whenProviderIsBlank(String providerNo) {
+        // A row for no provider is in nobody's inbox, and the assignment would still delete the
+        // unclaimed rows: the report would leave every inbox. A patient without an MRP reaches
+        // this through "send to MRP".
+        assertThatThrownBy(() -> service.assignProvider(REPORT, providerNo))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verifyNoInteractions(routingDao, rulesDao);
     }
 
     @Test
