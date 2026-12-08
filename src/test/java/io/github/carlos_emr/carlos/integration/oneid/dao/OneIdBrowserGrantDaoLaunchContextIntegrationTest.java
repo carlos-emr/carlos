@@ -31,7 +31,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.function.ToIntFunction;
 
@@ -47,11 +46,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("dao")
 @Tag("oneid")
 @Transactional
-class OneIdBrowserGrantLaunchContextIntegrationTest extends CarlosTestBase {
+class OneIdBrowserGrantDaoLaunchContextIntegrationTest extends CarlosTestBase {
 
-    private static final byte[] DEPLOYMENT = "synthetic-deployment".getBytes(StandardCharsets.UTF_8);
-    private static final Integer SECURITY_NO = 990001;
-    private static final String UAO = "synthetic-uao";
+    private static final byte[] DEPLOYMENT = OneIdBrowserGrantFixture.DEPLOYMENT;
+    private static final Integer SECURITY_NO = OneIdBrowserGrantFixture.SECURITY_NO;
+    private static final String UAO = OneIdBrowserGrantFixture.UAO;
     private static final Instant NOW = Instant.parse("2026-12-01T15:00:00Z");
 
     @Autowired
@@ -70,6 +69,7 @@ class OneIdBrowserGrantLaunchContextIntegrationTest extends CarlosTestBase {
 
         assertThat(found.getEncryptedAccessToken()).isEqualTo("{ONEID1}sealed-token");
         assertThat(found.getEncryptedLaunchContext()).isEqualTo("{ONEID1}sealed-context");
+        assertThat(found.getTokenUaoUpi()).isEqualTo(UAO);
     }
 
     @Test
@@ -121,6 +121,35 @@ class OneIdBrowserGrantLaunchContextIntegrationTest extends CarlosTestBase {
         assertCleared("ACTIVE", id -> grantDao.clearAccessTokensByDeployment(DEPLOYMENT, NOW));
     }
 
+    @Test
+    @Tag("update")
+    @DisplayName("should activate a grant waiting for a facility and keep its token and launch context")
+    void shouldActivateGrant_whenPendingFacilityIsPromoted() {
+        Long id = persistGrant("PENDING_FACILITY");
+
+        int changed = grantDao.promotePendingFacilityIfValid(id, 11, NOW);
+        entityManager.clear();
+
+        assertThat(changed).isEqualTo(1);
+        OneIdBrowserGrant found = grantDao.find(id);
+        assertThat(found.getStatus()).isEqualTo("ACTIVE");
+        assertThat(found.getEncryptedAccessToken()).isEqualTo("{ONEID1}sealed-token");
+        assertThat(found.getEncryptedLaunchContext()).isEqualTo("{ONEID1}sealed-context");
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should leave a grant alone when it is not waiting for a facility")
+    void shouldLeaveGrantAlone_whenPromotedGrantIsNotPendingFacility() {
+        Long id = persistGrant("REVOKED");
+
+        int changed = grantDao.promotePendingFacilityIfValid(id, 11, NOW);
+        entityManager.clear();
+
+        assertThat(changed).isZero();
+        assertThat(grantDao.find(id).getStatus()).isEqualTo("REVOKED");
+    }
+
     private void assertCleared(String status, ToIntFunction<Long> statement) {
         Long id = persistGrant(status);
 
@@ -135,29 +164,7 @@ class OneIdBrowserGrantLaunchContextIntegrationTest extends CarlosTestBase {
     }
 
     private Long persistGrant(String status) {
-        OneIdBrowserGrant grant = new OneIdBrowserGrant();
-        grant.setDeploymentId(DEPLOYMENT);
-        grant.setGrantHandleSha256("a".repeat(64));
-        grant.setFlowMode("STEP_UP");
-        grant.setStatus(status);
-        grant.setSecurityNo(SECURITY_NO);
-        grant.setExpectedProviderNo("900101");
-        grant.setLinkGeneration(1L);
-        grant.setAccountGeneration(1L);
-        grant.setProfileGeneration(1L);
-        grant.setModeGeneration(1L);
-        grant.setIssuerExact("https://issuer.example.invalid".getBytes(StandardCharsets.UTF_8));
-        grant.setSubjectExact("synthetic-subject".getBytes(StandardCharsets.UTF_8));
-        grant.setSelectedUaoUpi(UAO);
-        grant.setEncryptedAccessToken("{ONEID1}sealed-token");
-        grant.setEncryptedLaunchContext("{ONEID1}sealed-context");
-        grant.setAccessTokenExpiresAt(NOW.plusSeconds(600));
-        grant.setBrokerIat(NOW);
-        grant.setIdleExpiresAt(NOW.plusSeconds(900));
-        grant.setAbsoluteExpiresAt(NOW.plusSeconds(3600));
-        grant.setBrokerExpiresAt(NOW.plusSeconds(3600));
-        grant.setCreatedAt(NOW);
-        grant.setUpdatedAt(NOW);
+        OneIdBrowserGrant grant = OneIdBrowserGrantFixture.newGrant(status, 1, NOW);
         grantDao.persist(grant);
         entityManager.flush();
         entityManager.clear();

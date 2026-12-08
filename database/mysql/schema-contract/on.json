@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "b3f1b830568c4e6c6f629fe87dd3f6a21a701f5cdf0db33722f42e0f854d17d9",
+ "migration_sha256": "8f81528101cc402c0c2e3a9faa5a7b56d8bd45c714e9a65ac3a9b657a434cc62",
  "province": "on",
  "schema": {
   "checks": [
@@ -122548,6 +122548,18 @@
     null,
     null,
     15
+   ],
+   [
+    "oneid_browser_grant",
+    "token_uao_upi",
+    "varchar(128)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    33
    ],
    [
     "oneid_browser_grant",

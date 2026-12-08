@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.dao;
 
 import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrTransactionLog;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.MappedColumnRoundTrip;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +33,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -169,58 +169,31 @@ class DhdrTransactionLogDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("create")
-    @DisplayName("should store every column of a completed search, including long identifier lists")
-    void shouldKeepEveryColumn_whenRowReloaded() {
+    @DisplayName("should store every column of an interaction and return it unchanged")
+    void shouldStoreEveryColumn_whenRowPersisted() {
+        DhdrTransactionLog written = MappedColumnRoundTrip.fill(new DhdrTransactionLog());
+        logDao.persist(written);
+        flushAndClear();
+
+        MappedColumnRoundTrip.assertSameColumns(written, logDao.find(written.getId()));
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("should keep an identifier list longer than a TEXT column holds")
+    void shouldKeepLongIdentifierLists_whenRowReloaded() {
         // Longer than a TEXT column holds (65,535 bytes), so this needs the MEDIUMTEXT mapping.
         String manyDocumentIds = "MedicationDispense/synthetic-0001,".repeat(2500);
+        String manyDispenseRefs = "synthetic-dispense-0001,".repeat(3000);
         DhdrTransactionLog row = persist(PROVIDER, 90001, "SUCCESS", T0, "emr-full");
-        row.setCompletedAt(T0.plusMillis(1234));
-        row.setGatewayTransactionId("gw-full");
-        row.setCorrelationId("corr-full");
-        row.setEhrTransactionId("ehr-full");
-        row.setGatewayClientId("synthetic-client");
-        row.setUao("synthetic-uao");
-        row.setHttpStatus(200);
-        row.setIssues("[]");
-        row.setEmrMessage("Search complete.");
-        row.setSearchMode("DATE_RANGE");
-        row.setSearchFrom(LocalDate.of(2026, 1, 1));
-        row.setSearchTo(LocalDate.of(2026, 12, 1));
-        row.setResultCount(2500);
-        row.setBundleId("bundle-full");
         row.setDocumentIds(manyDocumentIds);
-        row.setDispenseRefs("ref-1,ref-2");
+        row.setDispenseRefs(manyDispenseRefs);
         flushAndClear();
 
         DhdrTransactionLog found = logDao.find(row.getId());
 
-        assertThat(found.getStartedAt()).isEqualTo(T0);
-        assertThat(found.getCompletedAt()).isEqualTo(T0.plusMillis(1234));
-        assertThat(found.getEhrService()).isEqualTo("DHDR");
-        assertThat(found.getTransactionType()).isEqualTo("SEARCH");
-        assertThat(found.getEmrTransactionId()).isEqualTo("emr-full");
-        assertThat(found.getGatewayTransactionId()).isEqualTo("gw-full");
-        assertThat(found.getCorrelationId()).isEqualTo("corr-full");
-        assertThat(found.getEhrTransactionId()).isEqualTo("ehr-full");
-        assertThat(found.getGatewayClientId()).isEqualTo("synthetic-client");
-        assertThat(found.getProviderNo()).isEqualTo(PROVIDER);
-        assertThat(found.getDemographicNo()).isEqualTo(90001);
-        assertThat(found.getUao()).isEqualTo("synthetic-uao");
-        assertThat(found.getStatus()).isEqualTo("COMPLETE");
-        assertThat(found.getHttpStatus()).isEqualTo(200);
-        assertThat(found.getOutcome()).isEqualTo("SUCCESS");
-        assertThat(found.getIssues()).isEqualTo("[]");
-        assertThat(found.getEmrMessage()).isEqualTo("Search complete.");
-        assertThat(found.getSearchMode()).isEqualTo("DATE_RANGE");
-        assertThat(found.getSearchFrom()).isEqualTo(LocalDate.of(2026, 1, 1));
-        assertThat(found.getSearchTo()).isEqualTo(LocalDate.of(2026, 12, 1));
-        assertThat(found.getResultCount()).isEqualTo(2500);
-        assertThat(found.getBundleId()).isEqualTo("bundle-full");
         assertThat(found.getDocumentIds()).isEqualTo(manyDocumentIds);
-        assertThat(found.getDispenseRefs()).isEqualTo("ref-1,ref-2");
-        assertThat(found.getSupportRef()).isEqualTo(row.getSupportRef());
-        assertThat(found.getLastUpdateUser()).isEqualTo(PROVIDER);
-        assertThat(found.getLastUpdateDate()).isEqualTo(T0);
+        assertThat(found.getDispenseRefs()).isEqualTo(manyDispenseRefs);
     }
 
     private DhdrTransactionLog persist(

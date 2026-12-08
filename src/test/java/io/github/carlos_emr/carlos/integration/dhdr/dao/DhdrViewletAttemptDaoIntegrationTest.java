@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.dao;
 
 import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrViewletAttempt;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.MappedColumnRoundTrip;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
@@ -56,6 +57,18 @@ class DhdrViewletAttemptDaoIntegrationTest extends CarlosTestBase {
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
+
+    @Test
+    @Tag("create")
+    @DisplayName("should store every column of a viewlet attempt and return it unchanged")
+    void shouldStoreEveryColumn_whenAttemptPersisted() {
+        DhdrViewletAttempt written = MappedColumnRoundTrip.fill(new DhdrViewletAttempt());
+        attemptDao.persist(written);
+        entityManager.flush();
+        entityManager.clear();
+
+        MappedColumnRoundTrip.assertSameColumns(written, attemptDao.find(written.getId()));
+    }
 
     @Test
     @Tag("read")

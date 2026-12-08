@@ -23,9 +23,11 @@ package io.github.carlos_emr.carlos.integration.dhdr.dao;
 
 import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrConfig;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.MappedColumnRoundTrip;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,7 +36,6 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,40 +52,74 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Transactional
 class DhdrConfigDaoIntegrationTest extends CarlosTestBase {
 
+    private static final Instant SAVED_AT = Instant.parse("2026-12-01T15:00:00Z");
+
     @Autowired
     private DhdrConfigDao configDao;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
-    @Test
-    @Tag("read")
-    @DisplayName("should return nothing when the settings row has not been seeded")
-    void shouldReturnEmpty_whenRowNotSeeded() {
-        // The H2 schema is built from the entities, so the row the migration seeds is not there.
-        assertThat(configDao.findSingleton()).isEmpty();
+    /**
+     * Starts every test without a settings row. The migration seeds the row, so on a migrated
+     * schema it is there and on a schema built from the entities it is not; removing it makes
+     * the tests mean the same on both. The removal is rolled back with the test.
+     */
+    @BeforeEach
+    void removeSettingsRow() {
+        entityManager.createQuery("DELETE FROM DhdrConfig").executeUpdate();
+        entityManager.flush();
+        entityManager.clear();
     }
 
     @Test
     @Tag("read")
-    @DisplayName("should return the settings row with every value it was stored with")
-    void shouldReturnSingleton_whenRowPersisted() {
-        configDao.persist(newConfig());
-        entityManager.flush();
-        entityManager.clear();
+    @DisplayName("should return nothing when there is no settings row")
+    void shouldReturnEmpty_whenNoSettingsRow() {
+        assertThat(configDao.findSingleton()).isEmpty();
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("should store every column of the settings row and return it unchanged")
+    void shouldStoreEveryColumn_whenSettingsPersisted() {
+        DhdrConfig written = MappedColumnRoundTrip.fill(new DhdrConfig());
+        configDao.persist(written);
+        flushAndClear();
 
         DhdrConfig found = configDao.findSingleton().orElseThrow();
 
         assertThat(found.getId()).isEqualTo(DhdrConfig.SINGLETON_ID);
+        MappedColumnRoundTrip.assertSameColumns(written, found);
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("should store the seeded defaults when a new settings row is saved as it is")
+    void shouldStoreSeededDefaults_whenNewSettingsSavedUnchanged() {
+        DhdrConfig written = new DhdrConfig();
+        written.setLastUpdateDate(SAVED_AT);
+        configDao.persist(written);
+        flushAndClear();
+
+        DhdrConfig found = configDao.findSingleton().orElseThrow();
+
         assertThat(found.isEnabled()).isFalse();
-        assertThat(found.getServiceLabel()).isEqualTo("DHDR");
         assertThat(found.getEndpointValue()).isNull();
-        assertThat(found.getDefaultSearchDays()).isEqualTo(120);
+        assertThat(found.getServiceLabel()).isEqualTo(DhdrConfig.DEFAULT_SERVICE_LABEL);
+        assertThat(found.getQueryProfile()).isEqualTo(DhdrConfig.DEFAULT_QUERY_PROFILE);
+        assertThat(found.getDefaultSearchDays()).isEqualTo(DhdrConfig.DEFAULT_SEARCH_DAYS);
         assertThat(found.getDefaultRangeFromDaysAgo()).isNull();
-        assertThat(found.getAllEventsFromDate()).isEqualTo(LocalDate.of(2010, 1, 1));
-        // Seeded by the migration, so no user has written the row yet.
+        assertThat(found.getDefaultRangeToDaysAgo()).isNull();
+        assertThat(found.getAllEventsFromDate()).isEqualTo(DhdrConfig.DEFAULT_ALL_EVENTS_FROM_DATE);
+        assertThat(found.getPageSize()).isEqualTo(DhdrConfig.DEFAULT_PAGE_SIZE);
+        assertThat(found.getMaxEvents()).isEqualTo(DhdrConfig.DEFAULT_MAX_EVENTS);
+        assertThat(found.getSearchDeadlineSeconds()).isEqualTo(DhdrConfig.DEFAULT_SEARCH_DEADLINE_SECONDS);
+        assertThat(found.getMinTokenSecondsForOverride())
+                .isEqualTo(DhdrConfig.DEFAULT_MIN_TOKEN_SECONDS_FOR_OVERRIDE);
+        // No user has saved the row yet.
         assertThat(found.getLastUpdateUser()).isNull();
-        assertThat(found.getLastUpdateDate()).isEqualTo(Instant.parse("2026-12-01T15:00:00Z"));
+        assertThat(found.getLastUpdateDate()).isEqualTo(SAVED_AT);
         assertThat(found.getVersion()).isZero();
     }
 
@@ -92,16 +127,16 @@ class DhdrConfigDaoIntegrationTest extends CarlosTestBase {
     @Tag("update")
     @DisplayName("should refuse an update made from a copy older than the stored row")
     void shouldRefuseUpdate_whenCopyIsStale() {
-        configDao.persist(newConfig());
-        entityManager.flush();
-        entityManager.clear();
+        DhdrConfig written = new DhdrConfig();
+        written.setLastUpdateDate(SAVED_AT);
+        configDao.persist(written);
+        flushAndClear();
 
         DhdrConfig stale = configDao.findSingleton().orElseThrow();
         entityManager.detach(stale);
         DhdrConfig current = configDao.findSingleton().orElseThrow();
         current.setEnabled(true);
-        entityManager.flush();
-        entityManager.clear();
+        flushAndClear();
         assertThat(configDao.findSingleton().orElseThrow().getVersion()).isEqualTo(1L);
         entityManager.clear();
 
@@ -113,27 +148,8 @@ class DhdrConfigDaoIntegrationTest extends CarlosTestBase {
         }).isInstanceOfAny(OptimisticLockException.class, OptimisticLockingFailureException.class);
     }
 
-    private static DhdrConfig newConfig() {
-        DhdrConfig config = new DhdrConfig();
-        config.setId(DhdrConfig.SINGLETON_ID);
-        config.setEnabled(false);
-        config.setServiceLabel("DHDR");
-        config.setQueryProfile("STANDARD");
-        config.setFhirIssuerToolbarKey("fhir_iss");
-        config.setPcoiToolbarKey("pcoi_url");
-        config.setCmsToolbarKey("cms_url");
-        config.setConsentTarget("http://ehealthontario.ca/StructureDefinition/ca-on-consent-pcoi");
-        config.setDefaultSearchMode("DAYS_BACK");
-        config.setDefaultSearchDays(120);
-        config.setAllEventsFromDate(LocalDate.of(2010, 1, 1));
-        config.setPageSize(100);
-        config.setMaxEvents(2000);
-        config.setSearchDeadlineSeconds(90);
-        config.setMinTokenSecondsForOverride(120);
-        config.setDisclaimerInfoUrl("https://example.invalid/disclaimer");
-        config.setOdbFormularyUrl("https://example.invalid/formulary");
-        config.setEapUrl("https://example.invalid/eap");
-        config.setLastUpdateDate(Instant.parse("2026-12-01T15:00:00Z"));
-        return config;
+    private void flushAndClear() {
+        entityManager.flush();
+        entityManager.clear();
     }
 }

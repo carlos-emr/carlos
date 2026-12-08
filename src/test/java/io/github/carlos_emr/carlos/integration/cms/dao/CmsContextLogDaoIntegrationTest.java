@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.integration.cms.dao;
 
 import io.github.carlos_emr.carlos.integration.cms.model.CmsContextLog;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.MappedColumnRoundTrip;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
@@ -115,41 +116,13 @@ class CmsContextLogDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("create")
-    @DisplayName("should store every column of an attempt")
-    void shouldKeepEveryColumn_whenRowReloaded() {
-        CmsContextLog row = persist(PROVIDER, 90001, T0, "req-full");
-        row.setAttemptNo(2);
-        row.setHubTopic("synthetic-topic");
-        row.setHttpStatus(202);
-        row.setErrorCodes("none");
-        row.setCmsMessage("Accepted");
-        row.setEmrMessage("Context sent.");
-        row.setXCorrelationId("corr-full");
-        row.setXLobTxId("lob-full");
-        row.setGatewayClientId("synthetic-client");
+    @DisplayName("should store every column of an attempt and return it unchanged")
+    void shouldStoreEveryColumn_whenRowPersisted() {
+        CmsContextLog written = MappedColumnRoundTrip.fill(new CmsContextLog());
+        logDao.persist(written);
         flushAndClear();
 
-        CmsContextLog found = logDao.find(row.getId());
-
-        assertThat(found.getCreatedAt()).isEqualTo(T0);
-        assertThat(found.getProviderNo()).isEqualTo(PROVIDER);
-        assertThat(found.getServiceName()).isEqualTo("CMS");
-        assertThat(found.getAction()).isEqualTo("Patient-open");
-        assertThat(found.getAttemptNo()).isEqualTo(2);
-        assertThat(found.getHubTopic()).isEqualTo("synthetic-topic");
-        assertThat(found.getStatus()).isEqualTo("SUCCESS");
-        assertThat(found.getHttpStatus()).isEqualTo(202);
-        assertThat(found.getErrorCodes()).isEqualTo("none");
-        assertThat(found.getCmsMessage()).isEqualTo("Accepted");
-        assertThat(found.getEmrMessage()).isEqualTo("Context sent.");
-        assertThat(found.getXRequestId()).isEqualTo("req-full");
-        assertThat(found.getXCorrelationId()).isEqualTo("corr-full");
-        assertThat(found.getXLobTxId()).isEqualTo("lob-full");
-        assertThat(found.getGatewayClientId()).isEqualTo("synthetic-client");
-        assertThat(found.getDemographicNo()).isEqualTo(90001);
-        assertThat(found.getSupportRef()).isEqualTo("support-req-full");
-        assertThat(found.getLastUpdateUser()).isEqualTo(PROVIDER);
-        assertThat(found.getLastUpdateDate()).isEqualTo(T0);
+        MappedColumnRoundTrip.assertSameColumns(written, logDao.find(written.getId()));
     }
 
     private CmsContextLog persist(String providerNo, Integer demographicNo, Instant createdAt, String requestId) {

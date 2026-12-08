@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The launch context of a grant never outlives the access token it describes.
@@ -49,24 +50,60 @@ class OneIdBrowserGrantLaunchContextUnitTest {
     }
 
     @Test
-    @DisplayName("should keep the launch context when the access token is replaced")
-    void shouldKeepLaunchContext_whenAccessTokenReplaced() {
+    @DisplayName("should clear the launch context when another access token takes the token's place")
+    void shouldClearLaunchContext_whenAccessTokenReplaced() {
         OneIdBrowserGrant grant = new OneIdBrowserGrant();
         grant.setEncryptedAccessToken("{ONEID1}sealed-token");
         grant.setEncryptedLaunchContext("{ONEID1}sealed-context");
 
         grant.setEncryptedAccessToken("{ONEID1}another-token");
 
+        assertThat(grant.getEncryptedAccessToken()).isEqualTo("{ONEID1}another-token");
+        assertThat(grant.getEncryptedLaunchContext()).isNull();
+    }
+
+    @Test
+    @DisplayName("should keep the launch context when the same access token is set again")
+    void shouldKeepLaunchContext_whenSameAccessTokenSetAgain() {
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+        grant.setEncryptedAccessToken("{ONEID1}sealed-token");
+        grant.setEncryptedLaunchContext("{ONEID1}sealed-context");
+
+        grant.setEncryptedAccessToken("{ONEID1}sealed-token");
+
         assertThat(grant.getEncryptedLaunchContext()).isEqualTo("{ONEID1}sealed-context");
     }
 
     @Test
-    @DisplayName("should not accept a launch context for a grant that holds no access token")
+    @DisplayName("should refuse a launch context for a grant that holds no access token")
     void shouldRefuseLaunchContext_whenNoAccessToken() {
         OneIdBrowserGrant grant = new OneIdBrowserGrant();
 
+        assertThatThrownBy(() -> grant.setEncryptedLaunchContext("{ONEID1}sealed-context"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(grant.getEncryptedLaunchContext()).isNull();
+    }
+
+    @Test
+    @DisplayName("should accept clearing the launch context of a grant that holds no access token")
+    void shouldAcceptClearingLaunchContext_whenNoAccessToken() {
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+
+        grant.setEncryptedLaunchContext(null);
+
+        assertThat(grant.getEncryptedLaunchContext()).isNull();
+    }
+
+    @Test
+    @DisplayName("should let the launch context be cleared while the access token stays")
+    void shouldClearLaunchContextAlone_whenAccessTokenStays() {
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+        grant.setEncryptedAccessToken("{ONEID1}sealed-token");
         grant.setEncryptedLaunchContext("{ONEID1}sealed-context");
 
+        grant.setEncryptedLaunchContext(null);
+
+        assertThat(grant.getEncryptedAccessToken()).isEqualTo("{ONEID1}sealed-token");
         assertThat(grant.getEncryptedLaunchContext()).isNull();
     }
 }

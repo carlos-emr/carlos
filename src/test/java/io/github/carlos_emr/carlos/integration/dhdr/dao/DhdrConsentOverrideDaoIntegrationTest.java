@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.dao;
 
 import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrConsentOverride;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.MappedColumnRoundTrip;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceContext;
@@ -62,6 +63,17 @@ class DhdrConsentOverrideDaoIntegrationTest extends CarlosTestBase {
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
+
+    @Test
+    @Tag("create")
+    @DisplayName("should store every column of a consent decision and return it unchanged")
+    void shouldStoreEveryColumn_whenDecisionPersisted() {
+        DhdrConsentOverride written = MappedColumnRoundTrip.fill(new DhdrConsentOverride());
+        overrideDao.persist(written);
+        flushAndClear();
+
+        MappedColumnRoundTrip.assertSameColumns(written, overrideDao.find(written.getId()));
+    }
 
     @Test
     @Tag("filter")

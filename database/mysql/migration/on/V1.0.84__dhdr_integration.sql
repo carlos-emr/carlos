@@ -3,7 +3,7 @@
 --
 -- Ontario Digital Health Drug Repository (DHDR) integration (V1.0.84), issue #3983.
 --
--- Creates six Ontario operational tables, adds one column to the ONE ID browser grant, seeds
+-- Creates six Ontario operational tables, adds two columns to the ONE ID browser grant, seeds
 -- the single DHDR settings row (disabled), and idempotently seeds two security objects:
 --   _admin.dhdr.config  (DHDR settings administration; admin, full rights)
 --   _admin.dhdr.audit   (read-only consent-unblock report and DHDR transaction log; admin)
@@ -203,6 +203,13 @@ CREATE TABLE IF NOT EXISTS `cms_context_log` (
 -- and the rid claim), sealed with the same {ONEID1} envelope as the token and cleared with it.
 ALTER TABLE `oneid_browser_grant`
     ADD COLUMN IF NOT EXISTS `encrypted_launch_context` LONGTEXT DEFAULT NULL;
+
+-- The organisation ONE ID issued the grant's access token for, as the token itself names it
+-- (its `uao` claim). A gateway call is refused unless this is the organisation selected on the
+-- grant, so nothing is sent, or logged, under an organisation other than the token's. NULL on a
+-- grant created with the gateway off, and on one whose token named no organisation.
+ALTER TABLE `oneid_browser_grant`
+    ADD COLUMN IF NOT EXISTS `token_uao_upi` VARCHAR(128) DEFAULT NULL;
 
 -- The single settings row, disabled. The endpoint value has no default: Ontario Health supplies
 -- it at onboarding, and DHDR cannot be enabled while it is blank.

@@ -42,6 +42,11 @@ import java.time.LocalDate;
  * <p>{@code version} is the optimistic-lock column: a save from a settings page rendered before
  * another administrator's save is refused instead of overwriting it.</p>
  *
+ * <p>A new instance carries the values the migration seeds, so code that has to create the row
+ * (a database restored without it) cannot store zeros or blanks in its place. The defaults are
+ * written twice, here and in {@code on/V1.0.84__dhdr_integration.sql};
+ * {@code DhdrEntitySchemaContractUnitTest} fails when the two differ.</p>
+ *
  * @since 2026-12-08
  */
 @Entity
@@ -53,38 +58,72 @@ public class DhdrConfig extends AbstractModel<Integer> {
     /** The id of the one settings row. */
     public static final Integer SINGLETON_ID = 1;
 
+    /** Seeded name of the service, shown to users and written to the transaction log. */
+    public static final String DEFAULT_SERVICE_LABEL = "DHDR EHR Service";
+    /** Seeded query shape: Ontario Health's current document-bundle search. */
+    public static final String DEFAULT_QUERY_PROFILE = "DOCUMENT_BUNDLE_2025";
+    /** Seeded toolbar key of the FHIR issuer address. */
+    public static final String DEFAULT_FHIR_ISSUER_TOOLBAR_KEY = "FHIR_iss";
+    /** Seeded toolbar key of the consent viewlet address. */
+    public static final String DEFAULT_PCOI_TOOLBAR_KEY = "PCOI_url";
+    /** Seeded toolbar key of the Context Management Service hub address. */
+    public static final String DEFAULT_CMS_TOOLBAR_KEY = "hub.url";
+    /** Seeded consent target: the DHDR MedicationDispense profile. */
+    public static final String DEFAULT_CONSENT_TARGET =
+            "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-medications-profile-MedicationDispense";
+    /** Seeded search mode: a number of days back from today. */
+    public static final String DEFAULT_SEARCH_MODE = "DAYS_BACK";
+    /** Seeded number of days a default search goes back. */
+    public static final int DEFAULT_SEARCH_DAYS = 120;
+    /** Seeded lower date of an "all available events" search. */
+    public static final LocalDate DEFAULT_ALL_EVENTS_FROM_DATE = LocalDate.of(1900, 1, 1);
+    /** Seeded page size requested from DHDR. */
+    public static final int DEFAULT_PAGE_SIZE = 50;
+    /** Seeded limit on the dispense events one search collects. */
+    public static final int DEFAULT_MAX_EVENTS = 1000;
+    /** Seeded time one search may take, in seconds. */
+    public static final int DEFAULT_SEARCH_DEADLINE_SECONDS = 120;
+    /** Seeded token life a consent override needs before it starts, in seconds. */
+    public static final int DEFAULT_MIN_TOKEN_SECONDS_FOR_OVERRIDE = 120;
+    /** Seeded address of the disclaimer information form. */
+    public static final String DEFAULT_DISCLAIMER_INFO_URL = "https://forms.mgcs.gov.on.ca/en/dataset/014-5056-87";
+    /** Seeded address of the Ontario Drug Benefit formulary search. */
+    public static final String DEFAULT_ODB_FORMULARY_URL = "https://www.ontario.ca/check-medication-coverage/";
+    /** Seeded address of the Exceptional Access Program page. */
+    public static final String DEFAULT_EAP_URL = "https://www.ontario.ca/SADIE";
+
     @Id
-    private Integer id;
+    private Integer id = SINGLETON_ID;
 
     @Column(name = "enabled", nullable = false)
     private boolean enabled;
 
     @Column(name = "service_label", nullable = false, length = 64)
-    private String serviceLabel;
+    private String serviceLabel = DEFAULT_SERVICE_LABEL;
 
     @Column(name = "query_profile", nullable = false, length = 32)
-    private String queryProfile;
+    private String queryProfile = DEFAULT_QUERY_PROFILE;
 
     @Column(name = "endpoint_value", length = 255)
     private String endpointValue;
 
     @Column(name = "fhir_issuer_toolbar_key", nullable = false, length = 64)
-    private String fhirIssuerToolbarKey;
+    private String fhirIssuerToolbarKey = DEFAULT_FHIR_ISSUER_TOOLBAR_KEY;
 
     @Column(name = "pcoi_toolbar_key", nullable = false, length = 64)
-    private String pcoiToolbarKey;
+    private String pcoiToolbarKey = DEFAULT_PCOI_TOOLBAR_KEY;
 
     @Column(name = "cms_toolbar_key", nullable = false, length = 64)
-    private String cmsToolbarKey;
+    private String cmsToolbarKey = DEFAULT_CMS_TOOLBAR_KEY;
 
     @Column(name = "consent_target", nullable = false, length = 1024)
-    private String consentTarget;
+    private String consentTarget = DEFAULT_CONSENT_TARGET;
 
     @Column(name = "default_search_mode", nullable = false, length = 16)
-    private String defaultSearchMode;
+    private String defaultSearchMode = DEFAULT_SEARCH_MODE;
 
     @Column(name = "default_search_days", nullable = false)
-    private int defaultSearchDays;
+    private int defaultSearchDays = DEFAULT_SEARCH_DAYS;
 
     @Column(name = "default_range_from_days_ago")
     private Integer defaultRangeFromDaysAgo;
@@ -93,28 +132,28 @@ public class DhdrConfig extends AbstractModel<Integer> {
     private Integer defaultRangeToDaysAgo;
 
     @Column(name = "all_events_from_date", nullable = false)
-    private LocalDate allEventsFromDate;
+    private LocalDate allEventsFromDate = DEFAULT_ALL_EVENTS_FROM_DATE;
 
     @Column(name = "page_size", nullable = false)
-    private int pageSize;
+    private int pageSize = DEFAULT_PAGE_SIZE;
 
     @Column(name = "max_events", nullable = false)
-    private int maxEvents;
+    private int maxEvents = DEFAULT_MAX_EVENTS;
 
     @Column(name = "search_deadline_seconds", nullable = false)
-    private int searchDeadlineSeconds;
+    private int searchDeadlineSeconds = DEFAULT_SEARCH_DEADLINE_SECONDS;
 
     @Column(name = "min_token_seconds_for_override", nullable = false)
-    private int minTokenSecondsForOverride;
+    private int minTokenSecondsForOverride = DEFAULT_MIN_TOKEN_SECONDS_FOR_OVERRIDE;
 
     @Column(name = "disclaimer_info_url", nullable = false, length = 512)
-    private String disclaimerInfoUrl;
+    private String disclaimerInfoUrl = DEFAULT_DISCLAIMER_INFO_URL;
 
     @Column(name = "odb_formulary_url", nullable = false, length = 512)
-    private String odbFormularyUrl;
+    private String odbFormularyUrl = DEFAULT_ODB_FORMULARY_URL;
 
     @Column(name = "eap_url", nullable = false, length = 512)
-    private String eapUrl;
+    private String eapUrl = DEFAULT_EAP_URL;
 
     /** Provider number of the user who last saved the settings; null while only the migration has written the row. */
     @Column(name = "lastUpdateUser", length = 6)

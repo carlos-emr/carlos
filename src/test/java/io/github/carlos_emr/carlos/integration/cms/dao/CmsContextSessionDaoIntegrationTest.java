@@ -23,6 +23,9 @@ package io.github.carlos_emr.carlos.integration.cms.dao;
 
 import io.github.carlos_emr.carlos.integration.cms.model.CmsContextSession;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantFixture;
+import io.github.carlos_emr.carlos.test.support.MappedColumnRoundTrip;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceContext;
@@ -60,15 +63,29 @@ class CmsContextSessionDaoIntegrationTest extends CarlosTestBase {
     private EntityManager entityManager;
 
     @Test
+    @Tag("create")
+    @DisplayName("should store every column of a context session and return it unchanged")
+    void shouldStoreEveryColumn_whenSessionPersisted() {
+        CmsContextSession written = MappedColumnRoundTrip.fill(new CmsContextSession(), "grantId");
+        written.setGrantId(grant(1));
+        sessionDao.persist(written);
+        flushAndClear();
+
+        MappedColumnRoundTrip.assertSameColumns(written, sessionDao.find(written.getId()));
+    }
+
+    @Test
     @Tag("read")
     @DisplayName("should find the context session of a grant and nothing for a grant without one")
     void shouldFindSession_byGrantId() {
-        Long id = persist(770001L, PROVIDER, null, null).getId();
-        persist(770002L, PROVIDER, null, null);
+        Long first = grant(1);
+        Long id = persist(first, PROVIDER, null, null).getId();
+        persist(grant(2), PROVIDER, null, null);
+        Long without = grant(3);
         flushAndClear();
 
-        assertThat(sessionDao.findByGrantId(770001L)).get().extracting(CmsContextSession::getId).isEqualTo(id);
-        assertThat(sessionDao.findByGrantId(770099L)).isEmpty();
+        assertThat(sessionDao.findByGrantId(first)).get().extracting(CmsContextSession::getId).isEqualTo(id);
+        assertThat(sessionDao.findByGrantId(without)).isEmpty();
         assertThat(sessionDao.findByGrantId(null)).isEmpty();
     }
 
@@ -76,10 +93,10 @@ class CmsContextSessionDaoIntegrationTest extends CarlosTestBase {
     @Tag("filter")
     @DisplayName("should find one user's sessions with a patient open, across grants, oldest first")
     void shouldFindOpenPatientSessions_byProviderNo() {
-        Long later = persist(770001L, PROVIDER, 90002, T0.plusSeconds(60)).getId();
-        Long earlier = persist(770002L, PROVIDER, 90001, T0).getId();
-        persist(770003L, PROVIDER, null, null);
-        persist(770004L, "900102", 90001, T0);
+        Long later = persist(grant(1), PROVIDER, 90002, T0.plusSeconds(60)).getId();
+        Long earlier = persist(grant(2), PROVIDER, 90001, T0).getId();
+        persist(grant(3), PROVIDER, null, null);
+        persist(grant(4), "900102", 90001, T0);
         flushAndClear();
 
         assertThat(sessionDao.findWithOpenPatientByProviderNo(PROVIDER))
@@ -94,7 +111,7 @@ class CmsContextSessionDaoIntegrationTest extends CarlosTestBase {
     @Tag("update")
     @DisplayName("should refuse to change a session from a copy older than the stored row")
     void shouldRefuseUpdate_whenCopyIsStale() {
-        Long id = persist(770001L, PROVIDER, null, null).getId();
+        Long id = persist(grant(1), PROVIDER, null, null).getId();
         flushAndClear();
 
         CmsContextSession stale = sessionDao.find(id);
@@ -124,6 +141,17 @@ class CmsContextSessionDaoIntegrationTest extends CarlosTestBase {
         row.setLastUpdateDate(T0);
         sessionDao.persist(row);
         return row;
+    }
+
+    /**
+     * Stores a grant and returns its id. The session's foreign key needs a real grant row on
+     * the migrated schema, so an invented id would only pass where the schema has no such key.
+     */
+    private Long grant(int serial) {
+        OneIdBrowserGrant grant = OneIdBrowserGrantFixture.newGrant("ACTIVE", serial, T0);
+        entityManager.persist(grant);
+        entityManager.flush();
+        return grant.getId();
     }
 
     private void flushAndClear() {
