@@ -121,7 +121,8 @@
         String type = "";
         for (int i = 0; i < vaccines.size(); i++) {
             Map<String, Object> vacHash = vaccines.get(i);
-            type = (String) vacHash.get("type");
+            // Compared under the code each type is recorded under now, as on page 1 (issue #6987).
+            type = io.github.carlos_emr.carlos.prevention.PreventionTypeAliases.current((String) vacHash.get("type"));
 
             String oldDateFormat = "yyyy-MM-dd";
             String newDateFormat = "dd/MM/yyyy";
@@ -130,9 +131,9 @@
             String vacDate = date == null ? (String) vacHash.get("prevention_date_no_time")
                     : UtilDateUtilities.DateToString(date, newDateFormat);
 
-            if (!type.equals("Pneu-C") && !type.equals("Td") && !type.equals("HepA") && !type.equals("HepB") && !type.equals(props.getProperty("pg1_otherVac"))) {
+            if (!type.equals("Pneu-C") && !type.equals("Td") && !type.equals("HA") && !type.equals("HB") && !type.equals(props.getProperty("pg1_otherVac"))) {
 
-                if (type.equals("Flu")) {
+                if (type.equals("Inf")) {
                     fluCount++;
                     if (fluCount > 7)
                         props.setProperty("pg2_fluDate" + (fluCount - 7), vacDate);
