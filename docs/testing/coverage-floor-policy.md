@@ -771,3 +771,14 @@ PRs. The importer bound the floor of `CommonLabResultData` to its current blob
 and kept its earlier floors, which exceed this run. No waiver was added. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/af685dce5344f106b4b42c3c3621eb989c3becee7cc25ff24ccd4e19b2686fd6.json)
+
+`SendMostResponProv2Action` then gained a refusal of an MRP number that names no
+provider, so its floor was measured again at `ab21f5cd27`. This was a focused
+run, not the complete suite: the three test classes that name the action
+(`SendMostResponProv2ActionUnitTest`, `HrmInboxBulkActionIntegrationTest` and
+`MutatorActionGetRejectionContractUnitTest`) ran 330 cases with no failures,
+errors or skips. The run executed all 31 changed executable lines of that
+source and all of their instructions and branches, so its floor stays at 100%
+and is now bound to the new blob. No other floor changed and no waiver was
+added. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/3cdece52624cd53b3c496e84a8c1b9e542cd8807b95736ad423a78dccc5cbd54.json)
