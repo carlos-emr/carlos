@@ -30,6 +30,10 @@ import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -38,7 +42,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterAll;
@@ -224,37 +228,43 @@ class CaseManagementOwnedNoteLockSaveIntegrationTest {
         CasemgmtNoteLock observed = storeLock(501L, "999998", "FAKE-editor", idleSince);
         CountDownLatch saveStarted = new CountDownLatch(1);
         CountDownLatch finishSave = new CountDownLatch(1);
+        AtomicLong saveSession = new AtomicLong();
+        AtomicLong takeoverSession = new AtomicLong();
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
             Future<Long> save = threads.submit(() -> manager.saveWithOwnedNoteLock(observed, () -> {
                 manager.replaceTmpSave("999998", "101", "11", "501", "Stored before the takeover");
+                saveSession.set(databaseSession(EntityManagerFactoryUtils.getTransactionalEntityManager(factory)));
                 saveStarted.countDown();
                 if (!finishSave.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("save was never released");
                 return 601L;
             }, id -> id));
             assertThat(saveStarted.await(30, TimeUnit.SECONDS)).isTrue();
-            AtomicReference<Thread> taker = new AtomicReference<>();
-            CountDownLatch takeoverAttempting = new CountDownLatch(1);
+            CountDownLatch takeoverStarted = new CountDownLatch(1);
             Future<Integer> takeover = threads.submit(() -> write(em -> {
-                taker.set(Thread.currentThread());
-                takeoverAttempting.countDown();
+                takeoverSession.set(databaseSession(em));
+                takeoverStarted.countDown();
                 return locks.claimIdle(observed.getId(), cutoff, new Date(now.getTime() + 300_000L), "999997",
                         "192.0.2.8", "FAKE-other-provider", now);
             }));
 
-            // Checkpoint: the takeover has started and reached its update of the lock row. Only
-            // then does "not finished yet" say that the row is held, not that the thread is slow.
-            assertThat(takeoverAttempting.await(30, TimeUnit.SECONDS)).as("the takeover started").isTrue();
+            // Checkpoint: the database itself reports the takeover's update waiting for the row
+            // lock the save holds. Only then does "not finished yet" say that the row is held,
+            // not that the thread is slow or has not sent its update.
+            assertThat(takeoverStarted.await(30, TimeUnit.SECONDS)).as("the takeover started").isTrue();
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-            while (!claimingIdleLock(taker.get())) {
+            while (!waitsOnRowLockOf(takeoverSession.get(), saveSession.get())) {
                 assertThat(takeover.isDone()).as("the lock changed hands while the save held its row").isFalse();
-                assertThat(System.nanoTime()).as("the takeover never reached its update").isLessThan(deadline);
-                Thread.sleep(5);
+                assertThat(System.nanoTime()).as("the takeover never waited for the save's row lock").isLessThan(deadline);
+                // InnoDB rebuilds its lock-wait tables only when nobody has read them for 100 ms;
+                // polling faster would read the same stale copy forever.
+                Thread.sleep(150);
             }
             assertThatThrownBy(() -> takeover.get(500, TimeUnit.MILLISECONDS))
                     .as("the lock must not change hands while the save holds its row")
                     .isInstanceOf(TimeoutException.class);
-            assertThat(claimingIdleLock(taker.get())).as("the takeover is still waiting in its update").isTrue();
+            assertThat(waitsOnRowLockOf(takeoverSession.get(), saveSession.get()))
+                    .as("the takeover is still waiting for the save's row lock").isTrue();
             finishSave.countDown();
 
             assertThat(save.get(30, TimeUnit.SECONDS)).isEqualTo(601L);
@@ -272,15 +282,36 @@ class CaseManagementOwnedNoteLockSaveIntegrationTest {
         assertThat(after.getNoteId()).isEqualTo(601L);
     }
 
-    /** Whether the thread is inside {@code claimIdle}: the update of the lock row, on either engine. */
-    private static boolean claimingIdleLock(Thread thread) {
-        for (StackTraceElement frame : thread.getStackTrace()) {
-            if (frame.getClassName().equals(CasemgmtNoteLockDaoImpl.class.getName())
-                    && frame.getMethodName().equals("claimIdle")) {
-                return true;
+    /** The database's own id for the connection behind {@code em}'s transaction. */
+    private static long databaseSession(EntityManager em) {
+        String query = mariaDb() ? "SELECT CONNECTION_ID()" : "SELECT SESSION_ID()";
+        return ((Number) em.createNativeQuery(query).getSingleResult()).longValue();
+    }
+
+    /**
+     * Whether the database reports {@code waiting} as blocked on a row lock that {@code holder}
+     * holds: H2's session table names the blocking session; InnoDB pairs the two transactions
+     * in its lock-wait table (which needs the PROCESS privilege the native test account has).
+     */
+    private static boolean waitsOnRowLockOf(long waiting, long holder) throws SQLException {
+        String query = mariaDb()
+                ? "SELECT COUNT(*) FROM information_schema.INNODB_LOCK_WAITS w"
+                        + " JOIN information_schema.INNODB_TRX r ON r.trx_id = w.requesting_trx_id"
+                        + " JOIN information_schema.INNODB_TRX b ON b.trx_id = w.blocking_trx_id"
+                        + " WHERE r.trx_mysql_thread_id = ? AND b.trx_mysql_thread_id = ?"
+                : "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE SESSION_ID = ? AND BLOCKER_ID = ?";
+        try (Connection connection = database.dataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(query)) {
+            statement.setLong(1, waiting);
+            statement.setLong(2, holder);
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next() && rows.getInt(1) == 1;
             }
         }
-        return false;
+    }
+
+    private static boolean mariaDb() {
+        return !database.jpaProperties().get("hibernate.dialect").toString().contains("H2");
     }
 
     private static CasemgmtNoteLock storeLock(Long noteId, String provider, String session) {
