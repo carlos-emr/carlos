@@ -286,6 +286,29 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("Should list only preventions that were given (#6922)")
+        void shouldLeaveOutRefusedAndIneligiblePreventions_fromLetterList() throws Exception {
+            mockRequest.setParameter("demographic_no", "123");
+
+            Prevention given = createPrevention("Tdap", new GregorianCalendar(2026, 2, 1).getTime(), false);
+            Prevention givenElsewhere = createPrevention("HepB", new GregorianCalendar(2025, 8, 9).getTime(), false);
+            when(givenElsewhere.isCompletedExternally()).thenReturn(true);
+            Prevention refused = createPrevention("Pneumo", new GregorianCalendar(2025, 9, 2).getTime(), false);
+            when(refused.isRefused()).thenReturn(true);
+            Prevention ineligible = createPrevention("Zoster", new GregorianCalendar(2025, 10, 3).getTime(), false);
+            when(ineligible.isIneligible()).thenReturn(true);
+
+            when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
+                .thenReturn(List.of(given, givenElsewhere, refused, ineligible));
+
+            action.execute();
+
+            String content = mockResponse.getContentAsString();
+            assertThat(content).contains("Tdap", "2026-03-01", "HepB", "2025-09-09");
+            assertThat(content).doesNotContain("Pneumo", "2025-10-02", "Zoster", "2025-11-03");
+        }
+
+        @Test
         @DisplayName("Should emit table header but no data rows when all preventions are deleted")
         void shouldEmitTableWithoutDataRows_whenAllPreventionsDeleted() throws Exception {
             mockRequest.setParameter("demographic_no", "123");
