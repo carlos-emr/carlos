@@ -28,10 +28,10 @@ test('moveTo takes a box out of More boxes: shown with data, always shown when e
   assert.deepEqual(edit.moveTo(BASE, 'ticklers', 'right', null, false).boxes.ticklers, { mode: 'always' });
 });
 
-test('moveTo refuses a fifth box above the notes but reorders within a full top row', () => {
-  const full = Object.assign({}, BASE, { top: ['a', 'b', 'c', 'd'] });
+test('moveTo refuses a thirteenth box above the notes but reorders within a full top area', () => {
+  const full = Object.assign({}, BASE, { top: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'] });
   assert.equal(edit.moveTo(full, 'ticklers', 'top', null, true), null);
-  assert.deepEqual(edit.moveTo(full, 'd', 'top', 'a', true).top, ['d', 'a', 'b', 'c']);
+  assert.deepEqual(edit.moveTo(full, 'd', 'top', 'a', true).top.slice(0, 4), ['d', 'a', 'b', 'c']);
 });
 
 test('moveTo ignores an unknown box or region', () => {
@@ -97,8 +97,8 @@ test('addWidget puts a new widget at the top of a column, always shown, with the
   assert.equal(withOne.widgets.w2, undefined, 'input unchanged');
 });
 
-test('addWidget refuses a fifth box above the notes and an unknown region', () => {
-  const full = Object.assign({}, BASE, { top: ['a', 'b', 'c', 'd'] });
+test('addWidget refuses a thirteenth box above the notes and an unknown region', () => {
+  const full = Object.assign({}, BASE, { top: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'] });
   assert.equal(edit.addWidget(full, { type: 'links', title: 'x', settings: {} }, 'top'), null);
   assert.equal(edit.addWidget(BASE, { type: 'links', title: 'x', settings: {} }, 'hidden'), null);
 });
@@ -117,4 +117,15 @@ test('removeWidget removes its place, settings and definition, and leaves blocks
 test('setSetting keeps rows 0 as "no limit"', () => {
   assert.equal(edit.setSetting(BASE, 'labs', 'rows', 0).boxes.labs.rows, 0);
   assert.equal(edit.ROWS_NO_LIMIT, 0);
+});
+
+test('setSize sets one page size, checks it as the server does, and null puts back the preset\'s', () => {
+  const sized = edit.setSize(BASE, 'left', 25);
+  assert.deepEqual(sized.sizes, { left: 25 });
+  assert.equal(BASE.sizes, undefined, 'the input is never changed');
+  assert.deepEqual(edit.setSize(sized, 'topRows', '18').sizes, { left: 25, topRows: 18 });
+  assert.deepEqual(edit.setSize(sized, 'left', 99).sizes, {});
+  assert.deepEqual(edit.setSize(sized, 'left', null).sizes, {});
+  assert.deepEqual(edit.setSize(edit.setSize(BASE, 'left', 40), 'right', 40).sizes, { left: 40, right: 30 });
+  assert.deepEqual(edit.resetSizes(edit.setSize(sized, 'topColumns', 3)).sizes, {});
 });

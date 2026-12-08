@@ -17,13 +17,23 @@ test('normalizeLayout drops unknown ids and duplicates, first region wins', () =
   assert.deepEqual(out.modes, { a: 'auto', b: 'auto' });
 });
 
-test('normalizeLayout caps top at 4 and moves the overflow to the start of right', () => {
-  const out = normalizeLayout(
-    { top: ['a', 'b', 'c', 'd', 'e'], right: ['f'] },
-    ['a', 'b', 'c', 'd', 'e', 'f']);
-  assert.equal(TOP_MAX, 4);
-  assert.deepEqual(out.top, ['a', 'b', 'c', 'd']);
-  assert.deepEqual(out.right, ['e', 'f']);
+test('normalizeLayout caps top at 12 and moves the overflow to the start of right', () => {
+  const ids = Array.from({ length: 14 }, (_, i) => 'b' + i);
+  const out = normalizeLayout({ top: ids, right: ['f'] }, ids.concat('f'));
+  assert.equal(TOP_MAX, 12);
+  assert.deepEqual(out.top, ids.slice(0, 12));
+  assert.deepEqual(out.right, ['b12', 'b13', 'f']);
+});
+
+test('sizesOf keeps whole sizes in range, drops the rest, and leaves the notes 30 percent', () => {
+  const { sizesOf } = require('../src/main/webapp/js/chartspace/chartspace-layout.js');
+  assert.deepEqual(sizesOf({ left: 25, right: 30, topRows: 18, topColumns: 3 }), { left: 25, right: 30, topRows: 18, topColumns: 3 });
+  assert.deepEqual(sizesOf({ left: 9, right: 41, topRows: 2.5, topColumns: 5, css: 'x' }), {});
+  assert.deepEqual(sizesOf({ left: 40, right: 40 }), { left: 40, right: 30 });
+  assert.deepEqual(sizesOf(null), {});
+  assert.deepEqual(sizesOf({ left: '20' }), {});
+  assert.deepEqual(sizesOf({ topRows: 0 }), { topRows: 0 }, 'no rows above the notes is a height');
+  assert.deepEqual(sizesOf({ topRows: -1 }), {});
 });
 
 test('normalizeLayout tolerates missing or non-array regions and boxes', () => {

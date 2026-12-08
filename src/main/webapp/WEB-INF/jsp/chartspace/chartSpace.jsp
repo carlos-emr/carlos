@@ -183,6 +183,21 @@
 <fmt:message key="chartspace.edit.rowsHelp" var="csEdit_rowsHelp"/>
 <fmt:message key="chartspace.edit.noLimit" var="csEdit_noLimit"/>
 <fmt:message key="chartspace.edit.noLimitHelp" var="csEdit_noLimitHelp"/>
+<fmt:message key="chartspace.edit.sizes" var="csEdit_sizes"/>
+<fmt:message key="chartspace.edit.leftWidth" var="csEdit_leftWidth"/>
+<fmt:message key="chartspace.edit.rightWidth" var="csEdit_rightWidth"/>
+<fmt:message key="chartspace.edit.widthHelp" var="csEdit_widthHelp"/>
+<fmt:message key="chartspace.edit.topRows" var="csEdit_topRows"/>
+<fmt:message key="chartspace.edit.topRowsHelp" var="csEdit_topRowsHelp"/>
+<fmt:message key="chartspace.edit.topColumns" var="csEdit_topColumns"/>
+<fmt:message key="chartspace.edit.topColumnsHelp" var="csEdit_topColumnsHelp"/>
+<fmt:message key="chartspace.edit.resetSizes" var="csEdit_resetSizes"/>
+<fmt:message key="chartspace.edit.handleLeft" var="csEdit_handleLeft"/>
+<fmt:message key="chartspace.edit.handleRight" var="csEdit_handleRight"/>
+<fmt:message key="chartspace.edit.handleTop" var="csEdit_handleTop"/>
+<fmt:message key="chartspace.edit.handleHint" var="csEdit_handleHint"/>
+<fmt:message key="chartspace.edit.percent" var="csEdit_percent"/>
+<fmt:message key="chartspace.edit.rowsValue" var="csEdit_rowsValue"/>
 <fmt:message key="chartspace.edit.colour" var="csEdit_colour"/>
 <fmt:message key="chartspace.edit.colourDefault" var="csEdit_colourDefault"/>
 <fmt:message key="chartspace.edit.bold" var="csEdit_bold"/>
@@ -274,6 +289,7 @@
                 </c:forEach>
             </select>
         </span>
+        <button type="button" id="cs-layout-sizes" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_sizes}"/></button>
         <button type="button" id="cs-layout-add-widget" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_addWidget}"/></button>
         <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm cs-edit-only" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
         <c:if test="${csCanSaveClinicLayout}">
@@ -468,6 +484,21 @@
                     rowsHelp: '${carlos:forJavaScript(csEdit_rowsHelp)}',
                     noLimit: '${carlos:forJavaScript(csEdit_noLimit)}',
                     noLimitHelp: '${carlos:forJavaScript(csEdit_noLimitHelp)}',
+                    sizes: '${carlos:forJavaScript(csEdit_sizes)}',
+                    leftWidth: '${carlos:forJavaScript(csEdit_leftWidth)}',
+                    rightWidth: '${carlos:forJavaScript(csEdit_rightWidth)}',
+                    widthHelp: '${carlos:forJavaScript(csEdit_widthHelp)}',
+                    topRows: '${carlos:forJavaScript(csEdit_topRows)}',
+                    topRowsHelp: '${carlos:forJavaScript(csEdit_topRowsHelp)}',
+                    topColumns: '${carlos:forJavaScript(csEdit_topColumns)}',
+                    topColumnsHelp: '${carlos:forJavaScript(csEdit_topColumnsHelp)}',
+                    resetSizes: '${carlos:forJavaScript(csEdit_resetSizes)}',
+                    handleLeft: '${carlos:forJavaScript(csEdit_handleLeft)}',
+                    handleRight: '${carlos:forJavaScript(csEdit_handleRight)}',
+                    handleTop: '${carlos:forJavaScript(csEdit_handleTop)}',
+                    handleHint: '${carlos:forJavaScript(csEdit_handleHint)}',
+                    percent: '${carlos:forJavaScript(csEdit_percent)}',
+                    rowsValue: '${carlos:forJavaScript(csEdit_rowsValue)}',
                     colour: '${carlos:forJavaScript(csEdit_colour)}',
                     colourDefault: '${carlos:forJavaScript(csEdit_colourDefault)}',
                     bold: '${carlos:forJavaScript(csEdit_bold)}',

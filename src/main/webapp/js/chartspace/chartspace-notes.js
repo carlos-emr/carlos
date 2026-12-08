@@ -28,7 +28,8 @@
  * already shows). Writing, signing, saving, printing and the note lock are all the legacy page's.
  *
  * What this file adds is how the frame fits the page:
- *  - it fills the centre column down to the bottom of the window;
+ *  - it fills the centre column down to the bottom of the window, and never gets shorter than
+ *    MIN_HEIGHT: as the boxes above it grow it shrinks, down to that;
  *  - when the legacy editor leaves the chart for another page (Sign, Save & Bill opens the
  *    billing form in the encounter window, a lost session the sign-in page), the whole window
  *    goes there, as the legacy encounter window would;
@@ -38,7 +39,12 @@
 (function (root) {
   'use strict';
 
-  var MIN_HEIGHT = 480;
+  // The least height the notes and editor keep: the editor's buttons above and below it and about
+  // seven lines of note text. The boxes above the notes are held back so it always has this
+  // (chartspace.js topRoom), and a window too short for it scrolls instead.
+  var MIN_HEIGHT = 300;
+  // The space the frame leaves below it, at the bottom of the window.
+  var BOTTOM_GAP = 16;
   // Pages of the legacy chart itself; anything else replaces the whole window.
   var CHART_PATHS = [/\/CaseManagementEntry$/, /\/CaseManagementView$/, /\/casemgmt\//, /\/encounter\//];
 
@@ -92,7 +98,7 @@
 
     function size() {
       var rect = frame.getBoundingClientRect();
-      frame.style.height = frameHeight(root.innerHeight, rect.top + root.scrollY, 16) + 'px';
+      frame.style.height = frameHeight(root.innerHeight, rect.top + root.scrollY, BOTTOM_GAP) + 'px';
     }
 
     frame.addEventListener('load', function () {
@@ -137,7 +143,7 @@
     }
   }
 
-  var api = { MIN_HEIGHT: MIN_HEIGHT, classify: classify, frameHeight: frameHeight, attach: attach };
+  var api = { MIN_HEIGHT: MIN_HEIGHT, BOTTOM_GAP: BOTTOM_GAP, classify: classify, frameHeight: frameHeight, attach: attach };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;

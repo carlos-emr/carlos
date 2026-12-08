@@ -35,7 +35,13 @@
  * Fit to screen: on anything wider than a phone, each side column gets the window height below
  * its top, and its rows are shared among its boxes (allocateRows), so the last box is on screen
  * without scrolling, as far as the window allows. --cs-visible-rows applies where nothing is
- * fitted (phones, the main area, the hidden panel).
+ * fitted (phones, the hidden panel, and the area above the notes unless it has a height).
+ *
+ * Page sizes (the layout's sizes, set in the editor): the side columns' widths, and above the
+ * notes how many boxes sit side by side and how tall the area is. With a height, each line of
+ * boxes there gets an equal share of it (fitTop); without one, each box shows its own rows. The
+ * area never takes the room the encounter notes need (topRoom): as it grows the notes shrink, down
+ * to their minimum (chartspace-notes.js), and no further.
  *
  * Opening direction: when a box opens it stays inside the window (placeOpen). It opens downwards
  * when it fits; otherwise it moves up just enough, never above the sticky patient bar; and if
@@ -133,6 +139,8 @@
   var PHONE_QUERY = '(max-width: 639.98px)';
   // Fallback row height in px when no row has been drawn yet (18px is the CSS default).
   var DEFAULT_ROW_PX = 18;
+  // Boxes side by side above the notes when the layout does not say (chartspace.css --cs-top-cols).
+  var DEFAULT_TOP_COLUMNS = 2;
   // Fallback for --cs-expand-rows, and the gap an open box keeps from the window's edges.
   var DEFAULT_EXPAND_ROWS = 20;
   var EDGE_PX = 4;
@@ -298,6 +306,8 @@
     var query = '';
     var matched = {};
     var searchEl = doc.getElementById('cs-search');
+    // Called after every fit, so the editor's size handles follow the columns.
+    var fitListeners = [];
     var searchSum = doc.getElementById('cs-search-sum');
     // Matching encounter notes (chartspace-note-hits.js): null until the server has answered.
     var notesFound = null;
@@ -480,11 +490,151 @@
       var fits = typeof root.innerHeight === 'number' && typeof root.matchMedia === 'function'
         && !root.matchMedia(PHONE_QUERY).matches;
       if (fits) {
+        // Above the notes first: its height decides where the side columns' room is measured from
+        // only through the page's own flow, which the side columns do not share.
+        fitTop(regions.top);
         ['left', 'right'].forEach(function (region) {
           fitRegion(regions[region]);
         });
+      } else if (regions.top && regions.top.style && typeof regions.top.style.removeProperty === 'function') {
+        regions.top.style.removeProperty('min-height'); // a phone stacks everything and scrolls
       }
       ids.forEach(size);
+      fitListeners.forEach(function (listener) {
+        listener();
+      });
+    }
+
+    /**
+     * Applies the layout's page sizes (chartspace-layout.js sizesOf) as CSS variables: on the page
+     * for the column widths, which then win over the preset's own (chartspace.css), and on the area
+     * above the notes for its boxes side by side and its height. A size not set is removed, so the
+     * preset's applies again.
+     */
+    function applySizes() {
+      var sizes = cs.layout.sizesOf(serverLayout.sizes);
+      var set = function (node, name, value) {
+        if (!node || !node.style || typeof node.style.setProperty !== 'function') {
+          return; // no styling outside a real browser (tests)
+        }
+        if (value === undefined) {
+          node.style.removeProperty(name);
+        } else {
+          node.style.setProperty(name, String(value));
+        }
+      };
+      set(doc.body, '--cs-left-w', sizes.left === undefined ? undefined : sizes.left + '%');
+      set(doc.body, '--cs-right-w', sizes.right === undefined ? undefined : sizes.right + '%');
+      set(regions.top, '--cs-top-cols', sizes.topColumns);
+      set(regions.top, '--cs-top-rows', sizes.topRows);
+      if (regions.top) {
+        if (sizes.topRows === undefined) {
+          regions.top.removeAttribute('data-height');
+        } else {
+          regions.top.setAttribute('data-height', 'set');
+        }
+      }
+    }
+
+    /**
+     * The most height the boxes above the notes may take without leaving the encounter notes less
+     * than their minimum (chartspace-notes.js MIN_HEIGHT), measured as the notes frame is sized:
+     * down to the bottom of the window as if the page were scrolled to the top. Whatever sits
+     * between the boxes and the frame (the list of matching notes, a size handle) is kept too.
+     *
+     * @return {number} px, Infinity where there is no notes frame to keep
+     */
+    function topRoom() {
+      var frame = doc.getElementById('cs-notes-frame');
+      var host = regions.top;
+      if (!frame || !host || !frame.getBoundingClientRect || typeof root.innerHeight !== 'number') {
+        return Infinity;
+      }
+      var top = host.getBoundingClientRect();
+      var between = Math.max(0, frame.getBoundingClientRect().top - top.bottom);
+      var notesMin = cs.notes ? cs.notes.MIN_HEIGHT : 300;
+      var gap = cs.notes ? cs.notes.BOTTOM_GAP : 16;
+      return Math.max(0, root.innerHeight - (top.top + (root.scrollY || 0)) - between - notesMin - gap);
+    }
+
+    /**
+     * A box's height with its own rows, worked out rather than measured: a card's drawn height is
+     * whatever the previous fit gave it. A card without rows (loading, empty, no access) is as drawn.
+     */
+    function naturalHeight(card, rowPx) {
+      var id = card.getAttribute('data-block');
+      var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
+      var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+      if (!total) {
+        return card.getBoundingClientRect().height + gap;
+      }
+      var own = ownRows(id);
+      var rows = own === Infinity ? total : Math.min(total, own || visibleRows);
+      return card.querySelector('.cs-block-head').getBoundingClientRect().height + gap + rows * rowPx;
+    }
+
+    /**
+     * Sizes the boxes above the notes. With a height set, it is shared among the lines of boxes
+     * there: every box on a line gets the same rows, at most its own rows setting, and at least one,
+     * so a height of 0 leaves each box its title bar and one row. Without a height each box shows
+     * its own rows. Either way the area never takes the room the notes need (topRoom): a height
+     * set taller than the window allows is drawn at what fits, and boxes too tall to fit share
+     * what fits. A box with no limit shows every row and may still push the notes down.
+     */
+    function fitTop(host) {
+      if (!host || !host.offsetParent) {
+        return;
+      }
+      var sizes = cs.layout.sizesOf(serverLayout.sizes);
+      var cards = Array.prototype.filter.call(host.children, function (card) {
+        return card.className.indexOf('cs-block') !== -1;
+      });
+      var sample = host.querySelector('.cs-block-body > ul > li');
+      var rowPx = sample ? sample.getBoundingClientRect().height : DEFAULT_ROW_PX;
+      if (!(rowPx > 0)) {
+        rowPx = DEFAULT_ROW_PX;
+      }
+      // Measured with the area at its own height, not the one a previous fit gave it.
+      host.style.removeProperty('min-height');
+      var room = topRoom();
+      var columns = sizes.topColumns || DEFAULT_TOP_COLUMNS;
+      var lines = Math.ceil(cards.length / columns);
+      var height;
+      if (sizes.topRows !== undefined) {
+        height = Math.min(sizes.topRows, Math.floor(room / rowPx)) * rowPx;
+        host.style.minHeight = height + 'px';
+      } else {
+        // Each line is as tall as its tallest box; only when they need more than there is room
+        // for are they fitted.
+        var need = 0;
+        for (var line = 0; line < lines; line++) {
+          var tallest = 0;
+          cards.slice(line * columns, line * columns + columns).forEach(function (card) {
+            tallest = Math.max(tallest, naturalHeight(card, rowPx));
+          });
+          need += tallest;
+        }
+        if (need <= room) {
+          return;
+        }
+        height = room;
+      }
+      if (!cards.length) {
+        return;
+      }
+      var perLine = height / lines;
+      cards.forEach(function (card) {
+        var id = card.getAttribute('data-block');
+        var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+        if (!total || ownRows(id) === Infinity) {
+          return;
+        }
+        var headPx = card.querySelector('.cs-block-head').getBoundingClientRect().height;
+        var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
+        var rows = Math.max(1, Math.floor((perLine - headPx - gap) / rowPx));
+        var cap = ownRows(id) || (sizes.topRows === undefined ? visibleRows : rows);
+        fitRows[id] = Math.min(rows, cap);
+      });
     }
 
     function fitRegion(host) {
@@ -684,6 +834,7 @@
       serverLayout = next || {};
       layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
       ids.forEach(styleBox);
+      applySizes();
       place();
       fit();
     }
@@ -742,6 +893,7 @@
     }
 
     ids.forEach(styleBox);
+    applySizes();
     place();
 
     if (cs.noteHits) {
@@ -817,6 +969,11 @@
           return serverLayout;
         },
         relayout: relayout,
+        layoutEl: layoutEl,
+        topRoom: topRoom,
+        onFit: function (listener) {
+          fitListeners.push(listener);
+        },
         hasData: function (id) {
           return statuses[id] === 'OK';
         }

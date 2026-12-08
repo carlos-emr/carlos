@@ -34,6 +34,10 @@
  *  - The gear in a box's title bar opens its settings: column, position, mode,
  *    rows, heading colour, bold heading and text size. It does everything
  *    dragging does, from the keyboard.
+ *  - The page's sizes: drag the handle on a side column's inner edge for its
+ *    width, or the one under the boxes above the notes for their height (more
+ *    boxes fit there once it is taller); "Page sizes" sets them as numbers, with
+ *    how many boxes sit side by side above the notes.
  *  - Every change shows at once and is saved to the provider's own layout
  *    (encounter/chartspace/layout, POST with the CSRF token); "Reset my layout"
  *    removes it, and an administrator can save it as the clinic default or reset
@@ -879,6 +883,292 @@
       });
     }
 
+    // ---- Page sizes -------------------------------------------------------------------------
+
+    // The column widths and the area above the notes (the layout's sizes, chartspace-layout.js
+    // SIZES): dragged by the handles on the columns' inner edges and under the boxes above the
+    // notes, moved by the arrow keys on a focused handle, or typed in the "Page sizes" dialog. A
+    // drag shows at once and saves once, when it ends.
+    var layoutApi = root.ChartSpace.layout;
+    var SIZES = layoutApi.SIZES;
+    var layoutEl = page.layoutEl;
+    var leftSide = layoutEl ? layoutEl.querySelector('.cs-side-left') : null;
+    var rightSide = layoutEl ? layoutEl.querySelector('.cs-side-right') : null;
+
+    function sizes() {
+      return layoutApi.sizesOf(page.layout().sizes);
+    }
+
+    /** The grid's own width (inside its padding), which the columns' percentages are of. */
+    function gridBox() {
+      var r = layoutEl.getBoundingClientRect();
+      var style = root.getComputedStyle(layoutEl);
+      var padLeft = parseFloat(style.paddingLeft) || 0;
+      var padRight = parseFloat(style.paddingRight) || 0;
+      return { left: r.left + padLeft, right: r.right - padRight, width: Math.max(1, r.width - padLeft - padRight) };
+    }
+
+    /** One row of text in px (--cs-row-h), what the height above the notes is counted in. */
+    function rowPx() {
+      var value = String(root.getComputedStyle(body).getPropertyValue('--cs-row-h') || '').trim();
+      var n = parseFloat(value);
+      if (/rem$/.test(value)) {
+        n *= parseFloat(root.getComputedStyle(doc.documentElement).fontSize) || 16;
+      }
+      return n > 0 ? n : 18;
+    }
+
+    /** The size now, set or the preset's as drawn: a column's percent, or the rows above the notes. */
+    function current(key) {
+      var set = sizes()[key];
+      if (set !== undefined) {
+        return set;
+      }
+      if (key === 'topRows') {
+        return Math.round(page.regions.top.getBoundingClientRect().height / rowPx());
+      }
+      if (key === 'topColumns') {
+        return 2;
+      }
+      var side = key === 'left' ? leftSide : rightSide;
+      return Math.round(side.getBoundingClientRect().width / gridBox().width * 100);
+    }
+
+    /** The largest a column may be now: its own maximum, less what the other column leaves the notes. */
+    function maxOf(key) {
+      if (key === 'left' || key === 'right') {
+        var other = key === 'left' ? 'right' : 'left';
+        var otherShown = (other === 'left' ? leftSide : rightSide).offsetParent ? current(other) : 0;
+        return Math.max(SIZES[key].min, Math.min(SIZES[key].max, 100 - layoutApi.MIN_MAIN - otherShown));
+      }
+      if (key === 'topRows' && page.topRoom) {
+        // No taller than leaves the notes their minimum on this window (chartspace.js topRoom).
+        var room = page.topRoom();
+        return room === Infinity ? SIZES.topRows.max
+          : Math.max(SIZES.topRows.min, Math.min(SIZES.topRows.max, Math.floor(room / rowPx())));
+      }
+      return SIZES[key].max;
+    }
+
+    function clamp(key, value) {
+      return Math.max(SIZES[key].min, Math.min(maxOf(key), Math.round(value)));
+    }
+
+    function valueText(key, value) {
+      return fmt(key === 'topRows' ? t.rowsValue : t.percent, [value]);
+    }
+
+    function handle(key, className, label, orientation) {
+      var node = el('div', 'cs-size-handle ' + className);
+      node.setAttribute('role', 'separator');
+      node.setAttribute('tabindex', '0');
+      node.setAttribute('aria-orientation', orientation);
+      node.setAttribute('aria-label', label || '');
+      node.setAttribute('aria-valuemin', String(SIZES[key].min));
+      node.setAttribute('title', (label || '') + '. ' + (t.handleHint || ''));
+      node.setAttribute('data-size', key);
+      return node;
+    }
+
+    var handles = {
+      left: handle('left', 'cs-size-col', t.handleLeft, 'vertical'),
+      right: handle('right', 'cs-size-col', t.handleRight, 'vertical'),
+      topRows: handle('topRows', 'cs-size-top', t.handleTop, 'horizontal')
+    };
+    var sizeLabel = el('div', 'cs-size-label');
+    sizeLabel.hidden = true;
+    if (layoutEl) {
+      layoutEl.appendChild(handles.left);
+      layoutEl.appendChild(handles.right);
+      layoutEl.appendChild(sizeLabel);
+    }
+    if (page.regions.top && page.regions.top.parentNode) {
+      // Under the boxes above the notes, in the page's flow: it is there only while editing.
+      page.regions.top.parentNode.insertBefore(handles.topRows, page.regions.top.nextSibling);
+    }
+
+    /** Puts the column handles on the columns' inner edges, in the gap; hides one whose column is not shown. */
+    function placeHandles() {
+      if (!layoutEl || !body.classList.contains('cs-editing')) {
+        return;
+      }
+      var box = layoutEl.getBoundingClientRect();
+      var gap = parseFloat(root.getComputedStyle(layoutEl).columnGap) || 0;
+      [['left', leftSide], ['right', rightSide]].forEach(function (pair) {
+        var node = handles[pair[0]];
+        var side = pair[1];
+        node.hidden = !side || !side.offsetParent;
+        if (node.hidden) {
+          return;
+        }
+        var r = side.getBoundingClientRect();
+        var edge = pair[0] === 'left' ? r.right + gap / 2 : r.left - gap / 2;
+        node.style.left = (edge - box.left - node.offsetWidth / 2) + 'px';
+      });
+      Object.keys(handles).forEach(function (key) {
+        var value = current(key);
+        handles[key].setAttribute('aria-valuenow', String(value));
+        handles[key].setAttribute('aria-valuemax', String(maxOf(key)));
+        handles[key].setAttribute('aria-valuetext', valueText(key, value));
+      });
+    }
+
+    function showLabel(key, value, event) {
+      if (!layoutEl) {
+        return;
+      }
+      var box = layoutEl.getBoundingClientRect();
+      sizeLabel.textContent = valueText(key, value);
+      sizeLabel.hidden = false;
+      sizeLabel.style.left = (event.clientX - box.left + 12) + 'px';
+      sizeLabel.style.top = (event.clientY - box.top + 12) + 'px';
+    }
+
+    /** The size the pointer asks for: a column's percent of the grid, or rows from the area's top. */
+    function valueAt(key, event) {
+      if (key === 'topRows') {
+        return clamp(key, (event.clientY - page.regions.top.getBoundingClientRect().top) / rowPx());
+      }
+      var grid = gridBox();
+      var px = key === 'left' ? event.clientX - grid.left : grid.right - event.clientX;
+      return clamp(key, px / grid.width * 100);
+    }
+
+    Object.keys(handles).forEach(function (key) {
+      var node = handles[key];
+      node.addEventListener('pointerdown', function (event) {
+        if (event.button !== 0) {
+          return;
+        }
+        event.preventDefault();
+        if (node.setPointerCapture) {
+          node.setPointerCapture(event.pointerId);
+        }
+        var latest = null;
+        body.classList.add('cs-resizing');
+        body.style.cursor = key === 'topRows' ? 'row-resize' : 'col-resize';
+        node.classList.add('is-dragging');
+        function move(e) {
+          var value = valueAt(key, e);
+          showLabel(key, value, e);
+          if (value !== latest) {
+            latest = value;
+            page.relayout(edit.setSize(page.layout(), key, value));
+          }
+        }
+        function up() {
+          node.removeEventListener('pointermove', move);
+          node.removeEventListener('pointerup', up);
+          node.removeEventListener('pointercancel', up);
+          body.classList.remove('cs-resizing');
+          body.style.cursor = '';
+          node.classList.remove('is-dragging');
+          sizeLabel.hidden = true;
+          if (latest !== null) {
+            change(page.layout());
+          }
+        }
+        node.addEventListener('pointermove', move);
+        node.addEventListener('pointerup', up);
+        node.addEventListener('pointercancel', up);
+      });
+      // The keyboard: the arrows grow or shrink by one (five with Shift), Delete puts back the
+      // preset's size. The left column grows to the right, the right one to the left.
+      node.addEventListener('keydown', function (event) {
+        var step = event.shiftKey ? 5 : 1;
+        var grow = { left: 'ArrowRight', right: 'ArrowLeft', topRows: 'ArrowDown' }[key];
+        var shrink = { left: 'ArrowLeft', right: 'ArrowRight', topRows: 'ArrowUp' }[key];
+        var next;
+        if (event.key === grow) {
+          next = clamp(key, current(key) + step);
+        } else if (event.key === shrink) {
+          next = clamp(key, current(key) - step);
+        } else if (event.key === 'Delete' || event.key === 'Backspace') {
+          next = null;
+        } else {
+          return;
+        }
+        event.preventDefault();
+        change(edit.setSize(page.layout(), key, next));
+      });
+    });
+
+    if (page.onFit) {
+      page.onFit(placeHandles);
+    }
+
+    // The "Page sizes" dialog: the same sizes as numbers. An empty field is the preset's size.
+    var sizesButton = doc.getElementById('cs-layout-sizes');
+    var sizer = el('dialog', 'cs-dialog cs-sizer');
+    sizer.setAttribute('aria-labelledby', 'cs-sizer-title');
+    body.appendChild(sizer);
+
+    function openSizer() {
+      while (sizer.firstChild) {
+        sizer.removeChild(sizer.firstChild);
+      }
+      var heading = el('h2', 'cs-dialog-title', t.sizes || '');
+      heading.id = 'cs-sizer-title';
+      sizer.appendChild(heading);
+      var inputs = {};
+      var fields = [
+        ['left', t.leftWidth, fmt(t.widthHelp, [SIZES.left.min, SIZES.left.max])],
+        ['right', t.rightWidth, fmt(t.widthHelp, [SIZES.right.min, SIZES.right.max])],
+        ['topRows', t.topRows, fmt(t.topRowsHelp, [SIZES.topRows.min, maxOf('topRows')])],
+        ['topColumns', t.topColumns, fmt(t.topColumnsHelp, [SIZES.topColumns.max])]
+      ];
+      function show() {
+        var set = sizes();
+        fields.forEach(function (f) {
+          var input = inputs[f[0]];
+          input.value = set[f[0]] === undefined ? '' : String(set[f[0]]);
+          // The size drawn now, as a hint, when the preset's applies.
+          input.placeholder = String(current(f[0]));
+        });
+      }
+      fields.forEach(function (f) {
+        var input = el('input', 'form-control form-control-sm');
+        input.id = 'cs-sz-' + f[0];
+        input.type = 'number';
+        input.min = String(SIZES[f[0]].min);
+        input.max = String(maxOf(f[0]));
+        input.step = '1';
+        input.addEventListener('change', function () {
+          var value = input.value === '' ? null : Number(input.value);
+          change(edit.setSize(page.layout(), f[0], value === null ? null : clamp(f[0], value)));
+          // The server's rule may have narrowed the other column: show what the layout holds now.
+          show();
+        });
+        inputs[f[0]] = input;
+        sizer.appendChild(field(f[1], input, f[2]));
+      });
+      show();
+      var actions = el('div', 'cs-dialog-actions');
+      var reset = el('button', 'btn btn-sm btn-outline-secondary', t.resetSizes || '');
+      reset.setAttribute('type', 'button');
+      reset.addEventListener('click', function () {
+        change(edit.resetSizes(page.layout()));
+        show();
+      });
+      actions.appendChild(reset);
+      var close = el('button', 'btn btn-sm btn-primary', t.close || '');
+      close.setAttribute('type', 'button');
+      close.addEventListener('click', function () {
+        sizer.close();
+      });
+      actions.appendChild(close);
+      sizer.appendChild(actions);
+      sizer.showModal();
+      inputs.left.focus();
+    }
+
+    if (sizesButton) {
+      sizesButton.addEventListener('click', openSizer);
+      sizer.addEventListener('close', function () {
+        sizesButton.focus();
+      });
+    }
+
     // ---- Edit mode ------------------------------------------------------------------------
 
     var editButton = doc.getElementById('cs-layout-edit');
@@ -910,7 +1200,7 @@
         }
       });
       if (!on) {
-        [dialog, adder].forEach(function (open) {
+        [dialog, adder, sizer].forEach(function (open) {
           if (open.open) {
             open.close();
           }
@@ -921,6 +1211,7 @@
         editButton.textContent = on ? (t.doneEditing || '') : (t.editLayout || '');
       }
       say(on ? t.editingOn : '');
+      placeHandles();
     }
 
     if (editButton) {

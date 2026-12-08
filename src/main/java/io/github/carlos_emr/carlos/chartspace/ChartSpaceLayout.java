@@ -39,8 +39,12 @@ import java.util.Map;
  * <p>Only {@link ChartSpaceLayoutValidator} builds a layout from outside data. The page checks it
  * again ({@code chartspace-layout.js normalizeLayout}), so neither side trusts the other.</p>
  *
+ * <p>The page's own sizes (column widths, the height of the boxes above the notes and how many sit
+ * side by side) are in {@link #sizes()}; a layout without them uses its preset's.</p>
+ *
  * <p>Format history: version 1 held the regions and a {@code hidden} list and was never stored;
- * version 2 replaced {@code hidden} with per-box modes and added box settings and widgets.</p>
+ * version 2 replaced {@code hidden} with per-box modes and added box settings and widgets, and later
+ * the optional {@code sizes}, which a version 2 layout stored before them simply does not have.</p>
  *
  * @param version the format version, {@link #CURRENT_VERSION}
  * @param preset  the id of the {@link ChartSpacePreset} the layout started from, for its name
@@ -49,10 +53,12 @@ import java.util.Map;
  * @param right   the right column
  * @param boxes   settings of the boxes that differ from the defaults, by box id
  * @param widgets the layout's own widgets, by widget id
+ * @param sizes   the page's sizes that differ from the preset's
  * @since 2026-11-30
  */
 public record ChartSpaceLayout(int version, String preset, List<String> top, List<String> left, List<String> right,
-                               Map<String, ChartSpaceBoxSettings> boxes, Map<String, ChartSpaceWidget> widgets) {
+                               Map<String, ChartSpaceBoxSettings> boxes, Map<String, ChartSpaceWidget> widgets,
+                               ChartSpacePageSizes sizes) {
 
     /** The format this code reads and writes. */
     public static final int CURRENT_VERSION = 2;
@@ -64,6 +70,13 @@ public record ChartSpaceLayout(int version, String preset, List<String> top, Lis
         // Insertion order is kept so the stored JSON is stable from one save to the next.
         boxes = boxes == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(boxes));
         widgets = widgets == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(widgets));
+        sizes = sizes == null ? ChartSpacePageSizes.DEFAULT : sizes;
+    }
+
+    /** A layout with its preset's sizes. */
+    public ChartSpaceLayout(int version, String preset, List<String> top, List<String> left, List<String> right,
+                            Map<String, ChartSpaceBoxSettings> boxes, Map<String, ChartSpaceWidget> widgets) {
+        this(version, preset, top, left, right, boxes, widgets, ChartSpacePageSizes.DEFAULT);
     }
 
     /**
