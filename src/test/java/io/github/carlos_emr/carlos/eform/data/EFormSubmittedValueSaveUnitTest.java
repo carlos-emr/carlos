@@ -246,6 +246,21 @@ class EFormSubmittedValueSaveUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should fold only ASCII letters of a type, as the browser does")
+    void shouldFoldOnlyAsciiLetters_whenReadingTheType() {
+        // U+212A KELVIN SIGN lowercases to "k" under a full Unicode fold, which would read this
+        // control as a checkbox. The browser compares types ASCII case-insensitively, so for it
+        // this is no checkbox, and the save must not tick it.
+        EForm form = formOf("", "<input type=\"CHECKBOX\" name=\"c\" /><input type=\"CheckBox\" name=\"d\" />");
+
+        form.setValues(list("c", "d"), list("on", "on"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(field(saved, "c").hasAttr("checked")).isFalse();
+        assertThat(field(saved, "d").hasAttr("checked")).isTrue();
+    }
+
+    @Test
     @DisplayName("should leave a control alone when its type is one the save does not write")
     void shouldLeaveControlAlone_whenItsTypeIsNotWritten() {
         EForm form = formOf("", "<input type=\"BUTTON\" name=\"go\" value=\"Print\" /><input type=\"text\" name=\"after\" />");
