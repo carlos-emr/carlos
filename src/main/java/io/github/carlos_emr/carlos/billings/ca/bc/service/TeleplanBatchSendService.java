@@ -15,6 +15,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 import java.util.Date;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.entities.Billactivity;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -69,6 +70,11 @@ public class TeleplanBatchSendService {
         /** Teleplan answered and did not accept the upload; the batch stays unsent so it can be sent again. */
         REFUSED_BY_TELEPLAN,
         /**
+         * The upload failed before any of it reached Teleplan (Teleplan could not be reached); the batch stays unsent
+         * and can be sent again.
+         */
+        NOT_SENT,
+        /**
          * The upload started but CARLOS cannot tell whether Teleplan received it; the batch stays unsent and the
          * user must check with MSP before sending it again.
          */
@@ -87,7 +93,10 @@ public class TeleplanBatchSendService {
         }
     }
 
-    /** Uploads the batch's claim file to Teleplan and returns Teleplan's reply, or {@code null} for none. */
+    /**
+     * Uploads the batch's claim file to Teleplan and returns Teleplan's reply, or {@code null} for none. Throws
+     * {@link TeleplanNotSentException} only when nothing reached Teleplan.
+     */
     @FunctionalInterface
     public interface BatchUpload {
         TeleplanResponse upload() throws Exception;
@@ -99,9 +108,10 @@ public class TeleplanBatchSendService {
      * <p>The row lock is taken before the status is read and released when this transaction ends. It is taken
      * without waiting: a second call for the same batch while the first holds it fails at once. A failure before
      * {@code upload} is called (the batch held by another Send, the database unavailable) is thrown, and nothing was
-     * uploaded. Every failure of the upload
-     * itself is reported as {@link Outcome#OUTCOME_UNKNOWN}, never thrown, because the request may have reached
-     * Teleplan. An exception thrown after this method returns {@link Outcome#SENT} comes from the commit: the upload
+     * uploaded. A failure of the upload
+     * itself is never thrown: it is {@link Outcome#NOT_SENT} when the upload says nothing reached Teleplan
+     * ({@link TeleplanNotSentException}), and {@link Outcome#OUTCOME_UNKNOWN} otherwise, because the request may have
+     * reached Teleplan. An exception thrown after this method returns {@link Outcome#SENT} comes from the commit: the upload
      * was accepted but the batch could not be marked sent, which the caller must also treat as unknown.</p>
      *
      * @param batchId the batch's {@code billactivity} id
@@ -125,6 +135,10 @@ public class TeleplanBatchSendService {
         TeleplanResponse response;
         try {
             response = upload.upload();
+        } catch (TeleplanNotSentException e) {
+            log.warn("Teleplan could not be reached; nothing was sent and the batch stays unsent: {}",
+                    LogSafe.exceptionTrace(e));
+            return SendResult.of(Outcome.NOT_SENT);
         } catch (Exception e) {
             // The request may have reached Teleplan before it failed (a timeout waiting for the reply), so this is
             // not a refusal: the batch stays unsent and the user is asked to check with MSP.

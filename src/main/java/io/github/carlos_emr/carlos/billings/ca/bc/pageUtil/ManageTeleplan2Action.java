@@ -464,7 +464,8 @@ public class ManageTeleplan2Action extends ActionSupport {
      * sent. A Send after the first has finished is told the batch was already sent. Every outcome returns to the
      * submission page with a message, and a batch whose upload may have reached Teleplan without a confirmed reply
      * stays unsent with a message asking the user to check with MSP before sending it again. A batch whose claim
-     * file cannot be read is not sent, and the page says so rather than asking the user to check with MSP.</p>
+     * file cannot be read, or whose upload could not reach Teleplan at all, is not sent, and the page says so
+     * rather than asking the user to check with MSP.</p>
      */
     public String sendFile()
             throws Exception {
@@ -526,7 +527,7 @@ public class ManageTeleplan2Action extends ActionSupport {
             sent = SpringUtils.getBean(TeleplanBatchSendService.class).sendOnce(batchId, () -> {
                 uploadStarted.set(true);
                 log.info("sending file");
-                return teleplan.putMSPFile(f);
+                return teleplan.putMSPFileForSend(f);
             });
         } catch (RuntimeException e) {
             // Thrown before the upload: the batch's lock could not be had (another Send of it still running, or the
@@ -555,6 +556,8 @@ public class ManageTeleplan2Action extends ActionSupport {
                     return "submission";
                 }
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendRefused");
+            case NOT_SENT:
+                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotDelivered");
             case OUTCOME_UNKNOWN:
             default:
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");

@@ -149,6 +149,21 @@ public class TeleplanAPI {
     }
 
     private TeleplanResponse processRequest(String url, Map<String, Object> parts) {
+        try {
+            return processRequest(url, parts, false);
+        } catch (TeleplanNotSentException unreachable) {
+            // Not thrown when reportNotSent is false.
+            return null;
+        }
+    }
+
+    /**
+     * Posts a multipart request. Any failure is logged and answered with {@code null}, except that, when
+     * {@code reportNotSent} is set, a failure before the request was written is thrown as
+     * {@link TeleplanNotSentException}.
+     */
+    private TeleplanResponse processRequest(String url, Map<String, Object> parts, boolean reportNotSent)
+            throws TeleplanNotSentException {
         TeleplanResponse tr = null;
         try {
             HttpPost post = new HttpPost(url);
@@ -174,9 +189,29 @@ public class TeleplanAPI {
                 new TeleplanResponseDAO().save(tr);
             }
         } catch (Exception e) {
+            if (reportNotSent && failedBeforeSending(e)) {
+                throw new TeleplanNotSentException(e);
+            }
             MiscUtils.getLogger().error("Error", e);
         }
         return tr;
+    }
+
+    /**
+     * Whether {@code failure}, thrown by the HTTP client's {@code execute}, happened before any of the request was
+     * written: resolving the host, leasing or opening the connection, or the TLS handshake (no request bytes go out
+     * before the handshake completes). The client does not retry a POST, so this is the only attempt's failure.
+     * Anything else, including a timeout waiting for the reply or a connection closed after the request was
+     * written, may have reached Teleplan and is not one of these.
+     */
+    static boolean failedBeforeSending(Throwable failure) {
+        return failure instanceof java.net.UnknownHostException
+                || failure instanceof java.net.ConnectException
+                || failure instanceof java.net.NoRouteToHostException
+                || failure instanceof org.apache.hc.client5.http.ConnectTimeoutException
+                || failure instanceof org.apache.hc.client5.http.UnsupportedSchemeException
+                || failure instanceof org.apache.hc.core5.http.ConnectionRequestTimeoutException
+                || failure instanceof javax.net.ssl.SSLHandshakeException;
     }
 
     //////////
@@ -439,6 +474,22 @@ public class TeleplanAPI {
 //    }
 //    return $retVal;
 //            return null;
+    }
+
+    /**
+     * Uploads a claim file as {@link #putMSPFile} does, for a Send that must tell the user whether anything left
+     * this server: a failure before the request was written to Teleplan is thrown, and any later failure is still
+     * answered with {@code null} (the upload may have reached Teleplan).
+     *
+     * @param f the claim file
+     * @return Teleplan's reply, or {@code null} when the exchange failed after the request was written
+     * @throws TeleplanNotSentException when nothing reached Teleplan
+     */
+    public TeleplanResponse putMSPFileForSend(File f) throws TeleplanNotSentException {
+        Map<String, Object> parts = new HashMap<>();
+        parts.put("ExternalAction", "AputRemit");
+        parts.put("submitFile", f);
+        return processRequest(CONTACT_URL, parts, true);
     }
     //-------------------------------------------------------------------------
 

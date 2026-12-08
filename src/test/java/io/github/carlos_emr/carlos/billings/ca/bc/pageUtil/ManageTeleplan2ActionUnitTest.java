@@ -265,7 +265,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
         legacyBatch.setOhipfilename("H1201231_120000_001");
         Files.writeString(homeDir.resolve("H1201231_120000_001"), "synthetic claim file");
-        when(teleplanApi.putMSPFile(any(File.class))).thenReturn(teleplanResponse);
+        when(teleplanApi.putMSPFileForSend(any(File.class))).thenReturn(teleplanResponse);
         TeleplanBatchSendService sender = uploadingSender(TeleplanBatchSendService.Outcome.SENT);
         String previousHome = CarlosProperties.getInstance().getProperty("HOME_DIR");
         CarlosProperties.getInstance().setProperty("HOME_DIR", homeDir.toString());
@@ -280,7 +280,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(postAs("999998", null, "sendFile", "42", "7")).isEqualTo("submission");
 
             org.mockito.ArgumentCaptor<File> sent = org.mockito.ArgumentCaptor.forClass(File.class);
-            verify(teleplanApi).putMSPFile(sent.capture());
+            verify(teleplanApi).putMSPFileForSend(sent.capture());
             assertThat(sent.getValue().toPath().toAbsolutePath().normalize())
                     .isEqualTo(homeDir.resolve("H1201231_120000_001").toAbsolutePath().normalize());
             verify(sender).sendOnce(eq(7), any());
@@ -337,6 +337,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     @CsvSource(delimiter = '|', value = {
             "ALREADY_SENT        | false | This batch has already been sent to Teleplan. It was not sent again.",
             "NOT_FOUND           | false | This batch could not be found. Nothing was sent to Teleplan.",
+            "NOT_SENT            | true  | CARLOS could not reach Teleplan, so nothing was sent. The batch is still shown as not sent and can be sent again.",
             "OUTCOME_UNKNOWN     | true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice.",
             "REFUSED_BY_TELEPLAN | true  | Teleplan did not accept this batch and gave no reason. It is still shown as not sent."
     })
@@ -350,7 +351,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(request.getAttribute("error")).isEqualTo(message);
         verify(sender).sendOnce(eq(7), any());
-        verify(teleplanApi, org.mockito.Mockito.times(uploads ? 1 : 0)).putMSPFile(any(File.class));
+        verify(teleplanApi, org.mockito.Mockito.times(uploads ? 1 : 0)).putMSPFileForSend(any(File.class));
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
     }
@@ -391,7 +392,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
 
         assertThat(request.getAttribute("error")).isEqualTo(message);
-        verify(teleplanApi, org.mockito.Mockito.times(uploadStarted ? 1 : 0)).putMSPFile(any(File.class));
+        verify(teleplanApi, org.mockito.Mockito.times(uploadStarted ? 1 : 0)).putMSPFileForSend(any(File.class));
     }
 
     /**
@@ -409,7 +410,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                 + "server, so nothing was sent to Teleplan. Ask your CARLOS administrator to check the file before "
                 + "sending the batch again.");
         verifyNoInteractions(sender);
-        verify(teleplanApi, org.mockito.Mockito.never()).putMSPFile(any(File.class));
+        verify(teleplanApi, org.mockito.Mockito.never()).putMSPFileForSend(any(File.class));
     }
 
     /** A missing or malformed batch id used to end on an error page; now nothing is sent and the page says so. */
@@ -474,7 +475,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         if (withClaimFile) {
             Files.writeString(homeDir.resolve("H1201231_120000_001"), "synthetic claim file");
         }
-        when(teleplanApi.putMSPFile(any(File.class))).thenReturn(teleplanResponse);
+        when(teleplanApi.putMSPFileForSend(any(File.class))).thenReturn(teleplanResponse);
         String previousHome = CarlosProperties.getInstance().getProperty("HOME_DIR");
         CarlosProperties.getInstance().setProperty("HOME_DIR", homeDir.toString());
         try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =

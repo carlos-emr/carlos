@@ -1,0 +1,126 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.billings.ca.bc.Teleplan;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.ConnectException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLHandshakeException;
+
+import org.apache.hc.client5.http.ConnectTimeoutException;
+import org.apache.hc.client5.http.HttpHostConnectException;
+import org.apache.hc.core5.http.NoHttpResponseException;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * A claim upload that never reached Teleplan is reported as such, so the Send page can say nothing was sent instead
+ * of asking the user to check with MSP. Only failures before the request is written count: anything after it may
+ * have reached Teleplan.
+ *
+ * @since 2026-12-08
+ */
+@DisplayName("TeleplanAPI claim upload failures")
+@Tag("unit")
+@Tag("billing")
+class TeleplanApiSendFailureUnitTest {
+
+    @Test
+    @DisplayName("should count only connection-phase failures as nothing sent")
+    void shouldClassifyOnlyConnectionPhaseFailures_asNothingSent() {
+        assertThat(TeleplanAPI.failedBeforeSending(new UnknownHostException("synthetic.invalid"))).isTrue();
+        assertThat(TeleplanAPI.failedBeforeSending(new ConnectException("refused"))).isTrue();
+        assertThat(TeleplanAPI.failedBeforeSending(new HttpHostConnectException("refused"))).isTrue();
+        assertThat(TeleplanAPI.failedBeforeSending(new ConnectTimeoutException("connect timed out"))).isTrue();
+        assertThat(TeleplanAPI.failedBeforeSending(new SSLHandshakeException("bad certificate"))).isTrue();
+
+        assertThat(TeleplanAPI.failedBeforeSending(new SocketTimeoutException("read timed out"))).isFalse();
+        assertThat(TeleplanAPI.failedBeforeSending(new NoHttpResponseException("no reply"))).isFalse();
+        assertThat(TeleplanAPI.failedBeforeSending(new SocketException("Connection reset"))).isFalse();
+        assertThat(TeleplanAPI.failedBeforeSending(new SSLException("closed mid-stream"))).isFalse();
+        assertThat(TeleplanAPI.failedBeforeSending(new IOException("unknown"))).isFalse();
+        assertThat(TeleplanAPI.failedBeforeSending(new IllegalStateException("unknown"))).isFalse();
+    }
+
+    @Test
+    @DisplayName("should throw not-sent when the connection is refused")
+    void shouldThrowNotSent_whenTheConnectionIsRefused(@TempDir Path dir) throws Exception {
+        int closedPort;
+        try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closedPort = probe.getLocalPort();
+        }
+        TeleplanAPI api = new TeleplanAPI();
+        api.CONTACT_URL = "http://127.0.0.1:" + closedPort + "/TeleplanBroker";
+
+        assertThatThrownBy(() -> api.putMSPFileForSend(claimFile(dir)))
+                .isInstanceOf(TeleplanNotSentException.class)
+                .hasCauseInstanceOf(ConnectException.class);
+    }
+
+    @Test
+    @DisplayName("should answer null, never not-sent, when the connection drops after the request was written")
+    void shouldReturnNull_whenTheExchangeFailsAfterTheRequestWasWritten(@TempDir Path dir) throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            CompletableFuture<String> received = CompletableFuture.supplyAsync(() -> {
+                try (Socket socket = server.accept()) {
+                    // Read the request line, so the request has demonstrably started to arrive, then hang up.
+                    InputStream in = socket.getInputStream();
+                    byte[] line = new byte[32];
+                    int read = in.readNBytes(line, 0, line.length);
+                    return new String(line, 0, read, StandardCharsets.US_ASCII);
+                } catch (IOException e) {
+                    return "server failure: " + e.getMessage();
+                }
+            });
+            TeleplanAPI api = new TeleplanAPI();
+            api.CONTACT_URL = "http://127.0.0.1:" + server.getLocalPort() + "/TeleplanBroker";
+
+            assertThat(api.putMSPFileForSend(claimFile(dir))).isNull();
+            assertThat(received.get(10, TimeUnit.SECONDS)).startsWith("POST /TeleplanBroker");
+        }
+    }
+
+    private static File claimFile(Path dir) throws IOException {
+        Path file = dir.resolve("H1201231_120000_001");
+        Files.writeString(file, "synthetic claim file");
+        return file.toFile();
+    }
+}

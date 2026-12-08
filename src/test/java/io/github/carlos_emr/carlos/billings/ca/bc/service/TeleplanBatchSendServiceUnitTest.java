@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.Outcome;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.SendResult;
@@ -141,6 +142,20 @@ class TeleplanBatchSendServiceUnitTest {
         assertThat(result.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
         assertThat(uploads).hasValue(1);
         assertThat(batch.getStatus()).isEqualTo("A");
+    }
+
+    @Test
+    @DisplayName("an upload that never reached Teleplan is reported as not sent, and the batch stays unsent")
+    void shouldReportNotSent_whenTheUploadNeverReachedTeleplan() {
+        SendResult result = service.sendOnce(7, () -> {
+            uploads.incrementAndGet();
+            throw new TeleplanNotSentException(new java.net.ConnectException("synthetic connection refused"));
+        });
+
+        assertThat(result).isEqualTo(new SendResult(Outcome.NOT_SENT, null));
+        assertThat(uploads).hasValue(1);
+        assertThat(batch.getStatus()).isEqualTo("A");
+        assertThat(batch.getSentDate()).isNull();
     }
 
     @Test
