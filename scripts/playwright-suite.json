@@ -12228,6 +12228,27 @@
       ]
     },
     {
+      "name": "document-send-to-mrp",
+      "script": "scripts/document-send-to-mrp-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "DOCUMENT_DIR",
+        "RX_FAX_DOCUMENT_DIR"
+      ],
+      "fixtures": "The owned FAKE- patient and one owned PDF in DOCUMENT_DIR with document / ctl_document / patientLabRouting rows and a New providerLabRouting row for the test login. The patient's MRP is set to an unused provider number, then to the first active provider other than the test login, and put back. The routing rows Send to MRP adds for that provider (and anyone its Inbox forwarding rules name), and any row a regression writes for the unused number, belong to the document; all are removed and asserted gone. That provider's Inbox lists the owned document while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "Send to MRP from a document's page (documentManager/ViewMultiPageDocDisplay), through the visible box and its \"Send to Most Responsible Provider?\" confirm. With an MRP number on the patient record that names no provider, the post to oscarMDS/SendMRP for this document and patient is answered 409, the box unticks and stays usable, the page shows its failure marker, and no routing row is written or changed. With the MRP changed to an existing provider, the same box is answered 200, stays ticked and is disabled, the marker is hidden, and the document is New in that provider's Inbox with the test login's routing unchanged. The strict page check allows only the browser's one console line for the deliberate 409. Before the fix the first post was answered 200 and the document was routed to a number nobody signs in with (#6990).",
+      "mutates": [
+        "providerLabRouting"
+      ]
+    },
+    {
       "name": "inbox-hrm-file-forward",
       "script": "scripts/inbox-hrm-file-forward-playwright-checks.js",
       "tiers": [

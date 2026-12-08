@@ -62,11 +62,12 @@ unfixed browser. No output from these probes is a real patient document.
 
 ## Fixes from the pre-release issue review
 
-Eight core-suite checks: seven for fixes that had only source and unit tests, and one for
-the PDF document preview, found broken while running them. Each is entered the way a user
-reaches the page and reads the stored rows afterwards. The two hospital-report checks and
-the PDF preview check need `DOCUMENT_DIR` (the installed document store) and skip without
-it; the OHIP check needs `OHIP_DISK_DIR` (the application's `HOME_DIR`).
+Nine core-suite checks: seven for fixes that had only source and unit tests, one for the
+PDF document preview, found broken while running them, and one for Send to MRP, whose
+refusals had only Java tests. Each is entered the way a user reaches the page and reads the
+stored rows afterwards. The two hospital-report checks, the PDF preview check and the Send
+to MRP check need `DOCUMENT_DIR` (the installed document store) and skip without it; the
+OHIP check needs `OHIP_DISK_DIR` (the application's `HOME_DIR`).
 
 | Check / npm suffix | User task | Persistence and cleanup |
 | --- | --- | --- |
@@ -78,6 +79,7 @@ it; the OHIP check needs `OHIP_DISK_DIR` (the application's `HOME_DIR`).
 | `billing-on-bonus-claim-regenerate-playwright` | Generate OHIP diskette for one provider holding a patient claim and a bonus (status I) claim; download the file; then the R button regenerates it and it is downloaded again (#6994) | The bonus claim's HEH record has the health number, version code and date of birth blank, the patient claim's the chart's, both claims are billed, and regeneration leaves the claim records and the disk summary unchanged. The group-disk fixture's providers, both claims, the disk rows and the claim file are removed and asserted gone. |
 | `typed-percent-keeps-session-playwright` | A request with a bare `%`; then Inbox → Search for a name holding `%`, `&` and `+` (#6991) | Reads only. The session id is compared before and after, and the inbox's own request for its list is watched for its status and the name it carries. |
 | `inbox-pdf-preview-playwright` | With the login's Display Document As preference set to PDF: the document viewer popup, then Inbox → preview mode → the document's card (#6903) | The preview's element, its frame's request and the served bytes are read. One owned PDF with its routing rows is removed and asserted gone; the preference is put back as it was. |
+| `document-send-to-mrp-playwright` | A document's page → Send to MRP → OK, first for a patient whose MRP number names no provider, then, on the same page, after the MRP is changed to an existing provider (#6990) | The answer, the box, the failure marker and every routing row of the document are read after each press: refused with nothing routed, then New in the MRP's Inbox. One owned PDF with its routing rows is removed and asserted gone; the patient's MRP is put back. |
 
 `typed-percent-keeps-session` found a defect the source tests had missed: the lab search
 page sent the typed name encoded, but the inbox it opened repeated the name unencoded in its
