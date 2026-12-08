@@ -759,3 +759,15 @@ lab and checks that the row is removed, and a JaCoCo run of
 floors still have to be met by the release-lane union. No waiver was added.
 This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/2e1c192ae7392017b091d135d4093f67ae4edf5844a727570084bc73414c34c0.json)
+
+`CommonLabResultData` changed once more after that run, in its Javadoc only, so
+its floor was measured again at `6fc6b814ef`, in the same way. The complete Java
+suite ran 51,590 cases, with no failures or errors and the same 553 skips; that
+run includes the integration test added after the previous one. The 36 sources
+have 1,525 changed executable lines, and the run executed 1,511 of them
+(99.08%). The two lines that removal test covers are executed; the 14 lines the
+run did not execute are the same 14 as before, all written by earlier merged
+PRs. The importer bound the floor of `CommonLabResultData` to its current blob
+and kept its earlier floors, which exceed this run. No waiver was added. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/af685dce5344f106b4b42c3c3621eb989c3becee7cc25ff24ccd4e19b2686fd6.json)
