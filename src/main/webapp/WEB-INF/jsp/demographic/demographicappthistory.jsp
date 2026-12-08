@@ -215,10 +215,14 @@
     }
 
     jQuery(document).ready(function () {
+        // Newest first, as the server lists them and as OSCAR 19 showed them. DataTables otherwise
+        // re-sorts by the first column, oldest first; with deleted appointments shown, the server
+        // lists them after the others, so the order is set here rather than kept (#6946).
         apptResultsTable = jQuery("#apptHistoryTbl").DataTable({
             searching: true,
             paging: true,
             pageLength: 10,
+            order: [[0, 'desc'], [1, 'desc']],
             language: {
                 url: '${pageContext.request.contextPath}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json'
                 }
