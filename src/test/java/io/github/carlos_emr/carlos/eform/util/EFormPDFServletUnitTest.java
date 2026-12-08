@@ -31,6 +31,8 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.contentstream.operator.Operator;
+import org.apache.pdfbox.pdfparser.PDFStreamParser;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.AfterEach;
@@ -240,6 +242,68 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(layout.getProperty("patientName")).isEqualTo("left, 50, 100, 0, BaseFont.HELVETICA, 12");
         assertThat(new EFormPDFServlet().getCfgProp(".consultPrintCfg.txt")).isEmpty();
         assertThat(new EFormPDFServlet().getCfgProp("../consultPrintCfg.txt")).isEmpty();
+    }
+
+    /**
+     * A graph request as PrintPDF2Action forwards it: one graph layout file from the image
+     * directory, the plot attributes EFormPrintPDFUtil.getFrmRourkeGraph supplies, and one
+     * measurement to plot. Values are synthetic.
+     */
+    private MockHttpServletRequest graphRequest(String graphicClassName) throws IOException {
+        Path images = imageDirectoryWithTemplate("FakeGrowthChart");
+        Files.writeString(images.resolve("FakeGrowthChartGraphic.txt"), String.join("\n",
+                "__origX : 125", "__origY : 720", "__nMaxPixX : 392", "__nMaxPixY : 453",
+                "__fStartX : 0", "__fEndX : 24", "__fStartY : 0.4", "__fEndY : 18",
+                "__finalEDB : birthday", "__xDateScale : __xDateScale_1", "__dateFormat : dd/MM/yyyy",
+                "__className : " + graphicClassName, ""));
+        allowRead("123");
+        MockHttpServletRequest request = templateRequest("FakeGrowthChart");
+        request.setParameter("__cfgGraphicFile", "FakeGrowthChartGraphic");
+        request.setAttribute("birthday", "01/01/2026");
+        request.setAttribute("__xDateScale_1", "2");
+        request.setAttribute("xVal_0_0_0", "01/03/2026");
+        request.setAttribute("yVal_0_0_0", "5.2");
+        return request;
+    }
+
+    /** How many curve segments the page draws: the template is blank, so only plotted points have any. */
+    private static long curveSegments(byte[] pdfBytes) throws IOException {
+        try (PDDocument pdf = Loader.loadPDF(pdfBytes)) {
+            return new PDFStreamParser(pdf.getPage(0)).parse().stream()
+                    .filter(token -> token instanceof Operator operator && operator.getName().equals("c"))
+                    .count();
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "io.github.carlos_emr.carlos.form.graphic.FrmPdfGraphicRourke",
+            "oscar.form.graphic.FrmPdfGraphicRourke"})
+    @DisplayName("should plot a growth graph whose layout names the graphic class by its current or OSCAR package")
+    void shouldPlotGraph_whenLayoutNamesGraphicClass(String graphicClassName) throws Exception {
+        // The growth-chart layouts of the OSCAR 19 Rourke Baby Record eForm are the clinic's own
+        // files and still name oscar.form.graphic.FrmPdfGraphicRourke. Rejecting that name ended
+        // every graph request in a 500 with nothing plotted.
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(graphRequest(graphicClassName), response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(curveSegments(response.getContentAsByteArray()))
+                .as("curve segments of the plotted point")
+                .isPositive();
+    }
+
+    @Test
+    @DisplayName("should answer a graph whose layout names any other class with an error, not a PDF")
+    void shouldRefuseGraph_whenLayoutNamesUnknownClass() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(graphRequest("oscar.form.graphic.FrmGraphicFactory"), response);
+
+        assertThat(response.getStatus()).isGreaterThanOrEqualTo(400);
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     private void allowRead(String demographicNo) {
