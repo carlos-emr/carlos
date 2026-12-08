@@ -1535,6 +1535,16 @@
       reopen = false;
     }
     setEditing(reopen);
+
+    return {
+      /** Turns editing on as the "Edit layout" button does (the page loads this file on that click). */
+      open: function () {
+        setEditing(true);
+        if (doneButton) {
+          doneButton.focus();
+        }
+      }
+    };
   }
 
   root.ChartSpace = root.ChartSpace || {};

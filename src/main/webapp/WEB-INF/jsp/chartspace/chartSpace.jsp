@@ -448,7 +448,6 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-header.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-tip.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
@@ -483,6 +482,8 @@
             expandOnHover: ${csExpandOnHover ? 'true' : 'false'},
             // Whether the page offers layout editing; the save endpoint checks the privileges again.
             canEdit: ${csCanEditLayout ? 'true' : 'false'},
+            // The layout editor, loaded only when "Edit layout" is clicked (chartspace.js startEditor).
+            editorScript: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forJavaScript(csAssetVersion)}',
             canSaveClinic: ${csCanSaveClinicLayout ? 'true' : 'false'},
             layoutSource: '${carlos:forJavaScript(csLayoutSource)}',
             layoutCustomised: ${csLayoutCustomised ? 'true' : 'false'},

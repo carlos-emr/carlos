@@ -148,7 +148,7 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // Every external script of the page, in order: each is loaded through the encoded context path,
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
-  const SCRIPTS = ['chartspace-layout.js', 'chartspace-header.js', 'chartspace-edit.js', 'chartspace-editor.js', 'chartspace-block-fetch.js', 'chartspace-tip.js', 'chartspace-allergies.js',
+  const SCRIPTS = ['chartspace-layout.js', 'chartspace-header.js', 'chartspace-edit.js', 'chartspace-block-fetch.js', 'chartspace-tip.js', 'chartspace-allergies.js',
     'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-photo.js', 'chartspace-notes.js',
     'chartspace-search.js', 'chartspace-note-hits.js', 'chartspace.js'];
   // The encounter notes: the legacy notes-only page in a titled frame, its URL attribute-encoded.
@@ -165,6 +165,9 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   assert.deepEqual(scriptSrcs.filter((src) => !ocean.includes(src)), SCRIPTS
     .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f
       + '?v=${carlos:forUriComponent(csAssetVersion)}'), 'each script carries the deploy version');
+  // The layout editor is loaded only when it is needed (chartspace.js startEditor), with the same version.
+  assert.ok(jsp.includes("editorScript: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forJavaScript(csAssetVersion)}',"),
+    'the editor script is named for chartspace.js, not loaded with the page');
   assert.ok(jsp.includes('/css/chartspace.css?v=${carlos:forUriComponent(csAssetVersion)}"'));
   // The shared block request loads before the blocks that use it, and the shell last.
   const order = SCRIPTS.map((f) => jsp.indexOf('/js/chartspace/' + f));
