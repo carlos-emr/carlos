@@ -93,13 +93,17 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private Object previousRoutingDao;
+    private Object previousSecurity;
 
     @BeforeEach
     void setUpForward() {
-        // Production caches this DAO when the class loads. A unit test in the
-        // same Surefire fork can initialize it under a mocked Spring context.
+        // Production caches this DAO and the privilege service when the class loads. A unit test
+        // in the same Surefire fork can initialize them under a mocked Spring context, and the
+        // routing code decides access to a hospital report again with its own copy of the service.
         previousRoutingDao = ReflectionTestUtils.getField(CommonLabResultData.class, "providerLabRoutingDao");
+        previousSecurity = ReflectionTestUtils.getField(CommonLabResultData.class, "securityInfoManager");
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", routes);
+        ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
         em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate();
         for (String providerNo : new String[]{SENDER, RECIPIENT, FAVORITE}) {
             Provider provider = new Provider(providerNo, "Synthetic", "doctor", "F", "", "Forward" + providerNo);
@@ -126,6 +130,7 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
         if (sessions != null) sessions.close();
         if (servlet != null) servlet.close();
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", previousRoutingDao);
+        ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", previousSecurity);
     }
 
     private String forward(String route, String files, String providers, String favorites) {
