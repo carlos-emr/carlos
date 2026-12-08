@@ -2406,17 +2406,18 @@ def schema_patch_history(oscar: Path, ov,
 #   adaptive  the CLI copies a same-named source column into it when the dump
 #             carries one: the table is plainly copied, the column is not a
 #             key, not generated, not on a login table, does not name another
-#             table's ids by the FK convention, and came to CARLOS from OSCAR's
-#             lineage rather than from a CARLOS migration. Recorded as
-#             {column: {"origin": dated script or "", "type": CARLOS's
-#             COLUMN_TYPE, "nullable": CARLOS's declaration (None when the
-#             server decides it), "primitive": true when an entity reads it
-#             as a Java primitive}}: the CLI also requires every value the
-#             source declaration allows to arrive unchanged -- a type that
-#             holds them all (adaptive_type_ok), no NULL where CARLOS's
-#             column cannot keep one, and no date whose zero the copy would
-#             store as NULL (adaptive_value_refusal) -- so any other
-#             same-named column is archived as before;
+#             table's ids by the FK convention or hold ids of the source's own
+#             lists (the overlay's ADAPTIVE_HELD_COLUMNS), and came to CARLOS
+#             from OSCAR's lineage rather than from a CARLOS migration.
+#             Recorded as {column: {"origin": dated script or "", "type":
+#             CARLOS's COLUMN_TYPE, "nullable": CARLOS's declaration (None
+#             when the server decides it), "primitive": true when an entity
+#             reads it as a Java primitive}}: the CLI also requires every
+#             value the source declaration allows to arrive unchanged -- a
+#             type that holds them all (adaptive_type_ok), no NULL where
+#             CARLOS's column cannot keep one, and no date whose zero the
+#             copy would store as NULL (adaptive_value_refusal) -- so any
+#             other same-named column is archived as before;
 #   held      anything else, with the reason: the source column keeps today's
 #             treatment and the operator report lists it as needing a ruling.
 #
@@ -2433,9 +2434,11 @@ _GENERATED_RE = re.compile(
 _UNIQUE_PART_RE = re.compile(
     r"^(?:constraint\s+(?:`[^`]*`|\w+)\s+)?unique\s+(?:key\s+|index\s+)?"
     r"(?:(?:`[^`]*`|\w+)\s*)?\((.*)\)", re.I | re.S)
+# MariaDB: ADD [CONSTRAINT [symbol]] UNIQUE [INDEX|KEY] [IF NOT EXISTS]
+# [name] (...); CARLOS's idempotent migrations use the IF NOT EXISTS form
 _UNIQUE_ADD_RE = re.compile(
     r"add\s+(?:constraint\s+(?:`[^`]*`|\w+)\s+)?unique\s+(?:key\s+|index\s+)?"
-    r"(?:(?:`[^`]*`|\w+)\s*)?\((.*)\)", re.I | re.S)
+    r"(?:if\s+not\s+exists\s+)?(?:(?:`[^`]*`|\w+)\s*)?\((.*)\)", re.I | re.S)
 _UNIQUE_INDEX_RE = re.compile(
     r"create\s+unique\s+index\s+(?:if\s+not\s+exists\s+)?(?:`[^`]*`|\w+)"
     r"\s+on\s+`?(\w+)`?\s*\(([^)]*)\)", re.I)
@@ -2566,7 +2569,13 @@ def carlos_unique_columns(files: List[Path]) -> Dict[str, set]:
     Conservative on purpose: a key a later migration dropped still
     counts, so a column that was ever unique stays held. Holding one
     column too many costs a ruling; filling a unique column from a source
-    that never enforced it could refuse the copy halfway."""
+    that never enforced it could refuse the copy halfway.
+
+    Reads literal DDL only: a key added from inside a dynamic statement
+    (a CONCAT'd string run by PREPARE/EXECUTE, as V1.0.54 does) is
+    invisible here, because walk_ddl masks string literals. Such a
+    migration's column needs its own ruling if the map leaves it
+    unfilled."""
     out: Dict[str, set] = {}
     for f in files:
         text = strip_line_comments(read_sql(f))
@@ -2641,6 +2650,29 @@ def ids_not_carried(tables: Dict[str, dict], carlos: Schema
     return out
 
 
+def curated_held_columns(tables: Dict[str, dict], carlos: Schema, ov
+                         ) -> Dict[Tuple[str, str], str]:
+    """(table, lower-cased column) -> reason, from the overlay's
+    ADAPTIVE_HELD_COLUMNS: ids of the source installation's own lists
+    under names the FK convention cannot see, which the adaptive rule
+    would otherwise copy. Refuses a table that is not a copy-class CARLOS
+    table and a column CARLOS's table lacks; classify_unfilled_columns
+    refuses one its map fills or another rule holds first."""
+    out: Dict[Tuple[str, str], str] = {}
+    for t, cols in sorted(getattr(ov, "ADAPTIVE_HELD_COLUMNS", {}).items()):
+        if (tables.get(t, {}).get("class") != "copy"
+                or t not in carlos.tables):
+            raise SystemExit("ADAPTIVE_HELD_COLUMNS names {0}, which is not "
+                             "a copy-class CARLOS table".format(t))
+        declared = {c.lower() for c in carlos.tables[t]}
+        for col, reason in sorted(cols.items()):
+            if col.lower() not in declared:
+                raise SystemExit("ADAPTIVE_HELD_COLUMNS names {0}.{1}, not a "
+                                 "CARLOS column".format(t, col))
+            out[(t, col.lower())] = reason
+    return out
+
+
 def classify_unfilled_columns(tables: Dict[str, dict], carlos: Schema,
                               carlos_files: List[Path],
                               origins: Dict[str, str], ov,
@@ -2660,12 +2692,15 @@ def classify_unfilled_columns(tables: Dict[str, dict], carlos: Schema,
     every value it can hold, NULL and the zero date included. A column the
     map fills, by copy or by value expression, is not unfilled and gets
     neither; nor does one whose same-named source column the map already
-    reads under another name or drops."""
+    reads under another name or drops. The overlay's ADAPTIVE_HELD_COLUMNS
+    (curated_held_columns) holds the few the rule cannot tell apart from
+    plain values: ids of the source installation's own lists."""
     primitive = dict((t.lower(), {c.lower() for c in cols})
                      for t, cols in (primitives or {}).items())
     login = dict(getattr(ov, "ADAPTIVE_LOGIN_TABLES", {}))
     for t in getattr(ov, "CREDENTIAL_TABLES", ()):
         login.setdefault(t, "API credentials")
+    curated = curated_held_columns(tables, carlos, ov)
     unique = carlos_unique_columns(carlos_files)
     forward = carlos_forward_columns(carlos_files)
     parents = ids_not_carried(tables, carlos)
@@ -2696,13 +2731,17 @@ def classify_unfilled_columns(tables: Dict[str, dict], carlos: Schema,
                 held[col] = "login table ({0})".format(login[t])
             elif low in pk:
                 held[col] = "primary key"
-            elif low in unique.get(t.lower(), ()):
-                held[col] = "unique key"
+            # before the key check: nothing can write a generated column,
+            # whatever key it is part of (Consent.live_demographic_no)
             elif _GENERATED_RE.search(ctype):
                 held[col] = "generated column"
+            elif low in unique.get(t.lower(), ()):
+                held[col] = "unique key"
             elif parent and parent != t:
                 held[col] = ("names {0} ids, which the import does not "
                              "carry across".format(parent))
+            elif (t, low) in curated:
+                held[col] = curated[(t, low)]
             elif (t.lower(), low) in forward:
                 held[col] = ("added by CARLOS ({0}); no OSCAR line has it"
                              .format(forward[(t.lower(), low)]))
@@ -2717,6 +2756,14 @@ def classify_unfilled_columns(tables: Dict[str, dict], carlos: Schema,
             entry["adaptive"] = adaptive
         if held:
             entry["held"] = held
+    # a curated hold the map now fills, or that a key or another rule
+    # holds first, is a ruling nobody reads: refuse it rather than keep it
+    for (t, low), reason in sorted(curated.items()):
+        if reason not in (r for c, r in tables[t].get("held", {}).items()
+                          if c.lower() == low):
+            raise SystemExit(
+                "ADAPTIVE_HELD_COLUMNS names {0}.{1}, which the map fills "
+                "or another rule holds; remove the entry".format(t, low))
 
 
 # --------------------------------------------------------------------------
@@ -3755,14 +3802,11 @@ def main() -> int:
                 rc = 1
         return rc
 
-    MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
-    for path, content in targets:
-        path.write_text(content, encoding="utf-8")
-        print("wrote {}".format(path))
-
+    # both CLI blocks are replaced in memory before anything is written: a
+    # malformed marker must stop the run while the manifests are untouched,
+    # not leave new manifests beside an old CLI file, and the blocks are
+    # then written together in one rename
     if preflight is not None:
-        # both blocks are replaced in memory and written in one rename:
-        # a malformed second block must not leave the first rewritten
         text = preflight.read_text(encoding="utf-8")
         new = replace_marked(text, preflight_block, where=preflight)
         data_changed = new != text
@@ -3773,6 +3817,13 @@ def main() -> int:
                                      PATCH_MARKER_END, preflight)
             patch_changed = patched != new
             new = patched
+
+    MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
+    for path, content in targets:
+        path.write_text(content, encoding="utf-8")
+        print("wrote {}".format(path))
+
+    if preflight is not None:
         if new != text:
             write_atomically(preflight, new)
         print("{} generated-data block in {}".format(

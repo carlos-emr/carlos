@@ -93,6 +93,21 @@ class TestOscar15SiteFixture(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.reproduce.column_line(row)
 
+    def test_a_nullable_column_is_declared_null_on_any_server(self):
+        # a bare TIMESTAMP is NOT NULL where explicit_defaults_for_timestamp
+        # is off (MariaDB before 10.10); the export has two that hold NULL
+        nullable = {(c["TABLE_NAME"], c["COLUMN_NAME"]) for c in self.columns
+                    if c["COLUMN_TYPE"] == "timestamp"
+                    and c["IS_NULLABLE"] == "YES"}
+        self.assertEqual(nullable, {("vacancy", "dateClosed"),
+                                    ("EFormReportTool", "dateLastPopulated")})
+        row = {"TABLE_NAME": "vacancy", "COLUMN_NAME": "dateClosed",
+               "IS_NULLABLE": "YES", "EXTRA": "", "COLUMN_TYPE": "timestamp"}
+        self.assertEqual(self.reproduce.column_line(row),
+                         "`dateClosed` timestamp NULL")
+        self.assertEqual(self.reproduce.column_line(dict(row, IS_NULLABLE="NO")),
+                         "`dateClosed` timestamp NOT NULL")
+
     def test_client_arguments_put_option_files_first_and_refuse_passwords(self):
         args = type("Args", (), {"socket": "/s.sock", "user": "root",
                                  "mysql_arg": ["--protocol=socket",
@@ -109,6 +124,15 @@ class TestOscar15SiteFixture(unittest.TestCase):
         for given in (["--port=3307"], ["--pager=less"], ["--protocol=tcp"],
                       ["--defaults-extra-file=/c.cnf"], ["-uroot"], []):
             self.assertIsNone(refused(given), given)
+
+    def test_a_run_directory_is_absolute_however_it_is_given(self):
+        # --write-expected takes the directory back out of the report by
+        # text replacement: `out` would otherwise hit "without"
+        for given in (Path("out"), Path("."), Path("a/../b")):
+            with self.subTest(given=given):
+                path = self.reproduce.run_directory(given)
+                self.assertTrue(path.is_absolute())
+                self.assertEqual(path, (Path.cwd() / given).resolve())
 
     def test_a_run_never_writes_into_expected(self):
         under, expected = self.reproduce.under, self.reproduce.EXPECTED

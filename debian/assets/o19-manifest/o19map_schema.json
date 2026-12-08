@@ -2,7 +2,7 @@
  "format": 4,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-9+ead76794",
+ "SCHEMA_MAP_VERSION": "o19map-9+be2bc4fd",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -2722,19 +2722,9 @@
      "type": "varchar(9)",
      "nullable": true
     },
-    "genderId": {
-     "origin": "update-2024-01-09.sql",
-     "type": "int(11)",
-     "nullable": true
-    },
     "pronoun": {
      "origin": "update-2024-01-09.sql",
      "type": "varchar(25)",
-     "nullable": true
-    },
-    "pronounId": {
-     "origin": "update-2024-01-09.sql",
-     "type": "int(11)",
      "nullable": true
     },
     "gender": {
@@ -2749,6 +2739,8 @@
     }
    },
    "held": {
+    "genderId": "an id in the source installation's own gender list, which CARLOS has no table for",
+    "pronounId": "an id in the source installation's own pronoun list, which CARLOS has no table for",
     "cds_identity_hin": "generated column",
     "cds_identity_issuer": "generated column"
    }
@@ -2840,19 +2832,9 @@
      "type": "varchar(30)",
      "nullable": false
     },
-    "genderId": {
-     "origin": "update-2024-01-09.sql",
-     "type": "int(11)",
-     "nullable": true
-    },
     "pronoun": {
      "origin": "update-2024-01-09.sql",
      "type": "varchar(25)",
-     "nullable": true
-    },
-    "pronounId": {
-     "origin": "update-2024-01-09.sql",
-     "type": "int(11)",
      "nullable": true
     },
     "gender": {
@@ -2860,6 +2842,10 @@
      "type": "varchar(25)",
      "nullable": true
     }
+   },
+   "held": {
+    "genderId": "an id in the source installation's own gender list, which CARLOS has no table for",
+    "pronounId": "an id in the source installation's own pronoun list, which CARLOS has no table for"
    }
   },
   "demographicExt": {
@@ -25910,7 +25896,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-9+02b45706",
+   "SCHEMA_MAP_VERSION": "o19map-9+958f564b",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -28601,19 +28587,9 @@
        "type": "varchar(9)",
        "nullable": true
       },
-      "genderId": {
-       "origin": "update-2024-01-09.sql",
-       "type": "int(11)",
-       "nullable": true
-      },
       "pronoun": {
        "origin": "update-2024-01-09.sql",
        "type": "varchar(25)",
-       "nullable": true
-      },
-      "pronounId": {
-       "origin": "update-2024-01-09.sql",
-       "type": "int(11)",
        "nullable": true
       },
       "gender": {
@@ -28628,6 +28604,8 @@
       }
      },
      "held": {
+      "genderId": "an id in the source installation's own gender list, which CARLOS has no table for",
+      "pronounId": "an id in the source installation's own pronoun list, which CARLOS has no table for",
       "cds_identity_hin": "generated column",
       "cds_identity_issuer": "generated column"
      }
@@ -28719,19 +28697,9 @@
        "type": "varchar(30)",
        "nullable": false
       },
-      "genderId": {
-       "origin": "update-2024-01-09.sql",
-       "type": "int(11)",
-       "nullable": true
-      },
       "pronoun": {
        "origin": "update-2024-01-09.sql",
        "type": "varchar(25)",
-       "nullable": true
-      },
-      "pronounId": {
-       "origin": "update-2024-01-09.sql",
-       "type": "int(11)",
        "nullable": true
       },
       "gender": {
@@ -28739,6 +28707,10 @@
        "type": "varchar(25)",
        "nullable": true
       }
+     },
+     "held": {
+      "genderId": "an id in the source installation's own gender list, which CARLOS has no table for",
+      "pronounId": "an id in the source installation's own pronoun list, which CARLOS has no table for"
      }
     },
     "demographicExt": {

@@ -2193,9 +2193,11 @@ class TestAdaptiveColumnRulings(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.gen.widen_varchar(schema, "w", column, 80)
 
-    def rulings(self, tables, extra_sql="", origins=None, primitives=None):
+    def rulings(self, tables, extra_sql="", origins=None, primitives=None,
+                held_columns=None):
         """classify_unfilled_columns over a two-file CARLOS migration set:
-        a genesis baseline and one forward migration (`extra_sql`)."""
+        a genesis baseline and one forward migration (`extra_sql`), with
+        `held_columns` as the overlay's ADAPTIVE_HELD_COLUMNS."""
         baseline = (
             "CREATE TABLE t (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(60),"
             " extra VARCHAR(255) DEFAULT NULL, code VARCHAR(10),"
@@ -2216,7 +2218,8 @@ class TestAdaptiveColumnRulings(unittest.TestCase):
                 self.gen.feed_schema_file(carlos, f)
             ov = types.SimpleNamespace(
                 ADAPTIVE_LOGIN_TABLES={"security": "sign-in credentials"},
-                CREDENTIAL_TABLES=())
+                CREDENTIAL_TABLES=(),
+                ADAPTIVE_HELD_COLUMNS=held_columns or {})
             self.gen.classify_unfilled_columns(tables, carlos, files,
                                                origins or {}, ov, primitives)
         return tables
@@ -2280,6 +2283,62 @@ class TestAdaptiveColumnRulings(unittest.TestCase):
         ruled = set(tables["t"].get("adaptive", {}))
         ruled.update(tables["t"].get("held", {}))
         self.assertFalse(ruled & {"extra", "code"})
+        self.assertEqual(tables["t"]["held"]["g"], "generated column")
+
+    def test_a_curated_column_is_held_with_its_reason(self):
+        # `extra` would be adaptive; the overlay holds it, and its
+        # neighbours keep their own rulings
+        why = "an id in the source installation's own list"
+        tables = self.rulings(
+            {"t": {"class": "copy", "cols": ["id", "name"]},
+             "parent": {"class": "reference", "cols": ["id"]}},
+            held_columns={"t": {"EXTRA": why}})
+        self.assertNotIn("adaptive", tables["t"])
+        self.assertEqual(tables["t"]["held"]["extra"], why)
+        self.assertEqual(tables["t"]["held"]["code"], "unique key")
+
+    def test_a_curated_column_that_holds_nothing_is_refused(self):
+        stale = (
+            # not a CARLOS column
+            ({"t": {"missing": "x"}}, "not a CARLOS column"),
+            # not a copy-class table
+            ({"m": {"extra": "x"}}, "not a copy-class"),
+            # the map fills it
+            ({"t": {"name": "x"}}, "the map fills"),
+            # a key holds it first
+            ({"t": {"code": "x"}}, "the map fills or another rule"))
+        for held, message in stale:
+            with self.subTest(held=held):
+                with self.assertRaises(SystemExit) as cm:
+                    self.rulings(
+                        {"t": {"class": "copy", "cols": ["id", "name"]},
+                         "m": {"class": "merge", "cols": ["id", "type"]},
+                         "parent": {"class": "reference", "cols": ["id"]}},
+                        held_columns=held)
+                self.assertIn(message, str(cm.exception))
+
+    def test_every_spelling_of_an_added_unique_key_is_read(self):
+        # CARLOS's idempotent migrations add keys IF NOT EXISTS
+        # (V1.0.59.30); a plain KEY is not unique
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "V1.0.3__keys.sql"
+            f.write_text(
+                "ALTER TABLE a ADD UNIQUE KEY IF NOT EXISTS uq_a (x, y);\n"
+                "ALTER TABLE b ADD CONSTRAINT c UNIQUE INDEX uq_b (p);\n"
+                "ALTER TABLE c ADD UNIQUE IF NOT EXISTS (q);\n"
+                "ALTER TABLE d ADD UNIQUE `uq d` (r), ADD KEY k (s);\n",
+                encoding="utf-8")
+            unique = self.gen.carlos_unique_columns([f])
+        self.assertEqual(unique, {"a": {"x", "y"}, "b": {"p"}, "c": {"q"},
+                                  "d": {"r"}})
+
+    def test_a_generated_column_in_a_unique_key_is_held_as_generated(self):
+        # nothing can write it, whatever key names it
+        tables = self.rulings(
+            {"t": {"class": "copy", "cols": ["id", "name"]},
+             "parent": {"class": "reference", "cols": ["id"]}},
+            extra_sql=("ALTER TABLE t ADD UNIQUE KEY IF NOT EXISTS uq_g "
+                       "(g, name);\n"))
         self.assertEqual(tables["t"]["held"]["g"], "generated column")
 
     def test_a_primary_key_the_map_leaves_unfilled_is_held(self):

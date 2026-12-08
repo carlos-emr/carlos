@@ -135,8 +135,10 @@ def column_line(c):
     if c["IS_NULLABLE"] not in ("YES", "NO"):
         raise SystemExit(f"columns.tsv: {where}: IS_NULLABLE {c['IS_NULLABLE']!r}")
     line = "{} {}".format(quote(c["COLUMN_NAME"]), c["COLUMN_TYPE"])
-    if c["IS_NULLABLE"] == "NO":
-        line += " NOT NULL"
+    # NULL is written out, not left to the server: a bare TIMESTAMP is NOT
+    # NULL where explicit_defaults_for_timestamp is off (before MariaDB
+    # 10.10), and the export has nullable ones (vacancy.dateClosed)
+    line += " NOT NULL" if c["IS_NULLABLE"] == "NO" else " NULL"
     if "auto_increment" in (c["EXTRA"] or "").lower():
         line += " AUTO_INCREMENT"
     return line
@@ -234,6 +236,15 @@ def database_exists(args, client, database):
                    f"WHERE SCHEMA_NAME = '{database}';",
                    capture=True)
     return done.stdout.decode("utf-8").split()[-1:] != ["0"]
+
+
+def run_directory(given):
+    """Where a run writes, as an absolute path: `given` (--out), else a new
+    directory under the system temporary directory. The source report
+    names this directory and --write-expected takes it back out by plain
+    text replacement, which a relative name such as `out` or `.` would
+    apply to every word containing it."""
+    return (given or Path(tempfile.mkdtemp(prefix="oscar15-site-"))).resolve()
 
 
 def under(path, directory):
@@ -479,7 +490,7 @@ def main():
     if args.out is not None and under(args.out, EXPECTED):
         ap.error("--out must not be expected/ or inside it: --write-expected "
                  "is how expected/ changes")
-    out = args.out or Path(tempfile.mkdtemp(prefix="oscar15-site-"))
+    out = run_directory(args.out)
     out.mkdir(parents=True, exist_ok=True)
     for name in OUTPUTS:
         (out / name).unlink(missing_ok=True)

@@ -1,5 +1,5 @@
 OSCAR -> CARLOS import: adaptation ledger (experimental)
-manifest o19map-9+ead76794, province on
+manifest o19map-9+be2bc4fd, province on
 source: OSCAR dated scripts through update-2016-03-30.sql; 11 script(s) only later lines (stable, Open-O) carry
 tables: 89 archive, 338 copy, 27 drop, 40 merge, 17 reference, 13 unknown
 columns: 11 adaptive, 7 needs-ruling, 0 archived, 13 dropped, 4 absent

@@ -167,7 +167,7 @@ assumptions:
 ## What the run reports
 
 The figures below come from carlos-ctl `9988cc4` with this repository's manifest
-`o19map-9+ead76794`, province `on`. Source mode runs that commit's own standalone
+`o19map-9+be2bc4fd`, province `on`. Source mode runs that commit's own standalone
 `o19_preflight.py`, so its report names the manifest the commit embeds, `o19map-9+0d112e86`.
 
 ### Ledger summary

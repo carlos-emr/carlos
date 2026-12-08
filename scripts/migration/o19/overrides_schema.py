@@ -403,8 +403,7 @@ SOURCE_OPTIONAL_COLUMNS = {
 # when the dump has one whose type fills CARLOS's unchanged) or `held` (a
 # same-named source column keeps today's treatment -- kept as
 # import_archived_<column> -- until a ruling is written for it). The rule is
-# generic and needs no list of columns; the two names below are its only
-# curated inputs.
+# generic; the three names below are its only curated inputs.
 
 # Tables that decide who can sign in, how, and with which rights. A CARLOS
 # column on one of them is never filled by the adaptive rule, however plain
@@ -416,6 +415,24 @@ ADAPTIVE_LOGIN_TABLES = {
     "SecurityArchive": "earlier sign-in credentials",
     "secUserRole": "who holds which role",
     "secRole": "the roles that grant rights",
+}
+
+# Columns that hold ids of the source installation's own list entries under
+# names the FK convention cannot see: no `gender` or `pronoun` table exists
+# for `genderId` / `pronounId` to name. Open-O added both beside the free-text
+# `gender` / `pronoun` (update-2024-01-09.sql). CARLOS has no table for either
+# list and resolves neither id (CdsDemographicCarriedValuesResolver keeps them
+# source only on a CDS import), so a copied id would name nothing CARLOS
+# knows, while REST and the CDS export hand it out as the patient's. The text
+# columns carry their own meaning and stay adaptive. {table: {column:
+# reason}}; the generator refuses an entry that is not an unfilled CARLOS
+# column of a copy-class table, so a stale one cannot linger.
+_SOURCE_LIST_ID = ("an id in the source installation's own {0} list, which "
+                   "CARLOS has no table for")
+ADAPTIVE_HELD_COLUMNS = {
+    table: {"genderId": _SOURCE_LIST_ID.format("gender"),
+            "pronounId": _SOURCE_LIST_ID.format("pronoun")}
+    for table in ("demographic", "demographicArchive")
 }
 
 # The first dated patch CARLOS wrote itself. The frozen legacy set

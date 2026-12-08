@@ -1267,6 +1267,27 @@ class TestAdaptiveAndHeldColumns(unittest.TestCase):
                 self.assertIn("merge table",
                               tables["HRMCategory"]["held"]
                               ["sendingFacilityId"])
+                # Open-O's gender and pronoun: the text lands, the ids of
+                # the source's own lists do not
+                for table in ("demographic", "demographicArchive"):
+                    for text in ("gender", "pronoun"):
+                        self.assertIn(text, tables[table]["adaptive"])
+                    for ident in ("genderId", "pronounId"):
+                        self.assertIn("own", tables[table]["held"][ident])
+
+    def test_every_curated_hold_is_in_the_manifest(self):
+        # the overlay's hand-written holds reach both provinces' rulings,
+        # each with its reason, and none is also adaptive
+        curated = load_overrides().ADAPTIVE_HELD_COLUMNS
+        self.assertTrue(curated)
+        for province, data in self.profiles():
+            for table, cols in curated.items():
+                entry = data["TABLES"][table]
+                for col, reason in cols.items():
+                    with self.subTest(province=province,
+                                      column=table + "." + col):
+                        self.assertEqual(entry["held"][col], reason)
+                        self.assertNotIn(col, entry.get("adaptive") or {})
 
 
 class TestTheOntarioProfile(unittest.TestCase):
