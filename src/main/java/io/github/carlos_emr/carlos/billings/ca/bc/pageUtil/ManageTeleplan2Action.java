@@ -529,7 +529,7 @@ public class ManageTeleplan2Action extends ActionSupport {
                     ? "billing.bc.manageTeleplan.sendOutcomeUnknown"
                     : "billing.bc.manageTeleplan.sendNotStarted");
         }
-        log.debug("sendFile End {}", sent.outcome());
+        log.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));
 
         switch (sent.outcome()) {
             case SENT:
