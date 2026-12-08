@@ -220,6 +220,84 @@ and opened a new note, but that note had no lock of its own, so every save and d
 of it was refused. The message is shown once, and text restored from an unsaved draft is
 carried into the new note ([#6992](https://github.com/carlos-emr/carlos/issues/6992)).
 
+## Fixes from the pre-release issue review
+
+These were found while deciding which open issues had to be fixed before 2026.08.0. Each
+either lost or hid clinical or billing data, or stopped a clinic that upgraded from OSCAR 19
+from working.
+
+### Patient record
+
+- Saving the master record no longer changes a patient's province to Ontario. The mailing
+  and residential province lists started on Ontario whenever the stored value was a bare
+  code (`BC`, `AB`, `OT`, `US`) or empty, which is what an OSCAR 19 database and the CDS
+  import hold, and the save stored what the lists showed. The lists now start on the
+  record's own value and keep a value they do not know. Provinces already changed this way
+  are not restored by the upgrade. [#6986](https://github.com/carlos-emr/carlos/issues/6986)
+- Saving the master record no longer clears a patient's MRP, nurse, midwife, resident or
+  enrolled-to provider when that provider has been made inactive. The assigned provider is
+  always in the list, marked inactive, and the blank choice is still there to clear the
+  assignment on purpose. [#7003](https://github.com/carlos-emr/carlos/issues/7003)
+
+### Sign-in and sessions
+
+- A provider whose PIN is five or six digits can sign in where a PIN is required. Login
+  accepted only a four-digit PIN, although the administration pages allow up to six and
+  OSCAR 19 accounts arrive with longer ones. [#6993](https://github.com/carlos-emr/carlos/issues/6993)
+- Typing a `%` into the allergy search, the diagnosis-code lookup on the prescription page
+  or the lab search no longer signs the user out. Such a request is answered as a bad
+  request and the session is kept. [#6991](https://github.com/carlos-emr/carlos/issues/6991)
+
+### Inbox, laboratory and hospital reports
+
+- The Inbox no longer comes up empty when a hospital report on the page has no result
+  status. [#7001](https://github.com/carlos-emr/carlos/issues/7001)
+- A BioTest, CDL, Spire or TrueNorth upload files every message after a duplicate. The
+  rest of the file used to be dropped without an error once one message repeated a result
+  already on file. [#7002](https://github.com/carlos-emr/carlos/issues/7002)
+- The Inbox's bulk **Forward** and **File** work on hospital reports. A forwarded report
+  now reaches its recipients and a filed one is signed off; both used to report success
+  and do nothing. They require `_hrm` write and access to the report's patients, and a
+  refused or failed bulk action now says so. [#6990](https://github.com/carlos-emr/carlos/issues/6990)
+- After a hospital report is unlinked and linked to another patient, its Msg, Tickler,
+  E-Chart, Master and Appt Hist buttons open the patient it is linked to now. [#7000](https://github.com/carlos-emr/carlos/issues/7000)
+- The packaged web firewall no longer refuses about one in 400 correctly signed lab
+  uploads because the Base64 of the key or signature happened to spell a keyword. A result
+  refused for its signature could never be delivered. [#6976](https://github.com/carlos-emr/carlos/issues/6976)
+
+### Preventions and flowsheets
+
+- The Flu and Child Immunization reports, the shipped flowsheets, the health tracker and
+  the BC health passport form find immunizations recorded under the current type codes
+  (`Inf`, `Pneu-P-23`, `MMR-Var`, `Var`, `HPV`, `HA`, `HB`) as well as the retired names
+  (`Flu`, `Pneumovax`, `MMRV`, `VZ`, `HPV Vaccine`, `HepA`, `HepB`). Immunized patients
+  were listed for recall and vaccines shown as never given. [#6987](https://github.com/carlos-emr/carlos/issues/6987)
+- The flowsheet and health tracker buttons that add an immunization or open a recorded one
+  show the form instead of an error page. [#6999](https://github.com/carlos-emr/carlos/issues/6999)
+
+### Prescriptions
+
+- Amending a brand allergy, for example to correct its reaction, keeps its own ATC code
+  and DIN. After a drug data refresh or an OSCAR 19 import the amendment could take
+  another product's codes, so the allergy stopped warning about its own drug. [#6989](https://github.com/carlos-emr/carlos/issues/6989)
+
+### Billing
+
+- Ontario: a claim with status I (a bonus or incentive billed for no one patient) no
+  longer fails the provider's whole OHIP claim file for its blank date of birth and health
+  number. [#6994](https://github.com/carlos-emr/carlos/issues/6994)
+- Ontario: generating or simulating the OHIP claim file no longer fails when a billed
+  patient has no MRP. [#6995](https://github.com/carlos-emr/carlos/issues/6995)
+- British Columbia: a favourite service code ticked in the third group of the bill form
+  is billed. Its tick disappeared and the code was left off the bill without a message.
+  [#6996](https://github.com/carlos-emr/carlos/issues/6996)
+
+### Forms
+
+- BC Antenatal Record 2020: the Tdap date shows and saves its own date instead of the
+  influenza date, and a checkbox that was disabled and enabled again can be ticked and
+  stays ticked after saving. [#7004](https://github.com/carlos-emr/carlos/issues/7004)
+
 ## New-appointment day-sheet acknowledgment
 
 Opening or printing the new-appointments day sheet is read-only. Appointment
