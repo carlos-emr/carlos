@@ -205,11 +205,13 @@ class PreventionCigRulesDateReviewDroolsUnitTest {
 
     @Test
     void shouldTakeTheLatestRecordOfAnyOutcome_forAgeAtLastRecord() {
-        // Out of date order, with an undated record: the refusal at 25 is the latest record, though not a dose given.
+        // Out of date order, with an undated record: the refusal at 25 is the latest record, though not a dose given;
+        // the latest dose given is the one at 14, not the one listed after it.
         Prevention adult = new Prevention("F", java.sql.Date.valueOf(LocalDate.of(2000, 1, 15)));
         adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2025, 2, 15)), null, null, "1"));
         adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2014, 1, 15)), null, null, "0"));
         adult.addPreventionItem(new PreventionItem("Tdap", null, null, null, "0"));
+        adult.addPreventionItem(new PreventionItem("Tdap", java.sql.Date.valueOf(LocalDate.of(2010, 1, 15)), null, null, "0"));
 
         assertThat(adult.getAgeInMonthsAtLastRecord("Tdap")).isEqualTo(301);
         assertThat(adult.getAgeInMonthsLastPreventionTypeGiven("Tdap")).isEqualTo(168);
