@@ -1,0 +1,127 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.dhdr.service;
+
+import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrViewletAttemptCommand;
+import io.github.carlos_emr.carlos.integration.dhdr.dao.DhdrViewletAttemptDao;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentCodes;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletMessage;
+import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrViewletAttempt;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Records each attempt to load the PCOI viewlet, and the codes it returned (plan section 6.4,
+ * VF05.01).
+ *
+ * <p>An attempt row holds the address the frame loaded (origin and path, never the launch query),
+ * the user, the status and, for a load the page's own frame policy blocked, the blocked origin.
+ * The table admits one row per attempt number of a decision, so a page that reports one attempt
+ * twice is answered as if once.</p>
+ *
+ * @since 2026-12-08
+ */
+@Service
+@Lazy
+public class DhdrViewletAttemptPersister {
+
+    /** The most characters of return codes kept: the length of the column. */
+    static final int MAX_RETURN_CODES = 1024;
+
+    private final DhdrViewletAttemptDao attemptDao;
+
+    /**
+     * @param attemptDao DhdrViewletAttemptDao the attempts
+     */
+    public DhdrViewletAttemptPersister(DhdrViewletAttemptDao attemptDao) {
+        this.attemptDao = Objects.requireNonNull(attemptDao, "attemptDao");
+    }
+
+    /**
+     * @param command    DhdrViewletAttemptCommand the attempt, already checked
+     * @param providerNo String the signed-in user
+     * @param now        Instant the current time
+     * @throws RuntimeException the database's own exception when this attempt number is already recorded
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void record(DhdrViewletAttemptCommand command, String providerNo, Instant now) {
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(providerNo, "providerNo");
+        Objects.requireNonNull(now, "now");
+        DhdrViewletAttempt row = new DhdrViewletAttempt();
+        row.setOverrideId(command.overrideId());
+        row.setAttemptNo(command.attemptNo());
+        row.setStartedAt(now);
+        row.setViewletEndpoint(command.endpoint());
+        row.setProviderNo(providerNo);
+        row.setStatus(command.status().name());
+        row.setBlockedOrigin(command.blockedOrigin());
+        if (command.status() != DhdrConsentCodes.AttemptStatus.LOADED) {
+            // A load that failed or was blocked is over as soon as it is reported.
+            row.setCompletedAt(now);
+        }
+        row.setLastUpdateUser(providerNo);
+        row.setLastUpdateDate(now);
+        attemptDao.persist(row);
+        attemptDao.flush();
+    }
+
+    /**
+     * Records on the decision's latest attempt how the viewlet ended and the codes it returned. A
+     * loaded attempt becomes {@code COMPLETED}; a failed or blocked one keeps its status.
+     *
+     * @param overrideId long the decision
+     * @param message    PcoiViewletMessage the codes the viewlet returned
+     * @param providerNo String the signed-in user
+     * @param now        Instant the current time
+     * @return boolean whether an attempt was found
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean complete(long overrideId, PcoiViewletMessage message, String providerNo, Instant now) {
+        Objects.requireNonNull(message, "message");
+        Optional<DhdrViewletAttempt> latest = attemptDao.findByOverrideId(overrideId).stream()
+                .max(Comparator.comparingInt(DhdrViewletAttempt::getAttemptNo));
+        if (latest.isEmpty()) {
+            return false;
+        }
+        DhdrViewletAttempt row = latest.get();
+        if (DhdrConsentCodes.AttemptStatus.LOADED.name().equals(row.getStatus())) {
+            row.setStatus(DhdrConsentCodes.AttemptStatus.COMPLETED.name());
+            row.setCompletedAt(now);
+        }
+        String codes = message.recorded();
+        if (!codes.isEmpty()) {
+            row.setReturnCodes(codes.length() > MAX_RETURN_CODES ? codes.substring(0, MAX_RETURN_CODES) : codes);
+        }
+        row.setLastUpdateUser(providerNo);
+        row.setLastUpdateDate(now);
+        attemptDao.flush();
+        return true;
+    }
+}

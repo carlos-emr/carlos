@@ -28,6 +28,15 @@
     (drug summary and comparative, pharmacy service summary and comparative, and the in-place
     detail of any event). See docs/plans/dhdr-integration-3983-plan.md, section 11.3.
 
+    Consent override (plan sections 6 and 11.3): when a search is blocked by the patient's
+    consent directive, dhdr-consent-override.js opens the consent prompt (dhdrConsentModal) with
+    the mandated message and the Continue, Refuse and Cancel choices. After Continue the same
+    dialog shows the Context Management events and the "another session is open" take-over
+    question; the PCOI viewlet then opens in its own dialog (dhdrViewletModal), in an iframe
+    the page's frame-src policy allows only from the allowlisted origins, and the outcome is
+    shown above the search that follows (dhdrConsentNotices). Neither dialog closes on Escape or
+    a backdrop click, so a decision is always recorded or explicitly cancelled.
+
     Model (request attribute "model", a DhdrHistoryViewModel): everything shown before the first
     search. Nothing here comes from DHDR; the search's JSON reply carries that, and the scripts
     write it into the page with textContent only.
@@ -68,6 +77,7 @@
     <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/dhdr/dhdr-reconnect.js"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/dhdr/dhdr-views.js"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/dhdr/dhdr-history.js"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/dhdr/dhdr-consent-override.js"></script>
 </head>
 <body class="bg-light">
 <%-- Required: the page's searches, saves and printouts are fetch() POSTs. --%>
@@ -256,6 +266,10 @@
             <c:otherwise><carlos:encode value="${model.disclaimerUrl}"/></c:otherwise>
         </c:choose><carlos:encode value="${model.disclaimerAfterLink}"/>
     </div>
+
+    <%-- The consent step's own outcome (plan section 6.3), shown above the search that followed
+         it; it stays until the next search. Filled by dhdr-consent-override.js. --%>
+    <div id="dhdrConsentNotices"></div>
 
     <%-- Notices (DHDR14.01): each message with its code, description, severity, date and time,
          support reference and what to do next. Filled by the scripts. --%>
@@ -501,6 +515,114 @@
 
     <div id="dhdrAnnouncer" class="visually-hidden" role="status" aria-live="polite"></div>
 </main>
+</div>
+
+<%-- Consent prompt (DHDR09.03, DHDR09.04; plan sections 6 and 11.3). The mandated message is set
+     by the script from the labels, verbatim; the reason is optional and recorded with the choice.
+     Static backdrop and no Escape: the step ends only through one of its own buttons. --%>
+<div class="modal fade" id="dhdrConsentModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false"
+     aria-labelledby="dhdrConsentTitle" aria-describedby="dhdrConsentMessage" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h2 class="modal-title h5" id="dhdrConsentTitle">
+                    <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                    <fmt:message key="dhdr.history.consent.title.prompt"/>
+                </h2>
+            </div>
+            <div class="modal-body">
+                <p id="dhdrConsentMessage" class="fw-semibold mb-2"></p>
+                <p class="small mb-3"><fmt:message key="dhdr.history.consent.prompt.question"/></p>
+                <div class="mb-2">
+                    <label class="form-label small mb-1" for="dhdrConsentReason"><fmt:message key="dhdr.history.consent.label.reason"/></label>
+                    <textarea id="dhdrConsentReason" class="form-control form-control-sm" rows="3" maxlength="512"
+                              aria-describedby="dhdrConsentReasonHelp"></textarea>
+                    <div id="dhdrConsentReasonHelp" class="form-text"><fmt:message key="dhdr.history.consent.label.reasonHelp"/></div>
+                </div>
+                <div id="dhdrConsentStatus" class="alert alert-info py-2 mb-2" role="status" hidden>
+                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                    <span id="dhdrConsentStatusText"></span>
+                </div>
+                <div id="dhdrConsentNotice"></div>
+                <div id="dhdrConsentActions"></div>
+            </div>
+            <div class="modal-footer py-2" id="dhdrConsentDecisions">
+                <button type="button" class="btn btn-sm btn-primary" data-consent-decision="CONTINUE">
+                    <i class="fa-solid fa-unlock" aria-hidden="true"></i>
+                    <fmt:message key="dhdr.history.consent.btn.continue"/>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-consent-decision="REFUSE">
+                    <i class="fa-solid fa-ban" aria-hidden="true"></i>
+                    <fmt:message key="dhdr.history.consent.btn.refuse"/>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-consent-decision="CANCEL">
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    <fmt:message key="dhdr.history.consent.btn.cancel"/>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<%-- The PCOI viewlet window (plan section 6.4). The frame is created by the script for each load,
+     sandboxed, and only from the launch address the server issued. The header says when the
+     CARLOS session will end and how long the ONE ID connection lasts. --%>
+<div class="modal fade" id="dhdrViewletModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false"
+     aria-labelledby="dhdrViewletTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h2 class="modal-title h5" id="dhdrViewletTitle">
+                    <i class="fa-solid fa-user-shield" aria-hidden="true"></i>
+                    <fmt:message key="dhdr.history.consent.title.viewlet"/>
+                </h2>
+            </div>
+            <div id="dhdrViewletLimits" class="small px-3 py-2 border-bottom bg-body-tertiary">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <i class="fa-solid fa-clock" aria-hidden="true"></i>
+                    <span id="dhdrViewletLimitsText"></span>
+                    <button type="button" id="dhdrViewletStay" class="btn btn-sm btn-outline-primary py-0" hidden>
+                        <i class="fa-solid fa-user-clock" aria-hidden="true"></i>
+                        <fmt:message key="dhdr.history.consent.btn.staySignedIn"/>
+                    </button>
+                    <span class="ms-auto" id="dhdrViewletConnectionText"></span>
+                </div>
+            </div>
+            <div class="modal-body p-0">
+                <div id="dhdrViewletNotice" class="px-3 pt-2"></div>
+                <div id="dhdrViewletLoading" class="d-flex align-items-center gap-2 p-3" role="status">
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    <span id="dhdrViewletLoadingText"></span>
+                </div>
+                <div id="dhdrViewletFrameBox"></div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" id="dhdrViewletReload" class="btn btn-sm btn-outline-secondary">
+                    <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+                    <fmt:message key="dhdr.history.consent.btn.reload"/>
+                </button>
+                <button type="button" id="dhdrViewletClose" class="btn btn-sm btn-secondary">
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    <fmt:message key="dhdr.history.consent.btn.close"/>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<%-- The refused and cancelled messages (DHDR09.05) close by themselves. --%>
+<fmt:message key="dhdr.history.consent.btn.close" var="dhdrCloseLabel"/>
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div id="dhdrConsentToast" class="toast" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="8000">
+        <div class="d-flex">
+            <div class="toast-body">
+                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                <span id="dhdrConsentToastText"></span>
+            </div>
+            <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast"
+                    aria-label="${carlos:forHtmlAttribute(dhdrCloseLabel)}"></button>
+        </div>
+    </div>
 </div>
 </body>
 </html>

@@ -82,7 +82,7 @@ public class DhdrEndpointResolver {
             return DhdrEndpoint.unusable(DhdrEndpoint.Problem.ENDPOINT_VALUE_MISSING);
         }
         String endpointValue = settings.endpointValue().trim();
-        if (endpointValue.length() > MAX_ENDPOINT_VALUE_LENGTH || !ENDPOINT_VALUE.matcher(endpointValue).matches()) {
+        if (!isPlainEndpointValue(endpointValue)) {
             return DhdrEndpoint.unusable(DhdrEndpoint.Problem.ENDPOINT_VALUE_INVALID);
         }
 
@@ -112,6 +112,18 @@ public class DhdrEndpointResolver {
         }
         String basePath = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
         return DhdrEndpoint.of(origin, basePath + "/" + endpointValue);
+    }
+
+    /**
+     * Whether a value can serve as the endpoint value: one or more plain path segments, at most
+     * 255 characters, with no leading or trailing slash. The settings page refuses any other
+     * value, and a search re-checks it, because the database can be edited outside that page.
+     *
+     * @param value String the endpoint value, already trimmed
+     * @return boolean whether the value is usable
+     */
+    public static boolean isPlainEndpointValue(String value) {
+        return value != null && value.length() <= MAX_ENDPOINT_VALUE_LENGTH && ENDPOINT_VALUE.matcher(value).matches();
     }
 
     private static boolean hasUnsafeCharacter(String text) {

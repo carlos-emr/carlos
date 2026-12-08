@@ -63,6 +63,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.WebUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
@@ -234,6 +235,8 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <%-- Tags every Rx request from this page with its patient (per-patient Rx state, #3875). --%>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-patient-context.js" data-demographic-no="<%= rxSessionBean.getDemographicNo() %>"
                 data-chart-context="<carlos:encode value='<%= io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) %>' context="htmlAttribute"/>"></script>
+        <%-- Ontario DHDR, ODB Formulary and EAP links beside "Timeline Drug Profile" (#3983); after rx-patient-context.js. --%>
+        <script src="${ctx}/share/javascript/dhdr/dhdr-rx-links.js" defer></script>
         <script src="${ctx}/share/javascript/allergy-alerts.js"></script>
         <script src="${ctx}/share/javascript/rx-interaction-warnings.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/Oscar.js"></script>
@@ -1032,6 +1035,7 @@ function renderRxStage() {
                                                     &nbsp;
 													<% } %>
                                                     <a href="javascript:popupWindow(720,920, ctx + '/rx/ViewChartDrugProfile?demographic_no=<%=demoNo%>','PrintDrugProfile2')"><fmt:message key="SearchDrug.timelineDrugProfile"/></a>
+                                                    <oscar:oscarPropertiesCheck property="billregion" value="ON"><span id="dhdrRxLinks" hidden></span></oscar:oscarPropertiesCheck>
                                                     &nbsp;
                                                     &nbsp;&nbsp;
                                                 </div>

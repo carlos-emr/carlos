@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.web;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrHistoryViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrAvailabilityResolver;
+import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrFramePolicyResolver;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrSearchService;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrHistoryViewModel;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -39,7 +40,6 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 import java.io.IOException;
-import java.util.List;
 import java.util.Optional;
 
 /**
@@ -61,21 +61,25 @@ public class ViewDhdrHistory2Action extends ActionSupport {
     private final transient DhdrAvailabilityResolver availabilityResolver;
     private final transient DhdrHistoryViewModelAssembler assembler;
     private final transient DhdrSearchService searchService;
+    private final transient DhdrFramePolicyResolver framePolicyResolver;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
      * @param availabilityResolver DhdrAvailabilityResolver reads DHDR's state
      * @param assembler            DhdrHistoryViewModelAssembler builds the page
      * @param searchService        DhdrSearchService gives the clinic's date
+     * @param framePolicyResolver  DhdrFramePolicyResolver gives the origins the consent viewlet may be framed from
      */
     public ViewDhdrHistory2Action(SecurityInfoManager securityInfoManager,
             DhdrAvailabilityResolver availabilityResolver,
             DhdrHistoryViewModelAssembler assembler,
-            DhdrSearchService searchService) {
+            DhdrSearchService searchService,
+            DhdrFramePolicyResolver framePolicyResolver) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.assembler = assembler;
         this.searchService = searchService;
+        this.framePolicyResolver = framePolicyResolver;
     }
 
     @Override
@@ -108,7 +112,9 @@ public class ViewDhdrHistory2Action extends ActionSupport {
                 String.valueOf(demographicNo), "history");
 
         DhdrWebReplies.applySensitiveHeaders(response);
-        DhdrWebReplies.applyPagePolicy(request, response, List.of());
+        // The consent viewlet is framed from an allowlisted origin, and may sign in to ONE ID in
+        // its frame; any other frame is refused by the browser and reported to the page.
+        DhdrWebReplies.applyPagePolicy(request, response, framePolicyResolver.frameOrigins());
         request.setAttribute("model", model.get());
         return SUCCESS;
     }

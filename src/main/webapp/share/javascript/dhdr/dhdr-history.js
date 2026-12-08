@@ -497,6 +497,9 @@
             }
             setBusy(true);
             lastPeriod = period;
+            // The consent step (plan section 6.2) reports a context left part-way when another
+            // search starts.
+            page.dispatchEvent(new window.CustomEvent('dhdr:searchStarted'));
             var params = periodParameters(period);
             params.demographicNo = config.demographicNo;
             try {
@@ -649,7 +652,23 @@
             search(waiting);
         }
 
-        window.CarlosDhdrHistory = {search: search, connect: connect, currentPeriod: currentPeriod};
+        /**
+         * Shows a search that ran on the server after a consent step (DHDR11.02), as if this page
+         * had asked for it, so that a block that still stands brings the prompt again.
+         */
+        function showConsentSearch(result, period) {
+            if (period) {
+                lastPeriod = period;
+            }
+            showResult(result);
+        }
+
+        window.CarlosDhdrHistory = {
+            search: search,
+            connect: connect,
+            currentPeriod: currentPeriod,
+            showConsentSearch: showConsentSearch
+        };
     }
 
     if (doc.readyState === 'loading') {

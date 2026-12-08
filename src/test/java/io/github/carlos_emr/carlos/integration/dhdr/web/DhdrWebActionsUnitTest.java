@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSearchResult;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSettings;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrAvailabilityResolver;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrEmrMedicationLoader;
+import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrFramePolicyResolver;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrHistoryPdfComposer;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrPatientIdentityLoader;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrResultCacheService;
@@ -161,8 +162,9 @@ class DhdrWebActionsUnitTest {
     class ViewHistory {
 
         private final DhdrHistoryViewModelAssembler assembler = mock(DhdrHistoryViewModelAssembler.class);
+        private final DhdrFramePolicyResolver framePolicy = mock(DhdrFramePolicyResolver.class);
         private final ViewDhdrHistory2Action action =
-                new ViewDhdrHistory2Action(security, availabilityResolver, assembler, searchService);
+                new ViewDhdrHistory2Action(security, availabilityResolver, assembler, searchService, framePolicy);
 
         private DhdrHistoryViewModel page() {
             return new DhdrHistoryViewModel(DEMO, Locale.ENGLISH, "DHDR", "FAKE-Patient, Ann",
@@ -187,6 +189,21 @@ class DhdrWebActionsUnitTest {
                     .contains("'nonce-" + request.getAttribute(DhdrWebReplies.NONCE_ATTRIBUTE) + "'");
             assertThat(response.getHeader("Cache-Control")).contains("no-store");
             log.verify(() -> LogAction.addLog(loggedIn, LogConst.READ, LogConst.CON_DHDR, "123", "123", "history"));
+        }
+
+        @Test
+        @DisplayName("should let the page frame only the origins the frame policy names")
+        void shouldFrameOnlyAllowedOrigins_forConsentViewlet() throws Exception {
+            request.setMethod("GET");
+            when(framePolicy.frameOrigins()).thenReturn(List.of("https://login.fake.example",
+                    "https://viewlet.fake.example"));
+            when(assembler.assemble(anyInt(), anyString(), any(), anyBoolean(), any(), any()))
+                    .thenReturn(Optional.of(page()));
+
+            action.execute();
+
+            assertThat(response.getHeader("Content-Security-Policy"))
+                    .contains("frame-src https://login.fake.example https://viewlet.fake.example");
         }
 
         @Test

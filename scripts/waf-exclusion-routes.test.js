@@ -298,6 +298,11 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
     ['1071', ['encounter/IncomingEncounter', 'tickler/ListTicklers', 'casemgmt/ViewForward', 'CaseManagementEntry']],
     ['1072', ['encounter/Measurements']], ['1073', ['tickler/ListTicklers']],
     ['1143', ['casemgmt/ViewForward']], ['1144', ['CaseManagementEntry']],
+    // Ontario DHDR (#3983): the override reason, and the replies that repeat DHDR's messages.
+    ['1153', ['dhdr/consentDecision']], ['1076', ['dhdr/search']], ['1077', ['dhdr/consentDecision']],
+    ['1078', ['dhdr/consentContext']], ['1079', ['dhdr/viewletOutcome']],
+    ['1081', ['admin/dhdr/transactionLog']], ['1082', ['admin/dhdr/consentReport']],
+    ['1083', ['admin/dhdr/consentReport']],
   ]) {
     const rule = rules.find((entry) => entry.id === id);
     assert.ok(rule, `missing rule ${id}`);
@@ -308,7 +313,9 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
       for (const suffix of ['', '?x=1', ';jsessionid=abc']) assert.ok(pattern.test(`${CONTEXT}${route}${suffix}`));
       for (const suffix of ['Extra', '/Other', '/../../admin']) assert.equal(pattern.test(`${CONTEXT}${route}${suffix}`), false);
       assert.equal(pattern.test(`/other/${route}`), false);
-      assert.equal(pattern.test(`${CONTEXT}${route.toLowerCase()}`), false);
+      // The match is case-sensitive: the route in the other case is not excluded.
+      const otherCase = route === route.toLowerCase() ? route.toUpperCase() : route.toLowerCase();
+      assert.equal(pattern.test(`${CONTEXT}${otherCase}`), false);
     }
   }
 });

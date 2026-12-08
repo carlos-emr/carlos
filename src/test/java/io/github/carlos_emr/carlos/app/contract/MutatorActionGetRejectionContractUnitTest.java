@@ -176,6 +176,16 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdr2Action", "_rx", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistory2Action", "_rx", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefault2Action", "_pref", "w"),
+                // DHDR consent override: each checks _rx read for the named patient and then
+                // refuses any method but POST. The session check writes nothing, but it is POST
+                // only like the other four, so it is listed with them.
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecision2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContext2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletAttempt2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletOutcome2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSession2Action", "_rx", "r"),
+                // DHDR administration: saving the settings checks _admin.dhdr.config write first.
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettings2Action", "_admin.dhdr.config", "w"),
             Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUpload2Action",
@@ -1210,7 +1220,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     // restrictions. Read-only.
                     "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action",
                     // Inline PDF preview of a stored HTML letter template; reads no patient and writes nothing.
-                    "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action");
+                    "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action",
+                    // DHDR consent unblock report: reads only. It accepts POST so that a patient's
+                    // last name is posted, never put in an address; other methods get 405.
+                    "io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrConsentReport2Action");
 
     /**
      * Package prefixes for fully audited slices currently in scope for this

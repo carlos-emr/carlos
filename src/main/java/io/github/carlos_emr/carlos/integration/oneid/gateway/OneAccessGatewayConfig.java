@@ -244,7 +244,15 @@ public final class OneAccessGatewayConfig {
                 : Math.min(connectTimeoutSeconds, MAX_CONNECT_TIMEOUT_SECONDS);
     }
 
-    private static int boundedReadSeconds(int readTimeoutSeconds) {
+    /**
+     * The read timeout the gateway client applies for a profile's setting: the default when the
+     * setting is 0 or less, otherwise the setting capped at {@value #MAX_READ_TIMEOUT_SECONDS}.
+     * DHDR's settings page shows this value, so it states the timeout actually in force.
+     *
+     * @param readTimeoutSeconds int the profile's {@code gatewayReadTimeoutSeconds}
+     * @return int the timeout in seconds the client uses
+     */
+    public static int boundedReadSeconds(int readTimeoutSeconds) {
         return readTimeoutSeconds <= 0
                 ? DEFAULT_READ_TIMEOUT_SECONDS
                 : Math.min(readTimeoutSeconds, MAX_READ_TIMEOUT_SECONDS);

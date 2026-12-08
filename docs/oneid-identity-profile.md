@@ -116,3 +116,26 @@ CARLOS EMR enforces three independent timeout layers and never conflates them:
 
 - **Routine Rotation**: Promote a new `activeSigningKeyAlias` (or `activeDecryptionKeyAlias`) while retaining up to 4 prior aliases in `previousPublicKeyAliases` (or `previousDecryptionKeyAliases`) for bounded overlap during `/oneId/jwks` propagation.
 - **Withdraw Compromised Key**: Immediately purges the compromised signing, decryption, or mTLS alias from both active and overlap slots and increments `profile_generation` atomically, invalidating active grants issued under the compromised profile generation.
+
+---
+
+## 7. Ontario DHDR
+
+DHDR (issue #3983) is the first gateway service that uses all of this profile. It needs:
+
+- `stepUpEnabled` and `gatewayEnabled` on. DHDR calls carry the user's own access token, and
+  only step-up can renew it after its ten minutes; until both are on, the DHDR pages say that
+  DHDR is not set up and send nothing.
+- The DHDR resource profile in `approvedResourceProfiles`, and entries for `DHDR` and `CMS` in
+  `gatewaySubscribedProductVersions`. Once a resource profile has been entered, the previous
+  release cannot read the profile: clear the field, save and activate before going back.
+- The Context Management origin in `oneid.gateway.allowedOrigins`, and the consent viewlet's
+  origin in `oneid.viewlet.allowedOrigins` (section 1).
+- A read timeout of at least 60 seconds: it is the one timeout for DHDR, Context Management and
+  the viewlet load.
+- `authorityMode` left at `LOCAL_AUTHORIZATION` (section 4).
+
+Each DHDR action reads the session's grant once and binds every gateway call of that action to
+it (`requireGrantId`), so an organisation switch or reconnect in another window cannot change
+the organisation in the middle of a search or a consent step. Setup, auditing and the known
+limits are in [the DHDR guide](dhdr-integration.md).

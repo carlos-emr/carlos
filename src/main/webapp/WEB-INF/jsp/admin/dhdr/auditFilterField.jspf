@@ -1,0 +1,38 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 2
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    One labelled filter of the DHDR audit pages (consentReport.jsp and transactionLog.jsp).
+    Included statically after the page sets, in page scope: "field", the request parameter and
+    the key of model.filters and model.filterErrors; "fieldType", the input type; and
+    "fieldWidth", the Bootstrap column class. Every value is encoded for its place.
+
+    @since 2026-12-08
+--%>
+<div class="${carlos:forHtmlAttribute(fieldWidth)}">
+    <label class="form-label small mb-1" for="dhdr-filter-${carlos:forHtmlAttribute(field)}"><fmt:message key="dhdr.audit.filter.${field}"/></label>
+    <input id="dhdr-filter-${carlos:forHtmlAttribute(field)}" name="${carlos:forHtmlAttribute(field)}"
+           type="${carlos:forHtmlAttribute(fieldType)}" spellcheck="false"
+           class="form-control form-control-sm${empty model.filterErrors[field] ? '' : ' is-invalid'}"
+           value="${carlos:forHtmlAttribute(model.filters[field])}"/>
+    <c:if test="${not empty model.filterErrors[field]}">
+        <div class="invalid-feedback"><carlos:encode value="${model.filterErrors[field]}"/></div>
+    </c:if>
+</div>
