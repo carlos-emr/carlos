@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * billing-bc-wcb-save-and-bill — issue #6938: "Save and Bill" on a WCB form opened a blank MSP bill.
+ *
+ * WHY THIS CHECK EXISTS. The WCB form's Save and Bill hands its fee codes and diagnosis to the bill
+ * form, which in OSCAR 19 opened as a WCB bill with them filled in. CARLOS's bill form builds its own
+ * form and never read the one the hand-off filled, so the bill opened as MSP with no codes and no
+ * diagnosis, and the prescriber had to retype them (or billed MSP by mistake). Choosing the billing
+ * physician also redrew the bill type, turning a WCB bill back into MSP. The bill form now shows the
+ * handed-over values, and keeps the bill type when the physician changes.
+ * BillingBCSetup2ActionUnitTest covers the hand-off without a browser.
+ *
+ * User path: E-Chart ▸ Forms ▸ BC-WCB (billing/CA/BC/viewformwcb, opened here by its URL, as the
+ * chart's form list opens it) ▸ fill in the report, ICD9, service code and second service code ▸
+ * Save and Bill (POST billing/CA/BC/formwcb ▸ the bill form) ▸ choose the billing physician ▸
+ * Continue (the review).
+ *
+ * Asserted, on the workflow's own FAKE patient made a BC patient:
+ *   1. The bill form opens as Bill WCB, with the form's two service codes and its ICD9, and the
+ *      patient's WCB list has the saved form chosen.
+ *   2. Choosing the billing physician keeps Bill WCB and the chosen form.
+ *   3. Continue (warnings ignored) reaches the review listing the WCB service code.
+ *
+ * Fixtures: one owned billing physician (bc.createBillingPhysician). Cleanup deletes the patient's wcb
+ * rows and any BC billing rows, then the physician, and asserts each is gone. No bill is saved: the
+ * check stops at the review. BC installs only (billregion=BC).
+ *
+ * Expected: PASS. Without the fix step 1 fails: the bill form opens as Bill MSP with empty code boxes.
+ */
+const h = require('./lib/playwright-harness');
+const bc = require('./lib/bc-billing-fixture');
+const { runWorkflow } = require('./lib/workflow-session');
+
+const TIMEOUT = 30000;
+/** A WCB service code that needs a complete WCB report (WCBCodes' default list). */
+const WCB_FORM_CODE = '19937';
+/** The form's second service code; the bill form takes it as its second code. */
+const SECOND_CODE = '19940';
+const DX = '780';
+
+async function preflight({ sql }) {
+  bc.requireBcBillingSchema(sql);
+}
+
+async function workflow(s) {
+  const { sql, patient } = s;
+  s.cleanup(() => {
+    sql.execute(`DELETE FROM wcb WHERE demographic_no=${patient}`);
+    h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE demographic_no=${patient}`) === '0', 'The owned WCB forms were not removed');
+  });
+  const physician = bc.createBillingPhysician(s);
+  bc.makeBcPatient(s);
+  bc.registerOwnedBcBillCleanup(s);
+
+  let page;
+  let saved;
+  await s.step('Save and Bill on a WCB form opens a WCB bill with the form\'s codes and diagnosis', async () => {
+    page = await s.context.newPage();
+    // The page's first open compiles a large JSP; allow for it.
+    await page.goto(h.appUrl(s.config.baseUrl,
+      `/billing/CA/BC/viewformwcb?demographic_no=${patient}&formId=0&provNo=${physician.providerNo}`), { timeout: 120000 });
+    await h.assertNotErrorPage(page, 'WCB form');
+    h.assert(await page.locator('input[name="saveandbill"]').count() === 1, 'The WCB form offers no Save and Bill');
+    await page.locator('input[name="w_reporttype"][value="C"]').check();
+    for (const [name, text] of [['w_empname', 'FAKE-PW Employer'], ['w_opaddress', '1 FAKE Way'], ['w_opcity', 'Vancouver'],
+      ['w_emparea', '604'], ['w_empphone', '5550199'], ['w_diagnosis', 'FAKE diagnosis'], ['w_icd9', DX],
+      ['w_feeitem', WCB_FORM_CODE], ['w_extrafeeitem', SECOND_CODE]]) {
+      await page.locator(`input[name="${name}"]`).fill(text);
+    }
+    await page.locator('#w_problem').fill('FAKE prior problem');
+    await page.locator('#w_clinicinfo').fill('FAKE clinical information');
+    await page.locator('#w_side').selectOption('L');
+    await page.locator('#w_doi').evaluate((input) => { input.value = new Date().toISOString().slice(0, 10); });
+    const [posted] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST'
+        && new URL(r.url()).pathname.endsWith('/billing/CA/BC/formwcb'), { timeout: TIMEOUT }),
+      page.locator('input[name="saveandbill"]').click(),
+    ]);
+    h.assert(posted.status() === 200, `Save and Bill answered HTTP ${posted.status()}`);
+    await page.locator('#bcBillingForm').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await h.assertNotErrorPage(page, 'BC bill form after Save and Bill');
+    saved = sql.value(`SELECT ID FROM wcb WHERE demographic_no=${patient} AND w_feeitem=${h.sqlString(WCB_FORM_CODE)} ORDER BY ID DESC LIMIT 1`);
+    h.assert(/^\d+$/.test(saved || ''), 'Save and Bill did not store the WCB form');
+
+    const billType = await page.locator('#xml_billtype').inputValue();
+    const codes = [await page.locator('input[name="xml_other1"]').inputValue(), await page.locator('input[name="xml_other2"]').inputValue()];
+    const dx = await page.locator('#jsonDxSearchInput-1').inputValue();
+    h.assert(billType === 'WCB', `The bill form opened as ${billType}, not Bill WCB`);
+    h.assert(codes[0] === WCB_FORM_CODE && codes[1] === SECOND_CODE,
+      `The bill form's service codes are ${JSON.stringify(codes)}, not the WCB form's ${WCB_FORM_CODE} and ${SECOND_CODE}`);
+    h.assert(dx === DX, `The bill form's diagnosis is "${dx}", not the WCB form's ICD9 ${DX}`);
+    const choice = page.locator(`#wcbForms input[name="WCBid"][value="${saved}"]`);
+    await choice.waitFor({ state: 'attached', timeout: TIMEOUT });
+    h.assert(await choice.isChecked(), 'The bill form\'s WCB list does not have the saved form chosen');
+  });
+
+  await s.step('choosing the billing physician keeps Bill WCB and the chosen form', async () => {
+    await bc.changeBillFormSelect(page, '#xml_provider', physician.providerNo, 2, 'choosing the billing physician');
+    await page.waitForFunction(() => !window.jQuery || window.jQuery.active === 0, null, { timeout: TIMEOUT });
+    const billType = await page.locator('#xml_billtype').inputValue();
+    h.assert(billType === 'WCB', `Choosing the physician turned the bill into ${billType}`);
+    h.assert(await page.locator('input[name="xml_other1"]').inputValue() === WCB_FORM_CODE, 'Choosing the physician cleared the service code');
+    h.assert(await page.locator(`#wcbForms input[name="WCBid"][value="${saved}"]`).isChecked(),
+      'Choosing the physician cleared the chosen WCB form');
+  });
+
+  await s.step('Continue reaches the review listing the WCB service code', async () => {
+    await page.locator('input[name="xml_other1_unit"]').fill('1');
+    await page.locator('#ignoreWarn').setChecked(true);
+    const [posted] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST'
+        && new URL(r.url()).pathname.endsWith('/billing/CA/BC/CreateBilling'), { timeout: TIMEOUT }),
+      page.locator('#buttonRow input[type="submit"][value="Continue"]').click(),
+    ]);
+    h.assert(posted.status() === 200, `Continue answered HTTP ${posted.status()}`);
+    await page.locator('form[action$="/billing/CA/BC/SaveBilling"]').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await h.assertNotErrorPage(page, 'BC bill review');
+    h.assert((await page.locator('body').innerText()).includes(WCB_FORM_CODE), `The review does not list ${WCB_FORM_CODE}`);
+    await page.close();
+  });
+}
+
+if (require.main === module) runWorkflow('billing-bc-wcb-save-and-bill', workflow, { preflight });
+module.exports = { workflow };

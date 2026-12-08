@@ -69,6 +69,8 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssociation" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAssociationPersistence" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBillingForm" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBilling2Form" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBCSetup2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.SupServiceCodeAssocDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference" %>
@@ -1010,7 +1012,9 @@
             });
 
             jQuery(document).on('change', '#xml_provider', function () {
-                let url = '${pageContext.servletContext.contextPath}/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&billRegion=BC&xml_provider=' + encodeURIComponent(this.value);
+                // The reload redraws the bill type too: carry the one chosen (or handed over by a WCB
+                // form's "Save and Bill", #6938), or choosing the physician turned a WCB bill into MSP.
+                let url = '${pageContext.servletContext.contextPath}/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&billRegion=BC&xml_provider=' + encodeURIComponent(this.value) + '&billType=' + encodeURIComponent(jQuery('#xml_billtype').val() || '');
 
                 jQuery("#billingPatientInfoWrapper").load(url + " #billingPatientInfo", function () {
                     // re-bind all the javascript
@@ -1436,6 +1440,15 @@
                             thisForm.setXml_refer1(mRecRefDoctorNum);
                         }
                     }
+                }
+                // "Save and Bill" on a WCB form: bill WCB, with the form's fee codes and diagnosis, as
+                // OSCAR 19's bound form showed them (#6938).
+                BillingCreateBilling2Form wcbBillSeed = (BillingCreateBilling2Form) request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED);
+                if (wcbBillSeed != null) {
+                    thisForm.setXml_billtype(wcbBillSeed.getXml_billtype());
+                    thisForm.setXml_other1(wcbBillSeed.getXml_other1());
+                    thisForm.setXml_other2(wcbBillSeed.getXml_other2());
+                    thisForm.setXml_diagnostic_detail1(wcbBillSeed.getXml_diagnostic_detail1());
                 }
             %>
             <table>
@@ -1965,6 +1978,7 @@
 								1
 							</span>
                                             <input type="text" class="form-control" name="xml_other1"
+                                                       value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_other1()) %>"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
@@ -1991,6 +2005,7 @@
 								2
 							</span>
                                             <input type="text" class="form-control" name="xml_other2"
+                                                       value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_other2()) %>"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
@@ -2102,7 +2117,8 @@
 									1
 								</span>
                                             <input type="text" class="form-control jsonDxSearchInput"
-                                                       id="jsonDxSearchInput-1" name="xml_diagnostic_detail1"/>
+                                                       id="jsonDxSearchInput-1" name="xml_diagnostic_detail1"
+                                                       value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_diagnostic_detail1()) %>"/>
                                             <button type="button" title="Search diagnostic code"
                                                     class="btn btn-primary jsonDxSearchButton" value="jsonDxSearchInput-1">
                                                 <span class="fa-solid fa-magnifying-glass"></span>
