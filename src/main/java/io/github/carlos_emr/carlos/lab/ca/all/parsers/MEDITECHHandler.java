@@ -464,48 +464,29 @@ public class MEDITECHHandler implements MessageHandler {
     }
 
     /**
-     * When there are multiple redundant Observation Headers, this will only return an individual Observation Header
-     * If the Observation Result is empty, the Observation Header will be concatenated to the next.
-     * Assumption is that any last OBR will never have empty OBX.
+     * Returns one heading per OBR, in message order, each OBR's own heading: the value of
+     * {@link #getObservationHeader(int, int)}, or the OBR name when that is empty. A heading two
+     * OBRs share is listed once.
+     *
+     * <p>The lab viewer and the lab PDF list a result line under the heading equal to its OBR's
+     * {@link #getObservationHeader(int, int)}, and show an OBR's comments under that same heading,
+     * so a heading must never combine two OBRs. An OBR without result lines (for example the first
+     * exam of a two-exam radiology report) keeps its own heading, as in OSCAR 19; joining it to the
+     * next OBR's heading ("A/B") left every result line of the report without a matching heading,
+     * and the viewer showed none of them.
      */
     @Override
     public ArrayList<String> getHeaders() {
-
+        Set<String> headers = new LinkedHashSet<>();
         int obrCount = this.getOBRCount();
-        int responseCount = 0;
-        HashSet<String> headerSet = null;
-        String currentHeader = "";
-
-        logger.debug("Total OBR count: " + obrCount);
-
         for (int i = 0; i < obrCount; i++) {
-
-            responseCount = getOBXCount(i);
-
-            currentHeader += ((!currentHeader.isEmpty()) ? "/" : "") + getObservationHeader(i, 0);
-
-            if (responseCount > 0) {
-
-                if (headerSet == null) {
-                    headerSet = new HashSet<String>();
-                }
-
-                // try the OBR Identity
-                if (currentHeader.isEmpty()) {
-                    currentHeader = getOBRName(i);
-                }
-
-                logger.info("Adding header: '" + currentHeader + "' to list");
-
-                headerSet.add(currentHeader);
-
-                currentHeader = "";
+            String header = getObservationHeader(i, 0);
+            if (header.isEmpty()) {
+                header = getOBRName(i);
             }
-
+            headers.add(header);
         }
-
-        return new ArrayList<String>(headerSet);
-
+        return new ArrayList<>(headers);
     }
 
     @Override

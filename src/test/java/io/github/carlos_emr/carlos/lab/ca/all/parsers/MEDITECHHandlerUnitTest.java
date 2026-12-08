@@ -34,7 +34,11 @@ import java.io.StringWriter;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -42,6 +46,7 @@ import java.util.zip.ZipFile;
 import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -65,12 +70,17 @@ import ca.uhn.hl7v2.HL7Exception;
 class MEDITECHHandlerUnitTest {
 
     static Stream<String> hl7MessageProvider() {
+        return loadMessages().values().stream();
+    }
+
+    /** Every sample in the archive, keyed by its entry name, in archive order. */
+    private static Map<String, String> loadMessages() {
         URL url = Thread.currentThread().getContextClassLoader().getResource("MEDITECH_test_data.zip");
         if (url == null) {
-            return Stream.empty();
+            return Map.of();
         }
 
-        List<String> messages = new ArrayList<>();
+        Map<String, String> messages = new LinkedHashMap<>();
         try (ZipFile zipFile = new ZipFile(url.getPath())) {
             Enumeration<? extends ZipEntry> entries = zipFile.entries();
             while (entries.hasMoreElements()) {
@@ -79,14 +89,14 @@ class MEDITECHHandlerUnitTest {
                     try (InputStream is = zipFile.getInputStream(entry)) {
                         StringWriter writer = new StringWriter();
                         IOUtils.copy(is, writer, "UTF-8");
-                        messages.add(writer.toString());
+                        messages.put(entry.getName(), writer.toString());
                     }
                 }
             }
         } catch (IOException e) {
             throw new RuntimeException("Failed to load MEDITECH test data", e);
         }
-        return messages.stream();
+        return messages;
     }
 
     private MEDITECHHandler createHandler(String hl7Body) throws HL7Exception {
@@ -210,5 +220,56 @@ class MEDITECHHandlerUnitTest {
     void shouldParseFillerOrderNumber(String hl7Body) throws HL7Exception {
         MEDITECHHandler handler = createHandler(hl7Body);
         assertThat(handler.getFillerOrderNumber()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @MethodSource("hl7MessageProvider")
+    @DisplayName("should list each OBR's own heading once, in message order")
+    void shouldListOwnHeadingPerObr_inMessageOrder(String hl7Body) throws HL7Exception {
+        MEDITECHHandler handler = createHandler(hl7Body);
+
+        Set<String> expected = new LinkedHashSet<>();
+        for (int i = 0; i < handler.getOBRCount(); i++) {
+            String header = handler.getObservationHeader(i, 0);
+            expected.add(header.isEmpty() ? handler.getOBRName(i) : header);
+        }
+
+        assertThat(handler.getHeaders()).containsExactlyElementsOf(expected);
+    }
+
+    @ParameterizedTest
+    @MethodSource("hl7MessageProvider")
+    @DisplayName("should give every result line a heading the viewer can match")
+    void shouldListObservationHeaderOfEveryResultLine_forViewerMatching(String hl7Body) throws HL7Exception {
+        MEDITECHHandler handler = createHandler(hl7Body);
+        List<String> headers = handler.getHeaders();
+
+        for (int i = 0; i < handler.getOBRCount(); i++) {
+            for (int j = 0; j < handler.getOBXCount(i); j++) {
+                String observationHeader = handler.getObservationHeader(i, j);
+                // An OBR with neither OBR-4 nor a diagnostic service gets its heading from the OBR
+                // name, which the viewer cannot match; OSCAR 19 behaved the same way.
+                if (!observationHeader.isEmpty()) {
+                    assertThat(headers).contains(observationHeader);
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should keep both exams' headings in a two-exam radiology report")
+    void shouldKeepSeparateHeadings_forReportWhoseFirstExamHasNoResultLines() throws HL7Exception {
+        String hl7Body = loadMessages().entrySet().stream()
+                .filter(e -> e.getKey().endsWith("POI_RESULTS_TO_0029_TEST-334838.txt"))
+                .map(Map.Entry::getValue)
+                .findFirst()
+                .orElseThrow();
+        MEDITECHHandler handler = createHandler(hl7Body);
+
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        assertThat(handler.getOBXCount(0)).isZero();
+        assertThat(handler.getOBXCount(1)).isPositive();
+        assertThat(handler.getHeaders()).containsExactly("ABDOMEN 2-3 VIEWS", "CHEST 2 VIEWS *");
+        assertThat(handler.getHeaders()).contains(handler.getObservationHeader(1, 0));
     }
 }
