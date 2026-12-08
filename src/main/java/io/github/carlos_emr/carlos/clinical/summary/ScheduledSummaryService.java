@@ -508,7 +508,7 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
 
     /** What a clinician may be told about one of today's documents or patients (S4). */
     public enum Preparation {
-        /** A saved summary of the document's bytes was made or found today. */
+        /** A background summary of the document's bytes was made or found today. */
         PREPARED,
         /** The document is still in today's list. */
         WAITING,
@@ -534,7 +534,8 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
      * The state of one document of today's list, from this worker's memory: nothing is read from the database.
      *
      * @return empty when {@code scheduleDay} is not the planned day, or the document is not in today's list (or was,
-     *     and was skipped: no text, too long, merged, refused, not savable, failed or withdrawn)
+     *     and was skipped: no text, too long, merged, refused, not savable, failed or withdrawn, or already summarised
+     *     by the plain Summarize button)
      */
     public synchronized Optional<Preparation> documentPreparation(LocalDate scheduleDay, int documentNo, int demographicNo) {
         if (day == null || !day.equals(scheduleDay)) return Optional.empty();
