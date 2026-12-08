@@ -80,7 +80,7 @@ class InjectorTest(unittest.TestCase):
         self.assertNotEqual(['1'], moved['evidence_ids'])
 
 
-# Review of #6452 at 2e3860694e (agent 2): the two faults the campaign could not see.
+# Review of #6452 at 2e3860694e: the two faults the campaign could not see.
 SOURCE2 = ('History\nPotassium 2.9 mmol/L with hypokalemia, replaced orally. Creatinine increased from baseline.\n\n'
            'Social History\nLives alone on a quiet street.\n\nPlan\nRepeat bloods tomorrow and review in clinic.')
 MODEL_POINTS2 = [{'text': 'Potassium 2.9 mmol/L with hypokalemia, replaced orally. Creatinine increased from baseline.',

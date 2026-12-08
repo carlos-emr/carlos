@@ -206,7 +206,7 @@ class RunTest(unittest.TestCase):
 
 
 class RoleAndContradictionTest(unittest.TestCase):
-    """Review of #6447 (agent 2, 2 Dec 2026): every row below was ACCEPTED at d1e8e767af (a refusal turned into a wrong
+    """Review of #6447 (2 Dec 2026): every row below was ACCEPTED at d1e8e767af (a refusal turned into a wrong
     point). The repair re-points a number only to a passage where it has the SAME role, never when the point's own passage
     states another number of that role, never for a date, another person, or a passage the stack keeps out."""
 

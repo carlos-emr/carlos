@@ -26,7 +26,7 @@ public final class BackgroundAgentUnavailableException extends ClinicalSummaryGe
 
     /**
      * Whether {@code failure} means the agent could not be reached: the connection was refused, reset or had no route
-     * ({@link SocketException}), or the connect itself timed out. A READ timeout is not (agent 1's N2 on #6506): the
+     * ({@link SocketException}), or the connect itself timed out. A READ timeout is not (review of #6506): the
      * agent was reached and was still generating, so trying the same document again would only spend the timeout again.
      * The adapters use {@code HttpURLConnection}, whose connect timeout says "Connect timed out" and read timeout
      * "Read timed out".

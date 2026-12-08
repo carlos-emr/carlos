@@ -117,7 +117,7 @@ public class ScheduledSummaryListLoader {
             List<Integer> documents = candidates.documentsSince(patient, since(patient, day, limits), limits.perPatient() + 1);
             if (documents.isEmpty()) continue;
             // The day cap is reached only when it leaves a document out: a full list followed by bookings with
-            // nothing to summarise is not capped (agent 1's nit on #6506).
+            // nothing to summarise is not capped (review of #6506).
             if (jobs.size() >= limits.perDay()) {
                 dayCap = true;
                 break;

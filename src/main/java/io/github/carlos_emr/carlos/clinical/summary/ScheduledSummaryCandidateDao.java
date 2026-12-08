@@ -58,7 +58,7 @@ public class ScheduledSummaryCandidateDao {
             order by min(a.start_time), a.demographic_no""";
     /**
      * The patient's last kept appointment before the day: booked by the same rule, and not left at {@code t} ("To Do"),
-     * which on a past day means nobody marked the patient as seen (agent 1's nit on #6506). Missing such a visit only
+     * which on a past day means nobody marked the patient as seen (review of #6506). Missing such a visit only
      * widens the look-back, never narrows it.
      */
     private static final String LAST_VISIT_BEFORE = """
@@ -140,7 +140,7 @@ public class ScheduledSummaryCandidateDao {
 
     /**
      * Whether the patient's record is part of a current merge, as the record merged into another or as the one others
-     * were merged into. Nothing here reads a merged group's opt-out as one yet (agent 3's SHOULD on #6506), so the
+     * were merged into. Nothing here reads a merged group's opt-out as one yet (review of #6506), so the
      * background summaries leave every such record out rather than miss an opt-out made on the other record.
      *
      * @return {@code true} when a current (not undone) merge names the record on either side

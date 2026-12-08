@@ -121,7 +121,7 @@ class DocumentSummaryServiceUnitTest {
 
     @Test
     void shouldKeepAReadTimeoutAFailure_inTheBackgroundLane() {
-        // Agent 1's N2 on #6506: the agent was reached and still generating; putting the document back would only spend
+        // Review of #6506: the agent was reached and still generating; putting the document back would only spend
         // the whole timeout again. Only a connect timeout is "unreachable".
         try (var lane = SummaryLaneGate.enter(SummaryLaneGate.Lane.BACKGROUND)) {
             assertThatThrownBy(() -> new DocumentSummaryService(throwing(new java.net.SocketTimeoutException("Read timed out")))

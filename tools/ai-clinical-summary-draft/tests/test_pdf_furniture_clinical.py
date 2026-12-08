@@ -1,5 +1,5 @@
 # Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
-"""Page furniture is never a clinical line (review of #6457 by agent 4): FAKE PDF-extractor text, scripted model, no network."""
+"""Page furniture is never a clinical line (review of #6457): FAKE PDF-extractor text, scripted model, no network."""
 from pathlib import Path
 import sys
 import unittest
@@ -62,7 +62,7 @@ class ClinicalLinesAreNotFurniture(unittest.TestCase):
         self.assertIn("This fax is intended only for the addressee.", furniture)
 
     def test_a_status_banner_repeated_on_every_page_is_never_dropped(self):
-        # Agent 4's re-review of #6457: a banner at the same edge of two pages is not furniture, and a lost DNAR line is the worst loss.
+        # Re-review of #6457: a banner at the same edge of two pages is not furniture, and a lost DNAR line is the worst loss.
         banners = ["Resuscitation status: DNAR", "Isolation: contact precautions MRSA positive", "Falls risk: HIGH, bed alarm on",
                    "Non weight bearing left leg", "Nil by mouth until reviewed by surgeons", "Interpreter required: Punjabi",
                    "Allergy alert: latex", "Do not resuscitate", "Hearing impaired - speak clearly", "Anticoagulated: warfarin",
@@ -76,7 +76,7 @@ class ClinicalLinesAreNotFurniture(unittest.TestCase):
                 self.assertNotIn(banner, ps.boilerplate_lines(source), f"{banner} ({place})")
 
     def test_a_banner_that_also_carries_a_furniture_token_is_still_a_banner(self):
-        # Agent 4's second re-review of #6457: a token of furniture shape inside a banner does not make the line furniture.
+        # Second re-review of #6457: a token of furniture shape inside a banner does not make the line furniture.
         banners = [
             "Resuscitation status: DNAR - see form, MRN 4455", "DNAR in place (DOB on wristband checked)",
             "Interpreter required: Punjabi - line 416-555-0199", "Interpreter booked: Phone 416-555-0100",
@@ -127,7 +127,7 @@ class ClinicalLinesAreNotFurniture(unittest.TestCase):
         self.assertIn("Fictionville Family Clinic", ps.boilerplate_lines(beside))
 
     def test_a_banner_with_a_furniture_shaped_start_and_a_free_tail_is_still_a_banner(self):
-        # Agent 4's third re-review of #6457: identity, printed, fax and confidential lines whose tail carries a status.
+        # Third re-review of #6457: identity, printed, fax and confidential lines whose tail carries a status.
         banners = [
             "Confidential: this patient has a DNAR order in place", "Confidential: this patient is under police protection",
             "CONFIDENTIAL: this patient is a staff member", "Confidential: for the care team - patient is HIV positive",

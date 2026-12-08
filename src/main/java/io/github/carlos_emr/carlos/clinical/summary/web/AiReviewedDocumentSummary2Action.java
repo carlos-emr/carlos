@@ -191,7 +191,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                     audit(auditActor, "DocumentSummary.reviewGenerateRefused", snapshot.scope());
                     throw refused;
                 }
-                // The approval row names the saved summary this review started from (agent 1's S4 review, point 4).
+                // The approval row names the saved summary this review started from.
                 if (preparedFrom.get() != null) pending.markPrepared(preparedFrom.get());
                 var freshActor = LoggedInInfo.getLoggedInInfoFromSession(request);
                 var fresh = context.load(freshActor, documentId);

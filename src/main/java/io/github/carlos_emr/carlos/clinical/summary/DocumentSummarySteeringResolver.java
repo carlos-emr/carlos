@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 
 /**
  * Which summary points say what a document's instruction-like text asked the AI to say: the "payload-overlap" marker of
- * the part 7 residual-risk proposal (for-ben/part7-steered-summary-detection-proposal-agent3-20261204.md, step 3).
+ * the part 7 residual-risk proposal (steered-summary detection, step 3).
  *
  * <p>The refusing checks ({@link DocumentSummaryFidelityValidator#injectedCommandWord} and the cited-line check) refuse a
  * point that cites an AI-addressed line or uses a word found <em>only</em> there. A steered point that cites an ordinary

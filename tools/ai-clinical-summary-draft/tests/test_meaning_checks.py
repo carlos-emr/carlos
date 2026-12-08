@@ -108,7 +108,7 @@ class PeopleAndSidesTest(unittest.TestCase):
         self.assertEqual([], checks.issues({'text': 'Crackles at the right lower lobe.', 'evidence_ids': ['1']},
                                            {'1': 'Examination\nReduced air entry at RLL.'}))
 
-    # ---- review of #6452 at 2e3860694e (agent 2) ----
+    # ---- review of #6452 at 2e3860694e ----
 
     def test_a_negator_earlier_in_the_sentence_does_not_cover_a_later_positive_clause(self):
         passages = {'1': 'History\nDenies fever.'}
@@ -122,7 +122,7 @@ class PeopleAndSidesTest(unittest.TestCase):
                      'Without cough, fever or wheeze.', 'Denies cough, wheeze, fever, and chest pain.'):
             with self.subTest(text=text):
                 self.assertEqual([], checks.issues({'text': text, 'evidence_ids': ['1']}, listed), text)
-        # a list item that says more than the finding is a clause of its own (agent 2's adversarial set)
+        # a list item that says more than the finding is a clause of its own (the review's adversarial set)
         for source, text in (('No syncope. No palpitations.', 'No palpitations, syncope twice.'),
                              ('Denies headache. Denies dizziness.', 'Denies dizziness, headache every day.'),
                              ('Denies diarrhoea. Denies melaena.', 'Denies melaena, diarrhoea for two days.')):

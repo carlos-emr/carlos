@@ -89,7 +89,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(1, len(examination['evidence']))
         self.assertIn('Swelling over the left knee', examination['evidence'][0])
 
-    # ---- review of #6452 at 2e3860694e (agent 2): a fabricated point must not be made acceptable by re-pointing ----
+    # ---- review of #6452 at 2e3860694e: a fabricated point must not be made acceptable by re-pointing ----
 
     def test_a_point_with_content_the_new_passage_does_not_hold_is_not_repointed(self):
         passages = {'1': 'History\nAtrial fibrillation, rate controlled with bisoprolol.',
