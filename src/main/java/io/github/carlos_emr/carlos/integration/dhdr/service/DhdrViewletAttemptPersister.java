@@ -96,7 +96,10 @@ public class DhdrViewletAttemptPersister {
      * Records that a viewlet which had loaded then went to an origin the page's frame policy does
      * not allow. The page reports this with the number of the attempt that loaded, which is
      * already recorded, so the block is written on that attempt with the origin; an attempt that
-     * did not load keeps what it recorded.
+     * did not load keeps what it recorded. The ending of the same viewlet can reach CARLOS first,
+     * so an attempt already {@code COMPLETED} is marked too: the block is kept, with any codes the
+     * ending recorded, whichever report was written first. The attempts are locked while this is
+     * written, as they are by {@link #complete}.
      *
      * @param command    DhdrViewletAttemptCommand the block, already checked
      * @param providerNo String the signed-in user
@@ -106,9 +109,10 @@ public class DhdrViewletAttemptPersister {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean blockAfterLoad(DhdrViewletAttemptCommand command, String providerNo, Instant now) {
         Objects.requireNonNull(command, "command");
-        Optional<DhdrViewletAttempt> loaded = attemptDao.findByOverrideId(command.overrideId()).stream()
+        Optional<DhdrViewletAttempt> loaded = attemptDao.findByOverrideIdForUpdate(command.overrideId()).stream()
                 .filter(row -> row.getAttemptNo() == command.attemptNo())
-                .filter(row -> DhdrConsentCodes.AttemptStatus.LOADED.name().equals(row.getStatus()))
+                .filter(row -> DhdrConsentCodes.AttemptStatus.LOADED.name().equals(row.getStatus())
+                        || DhdrConsentCodes.AttemptStatus.COMPLETED.name().equals(row.getStatus()))
                 .findFirst();
         if (loaded.isEmpty()) {
             return false;
@@ -136,7 +140,7 @@ public class DhdrViewletAttemptPersister {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean complete(long overrideId, PcoiViewletMessage message, String providerNo, Instant now) {
         Objects.requireNonNull(message, "message");
-        Optional<DhdrViewletAttempt> latest = attemptDao.findByOverrideId(overrideId).stream()
+        Optional<DhdrViewletAttempt> latest = attemptDao.findByOverrideIdForUpdate(overrideId).stream()
                 .max(Comparator.comparingInt(DhdrViewletAttempt::getAttemptNo));
         if (latest.isEmpty()) {
             return false;

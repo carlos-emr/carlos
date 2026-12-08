@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrViewletAttempt;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Repository;
@@ -53,6 +54,20 @@ public class DhdrViewletAttemptDaoImpl extends AbstractDaoImpl<DhdrViewletAttemp
                         + " ORDER BY a.attemptNo ASC, a.id ASC",
                 DhdrViewletAttempt.class);
         query.setParameter("overrideId", overrideId);
+        return query.getResultList();
+    }
+
+    @Override
+    public List<DhdrViewletAttempt> findByOverrideIdForUpdate(Long overrideId) {
+        if (overrideId == null) {
+            return List.of();
+        }
+        TypedQuery<DhdrViewletAttempt> query = entityManager.createQuery(
+                "SELECT a FROM DhdrViewletAttempt a WHERE a.overrideId = :overrideId"
+                        + " ORDER BY a.attemptNo ASC, a.id ASC",
+                DhdrViewletAttempt.class);
+        query.setParameter("overrideId", overrideId);
+        query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
         return query.getResultList();
     }
 

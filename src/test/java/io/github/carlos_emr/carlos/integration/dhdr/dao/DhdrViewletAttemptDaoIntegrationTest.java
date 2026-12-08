@@ -92,6 +92,22 @@ class DhdrViewletAttemptDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("read")
+    @DisplayName("should read and lock one override's attempts in the order they were made")
+    void shouldReadAttemptsInOrder_whenLockedForUpdate() {
+        Long second = persist(OVERRIDE, 2, "LOADED").getId();
+        Long first = persist(OVERRIDE, 1, "FAILED").getId();
+        persist(OTHER_OVERRIDE, 1, "LOADED");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(attemptDao.findByOverrideIdForUpdate(OVERRIDE))
+                .extracting(DhdrViewletAttempt::getId)
+                .containsExactly(first, second);
+        assertThat(attemptDao.findByOverrideIdForUpdate(null)).isEmpty();
+    }
+
+    @Test
     @Tag("aggregate")
     @DisplayName("should report the highest attempt number, and zero when there is no attempt")
     void shouldReturnHighestAttemptNo_forOneOverride() {

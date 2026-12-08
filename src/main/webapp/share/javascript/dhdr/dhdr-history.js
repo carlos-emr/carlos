@@ -116,11 +116,7 @@
         }
 
         function announce(message) {
-            var region = doc.getElementById('dhdrAnnouncer');
-            region.textContent = '';
-            window.setTimeout(function () {
-                region.textContent = message;
-            }, 50);
+            window.CarlosDhdrViews.announce(doc.getElementById('dhdrAnnouncer'), message);
         }
 
         function showBanner(message) {

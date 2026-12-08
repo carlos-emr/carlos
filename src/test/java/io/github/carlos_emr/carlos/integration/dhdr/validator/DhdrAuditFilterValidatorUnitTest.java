@@ -140,7 +140,8 @@ class DhdrAuditFilterValidatorUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"FAKE-Patient", "O'Brien", "St. John", "C\u00f4t\u00e9", "van der Berg", "Ann-Marie"})
+        @ValueSource(strings = {"FAKE-Patient", "O'Brien", "O\u2019Brien", "St. John", "C\u00f4t\u00e9",
+                "Co\u0302te\u0301", "van der Berg", "Ann-Marie"})
         @DisplayName("should accept a last name of letters, spaces, apostrophes, hyphens and periods")
         void shouldAcceptLastName_forNameCharacters(String name) {
             assertThat(report(DhdrAuditFilterValidator.LAST_NAME, name).command().lastName()).isEqualTo(name);
@@ -148,7 +149,7 @@ class DhdrAuditFilterValidatorUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"FAKE%", "%", "FAKE_Patient", "_", "Patient2", "1", "-FAKE", "'FAKE", ".FAKE",
-                "FAKE,Ann", "FAKE*", "FAKE;DROP"})
+                "FAKE,Ann", "FAKE*", "FAKE;DROP", "\u0301FAKE", "\u2019FAKE"})
         @DisplayName("should refuse a last name that could widen the search or is not a name")
         void shouldRefuseLastName_forWildcardOrDigits(String name) {
             assertRefused(report(DhdrAuditFilterValidator.LAST_NAME, name), DhdrAuditFilterValidator.LAST_NAME,

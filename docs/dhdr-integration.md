@@ -198,8 +198,24 @@ Page rules the browser check found and now pins:
   the prompt that search brings waits for the answer. An answer that comes late, for a step
   the page has moved past, changes nothing. A request CARLOS could not read (`INVALID`)
   ends the step, since sending it again would be read the same way.
+- A decision or context request on its way keeps the step too, since its answer can open a
+  session. A search or an organisation switch meanwhile is held as the step's ending and
+  reported once that answer comes, so the report never overtakes the `Patient-open` the
+  request sends; when the answer shows that nothing can be open, the step simply ends. A
+  prompt that comes meanwhile waits and opens once the step has ended, and no session check
+  is sent until the answer is in.
+- A Continue whose answer was lost is found by the user's next choice: the server answers
+  `CONFLICT` with the Continue it recorded, and the page ends that step and reports it, so a
+  session it opened is closed. A take-over whose answer was lost is announced to the other
+  windows all the same, since it may have taken their session over.
+- While an ending is reported, the window that shows the step (the prompt, the viewlet, or the
+  page) says so, with no buttons to press. A search the user starts while an ending is offered
+  again is the one left on the page; the search that follows the report is not shown over it.
 - The consent outcome and the search that follows it are said in one announcement; said
-  apart, the second replaced the first before a screen reader read it.
+  apart, the second replaced the first before a screen reader read it. Work under way
+  (recording a decision, closing a session) is said only when nothing follows it within that
+  moment, so a quick answer is not read after news already out of date. A danger notice is
+  an alert, read as it appears, and is not announced a second time.
 
 ## Known limits
 
@@ -220,6 +236,16 @@ Page rules the browser check found and now pins:
 - **Authority abbreviations** other than CPSO, used to label prescribers, are best guesses
   until conformance testing.
 - **Transaction log filters**, the patient number included, travel in the page address.
+- **Closes that cross another request.** Two races are left to Ontario Health and to the
+  next session. A window that leaves while a context request's `Patient-open` is on its way
+  reports the ending at once, which may close the session and send its `Patient-close` before
+  the open arrives; the consent targets are then not sent. (A search or an organisation
+  switch waits for the answer instead.) One that leaves while its Continue is on its way does
+  not yet know the step and reports nothing; the session lapses, or is offered for closing
+  at the user's next override. And a third window that starts a step
+  while a take-over's one `Patient-close` is on its way may, if its own `Patient-open` is
+  refused, send that close a second time. In both cases, a later `Patient-open` that is
+  refused sends the earlier session's close once more before trying again.
 - **Viewlet reloads.** The first three loads of a viewlet are recorded as its attempts; a
   **Reload** after them is not. Three loads that fail in a row end the session, and a load
   that works starts the count again.

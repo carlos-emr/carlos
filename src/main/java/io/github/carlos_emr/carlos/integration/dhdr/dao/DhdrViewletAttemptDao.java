@@ -42,6 +42,17 @@ public interface DhdrViewletAttemptDao extends AbstractDao<DhdrViewletAttempt> {
     List<DhdrViewletAttempt> findByOverrideId(Long overrideId);
 
     /**
+     * Reads the attempts for one override, as {@link #findByOverrideId(Long)} does, and locks them
+     * until the caller's transaction ends, so that two reports changing the same attempt (a block
+     * after the viewlet loaded, and its ending) are written one after the other, never over each other.
+     *
+     * @param overrideId Long the override
+     * @return List&lt;DhdrViewletAttempt&gt; ordered by attempt number, empty when there are none
+     * @since 2026-12-08
+     */
+    List<DhdrViewletAttempt> findByOverrideIdForUpdate(Long overrideId);
+
+    /**
      * Reads the highest attempt number recorded for one override.
      *
      * @param overrideId Long the override

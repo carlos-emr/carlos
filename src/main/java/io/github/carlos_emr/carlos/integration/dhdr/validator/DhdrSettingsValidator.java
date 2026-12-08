@@ -128,6 +128,13 @@ public class DhdrSettingsValidator {
     private static final Pattern TOOLBAR_KEY = Pattern.compile("^[A-Za-z0-9._:~-]+$");
     private static final Pattern WHOLE_NUMBER = Pattern.compile("^[0-9]{1,9}$");
     private static final Pattern VERSION_NUMBER = Pattern.compile("^[0-9]{1,18}$");
+    /** An IPv4 address written the one way a browser shows it: four parts of 0 to 255, no leading zeros. */
+    private static final Pattern DOTTED_QUAD = Pattern.compile(
+            "^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}$");
+    /** A last label that makes a browser read the whole host as an IPv4 address: digits, or 0x hex. */
+    private static final Pattern NUMBER_LABEL = Pattern.compile("^([0-9]+|0[xX][0-9A-Fa-f]*)$");
+    /** A punycode label, which a browser decodes and drops when it does not decode cleanly. */
+    private static final Pattern PUNYCODE_LABEL = Pattern.compile("^[xX][nN]--");
     private static final DateTimeFormatter ISO_DAY =
             DateTimeFormatter.ofPattern("uuuu-MM-dd", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
@@ -373,9 +380,10 @@ public class DhdrSettingsValidator {
     }
 
     /**
-     * Whether a stored link would be accepted by this page: an {@code https} address with a host,
-     * no user information and no space, quote, angle bracket, backslash or control character, of
-     * at most {@value #MAX_LINK_LENGTH} characters. The prescribing screen shows a coverage link
+     * Whether a stored link would be accepted by this page: an {@code https} address with a host
+     * name or plain IPv4 address, a port, if any, from 1 to 65535, no user information and no
+     * space, quote, angle bracket, backslash or control character, of at most
+     * {@value #MAX_LINK_LENGTH} characters. The prescribing screen shows a coverage link
      * only when this holds, whatever was written to the database.
      *
      * @param value String the stored address, or {@code null}
@@ -402,11 +410,36 @@ public class DhdrSettingsValidator {
         }
         try {
             URI uri = new URI(value);
-            return uri.getHost() != null && !uri.getHost().isEmpty() && uri.getRawUserInfo() == null
+            return uri.getHost() != null && isPlainHost(uri.getHost()) && uri.getRawUserInfo() == null
+                    && (uri.getPort() == -1 || (uri.getPort() >= 1 && uri.getPort() <= 65535))
                     && (link || (uri.getRawQuery() == null && uri.getRawFragment() == null));
         } catch (URISyntaxException malformed) {
             return false;
         }
+    }
+
+    /**
+     * A host the browser reads as written. {@code java.net.URI} keeps some hosts that the
+     * prescribing screen's {@code new URL()} refuses or reads as another address: a number past
+     * 4294967295, hex or short IPv4 forms, punycode that does not decode, an IPv6 zone. A link
+     * saved here that the script then dropped would leave the mandated coverage link missing
+     * without a word, so only names and plain IPv4 addresses are accepted. The cases both sides
+     * are checked against are in {@code scripts/fixtures/dhdr/rx-link-addresses.json}.
+     */
+    private static boolean isPlainHost(String host) {
+        if (host.isEmpty() || host.startsWith("[")) {
+            return false;
+        }
+        if (DOTTED_QUAD.matcher(host).matches()) {
+            return true;
+        }
+        String[] labels = (host.endsWith(".") ? host.substring(0, host.length() - 1) : host).split("\\.", -1);
+        for (String label : labels) {
+            if (label.isEmpty() || PUNYCODE_LABEL.matcher(label).find()) {
+                return false;
+            }
+        }
+        return !NUMBER_LABEL.matcher(labels[labels.length - 1]).matches();
     }
 
     private static List<FieldError> inFormOrder(List<FieldError> errors) {

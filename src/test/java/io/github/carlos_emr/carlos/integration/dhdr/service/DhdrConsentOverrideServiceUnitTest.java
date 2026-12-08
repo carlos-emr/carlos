@@ -204,6 +204,13 @@ class DhdrConsentOverrideServiceUnitTest {
                 userContextLoader, cmsEndpointResolver, contextManagement, launchResolver,
                 new PcoiViewletMessageParser(), searchService, limitResolver, CLOCK);
         connection = ready(GRANT, USABLE_UNTIL);
+        // A decision read again by number answers as the database would: the row as last written,
+        // when it is this user's and this patient's. Tests that need another answer stub their own.
+        when(loader.findOwned(anyLong(), anyString(), anyInt())).thenAnswer(call -> Optional
+                .ofNullable(rows.get(call.<Long>getArgument(0)))
+                .filter(row -> call.getArgument(1).equals(row.getProviderNo()))
+                .filter(row -> row.getDemographicNo() != null
+                        && row.getDemographicNo() == call.<Integer>getArgument(2)));
         when(gatewayService.connect(request)).thenReturn(connection);
         when(identityLoader.load(anyInt())).thenReturn(Optional.of(IDENTITY));
         when(cmsEndpointResolver.resolve(any(), any())).thenReturn(ENDPOINT);
@@ -824,6 +831,30 @@ class DhdrConsentOverrideServiceUnitTest {
         }
 
         @Test
+        @DisplayName("should answer 409 and send nothing when another take-over superseded the other session first")
+        void shouldAnswerConflict_whenAnotherTakeOverWonFirst() {
+            DhdrConsentOverride start = given(row(OVERRIDE_ID, Decision.CONTINUE));
+            DhdrConsentOverride other = otherSessionOpen(GRANT, NOW.minus(Duration.ofMinutes(10)));
+            DhdrConsentOverride takenByAnother = copy(other);
+            takenByAnother.setVersion(3L);
+            takenByAnother.setState(State.CLOSED.name());
+            takenByAnother.setFinalOutcome(FinalOutcome.SUPERSEDED.name());
+            takenByAnother.setOpenProviderNo(null);
+            rows.put(OTHER_ID, takenByAnother);
+            when(loader.findUsers(OTHER_ID, PROVIDER)).thenReturn(Optional.of(takenByAnother));
+
+            DhdrConsentStep step = continueStep(true);
+
+            assertThat(step.status()).isEqualTo(Status.CONFLICT);
+            assertThat(step.overrideId()).isEqualTo(OVERRIDE_ID);
+            verify(persister, times(1)).supersede(anyLong(), anyLong(), anyBoolean(), anyString(), any());
+            verifyNoInteractions(contextManagement);
+            verify(persister, never()).beginContext(anyLong(), anyLong(), anyLong(), anyString(), any());
+            assertThat(rows.get(OVERRIDE_ID).getFinalOutcome()).isNull();
+            assertThat(start.getFinalOutcome()).isNull();
+        }
+
+        @Test
         @DisplayName("should offer the take-over again, send nothing and keep its own step open when every take-over loses")
         void shouldOfferTakeOverAgain_whenTakeOverKeepsLosingRace() {
             DhdrConsentOverride start = given(row(OVERRIDE_ID, Decision.CONTINUE));
@@ -974,6 +1005,25 @@ class DhdrConsentOverrideServiceUnitTest {
             order.verify(launchResolver).resolve(SETTINGS, PARAMETERS, TOPIC);
             verify(persister, never()).close(anyLong(), anyLong(), any(), any(), anyString(), any());
             assertThat(rows.get(OVERRIDE_ID).getState()).isEqualTo(State.VIEWLET_READY.name());
+        }
+
+        @Test
+        @DisplayName("should send no consent targets when the step was ended while Patient-open was on its way")
+        void shouldSendNoTargets_whenStepEndedDuringPatientOpen() {
+            DhdrConsentOverride start = given(row(OVERRIDE_ID, Decision.CONTINUE));
+            DhdrConsentOverride ended = copy(start);
+            ended.setState(State.CLOSED.name());
+            ended.setFinalOutcome(FinalOutcome.CONTEXT_ABANDONED.name());
+            when(loader.findOwned(OVERRIDE_ID, PROVIDER, DEMOGRAPHIC)).thenReturn(Optional.of(start), Optional.of(ended));
+
+            DhdrConsentStep step = continueStep(false);
+
+            assertThat(step.status()).isEqualTo(Status.FINISHED);
+            assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.CONTEXT_ABANDONED);
+            verify(contextManagement).patientOpen(any(), anyString(), any(), anyInt(), any());
+            verify(contextManagement, never()).consentTargetChange(any(), anyString(), anyString(), anyInt());
+            verify(persister, never()).markViewletReady(anyLong(), anyLong(), anyString(), any());
+            verify(contextManagement, never()).patientClose(any(), anyString(), any(), anyInt(), any());
         }
 
         @Test
@@ -1481,15 +1531,20 @@ class DhdrConsentOverrideServiceUnitTest {
         }
 
         @Test
-        @DisplayName("should accept only the superseded report from a superseded decision")
-        void shouldAnswerFinished_whenSupersededDecisionReportsOtherEnding() {
-            given(supersededRow(CloseStatus.NOT_SENT));
+        @DisplayName("should take another ending reported after a take-over as the superseded window's report")
+        void shouldSendOwnClose_whenSupersededWindowReportsOtherEnding() {
+            DhdrConsentOverride row = given(supersededRow(CloseStatus.NOT_SENT));
+            when(loader.findLatestOpenedUnder(GRANT, PROVIDER, null)).thenReturn(Optional.of(row));
 
             DhdrConsentStep step = reportOutcome(Ending.MESSAGE, SUCCESS);
 
-            assertThat(step.status()).isEqualTo(Status.FINISHED);
+            assertThat(step.status()).isEqualTo(Status.OUTCOME_RECORDED);
             assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.SUPERSEDED);
-            verifyNoInteractions(attemptPersister, gatewayService, contextManagement, searchService);
+            assertThat(step.closeStatus()).isEqualTo(CloseStatus.ACKNOWLEDGED);
+            assertThat(step.search()).isNull();
+            verify(persister).recordCloseStatus(OVERRIDE_ID, CloseStatus.ACKNOWLEDGED, PROVIDER, NOW);
+            verify(persister, never()).close(anyLong(), anyLong(), any(), any(), anyString(), any());
+            verifyNoInteractions(attemptPersister, searchService);
         }
 
         @Test
@@ -1528,7 +1583,7 @@ class DhdrConsentOverrideServiceUnitTest {
 
         @ParameterizedTest
         @EnumSource(value = CloseStatus.class, names = {"ACKNOWLEDGED", "FAILED", "NOT_NEEDED"})
-        @DisplayName("should change nothing for a superseded session whose close is not recorded as not sent")
+        @DisplayName("should change nothing and say nothing of a close the take-over sent or that was not needed")
         void shouldChangeNothing_whenSupersededCloseIsNotOutstanding(CloseStatus closeStatus) {
             given(supersededRow(closeStatus));
 
@@ -1536,7 +1591,7 @@ class DhdrConsentOverrideServiceUnitTest {
 
             assertThat(step.status()).isEqualTo(Status.OUTCOME_RECORDED);
             assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.SUPERSEDED);
-            assertThat(step.closeStatus()).isEqualTo(closeStatus);
+            assertThat(step.closeStatus()).isNull();
             verifyNoInteractions(gatewayService, contextManagement, searchService);
             verify(persister, never()).claimClose(anyLong(), anyLong(), anyString(), any());
         }
@@ -1707,10 +1762,51 @@ class DhdrConsentOverrideServiceUnitTest {
             assertThat(step.status().httpStatus()).isEqualTo(409);
             assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.CONNECTION_CHANGED);
             InOrder order = inOrder(attemptPersister, persister);
-            order.verify(attemptPersister).complete(OVERRIDE_ID, SUCCESS, PROVIDER, NOW);
             order.verify(persister).close(OVERRIDE_ID, 3L, FinalOutcome.CONNECTION_CHANGED, CloseStatus.NOT_SENT,
                     PROVIDER, NOW);
+            order.verify(attemptPersister).complete(OVERRIDE_ID, SUCCESS, PROVIDER, NOW);
             verifyNoInteractions(contextManagement, searchService);
+        }
+
+        @Test
+        @DisplayName("should read the decision again and close it under another grant when only its version moved first")
+        void shouldRetryConnectionChanged_whenCloseLosesRaceToUnfinishedChange() {
+            DhdrConsentOverride ready = opened(State.VIEWLET_READY);
+            DhdrConsentOverride loaded = copy(ready);
+            loaded.setVersion(ready.getVersion() + 1);
+            loaded.setState(State.VIEWLET_OPEN.name());
+            rows.put(OVERRIDE_ID, loaded);
+            when(loader.findOwned(OVERRIDE_ID, PROVIDER, DEMOGRAPHIC))
+                    .thenReturn(Optional.of(ready), Optional.of(loaded), Optional.of(loaded));
+            when(gatewayService.connect(request)).thenReturn(ready(OTHER_GRANT, USABLE_UNTIL));
+
+            DhdrConsentStep step = reportOutcome(Ending.MESSAGE, SUCCESS);
+
+            assertThat(step.status()).isEqualTo(Status.CONNECTION_CHANGED);
+            assertThat(rows.get(OVERRIDE_ID).getFinalOutcome()).isEqualTo(FinalOutcome.CONNECTION_CHANGED.name());
+            verify(persister, times(2)).close(anyLong(), anyLong(), any(), any(), anyString(), any());
+            verify(attemptPersister, times(1)).complete(OVERRIDE_ID, SUCCESS, PROVIDER, NOW);
+            verifyNoInteractions(contextManagement, searchService);
+        }
+
+        @Test
+        @DisplayName("should answer an ending taken over while it was recorded as the superseded window's report")
+        void shouldSendOwnClose_whenTakenOverWhileEndingRecorded() {
+            DhdrConsentOverride open = opened(State.VIEWLET_OPEN);
+            DhdrConsentOverride taken = supersededRow(CloseStatus.NOT_SENT);
+            rows.put(OVERRIDE_ID, taken);
+            when(loader.findOwned(OVERRIDE_ID, PROVIDER, DEMOGRAPHIC))
+                    .thenReturn(Optional.of(open), Optional.of(taken), Optional.of(taken));
+            when(loader.findLatestOpenedUnder(GRANT, PROVIDER, null)).thenReturn(Optional.of(taken));
+            doReturn(Optional.empty()).when(persister).close(anyLong(), anyLong(), any(), any(), anyString(), any());
+
+            DhdrConsentStep step = reportOutcome(Ending.MESSAGE, SUCCESS);
+
+            assertThat(step.status()).isEqualTo(Status.OUTCOME_RECORDED);
+            assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.SUPERSEDED);
+            assertThat(step.closeStatus()).isEqualTo(CloseStatus.ACKNOWLEDGED);
+            verify(contextManagement, times(1)).patientClose(any(), anyString(), any(), anyInt(), any());
+            verifyNoInteractions(attemptPersister, searchService);
         }
 
         @Test

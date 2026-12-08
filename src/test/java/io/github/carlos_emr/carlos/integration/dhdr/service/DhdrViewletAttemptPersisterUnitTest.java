@@ -38,6 +38,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -176,7 +177,7 @@ class DhdrViewletAttemptPersisterUnitTest {
         void shouldMarkLoadedAttempt_asBlocked() {
             DhdrViewletAttempt first = attempt(1, DhdrConsentCodes.AttemptStatus.FAILED);
             DhdrViewletAttempt loaded = attempt(2, DhdrConsentCodes.AttemptStatus.LOADED);
-            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of(first, loaded));
+            when(dao.findByOverrideIdForUpdate(OVERRIDE_ID)).thenReturn(List.of(first, loaded));
 
             assertThat(persister.blockAfterLoad(blocked(2), PROVIDER, NOW)).isTrue();
 
@@ -190,10 +191,26 @@ class DhdrViewletAttemptPersisterUnitTest {
         }
 
         @Test
+        @DisplayName("should keep the block on an attempt whose ending was recorded first, with the codes it returned")
+        void shouldMarkCompletedAttempt_asBlocked() {
+            DhdrViewletAttempt completed = attempt(1, DhdrConsentCodes.AttemptStatus.COMPLETED);
+            completed.setReturnCodes("FAKE-CODE");
+            when(dao.findByOverrideIdForUpdate(OVERRIDE_ID)).thenReturn(List.of(completed));
+
+            assertThat(persister.blockAfterLoad(blocked(1), PROVIDER, NOW)).isTrue();
+
+            assertThat(completed.getStatus()).isEqualTo("BLOCKED");
+            assertThat(completed.getBlockedOrigin()).isEqualTo("https://outside.fake.example");
+            assertThat(completed.getReturnCodes()).isEqualTo("FAKE-CODE");
+            verify(dao, never()).findByOverrideId(anyLong());
+            verify(dao).flush();
+        }
+
+        @Test
         @DisplayName("should change nothing when the attempt with that number did not load")
         void shouldLeaveAttempt_whenItDidNotLoad() {
             DhdrViewletAttempt failed = attempt(1, DhdrConsentCodes.AttemptStatus.FAILED);
-            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of(failed));
+            when(dao.findByOverrideIdForUpdate(OVERRIDE_ID)).thenReturn(List.of(failed));
 
             assertThat(persister.blockAfterLoad(blocked(1), PROVIDER, NOW)).isFalse();
 
@@ -229,7 +246,7 @@ class DhdrViewletAttemptPersisterUnitTest {
         @Test
         @DisplayName("should answer false and write nothing when no attempt was recorded")
         void shouldReturnFalse_whenNoAttemptRecorded() {
-            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of());
+            when(dao.findByOverrideIdForUpdate(OVERRIDE_ID)).thenReturn(List.of());
 
             boolean completed = persister.complete(OVERRIDE_ID, codes("OK1", "ERR1", "UT1"), PROVIDER, NOW);
 
@@ -243,7 +260,7 @@ class DhdrViewletAttemptPersisterUnitTest {
             DhdrViewletAttempt first = attempt(1, DhdrConsentCodes.AttemptStatus.FAILED, EARLIER);
             DhdrViewletAttempt second = attempt(2, DhdrConsentCodes.AttemptStatus.FAILED, EARLIER);
             DhdrViewletAttempt latest = attempt(3, DhdrConsentCodes.AttemptStatus.LOADED, null);
-            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of(first, latest, second));
+            when(dao.findByOverrideIdForUpdate(OVERRIDE_ID)).thenReturn(List.of(first, latest, second));
 
             boolean completed = persister.complete(OVERRIDE_ID, codes("OK1", "ERR1", "UT1"), PROVIDER, NOW);
 
@@ -265,7 +282,7 @@ class DhdrViewletAttemptPersisterUnitTest {
         @DisplayName("should keep a failed latest attempt's status and end time and still record the codes")
         void shouldKeepFailedStatus_whenLatestNotLoaded() {
             DhdrViewletAttempt latest = attempt(2, DhdrConsentCodes.AttemptStatus.FAILED, EARLIER);
-            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of(
+            when(dao.findByOverrideIdForUpdate(OVERRIDE_ID)).thenReturn(List.of(
                     attempt(1, DhdrConsentCodes.AttemptStatus.FAILED, EARLIER), latest));
 
             boolean completed = persister.complete(OVERRIDE_ID, codes("OK1", "ERR1", "UT1"), PROVIDER, NOW);
@@ -283,7 +300,7 @@ class DhdrViewletAttemptPersisterUnitTest {
         @DisplayName("should keep a blocked latest attempt's status")
         void shouldKeepBlockedStatus_whenLatestBlocked() {
             DhdrViewletAttempt latest = attempt(1, DhdrConsentCodes.AttemptStatus.BLOCKED, EARLIER);
-            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of(latest));
+            when(dao.findByOverrideIdForUpdate(OVERRIDE_ID)).thenReturn(List.of(latest));
 
             assertThat(persister.complete(OVERRIDE_ID, PcoiViewletMessage.NONE, PROVIDER, NOW)).isTrue();
 
@@ -296,7 +313,7 @@ class DhdrViewletAttemptPersisterUnitTest {
         void shouldKeepRecordedCodes_whenMessageEmpty() {
             DhdrViewletAttempt latest = attempt(1, DhdrConsentCodes.AttemptStatus.LOADED, null);
             latest.setReturnCodes("S:EARLIER");
-            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of(latest));
+            when(dao.findByOverrideIdForUpdate(OVERRIDE_ID)).thenReturn(List.of(latest));
 
             boolean completed = persister.complete(OVERRIDE_ID, PcoiViewletMessage.NONE, PROVIDER, NOW);
 
@@ -311,7 +328,7 @@ class DhdrViewletAttemptPersisterUnitTest {
         @DisplayName("should cut return codes longer than their column to 1024 characters")
         void shouldCutReturnCodes_toColumnLength() {
             DhdrViewletAttempt latest = attempt(1, DhdrConsentCodes.AttemptStatus.LOADED, null);
-            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of(latest));
+            when(dao.findByOverrideIdForUpdate(OVERRIDE_ID)).thenReturn(List.of(latest));
             PcoiViewletMessage message = new PcoiViewletMessage(List.of("A".repeat(1100)), List.of(), List.of(), 0);
 
             persister.complete(OVERRIDE_ID, message, PROVIDER, NOW);
@@ -326,7 +343,7 @@ class DhdrViewletAttemptPersisterUnitTest {
         @DisplayName("should keep return codes whole when they fill the column exactly")
         void shouldKeepReturnCodesWhole_atColumnLength() {
             DhdrViewletAttempt latest = attempt(1, DhdrConsentCodes.AttemptStatus.LOADED, null);
-            when(dao.findByOverrideId(OVERRIDE_ID)).thenReturn(List.of(latest));
+            when(dao.findByOverrideIdForUpdate(OVERRIDE_ID)).thenReturn(List.of(latest));
             PcoiViewletMessage message = new PcoiViewletMessage(List.of("B".repeat(1022)), List.of(), List.of(), 0);
 
             persister.complete(OVERRIDE_ID, message, PROVIDER, NOW);

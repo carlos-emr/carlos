@@ -615,14 +615,30 @@ class Reply {
   }
 }
 
-/** Sends a consent route's answer: a body, a Reply, or a function that answers by itself. */
+/** DhdrConsentStep.Status.httpStatus(), read from its source: the status each step is answered with. */
+const STEP_HTTP_STATUS = (() => {
+  const body = /public int httpStatus\(\) \{([\s\S]*?)\n {8}\}/.exec(javaSource('dto/DhdrConsentStep.java'));
+  assert(body, 'DhdrConsentStep.Status.httpStatus() is no longer where this check reads it');
+  assert(/default -> 200;/.test(body[1]), 'DhdrConsentStep.Status.httpStatus() no longer answers 200 by default');
+  const codes = {};
+  for (const match of body[1].matchAll(/case ([A-Z_, ]+) -> (\d{3});/g)) {
+    for (const name of match[1].split(',')) codes[name.trim()] = Number(match[2]);
+  }
+  assert(Object.keys(codes).length, 'DhdrConsentStep.Status.httpStatus() names no status');
+  return codes;
+})();
+
+/**
+ * Sends a consent route's answer: a step, sent with the HTTP status the action gives it; a
+ * Reply; or a function that answers by itself.
+ */
 function answer(response, value) {
   if (typeof value === 'function') {
     value(response);
   } else if (value instanceof Reply) {
     sendJson(response, value.body, value.status);
   } else {
-    sendJson(response, value);
+    sendJson(response, value, STEP_HTTP_STATUS[value.status] || 200);
   }
 }
 
@@ -652,6 +668,43 @@ function gate() {
 function sendHtml(response, html, headers = {}, status = 200) {
   response.writeHead(status, {'Content-Type': 'text/html;charset=UTF-8', 'Cache-Control': 'no-store', ...headers});
   response.end(html);
+}
+
+/**
+ * dhdr/viewletOutcome's answer when a case sets none: what DhdrConsentOverrideService.recordOutcome
+ * and DhdrConsentStepViewModelAssembler answer for each ending. Only an outcome the viewlet
+ * returned itself brings a search; the others leave Search again.
+ */
+function recordedOutcome(params) {
+  const ending = params.ending[0];
+  const overrideRef = params.overrideRef[0];
+  const recorded = (values) => consentStep({status: 'OUTCOME_RECORDED', overrideRef, decision: 'CONTINUE', ...values});
+  switch (ending) {
+    case 'MESSAGE':
+      if (params.errorCode && !params.successCode) {
+        return recorded({finalOutcome: 'VIEWLET_ERROR', level: 'danger',
+          message: label('dhdr.history.consent.msg.outcome.VIEWLET_ERROR'), search: searchResult()});
+      }
+      return recorded({finalOutcome: 'OVERRIDE_REPORTED', level: 'success', message: 'FAKE consent session closed',
+        search: searchResult()});
+    case 'CLOSED_NO_MESSAGE':
+      return recorded({finalOutcome: 'NO_RESULT_REPORTED', level: 'info',
+        message: label('dhdr.history.consent.msg.outcome.NO_RESULT_REPORTED'), search: searchResult()});
+    case 'CONTEXT_ABANDONED':
+      return recorded({finalOutcome: 'CONTEXT_ABANDONED', level: 'info', message: MANDATED.consentCancelled,
+        toast: true});
+    case 'NOT_LOADED':
+    case 'ORGANISATION_SWITCH':
+    case 'SUPERSEDED': {
+      const outcome = ending === 'NOT_LOADED' ? 'VIEWLET_NOT_LOADED' : ending;
+      return recorded({finalOutcome: outcome, level: 'warning',
+        message: label(`dhdr.history.consent.msg.outcome.${outcome}`), actions: ['SEARCH_AGAIN']});
+    }
+    case 'WINDOW_LEFT':
+      return recorded({finalOutcome: 'WINDOW_LEFT', level: 'info', message: ''});
+    default:
+      throw new Error(`no fixture answer for the ending ${ending}`);
+  }
 }
 
 const state = {
@@ -762,12 +815,10 @@ async function appHandler(request, response) {
         : consentStep({status: 'ATTEMPT_RECORDED', overrideRef: params.overrideRef[0]}));
       return;
     case 'dhdr/viewletOutcome':
-      answer(response, state.outcomeReply ? state.outcomeReply(params)
-        : consentStep({status: 'OUTCOME_RECORDED', overrideRef: params.overrideRef[0], level: 'success',
-          message: 'FAKE consent session closed', search: searchResult()}));
+      answer(response, state.outcomeReply ? state.outcomeReply(params) : recordedOutcome(params));
       return;
     case 'dhdr/consentSession':
-      sendJson(response, consentStep({status: state.sessionStatus, overrideRef: params.overrideRef[0]}));
+      answer(response, consentStep({status: state.sessionStatus, overrideRef: params.overrideRef[0]}));
       return;
     default:
       state.notFound.push(url.pathname);
@@ -1391,13 +1442,23 @@ async function run(browser) {
         await tryAgain.waitFor();
         await consent.locator('#dhdrViewletModal').waitFor({state: 'hidden'});
         assert.deepEqual(outcomes('ovr-again'), ['ORGANISATION_SWITCH']);
-        // Try again sends the same ending.
+        // Try again sends the same ending. While it is on its way the notice says so, with no
+        // buttons; its failure brings a new Try again.
+        const retried = gate();
+        state.outcomeReply = () => (response) => retried.opened.then(() => answer(response, consentFailure('INTERNAL_ERROR')));
         await tryAgain.click();
         await until(() => outcomes('ovr-again').length === 2, 'the report sent again');
+        await consent.waitForFunction((words) => document.getElementById('dhdrConsentNotices').textContent.includes(words),
+          label('dhdr.history.consent.label.ending'));
+        assert.equal(await consent.locator('#dhdrConsentNotices [data-consent-action]').count(), 0);
+        // Said by itself while nothing follows it; a quick answer would replace it (the viewlet case).
+        await consent.waitForFunction((words) => document.getElementById('dhdrAnnouncer').textContent === words,
+          label('dhdr.history.consent.label.ending'));
+        retried.open();
         await tryAgain.waitFor();
         // Another search sends it by itself, and the prompt that search brings waits for its answer.
         const held = gate();
-        state.outcomeReply = (params) => (response) => held.opened.then(() => sendJson(response, consentStep({
+        state.outcomeReply = (params) => (response) => held.opened.then(() => answer(response, consentStep({
           status: 'OUTCOME_RECORDED', overrideRef: params.overrideRef[0], decision: 'CONTINUE', level: 'warning',
           message: 'FAKE organisation changed', actions: ['SEARCH_AGAIN']})));
         state.searchReplies.push(searchResult({outcome: 'CONSENT_BLOCKED', consentBlocked: true, searchRef: 'ref-next'}));
@@ -1426,7 +1487,7 @@ async function run(browser) {
       const held = gate();
       let answered = false;
       state.attemptReply = (params) => (response) => held.opened.then(() => {
-        sendJson(response, consentStep({status: 'FINISHED', overrideRef: params.overrideRef[0], level: 'warning',
+        answer(response, consentStep({status: 'FINISHED', overrideRef: params.overrideRef[0], level: 'warning',
           message: 'FAKE finished elsewhere', actions: ['SEARCH_AGAIN']}));
         answered = true;
       });
@@ -1451,10 +1512,191 @@ async function run(browser) {
         await consent.locator('[data-consent-decision="CANCEL"]').click();
         await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
         assert.deepEqual(calls('dhdr/consentDecision').at(-1).params.searchRef, ['ref-late-next']);
-        consoleWatch.assertClean();
+        consoleWatch.assertClean([/status of 409/]); // the late FINISHED answer
       } finally {
         state.attemptReply = null;
         state.outcomeReply = null;
+      }
+      await consent.close();
+    });
+
+    const blockedSearch = (searchRef) => searchResult({outcome: 'CONSENT_BLOCKED', consentBlocked: true, searchRef});
+    const recordedDecision = (wording) => (params) => consentStep({status: 'DECISION_RECORDED',
+      decision: params.decision[0], level: 'info', message: wording, toast: true});
+    const held = (gateHeld, body) => () => (response) => gateHeld.opened.then(() => answer(response, body()));
+
+    await check('a prompt that comes while a Continue is on its way waits; the viewlet still opens', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context);
+      const decision = gate();
+      try {
+        state.searchReplies.push(blockedSearch('ref-held'));
+        state.decisionReply = held(decision, () => viewletReady('ovr-held'));
+        await search(consent);
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'visible'});
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        await until(() => calls('dhdr/consentDecision').some((call) => call.params.searchRef[0] === 'ref-held'),
+          'the decision');
+        // Another block reaches the page while the answer is on its way. Replacing the step would
+        // drop the answer, and the session it opens would be neither shown nor closed.
+        await consent.evaluate(() => document.getElementById('dhdrPage').dispatchEvent(
+          new CustomEvent('dhdr:consentBlocked', {detail: {searchRef: 'ref-waiting'}})));
+        decision.open();
+        await consent.locator('#dhdrViewletModal').waitFor({state: 'visible'});
+        await until(() => attempts('ovr-held').length === 1, 'the load record');
+        // The step ends with no search after it, so the prompt that waited opens.
+        const picker = await context.newPage();
+        await picker.goto(`${appOrigin}${CONTEXT}/dhdr/resume`);
+        await picker.evaluate((name) => new BroadcastChannel(name).postMessage('organisation-switch'),
+          `carlos_oneid_organisation_${CONTEXT}`);
+        await picker.close();
+        await until(() => outcomes('ovr-held').length === 1, 'the organisation switch report');
+        assert.deepEqual(outcomes('ovr-held'), ['ORGANISATION_SWITCH']);
+        await consent.locator('#dhdrViewletModal').waitFor({state: 'hidden'});
+        await consent.locator('[data-consent-decision="REFUSE"]').waitFor({state: 'visible'});
+        assert((await consent.locator('#dhdrConsentNotices').textContent())
+          .includes(label('dhdr.history.consent.msg.outcome.ORGANISATION_SWITCH')));
+        state.decisionReply = recordedDecision(MANDATED.consentRefused);
+        await consent.locator('[data-consent-decision="REFUSE"]').click();
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
+        assert.deepEqual(calls('dhdr/consentDecision').at(-1).params.searchRef, ['ref-waiting']);
+        consoleWatch.assertClean();
+      } finally {
+        decision.open();
+      }
+      await consent.close();
+    });
+
+    await check('a search started while a Continue is on its way ends that step once it is answered', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context);
+      const decision = gate();
+      try {
+        state.searchReplies.push(blockedSearch('ref-before'));
+        state.decisionReply = held(decision, () => viewletReady('ovr-deferred'));
+        await search(consent);
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'visible'});
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        await until(() => calls('dhdr/consentDecision').some((call) => call.params.searchRef[0] === 'ref-before'),
+          'the decision');
+        // The page's own search (the prompt covers its button), still blocked.
+        state.searchReplies.push(blockedSearch('ref-after'));
+        const searches = calls('dhdr/search').length;
+        await consent.evaluate(() => {
+          window.CarlosDhdrHistory.search(window.CarlosDhdrHistory.currentPeriod());
+        });
+        await until(() => calls('dhdr/search').length === searches + 1, 'the second search');
+        await consent.waitForFunction(() => document.getElementById('dhdrSearching').hidden);
+        await consent.waitForTimeout(300);
+        assert.deepEqual(outcomes('ovr-deferred'), [], 'the ending overtook the decision it ends');
+        decision.open();
+        await until(() => outcomes('ovr-deferred').length === 1, 'the ending reported after the answer');
+        assert.deepEqual(outcomes('ovr-deferred'), ['CONTEXT_ABANDONED']);
+        // The step's viewlet never opens; the prompt for the newer search does.
+        await consent.locator('#dhdrConsentToast').waitFor({state: 'visible'});
+        await consent.locator('[data-consent-decision="REFUSE"]').waitFor({state: 'visible'});
+        assert.equal(await consent.locator('#dhdrViewletModal').isVisible(), false);
+        assert.equal(await consent.locator('#dhdrViewletFrameBox iframe').count(), 0);
+        assert.deepEqual(attempts('ovr-deferred'), []);
+        state.decisionReply = recordedDecision(MANDATED.consentRefused);
+        await consent.locator('[data-consent-decision="REFUSE"]').click();
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
+        assert.deepEqual(calls('dhdr/consentDecision').at(-1).params.searchRef, ['ref-after']);
+        consoleWatch.assertClean();
+      } finally {
+        decision.open();
+      }
+      await consent.close();
+    });
+
+    await check('a Continue whose answer failed, then Cancel, closes the session it recorded', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context);
+      state.searchReplies.push(blockedSearch('ref-lost'));
+      state.decisionReply = () => consentFailure('INTERNAL_ERROR');
+      await search(consent);
+      await consent.locator('#dhdrConsentModal').waitFor({state: 'visible'});
+      await consent.locator('[data-consent-decision="CONTINUE"]').click();
+      await consent.waitForFunction((words) => document.getElementById('dhdrConsentNotice').textContent.includes(words),
+        label('dhdr.history.consent.msg.INTERNAL_ERROR'));
+      // The Continue was recorded all the same: Cancel finds it, and the step it began is ended
+      // and reported, so a session it may have opened is closed.
+      state.decisionReply = () => consentStep({status: 'CONFLICT', overrideRef: 'ovr-lost', decision: 'CONTINUE',
+        level: 'warning', message: label('dhdr.history.consent.msg.CONFLICT'), actions: ['SEARCH_AGAIN']});
+      await consent.locator('[data-consent-decision="CANCEL"]').click();
+      await until(() => outcomes('ovr-lost').length === 1, 'the ending of the recorded Continue');
+      assert.deepEqual(outcomes('ovr-lost'), ['CONTEXT_ABANDONED']);
+      assert.deepEqual(calls('dhdr/consentDecision').at(-1).params.decision, ['CANCEL']);
+      await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
+      await consent.locator('#dhdrConsentToast').waitFor({state: 'visible'});
+      assert.equal(await consent.locator('#dhdrConsentToastText').textContent(), MANDATED.consentCancelled);
+      consoleWatch.assertClean([/status of 503/, /status of 409/]);
+      await consent.close();
+    });
+
+    await check('a search while an ending is offered again keeps its own result', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context);
+      const report = gate();
+      try {
+        await openViewlet(consent, 'ovr-newer');
+        await until(() => attempts('ovr-newer').length === 1, 'the load record');
+        state.outcomeReply = () => consentFailure('INTERNAL_ERROR');
+        await viewletFrame(consent).evaluate((message) => window.parent.postMessage(message, '*'), viewletMessage());
+        await consent.locator('#dhdrConsentNotices [data-consent-action="TRY_AGAIN"]').waitFor();
+        // The user searches: the report goes again with it, and the search that follows the
+        // report, which is older than the user's, is not shown over it.
+        state.outcomeReply = held(report, () => consentStep({status: 'OUTCOME_RECORDED', overrideRef: 'ovr-newer',
+          decision: 'CONTINUE', finalOutcome: 'OVERRIDE_REPORTED', level: 'success', message: 'FAKE consent session closed',
+          search: searchResult({periodText: 'FAKE period: after the report'})}));
+        state.searchReplies.push(searchResult({periodText: 'FAKE period: the user\'s search'}));
+        await search(consent);
+        await until(() => outcomes('ovr-newer').length === 2, 'the report sent with the search');
+        await consent.locator('#dhdrResults').waitFor({state: 'visible'});
+        assert.equal(await consent.locator('#dhdrPeriodText').textContent(), 'FAKE period: the user\'s search');
+        report.open();
+        await consent.waitForFunction(() => document.getElementById('dhdrConsentNotices').textContent
+          .includes('FAKE consent session closed'));
+        assert.equal(await consent.locator('#dhdrPeriodText').textContent(), 'FAKE period: the user\'s search');
+        assert.deepEqual(outcomes('ovr-newer'), ['MESSAGE', 'MESSAGE']);
+        consoleWatch.assertClean([/status of 503/]);
+      } finally {
+        report.open();
+        state.outcomeReply = null;
+      }
+      await consent.close();
+    });
+
+    await check('no session check while a take-over is on its way', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context, {clock: true});
+      const takeOver = gate();
+      try {
+        state.searchReplies.push(blockedSearch('ref-hold-over'));
+        state.decisionReply = () => consentStep({status: 'OTHER_SESSION_OPEN', overrideRef: 'ovr-hold-over',
+          decision: 'CONTINUE', level: 'warning', message: 'FAKE another window has a consent session open',
+          actions: ['TAKE_OVER', 'CANCEL']});
+        await search(consent);
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        const button = consent.locator('#dhdrConsentNotice [data-consent-action="TAKE_OVER"]');
+        await button.waitFor();
+        state.contextReply = held(takeOver, () => viewletReady('ovr-hold-over'));
+        await button.click();
+        await until(() => calls('dhdr/consentContext').some((call) => call.params.overrideRef[0] === 'ovr-hold-over'),
+          'the take-over');
+        // The poll's answer could end the step while the take-over's own answer is still to come.
+        const polls = () => calls('dhdr/consentSession').filter((call) => call.params.overrideRef[0] === 'ovr-hold-over');
+        const seen = polls().length;
+        await consent.clock.fastForward(31000);
+        await consent.waitForTimeout(300);
+        assert.equal(polls().length, seen, 'the page checked the session while its take-over was on its way');
+        takeOver.open();
+        await consent.locator('#dhdrViewletModal').waitFor({state: 'visible'});
+        await until(() => attempts('ovr-hold-over').length === 1, 'the load record');
+        await consent.clock.fastForward(15000);
+        await until(() => polls().length === seen + 1, 'the session check once the answer came');
+        await consent.locator('#dhdrViewletClose').click();
+        await until(() => outcomes('ovr-hold-over').length === 1, 'the close report');
+        assert.deepEqual(outcomes('ovr-hold-over'), ['CLOSED_NO_MESSAGE']);
+        consoleWatch.assertClean();
+      } finally {
+        takeOver.open();
+        state.contextReply = null;
       }
       await consent.close();
     });

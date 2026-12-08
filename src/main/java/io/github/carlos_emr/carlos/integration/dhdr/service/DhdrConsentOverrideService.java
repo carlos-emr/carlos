@@ -375,9 +375,16 @@ public class DhdrConsentOverrideService {
             Optional<DhdrConsentOverride> superseded = unlessStale(() -> persister.supersede(taken.getId(),
                     taken.getVersion(), closeBeingSent, providerNo, now));
             if (superseded.isEmpty()) {
-                // The other session changed first: its viewlet reported, it finished, or another
-                // take-over won. Nothing was sent; read both again and decide afresh. This step is
-                // left open either way, so the page can still offer the take-over.
+                // The other session changed first. When another take-over won, of two at once only
+                // one proceeds (section 6.2): this one is answered 409 and sends nothing. Otherwise
+                // its viewlet reported or it finished on its own; nothing was sent, so read both
+                // again and decide afresh. This step is left open either way.
+                boolean takenByAnother = loader.findUsers(taken.getId(), providerNo)
+                        .map(again -> DhdrConsentCodes.FinalOutcome.SUPERSEDED.name().equals(again.getFinalOutcome()))
+                        .orElse(false);
+                if (takenByAnother) {
+                    return conflict(start);
+                }
                 if (raceRetries > 0) {
                     return loader.findOwned(start.getId(), providerNo, start.getDemographicNo())
                             .map(fresh -> proceed(request, providerNo, locale, availability, fresh, true,
@@ -459,6 +466,13 @@ public class DhdrConsentOverrideService {
         }
         if (!open.isAcknowledged()) {
             return contextFailed(scope, row, open, supersededClose, providerNo);
+        }
+        // The page may have ended the step while Patient-open was on its way (a new search, the
+        // window leaving): that request closed the session and sent its close, so the consent
+        // targets are not sent for a session that is over.
+        Optional<DhdrConsentOverride> still = loader.findOwned(row.getId(), providerNo, demographicNo);
+        if (still.isEmpty() || still.get().getFinalOutcome() != null) {
+            return still.map(this::finished).orElseGet(DhdrConsentStep::notFound).withSupersededClose(supersededClose);
         }
 
         CmsEventResult targets = contextManagement.consentTargetChange(scope, topic,
@@ -685,8 +699,9 @@ public class DhdrConsentOverrideService {
         DhdrConsentOverride row = found.get();
         Instant now = clock.instant();
         if (row.getFinalOutcome() != null) {
-            if (DhdrConsentCodes.FinalOutcome.SUPERSEDED.name().equals(row.getFinalOutcome())
-                    && command.ending() == DhdrConsentCodes.Ending.SUPERSEDED) {
+            if (DhdrConsentCodes.FinalOutcome.SUPERSEDED.name().equals(row.getFinalOutcome())) {
+                // Whatever ending the window reports, it may be the only one that can still send
+                // the close: its report can cross the take-over, or be sent again after it.
                 return closeFromSupersededWindow(request, providerNo, availability, row, now);
             }
             return finished(row);
@@ -709,26 +724,19 @@ public class DhdrConsentOverrideService {
                 && row.getGrantId() == connection.context().grantId();
         if (connection.isReady() && row.getGrantId() != null && !sameGrant && searchFollows) {
             // A viewlet result reported under another grant: the step does not continue (section 6.2).
+            Optional<DhdrConsentOverride> changed = close(row, DhdrConsentCodes.FinalOutcome.CONNECTION_CHANGED,
+                    DhdrConsentOverridePersister.neededClose(row), providerNo, now);
+            if (changed.isEmpty()) {
+                return afterStaleEnding(request, providerNo, availability, command, raceRetries);
+            }
             attemptPersister.complete(row.getId(), command.message(), providerNo, now);
-            return connectionChanged(row, providerNo, now);
+            return connectionChangedStep(changed.get());
         }
 
         DhdrConsentCodes.CloseStatus closeStatus = DhdrConsentOverridePersister.neededClose(row);
         Optional<DhdrConsentOverride> closed = close(row, outcome, closeStatus, providerNo, now);
         if (closed.isEmpty()) {
-            Optional<DhdrConsentOverride> current = loader.findOwned(command.overrideId(), providerNo,
-                    command.demographicNo());
-            if (current.isPresent() && current.get().getFinalOutcome() == null) {
-                // Another request moved the row on without finishing it: the viewlet's load report,
-                // or a context request still under way. This ending is reported again on the row as
-                // it is now; were it answered as finished, the page would stop reporting, and the
-                // session would stay open with its close unsent and no search after it.
-                if (raceRetries > 0) {
-                    return recordOutcome(request, providerNo, availability, command, raceRetries - 1);
-                }
-                throw new IllegalStateException("The consent decision kept changing while its ending was recorded");
-            }
-            return current.map(this::finished).orElseGet(DhdrConsentStep::notFound);
+            return afterStaleEnding(request, providerNo, availability, command, raceRetries);
         }
         attemptPersister.complete(row.getId(), command.message(), providerNo, now);
 
@@ -754,19 +762,47 @@ public class DhdrConsentOverrideService {
     }
 
     /**
-     * The one report a superseded decision still accepts. Its close is sent once when it is
+     * An ending whose close lost a race: the row is read again. When another request moved it on
+     * without finishing it (the viewlet's load report, or a context request still under way), the
+     * ending is reported again on the row as it is now; were it answered as finished, the page
+     * would stop reporting, and the session would stay open with its close unsent and no search
+     * after it. A row another request finished is answered as finished.
+     */
+    private DhdrConsentStep afterStaleEnding(HttpServletRequest request, String providerNo,
+            DhdrAvailability availability, DhdrViewletOutcomeCommand command, int raceRetries) {
+        Optional<DhdrConsentOverride> current = loader.findOwned(command.overrideId(), providerNo,
+                command.demographicNo());
+        if (current.isPresent() && current.get().getFinalOutcome() == null) {
+            if (raceRetries > 0) {
+                return recordOutcome(request, providerNo, availability, command, raceRetries - 1);
+            }
+            throw new IllegalStateException("The consent decision kept changing while its ending was recorded");
+        }
+        if (current.isPresent() && DhdrConsentCodes.FinalOutcome.SUPERSEDED.name().equals(current.get().getFinalOutcome())) {
+            // Taken over while this ending was being recorded: answered as the superseded window's report.
+            return recordOutcome(request, providerNo, availability, command, 0);
+        }
+        return current.map(this::finished).orElseGet(DhdrConsentStep::notFound);
+    }
+
+    /**
+     * The answer to any ending reported for a superseded decision. Its close is sent once when it is
      * recorded as not sent, the session ran under the grant this request runs under, and it is
      * the user's latest session opened under that grant, so the topic cannot hold a later patient.
      */
     private DhdrConsentStep closeFromSupersededWindow(HttpServletRequest request, String providerNo,
             DhdrAvailability availability, DhdrConsentOverride row, Instant now) {
         DhdrConsentCodes.CloseStatus current = closeStatusOf(row);
-        DhdrConsentStep unchanged = DhdrConsentStep.of(DhdrConsentStep.Status.OUTCOME_RECORDED, row.getId())
+        DhdrConsentStep answer = DhdrConsentStep.of(DhdrConsentStep.Status.OUTCOME_RECORDED, row.getId())
                 .withDecision(DhdrConsentCodes.Decision.CONTINUE)
-                .withFinalOutcome(DhdrConsentCodes.FinalOutcome.SUPERSEDED)
-                .withOutcome(current, PcoiViewletMessage.NONE, null);
-        if (current != DhdrConsentCodes.CloseStatus.NOT_SENT || row.getGrantId() == null || row.getHubTopic() == null
-                || !availability.isAvailable()) {
+                .withFinalOutcome(DhdrConsentCodes.FinalOutcome.SUPERSEDED);
+        if (current != DhdrConsentCodes.CloseStatus.NOT_SENT) {
+            // None was needed, or the take-over sent it and its own window says what became of it:
+            // FAILED can still mean on its way, so this window says nothing about the close.
+            return answer.withOutcome(null, PcoiViewletMessage.NONE, null);
+        }
+        DhdrConsentStep unchanged = answer.withOutcome(current, PcoiViewletMessage.NONE, null);
+        if (row.getGrantId() == null || row.getHubTopic() == null || !availability.isAvailable()) {
             return unchanged;
         }
         DhdrConnection connection = gatewayService.connect(request);
@@ -977,10 +1013,14 @@ public class DhdrConsentOverrideService {
     private DhdrConsentStep connectionChanged(DhdrConsentOverride row, String providerNo, Instant now) {
         return close(row, DhdrConsentCodes.FinalOutcome.CONNECTION_CHANGED,
                 DhdrConsentOverridePersister.neededClose(row), providerNo, now)
-                .map(closed -> DhdrConsentStep.of(DhdrConsentStep.Status.CONNECTION_CHANGED, closed.getId())
-                        .withDecision(DhdrConsentCodes.Decision.CONTINUE)
-                        .withFinalOutcome(DhdrConsentCodes.FinalOutcome.CONNECTION_CHANGED))
+                .map(DhdrConsentOverrideService::connectionChangedStep)
                 .orElseGet(() -> conflict(row));
+    }
+
+    private static DhdrConsentStep connectionChangedStep(DhdrConsentOverride closed) {
+        return DhdrConsentStep.of(DhdrConsentStep.Status.CONNECTION_CHANGED, closed.getId())
+                .withDecision(DhdrConsentCodes.Decision.CONTINUE)
+                .withFinalOutcome(DhdrConsentCodes.FinalOutcome.CONNECTION_CHANGED);
     }
 
     private DhdrConsentStep recorded(DhdrConsentOverride row) {

@@ -86,7 +86,12 @@ public class DhdrAuditFilterValidator {
      */
     private static final LocalDate LATEST = LocalDate.of(9999, 12, 30);
     private static final Pattern WHOLE_NUMBER = Pattern.compile("^[0-9]{1,9}$");
-    private static final Pattern LAST_NAME_TEXT = Pattern.compile("^[\\p{L}\\p{M}][\\p{L}\\p{M} '.\\-]*$");
+    /**
+     * A name begins with a letter; it may hold the marks of an accented letter, spaces, hyphens,
+     * periods, and an apostrophe typed plainly or, as many keyboards and phones type it, curly
+     * (U+2019). Nothing that widens the database's {@code LIKE}: no {@code %} and no {@code _}.
+     */
+    private static final Pattern LAST_NAME_TEXT = Pattern.compile("^\\p{L}[\\p{L}\\p{M} '\u2019.\\-]*$");
     private static final Pattern PROVIDER = Pattern.compile("^-?[A-Za-z0-9]{1,6}$");
     private static final Pattern OUTCOME_CODE = Pattern.compile("^[A-Z][A-Z0-9_]{0,39}$");
     private static final Pattern REFERENCE_TEXT = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$");

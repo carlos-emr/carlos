@@ -37,8 +37,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Clock;
@@ -212,21 +210,21 @@ class DhdrConsentReportLoaderUnitTest {
         }
 
         @Test
-        @DisplayName("should keep the numbered patient when its last name begins with the name given, without a name search")
+        @DisplayName("should keep the numbered patient when the database finds its last name begins with the name given")
         void shouldKeepNumberedPatient_whenLastNameMatches() {
-            when(demographicDao.getDemographicById(90002)).thenReturn(match(90002));
+            when(demographicDao.isLastNameStartingWith(90002, "fake-pat")).thenReturn(true);
 
             loader.load(command(null, null, 90002, "fake-pat", 0));
 
             assertThat(patientsCounted()).containsExactly(90002);
+            verify(demographicDao).isLastNameStartingWith(90002, "fake-pat");
             verify(demographicDao, never()).searchDemographicByName(any(), anyInt(), anyInt(), any(), eq(true));
         }
 
         @Test
         @DisplayName("should pass an empty patient list, which matches nothing, when the numbered patient has another name")
         void shouldPassEmptyPatients_whenNumberedPatientNamedOtherwise() {
-            when(demographicDao.getDemographicById(90009)).thenReturn(patient(90009, "FAKE-First", "FAKE-Other", null,
-                    null));
+            when(demographicDao.isLastNameStartingWith(90009, LAST_NAME)).thenReturn(false);
             when(overrideDao.countReport(any(), any(), any())).thenReturn(0L);
 
             DhdrConsentReport report = loader.load(command(null, null, 90009, LAST_NAME, 0));
@@ -250,30 +248,12 @@ class DhdrConsentReportLoaderUnitTest {
         void shouldUseNumber_whenNameAloneWouldMatchTooMany() {
             when(demographicDao.searchDemographicByName(eq("F"), anyInt(), anyInt(), any(), eq(true)))
                     .thenReturn(matches(DhdrConsentReportLoader.MAX_NAME_MATCHES + 1));
-            when(demographicDao.getDemographicById(90123)).thenReturn(match(90123));
+            when(demographicDao.isLastNameStartingWith(90123, "F")).thenReturn(true);
 
             DhdrConsentReport report = loader.load(command(null, null, 90123, "F", 0));
 
             assertThat(report.tooManyNames()).isFalse();
             assertThat(patientsCounted()).containsExactly(90123);
-        }
-
-        @ParameterizedTest
-        @CsvSource(quoteCharacter = '"', value = {"FAKE-L\u00e9v\u00eaque,fake-leve,true",
-                "FAKE-Leveque,FAKE-L\u00c9V\u00ca,true", "FAKE-O'Neil,fake-o'n,true", "FAKE-Smith,FAKE-Smyth,false",
-                "FAKE-Smith,FAKE-Smith-Jones,false", "FAKE-Smith,\" FAKE-Sm \",true"})
-        @DisplayName("should match the start of the last name ignoring case and accents, as the name search does")
-        void shouldFoldCaseAndAccents_whenCheckingNumberedPatient(String chartName, String typed, boolean expected) {
-            assertThat(DhdrConsentReportLoader.lastNameBegins(patient(90001, "FAKE-First", chartName, null, null), typed))
-                    .isEqualTo(expected);
-        }
-
-        @Test
-        @DisplayName("should not match a patient without a last name")
-        void shouldNotMatch_whenChartHasNoLastName() {
-            assertThat(DhdrConsentReportLoader.lastNameBegins(patient(90001, "FAKE-First", null, null, null), "F"))
-                    .isFalse();
-            assertThat(DhdrConsentReportLoader.lastNameBegins(null, "F")).isFalse();
         }
 
         @Test

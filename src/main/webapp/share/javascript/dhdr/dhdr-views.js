@@ -134,6 +134,42 @@
         });
     }
 
+    /** How long the live region stays empty before a message, so it is read as a new one. */
+    var ANNOUNCE_DELAY_MS = 50;
+
+    /**
+     * Says a message through the page's live region. Messages that come within a moment of each
+     * other, from either DHDR script, are said together: one written over another before a
+     * screen reader read it would be lost. A passing message (work under way) is said only when
+     * nothing else comes in that moment: a quick answer replaces it, rather than being read after
+     * news that is already out of date.
+     *
+     * @param {?Element} region the live region
+     * @param {string} message what to say; nothing is said for an empty message
+     * @param {boolean} [passing] true for a message that what follows makes out of date
+     */
+    function announce(region, message, passing) {
+        if (!region || !message) {
+            return;
+        }
+        var pending = region.dhdrPending || [];
+        pending.push({text: message, passing: !!passing});
+        region.dhdrPending = pending;
+        region.textContent = '';
+        window.clearTimeout(region.dhdrAnnounceTimer);
+        region.dhdrAnnounceTimer = window.setTimeout(function () {
+            var said = region.dhdrPending || [];
+            region.dhdrPending = [];
+            var lasting = said.filter(function (entry) {
+                return !entry.passing;
+            });
+            var spoken = lasting.length ? lasting : said.slice(-1);
+            region.textContent = spoken.map(function (entry) {
+                return entry.text;
+            }).join(' ');
+        }, ANNOUNCE_DELAY_MS);
+    }
+
     function element(tag, className, content) {
         var node = doc.createElement(tag);
         if (className) {
@@ -774,5 +810,5 @@
         };
     }
 
-    window.CarlosDhdrViews = {create: create, text: text};
+    window.CarlosDhdrViews = {create: create, text: text, announce: announce};
 })(window);

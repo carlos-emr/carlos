@@ -85,6 +85,23 @@ public class DhdrConsentOverrideLoader {
     }
 
     /**
+     * One of the user's decisions, whatever patient it is for: the user's other consent session,
+     * which may be for another patient, read again after a change to it.
+     *
+     * @param overrideId long the decision's number
+     * @param providerNo String the signed-in user
+     * @return Optional&lt;DhdrConsentOverride&gt; the decision, only when it is this user's
+     */
+    @Transactional(readOnly = true)
+    public Optional<DhdrConsentOverride> findUsers(long overrideId, String providerNo) {
+        if (overrideId <= 0 || providerNo == null) {
+            return Optional.empty();
+        }
+        DhdrConsentOverride row = overrideDao.find(overrideId);
+        return row != null && providerNo.equals(row.getProviderNo()) ? Optional.of(row) : Optional.empty();
+    }
+
+    /**
      * The search a decision may answer: a search by this user, for this patient, that recorded a
      * consent block.
      *

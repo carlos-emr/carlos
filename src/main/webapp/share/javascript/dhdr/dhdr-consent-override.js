@@ -176,6 +176,7 @@
         var instance = window.bootstrap.Modal.getOrCreateInstance(box);
         var moving = false;
         var wanted = null;
+        var asked = 'hide';
 
         function settle() {
             moving = false;
@@ -198,6 +199,7 @@
         box.addEventListener('hidden.bs.modal', settle);
         return {
             show: function () {
+                asked = 'show';
                 if (moving) {
                     wanted = 'show';
                 } else {
@@ -205,11 +207,16 @@
                 }
             },
             hide: function () {
+                asked = 'hide';
                 if (moving) {
                     wanted = 'hide';
                 } else {
                     instance.hide();
                 }
+            },
+            /** Whether the window was last asked to show, whether or not it has finished opening. */
+            isAsked: function () {
+                return asked === 'show';
             }
         };
     }
@@ -265,15 +272,12 @@
             return window.CarlosDhdrViews.text(labels, key, values);
         }
 
-        function announce(message) {
-            var region = doc.getElementById('dhdrAnnouncer');
-            if (!region) {
-                return;
-            }
-            region.textContent = '';
-            window.setTimeout(function () {
-                region.textContent = message;
-            }, 50);
+        /**
+         * @param {string} message what to say
+         * @param {boolean} [passing] true for work under way, which a quick answer replaces
+         */
+        function announce(message, passing) {
+            window.CarlosDhdrViews.announce(doc.getElementById('dhdrAnnouncer'), message, passing);
         }
 
         function clockTime(ms) {
@@ -514,7 +518,9 @@
             }
             if (notice) {
                 promptNotice.appendChild(noticeElement(notice));
-                announce(notice.text);
+                if (notice.level !== 'danger') {
+                    announce(notice.text); // a danger notice is an alert, read as it appears
+                }
             }
         }
 
@@ -526,8 +532,8 @@
             pageNotices.textContent = '';
             if (notice) {
                 pageNotices.appendChild(noticeElement(notice));
-                if (!quiet) {
-                    announce(notice.text);
+                if (!quiet && notice.level !== 'danger') {
+                    announce(notice.text); // a danger notice is an alert, read as it appears
                 }
             }
         }
@@ -561,7 +567,7 @@
                     ? text(key, [Math.floor((Date.now() - started) / 1000)]) : text(key);
             }
             paint();
-            announce(words.textContent);
+            announce(words.textContent, true);
             if (key === 'consent.label.submitting') {
                 elapsedTimer = window.setInterval(paint, 1000);
             }
@@ -576,9 +582,10 @@
         }
 
         function openPrompt(searchRef, period) {
-            if (step && step.open) {
-                // A step under way is never replaced by a prompt. The prompt for a search that ran
-                // while it was ending opens once its ending is answered (section 6.2).
+            if (step && (step.open || step.busy)) {
+                // A step under way, or whose decision is on its way, is never replaced by a
+                // prompt: the answer could open a session. The prompt for a search that ran
+                // meanwhile opens once that step has ended (section 6.2).
                 step.waiting = {searchRef: searchRef, period: period};
                 return;
             }
@@ -608,7 +615,7 @@
 
         async function decide(decision) {
             var mine = step;
-            if (!mine || mine.decision) {
+            if (!mine || mine.decision || mine.busy) {
                 return;
             }
             var reason = (reasonField.value || '').trim();
@@ -619,10 +626,23 @@
             setDeciding(false);
             showPromptNotice(null);
             showWorking(decision === 'CONTINUE' ? 'consent.label.submitting' : 'consent.label.recording');
+            mine.busy = true;
             try {
                 var answer = await post('/dhdr/consentDecision',
                     {searchRef: mine.searchRef, decision: decision, reason: reason});
-                if (moved(mine)) {
+                mine.busy = false;
+                if (moved(mine) || settleDeferred(mine, answer)) {
+                    return;
+                }
+                if (answer.status === 'CONFLICT' && answer.decision === 'CONTINUE' && answer.overrideRef
+                        && decision !== 'CONTINUE') {
+                    // An earlier Continue for this search was recorded though its answer never
+                    // came. The user has now chosen not to go on: that step is ended and reported,
+                    // so a session it may have opened is closed.
+                    mine.overrideRef = answer.overrideRef;
+                    mine.decision = 'CONTINUE';
+                    mine.open = true;
+                    reportEnding('CONTEXT_ABANDONED', null);
                     return;
                 }
                 if (answer.status === 'INVALID' || answer.status === 'INTERNAL_ERROR') {
@@ -637,7 +657,8 @@
                 mine.decision = answer.decision || decision;
                 handle(answer);
             } catch (failure) {
-                if (moved(mine)) {
+                mine.busy = false;
+                if (moved(mine) || settleDeferred(mine, null, failureMessage(failure))) {
                     return;
                 }
                 // The decision may or may not have been recorded; choosing again finds it.
@@ -655,16 +676,18 @@
             showPromptNotice(null);
             promptActions.textContent = '';
             showWorking('consent.label.submitting');
+            mine.busy = true;
             try {
                 var answer = await post('/dhdr/consentContext',
                     {overrideRef: mine.overrideRef, takeOver: takeOver ? 'true' : 'false'});
+                mine.busy = false;
                 if (takeOver && answer.status !== 'OTHER_SESSION_OPEN' && answer.status !== 'CONFLICT'
                         && answer.status !== 'INVALID') {
                     // An error can come after the other session was taken over; the poll this
                     // brings in another window changes nothing there when it was not.
                     announceTakeOver();
                 }
-                if (moved(mine)) {
+                if (moved(mine) || settleDeferred(mine, answer)) {
                     return;
                 }
                 if (answer.status === 'INVALID') {
@@ -677,10 +700,73 @@
                 }
                 handle(answer);
             } catch (failure) {
-                if (!moved(mine)) {
+                mine.busy = false;
+                if (takeOver) {
+                    // A take-over whose answer was lost may still have taken the other session over.
+                    announceTakeOver();
+                }
+                if (!moved(mine) && !settleDeferred(mine, null, failureMessage(failure))) {
                     contextUnanswered(failureMessage(failure));
                 }
             }
+        }
+
+        /** Answers after which the server may still hold the step open, with its session. */
+        var STILL_OPEN = ['VIEWLET_READY', 'OTHER_SESSION_OPEN', 'CONTEXT_FAILED', 'PATIENT_OPEN_REFUSED',
+            'INTERNAL_ERROR'];
+
+        /**
+         * After the answer to a request that was on its way when the page moved on (another
+         * search, an organisation switch). The ending decided meanwhile is reported now, so it
+         * never overtakes what that request sent (section 6.2). When the step cannot be on the
+         * server any more, or nothing is known of it, it ends on the page and a prompt that
+         * waited for it opens.
+         *
+         * @param {Object} mine the step
+         * @param {?Object} answer the reply, or null when none came
+         * @param {string} [words] what went wrong when none came
+         * @return {boolean} true when the step was ended here and the answer has nothing left to do
+         */
+        function settleDeferred(mine, answer, words) {
+            var deferred = mine.deferred;
+            if (!deferred) {
+                return false;
+            }
+            mine.deferred = null;
+            if (answer && answer.overrideRef) {
+                mine.overrideRef = answer.overrideRef;
+            }
+            var continuing = mine.decision === 'CONTINUE' || !!(answer && answer.decision === 'CONTINUE');
+            var mayBeOpen = !answer || STILL_OPEN.indexOf(answer.status) >= 0
+                || (answer.status === 'CONFLICT' && answer.decision === 'CONTINUE');
+            if (mine.overrideRef && continuing && mayBeOpen) {
+                mine.decision = 'CONTINUE';
+                mine.open = true;
+                reportEnding(deferred, null);
+                return true;
+            }
+            if (!answer || answer.status === 'INVALID' || answer.status === 'INTERNAL_ERROR') {
+                leaveStep({level: 'danger', text: words || answer.message || text('consent.msg.INTERNAL_ERROR')});
+                return true;
+            }
+            mine.leftBehind = true; // the answer closed the step; handle() leaves it on the page
+            return false;
+        }
+
+        /**
+         * Ends a step the page has moved past or the server has closed: what it said goes on the
+         * page, with what can still be done, and a prompt that waited for it opens.
+         */
+        function leaveStep(notice) {
+            var ended = step;
+            finishStep();
+            closePrompt();
+            var left = notice || {level: 'info', text: ''};
+            left.actions = (left.actions || []).filter(function (kept) {
+                return kept === 'CONNECT' || kept === 'PICK_ORGANISATION';
+            }).concat(['SEARCH_AGAIN']);
+            showPageNotice(left);
+            openWaitingPrompt(ended);
         }
 
         /**
@@ -740,12 +826,14 @@
                 step.open = true;
                 startPolling();
             }
+            var ended = step;
             switch (answer.status) {
                 case 'DECISION_RECORDED':
                     finishStep();
                     closePrompt();
                     showToast(answer.message);
                     showPageNotice({level: 'info', text: answer.message, actions: ['SEARCH_AGAIN']});
+                    openWaitingPrompt(ended);
                     return;
                 case 'VIEWLET_READY':
                     stopElapsed();
@@ -767,6 +855,11 @@
                 case 'AUTHORITY_PENDING':
                     // The server has closed the decision; what is left is to connect, choose an
                     // organisation or search again.
+                    if (ended.waiting || ended.leftBehind) {
+                        // The page has moved on: this goes on the page, and the prompt that waited opens.
+                        leaveStep(noticeFor(answer, answer.actions || []));
+                        return;
+                    }
                     finishStep();
                     stopElapsed();
                     showPromptNotice(noticeFor(answer, answer.actions && answer.actions.length
@@ -792,16 +885,20 @@
             if (message && message.reasons.length) {
                 notice.reasons = message.reasons;
             }
-            if (!answer.search && !notice.actions.length) {
+            // A search the user started while this ending was being reported is newer than the
+            // one that followed it, and is the one left on the page.
+            var search = ended.searchedSince ? null : answer.search;
+            if (!search && !notice.actions.length) {
                 notice.actions = ['SEARCH_AGAIN'];
             }
             var shown = notice.text || (notice.reasons && notice.reasons.length) || notice.extra.some(Boolean);
-            showPageNotice(shown ? notice : null, !!answer.search);
-            if (answer.search) {
+            showPageNotice(shown ? notice : null, !!search);
+            if (search) {
                 // The search shown is newer than any waiting prompt's, and brings its own prompt
-                // when the block still stands.
+                // when the block still stands. A danger notice is an alert, read by itself.
                 ended.waiting = null;
-                history.showConsentSearch(answer.search, ended.period, shown ? notice.text : '');
+                history.showConsentSearch(search, ended.period,
+                    shown && notice.level !== 'danger' ? notice.text : '');
             } else {
                 openWaitingPrompt(ended);
             }
@@ -819,6 +916,7 @@
             if (!mine || !mine.overrideRef || mine.reported) {
                 return;
             }
+            var again = !!mine.ending;
             if (!mine.ending) {
                 mine.ending = {ending: ending, message: message || null};
             }
@@ -826,6 +924,7 @@
             mine.reported = true;
             stopPolling();
             stopViewlet();
+            showEnding(again);
             try {
                 var answer = await post('/dhdr/viewletOutcome', endingParams(mine.overrideRef, decided));
                 if (step !== mine) {
@@ -860,6 +959,28 @@
                 params.dropped = String(message.dropped);
             }
             return params;
+        }
+
+        /**
+         * While an ending's report is on its way, the window that shows the step says so, with
+         * no buttons to press meanwhile. A report sent again from the page's own notice replaces
+         * that notice and its Try again.
+         */
+        function showEnding(again) {
+            if (!again && promptModal.isAsked()) {
+                promptActions.textContent = '';
+                showPromptNotice(null);
+                setDeciding(false);
+                showWorking('consent.label.ending');
+            } else if (!again && viewletModal.isAsked()) {
+                viewletNotice.textContent = '';
+                loading.hidden = false;
+                loadingText.textContent = text('consent.label.ending');
+                announce(loadingText.textContent, true);
+            } else {
+                showPageNotice({level: 'info', text: text('consent.label.ending')}, true);
+                announce(text('consent.label.ending'), true);
+            }
         }
 
         function retryReport(mine, words) {
@@ -1136,7 +1257,8 @@
         /** Asks whether this window's session is still the current one (section 6.2). */
         async function poll(asUser) {
             var mine = step;
-            if (!mine || !mine.open || !mine.overrideRef || mine.reported || mine.ending) {
+            if (!mine || !mine.open || mine.busy || !mine.overrideRef || mine.reported || mine.ending) {
+                // While a context request is under way its own answer says how the step stands.
                 return;
             }
             var answer;
@@ -1148,10 +1270,18 @@
                 }
                 if (failure instanceof ReplyFailure
                         && (failure.status === 200 || failure.status === 401 || failure.status === 403)) {
-                    // A sign-in page or an error page: the CARLOS session has ended.
+                    // A sign-in page or an error page: the CARLOS session has ended. It is said
+                    // in whichever window shows the step.
                     stopPolling();
-                    viewletNotice.textContent = '';
-                    viewletNotice.appendChild(noticeElement({level: 'danger', text: text('consent.msg.sessionEnded')}));
+                    var ended = {level: 'danger', text: text('consent.msg.sessionEnded')};
+                    if (viewletModal.isAsked()) {
+                        viewletNotice.textContent = '';
+                        viewletNotice.appendChild(noticeElement(ended));
+                    } else if (promptModal.isAsked()) {
+                        showPromptNotice(ended);
+                    } else {
+                        showPageNotice(ended);
+                    }
                 }
                 return; // a window that cannot reach CARLOS stays as it is until it can
             }
@@ -1196,8 +1326,13 @@
                 var organisation = new window.BroadcastChannel(ORGANISATION_CHANNEL + contextPath);
                 organisation.addEventListener('message', function (event) {
                     // A step whose ending is decided keeps it: its report is sent again as it was.
-                    if (event.data === ORGANISATION_MESSAGE && step && step.open && !step.reported
-                            && !step.ending) {
+                    if (event.data === ORGANISATION_MESSAGE && step && (step.open || step.busy)
+                            && !step.reported && !step.ending) {
+                        if (step.busy) {
+                            // Reported once the request under way is answered (settleDeferred).
+                            step.deferred = step.deferred || 'ORGANISATION_SWITCH';
+                            return;
+                        }
                         viewletModal.hide();
                         closePrompt();
                         reportEnding('ORGANISATION_SWITCH', null);
@@ -1218,14 +1353,25 @@
         });
         page.addEventListener('dhdr:searchStarted', function () {
             showPageNotice(null);
-            if (!step || !step.open || step.reported) {
+            if (!step) {
+                return;
+            }
+            if (step.ending) {
+                // This search, not the one that follows the ending's report, is left on the page.
+                step.searchedSince = true;
+            }
+            if (step.reported) {
                 return;
             }
             if (step.ending) {
                 // An ending that could not be recorded is sent again first; a prompt the new
                 // search brings waits for its answer.
                 reportEnding();
-            } else if (!step.viewlet) {
+            } else if (step.busy && !step.viewlet) {
+                // A decision or context request is on its way: the step is left once it is
+                // answered, so that its report never overtakes what that request sends.
+                step.deferred = step.deferred || 'CONTEXT_ABANDONED';
+            } else if (step.open && !step.viewlet) {
                 // A context left part-way while another search starts (section 6.2).
                 reportEnding('CONTEXT_ABANDONED', null);
             }
@@ -1258,24 +1404,22 @@
                 // Leaving reports the open step as the window goes; the search runs on return.
                 history.connect(step.period);
             } else if (action === 'CANCEL') {
+                if (step.busy || (step.ending && step.reported)) {
+                    return; // a request, or the ending's report, is on its way and says what follows
+                }
                 if (step.open && !step.reported) {
                     reportEnding('CONTEXT_ABANDONED', null);
                 } else {
                     // The server has already closed the decision: leave what it said on the page,
                     // with what can still be done.
-                    closePrompt();
-                    var left = step.lastNotice || {level: 'info', text: ''};
-                    left.actions = (left.actions || []).filter(function (kept) {
-                        return kept === 'CONNECT' || kept === 'PICK_ORGANISATION';
-                    }).concat(['SEARCH_AGAIN']);
-                    showPageNotice(left);
+                    leaveStep(step.lastNotice);
                 }
             } else if (action === 'SEARCH_AGAIN') {
                 var period = step ? step.period : null;
                 closePrompt();
                 showPageNotice(null);
-                if (step && !step.open) {
-                    step = null; // an open step stays, so that the search reports it
+                if (step && !step.open && !step.busy) {
+                    step = null; // an open step, or one whose request is on its way, stays: the search ends it
                 }
                 history.search(period || history.currentPeriod());
             }

@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSearchMode;
 import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrConfig;
 import io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrSettingsValidator.FieldError;
 import io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrSettingsValidator.Result;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -790,11 +792,11 @@ class DhdrSettingsValidatorUnitTest {
         /**
          * The prescribing screen's script drops a link its own rule refuses, silently; every
          * address saved here must pass that rule, or the mandated coverage link never appears.
-         * The rule is read from the script itself, so a change on either side fails this.
+         * The character rule is read from the script itself, so a change on either side fails this.
          */
         @Test
-        @DisplayName("should accept no address that the prescribing screen's script would drop")
-        void shouldAcceptOnlyAddresses_theRxScreenScriptKeeps() throws Exception {
+        @DisplayName("should accept no character that the prescribing screen's script would drop")
+        void shouldAcceptOnlyCharacters_theRxScreenScriptKeeps() throws Exception {
             String script = Files.readString(Path.of("src/main/webapp/share/javascript/dhdr/dhdr-rx-links.js"),
                     StandardCharsets.UTF_8);
             Matcher rule = Pattern.compile("var UNSAFE_ADDRESS = /(.+)/;").matcher(script);
@@ -809,6 +811,25 @@ class DhdrSettingsValidatorUnitTest {
                 }
             }
             assertThat(accepted).as("characters a saved link may carry").isGreaterThan(60);
+        }
+
+        /**
+         * Hosts and ports, where {@code java.net.URI} and the browser's {@code new URL()} differ.
+         * {@code scripts/dhdr-rx-links.test.js} checks that the script keeps every saved address
+         * in the same file.
+         */
+        @Test
+        @DisplayName("should save and refuse the shared address cases the prescribing screen's script is checked against")
+        void shouldMatchSharedAddressCases_forHostsAndPorts() throws Exception {
+            JsonNode cases = new ObjectMapper().readTree(
+                    Path.of("scripts/fixtures/dhdr/rx-link-addresses.json").toFile());
+            List<String> saved = new ArrayList<>();
+            cases.get("saved").forEach(address -> saved.add(address.asText()));
+            List<String> refused = new ArrayList<>();
+            cases.get("refused").forEach(address -> refused.add(address.asText()));
+
+            assertThat(saved).isNotEmpty().allMatch(DhdrSettingsValidator::isLinkAddress);
+            assertThat(refused).isNotEmpty().noneMatch(DhdrSettingsValidator::isLinkAddress);
         }
     }
 

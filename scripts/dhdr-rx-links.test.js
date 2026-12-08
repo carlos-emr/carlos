@@ -6,6 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 
 const links = require(path.join(__dirname, '../src/main/webapp/share/javascript/dhdr/dhdr-rx-links.js'));
@@ -115,6 +116,18 @@ test('readLinks leaves out anything that is not exactly an expected link', () =>
         anchor('coverage', null, 'ODB Formulary')
     ];
     assert.deepEqual(links.readLinks(refused, '/carlos', '123'), []);
+});
+
+test('readLinks keeps every coverage address the settings page saves', () => {
+    // The same cases DhdrSettingsValidatorUnitTest checks the settings page against: a link the
+    // page saves and this script then dropped would hide a mandated link without a word.
+    const cases = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/dhdr/rx-link-addresses.json'), 'utf8'));
+    assert.ok(cases.saved.length > 0);
+    for (const address of cases.saved) {
+        const read = links.readLinks([anchor('coverage', address, 'ODB Formulary', '')], '/carlos', '123');
+        assert.equal(read.length, 1, address);
+        assert.equal(read[0].href, address);
+    }
 });
 
 test('readLinks shortens overlong text', () => {

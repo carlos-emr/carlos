@@ -1027,24 +1027,33 @@ sequenceDiagram
   result on the superseded row. Otherwise it changes nothing. A take-over in the same
   browser sends the close itself, so its supersede write records the close as sent and not
   yet answered (`FAILED`) and the take-over then records the result; the superseded
-  window, reporting meanwhile, therefore never sends a second close. No search follows, and
-  this is the only request a superseded decision still accepts: any other is answered
-  409. A window that cannot reach CARLOS stays as it is until it can.
+  window, reporting meanwhile, therefore never sends a second close. Any ending the window
+  reports is taken as that report, whatever it names: an ending decided before the window
+  learned of the take-over can cross it, or be sent again after it. No search follows, and
+  an ending's report is the only request a superseded decision still accepts: any other is
+  answered 409. A window that cannot reach CARLOS stays as it is until it can.
 - **A session left open.** The page reports the close whenever it can: after the viewlet's
   message; when the user closes the viewlet; after three loads that fail in a row; when a context
   sequence stops part-way and the user chooses Cancel, or starts another search, instead
-  of trying again; and when the window is closed or leaves the page at any moment from
-  Continue onward, whether or not the viewlet has opened. For the last, a `pagehide`
+  of trying again; and when the window is closed or leaves the page at any moment once
+  Continue is answered, whether or not the viewlet has opened. For the last, a `pagehide`
   handler sends the report as a `keepalive` request, which the browser delivers after the
   page has gone. Each report sends `Patient-close` if the session's `Patient-open` was
   sent, acknowledged or not. A step has one ending, the first decided, and only that one is
   reported. A report that goes unanswered, or fails on the server, is offered again with
   **Try again**, and is sent again by itself when the user starts another search; the prompt
   that search brings waits for its answer, so a step is never left behind by the next. A
-  report CARLOS could not read ends the step on the page instead, since it would be read
-  the same way again, and so does a context request CARLOS could not read. What cannot be reported, after a crash, a lost connection or
-  a logout, stays recorded as open, and the user meets it as the offer above at the next
-  override.
+  decision or context request still on its way, either of which can send `Patient-open`, is
+  never overtaken: a search or an organisation switch meanwhile is held as the step's
+  ending and reported once that answer comes, a prompt that comes meanwhile waits, and no
+  session check is sent until then. When the answer shows that nothing can be open, the
+  step simply ends. A Continue whose answer was lost is found by the user's next choice for
+  the same block, which is answered 409 with that Continue; the page then reports the step's
+  ending. A report CARLOS could not read ends the step on the page instead, since it would be read
+  the same way again, and so does a context request CARLOS could not read. What cannot be
+  reported, after a crash, a lost connection, a logout, or a window that leaves before its
+  Continue is answered, stays recorded as open, and the user meets it as the offer above at
+  the next override.
   One case needs no offer: a session opened more than eight hours ago is recorded as
   lapsed, with its close not sent, because Ontario Health has cleared that context by then
   (developer guide, section 13.1). The lapse is written when the user next starts a
@@ -2056,7 +2065,9 @@ the published profiles; no provincial example file is copied):
 - A superseded window's report: the close sent and recorded when it was recorded as not
   sent, the row's grant is the request's own and usable, and no later session was opened
   under that grant; nothing sent or changed when any of the three does not hold; no
-  search after it; a second report changing nothing.
+  search after it; a second report changing nothing; another ending reported after the
+  take-over answered the same way. Of two take-overs at once, the second answered 409 with
+  nothing sent.
 - A sequence that stops part-way: a session open from the first attempt at `Patient-open`,
   acknowledged or not; `Patient-close` sent on Cancel, on another search and on the page
   leaving before the viewlet opened; none sent when `Patient-open` was never attempted.

@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.service;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -38,7 +37,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -47,11 +45,9 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Reads one page of the temporary consent unblock report (OntarioMD DHDR13.02, plan section
@@ -74,9 +70,6 @@ public class DhdrConsentReportLoader {
 
     /** The most patients a last-name filter may match. */
     public static final int MAX_NAME_MATCHES = 500;
-
-    /** Combining marks, removed so that an accented letter compares equal to its base letter. */
-    private static final Pattern MARKS = Pattern.compile("\\p{M}+");
 
     private final DhdrConsentOverrideDao overrideDao;
     private final DhdrTransactionLogDao logDao;
@@ -127,7 +120,7 @@ public class DhdrConsentReportLoader {
             // patient alone. The open-ended name search could stop at MAX_NAME_MATCHES before it
             // reached this patient and ask for a narrower name the number already gives.
             boolean named = command.lastName() == null
-                    || lastNameBegins(demographicDao.getDemographicById(command.demographicNo()), command.lastName());
+                    || demographicDao.isLastNameStartingWith(command.demographicNo(), command.lastName());
             patients = named ? List.of(command.demographicNo()) : List.of();
         } else if (command.lastName() != null) {
             // Patients' names come from the chart; every patient matches whatever the user's domain.
@@ -150,32 +143,6 @@ public class DhdrConsentReportLoader {
         List<DhdrConsentOverride> decisions = total == 0 ? List.of()
                 : overrideDao.findReport(from, to, patients, page * PAGE_SIZE, PAGE_SIZE);
         return new DhdrConsentReport(new DhdrAuditPage<>(entries(decisions), total, page, PAGE_SIZE), false);
-    }
-
-    /**
-     * The name search's rule for one patient: the chart's last name begins with the text given,
-     * ignoring case and accents as the {@code utf8mb4_general_ci} column the search reads does.
-     * The filter's text is letters, marks, spaces, apostrophes, dots and hyphens
-     * ({@code DhdrAuditFilterValidator}), so it holds none of the search's {@code LIKE} wildcards
-     * or its comma between last and first name.
-     *
-     * @param patient Demographic the patient the number names; {@code null} when there is none
-     * @param lastName String the start of the last name, as the filter accepted it
-     * @return boolean whether the patient's last name begins with it
-     */
-    static boolean lastNameBegins(Demographic patient, String lastName) {
-        return patient != null && patient.getLastName() != null
-                && folded(patient.getLastName()).startsWith(folded(lastName.trim()));
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case and accent folding to compare a report filter with a
-    // patient's chart name, as the database collation does; not a security or authorization decision.
-    @SuppressFBWarnings(
-            value = "IMPROPER_UNICODE",
-            justification = "case and accent folding to compare a report filter with a patient's chart name,"
-                    + " as the database collation does; not a security or authorization decision")
-    private static String folded(String text) {
-        return MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
     private List<DhdrConsentReportEntry> entries(List<DhdrConsentOverride> decisions) {
