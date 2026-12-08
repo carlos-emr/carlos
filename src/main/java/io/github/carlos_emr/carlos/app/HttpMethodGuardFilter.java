@@ -571,7 +571,12 @@ public class HttpMethodGuardFilter implements Filter {
                 || "/oneid/linkstart".equals(normalizedPathLower)
                 || "/oneid/disconnect".equals(normalizedPathLower)
                 || "/oneid/unlink".equals(normalizedPathLower)
-                || "/oneid/backchannellogout".equals(normalizedPathLower)) {
+                || "/oneid/backchannellogout".equals(normalizedPathLower)
+                // DHDR (issue #3983): each logs a transaction, prints a patient's history or
+                // saves a preference, and none of their names starts with a mutator prefix.
+                || "/dhdr/search".equals(normalizedPathLower)
+                || "/dhdr/print".equals(normalizedPathLower)
+                || "/dhdr/searchdefault".equals(normalizedPathLower)) {
             return true;
         }
 

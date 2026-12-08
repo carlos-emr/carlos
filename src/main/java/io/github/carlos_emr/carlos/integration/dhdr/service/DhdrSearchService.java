@@ -258,6 +258,12 @@ public class DhdrSearchService {
             query = nextQuery.get();
             followingPage = true;
         }
+        // A first call refused for want of a usable connection (HTTP 401, or a grant the gateway
+        // would not use) is answered like a search that found none before sending: the page may
+        // reconnect by itself, once, when the session already holds an organisation's grant.
+        if (attempt.decided != null && attempt.decided.isReconnect()) {
+            attempt.connectUnasked = gatewayService.canConnectUnasked(request);
+        }
         return attempt.finish();
     }
 
@@ -394,9 +400,7 @@ public class DhdrSearchService {
         }
 
         private DhdrSearchResult invalid(List<String> invalidFields) {
-            return new DhdrSearchResult(DhdrSearchOutcome.INVALID_REQUEST, null, null, null, List.of(), null,
-                    false, List.of(), DhdrSearchResult.Truncation.NONE, List.of(), List.of(), invalidFields,
-                    null, null, false, null, null, null, null, clock.instant(), null);
+            return DhdrSearchResult.invalidRequest(invalidFields, clock.instant());
         }
 
         /** A search refused before anything was sent: one row, and the answer. */

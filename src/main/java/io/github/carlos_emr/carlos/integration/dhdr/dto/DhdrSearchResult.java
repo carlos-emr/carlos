@@ -110,6 +110,19 @@ public record DhdrSearchResult(
     }
 
     /**
+     * A search whose period was not accepted: nothing was sent and nothing is logged.
+     *
+     * @param invalidFields List&lt;String&gt; the validator's codes for what was not accepted
+     * @param completedAt   Instant when the request was answered
+     * @return DhdrSearchResult the result, with outcome {@link DhdrSearchOutcome#INVALID_REQUEST}
+     */
+    public static DhdrSearchResult invalidRequest(List<String> invalidFields, Instant completedAt) {
+        return new DhdrSearchResult(DhdrSearchOutcome.INVALID_REQUEST, null, null, null, List.of(), null,
+                false, List.of(), Truncation.NONE, List.of(), List.of(), invalidFields,
+                null, null, false, null, null, null, null, completedAt, null);
+    }
+
+    /**
      * @param printToken String the key under which this result was cached
      * @return DhdrSearchResult this result with the key
      */

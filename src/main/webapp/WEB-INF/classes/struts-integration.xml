@@ -265,5 +265,17 @@
             <result name="success">/WEB-INF/jsp/admin/oneid/uao.jsp</result>
         </action>
 
+        <!-- Ontario DHDR (issue #3983). Each action checks its privilege, then the method, then
+             whether DHDR is available (404 outside Ontario and while it is disabled). -->
+        <action name="dhdr/history" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrHistory2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/history.jsp</result>
+        </action>
+        <action name="dhdr/search" class="io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdr2Action"/>
+        <action name="dhdr/resume" class="io.github.carlos_emr.carlos.integration.dhdr.web.ResumeDhdrSearch2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/resume.jsp</result>
+        </action>
+        <action name="dhdr/print" class="io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistory2Action"/>
+        <action name="dhdr/searchDefault" class="io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefault2Action"/>
+
     </package>
 </struts>

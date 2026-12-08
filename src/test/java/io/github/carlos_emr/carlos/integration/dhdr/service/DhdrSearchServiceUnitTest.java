@@ -419,6 +419,32 @@ class DhdrSearchServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should say whether the page may reconnect unasked when DHDR answers 401")
+    void shouldReportConnectUnasked_whenUnauthorized() {
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 401, "");
+        when(gatewayService.canConnectUnasked(request)).thenReturn(true);
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.UNAUTHORIZED);
+        assertThat(result.connectUnasked()).isTrue();
+        assertThat(result.printToken()).isNull();
+        verify(gatewayService).canConnectUnasked(request);
+    }
+
+    @Test
+    @DisplayName("should not ask about reconnecting when DHDR refuses for another reason")
+    void shouldNotAskConnectUnasked_whenRejected() {
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 400, "");
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.REQUEST_REJECTED);
+        assertThat(result.connectUnasked()).isFalse();
+        verify(gatewayService, never()).canConnectUnasked(any());
+    }
+
+    @Test
     @DisplayName("should report a consent block as its own outcome")
     void shouldReturnConsentBlocked_forSuppressedIssue() {
         reply(DhdrGatewayExchange.Kind.SUCCESS, 200, """

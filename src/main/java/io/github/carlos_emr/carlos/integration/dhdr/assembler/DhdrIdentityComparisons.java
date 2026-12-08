@@ -1,0 +1,138 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.dhdr.assembler;
+
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrPatientIdentity;
+import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrDisplayDates;
+import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrGenders;
+import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison.Item;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison.State;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.ResourceBundle;
+
+/**
+ * Compares the patient CARLOS records with the patient DHDR returned (DHDR03.02), by the rules of
+ * plan section 5.3: names ignore letter case and surrounding spaces, and the CARLOS first name
+ * must equal DHDR's given names joined by a space or the first of them; the health card number is
+ * compared as its ten digits, without the version code; the gender matches only when both are
+ * male or both female; the date of birth must be the same day. A value missing on either side is
+ * marked missing.
+ *
+ * @since 2026-12-08
+ */
+public final class DhdrIdentityComparisons {
+
+    private DhdrIdentityComparisons() {
+    }
+
+    /**
+     * @param emr    DhdrPatientIdentity the CARLOS patient, or {@code null} when the record cannot be read
+     * @param dhdr   DhdrPatientIdentity the DHDR patient, or {@code null} when DHDR returned none
+     * @param bundle ResourceBundle the page's language bundle, for the gender's wording
+     * @param today  LocalDate today's date at the clinic, for the ages
+     * @return DhdrIdentityComparison the two side by side
+     */
+    public static DhdrIdentityComparison compare(
+            DhdrPatientIdentity emr, DhdrPatientIdentity dhdr, ResourceBundle bundle, LocalDate today) {
+        boolean searched = dhdr != null;
+        List<Item> items = new ArrayList<>();
+
+        String emrFirst = emr == null || emr.givenNames().isEmpty() ? null : emr.givenNames().get(0);
+        String dhdrGiven = searched ? dhdr.givenNamesJoined() : null;
+        String dhdrFirstGiven = searched && !dhdr.givenNames().isEmpty() ? dhdr.givenNames().get(0) : null;
+        items.add(item("FIRST_NAME", emrFirst, dhdrGiven, searched,
+                sameName(emrFirst, dhdrGiven) || sameName(emrFirst, dhdrFirstGiven)));
+
+        String emrLast = emr == null ? null : emr.familyName();
+        String dhdrLast = searched ? dhdr.familyName() : null;
+        items.add(item("LAST_NAME", emrLast, dhdrLast, searched, sameName(emrLast, dhdrLast)));
+
+        String emrCard = emr == null ? null : emr.healthCardNumber();
+        String dhdrCard = searched ? dhdr.healthCardNumber() : null;
+        String emrDigits = DhdrPatientIdentity.ontarioHealthCardDigits(emrCard);
+        String dhdrDigits = DhdrPatientIdentity.ontarioHealthCardDigits(dhdrCard);
+        items.add(item("HEALTH_CARD_NUMBER", emrCard, dhdrCard, searched,
+                emrDigits != null && emrDigits.equals(dhdrDigits)));
+
+        String emrGender = emr == null ? null : emr.gender();
+        String dhdrGender = searched ? dhdr.gender() : null;
+        items.add(new Item("GENDER", genderText(emrGender, bundle), genderText(dhdrGender, bundle),
+                state(emrGender, dhdrGender, searched, DhdrGenders.matches(emrGender, dhdrGender))));
+
+        LocalDate emrBirth = emr == null ? null : emr.birthDate();
+        LocalDate dhdrBirth = searched ? dhdr.birthDate() : null;
+        items.add(new Item("BIRTH_DATE", DhdrDisplayDates.date(emrBirth), DhdrDisplayDates.date(dhdrBirth),
+                state(emrBirth, dhdrBirth, searched, emrBirth != null && emrBirth.equals(dhdrBirth))));
+
+        return new DhdrIdentityComparison(items, age(emrBirth, today), age(dhdrBirth, today));
+    }
+
+    /**
+     * @param fhirCode String a FHIR gender code, or {@code null}
+     * @param bundle   ResourceBundle the page's language bundle
+     * @return String the gender as the page shows it; a code CARLOS does not know is shown as it came
+     */
+    public static String genderText(String fhirCode, ResourceBundle bundle) {
+        if (fhirCode == null || fhirCode.isBlank()) {
+            return "";
+        }
+        String code = fhirCode.trim().toLowerCase(Locale.ROOT);
+        String key = "dhdr.history.label.gender." + code;
+        return DhdrText.has(bundle, key) ? DhdrText.get(bundle, key) : fhirCode.trim();
+    }
+
+    private static Item item(String name, String emr, String dhdr, boolean searched, boolean same) {
+        return new Item(name, Objects.toString(emr, "").trim(), Objects.toString(dhdr, "").trim(),
+                state(blankToNull(emr), blankToNull(dhdr), searched, same));
+    }
+
+    private static State state(Object emr, Object dhdr, boolean searched, boolean same) {
+        if (!searched) {
+            return State.NOT_SEARCHED;
+        }
+        if (emr == null || dhdr == null) {
+            return State.MISSING;
+        }
+        return same ? State.MATCH : State.MISMATCH;
+    }
+
+    private static boolean sameName(String a, String b) {
+        return a != null && b != null && !a.isBlank()
+                && a.trim().toLowerCase(Locale.ROOT).equals(b.trim().toLowerCase(Locale.ROOT));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    private static String age(LocalDate birthDate, LocalDate today) {
+        Integer years = DhdrDisplayDates.ageInYears(birthDate, today);
+        return years == null ? "" : years.toString();
+    }
+}

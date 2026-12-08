@@ -1,0 +1,337 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.dhdr.service;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
+import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrMessages;
+import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrSearchResultViewModel;
+import org.openpdf.text.Document;
+import org.openpdf.text.DocumentException;
+import org.openpdf.text.Element;
+import org.openpdf.text.Font;
+import org.openpdf.text.Paragraph;
+import org.openpdf.text.Rectangle;
+import org.openpdf.text.pdf.BaseFont;
+import org.openpdf.text.pdf.ColumnText;
+import org.openpdf.text.pdf.PdfContentByte;
+import org.openpdf.text.pdf.PdfPCell;
+import org.openpdf.text.pdf.PdfPTable;
+import org.openpdf.text.pdf.PdfPageEventHelper;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.PdfStamper;
+import org.openpdf.text.pdf.PdfWriter;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+
+import java.awt.Color;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.ResourceBundle;
+import java.util.function.Supplier;
+
+/**
+ * The DHDR printout (plan section 11.4, DHDR10). Every page carries the CARLOS and the DHDR
+ * patient details, the print date and time, the disclaimer, the confidentiality statement and
+ * "Page X of Y". The body lists every event, ungrouped, most recent first, drug dispenses and
+ * then pharmacy services, each with all its summary and detail items, then the number of records.
+ *
+ * <p>Text goes through {@link PdfFonts}, so a name in any script prints with the bundled faces
+ * and never depends on the host's fonts. The page numbers are stamped in a second pass, once the
+ * number of pages is known.</p>
+ *
+ * @since 2026-12-08
+ */
+@Service
+@Lazy
+public class DhdrHistoryPdfComposer {
+
+    private static final String KEY = "dhdr.history.";
+    private static final float MARGIN = 36f;
+    private static final float HEADER_HEIGHT = 150f;
+    private static final float FOOTER_HEIGHT = 60f;
+    private static final Color RULE = new Color(0x99, 0x99, 0x99);
+    private static final Color LABEL_BACKGROUND = new Color(0xF0, 0xF0, 0xF0);
+    /** Letter, landscape, drawn unrotated so both passes share one coordinate system. */
+    private static final Rectangle LANDSCAPE_LETTER = new Rectangle(792f, 612f);
+
+    private final Supplier<String> confidentialityStatement;
+
+    /** The composer as Spring creates it: the clinic's statement comes from its properties. */
+    public DhdrHistoryPdfComposer() {
+        this(CarlosProperties::getConfidentialityStatement);
+    }
+
+    /**
+     * @param confidentialityStatement Supplier&lt;String&gt; the clinic's statement, or {@code null} for none
+     */
+    DhdrHistoryPdfComposer(Supplier<String> confidentialityStatement) {
+        this.confidentialityStatement = Objects.requireNonNull(confidentialityStatement, "confidentialityStatement");
+    }
+
+    /**
+     * @param view          DhdrSearchResultViewModel the search as the page shows it, with both patients
+     * @param disclaimerUrl String the disclaimer's address, or {@code null}
+     * @param printedAt     String when it is printed, {@code yyyy-MM-dd HH:mm}
+     * @param bundle        ResourceBundle the language of the labels
+     * @return byte[] the PDF, starting with {@code %PDF-}
+     */
+    public byte[] compose(DhdrSearchResultViewModel view, String disclaimerUrl, String printedAt,
+            ResourceBundle bundle) {
+        Objects.requireNonNull(view, "view");
+        String statement = Objects.toString(confidentialityStatement.get(), "").trim();
+        if (statement.isEmpty()) {
+            // The requirement is unconditional: a clinic with no statement of its own prints the standard one.
+            statement = text(bundle, "print.confidentiality");
+        }
+        Header header = new Header(view.identity(), disclaimer(disclaimerUrl), statement,
+                text(bundle, "print.printedAt", printedAt), bundle);
+        try {
+            byte[] body = body(view, header, bundle);
+            return withPageNumbers(body, bundle);
+        } catch (DocumentException | IOException failure) {
+            throw new IllegalStateException("the DHDR printout could not be built", failure);
+        }
+    }
+
+    private byte[] body(DhdrSearchResultViewModel view, Header header, ResourceBundle bundle)
+            throws DocumentException {
+        Document document = new Document(LANDSCAPE_LETTER, MARGIN, MARGIN,
+                MARGIN + HEADER_HEIGHT, MARGIN + FOOTER_HEIGHT);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        PdfWriter writer = PdfWriter.getInstance(document, out);
+        writer.setPageEvent(header);
+        document.open();
+
+        Font title = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 12);
+        Font normal = PdfFonts.getFont(BaseFont.HELVETICA, 8);
+        document.add(PdfFonts.paragraph(text(bundle, "print.title"), title));
+        document.add(PdfFonts.paragraph(text(bundle, "print.period", view.periodText()), normal));
+        document.add(PdfFonts.paragraph(text(bundle, "print.order"), normal));
+
+        section(document, text(bundle, "print.drugs"), view.drugEvents(), false, bundle);
+        section(document, text(bundle, "print.services"), view.serviceEvents(), true, bundle);
+
+        Paragraph count = PdfFonts.paragraph(text(bundle, "print.count",
+                String.valueOf(view.drugEvents().size() + view.serviceEvents().size())),
+                PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9));
+        count.setSpacingBefore(8f);
+        document.add(count);
+        document.close();
+        return out.toByteArray();
+    }
+
+    private static void section(Document document, String heading, List<DhdrEventRow> rows, boolean services,
+            ResourceBundle bundle) throws DocumentException {
+        Paragraph title = PdfFonts.paragraph(heading + " (" + rows.size() + ")", PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 10));
+        title.setSpacingBefore(10f);
+        title.setSpacingAfter(4f);
+        document.add(title);
+        for (DhdrEventRow row : rows) {
+            document.add(eventTable(row, services, bundle));
+        }
+    }
+
+    /** One event: every item as label and value, four pairs to a line. */
+    private static PdfPTable eventTable(DhdrEventRow row, boolean service, ResourceBundle bundle) {
+        List<String[]> items = new ArrayList<>();
+        items.add(pair(bundle, "col.dispensedDate", row.dispensedDate()));
+        items.add(pair(bundle, "col.pickupDate", row.pickupDate()));
+        if (service) {
+            items.add(pair(bundle, "col.serviceType", row.serviceType()));
+            items.add(pair(bundle, "col.serviceDescription", row.serviceDescription()));
+            items.add(pair(bundle, "col.rxNumber", row.rxNumber()));
+            items.add(pair(bundle, "col.pharmacy", row.pharmacyName()));
+            items.add(pair(bundle, "col.pharmacist", row.pharmacist()));
+            items.add(pair(bundle, "col.pharmacyFax", row.pharmacyFax()));
+            items.add(pair(bundle, "col.genericName", row.genericName()));
+            items.add(pair(bundle, "col.prescriber", row.prescriber()));
+        } else {
+            items.add(pair(bundle, "col.genericName", row.genericName()));
+            items.add(pair(bundle, row.strengthIsProductDescription() ? "col.productDescription" : "col.strength",
+                    row.strength()));
+            items.add(pair(bundle, "col.dosageForm", row.dosageForm()));
+            items.add(pair(bundle, "col.dose", row.dose()));
+            items.add(pair(bundle, "col.frequency", row.frequency()));
+            items.add(pair(bundle, "col.instructions", row.instructions()));
+            items.add(pair(bundle, "col.daysSupply", row.daysSupply()));
+            items.add(pair(bundle, "col.quantity", row.quantity()));
+            items.add(pair(bundle, "col.refillsRemaining", row.refillsRemaining()));
+            items.add(pair(bundle, "col.quantityRemaining", row.quantityRemaining()));
+            items.add(pair(bundle, "col.prescriberFirstName", row.prescriberFirstName()));
+            items.add(pair(bundle, "col.prescriberLastName", row.prescriberLastName()));
+            items.add(pair(bundle, "col.prescriberPhone", row.prescriberPhone()));
+            items.add(pair(bundle, "col.pharmacy", row.pharmacyName()));
+            items.add(pair(bundle, "col.pharmacyFax", row.pharmacyFax()));
+            items.add(new String[] {
+                    text(bundle, "PIN".equals(row.drugIdentifierType()) ? "col.pin" : "col.din"),
+                    row.drugIdentifier()});
+            items.add(pair(bundle, "col.reasonsForUse", row.reasonsForUse()));
+            items.add(pair(bundle, "col.rxNumber", joinedRx(row)));
+            items.add(pair(bundle, "col.prescriberId", row.prescriberId()));
+            items.add(pair(bundle, "col.regulatoryBody", row.regulatoryBody()));
+            items.add(pair(bundle, "col.pharmacist", row.pharmacist()));
+            items.add(pair(bundle, "col.pharmacyPhone", row.pharmacyPhone()));
+        }
+        if (!row.category().isEmpty()) {
+            items.add(pair(bundle, "col.category", row.category()));
+        }
+        Font label = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 7);
+        Font value = PdfFonts.getFont(BaseFont.HELVETICA, 7);
+        PdfPTable table = new PdfPTable(new float[] {1.1f, 2f, 1.1f, 2f, 1.1f, 2f, 1.1f, 2f});
+        table.setWidthPercentage(100f);
+        table.setSpacingAfter(6f);
+        table.setKeepTogether(true);
+        for (String[] item : items) {
+            table.addCell(cell(item[0], label, true));
+            table.addCell(cell(item[1], value, false));
+        }
+        int filled = items.size() % 4;
+        for (int i = filled == 0 ? 0 : filled; i > 0 && i < 4; i++) {
+            table.addCell(cell("", label, true));
+            table.addCell(cell("", value, false));
+        }
+        return table;
+    }
+
+    private static String joinedRx(DhdrEventRow row) {
+        return row.otherRxNumber().isEmpty() ? row.rxNumber() : row.rxNumber() + " / " + row.otherRxNumber();
+    }
+
+    private static PdfPCell cell(String text, Font font, boolean label) {
+        PdfPCell cell = new PdfPCell(PdfFonts.phrase(text, font));
+        cell.setBorderColor(RULE);
+        cell.setBorderWidth(0.25f);
+        cell.setPadding(2f);
+        if (label) {
+            cell.setBackgroundColor(LABEL_BACKGROUND);
+        }
+        return cell;
+    }
+
+    private static String[] pair(ResourceBundle bundle, String key, String value) {
+        return new String[] {text(bundle, key), Objects.toString(value, "")};
+    }
+
+    /** Stamps "Page X of Y" once the number of pages is known. */
+    private static byte[] withPageNumbers(byte[] body, ResourceBundle bundle) throws IOException, DocumentException {
+        PdfReader reader = new PdfReader(body);
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            PdfStamper stamper = new PdfStamper(reader, out);
+            int pages = reader.getNumberOfPages();
+            Font font = PdfFonts.getFont(BaseFont.HELVETICA, 8);
+            for (int page = 1; page <= pages; page++) {
+                Rectangle size = reader.getPageSize(page);
+                PdfContentByte over = stamper.getOverContent(page);
+                PdfFonts.showTextAligned(over, Element.ALIGN_CENTER,
+                        text(bundle, "print.page", String.valueOf(page), String.valueOf(pages)), font,
+                        size.getWidth() / 2f, MARGIN / 2f, 0f);
+            }
+            stamper.close();
+            return out.toByteArray();
+        } finally {
+            reader.close();
+        }
+    }
+
+    private static String disclaimer(String url) {
+        String address = url == null ? "" : url.trim();
+        return DhdrMessages.disclaimerBeforeLink() + address + DhdrMessages.disclaimerAfterLink();
+    }
+
+    private static String text(ResourceBundle bundle, String key, String... values) {
+        return DhdrText.get(bundle, KEY + key, values);
+    }
+
+    /** Draws the patient details, the disclaimer and the statement on every page. */
+    private static final class Header extends PdfPageEventHelper {
+        private final DhdrIdentityComparison identity;
+        private final String disclaimer;
+        private final String statement;
+        private final String printedAt;
+        private final ResourceBundle bundle;
+
+        private Header(DhdrIdentityComparison identity, String disclaimer, String statement, String printedAt,
+                ResourceBundle bundle) {
+            this.identity = identity;
+            this.disclaimer = disclaimer;
+            this.statement = statement;
+            this.printedAt = printedAt;
+            this.bundle = bundle;
+        }
+
+        @Override
+        public void onEndPage(PdfWriter writer, Document document) {
+            Rectangle page = document.getPageSize();
+            float left = MARGIN;
+            float right = page.getWidth() - MARGIN;
+            Font bold = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8);
+            Font normal = PdfFonts.getFont(BaseFont.HELVETICA, 7.5f);
+
+            ColumnText top = new ColumnText(writer.getDirectContent());
+            top.setSimpleColumn(left, page.getHeight() - MARGIN - HEADER_HEIGHT + 6f, right, page.getHeight() - MARGIN);
+            top.addElement(PdfFonts.paragraph(patientLine("print.emrPatient", true), bold));
+            top.addElement(PdfFonts.paragraph(patientLine("print.dhdrPatient", false), bold));
+            top.addElement(PdfFonts.paragraph(printedAt, normal));
+            Paragraph warning = PdfFonts.paragraph(disclaimer, normal);
+            warning.setSpacingBefore(4f);
+            top.addElement(warning);
+            goQuietly(top);
+
+            ColumnText bottom = new ColumnText(writer.getDirectContent());
+            bottom.setSimpleColumn(left, MARGIN, right, MARGIN + FOOTER_HEIGHT - 6f);
+            bottom.addElement(PdfFonts.paragraph(statement, normal));
+            goQuietly(bottom);
+        }
+
+        /** "CARLOS patient: Last, First; health card; gender; date of birth (age)". */
+        private String patientLine(String key, boolean emr) {
+            List<String> values = new ArrayList<>();
+            String age = "";
+            if (identity != null) {
+                for (DhdrIdentityComparison.Item item : identity.items()) {
+                    values.add(emr ? item.emr() : item.dhdr());
+                }
+                age = emr ? identity.emrAge() : identity.dhdrAge();
+            }
+            while (values.size() < 5) {
+                values.add("");
+            }
+            return text(bundle, key, values.get(1), values.get(0), values.get(2), values.get(3), values.get(4), age);
+        }
+
+        private static void goQuietly(ColumnText column) {
+            try {
+                column.go();
+            } catch (DocumentException cannotDraw) {
+                throw new IllegalStateException("the DHDR printout header could not be drawn", cannotDraw);
+            }
+        }
+    }
+}

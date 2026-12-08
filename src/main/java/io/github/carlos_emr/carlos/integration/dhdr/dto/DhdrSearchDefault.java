@@ -22,7 +22,9 @@
 package io.github.carlos_emr.carlos.integration.dhdr.dto;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * A default search period, the clinic's or a user's. A range is kept as "from N days ago to M
@@ -38,6 +40,12 @@ public record DhdrSearchDefault(DhdrSearchMode mode, Integer days, Integer range
 
     /** The default when neither the user nor the clinic has a usable one: 120 days back. */
     public static final DhdrSearchDefault STANDARD = new DhdrSearchDefault(DhdrSearchMode.DAYS_BACK, 120, null, null);
+
+    /** The longest stored number of days read back; longer text is not a default CARLOS wrote. */
+    private static final int MAX_STORED_DIGITS = 6;
+
+    /** Separates the parts of the stored form. */
+    private static final char SEPARATOR = ':';
 
     /**
      * Refuses a default that could not be turned into a period.
@@ -67,5 +75,94 @@ public record DhdrSearchDefault(DhdrSearchMode mode, Integer days, Integer range
                     today.minusDays(rangeFromDaysAgo), today.minusDays(rangeToDaysAgo));
             case ALL_EVENTS -> DhdrSearchPeriod.allEvents();
         };
+    }
+
+    /**
+     * The default a user saves from a period on the page. A range is kept as how many days ago
+     * its two dates were on the day it was saved; a range that ends tomorrow is kept as ending
+     * today, since a stored default cannot end in the future.
+     *
+     * @param period DhdrSearchPeriod an accepted period
+     * @param today  LocalDate today's date at the clinic
+     * @return DhdrSearchDefault the default
+     * @throws IllegalArgumentException when the period lacks the values its mode needs
+     */
+    public static DhdrSearchDefault ofPeriod(DhdrSearchPeriod period, LocalDate today) {
+        Objects.requireNonNull(period, "period");
+        Objects.requireNonNull(today, "today");
+        return switch (period.mode()) {
+            case DAYS_BACK -> new DhdrSearchDefault(DhdrSearchMode.DAYS_BACK, period.days(), null, null);
+            case DATE_RANGE -> {
+                if (period.from() == null || period.to() == null) {
+                    throw new IllegalArgumentException("a range needs both dates");
+                }
+                long fromDaysAgo = ChronoUnit.DAYS.between(period.from(), today);
+                long toDaysAgo = Math.max(0, ChronoUnit.DAYS.between(period.to(), today));
+                yield new DhdrSearchDefault(DhdrSearchMode.DATE_RANGE, null,
+                        Math.toIntExact(Math.max(fromDaysAgo, toDaysAgo)), Math.toIntExact(toDaysAgo));
+            }
+            case ALL_EVENTS -> new DhdrSearchDefault(DhdrSearchMode.ALL_EVENTS, null, null, null);
+        };
+    }
+
+    /**
+     * The form kept in a user's preferences: {@code DAYS_BACK:120}, {@code DATE_RANGE:30:0} or
+     * {@code ALL_EVENTS}.
+     *
+     * @return String the stored form
+     */
+    public String storedValue() {
+        return switch (mode) {
+            case DAYS_BACK -> mode.name() + SEPARATOR + days;
+            case DATE_RANGE -> mode.name() + SEPARATOR + rangeFromDaysAgo + SEPARATOR + rangeToDaysAgo;
+            case ALL_EVENTS -> mode.name();
+        };
+    }
+
+    /**
+     * Reads the stored form back. Anything else, including a stored default whose values are
+     * out of order, reads as no default, so the next one in line is used.
+     *
+     * @param stored String the stored form, or {@code null}
+     * @return Optional&lt;DhdrSearchDefault&gt; the default, or empty
+     */
+    public static Optional<DhdrSearchDefault> fromStoredValue(String stored) {
+        if (stored == null || stored.isBlank()) {
+            return Optional.empty();
+        }
+        String[] parts = stored.trim().split(String.valueOf(SEPARATOR), -1);
+        Optional<DhdrSearchMode> mode = DhdrSearchMode.fromCode(parts[0]);
+        if (mode.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return switch (mode.get()) {
+                case DAYS_BACK -> parts.length == 2
+                        ? Optional.of(new DhdrSearchDefault(DhdrSearchMode.DAYS_BACK, number(parts[1]), null, null))
+                        : Optional.empty();
+                case DATE_RANGE -> parts.length == 3
+                        ? Optional.of(new DhdrSearchDefault(DhdrSearchMode.DATE_RANGE, null,
+                                number(parts[1]), number(parts[2])))
+                        : Optional.empty();
+                case ALL_EVENTS -> parts.length == 1
+                        ? Optional.of(new DhdrSearchDefault(DhdrSearchMode.ALL_EVENTS, null, null, null))
+                        : Optional.empty();
+            };
+        } catch (IllegalArgumentException unusable) {
+            return Optional.empty();
+        }
+    }
+
+    /** A whole number of at most six digits, or {@code null}, which the constructor refuses. */
+    private static Integer number(String text) {
+        if (text.isEmpty() || text.length() > MAX_STORED_DIGITS) {
+            return null;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) < '0' || text.charAt(i) > '9') {
+                return null;
+            }
+        }
+        return Integer.valueOf(text);
     }
 }

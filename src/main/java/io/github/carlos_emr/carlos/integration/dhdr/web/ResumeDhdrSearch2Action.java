@@ -1,0 +1,88 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.dhdr.web;
+
+import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrResumeViewModelAssembler;
+import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrAvailabilityResolver;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+
+import java.io.IOException;
+import java.util.List;
+
+/**
+ * {@code GET dhdr/resume}: where ONE ID returns a window that reconnected from the DHDR page (plan
+ * section 6.5). It renders one small page and reads nothing about any patient; the window's own
+ * note sends it back to its patient's DHDR page, which makes its own access check. Nothing is kept
+ * on the server and nothing is written.
+ *
+ * @since 2026-12-08
+ */
+public class ResumeDhdrSearch2Action extends ActionSupport {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient DhdrAvailabilityResolver availabilityResolver;
+    private final transient DhdrResumeViewModelAssembler assembler;
+
+    /**
+     * @param securityInfoManager  SecurityInfoManager checks the privilege
+     * @param availabilityResolver DhdrAvailabilityResolver reads DHDR's state
+     * @param assembler            DhdrResumeViewModelAssembler builds the page
+     */
+    public ResumeDhdrSearch2Action(SecurityInfoManager securityInfoManager,
+            DhdrAvailabilityResolver availabilityResolver, DhdrResumeViewModelAssembler assembler) {
+        this.securityInfoManager = securityInfoManager;
+        this.availabilityResolver = availabilityResolver;
+        this.assembler = assembler;
+    }
+
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
+            throw new SecurityException("missing required sec object (_rx)");
+        }
+        if (!"GET".equals(request.getMethod())) {
+            response.setHeader("Allow", "GET");
+            DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        if (!availabilityResolver.resolve().isEnabled()) {
+            DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        DhdrWebReplies.applySensitiveHeaders(response);
+        DhdrWebReplies.applyPagePolicy(request, response, List.of());
+        request.setAttribute("model",
+                assembler.assemble(request.getContextPath(), LocaleUtils.resolveBundleLocale(request)));
+        return SUCCESS;
+    }
+}
