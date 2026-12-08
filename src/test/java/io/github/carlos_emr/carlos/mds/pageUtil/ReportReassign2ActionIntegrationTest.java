@@ -192,6 +192,24 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("forwarding an unassigned lab to a provider routes it and takes it out of the unassigned queue")
+    void shouldRemoveUnassignedRow_whenAnUnassignedLabIsForwardedToAProvider() {
+        // The counterpart of the refusal above: once a real provider has the lab, its unassigned
+        // ("0") row is removed in the same transaction, so it no longer waits in the shared queue.
+        em.persist(new ProviderLabRoutingModel("0", MDS_LAB, "N", "", new Date(), "MDS"));
+        em.flush();
+        request.setParameter("ajax", "yes");
+
+        forward("/oscarMDS/ReportReassign", "{\"files\":[\"" + MDS_LAB + ":MDS\"]}",
+                "{\"providers\":[\"" + RECIPIENT + "\"]}", null);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(statusOf(MDS_LAB, "MDS", RECIPIENT)).isEqualTo("N");
+        assertThat(statusOf(MDS_LAB, "MDS", "0")).isNull();
+        assertThat(statusOf(MDS_LAB, "MDS", SENDER)).isEqualTo("N");
+    }
+
+    @Test
     @DisplayName("a selection of a lab and a hospital report routes each in its own table (issue #6990)")
     void shouldRouteLabAndHospitalReportInTheirOwnTables_whenInboxPostsBoth() {
         var report = new io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument();

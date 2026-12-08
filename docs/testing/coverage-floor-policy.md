@@ -737,3 +737,25 @@ PRs; every line this PR wrote in the 36 sources was executed. The kept floors
 still have to be met by the release-lane union. No waiver was added. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/78f0c9d02e0f76f0caa05440596d1445a51916290ddacd3ed489bd5890299eee.json)
+
+The third round of review changes was measured again at `8cb1f8d395`, in the
+same way, with every class compiled from that commit's tree. Three sources
+changed in that round: `CommonLabResultData` (a routing commit that fails after
+every write is reported as unconfirmed), `ReportReassign2Action` (a Forward to
+a number no provider has is refused) and `SendMostResponProv2Action`. The
+complete Java suite ran 51,589 cases, with no failures or errors and the same
+553 skips. Against the fixed comparison base, the 36 sources have 1,525 changed
+executable lines. The run executed 1,509 of them (98.95%).
+
+The importer bound the floors of the three sources to their current blobs and
+kept the earlier floors of `CommonLabResultData`, which exceed this run. Of the
+16 lines the run did not execute, 14 are the same as before, all written by
+earlier merged PRs. The other two are in `CommonLabResultData`: they remove a
+lab's unassigned (`0`) routing row when the lab is forwarded. #4670 wrote them;
+they count as changed here because this round indented them inside the new
+commit check. An integration test added after the run forwards an unassigned
+lab and checks that the row is removed, and a JaCoCo run of
+`ReportReassign2ActionIntegrationTest` alone executes both lines. The kept
+floors still have to be met by the release-lane union. No waiver was added.
+This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/2e1c192ae7392017b091d135d4093f67ae4edf5844a727570084bc73414c34c0.json)
