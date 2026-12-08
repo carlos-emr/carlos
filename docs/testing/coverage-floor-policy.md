@@ -693,3 +693,23 @@ in the same comparison; every line this PR wrote in the 33 sources was executed.
 The kept floors still have to be met by the release-lane union. No waiver was
 added. This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/1fd4cd91797df4303bb4dd2429b65c8f69d0dd7a790a927d809e000fcf28341d.json)
+
+The changes made in review were measured again at `8b84c743e662`, in the same
+way. The PR now changes 36 Java sources: `NoteLockLostException` is new, and
+`CaseManagementManager` and `CaseManagementManagerImpl` had floors bound to
+earlier source blobs. The complete Java suite ran 51,561 cases, with no failures
+or errors and the same 553 skips. Against the fixed comparison base, the 36
+sources have 1,456 changed executable lines. The run executed 1,442 of them
+(99.04%).
+
+The importer bound the floors of the 15 sources changed in review to their
+current blobs. It gave `NoteLockLostException` a floor of 100% on all three
+metrics and raised `HRMReportAccess` (instructions and branches). It kept three
+earlier floors that exceed this run: `CaseManagementEntry2Action` (instructions
+and branches), `CommonLabResultData` and `LogAction`. The `PreventionData` floor
+from the first measurement is unchanged. The 14 lines the run did not execute
+are the same 14 as before, all written by earlier merged PRs; every line this PR
+wrote in the 36 sources was executed. The kept floors still have to be met by
+the release-lane union. No waiver was added. This measurement does not qualify
+the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/935decaa9fd32e7d07ed4cf68c0295d4805056f0ae189f604e7c191f65e611bb.json)
