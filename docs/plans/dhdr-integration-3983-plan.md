@@ -1,6 +1,8 @@
 # Ontario DHDR integration: design and implementation plan (issue #3983)
 
-**Status: proposed, revision 2, awaiting approval. No implementation code has been written.**
+**Status: approved on 2026-12-08, with decisions D1 to D15 as recommended. A third review pass
+after that approval refined D1, D13 and D14 (see "Third pass, after approval" below).
+Implementation follows the delivery sequence in section 17.**
 
 This plan covers the Digital Health Drug Repository (DHDR) viewer for Ontario: searching a
 patient's dispensed-drug and pharmacy-service history through the ONE Access Gateway, the five
@@ -12,8 +14,8 @@ all Mandatory) and builds on the ONE ID and ONE Access Gateway foundation alread
 (`io.github.carlos_emr.carlos.integration.oneid`). It replaces Phases 2 and 3 of the older plan in
 issue #3983, which predates that foundation.
 
-Section 2 lists the decisions I need from you. Section 16 maps every OntarioMD requirement to
-the class or screen that meets it.
+Section 2 lists the decisions and what was approved. Section 16 maps every OntarioMD
+requirement to the class or screen that meets it.
 
 ## What changed in revision 2
 
@@ -59,6 +61,33 @@ held. These did not, and are corrected in the text below:
 | Files that change together | Complete | Section 14 adds `package.json`, a third encrypted-data test, and the four ONE ID classes of the reconnect path. |
 | Default links | All three answered | OntarioMD's Exceptional Access Program address did not answer; the default is the province's current page. |
 
+### Third pass, after approval
+
+Two independent reviews followed your request for another pass. One read every OntarioMD
+requirement against the design again. The other looked for breaking changes and for faults
+that no application test would show. Each finding was checked against the specification or the
+code before the text changed. Three approved decisions were refined as a result (D1, D13 and
+D14, marked below); say so if you want any of them as first worded.
+
+| Area | The plan said | What is true, and what the plan now does |
+|---|---|---|
+| Which ONE ID grant the gateway uses (D1) | Try the step-up grant, then the direct grant, and use the first that passes | A session can hold two live grants for different organisations, so falling back could send a call under the organisation the user had left. The choice now depends only on what the session holds, and one user action is bound to one grant. This adds a fourth gateway request option (sections 6.2 and 7). |
+| Web application firewall | No rule is planned | Run through the real engine, six of fourteen sample override reasons were refused, and a DHDR message shaped like a Java or SQL error cut the reply off. Section 10 adds one request rule and narrowly keyed reply rules, each pinned by harness cases. |
+| Search request | The query as tabulated | The gateway client refuses a query that holds a raw `\|`, so every search would have failed before it was sent. Values are percent-encoded, and a composed search goes through the real client in a test (section 5.1). |
+| Going back a release | A rollback needs the profile re-saved | The previous release cannot open its settings page on a profile that holds the new field. The field is left out while empty, and the operator steps are stated (section 7). |
+| Database transactions | Not stated | No transaction is held across a gateway call (section 4.1). |
+| Long searches | A deadline with no upper limit | The deadline is 30 to 180 seconds and is kept, so no request reaches the web server's 300-second limit (section 5.1). |
+| Viewlet frame | Only the viewlet origins may be framed | The ONE ID origin is allowed too, and a blocked frame is reported, retried and logged (sections 6.4 and 10). |
+| Authority picker | The return destination is kept in the session | It is tied to its grant, expires, and is removed on every exit (section 7). |
+| Consent session (D13) | One at a time, looked up by ONE ID grant | One per user, across grants and browsers, because a reconnect creates a new grant (section 6.2). |
+| After the viewlet closes | Two passages disagreed on whether a cancel or an error is followed by a new search | Search again after a reported success or no report, not after a cancel or an error (sections 6.2 and 6.3). |
+| Patient with no gender on file | Sent to CMS as `unknown` | `unknown` now stands only for a recorded "undisclosed". A record with no gender at all lacks an item CMS requires, so the consent sequence stops and names it (section 8). |
+| Enabled but not set up | The clinical routes answer 404 | The page opens and says what is missing; a search, a consent step or a print answers with the same notice (section 4.1). |
+| CMS waits | Not designed | A context response wait of 15 seconds by default, three attempts, and a 60-second budget (section 6.2). |
+| Optional items (D14) | Show or hide the prescriber phone and pharmacy columns | Only the columns the specification lets a user hide. Two small optional items were added: a "current prescriptions only" switch on the EMR list, and the sort order on the printout (section 11). |
+| Privileges | Named in the text | Section 4.3 lists the privilege every route checks. |
+| Schema contract | Regenerate from MariaDB, or leave it for CI | A server could not be started here. The rows were derived from the migration and the derivation was checked against rows already in the contract (section 15). |
+
 ---
 
 ## 1. Scope
@@ -89,11 +118,14 @@ held. These did not, and are corrected in the text below:
 
 ---
 
-## 2. Decisions that need your approval
+## 2. Decisions
+
+All fifteen were approved as recommended on 2026-12-08. The third pass then refined the
+wording of D1, D13 and D14; the header lists what changed in each.
 
 | # | Decision | Recommendation | Reason |
 |---|---|---|---|
-| D1 | Extend the ONE ID foundation | Yes, as section 7 lists: capture `toolbar`, `authzid` and the `rid` claim; store them encrypted on the grant; send `_profile`; add the settings fields the gateway needs (mTLS key alias and password, origin, scopes, resource profiles, subscribed products); add three gateway request options; and make a ONE ID reconnect usable (grant order, a return destination, the authority picker). | Without each of these DHDR either cannot be sent, cannot open the consent viewlet, or stops working ten minutes after sign-in. All but the grant order add to the foundation; that one corrects a defect, and loosens no check. |
+| D1 | Extend the ONE ID foundation | Yes, as section 7 lists: capture `toolbar`, `authzid` and the `rid` claim; store them encrypted on the grant; send `_profile`; add the settings fields the gateway needs (mTLS key alias and password, origin, scopes, resource profiles, subscribed products); add four gateway request options; and make a ONE ID reconnect usable (which grant the gateway uses, a return destination, the authority picker). | Without each of these DHDR either cannot be sent, cannot open the consent viewlet, or stops working ten minutes after sign-in. All but the grant choice add to the foundation; that one corrects a defect, and loosens no check. |
 | D2 | Default query shape | The current Ontario Health search (`Bundle?composition.patient.identifier=…`, capability statement dated 2025-03-12). Two older published shapes stay selectable by an administrator. | OntarioMD's 2023 text names the endpoint `MedicationDispense`; Ontario Health has since published two newer shapes. The endpoint value has no default: Ontario Health supplies it at onboarding. |
 | D3 | Privileges | Clinical use, including the consent decision: `_rx` read, checked against the patient, plus `_oneid.use` (enforced by the gateway). New `_admin.dhdr.config` and `_admin.dhdr.audit`. Saving a personal default: `_pref` write. | Matches how the Rx module is guarded. The override itself is authorised by Ontario Health inside the viewlet under the user's own ONE ID. Stricter alternative: require `_rx` write to choose Continue. |
 | D4 | New packages | `integration.dhdr` and `integration.cms`. | CMS is a separate provincial service with its own logging requirement (CM07.01) and will be needed by DHIR and other viewlets. |
@@ -105,9 +137,9 @@ held. These did not, and are corrected in the text below:
 | D10 | Delivery | Seven commits on `claude/nifty-mccarthy-u1extw`, each compiling and passing its tests (section 17). No pull request until you ask. | About 125 small production classes, 6 JSPs, 4 scripts and 55 test classes. |
 | D11 | Access-token lifetime | Ship with a reconnect that returns the user to the pending search (section 6.5). It needs three small ONE ID changes and step-up mode switched on. Decide token renewal separately, as a ONE ID change. | The foundation requests no refresh token by design, and its own plan says any renewal must be built with cross-node locking. OAG01.05 ("refresh tokens when they expire") is therefore not fully met by the foundation today, and I will not claim it is. |
 | D12 | CMS `userLogout` | Not in this change. | It needs a hook in the ONE ID logout path, which revokes grants in four places. Neither OntarioMD nor Ontario Health's guide makes it mandatory. Consequence: after a consent override, the organisation and practitioner context stays in CMS after the user leaves; the developer guide says a lost context session is cleared from the CMS cache after 8 hours, when the ONE ID session expires. The patient context is always closed. |
-| D13 | Two consent sessions at once | Refuse the second, name the reason, and offer "close the other session and continue here". | CM06.01 requires warning the user when two context-aware windows may be open, and suggests a control that prevents it instead. With the control in place, neither the warning nor the per-user switch in CM06.02 is required. |
-| D14 | Optional items | Included: show or hide prescriber phone and pharmacy columns; gender and date of birth sent with the search. Not included: printing a filtered subset or the comparative layout; saving the printed viewlet form to the chart; search by patient name. | Each is a MAY in the specification. The excluded ones add risk or scope without a requirement behind them. |
-| D15 | Commit sign-off | **Decided: yes.** Every commit from this revision's follow-up onward carries your `Signed-off-by` line. | The repository's DCO check requires it on pull-request commits. The first two plan commits were pushed before you answered and have none; repository rules do not let me rewrite them. The check accepts a maintainer's confirmation comment on the pull request for such commits. |
+| D13 | Two consent sessions at once | Refuse the second, name the reason, and offer "close the other session and continue here". The open session is looked up by user, not by ONE ID grant, so a reconnect or a second browser cannot open a second one unnoticed. | CM06.01 requires warning the user when two context-aware windows may be open, and suggests a control that prevents it instead. With the control in place, neither the warning nor the per-user switch in CM06.02 is required. |
+| D14 | Optional items | Included: show or hide the prescriber phone column on the drug views, and the pharmacy name, pharmacist and pharmacy fax columns on the pharmacy-service views (all shown at first); gender and date of birth sent with the search; a "current prescriptions only" switch on the EMR list of the comparative view; the sort order named on the printout. Not included: printing a filtered subset or the comparative layout; saving the printed viewlet form to the chart; search by patient name; choosing extra EMR prescription fields to display. | Each is a MAY or a SHOULD in the specification. The specification allows hiding only those columns: the dispensing pharmacy and its fax number always show on the drug views. The excluded ones add risk or scope without a requirement behind them. |
+| D15 | Commit sign-off | **Decided: yes, on your authority.** Every commit from this revision's follow-up onward carries your `Signed-off-by` line. | The repository's DCO check requires it on pull-request commits. The first two plan commits were pushed before you answered and have none; repository rules do not let me rewrite them. The check accepts a maintainer's confirmation comment on the pull request for such commits. |
 
 ---
 
@@ -187,11 +219,12 @@ Each is isolated behind one class and one fixture set, so a correction is a one-
    available events".
 6. **DHDR data:** which element carries the pharmacy service type in real data; whether
    strength and dosage form are populated (Ontario Health's published example carries neither);
-   and whether real documents use contained resources, and provincial or local product numbers
-   in place of a DIN, as the profiles allow.
+   whether real documents use contained resources, and provincial or local product numbers
+   in place of a DIN, as the profiles allow; and, when a dispense carries two identifiers,
+   which one is the current Rx number (the published package names no slice).
 7. **Viewlet behaviour:** whether its inherited authorisation survives the expiry of the EMR's
-   access token; whether it navigates to the ONE ID sign-in origin inside the frame, which the
-   page's frame policy would then need to allow; whether printing works under the mandated
+   access token; which origins it navigates through inside the frame (the page's frame policy allows the
+   viewlet origins and the ONE ID authorisation origin, and reports any other); whether printing works under the mandated
    sandbox.
 8. **Two default links.** OntarioMD's address for the disclaimer form is on a retired site;
    the form now lives at `https://forms.mgcs.gov.on.ca/en/dataset/014-5056-87`, the proposed
@@ -266,17 +299,28 @@ Rules carried over from Ontario billing:
   `request.setAttribute("model", viewModel)` and return a result, or write a direct response and
   `return NONE`. The privilege check comes first because the GET-rejection contract test allows
   nothing except `SecurityInfoManager` to be touched before a GET is refused.
-- **Two availability levels.** The clinical routes (`dhdr/history`, `search`, `resume`, the
-  consent and viewlet routes, `print`, `searchDefault`) need Ontario, DHDR enabled and DHDR
-  configured. Configured means the endpoint value is set and the ONE ID gateway and step-up
-  modes are both on (section 6.5). The administration routes and `dhdr/rxLinks` need only
-  Ontario: the settings page must be reachable in order to enable DHDR, it names whatever is
-  missing, and the two coverage links are required whether or not DHDR is on.
+- **Availability.** The clinical routes (`dhdr/history`, `search`, `resume`, the consent and
+  viewlet routes, `print`, `searchDefault`) answer 404 outside Ontario and while DHDR is
+  disabled. The administration routes and `dhdr/rxLinks` need only Ontario: the settings page
+  must be reachable in order to enable DHDR, and the two coverage links are required whether
+  or not DHDR is on.
+- **Enabled but not set up.** DHDR is set up when the endpoint value is present and the ONE ID
+  gateway and step-up modes are both on (section 6.5). When it is enabled but not set up, the
+  DHDR page still opens and says what is missing and that an administrator must fix it; a
+  search, a consent step or a print answers with the same notice and sends nothing. The user
+  never gets a bare "not found" from a link the page itself offered.
 - Assemblers hold presentation logic only and never write. View models are immutable records
   whose fields are already formatted. JSPs render from `${model.*}` with `<carlos:encode>` and
   contain no scriptlets and no `SpringUtils.getBean`.
 - Loaders are `@Transactional(readOnly = true)`; persisters are `@Transactional`; a DAO touches
   one entity and never calls another DAO.
+- **No transaction is held across a gateway call.** `DhdrSearchService`, the consent workflow
+  and `ContextManagementService` are not transactional. Each loader or persister call is its
+  own short transaction, committed before the next gateway call starts. A gateway call can
+  last over a minute and writes its own audit rows in separate transactions. An outer
+  transaction would keep a pooled database connection for all that time, and the insert of a
+  context-session row would hold a lock on its grant row that the gateway's own handling of
+  a rejected token would then have to wait for.
 - No `*Manager`, `*Helper`, `*Utils`, `*Prep` or compound suffixes. Static utilities use a domain
   noun. Identifiers use `Dhdr`, `Cms`, `Pcoi`.
 
@@ -310,25 +354,28 @@ io.github.carlos_emr.carlos.integration.cms
 
 All in `struts-integration.xml` (package `integration`); `struts.xml` is not touched.
 
-| Route | Method | Class | Result |
-|---|---|---|---|
-| `dhdr/history` | GET | `ViewDhdrHistory2Action` | `WEB-INF/jsp/dhdr/history.jsp` |
-| `dhdr/search` | POST | `SearchDhdr2Action` | JSON, `NONE` |
-| `dhdr/resume` | GET | `ResumeDhdrSearch2Action` | 303 redirect to `dhdr/history`, or `WEB-INF/jsp/dhdr/resume.jsp` when no search is pending |
-| `dhdr/consentDecision` | POST | `RecordDhdrConsentDecision2Action` | JSON, `NONE` |
-| `dhdr/consentContext` | POST | `SubmitDhdrConsentContext2Action` | JSON, `NONE` |
-| `dhdr/viewletAttempt` | POST | `RecordDhdrViewletAttempt2Action` | JSON, `NONE` |
-| `dhdr/viewletOutcome` | POST | `RecordDhdrViewletOutcome2Action` | JSON, `NONE` |
-| `dhdr/print` | POST | `PrintDhdrHistory2Action` | PDF, `NONE` |
-| `dhdr/searchDefault` | POST | `SaveDhdrSearchDefault2Action` | JSON, `NONE` |
-| `dhdr/rxLinks` | GET | `ViewDhdrRxLinks2Action` | `WEB-INF/jsp/dhdr/rxLinks.jsp` (fragment) |
-| `admin/dhdr/settings` | GET | `ViewDhdrSettings2Action` | `WEB-INF/jsp/admin/dhdr/settings.jsp` |
-| `admin/dhdr/settings/save` | POST | `SaveDhdrSettings2Action` | 303 redirect |
-| `admin/dhdr/consentReport` | GET, POST | `ViewDhdrConsentReport2Action` | `WEB-INF/jsp/admin/dhdr/consentReport.jsp` |
-| `admin/dhdr/transactionLog` | GET | `ViewDhdrTransactionLog2Action` | `WEB-INF/jsp/admin/dhdr/transactionLog.jsp` |
+| Route | Method | Privilege | Class | Result |
+|---|---|---|---|---|
+| `dhdr/history` | GET | `_rx` read, for the patient | `ViewDhdrHistory2Action` | `WEB-INF/jsp/dhdr/history.jsp` |
+| `dhdr/search` | POST | `_rx` read, for the patient | `SearchDhdr2Action` | JSON, `NONE` |
+| `dhdr/resume` | GET | `_rx` read, then for the patient of the pending search | `ResumeDhdrSearch2Action` | 303 redirect to `dhdr/history`, or `WEB-INF/jsp/dhdr/resume.jsp` when no search is pending |
+| `dhdr/consentDecision` | POST | `_rx` read, for the patient | `RecordDhdrConsentDecision2Action` | JSON, `NONE` |
+| `dhdr/consentContext` | POST | `_rx` read, for the patient | `SubmitDhdrConsentContext2Action` | JSON, `NONE` |
+| `dhdr/viewletAttempt` | POST | `_rx` read, for the patient | `RecordDhdrViewletAttempt2Action` | JSON, `NONE` |
+| `dhdr/viewletOutcome` | POST | `_rx` read, for the patient | `RecordDhdrViewletOutcome2Action` | JSON, `NONE` |
+| `dhdr/print` | POST | `_rx` read, for the patient | `PrintDhdrHistory2Action` | PDF, `NONE` |
+| `dhdr/searchDefault` | POST | `_rx` read and `_pref` write | `SaveDhdrSearchDefault2Action` | JSON, `NONE` |
+| `dhdr/rxLinks` | GET | `_rx` read | `ViewDhdrRxLinks2Action` | `WEB-INF/jsp/dhdr/rxLinks.jsp` (fragment) |
+| `admin/dhdr/settings` | GET | `_admin.dhdr.config` read | `ViewDhdrSettings2Action` | `WEB-INF/jsp/admin/dhdr/settings.jsp` |
+| `admin/dhdr/settings/save` | POST | `_admin.dhdr.config` write | `SaveDhdrSettings2Action` | 303 redirect |
+| `admin/dhdr/consentReport` | GET, POST | `_admin.dhdr.audit` read | `ViewDhdrConsentReport2Action` | `WEB-INF/jsp/admin/dhdr/consentReport.jsp` |
+| `admin/dhdr/transactionLog` | GET | `_admin.dhdr.audit` read | `ViewDhdrTransactionLog2Action` | `WEB-INF/jsp/admin/dhdr/transactionLog.jsp` |
 
-`dhdr/resume` is where ONE ID returns the user after a reconnect (section 6.5). It reads the
-pending search from the session and removes it; nothing else is written.
+`dhdr/resume` is where ONE ID returns the user after a reconnect (section 6.5). It checks the
+user's access to the patient of the pending search and redirects to `dhdr/history` for that
+patient with a `resumed` marker. `ViewDhdrHistory2Action` then takes the pending search from
+the session, once, and gives its period to the page as the first period to search. Nothing is
+written to the database.
 `dhdr/consentContext` is the user-triggered retry that CM05.01 requires, and carries the
 "continue here" choice of decision D13. The consent report accepts POST for filtered searches so
 a patient's last name never appears in a URL or an access log.
@@ -339,19 +386,19 @@ a patient's last name never appears in a URL or an access log.
 
 | Assembler | View model | Rendered by |
 |---|---|---|
-| `DhdrHistoryViewModelAssembler` | `DhdrHistoryViewModel` | `history.jsp` (page shell: EMR patient identity, default period, disclaimer, labels) |
+| `DhdrHistoryViewModelAssembler` | `DhdrHistoryViewModel` | `history.jsp` (page shell: EMR patient identity, the first period to search, which is the default or the one kept across a reconnect, disclaimer, labels, and what is missing when DHDR is not set up) |
 | `DhdrResumeViewModelAssembler` | `DhdrResumeViewModel` | `resume.jsp` (ONE ID is connected; reopen DHDR from the chart) |
 | `DhdrSearchResultViewModelAssembler` | `DhdrSearchResultViewModel` with `DhdrEventRow`, `DhdrEventGroup`, `DhdrIdentityComparison`, `DhdrNotice`, `DhdrFilterOptions`, `EmrMedicationRow` | JSON for the results region |
 | `DhdrRxLinksViewModelAssembler` | `DhdrRxLinksViewModel` | `rxLinks.jsp` |
 | `DhdrSettingsViewModelAssembler` | `DhdrSettingsViewModel` | `settings.jsp` |
 | `DhdrConsentReportViewModelAssembler` | `DhdrConsentReportViewModel` | `consentReport.jsp` |
-| `DhdrTransactionLogViewModelAssembler` | `DhdrTransactionLogViewModel` | `transactionLog.jsp` |
+| `DhdrTransactionLogViewModelAssembler` | `DhdrTransactionLogViewModel` | `transactionLog.jsp` (two lists: DHDR interactions and Context Management interactions) |
 
 **Commands, results and validators**
 
 | Kind | Classes |
 |---|---|
-| `command/` | `DhdrSearchCommand`, `DhdrConsentDecisionCommand`, `DhdrConsentContextCommand`, `DhdrViewletAttemptCommand`, `DhdrViewletOutcomeCommand`, `DhdrSettingsUpdateCommand`, `DhdrSearchDefaultCommand`, `DhdrConsentReportCommand` |
+| `command/` | `DhdrSearchCommand`, `DhdrConsentDecisionCommand`, `DhdrConsentContextCommand`, `DhdrViewletAttemptCommand`, `DhdrViewletOutcomeCommand`, `DhdrPrintCommand`, `DhdrSettingsUpdateCommand`, `DhdrSearchDefaultCommand`, `DhdrConsentReportCommand`, `DhdrTransactionLogCommand` |
 | `dto/` | `DhdrSettings`, `DhdrSearchPeriod`, `DhdrSearchDefault`, `DhdrPatientIdentity`, `DhdrDispenseEvent` (with `DhdrPrescriber`, `DhdrPharmacy`), `DhdrOutcomeIssue`, `DhdrSearchResult`, `DhdrPendingSearch`, `DhdrGatewayExchange`, `DhdrEndpoint`, `EmrMedicationRecord`, `PcoiViewletLaunch`, `PcoiViewletMessage` |
 | `validator/` | `DhdrSearchValidator`, `DhdrConsentDecisionValidator`, `DhdrSettingsValidator` |
 
@@ -374,7 +421,7 @@ a patient's last name never appears in a URL or an access log.
 | `DhdrResultCacheService` | Short-lived in-memory results for printing (section 10). |
 | `DhdrEmrMedicationLoader` | The patient's EMR prescriptions for the comparative views. |
 | `DhdrConsentOverrideService` | The consent workflow end to end (section 6). |
-| `DhdrConsentOverridePersister`, `DhdrViewletAttemptPersister`, `DhdrConsentReportLoader` | Record decisions, viewlet attempts and outcomes; load the report. |
+| `DhdrConsentOverridePersister`, `DhdrConsentOverrideLoader`, `DhdrViewletAttemptPersister`, `DhdrConsentReportLoader` | Record decisions, viewlet attempts and outcomes; read one override for the routes that continue it; load the report. |
 | `PcoiViewletLaunchResolver` | Builds and validates the viewlet launch address from the toolbar. |
 | `PcoiViewletMessageParser` | Classifies the codes the viewlet reported. |
 | `DhdrHistoryPdfComposer` | Builds the print PDF. |
@@ -412,19 +459,40 @@ Parameter names are sent exactly as each statement spells them, including letter
 Rules common to all three:
 
 - The health card number is sent without its version code (the current statement says the
-  version is not supported). Date of birth is always sent: the current statement requires it
-  with a health card number and the other two mark it mandatory. Gender is sent only when the
-  EMR value maps to a FHIR gender.
+  version is not supported). Only an Ontario card is used: the patient's health card type is
+  `ON` and the number is ten digits. Any other card counts as "no Ontario health card number"
+  and nothing is sent. Date of birth is always sent: the current statement requires it with a
+  health card number and the other two mark it mandatory. Gender is sent only when the EMR
+  value is male or female.
 - **Days back** sends `ge{today − N}`. **Date range** sends `ge{from}` and `le{to}`. **All
   available events** sends `ge{configured early date}`, because the current statement says the
   service otherwise defaults to 120 days (the older two are silent, and an explicit date is
-  harmless there); the page still shows "All available events" as the period.
+  harmless there); the page still shows "All available events" as the period. The early date
+  defaults to 1900-01-01, before any record the repository can hold, so no event is left out
+  by it. If Ontario Health's service refuses so early a date, the refusal is shown to the user
+  as an error and the administrator moves the date; nothing is cut off silently.
+- Every parameter value is percent-encoded when the query is built, so the `|` between an
+  identifier's system and its value is sent as `%7C`. This is required, not a nicety: the
+  gateway client refuses a request whose query holds a raw `|` before it sends anything
+  (checked against the client). One composer builds every query, so no caller assembles one
+  by hand.
 - The request is `GET`, `Accept: application/fhir+json`, service code `DHDR`, clinical privilege
   `_rx` read with the patient number, a fresh `X-Request-Id` for every call, and the gateway
   profile's own read timeout (60 seconds by default), so the wait matches the gateway's
-  (OAG02.03).
-- Paging follows the Bundle's `next` link only when it has the same origin and base path, and
-  stops at the event limit or the overall deadline. A truncated result is always labelled.
+  (OAG02.03). The operation names recorded in the gateway audit are fixed words without
+  digits (`dhdr-search`, `dhdr-search-page`): the client refuses a name holding four or more
+  digits in a row, so the name of the query-shape setting is never used as one.
+- Paging follows the Bundle's `next` link only when it has the same origin and base path. The
+  link is taken apart and its query encoded again by the same composer, never passed on as
+  received. Paging stops at the event limit or the overall deadline, and a truncated result
+  is always labelled.
+- **The deadline is kept.** Another page is requested only while the time left covers one
+  whole gateway call (its connect and read timeouts plus two seconds, 77 seconds at most);
+  the first call always runs. The settings page accepts a deadline of 30 to 180 seconds. A
+  search therefore ends within 180 seconds, and the longest request, a re-query that follows
+  a `Patient-close` (60 seconds at most, section 6.2), within 240. The packaged web server
+  allows a request 300 seconds, so the user gets CARLOS's own answer and never the web
+  server's timeout page while the application is still working.
 
 ### 5.2 Flow
 
@@ -469,7 +537,7 @@ entries in the same document, contained resources, and direct references.
 | a Dispensed date | `MedicationDispense.whenPrepared` |
 | b Pickup date | `MedicationDispense.whenHandedOver` |
 | c Generic name | `Medication.code.coding` with system `…/ca-drug-gen-name`, `display`; else `Medication.code.text` |
-| d Strength | Medication extension `ext-medication-strength-description`, or the older `ca-on-medications-ext-medication-strength` named in OntarioMD's mapping workbook; else `Medication.ingredient.strength`; else `Medication.amount` |
+| d Strength | Medication extension `ext-medication-strength-description`, or the older `ca-on-medications-ext-medication-strength` named in OntarioMD's mapping workbook; else `Medication.ingredient.strength`; else `Medication.amount`. The last two are ratios and are shown with their units, for example "500 mg / 5 mL". |
 | e Dosage form | `Medication.form.text`; else `Medication.form.coding.display` |
 | f Dose | `dosageInstruction.doseAndRate.dose[x]`, value with unit |
 | g Frequency | `dosageInstruction.timing`, rendered as "N times per period". The pharmacy's own wording (`dosageInstruction.text`) is shown beside it, because in Ontario Health's example the two disagree. |
@@ -483,42 +551,62 @@ entries in the same document, contained resources, and direct references.
 | p Pharmacy fax | pharmacy `Organization.telecom`, system `fax` |
 | Detail b DIN or PIN | `Medication.code.coding` `code` where the system is `http://hl7.org/fhir/NamingSystem/ca-hc-din` (DIN), or ends in `ca-on-provincial-pin` or `ca-on-local-pin` (PIN). The label says which. |
 | Detail c Reason for use | `MedicationRequest.reasonCode.coding.display`, all of them; else `.text` |
-| Detail d Current Rx number | `MedicationDispense.identifier.value` |
+| Detail d Current Rx number | `MedicationDispense.identifier.value`. The profiles allow up to two identifiers and the published package names no slice to tell them apart, so the first is shown as the Rx number and a second, if present, beside it (section 3.3). |
 | Detail e Prescriber ID | prescriber `Practitioner.identifier.value` |
 | Detail f Regulatory body | prescriber `Practitioner.identifier.system`, shown as the college's name from a fixed table of the Ontario licence identifier systems (physician, nurse, pharmacist, midwife and the others Ontario Health publishes); an unknown system is shown as it is, so nothing is hidden when the table lacks an entry |
 | Detail g Pharmacist | dispenser `Practitioner.name` |
 | Detail h Pharmacy phone | pharmacy `Organization.telecom`, system `phone` |
 
-**Pharmacy service events** (DHDR07.01 a to h): a and b as above; c and d service type and
-description from `MedicationDispense.type` when present, otherwise from the referenced
-`Medication.code` (the PIN coding's `display`, then `code.text`); e Rx number from
-`MedicationDispense.identifier.value`; f, g, h pharmacy name, pharmacist name and pharmacy fax as
-above.
+**Pharmacy service events** (DHDR07.01 a to h): a and b as above; c service type is the
+`code` of the `MedicationDispense.type` coding and d service description is that coding's
+`display`, else `type.text`. When the dispense has no `type`, both come from the referenced
+`Medication.code` in the same way (the PIN coding's `code` and `display`, then `code.text`).
+e Rx number from `MedicationDispense.identifier.value`; f, g, h pharmacy name, pharmacist name
+and pharmacy fax as above. Services group by the service type code, or by the description
+when an event has no code (DHDR07.02).
+
+The generic name and the prescriber are read for every event, whatever its category, so the
+filters and the sort the specification requires on all four summary and comparative views
+work on the service views too. A service event that carries no generic name is listed under
+"(none)" in that filter and sorts by its service description.
 
 **When strength and form are absent.** Ontario Health's published example carries neither
 element; it carries a product description coding (`hc-CCDD`) whose text includes both. That text
 is then shown whole in the strength column and is not parsed. Grouping (DHDR04.02) uses generic
 name, strength and dosage form when an event has both; otherwise it uses generic name and the
 DIN or PIN, which can never merge two strengths, at the cost of not merging the same drug from
-two manufacturers.
+two manufacturers. Each event carries its group key, and the page groups whatever events the
+current filter leaves, so a group always shows the most recent event that is still listed.
 
 **Drug or service.** An event is a pharmacy service when `MedicationDispense.category` has the
 code `service`, whichever code-system address accompanies it. Every other event, including the
 `device` and `product` categories and an absent category, is listed with the drug dispenses and
 labelled with its category when that is not `drug`.
 
-**DHDR patient identity** (DHDR03.02): the document's `Patient` resource: given and family name,
-the health-card identifier, gender, birth date.
+**DHDR patient identity** (DHDR03.02): the `Patient` resource of the most recent event's
+document: given and family name, the health-card identifier, gender, birth date. Every other
+document's Patient is compared with it, and a difference between documents is reported as a
+notice, since one search should describe one person.
+
+The comparison with the EMR values: names ignore letter case and surrounding spaces, and the
+EMR first name must equal the DHDR given names joined by a space or the first of them; the
+health card number is compared as ten digits without the version code; gender compares the
+EMR's male or female with FHIR's, and any other pairing with a value on both sides is a
+mismatch; the birth date must be the same day. A value missing on either side is shown as
+missing and marked.
 
 **EMR medications** (DHDR05.02 a to j), from the patient's current and past prescriptions
 (`Drug`), most recent first: a written date, else start date; b DIN (`regionalIdentifier`);
 c brand name, else generic name, else custom name; d strength (`dosage` with `unit`); e dose
 (`takeMin` to `takeMax`, with the dosage form as what is taken); f frequency (`freqCode`, with
 PRN); g duration (`duration` with `durUnit`) and quantity (`quantity` with its dispensing unit,
-`unitName`); h repeats; i refill duration and quantity; j prescriber name, or the recorded
+`unitName`); h repeats; i refill duration (`refillDuration`, in days) and refill quantity
+(`refillQuantity`, with the same dispensing unit); j prescriber name, or the recorded
 outside prescriber. Archived prescriptions are included and labelled, because a comparison
-against a dispensing history needs them. Where the views sort by "dispensed date", an EMR record
-sorts by the date in item a.
+against a dispensing history needs them; a switch limits the list to current prescriptions.
+Where the views sort by "dispensed date", an EMR record sorts by the date in item a; where
+they sort by generic name, it sorts by its generic name when it has one, else by the name
+shown in item c.
 
 **Counts** are computed from the parsed events, not taken from the Bundle's `total`. In FHIR
 that field counts the resources the search matched, which here are documents; the one published
@@ -559,7 +647,7 @@ sequenceDiagram
     alt Refuse or Cancel
         S-->>P: mandated message, shown briefly
     else Continue
-        S->>G: POST hub.url/createHubTopic (once per ONE ID session)
+        S->>G: POST hub.url/createHubTopic (once per ONE ID grant)
         S->>G: POST hub.url  OH.userLogin (once per topic)
         S->>G: POST hub.url  Patient-open
         S->>G: POST hub.url  OH.consentTargetChange
@@ -570,6 +658,7 @@ sequenceDiagram
         V-->>P: window.postMessage (success, error or cancelled)
         P->>S: POST dhdr/viewletOutcome
         S->>G: POST hub.url  Patient-close
+        Note over S,G: search again after success or no report, not after a cancel or an error
         S->>G: DHDR search again (stored period)
         G-->>S: results + temporary unblock notice
         S-->>P: results
@@ -591,15 +680,34 @@ sequenceDiagram
   `X-Request-Id`, as the developer guide advises. An explicit error from CMS is an answer, not
   silence: it is shown and not retried automatically. After either, the user can retry with one
   click (`dhdr/consentContext`); the decision is not recorded twice.
+- **Time limits.** Each attempt waits for the context response wait time, a setting of 15
+  seconds by default and never longer than the gateway timeout. The sequence stops at the first
+  event that fails, so it never carries on to the next event after three silent attempts. The
+  whole sequence also has a budget of 60 seconds, shortened to the token's remaining life less
+  a margin; when the budget runs out the user is told and can retry. One browser request
+  therefore never waits much beyond a minute, well inside the token's life.
+- **One grant for the whole action.** The server reads the ONE ID grant once when a search or
+  a consent step begins and binds every gateway call of that action to it (section 7). If the
+  session's grant changes part-way, because a reconnect finished in another tab, the next
+  call is refused, nothing more is sent, and the user is asked to start that step again. The
+  launch context, the hub topic and the audit rows of one action therefore always belong to
+  one grant and one organisation.
 - Missing context data is reported by name and nothing is submitted (CM08.01).
-- **One consent session at a time** per ONE ID session (decision D13). If one is already open in
-  another window, the server refuses, says so, and offers to close the other and continue here.
-  Taking over sends `Patient-close` for the other session, marks it superseded, and tells the
-  other window to close its viewlet. A window in another browser learns of it on its next
-  request.
+- **One consent session at a time** per user (decision D13). The open session is looked up by
+  user across all of that user's ONE ID grants, so a reconnect, which creates a new grant, or
+  a second browser cannot open a second one unnoticed. If one is already open, the server
+  refuses, says so, and offers to close the other and continue here. Taking over marks the
+  other session superseded and sends its `Patient-close` when that session's grant is the one
+  in use; when it belongs to an earlier grant the close cannot be sent and is recorded as not
+  sent. The page announces the take-over on a `BroadcastChannel`, as the logout broadcast
+  does, so another window in the same browser closes its viewlet at once; a window in another
+  browser learns of it on its next request, which is answered 409.
 - The viewlet's result is reported by the browser, because that is how the viewlet framework
-  works. The server treats it as a hint. The re-query decides what the user sees: if access is
-  still blocked, the consent message and prompt appear again.
+  works. The server treats it as a hint. After a reported success, or no report at all, the
+  server searches again and that search decides what the user sees: if access is still
+  blocked, the consent message and prompt appear again. After a reported cancel or error it
+  does not search again: the block stands, the user is told why, and the prompt can be
+  reopened from the block notice.
 - `Patient-close` is sent after every viewlet session, whatever the outcome (CM06.03). The guide
   requires it to carry the Patient resource of the chart being closed, so it is rebuilt from the
   patient number recorded on the context session; this also covers a take-over and a close that
@@ -618,8 +726,8 @@ object. Each entry's `code` is itself a list, so one message can carry several c
 |---|---|---|
 | `PCOI_CONSENT_SUCCESS_02` or `201` | The override reached DHDR | Close, `Patient-close`, re-query |
 | `PCOI_CONSENT_SUCCESS_01` alone | Consent recorded; DHDR not confirmed | Same; the re-query decides |
-| `PCOI_CONSENT_CANCELLED` | The user cancelled in the viewlet | Close, `Patient-close`, show that it was cancelled; the block remains |
-| Any error code | The override failed | Tell the user, with the codes and reasons (VF04.01); close; `Patient-close`; the block remains and the user can start again |
+| `PCOI_CONSENT_CANCELLED` | The user cancelled in the viewlet | Close, `Patient-close`, show that it was cancelled; no new search; the block remains |
+| Any error code | The override failed | Tell the user, with the codes and reasons (VF04.01); close; `Patient-close`; no new search; the block remains and the user can start again |
 | The frame closes with no message | Unknown | Close, `Patient-close`, re-query. OntarioMD says assume success; Ontario Health says treat as cancelled. Both end in a reload, so the outcome is logged as "no result reported" and the re-query decides. |
 
 Messages are accepted only when both the origin and the source window match the iframe.
@@ -629,7 +737,9 @@ Messages are accepted only when both the origin and the source window match the 
 - The page waits for the frame's `load` event for the gateway timeout period. Each launch is one
   attempt, recorded in `dhdr_viewlet_attempt` with the time, the viewlet address (origin and
   path only), the user, the status and any return codes.
-- If the frame has not loaded in that time, the page reloads it: three attempts in total.
+- If the frame has not loaded in that time, or the browser reports that the page's frame
+  policy blocked it (section 10), the page reloads it: three attempts in total. A blocked
+  origin is recorded with the attempt.
 - If all three fail, the user is told the viewlet could not be opened, the operation is
   cancelled, and `Patient-close` is sent.
 - Once the frame has loaded, CARLOS sets no time limit of its own (VF04.02). A cross-origin
@@ -673,20 +783,20 @@ gateway calls once the token has expired. A reconnect creates a new grant.
 
 ## 7. ONE ID foundation extension
 
-Every change but one adds to the foundation. The exception is the order in which the gateway
-looks for a grant, which corrects a defect.
+Every change but one adds to the foundation. The exception is which grant the gateway uses,
+which corrects a defect.
 
 | Change | Detail |
 |---|---|
-| Gateway grant order | `OneIdGrantEnforcementService.verifyActiveGrantForGateway` looks only at the Direct ONE ID Login grant when the session has one. Once that grant's token expires, a reconnect stores a new step-up grant that is never tried, so the gateway stays closed until the user signs out. The change: try the step-up grant first when the session holds one, then the direct grant, and use the first that passes every existing check. `OneIdStepUpService` already looks them up in that order. No check is loosened. |
+| Gateway grant choice | `OneIdGrantEnforcementService.verifyActiveGrantForGateway` looks only at the Direct ONE ID Login grant when the session has one. Once that grant's token expires, a reconnect stores a new step-up grant that is never used, so the gateway stays closed until the user signs out. The change: the session's step-up grant is used whenever the session holds one, and the direct grant only when it holds none, which is the order `OneIdStepUpService` already uses. The choice depends on what the session holds, never on which grant happens to pass. A session can hold two live grants for different organisations (a direct sign-in followed by a step-up or an organisation switch), so "try one, then the other" would let a call go out under the organisation the user had switched away from as soon as the newer grant expired or was rejected. If the chosen grant fails any existing check, the answer is "connect ONE ID". The gateway client gains one check as well: the grant it verifies again under its dispatch lock must be the grant it verified first, or the call is refused. Today it would send the second grant's token and record the first in the audit row. No check is loosened. |
 | Return to DHDR | `OneIdReturnDestination` gains `DHDR_RESUME` (`/dhdr/resume`). The list stays closed, so the return address is still never taken from the request. |
-| Return after the authority picker | A user with more than one authority is sent to the picker, and `OneIdUaoSelect2Action` then always redirects to the ONE ID account page. The change: when the callback sends the user to the picker it keeps the attempt's destination name in the session, and the picker's last redirect uses and removes it, falling back to the account page. |
+| Return after the authority picker | A user with more than one authority is sent to the picker, and `OneIdUaoSelect2Action` then always redirects to the ONE ID account page. The change: when the callback sends the user to the picker it keeps the attempt's destination name in the session, together with the pending grant's handle hash and a 15-minute expiry. The picker's last redirect uses it only for that grant and within that time, and otherwise goes to the account page. Every exit from the picker removes it, including the exits that go elsewhere (an error, or a fresh sign-in for an organisation switch), so an abandoned reconnect cannot send a later, unrelated use of the picker to DHDR. |
 | Capture launch parameters | `OneIdTokenExchangeClient` reads `toolbar` and `authzid` from the token response; `OneIdTokenValidator` keeps the validated ID token's `rid` values. They travel in a new record `OneIdLaunchParameters` whose `toString` is redacted. `TokenExchangeResult` and `OneIdVerifiedTokens` each gain one component and a compatibility constructor; `OneIdVerifiedTokens` has none today and seven call sites. |
 | Store them | New nullable column `oneid_browser_grant.encrypted_launch_context`, sealed with the existing `{ONEID1}` cipher and bound to the grant. Written at the two places a grant is created, only when the gateway is enabled. Cleared wherever the access token is cleared: the entity setter (a plain assignment today, called with null at ten places) also clears it, and the seven bulk update statements in the grant DAO are extended. |
-| Read them | New `OneIdLaunchContextResolver`: for a verified live grant, returns the toolbar values, `authzid`, the `rid` values and the token's remaining life. Toolbar lookup is by configured key, case-insensitive, because OntarioMD writes `PCOI_url` and the developer guide writes `pcoi_url`. Declared in `applicationContextOneId.xml` with explicit references. |
+| Read them | New `OneIdLaunchContextResolver`: for a verified live grant, returns the grant's id, the toolbar values, `authzid`, the `rid` values and the token's remaining life. Toolbar lookup is by configured key, case-insensitive, because OntarioMD writes `PCOI_url` and the developer guide writes `pcoi_url`. Declared in `applicationContextOneId.xml` with explicit references. |
 | Send `_profile` | New registration-profile field `approvedResourceProfiles`. `OneIdAuthorizationFlowService` adds `_profile` under the same condition as the gateway scopes. DHDR needs one value. The specification shows only a single value in the request, so if several are ever configured the separator (a space, as for scopes) must be confirmed first. `aud` is not sent; the specification makes the gateway the default. |
 | Settings screen | `admin/oneId/settings` cannot switch the gateway on today: enabling it requires the gateway mTLS key alias, and the page has no field for it. The action already reads `gatewayMtlsKeyAlias`, `gatewayMtlsKeystorePassword`, `gatewayBaseOrigin` and `registeredGatewayScopes`; the page sends none of them. This change adds those four fields, plus resource profiles and subscribed gateway products with their four-part versions. The validator checks each. The identity fields the page also omits are filled from the chosen environment and are left alone. |
-| Gateway request options | `targetOrigin(String)`: send to this origin instead of the profile's, accepted only if it is in the server-owned `oneid.gateway.allowedOrigins`; the audit row records the origin used. `retainErrorBody(boolean)`: keep the body of a response that is not 200, 201 or 204, at both places it is discarded today. `maxResponseBytesOverride(int)`: raise the 1 MiB default, never past the existing 4 MiB ceiling. |
+| Gateway request options | `targetOrigin(String)`: send to this origin instead of the profile's, accepted only if it is in the server-owned `oneid.gateway.allowedOrigins`; the audit row records the origin used. `retainErrorBody(boolean)`: keep the body of a response that is not 200, 201 or 204, at both places it is discarded today. `maxResponseBytesOverride(int)`: raise the 1 MiB default, never past the existing 4 MiB ceiling. `requireGrantId(Long)`: send only under this grant; when the session's grant is a different one the call is refused before dispatch, with its own reason code, and nothing is sent. DHDR and CMS read the grant once at the start of a user action and bind every call of that action to it. |
 | Viewlet allowlist | `OneIdDeploymentTrustRoots` reads `oneid.viewlet.allowedOrigins`. Its one public constructor has six call sites; a compatibility constructor keeps them compiling. |
 | Readiness and inventory | `OneIdSchemaReadinessVerifier` requires the new column. `EncryptedDataCountLoader` gains a probe for it. |
 
@@ -696,8 +806,15 @@ never widen a trust boundary.
 
 Three things to know:
 
-- The registration profile is stored as JSON and read strictly, so a WAR older than this change
-  cannot read a profile saved by this one. A rollback needs the profile re-saved.
+- The registration profile is stored as JSON and read strictly: one unknown field makes the
+  whole profile unreadable. The one new field, `approvedResourceProfiles`, is therefore left
+  out of the JSON while it is empty, so a profile that does not use it stays readable by the
+  previous release. Once a resource profile has been entered, the previous release cannot
+  read the profile: its settings page fails before it renders, so the profile cannot be
+  re-saved there, and its Direct ONE ID sessions are ended as a store error. Going back to
+  the previous release therefore means clearing that field, saving and activating before
+  the downgrade, or editing the two profile columns in the database afterwards. The operator
+  guide says so.
 - The readiness verifier runs when a profile is validated or activated, not at sign-in. An
   install that somehow runs this WAR without the migration would fail on grant reads. Packaged
   upgrades run migrations before the application starts.
@@ -708,8 +825,10 @@ Three things to know:
   `database/` and `scripts/`. Its workflow runs only on pushes to `develop`, `main` and release
   branches that touch the clean-room files, so it does not run on this branch. I did not run
   it; ten commits on `develop` since its base have no sign-off, which is enough for it to fail
-  there already. This session's commits are signed with the session's own key; whether the
-  verifier's allowed list includes that key is for you to confirm before a merge.
+  there already. On 2026-12-08 you said this is allowed under the clean-room rules. I have
+  taken that to cover this change to the ONE ID code and commits signed with this session's
+  own key; the verifier checks that key against the repository's allowed list only when it
+  runs on `develop`. The fork's code has still not been read (section 3.4).
 
 ---
 
@@ -723,7 +842,9 @@ Three things to know:
 | `CmsResponseParser` | Reads the CMS reply: success, or `status`, `code`, `reason` and `errorCodes`. A reply may have no body. |
 | `CmsRealIdentityParser` | Reads the ONE ID `rid` values into a licence system and number, "not a regulated provider", or "absent". |
 | `ContextManagementService` | `ensureHubTopic`, `userLogin`, `organizationChange`, `languageChange`, `patientOpen`, `consentTargetChange`, `patientClose`. Bounded retries. Every attempt logged. |
-| `CmsContextSessionPersister`, `CmsContextLogPersister` | The topic for each grant; the log, written in its own transaction. |
+| `CmsContextSessionPersister`, `CmsContextSessionLoader` | Write and read the topic of each grant, and find a user's open patient context across grants. A row older than its grant is treated as stale and replaced. |
+| `CmsContextLogPersister`, `CmsContextLogLoader` | The log, written in its own transaction; paged reading for the administration page. |
+| `dto/`: `CmsUserContext`, `CmsPatientContext`, `CmsEventResult`, `CmsRealIdentity` | The values an event is built from, and what CMS answered. |
 | `CmsEvents`, `CmsIdentifierSystems`, `CmsProfiles` | Event names, identifier systems, profile addresses. |
 
 Calls go through `OneAccessGatewayClient` with service code `CMS`, `Content-Type:
@@ -769,10 +890,11 @@ are sent exactly when needed.
   requires name, gender and birth date. Sent only from the single-patient DHDR page and only
   immediately before the viewlet opens (CM02.03). One Ontario health card number only; CMS
   rejects more. The identifier system defaults to the spelling in the CMS Patient profile and
-  identifier list (`https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn`). Gender is
-  always present for CMS: male or female when the EMR value says so, `unknown` when the EMR has
-  none, `other` for any other value. A missing name or birth date stops the sequence with a
-  message naming it (CM08.01).
+  identifier list (`https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn`). Gender
+  comes from the EMR value: male, female, `other` for intersex or other, `unknown` for
+  undisclosed. A patient record with no gender at all is missing a mandatory item. A missing
+  name, gender, birth date or Ontario health card number stops the sequence with a message
+  naming it, and nothing is submitted (CM08.01).
 - **`appLanguage`:** a language coding (`urn:ietf:bcp:47`), `fr` when the user's CARLOS language
   is French and `en` otherwise, because the viewlet accepts only those two (VF02.02 allows a
   default).
@@ -790,15 +912,29 @@ inserts), because the devcontainer re-runs migrations that touch the security ta
 
 | Table | Purpose | Main columns |
 |---|---|---|
-| `dhdr_config` | Single settings row | `enabled` (default 0), `service_label`, `query_profile`, `endpoint_value`, `fhir_issuer_toolbar_key`, `pcoi_toolbar_key`, `cms_toolbar_key`, `consent_target`, `default_search_mode`, `default_search_days` (120), `default_range_from_days_ago`, `default_range_to_days_ago`, `all_events_from_date`, `page_size`, `max_events`, `search_deadline_seconds`, `min_token_seconds_for_override`, `disclaimer_info_url`, `odb_formulary_url`, `eap_url`, `version`, `updated_by`, `updated_at` |
+| `dhdr_config` | Single settings row | `enabled` (default 0), `service_label`, `query_profile`, `endpoint_value`, `fhir_issuer_toolbar_key`, `pcoi_toolbar_key`, `cms_toolbar_key`, `cms_response_wait_seconds`, `consent_target`, `default_search_mode`, `default_search_days` (120), `default_range_from_days_ago`, `default_range_to_days_ago`, `all_events_from_date`, `page_size`, `max_events`, `search_deadline_seconds`, `min_token_seconds_for_override`, `disclaimer_info_url`, `odb_formulary_url`, `eap_url`, `version`, `updated_by`, `updated_at` |
 | `dhdr_transaction_log` | DHDR15.01, OAG04.02 | `started_at`, `completed_at`, `ehr_service`, `emr_transaction_id` (`X-Request-Id` sent), `gateway_transaction_id` (`X-Request-Id` returned), `correlation_id` (`X-Correlation-Id`), `ehr_transaction_id` (`X-LobTxId`), `gateway_client_id`, `provider_no`, `demographic_no`, `transaction_type`, `status`, `http_status`, `outcome`, `issues` (every returned code, severity and redacted text), `emr_message`, `search_mode`, `search_from`, `search_to`, `result_count`, `bundle_id`, `document_ids`, `dispense_refs`, `uao`, `support_ref` |
 | `dhdr_consent_override` | DHDR09.04, DHDR13.02, DHDR15.02 | `created_at`, `provider_no`, `demographic_no`, `decision`, `reason`, `search_transaction_id`, `search_mode`, `search_from`, `search_to`, `state`, `hub_topic`, `patient_close_status`, `final_outcome`, `completed_at`, `resubmit_transaction_id`, `resubmit_outcome`, `version` |
 | `dhdr_viewlet_attempt` | VF05.01, VF06.01 | `override_id`, `attempt_no`, `started_at`, `viewlet_endpoint`, `provider_no`, `status`, `return_codes`, `completed_at` |
 | `cms_context_session` | One hub topic per ONE ID grant | `grant_id` (unique), `provider_no`, `hub_topic`, `created_at`, `user_login_at`, `sent_uao_upi`, `sent_app_language`, `open_demographic_no`, `open_override_id`, `patient_opened_at`, `version` |
 | `cms_context_log` | CM07.01 | `created_at`, `provider_no`, `service_name`, `action`, `attempt_no`, `hub_topic`, `status`, `http_status`, `error_codes`, `cms_message`, `emr_message`, `x_request_id`, `x_correlation_id`, `x_lob_tx_id`, `gateway_client_id`, `demographic_no`, `support_ref` |
 
+Seeded defaults of the single `dhdr_config` row: disabled; service label "DHDR EHR Service";
+query shape `DOCUMENT_BUNDLE_2025`; no endpoint value; toolbar keys `FHIR_iss`, `PCOI_url` and
+`hub.url`; context response wait 15 seconds; the DHDR consent target of section 3.2; search
+mode "days back" with 120 days and no range; early date 1900-01-01; page size 50; event limit
+1,000; search deadline 120 seconds; minimum token life for an override 120 seconds; and the
+three links of section 13.
+
+`cms_context_session` rows are removed with their ONE ID grant (a foreign key with cascading
+delete), because the foundation purges expired grants and a stale topic must never be reused.
+The entity maps `grant_id` as a plain column, as the ONE ID account link does for its own
+cascading key, so the cascade exists in MariaDB only. H2 builds its schema from the entities
+and has no such key; no test depends on it, and the loader's check that a row is not older
+than its grant (section 8) holds in both.
+
 Plus `ALTER TABLE oneid_browser_grant ADD COLUMN IF NOT EXISTS encrypted_launch_context`; the
-single `dhdr_config` row, seeded disabled with the defaults above; and the security objects
+single `dhdr_config` row, seeded as above; and the security objects
 `_admin.dhdr.config` and `_admin.dhdr.audit`, granted to the `admin` role in the same way the
 ONE ID migration grants its own (configuration with full rights, audit read-only). The names in
 code are constants, as ONE ID's are. `SecurityObjectSeedContractUnitTest` reads only names
@@ -812,7 +948,8 @@ Notes:
 - **DHDR15.01 item j.** The current search returns no MessageHeader, and in Ontario Health's
   example no resource inside a document has an `id`. The log therefore keeps the result Bundle's
   id, each document's id and identifier, and each dispense's `id` when present or its entry
-  address otherwise, up to a fixed number.
+  address otherwise. There is one log row per gateway call, so a row holds one page of
+  results, and every identifier in that page is kept; none is dropped.
 - **DHDR15.02 items d to f** come from the linked search row: its transaction id, its type and
   its returned status.
 - **The per-user default** is stored in the existing provider property store (`property` table),
@@ -838,19 +975,30 @@ Notes:
   requires `_oneid.use` and a live ONE ID grant.
 - **Ontario only, off by default.** Outside Ontario every DHDR route answers 404 and nothing is
   rendered. In Ontario with DHDR disabled, the clinical routes answer 404 and no DHDR control is
-  rendered; the administration pages and the two coverage links remain (section 4.1).
+  rendered; the administration pages and the two coverage links remain. Enabled but not set
+  up, the page opens and names what is missing (section 4.1).
 - **Requests that change state or carry patient data are POST** with a CSRF token. `fetch` calls
-  send the `CSRF-TOKEN` and `X-Requested-With` headers explicitly, and the page includes
-  `csrf-token.jspf`. Every POST-only route refuses GET itself; the slash-named ones are also
+  send the `CSRF-TOKEN` and `X-Requested-With` headers explicitly, with a form-encoded body
+  like the rest of CARLOS, so Struts binds the parameters and the firewall sees each one
+  under its own name. The page includes `csrf-token.jspf`. Every POST-only route refuses GET itself; the slash-named ones are also
   added to the explicit list in `HttpMethodGuardFilter`, which has no registry and would
   otherwise not recognise them.
 - **Endpoints are never hard-coded and never taken from the browser.** The DHDR, CMS and PCOI
   addresses come from the ONE ID token response and must match server-file allowlists.
 - **The viewlet.** Loaded in a modal iframe with
   `sandbox="allow-forms allow-scripts allow-same-origin allow-modals"`, exactly as the developer
-  guide specifies. The page sets its own Content-Security-Policy:
-  `script-src 'self' 'nonce-…'; frame-src <allowlisted viewlet origins>; object-src 'none';
-  base-uri 'self'`. The nonce covers the two inline blocks CARLOS itself injects (the CSRF token
+  guide specifies. `allow-modals` is what lets the framed page open the browser's print dialog
+  (DHDR10.04). The list has no `allow-popups`, so a print that opened a new window would be
+  blocked; whether the viewlet prints that way can only be seen in conformance testing
+  (section 3.3). The page sets its own Content-Security-Policy:
+  `script-src 'self' 'nonce-…'; frame-src <allowlisted viewlet origins and the ONE ID
+  authorisation origin>; object-src 'none'; base-uri 'self'`. The ONE ID origin, taken from
+  the active profile, is listed because the developer guide says the viewlet signs in to ONE
+  ID itself, re-using the browser's ONE ID session. If it does that by navigating the frame,
+  a policy without that origin would leave the frame blank with only a console message. The
+  page also listens for the browser's `securitypolicyviolation` event and treats a blocked
+  frame as a failed load attempt (section 6.4), recording the blocked origin, so an
+  administrator can see which origin to add to `oneid.viewlet.allowedOrigins`. The nonce covers the two inline blocks CARLOS itself injects (the CSRF token
   bootstrap and the logout broadcast). There is deliberately no `default-src`, so styles, fonts
   and images load as on any other page. The shared page head loads external same-origin scripts
   only, so it works under this policy; no existing page combines the two yet, so the browser
@@ -861,7 +1009,8 @@ Notes:
   `textContent`, never `innerHTML`. Labels reach scripts as Jackson-serialised JSON in an
   HTML-attribute-encoded data attribute. No inline event handlers.
 - **Error bodies.** Raw DHDR or CMS bodies are never forwarded. The server parses them and passes
-  on only the code, description and severity.
+  on only the code, description and severity. JSON replies are written with `<`, `>` and `&`
+  escaped.
 - **Result cache.** In memory only, 15 minutes, bounded size, keyed by a random token bound to
   the provider and the patient. Nothing is written to disk.
 - **Logging.** No patient data, tokens or toolbar values in application logs; identifiers go
@@ -869,9 +1018,35 @@ Notes:
   `LogAction` audit entry for the patient.
 - **Caching.** The existing response filter already sends `Cache-Control: no-store` on these
   routes.
-- **Web application firewall.** The new POST routes are inspected like any other. No exclusion is
-  planned. A free-text override reason that resembles an attack pattern would be refused by the
-  firewall; whether real reasons trigger it can only be seen on a packaged install.
+- **Web application firewall.** The packaged install puts nginx, ModSecurity and the OWASP core
+  rule set in front of CARLOS. The shipped policy was run here in the project's own
+  real-engine harness (`scripts/waf/check-clinical-policy.py`; its 545 existing cases pass)
+  against DHDR-shaped requests and replies. Two things would have failed with nothing to show
+  for it in any application test, and both are now designed for:
+  - *The override reason.* Six of fourteen sample reasons were answered 403 before reaching
+    CARLOS, among them "Patient unconscious in emergency; unable to obtain consent. Family
+    contacted; select medications reviewed." and "Consent given verbally; find details in
+    the encounter note from today." The decision could then not be recorded at all. A rule
+    for the `reason` argument of `dhdr/consentDecision`, POST only, takes the six prose rule
+    families off that one argument and keeps script-injection inspection on it, as the
+    existing rule for the lab unlink reason does. Every other argument and route stays
+    fully inspected.
+  - *Replies that repeat text CARLOS did not write.* The firewall also reads JSON and HTML
+    replies for leaked error text. A DHDR, CMS or gateway message shaped like a Java or SQL
+    error (FHIR allows an issue's diagnostics to be exactly that) cut the reply off in every
+    form tested: the search reply, the same reply with escaping, and the encoded
+    administration page. The user would get no message, and one such stored row would make
+    the transaction log unreadable whenever it was listed. Rules keyed to route, method,
+    status 200 and content type lift the Java, SQL and web-server error-text checks from the
+    JSON replies of `dhdr/search`, `dhdr/consentDecision`, `dhdr/consentContext` and
+    `dhdr/viewletOutcome`, and from the two administration pages, following the existing
+    rules for the measurements and tickler replies. Error statuses and every other route
+    keep those checks, so a real CARLOS fault is still caught. A `<?` in a message needs no
+    rule: escaped in JSON and encoded in a page, it passed.
+
+  New harness cases pin each rule and its edges: the wrong route, method, status or content
+  type stays blocked, and script injection in the reason stays blocked. The engine here is
+  core rule set 3.3.5; CI runs the same harness on the release's own packages.
 
 ---
 
@@ -905,7 +1080,8 @@ The new pages follow the current CARLOS page standard
 - A **DHDR** link beside "Timeline Drug Profile" in the link bar of the prescribing screen
   (`rx/SearchDrug3.jsp`), with the ODB Formulary and Exceptional Access Program links. They are
   loaded as a small fragment inside an Ontario-only block. The two coverage links show on every
-  Ontario install; the DHDR link shows only when DHDR is enabled.
+  Ontario install; the DHDR link shows whenever DHDR is enabled, whether or not it is fully
+  set up, because the page it opens is where a missing setting is explained.
 - These three are plain text links matching their neighbours. That page is a legacy layout that
   does not load Font Awesome, and the conversion guide says not to convert a page as a side
   effect. The change adds one taglib line, one placeholder element and one script include, with
@@ -926,22 +1102,26 @@ The new pages follow the current CARLOS page standard
 | Disclaimer | `alert alert-warning`, not dismissible; `fa-triangle-exclamation`; link with `fa-up-right-from-square` | The mandated text with a working link, above the results. It never overlays them and never needs closing. |
 | Notices | `alert-danger` with `fa-circle-xmark`, `alert-warning` with `fa-triangle-exclamation`, `alert-info` with `fa-circle-info` | Each message from DHDR with code, description, severity, date and time, a support reference, and what to do next |
 | Views | `nav nav-tabs`, each tab with a `badge` count | Drug dispenses: Summary (default) and Comparative. Pharmacy services: Summary and Comparative. |
-| Toolbar | `form-select-sm` filters; active filters as `badge` chips with a close button; `btn-group-sm` sort buttons; `fa-filter`, `fa-arrow-down-wide-short`, `fa-arrow-up-wide-short`, `fa-angles-down`, `fa-angles-up`, `fa-eye`, `fa-eye-slash`, `fa-print` | Filter by generic name, dispensed date and prescriber, filled with the values returned; sort by generic name or dispensed date, either direction, with the active sort marked and announced through `aria-sort`; expand all and collapse all; show or hide optional columns; show or hide the DHDR side; print |
+| Toolbar | `form-select-sm` filters; active filters as `badge` chips with a close button; `btn-group-sm` sort buttons; `fa-filter`, `fa-arrow-down-wide-short`, `fa-arrow-up-wide-short`, `fa-angles-down`, `fa-angles-up`, `fa-eye`, `fa-eye-slash`, `fa-print` | Filter by generic name, dispensed date and prescriber, filled with the values returned; sort by generic name or dispensed date, either direction, with the active sort marked and announced through `aria-sort`; expand all and collapse all; show or hide the columns decision D14 lists; show or hide the DHDR side; print. Each tab's badge is the total returned; while a filter is active the list also says "N of TOTAL shown". |
 | Tables | `table table-sm table-hover align-middle` in `table-responsive` | See below |
 
-**Summary views.** Events most recent first. Two or more events that share generic name,
-strength and dosage form (services: the same service type) form a group, shown as its most
+**Summary views.** Events most recent first. Two or more events that share a group key
+(section 5.3: generic name, strength and dosage form, with the stated fallback; services: the
+service type) form a group, shown as its most
 recent event on a `table-light` row with `fa-layer-group`, a count badge and a chevron button
 (`fa-chevron-right`, `fa-chevron-down`, with `aria-expanded`). Groups start collapsed. Expanding
-one lists its events most recent first. Groups are ordered by their most recent event.
+one lists its events most recent first. Groups are ordered by their most recent event, or by
+generic name when that sort is chosen. A filter removes events first and groups what is left.
 
 **Comparative views.** Two cards side by side, stacking on a narrow screen: "EMR medications"
 with `fa-file-prescription` and "DHDR" with `fa-prescription-bottle-medical`, each labelled in
-words as well as colour. The DHDR side is the full ungrouped list. Filters apply to the DHDR
-list; sorting applies to both lists.
+words as well as colour. The DHDR side is the full ungrouped list with the same columns as
+the matching summary view (DHDR04.01 or DHDR07.01). Filters apply to the DHDR list; sorting
+applies to both lists; the EMR list has its own "current prescriptions only" switch.
 
 **Detailed view.** Choosing any drug dispense in a summary or comparative view expands it in
-place (`collapse`) to show every detail field. OntarioMD accepts this in place of a separate
+place (`collapse`) to show every summary item (a to p, including any column that is hidden
+in the table) and every detail item (b to h). OntarioMD accepts this in place of a separate
 screen.
 
 **Consent prompt.** A Bootstrap `modal` with a static backdrop; `fa-lock`; the mandated message;
@@ -949,8 +1129,9 @@ a reason field; **Continue** (`btn-primary`), **Refuse** (`btn-outline-danger`),
 (`btn-outline-secondary`). The refused and cancelled messages appear in a `toast` that closes by
 itself.
 
-**Viewlet.** A large `modal` with a static backdrop, titled with the viewlet's name; a spinner
-until the frame loads; **Reload** (`fa-arrows-rotate`) and **Close**.
+**Viewlet.** A large `modal` with a static backdrop, titled "Provincial Consent Override"
+from the language bundle; a spinner until the frame loads; **Reload** (`fa-arrows-rotate`)
+and **Close**.
 
 **Accessibility.** Colour is never the only signal; every control is reachable by keyboard;
 result counts are announced through a polite live region; modals manage focus through Bootstrap.
@@ -964,8 +1145,8 @@ A PDF built with the bundled fonts (`PdfFonts`). Every page carries the EMR pati
 DHDR patient details (name, health card number, date of birth, gender and age in both), the
 print date and time, the disclaimer, the confidentiality statement and "Page X of Y". The body
 lists every event, ungrouped, most recent first, drug dispenses then pharmacy services, with all
-summary and detail fields, then the record count. It states the period and that no filter is
-applied. When the clinic has not configured a confidentiality statement, a standard one from the
+summary and detail fields, then the record count. It states the period, that no filter is
+applied, and that the order is by dispensed date, most recent first. When the clinic has not configured a confidentiality statement, a standard one from the
 language bundle is printed, because the requirement is unconditional.
 
 If the cached result has expired, or the request landed on another node, the action answers 409
@@ -981,7 +1162,8 @@ small form controls:
 - **Temporary consent unblock report.** Date and time, the user's name, the patient's number,
   name and health card number, and the choice made. Searchable by patient last name, patient
   number and date.
-- **Transaction log.** One row per interaction, with the transaction identifiers.
+- **Transaction log.** Two lists: one row per DHDR interaction and one row per Context
+  Management interaction, each with its transaction identifiers (OAG04.01).
 
 The two lists are paged on the server with Bootstrap `pagination`. DataTables is not used for
 them because it would page in the browser over logs that can be large.
@@ -1022,20 +1204,21 @@ never from a status alone.
 | No answer within the timeout, or a transport failure | "The DHDR EHR Service is not responding", with the time, a support reference and "try again" |
 | Gateway HTTP 500 with no DHDR content | "The DHDR EHR Service could not complete the request", with the time, a support reference and "try again". The gateway uses 500 for a back-end error, a back-end timeout and a token it could not validate, so if it repeats the message also offers reconnecting ONE ID. |
 | No usable ONE ID grant, or HTTP 401 | "Connect ONE ID" with the button. If it repeats straight after reconnecting, the message says the clinic's ONE ID registration needs an administrator: the gateway also answers 401 for a missing scope, profile or client. |
-| HTTP 400 | The returned code and description when present; otherwise that the request was rejected, and who to contact. The gateway also uses 400 for token problems, so reconnecting is offered. |
+| HTTP 400 | The returned code and description when present; otherwise that the request was rejected and that the clinic's CARLOS administrator should be told, with the support reference. The gateway also uses 400 for token problems, so reconnecting is offered. |
 | HTTP 403, 404, 405 | DHDR is not available with the current settings; the status and support reference; contact the administrator |
 | Any other status | The status, any returned code and description, and a support reference. 422 and 429 reach DHDR code in the same category as a transport failure, so the status is read, not the category. |
 | The service is busy (gateway concurrency limit) | Try again shortly |
 | Missing health card number or date of birth | What is missing; nothing is sent |
-| Missing patient name or date of birth when starting a consent override | What is missing; no context is submitted and the viewlet is not opened |
-| A toolbar value, endpoint, origin or subscribed product is missing | A message naming the missing item, for the administrator |
+| Missing patient name, gender, date of birth or Ontario health card number when starting a consent override | What is missing; no context is submitted and the viewlet is not opened |
+| DHDR is enabled but not set up, or a toolbar value, allowed origin or subscribed product is missing | A message naming the missing item and saying that an administrator must fix it; nothing is sent |
 | More events than the configured limit, or the deadline passed | A visible "partial results" warning with the totals, and advice to narrow the period |
 | A CMS event fails | The CMS code and reason, and **Try again** |
 | The viewlet fails, or cannot be opened | Section 6 |
 
 No administrator role is needed to see any of these. CARLOS's own JSON routes answer 200 with
-the classification in the body for any handled outcome, 400 for an invalid request, 404 when
-disabled, 405 for the wrong method, 409 for a stale or superseded request, and 503 for an
+the classification in the body for any handled outcome (including "not set up"), 400 for an
+invalid request, 404 when disabled, 405 for the wrong method, 409 for a stale or superseded
+request, and 503 for an
 unexpected internal failure. The page treats any reply that is not JSON, such as a sign-in page
 or a privilege error page, as a notice to the user and never as silence.
 
@@ -1046,9 +1229,10 @@ or a privilege error page, as a notice to the user and never as silence.
 **Administrator settings (`_admin.dhdr.config`):** enabled; service label; query shape and
 endpoint value; the three toolbar keys; the consent target list; the clinic default search period
 (days back, or a range given as "from N days ago to M days ago" so it never goes stale); the
-early date used for "all available events"; page size, event limit and search deadline; the
-minimum token life for an override; the disclaimer, formulary and Exceptional Access Program
-links. DHDR cannot be enabled while the endpoint value is blank. Every change is audited.
+early date used for "all available events"; page size, event limit and search deadline (30 to
+180 seconds, section 5.1); the
+context response wait time; the minimum token life for an override; the disclaimer, formulary
+and Exceptional Access Program links. DHDR cannot be enabled while the endpoint value is blank. Every change is audited.
 
 Default links, each checked from here on 2026-12-08:
 
@@ -1059,7 +1243,9 @@ Default links, each checked from here on 2026-12-08:
 - Disclaimer form: `https://forms.mgcs.gov.on.ca/en/dataset/014-5056-87`. OntarioMD's address for
   form 014-5056-87 is on a retired forms site.
 
-**Per-user default (`_pref` write):** the same period choice, saved from the DHDR page.
+**Per-user default (`_pref` write):** the same period choice, saved from the DHDR page. A
+range is saved as "from N days ago to M days ago", worked out from the dates on the page when
+it is saved, so it too never goes stale.
 
 **Server file (`carlos.properties`):** `oneid.viewlet.allowedOrigins`; and the CMS origin added
 to the existing `oneid.gateway.allowedOrigins`.
@@ -1072,8 +1258,10 @@ at onboarding. CARLOS's gateway client refuses a service code with no entry, and
 wants a version of four numbers. Ontario Health's transport specification does not say whether
 CMS is subscribed as its own product, so that entry may simply repeat what onboarding provides.
 
-**Timeouts:** the gateway profile's read timeout is the single value used for DHDR calls, CMS
-calls and the viewlet load wait.
+**Timeouts:** the gateway profile's read timeout is used for DHDR calls and the viewlet load
+wait. CMS calls use the context response wait time, which may not exceed it (section 6.2). A
+search never outlasts its deadline, and no request outlasts the packaged web server's
+300-second limit (section 5.1).
 
 **Documentation:** a new `docs/dhdr-integration.md` (operator setup, conformance checklist,
 developer notes, the traceability matrix, the known limits), a short DHDR section in
@@ -1088,7 +1276,7 @@ developer notes, the traceability matrix, the known limits), a short DHDR sectio
 | `database/mysql/migration/on/V1.0.84__dhdr_integration.sql` | New, with the project licence header. Plain `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS` and guarded inserts only, with no dynamic SQL, because the OSCAR 19 manifest generator parses every migration. The ONE ID migration added twelve tables this way without changing the committed manifests; `test_manifest_integrity.py` confirms it, and needs the pinned `carlos-ctl` package to run. |
 | `database/mysql/migration/README.md` | New high-water mark |
 | `scripts/flyway-merge-order.txt` | Migration appended at the end; a test refuses one that is not listed |
-| `database/mysql/schema-contract/on.json` | Regenerated with `scripts/schema-contract.py`, which needs a MariaDB server |
+| `database/mysql/schema-contract/on.json` | Six tables and one column added. The file is normally regenerated with `scripts/schema-contract.py` from a MariaDB server; here its new rows were derived from the migration (section 15) |
 | `src/main/resources/cds-export/source-catalogue.json` | Six tables, `OPERATIONAL`, and the recomputed hash of `on.json` |
 | `src/main/resources/cds-export/source-schema/clinical_source_catalogue.json` | The recomputed hash of the catalogue (`verify-cds-export-source-catalogue.py --refresh-contract-hashes`) |
 | `CdsExportSourceCatalogueUnitTest` | Its fixed table counts |
@@ -1096,9 +1284,11 @@ developer notes, the traceability matrix, the known limits), a short DHDR sectio
 | `QueryByExampleSqlValidator` and its unit test | Six tables added to the sensitive list |
 | `src/main/resources/spring_jpa.xml` | The two entity packages. There is no test `persistence.xml`; the test context scans the whole tree. |
 | `src/main/resources/applicationContextOneId.xml` | The launch-context resolver bean |
-| `OneIdGrantEnforcementService`, `OneIdReturnDestination`, `OneIdAuthorizationFlowService`, `OneIdUaoSelect2Action` | The reconnect path (section 7): grant order, the new return destination, and the destination kept across the authority picker |
+| `OneIdGrantEnforcementService`, `OneIdReturnDestination`, `OneIdAuthorizationFlowService`, `OneIdUaoSelect2Action` | The reconnect path (section 7): grant choice, the new return destination, and the destination kept across the authority picker |
 | `struts-integration.xml` | Fourteen routes |
 | `HttpMethodGuardFilter` | The slash-named POST-only DHDR routes |
+| `debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf` | One request rule for the override reason and the reply rules of section 10. `scripts/waf-exclusion-routes.test.js` requires every route a rule names to be a Struts action |
+| `scripts/waf/check-clinical-policy.py`, `ClinicalProseWafExclusionRegressionTest` | Harness cases for the new rules, and the request rule entered in the test's table of prose exclusions |
 | `MutatorActionGetRejectionContractUnitTest` | The DHDR package added to its scope, each action classified, and construction support for injected actions |
 | `OneIdSchemaReadinessVerifier` and its test's table definition | New column |
 | `EncryptedDataCountLoader`, the table definitions in `EncryptedDataTestDatabase` and `EncryptedDataCountLoaderOneIdUnitTest`, and the two exact log-line assertions in `EncryptedDataCountLoaderUnitTest` | Probe for the new encrypted column |
@@ -1127,16 +1317,19 @@ the published profiles; no provincial example file is copied):
 - Parsers: nested document Bundles, the older direct-reference shape, both extension families,
   missing optional elements, unresolved references, every category, oversized and malformed
   input, every OperationOutcome classification in both positions.
-- Request composition for all three query shapes and all three period modes; endpoint resolution
-  including hostile toolbar values and origins outside the allowlist; paging limits and
-  `next`-link validation.
+- Request composition for all three query shapes and all three period modes, every value
+  percent-encoded; endpoint resolution including hostile toolbar values and origins outside
+  the allowlist; paging limits, `next`-link validation and re-encoding, and the deadline
+  kept. A composed search is also sent through the real gateway client in the loopback
+  conformance test, because a composer-only test cannot see what the client refuses.
 - Search service: every outcome writes exactly one log row per gateway call; no patient data in
   logs.
 - Assemblers: ordering, grouping, group counts, filter values, identity mismatches, totals,
   mandated wording.
 - Consent workflow: decision always recorded; CMS event order; retry only on silence; missing
-  context; each viewlet outcome; attempts logged; take-over; the token-life check; the re-query;
-  forged or stale search references refused.
+  context, including a patient with no gender; each viewlet outcome; attempts logged;
+  take-over; the token-life check; the re-query after success or no report and none after a
+  cancel or an error; forged or stale search references refused.
 - CMS client: message layout and resources against the profile's required elements; the
   organisation-change and language-change events sent only when the value has changed; every
   form of `rid`; replies with and without a body; logging.
@@ -1148,14 +1341,29 @@ the published profiles; no provincial example file is copied):
 - Reconnect: the pending search kept, taken once and expired; `dhdr/resume` re-checking patient
   access; a session opened with ONE ID using its reconnected grant once the first token has
   expired; the authority picker forwarding to the kept destination and to the account page
-  when none is kept; DHDR unavailable while step-up mode is off.
+  when none is kept; DHDR reporting "not set up" while step-up mode is off.
+- Consent session scope: a second session refused for the same user under a new grant and
+  from a second browser session; a stale context-session row replaced; the sequence stopping
+  at its time budget.
 - ONE ID extension: launch parameters parsed in both toolbar shapes and sealed, cleared with the
   access token at every site, `_profile` sent only with the gateway scopes, the new settings
   fields validated, `targetOrigin` refused outside the allowlist, error body retained only on
   request; the existing loopback mTLS gateway conformance test is extended.
+- Grant choice: a session holding a direct and a step-up grant for different organisations
+  uses the step-up grant and never falls back to the other; a call is refused when the grant
+  changes under the dispatch lock; `requireGrantId` refuses another grant; the picker's kept
+  destination is used only for its own grant, expires, and is removed on every exit; the new
+  profile field is absent from the JSON while empty and the previous profile shape still
+  parses.
 
 **Integration tests** (`@Tag("integration")`, H2): the four DHDR DAOs and two CMS DAOs,
 including paged ordering.
+
+**Firewall harness** (real nginx, ModSecurity and core rule set, no application): the prose
+corpus and sample reasons accepted in the override reason; script injection in it refused;
+other arguments of that route and other methods still inspected; replies carrying Java, SQL
+and web-server error text delivered on the named routes at status 200 and blocked on any
+other route, method, status or content type.
 
 **Browser check:** `scripts/dhdr-playwright-checks.js`, in the style of the fax and login
 checks. It intercepts the DHDR routes with fixture responses, so it needs no provincial
@@ -1174,15 +1382,24 @@ test; the encrypted-data inventory tests.
 
 **Limits of what can be verified here.**
 
-- This container ships JDK 21 and the project needs JDK 25. I will install a JDK 25 for the
-  session and tell you plainly if that fails.
+- This container ships JDK 21 and the project needs JDK 25. A Temurin JDK 25 is installed for
+  the session, its checksum verified. With it the project compiles, and the 299 existing ONE ID
+  unit tests pass before any change.
 - Regenerating the schema contract needs a disposable MariaDB server. No container runtime is
-  running here, so I will try a MariaDB installed inside this session. If that fails, I will say
-  so and leave that file, and the two hashes that depend on it, for you or CI, and name exactly
-  what is outstanding.
+  running here, and starting a MariaDB server installed inside this session was refused by the
+  session's permission rules, twice; I did not work around that. The six tables and the one
+  column were instead added to `on.json` by a script that derives the rows from the
+  migration's plain DDL. The script was checked by having it reproduce exactly the 298 rows
+  the contract already holds for the twelve ONE ID tables of the previous migration. The
+  result passes the contract tool's file check (migration digest and collation policy) and
+  the export catalogue verifier, and the two dependent hashes were refreshed with the
+  project's own tool. It has not been compared with a live database. CI's schema job does
+  that; if it reports a difference, the file is regenerated from that job's database.
 - The OSCAR 19 manifest integrity test needs the pinned `carlos-ctl` package. I will fetch it
   from its repository and run the test, and say so if that fails.
-- Nothing here can exercise Ontario Health's systems or the packaged firewall.
+- Nothing here can exercise Ontario Health's systems. The firewall policy was exercised with
+  the real engine (section 10), using the core rule set packaged for this container's
+  distribution (3.3.5), not the release's own packages; CI runs the same harness on those.
 
 ---
 
@@ -1195,7 +1412,7 @@ test; the encrypted-data inventory tests.
 | DHDR01.01 | Interface with DHDR using FHIR per the implementation guide | FHIR R4 search through the gateway; HAPI R4 parsing | `DhdrSearchService`, `DhdrBundleParser` |
 | DHDR01.02 | Build the endpoint from the toolbar FHIR issuer and the DHDR endpoint; restrict who can change it | Issuer from the ONE ID launch context; endpoint value in settings; `_admin.dhdr.config` | `DhdrEndpointResolver`, `SaveDhdrSettings2Action` |
 | DHDR02.01 | Search from the patient chart | Link in the medication module | `SearchDrug3.jsp`, `ViewDhdrHistory2Action` |
-| DHDR02.02 | Populate search parameters from EMR data; never typed; never sent when mandatory data is missing; single-patient screen only | Health card number and date of birth from `Demographic`; no input fields for them; refusal listing what is missing | `DhdrPatientIdentityLoader`, `DhdrSearchValidator` |
+| DHDR02.02 | Populate search parameters from EMR data; never typed; never sent when mandatory data is missing; single-patient screen only | Ontario health card number and date of birth from `Demographic`; no input fields for them; refusal listing what is missing | `DhdrPatientIdentityLoader`, `DhdrSearchService` |
 | DHDR02.03 | Search by days back (default 120), by range, or all; defaults for days and range changeable per clinic or user; a search never changes a default | Three period modes; clinic and user defaults covering both; separate save control | `DhdrSearchCommand`, `DhdrSearchDefaultResolver`, `SaveDhdrSearchDefault2Action` |
 | DHDR02.04 | Tell the user when no records are returned | The suggested wording, also for an empty result with no outcome | `DhdrSearchService`, `DhdrMessages` |
 | DHDR02.05 | Show the search period with the results | Period text in the result model, also with zero results; "All available events" shown as such | `DhdrSearchResultViewModelAssembler` |
@@ -1205,17 +1422,17 @@ test; the encrypted-data inventory tests.
 | DHDR03.04 | Filter by generic name, dispensed date, prescriber in all summary and comparative views; show and remove active filters; values pre-filled | Filter controls and chips on every tab | `DhdrFilterOptions`, `dhdr-views.js` |
 | DHDR03.05 | Sort DHDR events and EMR records by generic name and dispensed date, both directions; show the active sort | Sort controls on both lists | `dhdr-views.js` |
 | DHDR03.06 | One date format on all views | Single formatter | `DhdrDisplayDates` |
-| DHDR04.01 | Summary view fields a to p, units, descending order, total | Section 5.3; optional columns can be hidden | `DhdrDispenseEvent`, `DhdrEventRow` |
+| DHDR04.01 | Summary view fields a to p, units, descending order, total | Section 5.3; only the prescriber phone column can be hidden | `DhdrDispenseEvent`, `DhdrEventRow` |
 | DHDR04.02 | Group by generic name, strength and form; group shown as its most recent event; ordering; marker; count | Server-computed groups | `DhdrEventGroup` |
 | DHDR04.03 | Groups collapsed by default; expand and collapse one or all | Page controls | `dhdr-views.js` |
-| DHDR05.01 | Comparative view: EMR records beside DHDR events, distinguished, ungrouped, total | Two labelled cards | `history.jsp` |
+| DHDR05.01 | Comparative view: EMR records beside DHDR events, distinguished, ungrouped, total | Two labelled cards; the DHDR side has the summary view's columns | `history.jsp` |
 | DHDR05.02 | EMR medication fields a to j, most recent first | Section 5.3 | `DhdrEmrMedicationLoader`, `EmrMedicationRow` |
 | DHDR05.03 | Show or hide DHDR events in the comparative view | Toggle | `dhdr-views.js` |
-| DHDR06.01 | Detailed view fields a to h, from summary and comparative | In-place detail | `DhdrEventRow`, `dhdr-views.js` |
-| DHDR07.01 | Pharmacy service summary fields a to h, descending order, total | Section 5.3 | `DhdrBundleParser`, `history.jsp` |
+| DHDR06.01 | Detailed view fields a to h, from summary and comparative | In-place detail with every summary item and every detail item | `DhdrEventRow`, `dhdr-views.js` |
+| DHDR07.01 | Pharmacy service summary fields a to h, descending order, total | Section 5.3; pharmacy name, pharmacist and fax can be hidden | `DhdrBundleParser`, `history.jsp` |
 | DHDR07.02 | Group services by service type; marker; count | Server-computed groups | `DhdrEventGroup` |
 | DHDR07.03 | Collapsed by default; expand and collapse one or all | Page controls | `dhdr-views.js` |
-| DHDR08.01 | Pharmacy service comparative view, distinguished, ungrouped | Two labelled cards | `history.jsp` |
+| DHDR08.01 | Pharmacy service comparative view, distinguished, ungrouped | Two labelled cards; the DHDR side has the service summary view's columns | `history.jsp` |
 | DHDR08.02 | Show or hide service events in the comparative view | Toggle | `dhdr-views.js` |
 | DHDR09.01 | Take the PCOI endpoint from the toolbar by a configurable, restricted key; never hard-coded | Key in settings (default `PCOI_url`, matched case-insensitively) | `PcoiViewletLaunchResolver` |
 | DHDR09.02 | Recognise a consent block | Section 5.4 | `DhdrOperationOutcomeParser` |
@@ -1225,9 +1442,9 @@ test; the encrypted-data inventory tests.
 | DHDR10.01 | Send Organization, Location, Practitioner and Patient to CMS before the viewlet | Section 8; Location under the stated rule | `ContextManagementService` |
 | DHDR10.02 | Send the consent change event before the viewlet | `OH.consentTargetChange` | `ContextManagementService` |
 | DHDR10.03 | Present the PCOI viewlet | Modal iframe | `dhdr-consent-override.js` |
-| DHDR10.04 | Support printing from the viewlet | The mandated sandbox, which permits the print dialog; to be confirmed in testing (section 3.3) | `history.jsp` |
+| DHDR10.04 | Support printing from the viewlet | The mandated sandbox, whose `allow-modals` permits the print dialog (section 10); to be confirmed in testing (section 3.3) | `history.jsp` |
 | DHDR11.01 | Handle success and failure from the viewlet; no timely response | Section 6.3 | `PcoiViewletMessageParser`, `RecordDhdrViewletOutcome2Action` |
-| DHDR11.02 | Re-submit the search automatically after the override | Stored period re-run on the server | `DhdrConsentOverrideService` |
+| DHDR11.02 | Re-submit the search automatically after the override | Stored period re-run on the server after a reported success or no report | `DhdrConsentOverrideService` |
 | DHDR12.01 | ODB Formulary link on the prescribing screen | Configurable link, opens in a new window | `rxLinks.jsp` |
 | DHDR12.02 | EAP (SADIE) link on the prescribing screen | Configurable link | `rxLinks.jsp` |
 | DHDR13.01 | Print all events, expanded, most recent first; both identities, print time, disclaimer, confidentiality statement and page numbers on every page; all fields; record count | Section 11.4 | `DhdrHistoryPdfComposer`, `PrintDhdrHistory2Action` |
@@ -1241,14 +1458,14 @@ test; the encrypted-data inventory tests.
 | ID | Status |
 |---|---|
 | OAG01.01 | Retired in the specification. |
-| OAG01.02, OAG01.03 | Met by the ONE ID foundation's settings (client ID, keys, restricted and audited). Not changed here. |
+| OAG01.02, OAG01.03 | Met by the ONE ID foundation, checked in its code: the client ID has no default, and a profile cannot be validated or activated without it or without a signing key alias; the settings need `_admin.oneid.config`; every save, validation and activation is audited. Not changed here. |
 | OAG01.04 | The foundation takes Ontario Health's signing keys from a pinned key-set address, not a stored key field. Whether that satisfies the wording is a ONE ID conformance question, not changed here. |
 | OAG01.05 | Partly met: expiry is detected and an expired token is never used. Renewal is absent by design (decision D11). |
 | OAG02.01 | Completed here: toolbar values are captured and used; no endpoint is hard-coded. |
 | OAG02.02 | Service label and endpoint value in `dhdr_config`, restricted to `_admin.dhdr.config`. |
-| OAG02.03, OAG03.02 | The gateway profile's timeout is used for every wait; a warning when no response arrives. |
+| OAG02.03, OAG03.02 | The gateway profile's timeout is used for DHDR calls and the viewlet load wait, and bounds the CMS wait; a warning when no response arrives. |
 | OAG03.01 | Gateway response codes identified and reported (section 12). |
-| OAG04.01 | A new `X-Request-Id` for every call, logged and visible in the transaction log. |
+| OAG04.01 | A new `X-Request-Id` for every call, logged, and visible on the transaction log page for both DHDR and CMS calls. The foundation's own gateway log page lists them too. |
 | OAG04.02 | The foundation's gateway log has every item except the client ID (item c). `dhdr_transaction_log` and `cms_context_log` record it for the calls this change makes. |
 | Federation ID and SSO | The foundation's subject. Not changed here. |
 | VF01.01, VF01.03 | The PCOI viewlet is used; its address comes from the toolbar. |
@@ -1260,8 +1477,8 @@ test; the encrypted-data inventory tests.
 | CM01.02 | CMS endpoint from the toolbar. |
 | CM02.01 to CM02.03, CM03.01 | Section 8: what each event carries, when it is sent, and that the organisation is always included. |
 | CM04.01 | The topic is created by `createHubTopic` before any context is set. |
-| CM05.01, CM08.01, CM08.02 | Wait for acknowledgement; three automatic attempts on silence; manual retry; missing data named. |
-| CM06.01, CM06.02 | Prevented: one consent session per ONE ID session (decision D13), so the warning switch is not required. |
+| CM05.01, CM08.01, CM08.02 | Wait for acknowledgement within the context response wait time; three automatic attempts on silence; manual retry; missing data named and nothing submitted. |
+| CM06.01, CM06.02 | Prevented: one consent session per user, across grants and browsers (decision D13), so the warning switch is not required. |
 | CM06.03 | `Patient-close` after every viewlet session, within the limit section 6.2 states. |
 | CM07.01 | `cms_context_log`, including messages CARLOS itself issued. |
 | VF01.02, VF03.01, CM01.01 | Mandatory in the connectivity specification; not in this change (section 1). |
@@ -1272,15 +1489,16 @@ test; the encrypted-data inventory tests.
 
 Each step is one commit that compiles and passes its own tests.
 
-1. **ONE ID extension** (section 7) with its tests.
-2. **Persistence:** migration, entities, DAOs, DAO tests, and every file in section 14 that
-   concerns the schema.
+1. **Persistence:** migration, entities, DAOs, DAO tests, and every file in section 14 that
+   concerns the schema. This comes first because the one migration also adds the grant's new
+   column, so the grant's new field, the readiness check and the encrypted-data probe go here.
+2. **ONE ID extension:** the rest of section 7, with its tests.
 3. **Search core:** settings, availability, endpoint, request composition, parsers, gateway
    wrapper, search service, transaction log.
 4. **Search presentation:** assemblers, view models, the page, the search action, the views,
    notices, print.
 5. **Consent override:** `integration.cms`, PCOI launch and message handling, the consent and
-   viewlet actions, the page script.
+   viewlet actions, the page script, and the firewall rules with their harness cases.
 6. **Administration and prescribing screen:** settings, consent report, transaction log, admin
    menu, per-user default, coverage links, language bundles.
 7. **Documentation and browser check**, then the full verification run.
@@ -1294,12 +1512,15 @@ I will push to `claude/nifty-mccarthy-u1extw` and open no pull request unless yo
 | Risk or limit | Mitigation |
 |---|---|
 | A protocol detail in section 3.3 differs in Ontario Health's test environment | Each is confined to one class and one fixture set. |
-| The ONE ID extension touches security-critical code | Every check a token or grant must pass is unchanged. One defect in which grant the gateway tries is corrected, with tests for both sign-in types; the stored values share the access token's lifetime; conformance tests extended. |
+| The ONE ID extension touches security-critical code | Every check a token or grant must pass is unchanged. One defect in which grant the gateway uses is corrected, with tests for both sign-in types and for a session holding two grants; the stored values share the access token's lifetime; conformance tests extended. |
 | A 10-minute token means frequent reconnects | The reconnect returns the user to the pending search in the same window (section 6.5). When ONE ID still has the user's session this is one click; otherwise the user signs in to ONE ID again. Renewal is decision D11. |
-| DHDR depends on ONE ID step-up mode | Without it nobody can reconnect, and a password session can never connect. DHDR is unavailable until it is on, and the settings page says so. |
+| DHDR depends on ONE ID step-up mode | Without it nobody can reconnect, and a password session can never connect. Until it is on, the DHDR page and the settings page both say that DHDR is not set up and why. |
 | The viewlet reports its outcome through the browser | Treated as a hint; the re-query decides. |
 | Patient context can outlive a closed browser | Closed on the user's next DHDR action; otherwise it lasts until Ontario Health clears the context session. Stated in the documentation. |
 | Location cannot be determined for a user at several sites | Left out, as the specifications allow when it matches the organisation; stated in the documentation. |
 | Large histories | Page size, event limit, response-size ceiling and deadline are bounded and configurable; truncation is always shown. |
 | The legacy prescribing page is fragile | One placeholder and one script; no change to its existing logic; its policy counts do not move. |
-| The schema contract cannot be regenerated without MariaDB | Stated before and after; nothing is reported as done that was not run. |
+| The schema contract's new rows were derived, not exported from a database | The derivation reproduces the existing ONE ID rows exactly; CI's schema job compares the file with a real database (section 15). |
+| The firewall refuses or cuts off DHDR traffic on a packaged install | Measured with the real engine; one request rule and narrowly keyed reply rules, each pinned by harness cases (section 10). |
+| The viewlet navigates the frame through an origin the page does not allow | The ONE ID origin is allowed by default; a blocked frame is reported, counted as a failed attempt and logged with its origin (sections 6.4 and 10). |
+| Going back to the previous release after DHDR is configured | The previous release cannot read a profile that names a resource profile; the operator guide gives the steps (section 7). |
