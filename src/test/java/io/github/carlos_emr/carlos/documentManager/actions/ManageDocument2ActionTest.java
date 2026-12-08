@@ -2468,6 +2468,61 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
 
+    @Test
+    @DisplayName("should open the https address of a former link the old action prefixed with http://")
+    void shouldRedirectToTheHttpsAddress_whenAFormerLinkCarriesTheAddedHttpPrefix() throws Exception {
+        prepareDisplayDocument("20261207161206link", "text/html",
+                "<script type=\"text/javascript\" language=\"Javascript\">\n"
+                        + "window.location='http://https://example.org/Shared Documents/a.pdf'\n</script>");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy"))
+                .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.LINK_REDIRECT_CSP);
+        assertThat(response.getContentAsString()).isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink
+                .toRedirectHtml("https://example.org/Shared%20Documents/a.pdf"));
+    }
+
+    @Test
+    @DisplayName("should name the saved address of a former link that cannot be opened instead of a blank page")
+    void shouldShowTheSavedAddress_whenAFormerLinkCannotBeOpened() throws Exception {
+        prepareDisplayDocument("20261207161206link", "text/html",
+                "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='http://exa mple.org/x'\n</script>");
+
+        action.display();
+
+        String notice = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH)
+                .getString("dms.link.legacyUnopenable");
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getContentAsString())
+                .contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .contains(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
+                        "<p>" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(notice) + "</p>"))
+                .contains(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute("<code>http://exa mple.org/x</code>"))
+                .doesNotContain("window.location");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"fr-CA, fr", "'de-DE,fr;q=0.8', fr", "de-DE, en"})
+    @DisplayName("should explain an unopenable former link in the browser's language, else English")
+    void shouldExplainAnUnopenableFormerLink_inTheFirstLanguageTheBrowserAsksForThatHasABundle(
+            String acceptLanguage, String expectedLanguage) throws Exception {
+        prepareDisplayDocument("20261207161206link", "text/html",
+                "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='http://exa mple.org/x'\n</script>");
+        request.addHeader("Accept-Language", acceptLanguage);
+
+        action.display();
+
+        // Never the server's locale: an unsupported first preference tries the next one, then English.
+        String notice = java.util.ResourceBundle.getBundle("oscarResources",
+                java.util.Locale.forLanguageTag(expectedLanguage)).getString("dms.link.legacyUnopenable");
+        assertThat(response.getContentAsString()).contains(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
+                "<p>" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(notice) + "</p>"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"20261207161206html", "html", "20261207161206link.html", "x20261207161206link", "2026120716link"})
     @DisplayName("should keep a redirect page in the sandboxed viewer when Add Link did not store it")

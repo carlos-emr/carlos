@@ -56,7 +56,8 @@
  * proves the chart's sex and age arrive in the form.
  *
  * ENTERED THE WAY A CLINICIAN ENTERS IT: login, Search, the patient's Master
- * Record, E-Chart, the calculator icon in the chart header, then the calculator.
+ * Record, E-Chart, the Calculators drop-down beside the notes' Filter button,
+ * then the calculator.
  *
  * READ-ONLY: it types into calculator forms that persist nothing. No patient
  * record is written, and "paste to the chart" is never clicked.
@@ -78,7 +79,6 @@ const {
   assert, assertNotErrorPage, assertStrictPage, createRecorder, launchBrowser, login, newContext, readConfig, runCheck,
   wireStrictPage,
 } = require('./lib/playwright-harness');
-const { clickOpensPopup } = require('./lib/playwright-ui');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const { openChart } = require('./echart-navbar-modules-playwright-checks');
 
@@ -211,42 +211,34 @@ const ARITHMETIC_CASES = [
   { keys: ['9', '+', '9', 'C', '3', '+', '4', '='], display: '7' },
 ];
 
-/** Open the calculators index from the chart header, then one calculator. */
+/** Open the Calculators drop-down beside the notes' Filter button, then one calculator. */
 async function openCalculator(context, chartPage, linkText, recorder, timeout) {
-  // The chart offers a text link; older layouts also offered an icon. It lives
-  // in casemgmt/navigation.jsp, which the chart fetches AFTER its own load
-  // (casemgmt/ViewNavigation), so it has to be waited for, not merely counted:
-  // counting it on a freshly opened chart found nothing on the packaged install.
-  const icon = chartPage.locator('a[onclick*="ViewCalculators"]').first();
-  await icon.waitFor({ state: 'attached', timeout }).catch(() => {});
-  assert(await icon.count() > 0,
-    'The chart header offers no calculators control, so a clinician cannot reach the calculators from a chart at all');
-  const index = await clickOpensPopup(chartPage, icon, {
-    context, label: 'calculators-index', recorder, timeout,
-  });
+  // The drop-down lives in the notes panel (ChartNotes.jsp), which the chart renders by script
+  // after its own load, so it has to be waited for, not merely counted.
+  const toggle = chartPage.locator('#chartCalculatorsToggle');
+  await toggle.waitFor({ state: 'visible', timeout }).catch(() => {});
+  assert(await toggle.count() > 0,
+    'The chart offers no Calculators drop-down, so a clinician cannot reach the calculators from a chart at all');
+  await toggle.click({ timeout });
+  const entry = chartPage.locator('#chartCalculatorsMenu [role="menuitem"]').filter({ hasText: linkText }).first();
+  assert(await entry.count() > 0, `The Calculators drop-down offers no "${linkText}" entry`);
 
-  assert(await index.getByRole('link', {name: /Framingham.*UKPDS/i}).count() === 0,
+  assert(await chartPage.locator('#chartCalculatorsMenu [role="menuitem"]')
+    .filter({ hasText: /Framingham.*UKPDS/i }).count() === 0,
     'The retired Framingham/UKPDS calculator is still offered in this chart');
-  const link = index.locator('a').filter({ hasText: linkText }).first();
-  assert(await link.count() > 0, `The calculators index offers no "${linkText}" link`);
-  // popperup() opens the calculator and then close()s the index window itself.
-  // The index can therefore vanish while Playwright is still inside the click
-  // (it reports "Target page, context or browser has been closed"), which is
-  // the index behaving as designed, not a failed click. So the popup is awaited
-  // independently of the click's own outcome, and only a missing popup fails.
+  // The entry opens the calculator from the chart window itself, so its "paste to note" reaches
+  // this chart through window.opener.
   const label = `calculator:${linkText}`;
   const popup = context.waitForEvent('page', { timeout });
-  await link.click({ timeout, noWaitAfter: true }).catch((error) => {
-    if (!/closed/i.test(String(error.message))) {
-      throw error;
-    }
-  });
+  await entry.click({ timeout, noWaitAfter: true });
   let calculator;
   try {
     calculator = await popup;
   } catch (error) {
-    throw new Error(`${label}: clicking the index link opened no calculator within ${timeout}ms`);
+    throw new Error(`${label}: choosing the drop-down entry opened no calculator within ${timeout}ms`);
   }
+  assert(await chartPage.locator('#chartCalculatorsMenu').isHidden(),
+    'Choosing a calculator must close the drop-down');
   wireStrictPage(calculator, label, recorder);
   try {
     await calculator.waitForLoadState('domcontentloaded', { timeout });

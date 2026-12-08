@@ -92,7 +92,7 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
         String method = request.getMethod();
         boolean readOnly = ("GET".equals(method) || "HEAD".equals(method)) && request.getParameter("providers") == null;
         if (readOnly) {
-            return SUCCESS;
+            return renderPage(loggedInInfo);
         }
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;
@@ -100,7 +100,7 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
         if (StringUtils.isBlank(request.getParameter("providers"))) {
             // With no physician chosen the lookup matches none, and the commit still wrote an empty batch.
             request.setAttribute("error", "Select a provider to generate the Teleplan file.");
-            return SUCCESS;
+            return renderPage(loggedInInfo);
         }
 
         // The _billing w gate above admits every billing writer, but generating marks the selected
@@ -188,7 +188,34 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
             response.setStatus(error.status());
             request.setAttribute("error", error.message());
         }
+        return renderPage(loggedInInfo);
+    }
+
+    /** Renders the page with the choices {@link #publishPageScopes} allows this caller. */
+    private String renderPage(LoggedInInfo loggedInInfo) {
+        publishPageScopes(request, securityInfoManager, loggedInInfo);
         return SUCCESS;
+    }
+
+    /**
+     * Publishes what TeleplanSubmission.jsp may offer the caller, for both actions that render it (this one and
+     * {@link ManageTeleplan2Action}'s sendFile): the practitioners the generator accepts and whether All Providers
+     * is among them, the batch files {@link DownloadBilling2Action} serves the caller, and so which batches it may
+     * send. The page reads the attributes {@link ViewBillingTeleplanGroupReport2Action} publishes for the group
+     * report, and offers nothing when one is missing.
+     *
+     * @param request HttpServletRequest the request the page renders
+     * @param security SecurityInfoManager the privilege lookup service
+     * @param loggedInInfo LoggedInInfo the caller
+     */
+    static void publishPageScopes(HttpServletRequest request, SecurityInfoManager security, LoggedInInfo loggedInInfo) {
+        ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
+        request.setAttribute(ViewBillingTeleplanGroupReport2Action.SCOPE_ATTRIBUTE,
+                BcTeleplanAccessValidator.resolveReadScope(security, loggedInInfo, providerDataDao, null, null));
+        request.setAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE,
+                BcTeleplanAccessValidator.resolveGenerateScope(security, loggedInInfo, providerDataDao, null, null));
+        request.setAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE,
+                BcTeleplanAccessValidator.canGenerateAll(security, loggedInInfo));
     }
 }
 /*

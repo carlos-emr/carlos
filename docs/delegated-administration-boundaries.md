@@ -1,8 +1,8 @@
 # Delegated administration boundaries
 
 CARLOS EMR lets a clinic delegate user administration without handing out full administrative
-authority. This page explains the server-side rules (issue #6860) and the one step a multisite
-installation needs so that some account keeps unrestricted authority.
+authority. This page explains the server-side rules (issue #6860) and how a multisite installation
+keeps an unrestricted administrator.
 
 ## Who is which kind of administrator
 
@@ -12,7 +12,7 @@ installation needs so that some account keeps unrestricted authority.
 |---|---|---|
 | **Unrestricted administrator** (super-administrator) | `_admin` write, and **not** site-scoped | Every account, role, site and `secObjPrivilege` row, as before #6860. |
 | **Delegated user administrator** | `_admin.userAdmin` write without `_admin` write | Other accounts, and roles that grant neither `_admin` nor `_all` and no protected right the caller lacks (see below). |
-| **Site-scoped administrator** | `multisites=on` and `_site_access_privacy` read | Only providers sharing an *active* site with the caller, only the caller's own active sites, never the configured super-root role (`multioffice.admin.role.name`), and never accounts holding `_admin`/`_all`. This applies even when the caller also holds `_admin` write. |
+| **Site-scoped administrator** | `multisites=on` and `_site_access_privacy` read | Only providers sharing an *active* site with the caller, only the caller's own active sites, never the configured super-root role (`multioffice.admin.role.name`), and never accounts holding `_admin`/`_all`. This applies even when the caller also holds `_admin` write, unless the caller also holds the super-root role (see below). |
 
 Every administrator who is not unrestricted is held to these ceilings:
 
@@ -57,22 +57,30 @@ previous role no longer matches the stored one. The Provider Role page makes eac
 `UserAdminTargetValidator.changeStaffRole`, so the role row, its recycle-bin copy and the OSCAR
 program membership are written in that one transaction or not at all.
 
-## Multisite installations: keep one unrestricted administrator
+## Multisite installations: the super-root role is the unrestricted administrator
 
-The seed data grants the `admin` role `_site_access_privacy` (`x`), and the shipped
-`carlos.properties` names `admin` as the super-root role (`multioffice.admin.role.name=admin`). With
-`multisites=on`, every `admin` holder is therefore site-scoped. Without the step below, no account
-is unrestricted. Nobody could then assign `admin`, administer an admin account, or edit
-`secObjPrivilege` rows from the UI.
+`multioffice.admin.role.name` names the super-root role, "the real admin role" (`admin` in the
+shipped `carlos.properties`). With `multisites=on`, an account that holds `_admin` write **and** an
+active assignment of that role is an unrestricted administrator, even when one of its roles grants
+`_site_access_privacy`. The seed data grants the `admin` role `_site_access_privacy` (`x`), so
+without this rule no account would be unrestricted on a multisite installation, and nobody could
+assign `admin`, administer an admin account, or edit `secObjPrivilege` rows from the UI. The same
+rule lets that administrator generate clinic-wide ("All Providers") BC Teleplan batches and open the
+batches made before the upgrade, which record no practitioners (`BcTeleplanAccessValidator`). The
+rule is `SuperRootRole.isHeldByFullAdministrator`. It does not change which sites, providers and
+appointments the account sees in schedules and billing pickers.
 
-Before enabling `multisites`, or right after upgrading a multisite installation:
+To give a site its own administrators, create a separate role (for example `siteadmin`) that grants
+`_admin` (or only `_admin.userAdmin`) and `_site_access_privacy` (`r` or `x`), and assign that
+role instead of the super-root role. Its holders are site-scoped: they reach only providers who
+share an active site with them, and they can neither assign the super-root role nor administer the
+accounts that hold it. Do not give site administrators the super-root role.
 
-1. Create a dedicated role, for example `superadmin`, that grants `_admin` (`x`) and the other
-   objects the administrators need. Do **not** grant it `_site_access_privacy`.
-2. Assign that role to the designated unrestricted administrators. Do **not** also assign them
-   `admin`, because the `admin` role's `_site_access_privacy` grant would make them site-scoped again.
-3. Set `multioffice.admin.role.name=superadmin` so site-scoped administrators can neither target nor
-   assign it.
+If `multioffice.admin.role.name` is blank, or names a role no administrator holds, every `_admin`
+holder who also holds `_site_access_privacy` is site-scoped, and the UI cannot undo that, because
+only an unrestricted administrator may change `_admin` grants. To recover, set
+`multioffice.admin.role.name` to a role an administrator holds, or turn `multisites` off, make the
+change, and turn it back on. Both property changes take effect after a restart.
 
 Single-site installations (`multisites` off, the default) need no change: any `_admin` write holder
 stays unrestricted.

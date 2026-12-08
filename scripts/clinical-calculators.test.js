@@ -348,31 +348,23 @@ test('coronary calculator keeps its prediction until the encounter editor insert
 });
 
 test('the calculators are reached by clicking, never by their URL', () => {
-  assert.ok(SOURCE.includes('a[onclick*="ViewCalculators"]'));
+  // The default chart layout reaches the calculators through the drop-down beside the notes'
+  // Filter button (ChartNotes.jsp); the header link it replaced is gone. The legacy navigation.jsp
+  // layout keeps its own link to the calculators index.
+  assert.ok(SOURCE.includes('#chartCalculatorsToggle'), 'the check must open the drop-down a clinician uses');
+  assert.ok(SOURCE.includes('#chartCalculatorsMenu [role="menuitem"]'));
   const navigation = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/navigation.jsp'), 'utf8');
   assert.match(navigation, /ViewCalculators/);
-  // The DEFAULT chart layout (newEncounterLayout) renders newEncounterHeader.jsp,
-  // not navigation.jsp; it had no calculators control at all until #3665, so
-  // the opener above found nothing on a packaged install. Both layouts must
-  // keep the control, and the header's must carry the onclick the opener looks
-  // for. The header briefly carried TWO such controls (phc007 reported the pair);
-  // it now carries exactly one, and it is the demo= form, which resolves sex and
-  // age from the record instead of putting them in the URL.
+  const notes = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
+  assert.match(notes, /id="chartCalculatorsToggle"/, 'the default chart must keep a calculators control');
   const header = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp'), 'utf8');
   const headerMarkup = header.replace(/<%--[\s\S]*?--%>/g, '');
-  const openers = headerMarkup.match(/on[Cc]lick="[^"]*\/encounter\/ViewCalculators[^"]*"/g) || [];
-  assert.equal(openers.length, 1,
-    `the default chart header must offer exactly one calculators control, found ${openers.length}`);
-  assert.match(openers[0], /window\.open\(/,
-    'the calculators control must open a popup, which is what the opener above clicks');
-  assert.match(openers[0], /ViewCalculators\?demo=/,
-    'the calculators control must resolve the patient from the record, not from sex/age in the URL');
-  assert.doesNotMatch(openers[0], /(?:[?&]|&amp;)(?:sex|age)=/,
-    'the calculator opener must not append patient sex or age to the record reference');
+  assert.doesNotMatch(headerMarkup, /\/encounter\/ViewCalculators/,
+    'the chart header must not offer a second calculators control beside the drop-down');
   assert.ok(!/page\.goto\(/.test(SOURCE),
-    'entering by address would skip the chart header opener this check exists to exercise');
+    'entering by address would skip the chart control this check exists to exercise');
   assert.ok(!/ViewOsteoporoticFracture|ViewSimpleCalculator/.test(SOURCE),
-    'the check must name the link a clinician clicks, not the route behind it');
+    'the check must name the entry a clinician clicks, not the route behind it');
 });
 
 test('legacy chart calculator launchers also use record references without sex or age', () => {

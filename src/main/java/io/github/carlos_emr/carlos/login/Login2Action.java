@@ -608,8 +608,12 @@ public final class Login2Action extends ActionSupport {
             }
 
             if (cl.isBlockAndReserve(ip, userName)) {
-                logger.info("{} Blocked: {}", LOG_PRE, LogSafe.sanitize(userName)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                String lockedMessage = message("login.errorAccountLocked");
+                // A busy refusal counted nothing: other sign-ins from this address were still
+                // being checked when the wait ran out, so the user is asked to try again rather
+                // than told the account is locked.
+                boolean busy = cl.wasRefusedAsBusy();
+                logger.info("{} {}: {}", LOG_PRE, busy ? "Busy" : "Blocked", LogSafe.sanitize(userName)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                String lockedMessage = message(busy ? "login.errorSignInBusy" : "login.errorAccountLocked");
                 String newURL = loginFailedRedirectUrl(lockedMessage);
 
                 if (ajaxResponse) {
@@ -1018,8 +1022,9 @@ public final class Login2Action extends ActionSupport {
                 response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
                 return NONE;
             }
-            security.setPassword(terminalChallenge.pendingUpgradeNewHash());
-            security.setPasswordUpdateDate(upgradedAt);
+            // Every column the upgrade wrote, lastUpdateDate included: the first MFA enrolment
+            // below compares this copy's credential version with the locked row.
+            security.recordPasswordHashUpgrade(terminalChallenge.pendingUpgradeNewHash(), upgradedAt);
         }
 
         if (registrationChallenge) {

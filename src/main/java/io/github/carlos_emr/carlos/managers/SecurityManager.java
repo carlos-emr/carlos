@@ -231,7 +231,8 @@ public class SecurityManager {
 			return false;
 		}
 
-		Date now = new Date();
+		// Whole seconds: the columns store seconds, and the copy must match the row it mirrors.
+		Date now = Date.from(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
 		int updated = this.securityDao.upgradePasswordHashIfUnchanged(
 				security.getId(), expectedCurrentPassword, hash, now);
 		if (updated != 1) {
@@ -240,8 +241,7 @@ public class SecurityManager {
 			return false;
 		}
 
-		security.setPassword(hash);
-		security.setPasswordUpdateDate(now);
+		security.recordPasswordHashUpgrade(hash, now);
 		return true;
 	}
 

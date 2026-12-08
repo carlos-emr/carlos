@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -1299,7 +1300,11 @@ public class ManageDocument2Action extends ActionSupport {
             // carries EDoc's save timestamp in front of "link"; matching the bare name sent every
             // saved link to the sandboxed viewer, where the meta refresh is refused.
             if (DocumentLink.isStoredLinkFileName(filename)) {
-                docxml = DocumentLink.upgradeLegacyRedirectHtml(docxml).orElse(docxml);
+                Optional<String> upgraded = DocumentLink.upgradeLegacyRedirectHtml(docxml);
+                // A former link page's script cannot run in the sandboxed viewer, so one whose
+                // address cannot be made a redirect would open blank: show its address instead.
+                docxml = upgraded.isPresent() ? upgraded.get()
+                        : DocumentLink.legacyLinkNoticeHtml(docxml, legacyLinkNotice()).orElse(docxml);
                 if (DocumentLink.isGeneratedRedirectHtml(docxml)) {
                     response.setHeader("Content-Security-Policy", DocumentLink.LINK_REDIRECT_CSP);
                     request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
@@ -1349,6 +1354,15 @@ public class ManageDocument2Action extends ActionSupport {
             outs.write(contentBytes); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- binary document download with validated content-type
             outs.flush();
         }
+    }
+
+    /**
+     * The explanation shown with a former link's address that cannot be opened, in the language the
+     * browser asked for: {@link LocaleUtils#getMessage(jakarta.servlet.ServletRequest, String)} tries
+     * each preference that has a bundle, then English, never the server's own locale.
+     */
+    private String legacyLinkNotice() {
+        return LocaleUtils.getMessage(request, "dms.link.legacyUnopenable");
     }
 
     /**

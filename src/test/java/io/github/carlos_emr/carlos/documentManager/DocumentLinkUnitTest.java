@@ -17,8 +17,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -174,6 +178,138 @@ class DocumentLinkUnitTest {
     })
     void shouldUpgradeLegacyLinkDocument_onlyWhenTheWholeLegacyFormatMatches(String html) {
         assertThat(DocumentLink.upgradeLegacyRedirectHtml(html)).isEmpty();
+    }
+
+    /**
+     * Add Link once stored {@code window.location='<address>'} with {@code http://} put in front
+     * of any address that did not contain it. The browser decoded the string literal and encoded
+     * what a URI cannot hold, so those pages must open the same address now, and a page whose
+     * address still cannot be opened must say so instead of showing a blank viewer.
+     */
+    @Nested
+    @DisplayName("former Add Link pages")
+    class FormerLinkPages {
+
+        private static String formerPage(String literal) {
+            return "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='" + literal
+                    + "'\n</script>";
+        }
+
+        static Stream<Arguments> repairableFormerAddresses() {
+            return Stream.of(
+                    Arguments.of("http://example.org/report?id=1&ready=1", "http://example.org/report?id=1&ready=1"),
+                    // The former action put http:// in front of every https:// address (issue #3949).
+                    Arguments.of("http://https://example.org/x", "https://example.org/x"),
+                    Arguments.of("http://HTTPS://example.org/x", "https://example.org/x"),
+                    Arguments.of("http:// https://example.org/x", "https://example.org/x"),
+                    Arguments.of("http://https:\\\\example.org\\\\x", "https://example.org/x"),
+                    Arguments.of("http://example.org/Shared Documents/Policy 2019.pdf",
+                            "http://example.org/Shared%20Documents/Policy%202019.pdf"),
+                    Arguments.of("http://example.org/p?q=a b&r=\"x\"<y>|{z}^`",
+                            "http://example.org/p?q=a%20b&r=%22x%22%3Cy%3E%7C%7Bz%7D%5E%60"),
+                    Arguments.of("http://example.org/50%off/a%20b", "http://example.org/50%25off/a%20b"),
+                    Arguments.of("http://example.org/a#b#c", "http://example.org/a#b%23c"),
+                    Arguments.of("http://example.org/a[1]?b=[2]", "http://example.org/a%5B1%5D?b=[2]"),
+                    Arguments.of("http://example.org/a\u00a0b\u00e9", "http://example.org/a%C2%A0b%C3%A9"),
+                    Arguments.of("  http://example.org/x  ", "http://example.org/x"),
+                    // The stored text is the body of a JavaScript string: the browser decoded its escapes.
+                    Arguments.of("http://example.org\\\\docs\\\\a.pdf", "http://example.org/docs/a.pdf"),
+                    Arguments.of("http://example.org/it\\'s", "http://example.org/it's"),
+                    Arguments.of("http://example.org/caf\\u00e9\\x21\\u{1F600}", "http://example.org/caf%C3%A9!%F0%9F%98%80"),
+                    Arguments.of("http://exa\\tmple.org/\\p", "http://example.org/p"),
+                    Arguments.of("www.example.org/?u=http://other.example", "https://www.example.org/?u=http://other.example"));
+        }
+
+        @ParameterizedTest
+        @MethodSource("repairableFormerAddresses")
+        void shouldRedirectToTheAddressTheBrowserOpened_forAFormerLinkPage(String literal, String expected) {
+            String upgraded = DocumentLink.upgradeLegacyRedirectHtml(formerPage(literal)).orElseThrow();
+
+            assertThat(upgraded).isEqualTo(DocumentLink.toRedirectHtml(expected));
+            assertThat(DocumentLink.isGeneratedRedirectHtml(upgraded)).isTrue();
+        }
+
+        /** Every escape the former script's string literal could hold, read as the browser read it. */
+        static Stream<Arguments> escapedFormerAddresses() {
+            return Stream.of(
+                    // Control characters the browser kept in the path it percent-encoded...
+                    Arguments.of("http://example.org/a\\bb\\fc\\vd", "http://example.org/a%08b%0Cc%0Bd"),
+                    Arguments.of("http://example.org/a\\0b\\0/c", "http://example.org/a%00b%00/c"),
+                    // ...tabs and line breaks it dropped, and a trailing control it trimmed.
+                    Arguments.of("http://example.org/a\\nb\\rc\\td", "http://example.org/abcd"),
+                    Arguments.of("http://example.org/a\\0", "http://example.org/a"),
+                    // A backslash before a line break continued the literal on the next line.
+                    Arguments.of("http://example.org/a\\\nb", "http://example.org/ab"),
+                    Arguments.of("http://example.org/a\\\r\nb", "http://example.org/ab"),
+                    Arguments.of("http://example.org/a\\\rb", "http://example.org/ab"),
+                    Arguments.of("http://example.org/a\\\r", "http://example.org/a"),
+                    Arguments.of("http://example.org/a\\" + " " + "b\\" + " " + "c", "http://example.org/abc"),
+                    // After the path, a question mark is query text and a backslash is not a slash.
+                    Arguments.of("http://example.org/p?a=1?b=\\\\c", "http://example.org/p?a=1?b=%5Cc"),
+                    // A scheme-relative address keeps its host.
+                    Arguments.of("//example.org/a b", "https://example.org/a%20b"));
+        }
+
+        @ParameterizedTest
+        @MethodSource("escapedFormerAddresses")
+        void shouldDecodeEveryStringEscape_asTheFormerScriptDid(String literal, String expected) {
+            assertThat(DocumentLink.upgradeLegacyRedirectHtml(formerPage(literal)))
+                    .contains(DocumentLink.toRedirectHtml(expected));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "http://exa mple.org/x", "http://javascript:alert(1)", "javascript:alert(1)", "mailto:a@example.org",
+                // No address at all.
+                "", "   ",
+                // An unescaped quote, line break or a dangling backslash: the former script never ran.
+                "http://example.org/it's", "http://example.org/\\", "http://example.org/a\nb", "http://example.org/a\rb",
+                // Escapes that are not decoded here or name no character.
+                "http://example.org/\\101", "http://example.org/\\01", "http://example.org/\\x4",
+                "http://example.org/\\x٤١", "http://example.org/\\uD800", "http://example.org/\\u",
+                "http://example.org/\\u12G4", "http://example.org/\\u{41", "http://example.org/\\u{110000}",
+                "http://example.org/\\u{}",
+                // Longer than any code point, including one a 32-bit wraparound would read as "A".
+                "http://example.org/\\u{FFFFFFFFFFFFFFFFFFFF}", "http://example.org/\\u{100000041}"
+        })
+        void shouldGiveNoRedirect_whenTheFormerAddressIsNotAnAcceptableWebLink(String literal) {
+            assertThat(DocumentLink.upgradeLegacyRedirectHtml(formerPage(literal))).isEmpty();
+        }
+
+        @Test
+        void shouldGiveNothing_whenThePageIsShorterThanTheFormerFormat() {
+            // The prefix's closing quote doubles as the suffix's opening quote.
+            String overlapping = "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='\n</script>";
+
+            assertThat(DocumentLink.upgradeLegacyRedirectHtml(overlapping)).isEmpty();
+            assertThat(DocumentLink.legacyLinkNoticeHtml(overlapping, "message")).isEmpty();
+        }
+
+        @Test
+        void shouldShowTheSavedAddressAsText_whenTheFormerAddressCannotBeOpened() {
+            String page = DocumentLink.legacyLinkNoticeHtml(formerPage("http://exa mple.org/<b>\\u0026"),
+                    "Cannot open <this> link:").orElseThrow();
+
+            assertThat(page)
+                    .contains("<p>Cannot open &lt;this&gt; link:</p>")
+                    .contains("<code>http://exa mple.org/&lt;b&gt;&amp;</code>")
+                    .doesNotContainIgnoringCase("<script")
+                    .doesNotContain("href=", "http-equiv");
+        }
+
+        @Test
+        void shouldShowTheStoredText_whenTheFormerScriptCouldNotHaveRun() {
+            assertThat(DocumentLink.legacyLinkNoticeHtml(formerPage("https://example.org/it's\\"), "message"))
+                    .hasValueSatisfying(page -> assertThat(page).contains("<code>https://example.org/it's\\</code>"));
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"<p>Clinic hours</p>",
+                "<html><body><script>window.location='https://example.org/'</script></body></html>"})
+        void shouldGiveNoNotice_forAnythingButAFormerLinkPage(String html) {
+            assertThat(DocumentLink.legacyLinkNoticeHtml(html, "message")).isEmpty();
+        }
     }
 
     @Nested

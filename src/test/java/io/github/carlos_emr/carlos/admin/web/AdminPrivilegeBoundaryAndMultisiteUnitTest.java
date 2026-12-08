@@ -290,9 +290,14 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(ActionSupport.SUCCESS);
 
-            // Missing roleId row -> 400
+            // Add never reads the row's roleId, so a row that no longer exists does not refuse it
             request.setParameter("roleId", "999");
             when(secuserroleDao.findById(999)).thenReturn(null);
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+
+            // Missing roleId row on Delete -> 400
+            request.setParameter("submit", "Delete");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -320,6 +325,79 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(privAction::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        @DisplayName("Add from a row holding a role above the delegate's ceiling adds; Update and Delete of that row are refused")
+        void shouldAddAssignableRole_fromARowHoldingARoleAboveTheDelegatesCeiling() throws Exception {
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAssignRole(actor, "receptionist")).thenReturn(true);
+            when(targetValidator.mayManageExistingRole(actor, "doctor")).thenReturn(false);
+            Secuserrole aboveCeiling = new Secuserrole();
+            aboveCeiling.setId(90);
+            aboveCeiling.setProviderNo("200");
+            aboveCeiling.setRoleName("doctor");
+            when(secuserroleDao.findById(90)).thenReturn(aboveCeiling);
+
+            // The row's form posts its own roleId and roleOld with every button.
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "receptionist");
+            request.setParameter("roleId", "90");
+            request.setParameter("roleOld", "doctor");
+
+            request.setParameter("submit", "Add");
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+            verify(secuserroleDao, never()).findById(90);
+
+            request.setParameter("submit", "Delete");
+            assertThatThrownBy(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao)::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            request.removeParameter("submit");
+            request.setParameter("buttonUpdate", "Update");
+            assertThatThrownBy(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao)::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        @DisplayName("the page's localised Add label skips the row's roleId; any other submit still has it checked")
+        void shouldSkipTheRowCheck_onlyForTheAddLabelOfTheUsersLanguage() throws Exception {
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAssignRole(actor, "receptionist")).thenReturn(true);
+            when(targetValidator.mayManageExistingRole(actor, "doctor")).thenReturn(false);
+            Secuserrole aboveCeiling = new Secuserrole();
+            aboveCeiling.setId(90);
+            aboveCeiling.setProviderNo("200");
+            aboveCeiling.setRoleName("doctor");
+            when(secuserroleDao.findById(90)).thenReturn(aboveCeiling);
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "receptionist");
+            request.setParameter("roleId", "90");
+            request.setParameter("roleOld", "doctor");
+
+            // A French page labels the button "Ajouter" (global.btnAdd): still Add, row not read.
+            request.addPreferredLocale(java.util.Locale.FRENCH);
+            request.setParameter("submit", "Ajouter");
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+            verify(secuserroleDao, never()).findById(90);
+
+            // The same text on an English page is no button the page offers: the row is checked.
+            MockHttpServletRequest english = new MockHttpServletRequest("POST", "/admin/test");
+            english.addPreferredLocale(java.util.Locale.ENGLISH);
+            english.setParameters(request.getParameterMap());
+            servletCtx.when(ServletActionContext::getRequest).thenReturn(english);
+            assertThatThrownBy(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao)::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            // Without a roleId there is no row to check.
+            english.setParameter("roleId", "");
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
         }
 
         @Test

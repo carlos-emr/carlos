@@ -69,7 +69,12 @@ import java.util.regex.Pattern;
 @Produces(MediaType.TEXT_HTML)
 public class AuthorizeResource {
 
-    private static final String ACTIVE_PROVIDER_STATUS = "1";
+    /**
+     * The one provider status that means inactive. Sign-in, SOAP, REST and the liveness cache treat
+     * every other value, NULL included, as active; consent must agree, or a provider who can sign
+     * in would be refused here.
+     */
+    private static final String INACTIVE_PROVIDER_STATUS = "0";
 
     @Context private HttpServletRequest  request;
     @Context private HttpServletResponse response;
@@ -98,8 +103,8 @@ public class AuthorizeResource {
 
     /**
      * Re-verifies against persisted state that the authorizing session belongs to an active
-     * provider ({@code status == "1"}) backed by an existing, unexpired, matching {@link Security}
-     * record that does not have a mandatory forced password reset pending.
+     * provider (any status but {@code "0"}, as at sign-in) backed by an existing, unexpired,
+     * matching {@link Security} record that does not have a mandatory forced password reset pending.
      */
     private boolean isAuthorizingAccountActive(HttpSession session, String providerNo) {
         if (providerDao == null || securityDao == null) {
@@ -110,7 +115,7 @@ public class AuthorizeResource {
             return false;
         }
         Provider persistedProvider = providerDao.getProvider(providerNo);
-        if (persistedProvider == null || !ACTIVE_PROVIDER_STATUS.equals(persistedProvider.getStatus())) {
+        if (persistedProvider == null || INACTIVE_PROVIDER_STATUS.equals(persistedProvider.getStatus())) {
             return false;
         }
         Security persistedSecurity = securityDao.find(securityNo);

@@ -169,8 +169,10 @@ public final class WsUtils {
         String lockName = lockName(claimedAccount, security);
         LoginCheckLogin lockout = new LoginCheckLogin();
         if (lockout.isBlockAndReserve(ip, lockName)) {
-            // No BCrypt: a lockout is reached the same way for every name, existing or not.
-            logRefusal("locked out", security, ip);
+            // No BCrypt: a lockout is reached the same way for every name, existing or not. A
+            // busy refusal (other attempts from this address still in flight when the wait ran
+            // out) counted nothing, and is logged as such.
+            logRefusal(lockout.wasRefusedAsBusy() ? "busy" : "locked out", security, ip);
             return false;
         }
 
