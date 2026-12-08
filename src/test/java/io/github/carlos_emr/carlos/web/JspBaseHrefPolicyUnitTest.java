@@ -26,7 +26,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -76,16 +75,21 @@ class JspBaseHrefPolicyUnitTest {
                     + "|getHeader\\s*\\(|request\\s*\\.\\s*(?:scheme|serverName|serverPort|requestURL)\\b"
                     + "|://");
     /**
-     * The context root, the only base a page may set, in each spelling the pages use (whitespace removed): the
-     * context path with its final {@code /}, encoded for the attribute. A bare context path ({@code /carlos}) would
-     * resolve {@code encounter/...} to {@code /encounter/...}, and a longer path would put every link under it.
+     * The context root, the only base a page may set, in each spelling the pages use: the context path with its
+     * final {@code /}, encoded for the attribute. A bare context path ({@code /carlos}) would resolve
+     * {@code encounter/...} to {@code /encounter/...}, and a longer path would put every link under it. A space in
+     * a spelling marks the only places whitespace may appear (between code tokens and attributes). Anywhere else,
+     * inside a string literal or in the attribute's own text, whitespace would become part of the URL.
      */
-    private static final Set<String> CONTEXT_ROOT_HREFS = Set.of(
-            "<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath()+\"/\")%>",
-            "<%=SafeEncode.forHtmlAttribute(request.getContextPath()+\"/\")%>",
-            "<carlos:encodevalue='<%=request.getContextPath()+\"/\"%>'context=\"htmlAttribute\"/>",
-            "<carlos:encodevalue='${pageContext.request.contextPath}'context='htmlAttribute'/>/",
-            "${carlos:forHtmlAttribute(pageContext.request.contextPath)}/");
+    private static final List<String> CONTEXT_ROOT_SPELLINGS = List.of(
+            "<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute( request.getContextPath() + \"/\" ) %>",
+            "<%= SafeEncode.forHtmlAttribute( request.getContextPath() + \"/\" ) %>",
+            "<carlos:encode value='<%= request.getContextPath() + \"/\" %>' context=\"htmlAttribute\" />",
+            "<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute' />/",
+            "${carlos:forHtmlAttribute( pageContext.request.contextPath )}/");
+    private static final List<Pattern> CONTEXT_ROOT_HREFS = CONTEXT_ROOT_SPELLINGS.stream()
+            .map(JspBaseHrefPolicyUnitTest::spellingPattern)
+            .toList();
     private static final Pattern HREF_VALUE_START = Pattern.compile("(?i)\\shref\\s*=\\s*([\"'])");
     /**
      * Request accessors that only ever yield the server-side view of the origin, which behind a proxy or
@@ -179,11 +183,15 @@ class JspBaseHrefPolicyUnitTest {
                 // A directory below the context root: every relative link would land under rx/.
                 "<base href=\"<%= SafeEncode.forHtmlAttribute(request.getContextPath() + \"/rx/\") %>\">",
                 // The context root, but printed without an attribute encoder.
-                "<base href=\"${pageContext.request.contextPath}/\">");
+                "<base href=\"${pageContext.request.contextPath}/\">",
+                // Whitespace inside the string literal: /carlos /, so links resolve under /carlos%20/.
+                "<base href=\"<%= SafeEncode.forHtmlAttribute(request.getContextPath() + \" /\") %>\">",
+                // Whitespace in the attribute's own text between the context path and its final /.
+                "<base href=\"${carlos:forHtmlAttribute(pageContext.request.contextPath)} /\">");
 
         List<String> tags = baseTags(source);
 
-        assertThat(tags).hasSize(9);
+        assertThat(tags).hasSize(11);
         assertThat(tags).allSatisfy(tag -> assertThat(baseTagProblem(tag)).as(tag).isNotNull());
     }
 
@@ -213,13 +221,16 @@ class JspBaseHrefPolicyUnitTest {
                 "<base href=\"<%= SafeEncode.forHtmlAttribute(request.getContextPath() + \"/\") %>\">",
                 "<base href=\"<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>/\">",
                 "<base href=\"${carlos:forHtmlAttribute(pageContext.request.contextPath)}/\">",
+                // Whitespace only between code tokens, or around the whole value (which browsers trim).
+                "<base href=\"<carlos:encode value='<%=request.getContextPath()+\"/\"%>' context=\"htmlAttribute\"/>\">",
+                "<base href=\" <%= SafeEncode.forHtmlAttribute( request.getContextPath()  +  \"/\" ) %> \">",
                 "<base target=\"_self\">",
                 "// a bare relative path resolved against this page's <base>, which is the context root",
                 "<basefont size=\"3\">");
 
         List<String> tags = baseTags(source);
 
-        assertThat(tags).hasSize(7);
+        assertThat(tags).hasSize(9);
         assertThat(tags).allSatisfy(tag -> assertThat(baseTagProblem(tag)).as(tag).isNull());
     }
 
@@ -235,10 +246,23 @@ class JspBaseHrefPolicyUnitTest {
             return "names an origin";
         }
         String href = hrefValue(tag);
-        if (href == null || !CONTEXT_ROOT_HREFS.contains(href.replaceAll("\\s+", ""))) {
-            return "is not the encoded context root (" + String.join(" | ", CONTEXT_ROOT_HREFS) + ")";
+        // Browsers trim the attribute's leading and trailing whitespace from a URL, so only the inside counts.
+        if (href == null || CONTEXT_ROOT_HREFS.stream().noneMatch(spelling -> spelling.matcher(href.strip()).matches())) {
+            return "is not the encoded context root (" + String.join(" | ", CONTEXT_ROOT_SPELLINGS) + ")";
         }
         return null;
+    }
+
+    /** A spelling as a pattern: each space may be any run of whitespace, or none; everything else is literal. */
+    private static Pattern spellingPattern(String spelling) {
+        StringBuilder regex = new StringBuilder();
+        for (String token : spelling.split(" ", -1)) {
+            if (!regex.isEmpty()) {
+                regex.append("\\s*");
+            }
+            regex.append(Pattern.quote(token));
+        }
+        return Pattern.compile(regex.toString());
     }
 
     /**
