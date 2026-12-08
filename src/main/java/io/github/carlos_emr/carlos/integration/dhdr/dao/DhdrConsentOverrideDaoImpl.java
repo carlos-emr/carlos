@@ -30,6 +30,7 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * JPA implementation of {@link DhdrConsentOverrideDao}.
@@ -76,16 +77,55 @@ public class DhdrConsentOverrideDaoImpl extends AbstractDaoImpl<DhdrConsentOverr
     }
 
     @Override
-    public List<DhdrConsentOverride> findBySearchTransactionId(Long searchTransactionId) {
+    public Optional<DhdrConsentOverride> findBySearchTransactionId(Long searchTransactionId) {
         if (searchTransactionId == null) {
-            return List.of();
+            return Optional.empty();
         }
         TypedQuery<DhdrConsentOverride> query = entityManager.createQuery(
-                "SELECT o FROM DhdrConsentOverride o WHERE o.searchTransactionId = :searchTransactionId"
-                        + " ORDER BY o.id ASC",
+                "SELECT o FROM DhdrConsentOverride o WHERE o.searchTransactionId = :searchTransactionId",
                 DhdrConsentOverride.class);
         query.setParameter("searchTransactionId", searchTransactionId);
-        return query.getResultList();
+        // The unique key on search_transaction_id leaves at most one row.
+        return first(query.getResultList());
+    }
+
+    @Override
+    public Optional<DhdrConsentOverride> findOpenByProviderNo(String providerNo) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return Optional.empty();
+        }
+        TypedQuery<DhdrConsentOverride> query = entityManager.createQuery(
+                "SELECT o FROM DhdrConsentOverride o WHERE o.openProviderNo = :providerNo",
+                DhdrConsentOverride.class);
+        query.setParameter("providerNo", providerNo.trim());
+        // The unique key on open_provider_no leaves at most one row.
+        return first(query.getResultList());
+    }
+
+    @Override
+    public Optional<DhdrConsentOverride> findLatestOpenedByGrantId(Long grantId, Long excludedId) {
+        if (grantId == null) {
+            return Optional.empty();
+        }
+        StringBuilder jpql = new StringBuilder(
+                "SELECT o FROM DhdrConsentOverride o WHERE o.grantId = :grantId"
+                        + " AND o.patientOpenedAt IS NOT NULL");
+        if (excludedId != null) {
+            jpql.append(" AND o.id <> :excludedId");
+        }
+        // The identifier breaks ties between sessions opened in the same millisecond.
+        jpql.append(" ORDER BY o.patientOpenedAt DESC, o.id DESC");
+        TypedQuery<DhdrConsentOverride> query = entityManager.createQuery(jpql.toString(), DhdrConsentOverride.class);
+        query.setParameter("grantId", grantId);
+        if (excludedId != null) {
+            query.setParameter("excludedId", excludedId);
+        }
+        query.setMaxResults(1);
+        return first(query.getResultList());
+    }
+
+    private static Optional<DhdrConsentOverride> first(List<DhdrConsentOverride> rows) {
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
 
     private static void appendPredicates(

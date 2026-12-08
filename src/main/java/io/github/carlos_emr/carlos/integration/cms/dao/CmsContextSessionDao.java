@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.cms.dao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
 import io.github.carlos_emr.carlos.integration.cms.model.CmsContextSession;
 
-import java.util.List;
 import java.util.Optional;
 
 /**
@@ -41,14 +40,4 @@ public interface CmsContextSessionDao extends AbstractDao<CmsContextSession> {
      * @return Optional&lt;CmsContextSession&gt; the session, or empty when the grant has none
      */
     Optional<CmsContextSession> findByGrantId(Long grantId);
-
-    /**
-     * Finds every context session of one user that has a patient context open, whatever grant it
-     * belongs to. A reconnect creates a new grant, so "is a consent session already open for this
-     * user" cannot be answered from one grant alone.
-     *
-     * @param providerNo String the user
-     * @return List&lt;CmsContextSession&gt; ordered by the time the patient was opened, oldest first
-     */
-    List<CmsContextSession> findWithOpenPatientByProviderNo(String providerNo);
 }

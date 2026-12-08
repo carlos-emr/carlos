@@ -28,6 +28,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.time.Instant;
 
@@ -36,12 +37,18 @@ import java.time.Instant;
  *
  * <p>Meets OntarioMD Viewlet Framework VF05.01 and VF06.01. {@code viewletEndpoint} holds the
  * origin and path only, never the launch query string, which carries the hub topic and the
- * authorisation identifier. An override has at most one row per attempt number.</p>
+ * authorisation identifier. An override has at most one row per attempt number, which a unique
+ * key enforces here and in the migration.</p>
+ *
+ * <p>{@code blockedOrigin} is the origin the page's frame policy refused, when that is why the
+ * attempt failed: the origin only, never a path or a query string, so an administrator can see
+ * which origin to allow.</p>
  *
  * @since 2026-12-08
  */
 @Entity
-@Table(name = "dhdr_viewlet_attempt")
+@Table(name = "dhdr_viewlet_attempt", uniqueConstraints =
+        @UniqueConstraint(name = "uq_dhdr_viewlet_attempt", columnNames = {"override_id", "attempt_no"}))
 public class DhdrViewletAttempt extends AbstractModel<Long> {
 
     private static final long serialVersionUID = 1L;
@@ -70,6 +77,9 @@ public class DhdrViewletAttempt extends AbstractModel<Long> {
 
     @Column(name = "return_codes", length = 1024)
     private String returnCodes;
+
+    @Column(name = "blocked_origin", length = 255)
+    private String blockedOrigin;
 
     @Column(name = "completed_at")
     private Instant completedAt;
@@ -145,6 +155,14 @@ public class DhdrViewletAttempt extends AbstractModel<Long> {
 
     public void setReturnCodes(String returnCodes) {
         this.returnCodes = returnCodes;
+    }
+
+    public String getBlockedOrigin() {
+        return blockedOrigin;
+    }
+
+    public void setBlockedOrigin(String blockedOrigin) {
+        this.blockedOrigin = blockedOrigin;
     }
 
     public Instant getCompletedAt() {

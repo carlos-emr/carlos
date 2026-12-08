@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrConsentOverride;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * DAO for {@link DhdrConsentOverride} ({@code dhdr_consent_override}).
@@ -61,11 +62,34 @@ public interface DhdrConsentOverrideDao extends AbstractDao<DhdrConsentOverride>
     long countReport(Instant from, Instant to, Collection<Integer> demographicNos);
 
     /**
-     * Finds the decisions recorded against one blocked search, oldest first. Used so that a
-     * repeated request does not record the same decision twice.
+     * Finds the decision recorded against one blocked search. A blocked search has at most one,
+     * which a unique key enforces, so a repeated request finds the first decision instead of
+     * recording a second.
      *
      * @param searchTransactionId Long the identifier of the blocked search's log row
-     * @return List&lt;DhdrConsentOverride&gt; the decisions, empty when there are none
+     * @return Optional&lt;DhdrConsentOverride&gt; the decision, or empty when there is none
      */
-    List<DhdrConsentOverride> findBySearchTransactionId(Long searchTransactionId);
+    Optional<DhdrConsentOverride> findBySearchTransactionId(Long searchTransactionId);
+
+    /**
+     * Finds the consent session a user has open, whatever ONE ID grant it ran under. A user has
+     * at most one, which a unique key enforces. A reconnect creates a new grant, so the open
+     * session cannot be found from the grant in use.
+     *
+     * @param providerNo String the user
+     * @return Optional&lt;DhdrConsentOverride&gt; the decision whose session is open, or empty
+     */
+    Optional<DhdrConsentOverride> findOpenByProviderNo(String providerNo);
+
+    /**
+     * Finds the most recently opened consent session that ran under one ONE ID grant, leaving one
+     * decision out. Used when a patient context is refused on a topic that may still hold an
+     * earlier patient: the earlier session on the same grant is the one whose close may be
+     * outstanding. Sessions that never sent a patient context are not returned.
+     *
+     * @param grantId    Long the ONE ID grant
+     * @param excludedId Long the decision to leave out (the one being opened), or null
+     * @return Optional&lt;DhdrConsentOverride&gt; the latest such session, open or closed, or empty
+     */
+    Optional<DhdrConsentOverride> findLatestOpenedByGrantId(Long grantId, Long excludedId);
 }

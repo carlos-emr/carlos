@@ -98,6 +98,13 @@ CREATE TABLE IF NOT EXISTS `dhdr_transaction_log` (
 -- One row per answer to the consent-block prompt (continue, refuse or cancel), linked to the
 -- blocked search. OntarioMD DHDR09.04, DHDR13.02, DHDR15.02. `reason` is the user's own text and
 -- is shown only on the consent-unblock report.
+-- A blocked search has one decision (`uq_dhdr_override_search`).
+-- The row is also the record of the consent session that follows a Continue. `grant_id` is the
+-- ONE ID grant the session ran under; it has no foreign key, because this row outlives the
+-- grant. `patient_opened_at` is when the patient context was first sent. `open_provider_no`
+-- holds the user's provider number while the session is open and is NULL before and after:
+-- a unique key admits any number of NULLs, so `uq_dhdr_override_open` allows a user one open
+-- session and any number of finished ones.
 CREATE TABLE IF NOT EXISTS `dhdr_consent_override` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `created_at` DATETIME(3) NOT NULL,
@@ -111,6 +118,9 @@ CREATE TABLE IF NOT EXISTS `dhdr_consent_override` (
     `search_to` DATE DEFAULT NULL,
     `state` VARCHAR(32) NOT NULL,
     `hub_topic` VARCHAR(255) DEFAULT NULL,
+    `grant_id` BIGINT DEFAULT NULL,
+    `patient_opened_at` DATETIME(3) DEFAULT NULL,
+    `open_provider_no` VARCHAR(6) DEFAULT NULL,
     `patient_close_status` VARCHAR(16) DEFAULT NULL,
     `final_outcome` VARCHAR(32) DEFAULT NULL,
     `completed_at` DATETIME(3) DEFAULT NULL,
@@ -123,11 +133,15 @@ CREATE TABLE IF NOT EXISTS `dhdr_consent_override` (
     KEY `idx_dhdr_override_created` (`created_at`),
     KEY `idx_dhdr_override_demographic` (`demographic_no`, `created_at`),
     KEY `idx_dhdr_override_provider` (`provider_no`, `created_at`),
-    KEY `idx_dhdr_override_search` (`search_transaction_id`)
+    UNIQUE KEY `uq_dhdr_override_search` (`search_transaction_id`),
+    UNIQUE KEY `uq_dhdr_override_open` (`open_provider_no`),
+    KEY `idx_dhdr_override_grant` (`grant_id`, `patient_opened_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- One row per attempt to open the consent viewlet. OntarioMD VF05.01, VF06.01.
 -- `viewlet_endpoint` holds the origin and path only, never the launch query string.
+-- `blocked_origin` is the origin the page's frame policy refused, when that is why an attempt
+-- failed: the origin only, never a path or a query string.
 CREATE TABLE IF NOT EXISTS `dhdr_viewlet_attempt` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `override_id` BIGINT NOT NULL,
@@ -137,6 +151,7 @@ CREATE TABLE IF NOT EXISTS `dhdr_viewlet_attempt` (
     `provider_no` VARCHAR(6) NOT NULL,
     `status` VARCHAR(16) NOT NULL,
     `return_codes` VARCHAR(1024) DEFAULT NULL,
+    `blocked_origin` VARCHAR(255) DEFAULT NULL,
     `completed_at` DATETIME(3) DEFAULT NULL,
     `lastUpdateUser` VARCHAR(6) NOT NULL,
     `lastUpdateDate` DATETIME(3) NOT NULL,
@@ -145,8 +160,10 @@ CREATE TABLE IF NOT EXISTS `dhdr_viewlet_attempt` (
     KEY `idx_dhdr_viewlet_started` (`started_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- The CMS hub topic of one ONE ID grant, what was last sent on it, and the patient context
--- currently open. Removed with its grant, so a purged grant leaves no stale topic behind.
+-- The CMS hub topic of one ONE ID grant and what was sent on it at sign-in. Removed with its
+-- grant, so a purged grant leaves no stale topic behind. Which patient is open on the topic is
+-- recorded by the service that opened it (for DHDR, on `dhdr_consent_override`), because that
+-- record must outlive the grant.
 CREATE TABLE IF NOT EXISTS `cms_context_session` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `grant_id` BIGINT NOT NULL,
@@ -156,15 +173,11 @@ CREATE TABLE IF NOT EXISTS `cms_context_session` (
     `user_login_at` DATETIME(3) DEFAULT NULL,
     `sent_uao_upi` VARCHAR(128) DEFAULT NULL,
     `sent_app_language` VARCHAR(8) DEFAULT NULL,
-    `open_demographic_no` INT DEFAULT NULL,
-    `open_override_id` BIGINT DEFAULT NULL,
-    `patient_opened_at` DATETIME(3) DEFAULT NULL,
     `version` BIGINT NOT NULL DEFAULT 0,
     `lastUpdateUser` VARCHAR(6) NOT NULL,
     `lastUpdateDate` DATETIME(3) NOT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_cms_session_grant` (`grant_id`),
-    KEY `idx_cms_session_provider` (`provider_no`),
     CONSTRAINT `fk_cms_session_grant` FOREIGN KEY (`grant_id`) REFERENCES `oneid_browser_grant` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 

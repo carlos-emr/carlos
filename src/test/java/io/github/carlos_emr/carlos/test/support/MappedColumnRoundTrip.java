@@ -40,11 +40,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Writes a different value to every mapped column of an entity and compares two entities column
  * by column, so a "stores every column" test cannot leave a column out.
  *
- * <p>A test that sets and asserts fields by hand covers the fields its author remembered. Two
- * columns swapped in a mapping, or a column added later, pass such a test unnoticed. Here the
+ * <p>A test that sets and asserts fields by hand covers the fields its author remembered. A
+ * column added later, or two fields mapped to one column, pass such a test unnoticed. Here the
  * fields come from the entity itself: every field that carries {@link Column} takes part, each
  * gets a value no other field has, and a field of a type this class cannot fill fails the test
  * instead of being skipped.</p>
+ *
+ * <p>What a round trip cannot show is that a field is mapped to the right column. Two fields
+ * whose column names are exchanged each store and return their own value. A test that compares
+ * the column names with the field names catches that; for the DHDR and context management
+ * entities it is {@code DhdrEntitySchemaContractUnitTest}.</p>
  *
  * <p>Left alone: a generated identifier and the {@link Version} field, which the persistence
  * provider owns, and any field the caller names (a foreign key that must point at a real row,

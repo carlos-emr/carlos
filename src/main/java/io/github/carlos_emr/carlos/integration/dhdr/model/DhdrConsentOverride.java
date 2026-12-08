@@ -28,6 +28,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 
 import java.time.Instant;
@@ -44,10 +45,24 @@ import java.time.LocalDate;
  * <p>{@code reason} is the user's own text and is shown only on the consent report. {@code version}
  * is the optimistic-lock column, so two requests for the same override cannot both advance it.</p>
  *
+ * <p>The row is also the record of the consent session that follows a Continue. {@code grantId}
+ * is the ONE ID grant the session ran under; it is a plain number, because this row outlives the
+ * grant. {@code patientOpenedAt} is when the patient context was first sent. {@code openProviderNo}
+ * holds the user's provider number while the session is open and is null before and after.</p>
+ *
+ * <p>Two unique keys carry rules that a read followed by a write could not, because two requests
+ * can read at the same moment: one decision for a blocked search, and one open session for a
+ * user. A unique key admits any number of nulls, so a user has any number of finished sessions.
+ * Both are declared here as well as in the migration, so a test schema built from the entities
+ * refuses the same writes.</p>
+ *
  * @since 2026-12-08
  */
 @Entity
-@Table(name = "dhdr_consent_override")
+@Table(name = "dhdr_consent_override", uniqueConstraints = {
+        @UniqueConstraint(name = "uq_dhdr_override_search", columnNames = "search_transaction_id"),
+        @UniqueConstraint(name = "uq_dhdr_override_open", columnNames = "open_provider_no")
+})
 public class DhdrConsentOverride extends AbstractModel<Long> {
 
     private static final long serialVersionUID = 1L;
@@ -88,6 +103,18 @@ public class DhdrConsentOverride extends AbstractModel<Long> {
 
     @Column(name = "hub_topic", length = 255)
     private String hubTopic;
+
+    /** The ONE ID grant the consent session ran under. No foreign key: the row outlives the grant. */
+    @Column(name = "grant_id")
+    private Long grantId;
+
+    /** When the patient context was first sent, acknowledged or not. */
+    @Column(name = "patient_opened_at")
+    private Instant patientOpenedAt;
+
+    /** The user's provider number while the consent session is open; null before and after. */
+    @Column(name = "open_provider_no", length = 6)
+    private String openProviderNo;
 
     @Column(name = "patient_close_status", length = 16)
     private String patientCloseStatus;
@@ -211,6 +238,30 @@ public class DhdrConsentOverride extends AbstractModel<Long> {
 
     public void setHubTopic(String hubTopic) {
         this.hubTopic = hubTopic;
+    }
+
+    public Long getGrantId() {
+        return grantId;
+    }
+
+    public void setGrantId(Long grantId) {
+        this.grantId = grantId;
+    }
+
+    public Instant getPatientOpenedAt() {
+        return patientOpenedAt;
+    }
+
+    public void setPatientOpenedAt(Instant patientOpenedAt) {
+        this.patientOpenedAt = patientOpenedAt;
+    }
+
+    public String getOpenProviderNo() {
+        return openProviderNo;
+    }
+
+    public void setOpenProviderNo(String openProviderNo) {
+        this.openProviderNo = openProviderNo;
     }
 
     public String getPatientCloseStatus() {

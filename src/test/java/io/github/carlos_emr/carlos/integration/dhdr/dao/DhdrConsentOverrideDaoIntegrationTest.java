@@ -27,10 +27,12 @@ import io.github.carlos_emr.carlos.test.support.MappedColumnRoundTrip;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,9 +43,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Consent override decisions: the report's patient and date filters, the look-up by blocked
- * search, and the stale-copy check that keeps two requests from both advancing one decision.
- * All patients are synthetic.
+ * Consent override decisions: the report's patient and date filters and its paging, the look-up
+ * by blocked search, the open consent session of a user, the earlier session on a grant, the two
+ * unique keys (one decision for a blocked search, one open session for a user), and the
+ * stale-copy check that keeps two requests from both advancing one decision. All patients are
+ * synthetic.
  *
  * @since 2026-12-08
  */
@@ -57,6 +61,8 @@ class DhdrConsentOverrideDaoIntegrationTest extends CarlosTestBase {
     /** Bounds that keep this class's rows apart from anything another test left behind. */
     private static final Instant WINDOW_FROM = T0.minusSeconds(1);
     private static final Instant WINDOW_TO = T0.plusSeconds(3600);
+    private static final String PROVIDER = "900101";
+    private static final String COLLEAGUE = "900102";
 
     @Autowired
     private DhdrConsentOverrideDao overrideDao;
@@ -112,17 +118,135 @@ class DhdrConsentOverrideDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    @Tag("read")
-    @DisplayName("should find the decisions recorded against one blocked search, oldest first")
-    void shouldFindDecisions_bySearchTransactionId() {
+    @Tag("query")
+    @DisplayName("should page the report without overlap when decisions share a time")
+    void shouldPageWithoutOverlap_whenDecisionsShareTime() {
         Long first = persist(90001, 4711L, T0).getId();
-        Long second = persist(90001, 4711L, T0.plusSeconds(5)).getId();
+        Long second = persist(90001, 4712L, T0).getId();
+        Long third = persist(90001, 4713L, T0).getId();
+        flushAndClear();
+
+        // The time is the same for all three, so only the identifier can order them.
+        assertThat(ids(overrideDao.findReport(WINDOW_FROM, WINDOW_TO, null, 0, 2))).containsExactly(third, second);
+        assertThat(ids(overrideDao.findReport(WINDOW_FROM, WINDOW_TO, null, 2, 2))).containsExactly(first);
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should find the one decision recorded against a blocked search")
+    void shouldFindDecision_bySearchTransactionId() {
+        Long id = persist(90001, 4711L, T0).getId();
         persist(90001, 4712L, T0.plusSeconds(10));
         flushAndClear();
 
-        assertThat(ids(overrideDao.findBySearchTransactionId(4711L))).containsExactly(first, second);
+        assertThat(overrideDao.findBySearchTransactionId(4711L)).get()
+                .extracting(DhdrConsentOverride::getId).isEqualTo(id);
         assertThat(overrideDao.findBySearchTransactionId(9999L)).isEmpty();
         assertThat(overrideDao.findBySearchTransactionId(null)).isEmpty();
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("should refuse a second decision for the same blocked search")
+    void shouldRefuseSecondDecision_forSameBlockedSearch() {
+        persist(90001, 4711L, T0);
+        flushAndClear();
+
+        assertThatThrownBy(() -> {
+            persist(90001, 4711L, T0.plusSeconds(5));
+            entityManager.flush();
+        }).isInstanceOfAny(PersistenceException.class, DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should find the consent session a user has open, whatever grant it ran under")
+    void shouldFindOpenSession_byProviderNo() {
+        persist(90001, 4711L, T0);
+        DhdrConsentOverride closed = persist(90001, 4712L, T0.plusSeconds(10));
+        closed.setGrantId(770001L);
+        closed.setPatientOpenedAt(T0.plusSeconds(11));
+        DhdrConsentOverride open = persist(90002, 4713L, T0.plusSeconds(20));
+        open.setGrantId(770002L);
+        open.setPatientOpenedAt(T0.plusSeconds(21));
+        open.setOpenProviderNo(PROVIDER);
+        DhdrConsentOverride colleague = persist(90003, 4714L, T0.plusSeconds(30));
+        colleague.setProviderNo(COLLEAGUE);
+        colleague.setOpenProviderNo(COLLEAGUE);
+        flushAndClear();
+
+        assertThat(overrideDao.findOpenByProviderNo(PROVIDER)).get()
+                .extracting(DhdrConsentOverride::getId).isEqualTo(open.getId());
+        assertThat(overrideDao.findOpenByProviderNo(" " + PROVIDER + " ")).isPresent();
+        assertThat(overrideDao.findOpenByProviderNo("900103")).isEmpty();
+        assertThat(overrideDao.findOpenByProviderNo(" ")).isEmpty();
+        assertThat(overrideDao.findOpenByProviderNo(null)).isEmpty();
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should refuse a second open consent session for one user")
+    void shouldRefuseSecondOpenSession_forOneUser() {
+        DhdrConsentOverride first = persist(90001, 4711L, T0);
+        first.setOpenProviderNo(PROVIDER);
+        DhdrConsentOverride second = persist(90002, 4712L, T0.plusSeconds(10));
+        flushAndClear();
+
+        DhdrConsentOverride reloaded = overrideDao.find(second.getId());
+        reloaded.setOpenProviderNo(PROVIDER);
+
+        assertThatThrownBy(() -> entityManager.flush())
+                .isInstanceOfAny(PersistenceException.class, DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should allow any number of finished sessions and a new open one after a close")
+    void shouldAllowNewOpenSession_whenEarlierOneClosed() {
+        DhdrConsentOverride first = persist(90001, 4711L, T0);
+        first.setOpenProviderNo(PROVIDER);
+        persist(90002, 4712L, T0.plusSeconds(10));
+        persist(90003, 4713L, T0.plusSeconds(20));
+        flushAndClear();
+
+        // Closing empties the column; the two rows that never opened hold no value either.
+        overrideDao.find(first.getId()).setOpenProviderNo(null);
+        flushAndClear();
+        DhdrConsentOverride next = overrideDao.findBySearchTransactionId(4712L).orElseThrow();
+        next.setOpenProviderNo(PROVIDER);
+        flushAndClear();
+
+        assertThat(overrideDao.findOpenByProviderNo(PROVIDER)).get()
+                .extracting(DhdrConsentOverride::getId).isEqualTo(next.getId());
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should find the latest session opened under a grant, leaving one decision out")
+    void shouldFindLatestOpenedSession_byGrantId() {
+        DhdrConsentOverride never = persist(90001, 4711L, T0);
+        never.setGrantId(770001L);
+        DhdrConsentOverride earlier = persist(90001, 4712L, T0.plusSeconds(10));
+        earlier.setGrantId(770001L);
+        earlier.setPatientOpenedAt(T0.plusSeconds(11));
+        DhdrConsentOverride later = persist(90002, 4713L, T0.plusSeconds(20));
+        later.setGrantId(770001L);
+        later.setPatientOpenedAt(T0.plusSeconds(21));
+        DhdrConsentOverride otherGrant = persist(90003, 4714L, T0.plusSeconds(30));
+        otherGrant.setGrantId(770002L);
+        otherGrant.setPatientOpenedAt(T0.plusSeconds(31));
+        flushAndClear();
+
+        assertThat(overrideDao.findLatestOpenedByGrantId(770001L, null)).get()
+                .extracting(DhdrConsentOverride::getId).isEqualTo(later.getId());
+        // The decision being opened is left out, so its predecessor on the grant is found.
+        assertThat(overrideDao.findLatestOpenedByGrantId(770001L, later.getId())).get()
+                .extracting(DhdrConsentOverride::getId).isEqualTo(earlier.getId());
+        assertThat(overrideDao.findLatestOpenedByGrantId(770001L, earlier.getId())).get()
+                .extracting(DhdrConsentOverride::getId).isEqualTo(later.getId());
+        // A session that never sent a patient context has no close outstanding.
+        assertThat(overrideDao.findLatestOpenedByGrantId(770003L, null)).isEmpty();
+        assertThat(overrideDao.findLatestOpenedByGrantId(null, null)).isEmpty();
     }
 
     @Test
@@ -138,7 +262,7 @@ class DhdrConsentOverrideDaoIntegrationTest extends CarlosTestBase {
         current.setState("VIEWLET_OPEN");
         flushAndClear();
 
-        stale.setState("CANCELLED");
+        stale.setState("CLOSED");
 
         assertThatThrownBy(() -> {
             overrideDao.merge(stale);
@@ -149,14 +273,14 @@ class DhdrConsentOverrideDaoIntegrationTest extends CarlosTestBase {
     private DhdrConsentOverride persist(int demographicNo, Long searchTransactionId, Instant createdAt) {
         DhdrConsentOverride row = new DhdrConsentOverride();
         row.setCreatedAt(createdAt);
-        row.setProviderNo("900101");
+        row.setProviderNo(PROVIDER);
         row.setDemographicNo(demographicNo);
         row.setDecision("CONTINUE");
         row.setReason("Synthetic reason for a test.");
         row.setSearchTransactionId(searchTransactionId);
         row.setSearchMode("DAYS_BACK");
-        row.setState("DECIDED");
-        row.setLastUpdateUser("900101");
+        row.setState("RECORDED");
+        row.setLastUpdateUser(PROVIDER);
         row.setLastUpdateDate(createdAt);
         overrideDao.persist(row);
         return row;

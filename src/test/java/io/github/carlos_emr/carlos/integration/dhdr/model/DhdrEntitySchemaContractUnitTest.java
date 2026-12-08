@@ -32,6 +32,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -47,6 +48,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -61,7 +63,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The DHDR and context management entities map exactly the columns that
  * {@code on/V1.0.84__dhdr_integration.sql} creates, with the same types, lengths and
- * nullability, and a new settings row carries the values the migration seeds.
+ * nullability, each column named after its field, the same unique keys, and a new settings row
+ * carrying the values the migration seeds. The production persistence unit scans their packages.
  *
  * <p>Why this test exists: the DAO integration tests run on schemas built from these same
  * entities (H2, and the generated MariaDB lane), so they show that an entity agrees with itself.
@@ -87,6 +90,12 @@ class DhdrEntitySchemaContractUnitTest {
     private static final Pattern DEFAULT_CLAUSE = Pattern.compile("\\bDEFAULT\\s+('(?:[^']*)'|\\S+)");
     private static final Pattern SEED = Pattern.compile(
             "INSERT INTO `dhdr_config` \\((.*?)\\)\\s*SELECT (.*?)\\s*WHERE NOT EXISTS", Pattern.DOTALL);
+    private static final Pattern UNIQUE_KEY_LINE = Pattern.compile("^UNIQUE KEY `(\\w+)` \\(([^)]*)\\),?$");
+    private static final Pattern PACKAGES_TO_SCAN = Pattern.compile(
+            "<property name=\"packagesToScan\">\\s*<list>(.*?)</list>", Pattern.DOTALL);
+    private static final Pattern VALUE = Pattern.compile("<value>([^<]+)</value>");
+    /** The project's two audit columns keep their historical camel-case names in every table. */
+    private static final List<String> AUDIT_COLUMNS = List.of("lastUpdateUser", "lastUpdateDate");
 
     /** One column as the migration declares it. */
     private record DdlColumn(String name, String type, boolean notNull, boolean autoIncrement, String defaultLiteral) {
@@ -132,6 +141,82 @@ class DhdrEntitySchemaContractUnitTest {
         for (Map.Entry<String, Field> entry : mapped.entrySet()) {
             assertMatches(table, ddl.get(entry.getKey()), entry.getValue());
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("entities")
+    @DisplayName("should name every column after the field that maps it")
+    void shouldNameEveryColumn_afterItsField(Class<?> entity) {
+        // A round trip cannot show this: two fields whose column names are exchanged each
+        // store and return their own value, while every reader of the table sees them swapped.
+        for (Field field : MappedColumnRoundTrip.mappedFields(entity)) {
+            String column = MappedColumnRoundTrip.columnName(field);
+            String expected = AUDIT_COLUMNS.contains(field.getName()) ? field.getName() : snakeCase(field.getName());
+            assertThat(column).as("column of %s.%s", entity.getSimpleName(), field.getName()).isEqualTo(expected);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("entities")
+    @DisplayName("should declare the unique keys of its table, so a schema built from the entity has them")
+    void shouldDeclareTheUniqueKeys_ofItsTable(Class<?> entity) throws IOException {
+        Table table = entity.getAnnotation(Table.class);
+        Map<String, List<String>> declared = new LinkedHashMap<>();
+        for (UniqueConstraint constraint : table.uniqueConstraints()) {
+            assertThat(declared.put(constraint.name(), Arrays.asList(constraint.columnNames())))
+                    .as("%s declared twice on %s", constraint.name(), entity.getSimpleName()).isNull();
+        }
+
+        // Same names, same columns, same column order: the order is part of the key.
+        assertThat(declared).as("unique keys of %s", table.name())
+                .isEqualTo(createdUniqueKeys().getOrDefault(table.name(), Map.of()));
+        // A key declared on a column instead would be missed by the comparison above.
+        for (Field field : MappedColumnRoundTrip.mappedFields(entity)) {
+            Column column = field.getAnnotation(Column.class);
+            assertThat(column != null && column.unique())
+                    .as("%s.%s declares its unique key on the table, not on the column",
+                            entity.getSimpleName(), field.getName())
+                    .isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("should rely on a unique key for each rule the design gives the database")
+    void shouldCreateTheUniqueKeys_theDesignReliesOn() throws IOException {
+        Map<String, Map<String, List<String>>> keys = createdUniqueKeys();
+
+        assertThat(keys.get("dhdr_consent_override")).as("one decision for a blocked search")
+                .containsEntry("uq_dhdr_override_search", List.of("search_transaction_id"));
+        assertThat(keys.get("dhdr_consent_override")).as("one open consent session for a user")
+                .containsEntry("uq_dhdr_override_open", List.of("open_provider_no"));
+        assertThat(keys.get("dhdr_viewlet_attempt")).as("attempt numbers do not repeat")
+                .containsEntry("uq_dhdr_viewlet_attempt", List.of("override_id", "attempt_no"));
+        assertThat(keys.get("cms_context_session")).as("one topic for a grant")
+                .containsEntry("uq_cms_session_grant", List.of("grant_id"));
+        // The open-session key works because the column is empty outside an open session.
+        assertThat(createdTables().get("dhdr_consent_override").get("open_provider_no").notNull())
+                .as("open_provider_no is nullable").isFalse();
+    }
+
+    @Test
+    @DisplayName("should have the production persistence unit scan the package of every entity")
+    void shouldScanEveryEntityPackage_inTheProductionPersistenceUnit() throws IOException {
+        // The test contexts scan the whole application package, so an entity package missing
+        // from the production list passes every other test and fails at start-up.
+        Path file = ProjectTestPaths.directory("src/main/resources").resolve("spring_jpa.xml");
+        Matcher list = PACKAGES_TO_SCAN.matcher(Files.readString(file, StandardCharsets.UTF_8));
+        assertThat(list.find()).as("packagesToScan in spring_jpa.xml").isTrue();
+        List<String> scanned = new ArrayList<>();
+        Matcher value = VALUE.matcher(list.group(1));
+        while (value.find()) {
+            scanned.add(value.group(1).strip());
+        }
+
+        Stream.concat(entities(), Stream.of(OneIdBrowserGrant.class)).forEach(entity -> {
+            String entityPackage = entity.getPackageName();
+            assertThat(scanned).as("a scanned package that holds %s", entity.getName())
+                    .anyMatch(root -> entityPackage.equals(root) || entityPackage.startsWith(root + "."));
+        });
     }
 
     @ParameterizedTest(name = "{0}")
@@ -306,6 +391,40 @@ class DhdrEntitySchemaContractUnitTest {
         }
         assertThat(tables).as("tables created by %s", MIGRATION_FILE).isNotEmpty();
         return tables;
+    }
+
+    /** The unique keys each CREATE TABLE declares: table, then key name, then its columns in order. */
+    private static Map<String, Map<String, List<String>>> createdUniqueKeys() throws IOException {
+        Map<String, Map<String, List<String>>> tables = new LinkedHashMap<>();
+        Matcher create = CREATE_TABLE.matcher(migrationWithoutComments());
+        while (create.find()) {
+            Map<String, List<String>> keys = new LinkedHashMap<>();
+            for (String line : create.group(2).split("\n")) {
+                String trimmed = line.strip();
+                if (!trimmed.startsWith("UNIQUE")) {
+                    continue;
+                }
+                Matcher key = UNIQUE_KEY_LINE.matcher(trimmed);
+                assertThat(key.matches()).as("unique key line understood: %s", trimmed).isTrue();
+                List<String> columns = Stream.of(key.group(2).split(","))
+                        .map(name -> name.strip().replace("`", "")).toList();
+                assertThat(keys.put(key.group(1), columns)).as("%s declared twice", key.group(1)).isNull();
+            }
+            tables.put(create.group(1), keys);
+        }
+        return tables;
+    }
+
+    private static String snakeCase(String fieldName) {
+        StringBuilder column = new StringBuilder();
+        for (char c : fieldName.toCharArray()) {
+            if (Character.isUpperCase(c)) {
+                column.append('_').append(Character.toLowerCase(c));
+            } else {
+                column.append(c);
+            }
+        }
+        return column.toString();
     }
 
     private static DdlColumn ddlColumn(String name, String type, String rest) {

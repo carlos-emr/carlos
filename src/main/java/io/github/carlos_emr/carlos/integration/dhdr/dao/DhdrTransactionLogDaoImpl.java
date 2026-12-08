@@ -28,6 +28,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -83,6 +84,18 @@ public class DhdrTransactionLogDaoImpl extends AbstractDaoImpl<DhdrTransactionLo
         bind(query, providerNo, demographicNo, outcome, reference, from, to);
         Long count = query.getSingleResult();
         return count != null ? count : 0L;
+    }
+
+    @Override
+    public List<DhdrTransactionLog> findByIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        TypedQuery<DhdrTransactionLog> query = entityManager.createQuery(
+                "SELECT t FROM DhdrTransactionLog t WHERE t.id IN (:ids) ORDER BY t.id ASC",
+                DhdrTransactionLog.class);
+        query.setParameter("ids", ids);
+        return query.getResultList();
     }
 
     private static void appendPredicates(

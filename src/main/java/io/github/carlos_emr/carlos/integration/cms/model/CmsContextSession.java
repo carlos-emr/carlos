@@ -28,6 +28,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 
 import java.time.Instant;
@@ -35,10 +36,14 @@ import java.time.Instant;
 /**
  * The Context Management Service hub topic of one ONE ID grant ({@code cms_context_session}).
  *
- * <p>Records the topic, the organisation and language sent with the sign-in event, and the
- * patient context currently open. There is at most one row per grant. A grant is one ONE ID
- * authorisation for one organisation, so the organisation on a topic never changes: switching
- * organisation creates a new grant and with it a new topic.</p>
+ * <p>Records the topic and the organisation and language sent with the sign-in event. There is at
+ * most one row per grant, which a unique key enforces here and in the migration. A grant is one
+ * ONE ID authorisation for one organisation, so the organisation on a topic never changes:
+ * switching organisation creates a new grant and with it a new topic.</p>
+ *
+ * <p>Which patient is open on the topic is not recorded here. The service that opened the
+ * patient keeps that record (DHDR keeps it on its consent decision), because it must outlive
+ * the grant and this row is removed with the grant.</p>
  *
  * <p>{@code grantId} is a plain column, as the ONE ID account link maps its own cascading key. In
  * MariaDB the row is removed with its grant by a foreign key with cascading delete, so a purged
@@ -48,7 +53,8 @@ import java.time.Instant;
  * @since 2026-12-08
  */
 @Entity
-@Table(name = "cms_context_session")
+@Table(name = "cms_context_session", uniqueConstraints =
+        @UniqueConstraint(name = "uq_cms_session_grant", columnNames = "grant_id"))
 public class CmsContextSession extends AbstractModel<Long> {
 
     private static final long serialVersionUID = 1L;
@@ -77,15 +83,6 @@ public class CmsContextSession extends AbstractModel<Long> {
 
     @Column(name = "sent_app_language", length = 8)
     private String sentAppLanguage;
-
-    @Column(name = "open_demographic_no")
-    private Integer openDemographicNo;
-
-    @Column(name = "open_override_id")
-    private Long openOverrideId;
-
-    @Column(name = "patient_opened_at")
-    private Instant patientOpenedAt;
 
     /** Provider number of the user whose request last wrote this row. */
     @Column(name = "lastUpdateUser", nullable = false, length = 6)
@@ -162,30 +159,6 @@ public class CmsContextSession extends AbstractModel<Long> {
 
     public void setSentAppLanguage(String sentAppLanguage) {
         this.sentAppLanguage = sentAppLanguage;
-    }
-
-    public Integer getOpenDemographicNo() {
-        return openDemographicNo;
-    }
-
-    public void setOpenDemographicNo(Integer openDemographicNo) {
-        this.openDemographicNo = openDemographicNo;
-    }
-
-    public Long getOpenOverrideId() {
-        return openOverrideId;
-    }
-
-    public void setOpenOverrideId(Long openOverrideId) {
-        this.openOverrideId = openOverrideId;
-    }
-
-    public Instant getPatientOpenedAt() {
-        return patientOpenedAt;
-    }
-
-    public void setPatientOpenedAt(Instant patientOpenedAt) {
-        this.patientOpenedAt = patientOpenedAt;
     }
 
     public String getLastUpdateUser() {

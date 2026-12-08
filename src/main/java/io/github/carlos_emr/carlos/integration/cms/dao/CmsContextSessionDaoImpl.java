@@ -52,21 +52,8 @@ public class CmsContextSessionDaoImpl extends AbstractDaoImpl<CmsContextSession>
         TypedQuery<CmsContextSession> query = entityManager.createQuery(
                 "SELECT s FROM CmsContextSession s WHERE s.grantId = :grantId", CmsContextSession.class);
         query.setParameter("grantId", grantId);
+        // The unique key on grant_id leaves at most one row.
         List<CmsContextSession> rows = query.getResultList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
-    }
-
-    @Override
-    public List<CmsContextSession> findWithOpenPatientByProviderNo(String providerNo) {
-        if (providerNo == null || providerNo.isBlank()) {
-            return List.of();
-        }
-        TypedQuery<CmsContextSession> query = entityManager.createQuery(
-                "SELECT s FROM CmsContextSession s WHERE s.providerNo = :providerNo"
-                        + " AND s.openDemographicNo IS NOT NULL"
-                        + " ORDER BY s.patientOpenedAt ASC, s.id ASC",
-                CmsContextSession.class);
-        query.setParameter("providerNo", providerNo.trim());
-        return query.getResultList();
     }
 }

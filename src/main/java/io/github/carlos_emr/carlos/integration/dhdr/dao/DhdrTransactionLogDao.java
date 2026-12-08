@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
 import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrTransactionLog;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -77,4 +78,13 @@ public interface DhdrTransactionLogDao extends AbstractDao<DhdrTransactionLog> {
             String reference,
             Instant from,
             Instant to);
+
+    /**
+     * Reads the rows with the given identifiers in one query. The consent report uses it to read
+     * the blocked searches of one page of decisions together, instead of one query for each.
+     *
+     * @param ids Collection&lt;Long&gt; the identifiers; null or empty returns an empty list
+     * @return List&lt;DhdrTransactionLog&gt; the rows that exist, ordered by identifier
+     */
+    List<DhdrTransactionLog> findByIds(Collection<Long> ids);
 }

@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "4aa25105cd9a6e59e4ed66b8d4fc3992bd50357042d06e663c76e33cff333d84",
+ "migration_sha256": "2fd64ce02c840f67fb14014d3d3486f4b3785586e02d387da1acf9a92a1a38a0",
  "province": "on",
  "schema": {
   "checks": [
@@ -18531,7 +18531,7 @@
     null,
     null,
     null,
-    14
+    11
    ],
    [
     "cms_context_session",
@@ -18543,43 +18543,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    13
-   ],
-   [
-    "cms_context_session",
-    "open_demographic_no",
-    "int(11)",
-    "YES",
-    "NULL",
-    "",
-    null,
-    null,
-    null,
-    9
-   ],
-   [
-    "cms_context_session",
-    "open_override_id",
-    "bigint(20)",
-    "YES",
-    "NULL",
-    "",
-    null,
-    null,
-    null,
     10
-   ],
-   [
-    "cms_context_session",
-    "patient_opened_at",
-    "datetime(3)",
-    "YES",
-    "NULL",
-    "",
-    null,
-    null,
-    null,
-    11
    ],
    [
     "cms_context_session",
@@ -18639,7 +18603,7 @@
     null,
     null,
     null,
-    12
+    9
    ],
    [
     "config_Immunization",
@@ -24219,7 +24183,7 @@
     null,
     null,
     null,
-    15
+    18
    ],
    [
     "dhdr_consent_override",
@@ -24267,7 +24231,19 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    14
+    17
+   ],
+   [
+    "dhdr_consent_override",
+    "grant_id",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    13
    ],
    [
     "dhdr_consent_override",
@@ -24303,7 +24279,7 @@
     null,
     null,
     null,
-    20
+    23
    ],
    [
     "dhdr_consent_override",
@@ -24315,7 +24291,19 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    19
+    22
+   ],
+   [
+    "dhdr_consent_override",
+    "open_provider_no",
+    "varchar(6)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    15
    ],
    [
     "dhdr_consent_override",
@@ -24327,7 +24315,19 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    13
+    16
+   ],
+   [
+    "dhdr_consent_override",
+    "patient_opened_at",
+    "datetime(3)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    14
    ],
    [
     "dhdr_consent_override",
@@ -24363,7 +24363,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    17
+    20
    ],
    [
     "dhdr_consent_override",
@@ -24375,7 +24375,7 @@
     null,
     null,
     null,
-    16
+    19
    ],
    [
     "dhdr_consent_override",
@@ -24447,7 +24447,7 @@
     null,
     null,
     null,
-    18
+    21
    ],
    [
     "dhdr_transaction_log",
@@ -24799,6 +24799,18 @@
    ],
    [
     "dhdr_viewlet_attempt",
+    "blocked_origin",
+    "varchar(255)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    9
+   ],
+   [
+    "dhdr_viewlet_attempt",
     "completed_at",
     "datetime(3)",
     "YES",
@@ -24807,7 +24819,7 @@
     null,
     null,
     null,
-    9
+    10
    ],
    [
     "dhdr_viewlet_attempt",
@@ -24831,7 +24843,7 @@
     null,
     null,
     null,
-    11
+    12
    ],
    [
     "dhdr_viewlet_attempt",
@@ -24843,7 +24855,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    10
+    11
    ],
    [
     "dhdr_viewlet_attempt",
@@ -139728,17 +139740,6 @@
    ],
    [
     "cms_context_session",
-    "idx_cms_session_provider",
-    1,
-    1,
-    "provider_no",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "cms_context_session",
     "uq_cms_session_grant",
     0,
     1,
@@ -140850,6 +140851,28 @@
    ],
    [
     "dhdr_consent_override",
+    "idx_dhdr_override_grant",
+    1,
+    1,
+    "grant_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "dhdr_consent_override",
+    "idx_dhdr_override_grant",
+    1,
+    2,
+    "patient_opened_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "dhdr_consent_override",
     "idx_dhdr_override_provider",
     1,
     1,
@@ -140872,8 +140895,19 @@
    ],
    [
     "dhdr_consent_override",
-    "idx_dhdr_override_search",
+    "uq_dhdr_override_open",
+    0,
     1,
+    "open_provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "dhdr_consent_override",
+    "uq_dhdr_override_search",
+    0,
     1,
     "search_transaction_id",
     "A",
@@ -150322,6 +150356,24 @@
     "PRIMARY",
     1,
     "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "dhdr_consent_override",
+    "uq_dhdr_override_open",
+    1,
+    "open_provider_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "dhdr_consent_override",
+    "uq_dhdr_override_search",
+    1,
+    "search_transaction_id",
     null,
     null,
     null

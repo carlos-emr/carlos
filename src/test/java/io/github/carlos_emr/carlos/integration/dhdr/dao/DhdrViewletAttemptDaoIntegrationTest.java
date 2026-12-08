@@ -26,19 +26,22 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.support.MappedColumnRoundTrip;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Viewlet attempts: read in the order they were made, and the highest attempt number of one
- * override.
+ * Viewlet attempts: read in the order they were made, the highest attempt number of one
+ * override, and the unique key that keeps an attempt number from repeating.
  *
  * @since 2026-12-08
  */
@@ -101,6 +104,21 @@ class DhdrViewletAttemptDaoIntegrationTest extends CarlosTestBase {
         assertThat(attemptDao.findMaxAttemptNo(OVERRIDE)).isEqualTo(2);
         assertThat(attemptDao.findMaxAttemptNo(880003L)).isZero();
         assertThat(attemptDao.findMaxAttemptNo(null)).isZero();
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("should refuse a second row for the same override and attempt number")
+    void shouldRefuseRepeatedAttemptNo_forOneOverride() {
+        persist(OVERRIDE, 1, "FAILED");
+        persist(OTHER_OVERRIDE, 1, "FAILED");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThatThrownBy(() -> {
+            persist(OVERRIDE, 1, "OPEN");
+            entityManager.flush();
+        }).isInstanceOfAny(PersistenceException.class, DataIntegrityViolationException.class);
     }
 
     private DhdrViewletAttempt persist(Long overrideId, int attemptNo, String status) {

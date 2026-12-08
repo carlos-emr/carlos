@@ -29,10 +29,12 @@ import io.github.carlos_emr.carlos.test.support.MappedColumnRoundTrip;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,8 +44,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Context sessions: the session of one grant, the sessions of one user that still have a patient
- * open across grants, and the stale-copy check.
+ * Context sessions: the session of one grant, the unique key that gives a grant one topic, and
+ * the stale-copy check.
  *
  * @since 2026-12-08
  */
@@ -79,8 +81,8 @@ class CmsContextSessionDaoIntegrationTest extends CarlosTestBase {
     @DisplayName("should find the context session of a grant and nothing for a grant without one")
     void shouldFindSession_byGrantId() {
         Long first = grant(1);
-        Long id = persist(first, PROVIDER, null, null).getId();
-        persist(grant(2), PROVIDER, null, null);
+        Long id = persist(first, PROVIDER).getId();
+        persist(grant(2), PROVIDER);
         Long without = grant(3);
         flushAndClear();
 
@@ -90,38 +92,35 @@ class CmsContextSessionDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    @Tag("filter")
-    @DisplayName("should find one user's sessions with a patient open, across grants, oldest first")
-    void shouldFindOpenPatientSessions_byProviderNo() {
-        Long later = persist(grant(1), PROVIDER, 90002, T0.plusSeconds(60)).getId();
-        Long earlier = persist(grant(2), PROVIDER, 90001, T0).getId();
-        persist(grant(3), PROVIDER, null, null);
-        persist(grant(4), "900102", 90001, T0);
+    @Tag("create")
+    @DisplayName("should refuse a second context session for the same grant")
+    void shouldRefuseSecondSession_forSameGrant() {
+        Long grantId = grant(1);
+        persist(grantId, PROVIDER);
         flushAndClear();
 
-        assertThat(sessionDao.findWithOpenPatientByProviderNo(PROVIDER))
-                .extracting(CmsContextSession::getId)
-                .containsExactly(earlier, later);
-        assertThat(sessionDao.findWithOpenPatientByProviderNo("900103")).isEmpty();
-        assertThat(sessionDao.findWithOpenPatientByProviderNo(" ")).isEmpty();
-        assertThat(sessionDao.findWithOpenPatientByProviderNo(null)).isEmpty();
+        assertThatThrownBy(() -> {
+            persist(grantId, PROVIDER);
+            entityManager.flush();
+        }).isInstanceOfAny(PersistenceException.class, DataIntegrityViolationException.class);
     }
 
     @Test
     @Tag("update")
     @DisplayName("should refuse to change a session from a copy older than the stored row")
     void shouldRefuseUpdate_whenCopyIsStale() {
-        Long id = persist(grant(1), PROVIDER, null, null).getId();
+        Long id = persist(grant(1), PROVIDER).getId();
         flushAndClear();
 
         CmsContextSession stale = sessionDao.find(id);
         entityManager.detach(stale);
         CmsContextSession current = sessionDao.find(id);
-        current.setOpenDemographicNo(90001);
-        current.setPatientOpenedAt(T0);
+        current.setUserLoginAt(T0);
+        current.setSentUaoUpi("synthetic-uao-1");
         flushAndClear();
 
-        stale.setOpenDemographicNo(90002);
+        stale.setUserLoginAt(T0.plusSeconds(5));
+        stale.setSentUaoUpi("synthetic-uao-2");
 
         assertThatThrownBy(() -> {
             sessionDao.merge(stale);
@@ -129,14 +128,12 @@ class CmsContextSessionDaoIntegrationTest extends CarlosTestBase {
         }).isInstanceOfAny(OptimisticLockException.class, OptimisticLockingFailureException.class);
     }
 
-    private CmsContextSession persist(Long grantId, String providerNo, Integer openDemographicNo, Instant openedAt) {
+    private CmsContextSession persist(Long grantId, String providerNo) {
         CmsContextSession row = new CmsContextSession();
         row.setGrantId(grantId);
         row.setProviderNo(providerNo);
         row.setHubTopic("synthetic-topic-" + grantId);
         row.setCreatedAt(T0);
-        row.setOpenDemographicNo(openDemographicNo);
-        row.setPatientOpenedAt(openedAt);
         row.setLastUpdateUser(providerNo);
         row.setLastUpdateDate(T0);
         sessionDao.persist(row);

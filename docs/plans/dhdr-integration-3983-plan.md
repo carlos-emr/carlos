@@ -161,6 +161,7 @@ say so if you want any of them as first worded.
 | Opening a patient over one left open | Confirmed: the new `Patient-open` overwrites the patient | The published rule covers duplicate events only, and the developer guide requires a close first. It is now an open item, and a refused `Patient-open` is followed by one more attempt at the outstanding close, with a new connection as the way out (sections 3.3, 6.2 and 12). |
 | The record of an open consent session (D5, D13) | Kept on the context-session row of the ONE ID grant | That row is deleted with its grant a day after the grant expires, so a session nobody came back to lost its only marker and was never recorded as lapsed. The override row, which is never deleted, is now the record. It also lets the database refuse a second open session for one user, and a second decision for one blocked search, which the earlier tables could not (sections 6.2, 8, 9 and 15). |
 | A blocked viewlet origin | "Recorded with the attempt" | The attempt had no column for it. It has one now (sections 6.4 and 9). |
+| Starting a consent step over | Left open: a prompt could be answered again for the same blocked search | With one decision for one blocked search, the plan now says what a second answer meets. A decision that is finished, or that began under another ONE ID connection, is never continued: the request is answered 409 and the page offers **Search again**, which brings a new block and a new prompt. The values a decision row takes are listed (sections 6.2, 9, 11.3 and 12). |
 | Smaller corrections | | The reconnect form's field is `returnDestination`; the account page's own form sent a field nothing read. Firewall reply rules name their two administration pages, the consent report for both methods. Section 3.3 has twelve items, not eight. The access token is cleared at eleven places, not ten. The privilege names have a class, `DhdrPrivileges`, and a test. The round-trip tests do not catch two swapped columns; the contract test now does. |
 
 The ONE ID code review also led to changes outside the organisation choice, all built and
@@ -840,6 +841,12 @@ sequenceDiagram
   reported even if a later step fails. A reason is recorded for Continue and Refuse (DHDR09.04).
   One blocked search has one decision: the database refuses a second row for the same
   search, so a double click or a re-sent request finds the first and continues it.
+  A decision that is finished is never continued. Refuse and Cancel are finished when they
+  are recorded, and a Continue is finished when its consent session is closed, however
+  that came about. A request that names a finished decision is answered 409 and the page
+  offers **Search again**. Starting over therefore always means a new search, which
+  returns a new block and a new prompt; the earlier decision stays on the report as it
+  ended (section 9 lists the values).
 - The decision must reference a blocked search. The server checks that the referenced
   `dhdr_transaction_log` row belongs to this user and patient, recorded a consent block, and is
   recent. A browser cannot fabricate an override for another patient.
@@ -880,6 +887,12 @@ sequenceDiagram
   call is refused, nothing more is sent, and the user is asked to start that step again. The
   launch context, the hub topic and the audit rows of one action therefore always belong to
   one grant and one organisation.
+  A consent session likewise belongs to one grant for its whole life. The decision row
+  records the grant when the consent step first begins (`grant_id`). A later request for
+  that decision under another grant, which a reconnect or an organisation switch produces,
+  does not continue it: the session is closed, its `Patient-close` recorded as not sent
+  when a `Patient-open` had been attempted, the request is answered 409, and the page
+  offers **Search again**. The new search runs under the new grant.
 - Missing context data is reported by name and nothing is submitted (CM08.01).
 - **One consent session at a time** per user (decision D13). A session is open from the
   first attempt to send its `Patient-open`, acknowledged or not, until its close is
@@ -943,8 +956,9 @@ sequenceDiagram
 - **An organisation switch in another window.** The developer guide requires an open viewlet
   to be closed and relaunched when the user switches organisation. The authority picker
   therefore announces each submission on a `BroadcastChannel`. A DHDR page with a viewlet
-  open closes it, reports the close, and tells the user to start the consent step again
-  once the switch is done. When the switch starts from a connected session the report
+  open closes it, reports the close, and tells the user to search again once the switch
+  is done; that search, and any consent step it leads to, run under the new organisation,
+  which is the relaunch the guide asks for. When the switch starts from a connected session the report
   normally arrives while the earlier grant is still the one in use, so its `Patient-close`
   can be sent; otherwise the close is recorded as not sent. A window in another browser
   belongs to another CARLOS session, whose grant a switch here does not touch.
@@ -957,7 +971,8 @@ sequenceDiagram
   to assume success where none did. The search is not repeated in three cases: the window
   has gone, so no page is left to show it; the viewlet never loaded (section 6.4), so no
   override can have been made; and an organisation switch closed the viewlet, because the
-  user must start again under the new organisation.
+  user must search again under the new organisation. In each case the decision is
+  finished, so the page that remains offers **Search again** and no prompt.
 - `Patient-close` is sent for every consent session whose `Patient-open` was sent, whatever
   the outcome and whether or not the viewlet was opened (CM06.03). The guide requires it to
   carry the Patient resource of the chart being closed, so it is rebuilt from the patient
@@ -1018,7 +1033,8 @@ stored.
   policy, which the packaged web server sends with every page, is not a block and is
   ignored.
 - If all three fail, the user is told the viewlet could not be opened, the operation is
-  cancelled, and `Patient-close` is sent.
+  cancelled, and `Patient-close` is sent. The decision is then finished (section 6.2): to
+  try again the user searches again.
 - Once the frame has loaded, CARLOS does not time the viewlet and waits for its result
   (VF04.02). A cross-origin frame cannot be inspected, so "Reload" and "Close" stay
   available to the user throughout. If the viewlet later navigates to an origin the page
@@ -1309,6 +1325,21 @@ insert could not, because two requests can read at the same moment:
 Each is declared on its entity as well, so the H2 test schema has it and the refusal is
 tested; a persister answers a refused insert by reading the row that won.
 
+**Values of the decision row.** Each is a fixed code, never free text, and the consent
+report shows them in words.
+
+| Column | Values |
+|---|---|
+| `decision` | `CONTINUE`, `REFUSE`, `CANCEL`: what the user chose at the prompt |
+| `state` | `RECORDED`: the decision is written and nothing has been sent; final for Refuse and Cancel. `CONTEXT_PENDING`: context events are being sent, or one failed and can be tried again. `VIEWLET_READY`: every event was acknowledged and the launch address was issued. `VIEWLET_OPEN`: the page reported that the frame loaded. `CLOSED`: finished. |
+| `final_outcome` | Set when the decision is finished. `REFUSED`, `CANCELLED`: at the prompt. `OVERRIDE_REPORTED`: the viewlet returned a success. `VIEWLET_ERROR`, `VIEWLET_CANCELLED`, `NO_RESULT_REPORTED`: the other viewlet outcomes of section 6.3. `VIEWLET_NOT_LOADED`: three failed loads. `CONTEXT_ABANDONED`: the context sequence stopped and the user cancelled or searched again. `WINDOW_LEFT`: the page reported that it was leaving. `SUPERSEDED`: closed from another window. `ORGANISATION_SWITCH`: closed because the organisation was being changed. `CONNECTION_CHANGED`: a request arrived under another ONE ID grant. `NOT_STARTED`: Continue was chosen and no context could be sent (no usable connection, too little time left, or missing patient data). `LAPSED`: left open for more than eight hours. |
+| `patient_close_status` | `NOT_NEEDED`: no `Patient-open` was attempted. `ACKNOWLEDGED`: the close was sent and acknowledged. `FAILED`: it was sent and refused or not answered. `NOT_SENT`: it could not be sent (the token had expired, the grant was no longer the one in use, the page never reported, or the session lapsed). |
+| `resubmit_outcome` | The outcome of the search that followed the viewlet, in the words of `dhdr_transaction_log.outcome`; empty when no search followed |
+
+A session is open exactly while `open_provider_no` holds a value: from the write that
+precedes the first `Patient-open` until the write that records the close. Both writes
+change `state` in the same statement, so the two never disagree.
+
 `dhdr_consent_override.grant_id` records the ONE ID grant a consent session ran under, so
 that an earlier session on the same topic can be found (section 6.2). It is a plain
 number with no foreign key, because the decision row outlives the grant.
@@ -1556,6 +1587,9 @@ with the time elapsed, until the viewlet opens or a failure is shown with **Try 
 **Cancel**; Cancel closes the patient context if it was opened (section 6.2).
 When another consent step of the same user is still open, it shows when that one was
 started and offers **Close it and continue here**.
+A prompt is answered once. When its decision is finished (section 6.2) the modal closes
+and the consent message that stays on the page carries **Search again**, which runs the
+same period and, if access is still blocked, brings a new prompt.
 
 **Viewlet.** A large `modal` with a static backdrop, titled "Provincial Consent Override"
 from the language bundle; a spinner until the frame loads; **Reload** (`fa-arrows-rotate`)
@@ -1659,7 +1693,8 @@ never from a status alone.
 | This window's consent step was closed from another window | The viewlet is closed; the user is told that the step was continued elsewhere |
 | Another consent step of this user is still open | When it was started, and **Close it and continue here** |
 | A ONE ID organisation choice was started and not finished | That the choice must be finished first, with a link to the picker; nothing is sent |
-| The ONE ID organisation is being changed in another window while the viewlet is open | The viewlet is closed; the user is told to start the consent step again after the change |
+| The ONE ID organisation is being changed in another window while the viewlet is open | The viewlet is closed; the user is told to search again after the change |
+| A request names a consent decision that is already finished, or one that began under another ONE ID connection | "This consent step has ended." with **Search again** (answered 409; section 6.2). Nothing is sent. |
 | The viewlet fails, or cannot be opened | Section 6 |
 
 No administrator role is needed to see any of these. CARLOS's own JSON routes answer 200 with
@@ -1800,7 +1835,9 @@ the published profiles; no provincial example file is copied):
   switch; forged or stale search references refused; return codes outside the pattern
   dropped; `Patient-close` recorded as not sent, with the reason, when the session's grant
   is not the one in use and when its token has expired; a session older than eight hours
-  recorded as lapsed with no offer; a superseded window answered 409.
+  recorded as lapsed with no offer; a superseded window answered 409; a request that
+  names a finished decision, or one that began under another grant, answered 409 with
+  nothing sent, the second closing the session with its close recorded as not sent.
 - A sequence that stops part-way: a session open from the first attempt at `Patient-open`,
   acknowledged or not; `Patient-close` sent on Cancel, on another search and on the page
   leaving before the viewlet opened; none sent when `Patient-open` was never attempted.

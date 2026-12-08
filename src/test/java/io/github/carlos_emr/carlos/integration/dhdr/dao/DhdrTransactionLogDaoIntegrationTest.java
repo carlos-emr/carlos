@@ -168,6 +168,21 @@ class DhdrTransactionLogDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("read")
+    @DisplayName("should read the rows with the given identifiers in identifier order")
+    void shouldReturnRows_byIds() {
+        Long first = persist(PROVIDER, 90001, "CONSENT_BLOCKED", T0, "emr-a").getId();
+        persist(PROVIDER, 90001, "SUCCESS", T0.plusSeconds(1), "emr-b");
+        Long third = persist(PROVIDER, 90002, "CONSENT_BLOCKED", T0.plusSeconds(2), "emr-c").getId();
+        flushAndClear();
+
+        // Asked for out of order, with one identifier that names no row.
+        assertThat(ids(logDao.findByIds(List.of(third, first, Long.MAX_VALUE)))).containsExactly(first, third);
+        assertThat(logDao.findByIds(List.of())).isEmpty();
+        assertThat(logDao.findByIds(null)).isEmpty();
+    }
+
+    @Test
     @Tag("create")
     @DisplayName("should store every column of an interaction and return it unchanged")
     void shouldStoreEveryColumn_whenRowPersisted() {
