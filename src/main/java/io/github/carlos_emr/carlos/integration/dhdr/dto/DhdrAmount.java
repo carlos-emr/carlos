@@ -33,13 +33,30 @@ import java.math.BigDecimal;
 public record DhdrAmount(BigDecimal value, String unit) {
 
     /**
+     * The most digits a number may have after the point, or zeros before it, to be written out in
+     * full. Past it the number is written with an exponent: a reply's "1e999999999" would otherwise
+     * become a string of a billion characters.
+     */
+    private static final int PLAIN_SCALE_LIMIT = 20;
+
+    /**
+     * @param number BigDecimal a number DHDR returned, not {@code null}
+     * @return String the number without trailing zeros, written out in full ("0.5", "1000") while
+     *         that stays short, and with an exponent ("1E+40") beyond it
+     */
+    public static String plainText(BigDecimal number) {
+        BigDecimal stripped = number.stripTrailingZeros();
+        return Math.abs(stripped.scale()) > PLAIN_SCALE_LIMIT ? stripped.toString() : stripped.toPlainString();
+    }
+
+    /**
      * @return String the number without trailing zeros, then the unit, for example "500 mg";
      *         empty when neither is present
      */
     public String display() {
         StringBuilder text = new StringBuilder();
         if (value != null) {
-            text.append(value.stripTrailingZeros().toPlainString());
+            text.append(plainText(value));
         }
         if (unit != null && !unit.isBlank()) {
             if (text.length() > 0) {

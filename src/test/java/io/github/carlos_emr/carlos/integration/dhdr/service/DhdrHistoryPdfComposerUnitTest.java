@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.service;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrIdentityComparisons;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrPatientIdentity;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrFilterOptions;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrSearchResultViewModel;
 import org.junit.jupiter.api.DisplayName;
@@ -68,6 +69,11 @@ class DhdrHistoryPdfComposerUnitTest {
     }
 
     private static DhdrSearchResultViewModel view(int drugs, int services) {
+        return view(drugs, services, List.of(), false);
+    }
+
+    private static DhdrSearchResultViewModel view(int drugs, int services, List<DhdrNotice> notices,
+            boolean partial) {
         List<DhdrEventRow> drugRows = new ArrayList<>();
         for (int i = 0; i < drugs; i++) {
             drugRows.add(row(i, false));
@@ -78,9 +84,9 @@ class DhdrHistoryPdfComposerUnitTest {
         }
         DhdrFilterOptions none = new DhdrFilterOptions(List.of(), List.of(), List.of());
         return new DhdrSearchResultViewModel("RESULTS", "SUCCESS", "DAYS_BACK", 120, "2026-08-10", "2026-12-08",
-                "Last 120 days (2026-08-10 to 2026-12-08)", "2026-12-08 10:00", "FAKE Clinic", List.of(),
+                "Last 120 days (2026-08-10 to 2026-12-08)", "2026-12-08 10:00", "FAKE Clinic", notices,
                 DhdrIdentityComparisons.compare(PATIENT, PATIENT, EN, TODAY), drugRows, serviceRows, none, none,
-                List.of(), drugs, services, false, false, false, false, "token", "", List.of());
+                List.of(), drugs, services, partial, false, false, false, "token", "", List.of());
     }
 
     private static String page(PdfReader reader, int page) throws Exception {
@@ -130,6 +136,32 @@ class DhdrHistoryPdfComposerUnitTest {
             assertThat(reader.getNumberOfPages()).isEqualTo(1);
             assertThat(page(reader, 1)).contains("This document contains confidential personal health information")
                     .contains("Records: 0").contains("Page 1 of 1");
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test
+    @DisplayName("should print the partial, patients-differ and issue notices, and repeat partial at the count")
+    void shouldPrintNotices_whenResultIsPartial() throws Exception {
+        DhdrHistoryPdfComposer composer = new DhdrHistoryPdfComposer(() -> "FAKE clinic confidentiality statement");
+        List<DhdrNotice> notices = List.of(
+                new DhdrNotice("PARTIAL", DhdrNotice.WARNING, "FAKE partial: 30 events are shown.", "", "", "",
+                        "2026-12-08 10:00", List.of("FAKE event limit reached."), List.of()),
+                new DhdrNotice("PATIENTS_DIFFER", DhdrNotice.WARNING, "FAKE patients differ.", "", "", "",
+                        "2026-12-08 10:00", List.of(), List.of()),
+                new DhdrNotice("ISSUE", DhdrNotice.INFO, "FAKE issue reported by DHDR.", "FAKE-CODE", "information",
+                        "", "2026-12-08 10:00", List.of(), List.of()));
+
+        byte[] pdf = composer.compose(view(30, 0, notices, true), null, "2026-12-08 10:05", EN);
+
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            int pages = reader.getNumberOfPages();
+            assertThat(page(reader, 1)).contains("FAKE partial: 30 events are shown. FAKE event limit reached.")
+                    .contains("FAKE patients differ.").contains("FAKE issue reported by DHDR.");
+            assertThat(page(reader, pages)).contains("Records: 30")
+                    .contains("FAKE partial: 30 events are shown. FAKE event limit reached.");
         } finally {
             reader.close();
         }

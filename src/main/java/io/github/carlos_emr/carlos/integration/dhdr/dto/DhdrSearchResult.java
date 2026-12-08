@@ -93,6 +93,8 @@ public record DhdrSearchResult(
         DEADLINE,
         /** A further page was offered at an address CARLOS does not follow. */
         NEXT_LINK_REFUSED,
+        /** A further page was offered at the address of a page this search had already read. */
+        NEXT_LINK_REPEATED,
         /** A later page failed; the events of the earlier pages are shown. */
         PAGE_FAILED
     }

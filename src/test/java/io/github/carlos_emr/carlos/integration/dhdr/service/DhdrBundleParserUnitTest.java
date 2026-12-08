@@ -236,6 +236,26 @@ class DhdrBundleParserUnitTest {
     }
 
     @Test
+    @DisplayName("should keep a dispense that has neither an id nor an entry address, and log only the others")
+    void shouldReadDispense_whenItHasNoIdAndNoEntryAddress() {
+        String bundle = """
+            {"resourceType":"Bundle","type":"searchset",
+             "entry":[{"resource":{"resourceType":"MedicationDispense","status":"completed",
+                        "medicationCodeableConcept":{"text":"FAKEDRUGINE"},"whenPrepared":"2026-04-01"}},
+                      {"fullUrl":"https://fhir.example.test/MedicationDispense/78","resource":{
+                        "resourceType":"MedicationDispense","id":"78","status":"completed",
+                        "medicationCodeableConcept":{"text":"FAKEDRUGOL"},"whenPrepared":"2026-04-02"}}]}
+            """;
+
+        DhdrBundlePage page = parser.parse(bundle);
+
+        assertThat(page.readable()).isTrue();
+        assertThat(page.events()).hasSize(2);
+        assertThat(page.events().get(0).reference()).isNull();
+        assertThat(page.dispenseRefs()).containsExactly("MedicationDispense/78");
+    }
+
+    @Test
     @DisplayName("should classify a consent block, a temporary unblock and another issue wherever they appear")
     void shouldClassifyIssues_inEveryPlace() {
         String blocked = """

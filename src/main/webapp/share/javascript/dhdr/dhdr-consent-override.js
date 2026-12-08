@@ -391,11 +391,19 @@
             if ((response.headers.get('Content-Type') || '').toLowerCase().indexOf('application/json') !== 0) {
                 throw new ReplyFailure(response.status);
             }
+            var answer;
             try {
-                return await response.json();
+                answer = await response.json();
             } catch (unreadable) {
                 throw new ReplyFailure(response.status);
             }
+            // Every step answer names its status. JSON without one is some other reply, such as
+            // the 401 {"error":"unauthorized"} CARLOS gives when a ONE ID session's grant has
+            // ended, and is reported like a sign-in page rather than taken for a closed step.
+            if (response.status === 401 || !answer || typeof answer.status !== 'string') {
+                throw new ReplyFailure(response.status);
+            }
+            return answer;
         }
 
         /** The report a window sends as it goes; the browser delivers it after the page has gone. */

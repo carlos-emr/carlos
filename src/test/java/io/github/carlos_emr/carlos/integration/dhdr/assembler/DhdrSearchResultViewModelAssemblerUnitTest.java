@@ -185,6 +185,25 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
         assertThat(notice.at()).isEqualTo("2026-12-08 15:30");
     }
 
+    @ParameterizedTest
+    @EnumSource(value = Truncation.class, names = "NONE", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("should word why a list is partial in every language CARLOS ships, never with a bare key")
+    void shouldWordPartialReason_forEachTruncation(Truncation truncation) {
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.of("es"), Locale.of("pl"),
+                Locale.of("pt", "BR"))) {
+            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
+            assertThat(bundle.containsKey("dhdr.history.msg.partial." + truncation.name()))
+                    .as("%s in %s", truncation, locale).isTrue();
+        }
+
+        DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS, List.of(), List.of(),
+                truncation, false, false, 77L));
+
+        DhdrNotice partial = view.notices().stream().filter(notice -> "PARTIAL".equals(notice.kind()))
+                .findFirst().orElseThrow();
+        assertThat(partial.items()).singleElement().asString().isNotBlank().doesNotContain("dhdr.history.");
+    }
+
     @Test
     @DisplayName("should use the mandated wording when DHDR holds no records")
     void shouldUseMandatedWording_forNoRecords() {
@@ -218,13 +237,19 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     }
 
     @Test
-    @DisplayName("should read nothing about the patient in CARLOS when the search was not answered")
-    void shouldNotLoadEmrData_whenSearchFailed() {
+    @DisplayName("should keep the CARLOS identity but read no CARLOS medicines when the search was not answered")
+    void shouldLoadOnlyIdentity_whenSearchFailed() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.of(new DhdrPatientIdentity(List.of("FAKEJANE"),
+                "FAKESMITH", "0000000000", "F", LocalDate.of(1980, 1, 2))));
+
         DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.NOT_RESPONDING));
 
-        verifyNoInteractions(identityLoader, medicationLoader);
+        verify(identityLoader).load(DEMO);
+        verifyNoInteractions(medicationLoader);
         assertThat(view.identity().items()).extracting(DhdrIdentityComparison.Item::state)
                 .containsOnly(DhdrIdentityComparison.State.NOT_SEARCHED);
+        assertThat(view.identity().items()).extracting(DhdrIdentityComparison.Item::emr)
+                .contains("FAKEJANE", "FAKESMITH");
         assertThat(view.emrMedications()).isEmpty();
         assertThat(view.notices().get(0).level()).isEqualTo(DhdrNotice.DANGER);
         assertThat(view.notices().get(0).actions()).containsExactly(DhdrSearchResultViewModelAssembler.TRY_AGAIN);

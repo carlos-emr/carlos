@@ -235,15 +235,24 @@
             return (response.headers.get('Content-Type') || '').toLowerCase().indexOf(type) === 0;
         }
 
+        /**
+         * Reads a DHDR route's JSON. No DHDR route answers 401: that is CARLOS's reply when a ONE
+         * ID session's grant has ended ({"error":"unauthorized"}), reported like a sign-in page.
+         */
         async function readJson(response) {
-            if (!isType(response, 'application/json')) {
+            if (!isType(response, 'application/json') || response.status === 401) {
                 throw new ReplyFailure(response.status);
             }
+            var data;
             try {
-                return await response.json();
+                data = await response.json();
             } catch (unreadable) {
                 throw new ReplyFailure(response.status);
             }
+            if (!data || typeof data !== 'object') {
+                throw new ReplyFailure(response.status);
+            }
+            return data;
         }
 
         function failureMessage(failure) {
@@ -535,7 +544,11 @@
             try {
                 var response = await post('/dhdr/search', params);
                 var data = await readJson(response);
-                if (response.status === 503 || !data.outcome || data.outcome === 'INTERNAL_ERROR') {
+                if (typeof data.outcome !== 'string') {
+                    // Every search answer names its outcome; JSON without one is some other reply.
+                    throw new ReplyFailure(response.status);
+                }
+                if (response.status === 503 || data.outcome === 'INTERNAL_ERROR') {
                     showNotices([{level: 'danger', text: data.message || text('msg.INTERNAL_ERROR'),
                         items: [], actions: ['TRY_AGAIN']}]);
                     views.clear();

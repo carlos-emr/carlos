@@ -117,9 +117,10 @@ public class DhdrSearchResultViewModelAssembler {
         String at = DhdrDisplayDates.dateTime(result.completedAt(), zone);
         boolean answered = outcome == DhdrSearchOutcome.RESULTS || outcome == DhdrSearchOutcome.NO_RECORDS;
 
-        // The CARLOS side is read only when there is something to compare it with.
-        DhdrPatientIdentity emrPatient = answered || outcome == DhdrSearchOutcome.CONSENT_BLOCKED
-                ? identityLoader.load(demographicNo).orElse(null) : null;
+        // The CARLOS identity is read for every outcome: the page replaces its identity table with the
+        // reply's, and a reply without it would blank the CARLOS row the page showed before the search.
+        // The CARLOS medicines are read only when there is a DHDR list to show them beside.
+        DhdrPatientIdentity emrPatient = identityLoader.load(demographicNo).orElse(null);
         List<EmrMedicationRecord> medications = answered ? medicationLoader.load(demographicNo) : List.of();
 
         List<DhdrEventRow> drugs = new ArrayList<>();
@@ -472,7 +473,7 @@ public class DhdrSearchResultViewModelAssembler {
     }
 
     private static String plain(BigDecimal value) {
-        return value.stripTrailingZeros().toPlainString();
+        return DhdrAmount.plainText(value);
     }
 
     private static String clean(String value) {

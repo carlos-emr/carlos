@@ -191,7 +191,7 @@ public class DhdrBundleParser {
             } else if (entryResource instanceof MedicationDispense dispense) {
                 DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), null, outer, null);
                 events.add(event);
-                dispenseRefs.add(event.reference());
+                addReference(dispenseRefs, event);
             } else if (entryResource instanceof OperationOutcome outcome) {
                 issues.addAll(outcomeParser.parse(outcome));
             }
@@ -219,10 +219,20 @@ public class DhdrBundleParser {
             if (resource instanceof MedicationDispense dispense) {
                 DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), inner, outer, documentPatient);
                 events.add(event);
-                dispenseRefs.add(event.reference());
+                addReference(dispenseRefs, event);
             } else if (resource instanceof OperationOutcome outcome) {
                 issues.addAll(outcomeParser.parse(outcome));
             }
+        }
+    }
+
+    /**
+     * Adds the dispense's reference to the list the transaction log records. A dispense with
+     * neither an id nor an entry address has none: it is still shown, and nothing is logged for it.
+     */
+    private static void addReference(List<String> dispenseRefs, DhdrDispenseEvent event) {
+        if (event.reference() != null) {
+            dispenseRefs.add(event.reference());
         }
     }
 

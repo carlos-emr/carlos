@@ -206,6 +206,18 @@
         return v === undefined || v === null ? '' : String(v);
     }
 
+    /**
+     * Whether a row's value is the one a filter chose. The server merges the generic-name and
+     * prescriber options without regard to case (one option for "FAKEDRUG" and "Fakedrug"), so
+     * those two compare without case here too; the dispensed day is a date and compares exactly.
+     */
+    function filterMatches(name, rowValue, chosen) {
+        if (name === 'dispensedDay') {
+            return rowValue === chosen;
+        }
+        return rowValue.toUpperCase().toLowerCase() === String(chosen).toUpperCase().toLowerCase();
+    }
+
     function genericNameCell(td, row, labels) {
         td.appendChild(doc.createTextNode(value(row, 'genericName')));
         if (row.category) {
@@ -286,7 +298,7 @@
             for (var i = 0; i < FILTERS.length; i++) {
                 var name = FILTERS[i];
                 if (Object.prototype.hasOwnProperty.call(filters, name) && filters[name] !== null) {
-                    if (value(row, name) !== filters[name]) {
+                    if (!filterMatches(name, value(row, name), filters[name])) {
                         return false;
                     }
                 }
@@ -824,5 +836,7 @@
         };
     }
 
-    window.CarlosDhdrViews = {create: create, text: text, announce: announce, dropPassing: dropPassing};
+    window.CarlosDhdrViews = {
+        create: create, text: text, announce: announce, dropPassing: dropPassing, filterMatches: filterMatches
+    };
 })(window);

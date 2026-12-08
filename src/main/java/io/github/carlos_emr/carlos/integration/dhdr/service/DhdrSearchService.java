@@ -49,10 +49,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * One search of the DHDR EHR Service for one patient, end to end (plan section 5): check the
@@ -225,6 +227,10 @@ public class DhdrSearchService {
         String query = requestComposer.compose(
                 settings.queryProfile(), identity.get(), attempt.from, attempt.to, settings.pageSize());
         boolean followingPage = false;
+        // Every page asked for, so a next link that leads back to one already read ends the search
+        // instead of fetching the same events again until the event limit or the deadline.
+        Set<String> queriesSent = new HashSet<>();
+        queriesSent.add(query);
         while (true) {
             DhdrGatewayExchange exchange = gatewayService.search(
                     request, connection, endpoint, query, command.demographicNo(), followingPage);
@@ -248,6 +254,10 @@ public class DhdrSearchService {
             Optional<String> nextQuery = requestComposer.composeNextPage(endpoint, nextLink);
             if (nextQuery.isEmpty()) {
                 attempt.truncate(DhdrSearchResult.Truncation.NEXT_LINK_REFUSED);
+                break;
+            }
+            if (!queriesSent.add(nextQuery.get())) {
+                attempt.truncate(DhdrSearchResult.Truncation.NEXT_LINK_REPEATED);
                 break;
             }
             Instant now = clock.instant();

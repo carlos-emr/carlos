@@ -369,6 +369,22 @@ class DhdrSearchServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should stop and say the result is partial when a next link leads back to a page already read")
+    void shouldTruncate_whenNextLinkRepeats() {
+        replyPage(NEXT, "FAKE-Tester", "2026-11-01");
+        replyPage(NEXT, "FAKE-Tester", "2026-11-02");
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.RESULTS);
+        assertThat(result.events()).hasSize(2);
+        assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.NEXT_LINK_REPEATED);
+        loggedRows(2);
+        verify(gatewayService, times(1)).search(eq(request), any(), eq(ENDPOINT), eq("page=2"), eq(DEMOGRAPHIC),
+                eq(true));
+    }
+
+    @Test
     @DisplayName("should not start another page when a whole call no longer fits before the deadline")
     void shouldTruncate_atDeadline() {
         callTakes = Duration.ofSeconds(60);

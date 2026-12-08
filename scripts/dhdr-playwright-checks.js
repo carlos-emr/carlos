@@ -1135,6 +1135,14 @@ async function run(browser) {
       await page.locator('#dhdrNotices [data-action="TRY_AGAIN"]').click();
       await page.waitForFunction((text) => document.getElementById('dhdrNotices').textContent.includes(text),
         label('dhdr.history.msg.forbidden'));
+      // CARLOS's JSON answer when a ONE ID session's grant has ended (UnauthenticatedRejectionResolver)
+      // is no search answer: it is reported like a sign-in page, not as DHDR's internal error.
+      state.searchReplies.push((response) => sendJson(response, {error: 'unauthorized'}, 401));
+      await page.locator('#dhdrNotices [data-action="TRY_AGAIN"]').click();
+      await page.waitForFunction((text) => document.getElementById('dhdrNotices').textContent.includes(text),
+        format(label('dhdr.history.msg.unexpectedReply'), [401]));
+      assert.equal((await page.locator('#dhdrNotices').textContent())
+        .includes(label('dhdr.history.msg.INTERNAL_ERROR')), false);
       state.searchReplies.push(searchResult({outcome: 'SERVICE_REPORTED_ERROR',
         notices: [notice({level: 'danger', text: 'FAKE service error', code: 'E042', severity: 'error',
           supportRef: 'FAKE-REF-1', at: '2026-12-08 10:16', actions: ['TRY_AGAIN']})]}));
@@ -1143,7 +1151,7 @@ async function run(browser) {
       const facts = await page.locator('#dhdrNotices .small').textContent();
       assert.match(facts, /E042/);
       assert.match(facts, /FAKE-REF-1/);
-      watch.assertClean([/status of 403/]);
+      watch.assertClean([/status of 403/, /status of 401/]);
       await page.close();
     });
 
@@ -1755,6 +1763,31 @@ async function run(browser) {
         assert.deepEqual(outcomes('ovr-signed-out'), ['CONTEXT_ABANDONED']);
         await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
         consoleWatch.assertClean();
+      } finally {
+        state.sessionReply = null;
+      }
+      await consent.close();
+    });
+
+    await check('the JSON 401 of an ended ONE ID grant at the session check says the session ended', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context, {clock: true});
+      try {
+        state.searchReplies.push(blockedSearch('ref-grant-ended'));
+        state.decisionReply = offeredTakeOver('ovr-grant-ended');
+        await search(consent);
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        const promptNotice = consent.locator('#dhdrConsentNotice');
+        await promptNotice.locator('[data-consent-action="TAKE_OVER"]').waitFor();
+        // Not a step answer: it has no status, so the prompt is not closed as if the step were.
+        state.sessionReply = () => new Reply(401, {error: 'unauthorized'});
+        await consent.clock.fastForward(15000);
+        await consent.waitForFunction((words) => document.getElementById('dhdrConsentNotice').textContent
+          .includes(words), label('dhdr.history.consent.msg.sessionEnded'));
+        assert.equal(await promptNotice.locator('[data-consent-action="TAKE_OVER"]').count(), 1);
+        await promptNotice.locator('[data-consent-action="CANCEL"]').click();
+        await until(() => outcomes('ovr-grant-ended').length === 1, 'the cancel report');
+        assert.deepEqual(outcomes('ovr-grant-ended'), ['CONTEXT_ABANDONED']);
+        consoleWatch.assertClean([/status of 401/]);
       } finally {
         state.sessionReply = null;
       }

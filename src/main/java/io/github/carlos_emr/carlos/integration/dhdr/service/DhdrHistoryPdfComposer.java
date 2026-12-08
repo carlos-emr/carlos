@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrMessages;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrSearchResultViewModel;
 import org.openpdf.text.Document;
 import org.openpdf.text.DocumentException;
@@ -133,6 +134,14 @@ public class DhdrHistoryPdfComposer {
         document.add(PdfFonts.paragraph(text(bundle, "print.title"), title));
         document.add(PdfFonts.paragraph(text(bundle, "print.period", view.periodText()), normal));
         document.add(PdfFonts.paragraph(text(bundle, "print.order"), normal));
+        // The page's notices go on paper too (DHDR14.01): without them a list cut short at the
+        // event limit or the deadline, or one whose patients differ, reads as a complete history.
+        Font noticeFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8);
+        for (DhdrNotice notice : view.notices()) {
+            Paragraph line = PdfFonts.paragraph(noticeText(notice), noticeFont);
+            line.setSpacingBefore(4f);
+            document.add(line);
+        }
 
         section(document, text(bundle, "print.drugs"), view.drugEvents(), false, bundle);
         section(document, text(bundle, "print.services"), view.serviceEvents(), true, bundle);
@@ -142,8 +151,23 @@ public class DhdrHistoryPdfComposer {
                 PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9));
         count.setSpacingBefore(8f);
         document.add(count);
+        // A partial list says so again beside its count, which may be pages after the first notice.
+        for (DhdrNotice notice : view.notices()) {
+            if ("PARTIAL".equals(notice.kind())) {
+                document.add(PdfFonts.paragraph(noticeText(notice), noticeFont));
+            }
+        }
         document.close();
         return out.toByteArray();
+    }
+
+    /** A notice's message followed by its items, such as why a list is partial. */
+    private static String noticeText(DhdrNotice notice) {
+        StringBuilder text = new StringBuilder(notice.text());
+        for (String item : notice.items()) {
+            text.append(' ').append(item);
+        }
+        return text.toString();
     }
 
     private static void section(Document document, String heading, List<DhdrEventRow> rows, boolean services,
