@@ -1131,12 +1131,15 @@ public class EForm extends EFormBase {
 
     /**
      * The kind of control a field is, in the words {@link #writeSubmittedValue} knows. A browser
-     * treats an input without a {@code type} as a text input.
+     * treats an input without a {@code type}, or with an empty one, as a text input, and reads
+     * the attribute without regard to letter case: {@code type="TEXT"} and {@code type="Checkbox"}
+     * are common in older eForms and were not saved while the case was kept.
      */
     private static String submittedFieldType(Element field) {
         String tag = field.normalName();
         if ("textarea".equals(tag) || "select".equals(tag)) return tag;
-        return field.hasAttr("type") ? field.attr("type") : "text";
+        String type = field.attr("type").trim();
+        return type.isEmpty() ? "text" : type.toLowerCase(Locale.ROOT);
     }
 
     /**

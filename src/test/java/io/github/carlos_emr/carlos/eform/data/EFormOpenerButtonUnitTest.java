@@ -120,6 +120,33 @@ class EFormOpenerButtonUnitTest extends CarlosUnitTestBase {
         assertThat(form.getFormHtml()).doesNotContain("55");
     }
 
+    /**
+     * A save writes the submitted values and then the copies its buttons opened. The values go
+     * into the parsed form and the link into the form's text, so the parsed form has to be text
+     * again before the link is written: otherwise the next read of the form writes the parsed
+     * form over the link, or the link is written into text that has no values yet.
+     */
+    @Test
+    @DisplayName("should keep the submitted values and the linked copy when a save writes one after the other")
+    void shouldKeepSubmittedValuesAndTheLinkedCopy_whenBothAreWrittenInOneSave() {
+        EForm form = formOf("<input type=\"button\" name=\"openReferral\" oscarOPEN=\"FAKE Referral\" value=\"Referral\" />"
+                + "<input type=\"text\" name=\"reason\" value=\"\" />"
+                + "<textarea name=\"plan\"></textarea>");
+
+        form.setValues(list("reason", "plan"), list("FAKE follow-up", "FAKE plan text"));
+        form.setOpenerValues(list("openReferral"), list("77"));
+
+        var saved = Jsoup.parse(form.getFormHtml());
+        assertThat(saved.selectFirst("input[name=reason]").attr("value")).isEqualTo("FAKE follow-up");
+        assertThat(saved.selectFirst("textarea[name=plan]").text()).isEqualTo("FAKE plan text");
+        assertThat(saved.selectFirst("input[name=openReferral]").attr("link$eform")).isEqualTo("77");
+        // And the saved form still opens that copy.
+        form.setOscarOPEN(SHOW, session, "999998");
+        assertThat(button(form).attr("onclick")).isEqualTo("window.open('" + SHOW
+                + "?fdid=77&appointment=0&eform_link=999998_101_13_openReferral');");
+        assertThat(Jsoup.parse(form.getFormHtml()).selectFirst("input[name=reason]").attr("value")).isEqualTo("FAKE follow-up");
+    }
+
     private static Element button(EForm form) {
         return Jsoup.parse(form.getFormHtml()).selectFirst("input[name=openReferral]");
     }

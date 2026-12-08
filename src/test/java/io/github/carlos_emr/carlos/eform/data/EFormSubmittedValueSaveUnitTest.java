@@ -223,6 +223,41 @@ class EFormSubmittedValueSaveUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should write fields whose type is written in capitals, padded or empty")
+    void shouldWriteFields_whenTheirTypeIsInCapitalsPaddedOrEmpty() {
+        // A browser reads the type attribute without regard to letter case and treats an empty
+        // one as text. Older eForms often write TYPE="TEXT"; those values used to be dropped.
+        EForm form = formOf("", "<input type=\"TEXT\" name=\"a\" /><input type=\"Hidden\" name=\"b\" value=\"old\" />"
+                + "<input type=\"Checkbox\" name=\"c\" /><input type=\" text \" name=\"d\" /><input type=\"\" name=\"e\" />"
+                + "<input type=\"RADIO\" name=\"r\" value=\"x\" checked=\"checked\" /><input type=\"Radio\" name=\"r\" value=\"y\" />"
+                + "<input type=\"DATE\" name=\"f\" />");
+
+        form.setValues(list("a", "b", "c", "d", "e", "r", "f"),
+                list("typed", "new", "on", "padded", "untyped", "y", "2026-12-07"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(field(saved, "a").attr("value")).isEqualTo("typed");
+        assertThat(field(saved, "b").attr("value")).isEqualTo("new");
+        assertThat(field(saved, "c").hasAttr("checked")).isTrue();
+        assertThat(field(saved, "d").attr("value")).isEqualTo("padded");
+        assertThat(field(saved, "e").attr("value")).isEqualTo("untyped");
+        assertThat(field(saved, "f").attr("value")).isEqualTo("2026-12-07");
+        assertThat(saved.select("input[name=r][checked]").eachAttr("value")).containsExactly("y");
+    }
+
+    @Test
+    @DisplayName("should leave a control alone when its type is one the save does not write")
+    void shouldLeaveControlAlone_whenItsTypeIsNotWritten() {
+        EForm form = formOf("", "<input type=\"BUTTON\" name=\"go\" value=\"Print\" /><input type=\"text\" name=\"after\" />");
+
+        form.setValues(list("go", "after"), list("clicked", "typed"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(field(saved, "go").attr("value")).isEqualTo("Print");
+        assertThat(field(saved, "after").attr("value")).isEqualTo("typed");
+    }
+
+    @Test
     @DisplayName("should write each field its own value when two names differ only in letter case")
     void shouldWriteEachField_whenNamesDifferOnlyInLetterCase() {
         EForm form = formOf("", "<input type=\"text\" name=\"Weight\" /><input type=\"text\" name=\"weight\" />");
