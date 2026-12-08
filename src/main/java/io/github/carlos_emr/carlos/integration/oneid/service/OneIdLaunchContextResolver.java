@@ -29,13 +29,14 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
  * Reads what a provincial service call needs from a verified ONE ID grant: the grant's id, the
- * organisation its token was issued for, the launch parameters stored with it and the token's
- * expiry.
+ * organisation its token was issued for, the launch parameters stored with it, the token's
+ * expiry and the time until which the grant can be used.
  *
  * <p>A caller reads this once at the start of a user action, from the grant
  * {@link OneIdGrantEnforcementService#resolveGatewayGrant} verified, and binds every gateway
@@ -87,6 +88,23 @@ public class OneIdLaunchContextResolver {
                 grant.getSelectedUaoUpi(),
                 grant.getSelectedUaoName(),
                 parameters,
-                grant.getAccessTokenExpiresAt()));
+                grant.getAccessTokenExpiresAt(),
+                usableUntil(grant)));
+    }
+
+    /**
+     * The earliest of the four times at which the gateway check stops accepting the grant. A
+     * verified grant always has the token, idle and absolute times; the broker's limit is
+     * optional.
+     */
+    private static Instant usableUntil(OneIdBrowserGrant grant) {
+        Instant earliest = grant.getAccessTokenExpiresAt();
+        for (Instant limit : new Instant[] {
+                grant.getIdleExpiresAt(), grant.getAbsoluteExpiresAt(), grant.getBrokerExpiresAt()}) {
+            if (limit != null && (earliest == null || limit.isBefore(earliest))) {
+                earliest = limit;
+            }
+        }
+        return earliest;
     }
 }

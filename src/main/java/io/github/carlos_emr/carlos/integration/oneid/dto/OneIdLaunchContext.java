@@ -28,7 +28,7 @@ import java.util.Objects;
 /**
  * What a provincial service call needs from the user's live ONE ID grant, read once at the start
  * of a user action: which grant it is, the organisation its token was issued for, the launch
- * parameters and when the token expires.
+ * parameters, when the token expires and until when the grant can be used at all.
  *
  * <p>The grant id is what a caller passes to the gateway's {@code requireGrantId} option, so
  * every call of one action goes out under the grant these values were read from. The
@@ -42,6 +42,12 @@ import java.util.Objects;
  * @param parameters           OneIdLaunchParameters toolbar, inheritance identifier and designations;
  *                             {@link OneIdLaunchParameters#EMPTY} when the grant stored none
  * @param accessTokenExpiresAt Instant when the grant's access token expires
+ * @param usableUntil          Instant the earliest of the token's expiry and the grant's idle,
+ *                             absolute and broker limits, as they stood when the grant was read.
+ *                             The gateway refuses the grant from this moment unless a limit has
+ *                             moved since; a caller that shows the user how long is left, or
+ *                             checks that enough time is left, uses this value and not the
+ *                             token's expiry alone
  * @since 2026-12-08
  */
 public record OneIdLaunchContext(
@@ -49,13 +55,15 @@ public record OneIdLaunchContext(
         String uaoUpi,
         String uaoName,
         OneIdLaunchParameters parameters,
-        Instant accessTokenExpiresAt) {
+        Instant accessTokenExpiresAt,
+        Instant usableUntil) {
 
-    /** Requires the organisation, the parameters and the expiry. */
+    /** Requires the organisation, the parameters and both times. */
     public OneIdLaunchContext {
         Objects.requireNonNull(uaoUpi, "uaoUpi");
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(accessTokenExpiresAt, "accessTokenExpiresAt");
+        Objects.requireNonNull(usableUntil, "usableUntil");
     }
 
     /**
@@ -67,10 +75,20 @@ public record OneIdLaunchContext(
         return remaining.isNegative() ? Duration.ZERO : remaining;
     }
 
+    /**
+     * @param now Instant the current time
+     * @return Duration how long the grant can still be used, never negative
+     */
+    public Duration remainingUsableLife(Instant now) {
+        Duration remaining = Duration.between(now, usableUntil);
+        return remaining.isNegative() ? Duration.ZERO : remaining;
+    }
+
     @Override
     public String toString() {
         return "OneIdLaunchContext[grantId=" + grantId
                 + ", parameters=" + parameters
-                + ", accessTokenExpiresAt=" + accessTokenExpiresAt + "]";
+                + ", accessTokenExpiresAt=" + accessTokenExpiresAt
+                + ", usableUntil=" + usableUntil + "]";
     }
 }

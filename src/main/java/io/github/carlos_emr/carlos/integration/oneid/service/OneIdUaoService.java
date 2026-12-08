@@ -146,8 +146,8 @@ public class OneIdUaoService {
     /**
      * The organisation a verified token pair was issued for, as the tokens themselves name it.
      *
-     * @param uaoUpi         String the organisation, or {@code null} when neither token names one
-     *                       or the two disagree
+     * @param uaoUpi         String the organisation, or {@code null} when neither token names
+     *                       one, the two disagree, or the access token's claim cannot be read
      * @param claimsDisagree boolean {@code true} when both tokens name an organisation and the
      *                       names differ
      */
@@ -466,11 +466,19 @@ public class OneIdUaoService {
      * literal {@code "Not Authorized"} placeholder counts as no organisation. When both name one
      * and the names differ there is no organisation to rely on, and the result says so.</p>
      *
+     * <p>An access token whose {@code uao} claim is present in a form that cannot be read
+     * ({@link OneIdVerifiedTokens#accessTokenUaoUnreadable()}) names no organisation, whatever
+     * the ID token says: the grant's organisation must be the one stated by the token the
+     * gateway receives.</p>
+     *
      * @param tokens OneIdVerifiedTokens verified OIDC tokens
      * @return TokenOrganisation the organisation, or none, or the fact that the tokens disagree
      */
     public static TokenOrganisation tokenOrganisation(OneIdVerifiedTokens tokens) {
         Objects.requireNonNull(tokens, "tokens");
+        if (tokens.accessTokenUaoUnreadable()) {
+            return new TokenOrganisation(null, false);
+        }
         String fromAccessToken = sanitizeBrokerUao(tokens.accessTokenUaoUpi());
         String fromIdToken = sanitizeBrokerUao(tokens.brokerSelectedUaoUpi());
         // The same organisation written two ways (with and without the UPI namespace) is not a
@@ -663,6 +671,33 @@ public class OneIdUaoService {
         } catch (Exception e) {
             throw new IllegalStateException("Unable to encrypt grant UAO entitlements", e);
         }
+    }
+
+    /**
+     * The organisations the user of a grant may choose from, as CARLOS's picker offers them:
+     * under {@link OneIdAuthorityMode#LOCAL_AUTHORIZATION} the active rows CARLOS holds for the
+     * grant's user, under {@link OneIdAuthorityMode#FEDERATION_ENTITLEMENT} the entitlements
+     * kept with the grant.
+     *
+     * <p>The picker and every page that offers a way to it read this one list, so that a switch
+     * is offered exactly when there is more than one organisation to switch among
+     * (OntarioMD SSO03.05).</p>
+     *
+     * @param profile OneIdRegistrationProfile active registration profile
+     * @param grant   OneIdBrowserGrant the grant whose user is asked
+     * @return List&lt;UaoOption&gt; the organisations, never {@code null}
+     */
+    public List<UaoOption> eligibleOptions(OneIdRegistrationProfile profile, OneIdBrowserGrant grant) {
+        Objects.requireNonNull(profile, "profile");
+        Objects.requireNonNull(grant, "grant");
+        if (profile.getAuthorityMode() == OneIdAuthorityMode.FEDERATION_ENTITLEMENT) {
+            return decryptGrantEntitlements(grant);
+        }
+        List<OneIdUaoAuthority> rows = uaoAuthorityDao.findActiveByProviderNo(grant.getExpectedProviderNo());
+        return rows == null ? Collections.emptyList() : rows.stream()
+                .map(row -> new UaoOption(
+                        row.getUaoUpiAsString(), row.getFriendlyName(), "LOCAL", row.isDefaultAuthority()))
+                .toList();
     }
 
     /**

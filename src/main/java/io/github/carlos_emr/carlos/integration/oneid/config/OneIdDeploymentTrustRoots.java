@@ -22,7 +22,9 @@
 package io.github.carlos_emr.carlos.integration.oneid.config;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import org.apache.logging.log4j.Logger;
 
 import java.io.File;
 import java.net.URI;
@@ -47,6 +49,8 @@ import java.util.Set;
  */
 public final class OneIdDeploymentTrustRoots {
 
+    private static final Logger logger = MiscUtils.getLogger();
+
     /** Server property defining this CARLOS deployment's stable byte-exact identifier. */
     public static final String PROP_DEPLOYMENT_ID = "oneid.deployment.id";
 
@@ -60,6 +64,11 @@ public final class OneIdDeploymentTrustRoots {
      * Comma-separated server-owned allowlist of HTTPS origins a provincial viewlet may be framed
      * from. There is no default: a viewlet address arrives in the ONE ID token response and is
      * loaded in the user's browser, so nothing is framed until an operator lists its origin.
+     *
+     * <p>Unlike the two lists above, a mistake here does not stop CARLOS from starting: the
+     * property is optional and serves one feature. An entry that is not an HTTPS origin leaves
+     * the whole list empty, so no viewlet is framed until it is corrected, and one error names
+     * the property.</p>
      */
     public static final String PROP_ALLOWED_VIEWLET_ORIGINS = "oneid.viewlet.allowedOrigins";
 
@@ -187,7 +196,7 @@ public final class OneIdDeploymentTrustRoots {
         Set<String> oidcOrigins = parseOriginList(props.getProperty(PROP_ALLOWED_OIDC_ORIGINS), DEFAULT_OIDC_ORIGINS);
         Set<String> gatewayOrigins = parseOriginList(
                 props.getProperty(PROP_ALLOWED_GATEWAY_ORIGINS), DEFAULT_GATEWAY_ORIGINS);
-        Set<String> viewletOrigins = parseOriginList(props.getProperty(PROP_ALLOWED_VIEWLET_ORIGINS), Set.of());
+        Set<String> viewletOrigins = parseViewletOrigins(props.getProperty(PROP_ALLOWED_VIEWLET_ORIGINS));
 
         String ksDirRaw = blankToNull(props.getProperty(PROP_KEYSTORE_DIR));
         Path ksDir = ksDirRaw != null ? Path.of(ksDirRaw) : null;
@@ -399,6 +408,21 @@ public final class OneIdDeploymentTrustRoots {
             }
         }
         return Collections.unmodifiableSet(parsed);
+    }
+
+    /**
+     * Reads the viewlet allowlist so that a mistake in it cannot stop the application context.
+     * The log line names the property and the kind of mistake, never the value.
+     */
+    private static Set<String> parseViewletOrigins(String raw) {
+        try {
+            return parseOriginList(raw, Set.of());
+        } catch (IllegalArgumentException malformed) {
+            logger.error("{} holds an entry that is not an HTTPS origin ({}). "
+                    + "No viewlet origin is allowed until it is corrected.",
+                    PROP_ALLOWED_VIEWLET_ORIGINS, malformed.getMessage());
+            return Set.of();
+        }
     }
 
     private static Set<String> normalizeOriginSet(Set<String> origins) {

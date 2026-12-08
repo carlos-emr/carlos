@@ -178,6 +178,14 @@ public class OneAccessGatewayClient implements Closeable {
      */
     public static final String REASON_GRANT_CHANGED_BEFORE_DISPATCH = "GRANT_CHANGED_BEFORE_DISPATCH";
 
+    /**
+     * Reason on a {@link OneAccessGatewayResponse.OutcomeCategory#TRANSPORT_ERROR}: the gateway
+     * answered, and the body was longer than the limit in force for the request (the configured
+     * limit, or the request's own within the ceiling). The body is discarded. Trying the same
+     * request again gives the same result; a caller should ask for less.
+     */
+    public static final String REASON_RESPONSE_TOO_LARGE = "RESPONSE_TOO_LARGE";
+
     private static final Logger logger = MiscUtils.getLogger();
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final ObjectMapper FHIR_OUTCOME_MAPPER;
@@ -561,6 +569,20 @@ public class OneAccessGatewayClient implements Closeable {
         } catch (GatewayPreflightTransportException pex) {
             outcomeCategory = OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED;
             preflightReasonCode = pex.reasonCode;
+            reauthRequired = pex.reauthRequired;
+        } catch (GatewayResponseTooLargeException tooLarge) {
+            // The request was sent and answered; only the body was refused. A 401 seen in the
+            // headers still wins, because the token is already invalidated.
+            if (saw401Headers.get()) {
+                httpStatus = 401;
+                reauthRequired = true;
+                outcomeCategory = OneAccessGatewayResponse.OutcomeCategory.UNAUTHORIZED_REAUTH_REQUIRED;
+            } else {
+                outcomeCategory = OneAccessGatewayResponse.OutcomeCategory.TRANSPORT_ERROR;
+                preflightReasonCode = REASON_RESPONSE_TOO_LARGE;
+            }
+            logger.warn("ONE Access Gateway response too large [supportRef={}, service={}]",
+                    supportRef, gatewayRequest.getServiceCode());
         } catch (GatewayTimeoutException tex) {
             if (saw401Headers.get()) {
                 httpStatus = 401;
@@ -710,17 +732,25 @@ public class OneAccessGatewayClient implements Closeable {
             if (isGrantLocallyInvalidated(initialGrant)) {
                 return null;
             }
-            Optional<OneIdGrantEnforcementService.VerifiedGatewayGrant> liveOpt =
-                    grantEnforcementService.verifyActiveGrantForGateway(httpRequest);
-            if (liveOpt == null || liveOpt.isEmpty()) {
+            // Ask for the decision, not only the grant: a refusal here carries the same reason
+            // and the same re-authentication signal as the pre-flight check gives for that state.
+            OneIdGrantEnforcementService.GatewayGrantDecision live =
+                    grantEnforcementService.resolveGatewayGrant(httpRequest);
+            if (live == null || !live.isVerified()) {
+                if (live != null && live.isAuthoritySelectionPending()) {
+                    throw new GatewayPreflightTransportException(REASON_AUTHORITY_SELECTION_PENDING, false);
+                }
+                if (live != null && live.isOrganisationUnconfirmed()) {
+                    throw new GatewayPreflightTransportException(REASON_ORGANISATION_UNCONFIRMED, true);
+                }
                 return null;
             }
-            OneIdBrowserGrant liveGrant = liveOpt.get().grant();
+            OneIdBrowserGrant liveGrant = live.verified().grant();
             // The grant verified again here must be the grant verified at pre-flight. The audit
             // row, the 401 handler and this lock all name the first one; sending another grant's
             // token would put the call under an organisation the audit row does not record.
             if (!Objects.equals(liveGrant.getId(), initialGrant.getId())) {
-                throw new GatewayPreflightTransportException(REASON_GRANT_CHANGED_BEFORE_DISPATCH);
+                throw new GatewayPreflightTransportException(REASON_GRANT_CHANGED_BEFORE_DISPATCH, false);
             }
             if (isGrantLocallyInvalidated(liveGrant)
                     || liveGrant.getEncryptedAccessToken() == null
@@ -794,12 +824,12 @@ public class OneAccessGatewayClient implements Closeable {
             // Perform DNS resolution & public-IP check inside the wall-clock deadline task.
             InetAddress[] resolvedAddrs = addressResolver.resolve(normalizedHost);
             if (resolvedAddrs == null || resolvedAddrs.length == 0) {
-                throw new GatewayPreflightTransportException("GATEWAY_DNS_EMPTY");
+                throw new GatewayPreflightTransportException("GATEWAY_DNS_EMPTY", false);
             }
             if (enforcePublicIpAddresses) {
                 for (InetAddress addr : resolvedAddrs) {
                     if (OneIdPinnedHttpsTransport.isDisallowedPrivateOrNonGlobalAddress(addr)) {
-                        throw new GatewayPreflightTransportException("GATEWAY_NON_PUBLIC_IP_REJECTED");
+                        throw new GatewayPreflightTransportException("GATEWAY_NON_PUBLIC_IP_REJECTED", false);
                     }
                 }
             }
@@ -916,7 +946,7 @@ public class OneAccessGatewayClient implements Closeable {
                 while ((n = in.read(buf)) != -1) {
                     total += n;
                     if (total > maxBytes) {
-                        throw new IOException("Gateway response exceeded maximum size ceiling of " + maxBytes + " bytes");
+                        throw new GatewayResponseTooLargeException(maxBytes);
                     }
                     out.write(buf, 0, n);
                 }
@@ -1046,10 +1076,21 @@ public class OneAccessGatewayClient implements Closeable {
     private static final class GatewayPreflightTransportException extends IOException {
         private static final long serialVersionUID = 1L;
         private final String reasonCode;
+        private final boolean reauthRequired;
 
-        private GatewayPreflightTransportException(String reasonCode) {
+        private GatewayPreflightTransportException(String reasonCode, boolean reauthRequired) {
             super(reasonCode);
             this.reasonCode = reasonCode;
+            this.reauthRequired = reauthRequired;
+        }
+    }
+
+    /** The reply's body was longer than the limit in force for the request. */
+    private static final class GatewayResponseTooLargeException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        private GatewayResponseTooLargeException(int maxBytes) {
+            super("Gateway response exceeded maximum size ceiling of " + maxBytes + " bytes");
         }
     }
 }

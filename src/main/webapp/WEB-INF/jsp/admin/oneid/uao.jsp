@@ -84,6 +84,7 @@
                     <th><fmt:message key="oneid.admin.uao.uaoUpi"/></th>
                     <th><fmt:message key="oneid.admin.uao.friendlyName"/></th>
                     <th><fmt:message key="oneid.admin.uao.activeCol"/></th>
+                    <th><fmt:message key="oneid.admin.uao.actionsCol"/></th>
                 </tr>
             </thead>
             <tbody>
@@ -93,6 +94,19 @@
                         <td><code><carlos:encode value="${u.uaoUpiAsString}" context="html"/></code></td>
                         <td><carlos:encode value="${u.friendlyName}" context="html"/></td>
                         <td><carlos:encode value="${u.active}" context="html"/></td>
+                        <td>
+                            <%-- Deactivating ends the clinician's ONE ID grants for the organisation. --%>
+                            <c:if test="${u.active}">
+                                <form method="post" action="${pageContext.request.contextPath}/admin/oneId/uao" class="d-inline">
+                                    <input type="hidden" name="operation" value="deactivate"/>
+                                    <input type="hidden" name="providerNo" value="${carlos:forHtmlAttribute(u.providerNo)}"/>
+                                    <input type="hidden" name="uaoUpi" value="${carlos:forHtmlAttribute(u.uaoUpiAsString)}"/>
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                                        <fmt:message key="oneid.admin.uao.deactivateButton"/>
+                                    </button>
+                                </form>
+                            </c:if>
+                        </td>
                     </tr>
                 </c:forEach>
             </tbody>

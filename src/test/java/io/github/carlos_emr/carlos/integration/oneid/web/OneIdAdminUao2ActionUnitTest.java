@@ -314,6 +314,52 @@ class OneIdAdminUao2ActionUnitTest {
 
     // ---- save ----
 
+    @ParameterizedTest(name = "a save of {0} is refused when the clinician already has {1}")
+    @CsvSource({
+            "100000000001, 2.16.840.1.113883.3.239.9:100000000001",
+            "2.16.840.1.113883.3.239.9:100000000001, 100000000001"})
+    @DisplayName("should refuse a second row and name the existing entry when the clinician has the organisation in the other notation")
+    void shouldRefuseSecondRow_whenClinicianHasOrganisationInOtherNotation(String submitted, String stored)
+            throws Exception {
+        // An inactive entry counts too: reactivating it is the way to give the organisation back.
+        List<OneIdUaoAuthority> rows = List.of(existing("999997", stored, "FAKE Clinic", false, false));
+        when(dao.findAllOrdered()).thenReturn(rows);
+        when(dao.findByProviderNoAndUaoUpi(any(), any())).thenReturn(Optional.empty());
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            post(scenario, "save", "999997", submitted, "FAKE Clinic again");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.request.getAttribute("oneIdUaoError")).isEqualTo(
+                    "This provider already has this organization, entered as " + stored
+                            + ". Update or deactivate that entry instead.");
+            assertThat(scenario.request.getAttribute("oneIdUaoSuccess")).isNull();
+            assertThat(scenario.request.getAttribute("oneIdUaoList")).isSameAs(rows);
+            verifyNothingWritten();
+        }
+    }
+
+    @Test
+    @DisplayName("should save a new row when only another clinician, or another organisation, matches")
+    void shouldSaveNewRow_whenOtherNotationBelongsToAnotherClinicianOrOrganisation() throws Exception {
+        when(dao.findAllOrdered()).thenReturn(List.of(
+                existing("999996", "2.16.840.1.113883.3.239.9:100000000001", "Another clinician", false, true),
+                existing("999997", "2.16.840.1.113883.3.239.9:100000000002", "Another organisation", false, true)));
+        when(dao.findByProviderNoAndUaoUpi(any(), any())).thenReturn(Optional.empty());
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            post(scenario, "save", "999997", "100000000001", "FAKE Clinic");
+
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdUaoError")).isNull();
+            assertThat(scenario.request.getAttribute("oneIdUaoSuccess")).isEqualTo(Boolean.TRUE);
+            verify(dao).persist(any(OneIdUaoAuthority.class));
+        }
+    }
+
     @Test
     @DisplayName("should save a new authority with the trimmed fields, the actor and the time, and audit it")
     void shouldSaveANewAuthority_whenNoRowExistsForThePair() throws Exception {
@@ -433,7 +479,7 @@ class OneIdAdminUao2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should revoke the UAO's browser grants and release held cleanups when a save turns an active authority off")
+    @DisplayName("should revoke that provider's browser grants for the UAO and release held cleanups when a save turns an active authority off")
     void shouldRevokeTheGrants_whenASaveTurnsAnActiveAuthorityOff() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(CONFIG, "w");
@@ -446,7 +492,8 @@ class OneIdAdminUao2ActionUnitTest {
 
             assertThat(row.isActive()).isFalse();
             byte[] deployment = DEPLOYMENT.getBytes(StandardCharsets.UTF_8);
-            verify(grantDao).revokeByDeploymentAndUao(aryEq(deployment), eq("fake-upi"), any(Instant.class));
+            verify(grantDao).revokeByDeploymentProviderAndUao(
+                    aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
             verify(queueDao).transitionHeldToPendingByDeployment(aryEq(deployment), any(Instant.class));
         }
     }
@@ -504,7 +551,8 @@ class OneIdAdminUao2ActionUnitTest {
             verify(dao).merge(row);
             verify(dao, never()).persist(any(OneIdUaoAuthority.class));
             byte[] deployment = DEPLOYMENT.getBytes(StandardCharsets.UTF_8);
-            verify(grantDao).revokeByDeploymentAndUao(aryEq(deployment), eq("fake-upi"), any(Instant.class));
+            verify(grantDao).revokeByDeploymentProviderAndUao(
+                    aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
             verify(queueDao).transitionHeldToPendingByDeployment(aryEq(deployment), any(Instant.class));
             verify(audit).record(eq(DEPLOYMENT), eq("ONEID_UAO_UPDATED"), eq("SUCCESS"), eq("deactivate"), any(),
                     any(), any(), any(), any(), anyString());

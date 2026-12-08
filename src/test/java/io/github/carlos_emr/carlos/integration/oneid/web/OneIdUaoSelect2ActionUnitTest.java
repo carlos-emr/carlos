@@ -26,11 +26,9 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdUaoAuthorityDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
@@ -93,7 +91,6 @@ class OneIdUaoSelect2ActionUnitTest {
 
     private final OneIdProfileRuntimeLoader profileLoader = mock(OneIdProfileRuntimeLoader.class);
     private final OneIdBrowserGrantDao grantDao = mock(OneIdBrowserGrantDao.class);
-    private final OneIdUaoAuthorityDao uaoAuthorityDao = mock(OneIdUaoAuthorityDao.class);
     private final OneIdUaoService uaoService = mock(OneIdUaoService.class);
     private final OneIdDirectLoginService directLoginService = mock(OneIdDirectLoginService.class);
     private final OneIdStepUpService stepUpService = mock(OneIdStepUpService.class);
@@ -114,18 +111,14 @@ class OneIdUaoSelect2ActionUnitTest {
         // No already-active grant passes the dual-proof check unless a test says so.
         when(stepUpService.verifyDualProofGrant(any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
         when(grantDao.transitionStatusConditionally(anyLong(), anyString(), anyString(), any())).thenReturn(1);
-        OneIdUaoAuthority authority = new OneIdUaoAuthority();
-        authority.setProviderNo(OneIdActionScenario.PROVIDER_NO);
-        authority.setUaoUpiFromString(ORG_A);
-        authority.setFriendlyName("Fake Clinic A");
-        authority.setActive(true);
-        when(uaoAuthorityDao.findActiveByProviderNo(OneIdActionScenario.PROVIDER_NO)).thenReturn(List.of(authority));
+        when(uaoService.eligibleOptions(any(), any()))
+                .thenReturn(List.of(new OneIdUaoService.UaoOption(ORG_A, "Fake Clinic A", "LOCAL", false)));
     }
 
     private OneIdUaoSelect2Action action(OneIdActionScenario scenario) {
         OneIdUaoSelect2Action action = new OneIdUaoSelect2Action(
                 scenario.securityInfoManager, OneIdActionScenario.ontario(), profileLoader, grantDao,
-                uaoAuthorityDao, uaoService, directLoginService, stepUpService, flowService, completionService);
+                uaoService, directLoginService, stepUpService, flowService, completionService);
         action.setSelectedUaoUpi(ORG_A);
         return action;
     }

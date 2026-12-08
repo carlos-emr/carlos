@@ -102,14 +102,19 @@ public interface OneIdBrowserGrantDao extends AbstractDao<OneIdBrowserGrant> {
     int revokeAllNonRevokedByDeployment(byte[] deploymentId, Instant now);
 
     /**
-     * Revokes all non-revoked grants bound to a deactivated UAO within {@code deploymentId}.
+     * Revokes the non-revoked grants of one provider that are bound to an organisation the
+     * provider's assignment to has just been deactivated, within {@code deploymentId}.
+     *
+     * <p>Only that provider's grants are touched: an assignment is one provider's, and other
+     * providers who still hold the same organisation keep their sessions.</p>
      *
      * @param deploymentId byte[] UTF-8 deployment id
-     * @param uaoUpi       String deactivated UAO UPI
+     * @param providerNo   String the provider whose assignment was deactivated
+     * @param uaoUpi       String the organisation of the deactivated assignment, as the row stores it
      * @param now          Instant revocation timestamp
      * @return int number of revoked grants
      */
-    int revokeByDeploymentAndUao(byte[] deploymentId, String uaoUpi, Instant now);
+    int revokeByDeploymentProviderAndUao(byte[] deploymentId, String providerNo, String uaoUpi, Instant now);
 
     /**
      * Atomically advances {@code idle_expires_at} ONLY if the grant is still {@code ACTIVE} and the

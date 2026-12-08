@@ -203,6 +203,37 @@ class OneIdSealedLaunchContextUnitTest {
     }
 
     @Test
+    @DisplayName("should report the earliest of the token, idle, absolute and broker limits as the time the grant is usable until")
+    void shouldResolveUsableUntil_fromEarliestLimitOfGrant() {
+        OneIdLaunchContextResolver resolver = new OneIdLaunchContextResolver(cipher);
+        OneIdBrowserGrant tokenFirst = grant(HANDLE_SHA, null);
+        OneIdBrowserGrant idleFirst = grant(HANDLE_SHA, null);
+        idleFirst.setIdleExpiresAt(NOW.plusSeconds(120));
+        OneIdBrowserGrant absoluteFirst = grant(HANDLE_SHA, null);
+        absoluteFirst.setAbsoluteExpiresAt(NOW.plusSeconds(60));
+        OneIdBrowserGrant brokerFirst = grant(HANDLE_SHA, null);
+        brokerFirst.setBrokerExpiresAt(NOW.plusSeconds(30));
+        OneIdBrowserGrant brokerLater = grant(HANDLE_SHA, null);
+        brokerLater.setBrokerExpiresAt(NOW.plusSeconds(90000));
+
+        assertThat(resolver.resolve(verified(tokenFirst)).orElseThrow().usableUntil())
+                .isEqualTo(NOW.plusSeconds(600));
+        OneIdLaunchContext idle = resolver.resolve(verified(idleFirst)).orElseThrow();
+        assertThat(idle.usableUntil()).isEqualTo(NOW.plusSeconds(120));
+        assertThat(idle.remainingUsableLife(NOW)).isEqualTo(Duration.ofSeconds(120));
+        assertThat(idle.remainingUsableLife(NOW.plusSeconds(121))).isEqualTo(Duration.ZERO);
+        // The token's own expiry is still reported as it is.
+        assertThat(idle.accessTokenExpiresAt()).isEqualTo(NOW.plusSeconds(600));
+        assertThat(idle.remainingTokenLife(NOW)).isEqualTo(Duration.ofSeconds(600));
+        assertThat(resolver.resolve(verified(absoluteFirst)).orElseThrow().usableUntil())
+                .isEqualTo(NOW.plusSeconds(60));
+        assertThat(resolver.resolve(verified(brokerFirst)).orElseThrow().usableUntil())
+                .isEqualTo(NOW.plusSeconds(30));
+        assertThat(resolver.resolve(verified(brokerLater)).orElseThrow().usableUntil())
+                .isEqualTo(NOW.plusSeconds(600));
+    }
+
+    @Test
     @DisplayName("should resolve a grant that stored no parameters to a context with empty parameters")
     void shouldResolveEmptyParameters_whenGrantStoredNone() {
         Optional<OneIdLaunchContext> context =
@@ -247,6 +278,8 @@ class OneIdSealedLaunchContextUnitTest {
         grant.setTokenUaoUpi(ORG);
         grant.setEncryptedAccessToken("{ONEID1}sealed-access-token");
         grant.setAccessTokenExpiresAt(NOW.plusSeconds(600));
+        grant.setIdleExpiresAt(NOW.plusSeconds(1800));
+        grant.setAbsoluteExpiresAt(NOW.plusSeconds(28800));
         grant.setEncryptedLaunchContext(sealedLaunchContext);
         return grant;
     }

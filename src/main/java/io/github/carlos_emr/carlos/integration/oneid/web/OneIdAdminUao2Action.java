@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueD
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdUaoAuthorityDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -37,12 +38,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
  * Struts 2 action for managing local Under Authority Of (UAO) assignments
  * ({@code GET|POST /admin/oneId/uao}) gated by {@code _admin.oneid.config} ({@code r} for GET,
  * {@code w} for POST) (§6.4 / §8.1).
+ *
+ * <p>This page is where an administrator records which organisations a clinician may act under,
+ * each with a friendly name (OntarioMD SSO03.01, SSO03.02). A clinician has at most one row for
+ * an organisation: a save that names an organisation the clinician already has in ONE ID's
+ * other notation is refused and names the existing entry.</p>
  *
  * @since 2026-12-05
  */
@@ -139,6 +146,21 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                 Optional<OneIdUaoAuthority> existingOpt = dao.findByProviderNoAndUaoUpi(providerNo, upiBytes);
                 Instant now = Instant.now();
                 boolean deactivated = false;
+                // One organisation, one row for a clinician. ONE ID writes an organisation's
+                // identifier with and without its namespace, and CARLOS treats the two as the
+                // same organisation. A second row in the other notation would list it twice at
+                // the picker, and deactivating one row would leave the other in force.
+                Optional<OneIdUaoAuthority> otherNotation = existingOpt.isPresent()
+                        ? Optional.empty()
+                        : findInOtherNotation(dao, providerNo, uaoUpi);
+                if (otherNotation.isPresent()) {
+                    req.setAttribute("oneIdUaoError",
+                            "This provider already has this organization, entered as "
+                                    + otherNotation.get().getUaoUpiAsString()
+                                    + ". Update or deactivate that entry instead.");
+                    req.setAttribute("oneIdUaoList", dao.findAllOrdered());
+                    return SUCCESS;
+                }
                 if ("deactivate".equals(op) && existingOpt.isPresent()) {
                     OneIdUaoAuthority row = existingOpt.get();
                     row.setActive(false);
@@ -170,7 +192,9 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                 if (deactivated) {
                     OneIdBrowserGrantDao gDao = resolveOptionalBean(browserGrantDao, OneIdBrowserGrantDao.class);
                     if (gDao != null) {
-                        gDao.revokeByDeploymentAndUao(deployBytes, uaoUpi, now);
+                        // The assignment is this provider's alone: other providers who still
+                        // hold the organisation keep their sessions.
+                        gDao.revokeByDeploymentProviderAndUao(deployBytes, providerNo, uaoUpi, now);
                     }
                     OneIdTokenCleanupQueueDao qDao =
                             resolveOptionalBean(cleanupQueueDao, OneIdTokenCleanupQueueDao.class);
@@ -189,6 +213,22 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
 
         req.setAttribute("oneIdUaoList", dao.findAllOrdered());
         return SUCCESS;
+    }
+
+    /**
+     * Finds a row of the same clinician that names the same organisation in the other of ONE
+     * ID's two notations. Called only when no row holds the identifier exactly as submitted.
+     */
+    private static Optional<OneIdUaoAuthority> findInOtherNotation(
+            OneIdUaoAuthorityDao dao, String providerNo, String uaoUpi) {
+        List<OneIdUaoAuthority> rows = dao.findAllOrdered();
+        if (rows == null) {
+            return Optional.empty();
+        }
+        return rows.stream()
+                .filter(row -> providerNo.equals(row.getProviderNo()))
+                .filter(row -> OneIdUaoIdentifier.same(row.getUaoUpiAsString(), uaoUpi))
+                .findFirst();
     }
 
     private static <T> T resolveOptionalBean(T explicit, Class<T> type) {

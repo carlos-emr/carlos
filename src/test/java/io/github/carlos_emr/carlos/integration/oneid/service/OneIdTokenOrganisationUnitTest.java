@@ -164,6 +164,27 @@ class OneIdTokenOrganisationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should name no organisation when the access token's claim cannot be read, whatever the ID token names")
+    void shouldNameNoOrganisation_whenAccessTokenClaimIsUnreadable() {
+        OneIdUaoService.TokenOrganisation organisation =
+                OneIdUaoService.tokenOrganisation(tokensWithUnreadableAccessTokenClaim(ORG_A));
+
+        // The ID token's organisation is not taken for the access token's.
+        assertThat(organisation).isEqualTo(new OneIdUaoService.TokenOrganisation(null, false));
+    }
+
+    @Test
+    @DisplayName("should deny a request that named an organisation when the access token's claim cannot be read")
+    void shouldDeny_whenRequestNamedAnOrganisationAndAccessTokenClaimIsUnreadable() {
+        OneIdUaoService.ResolutionResult result = uaoService.resolveInitialUao(
+                pickerProfile(), tokensWithUnreadableAccessTokenClaim(ORG_A), PROVIDER, CONFIRMS);
+
+        assertThat(result.status()).isEqualTo(OneIdUaoService.ResolutionStatus.DENIED);
+        assertThat(result.reasonCode()).isEqualTo(OneIdUaoService.REASON_TOKEN_NAMES_NO_ORGANISATION);
+        assertThat(result.selectedUao()).isNull();
+    }
+
+    @Test
     @DisplayName("should treat the placeholder in one token as absent and take the other token's organisation")
     void shouldTakeOtherTokenOrganisation_whenOneTokenCarriesThePlaceholder() {
         assertThat(OneIdUaoService.tokenOrganisation(tokens("Not Authorized", ORG_B)).uaoUpi()).isEqualTo(ORG_B);
@@ -605,6 +626,17 @@ class OneIdTokenOrganisationUnitTest extends CarlosUnitTestBase {
 
     private static OneIdVerifiedTokens tokens(String idTokenUao, String accessTokenUao) {
         return tokens(idTokenUao, accessTokenUao, "Not Authorized");
+    }
+
+    /** A pair whose access token carries a {@code uao} claim that is not a non-blank text. */
+    private static OneIdVerifiedTokens tokensWithUnreadableAccessTokenClaim(String idTokenUao) {
+        return new OneIdVerifiedTokens(
+                OneIdExactBytes.toUtf8Bytes("https://login.pst.oneidfederation.ehealthontario.ca/oidc"),
+                OneIdExactBytes.toUtf8Bytes("sub-1"),
+                "fp-1", null, "oneid", null, List.of(), NOW, NOW,
+                NOW.plusSeconds(600), NOW.plusSeconds(600), NOW.plusSeconds(600),
+                "jti-1", "Not Authorized", idTokenUao, "id-token", "access-token", null, Set.of("openid"),
+                null, OneIdLaunchParameters.EMPTY, true);
     }
 
     private static OneIdVerifiedTokens tokens(String idTokenUao, String accessTokenUao, String entitlements) {

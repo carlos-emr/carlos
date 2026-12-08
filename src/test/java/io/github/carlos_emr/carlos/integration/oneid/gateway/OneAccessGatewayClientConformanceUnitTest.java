@@ -94,7 +94,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -482,12 +481,9 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
         profileConfig.setEncryptedSecretsJson(profileLoader.encryptSecrets(DEPLOYMENT_ID, secrets));
 
         grantEnforcementService = mock(OneIdGrantEnforcementService.class);
-        // Pre-flight asks for the decision (grant or refusal reason); the check under the
-        // dispatch lock asks for the grant alone.
+        // Pre-flight and the check under the dispatch lock both ask for the decision (the grant,
+        // or the reason it is refused).
         when(grantEnforcementService.resolveGatewayGrant(any())).thenReturn(verifiedDecision(activeGrant));
-        when(grantEnforcementService.verifyActiveGrantForGateway(any()))
-                .thenReturn(Optional.of(new OneIdGrantEnforcementService.VerifiedGatewayGrant(
-                        profileConfig, profile, activeGrant)));
 
         securityInfoManager = mock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(), eq("_prevention"), eq("r"), any())).thenReturn(true);
@@ -725,6 +721,8 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
             OneAccessGatewayResponse resp = client.execute(authenticatedHttpRequest(), gwReq);
 
             assertThat(resp.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.TRANSPORT_ERROR);
+            // A failure of the connection carries no reason of its own.
+            assertThat(resp.getPreflightReasonCode()).isNull();
             assertThat(requestCounter.get()).isEqualTo(0);
             assertThat(persistedLogs).hasSize(1);
             assertThat(persistedLogs.get(0).getOutcomeCategory()).isEqualTo("TRANSPORT_ERROR");
@@ -808,6 +806,11 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
                             .requiredClinicalPrivilege("_prevention", "r")
                             .build());
             assertThat(huge.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.TRANSPORT_ERROR);
+            // Told apart from a failure of the connection: asking again would not help.
+            assertThat(huge.getPreflightReasonCode())
+                    .isEqualTo(OneAccessGatewayClient.REASON_RESPONSE_TOO_LARGE)
+                    .isEqualTo("RESPONSE_TOO_LARGE");
+            assertThat(huge.isReauthRequired()).isFalse();
             assertThat(huge.getBodyBytes()).isEmpty();
         }
     }
@@ -1018,8 +1021,10 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should block outbound dispatch when grant is revoked concurrently before token decryption")
     void shouldBlockDispatch_whenGrantRevokedBetweenPreflightAndOutboundBuild() {
-        // The pre-flight decision succeeds (setUp); the check under the per-grant lock finds no grant.
-        when(grantEnforcementService.verifyActiveGrantForGateway(any())).thenReturn(Optional.empty());
+        // The pre-flight decision succeeds; the check under the per-grant lock finds no grant.
+        when(grantEnforcementService.resolveGatewayGrant(any()))
+                .thenReturn(verifiedDecision(activeGrant))
+                .thenReturn(refusedDecision(OneIdGrantEnforcementService.GATEWAY_REFUSAL_NO_ACTIVE_GRANT));
 
         try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
             OneAccessGatewayRequest gwReq = OneAccessGatewayRequest.builder()
@@ -1118,9 +1123,9 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
                         DEPLOYMENT_ID, "oneid_browser_grant", "encrypted_access_token",
                         otherHandleSha, "grant_access_token"),
                 "other-grant-bearer-token"));
-        when(grantEnforcementService.verifyActiveGrantForGateway(any()))
-                .thenReturn(Optional.of(new OneIdGrantEnforcementService.VerifiedGatewayGrant(
-                        profileConfig, profile, otherGrant)));
+        when(grantEnforcementService.resolveGatewayGrant(any()))
+                .thenReturn(verifiedDecision(activeGrant))
+                .thenReturn(verifiedDecision(otherGrant));
 
         try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
             OneAccessGatewayResponse resp = client.execute(authenticatedHttpRequest(), immunizationSearch().build());
@@ -1128,6 +1133,8 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
             assertThat(resp.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED);
             assertThat(resp.getPreflightReasonCode())
                     .isEqualTo(OneAccessGatewayClient.REASON_GRANT_CHANGED_BEFORE_DISPATCH);
+            // The session has a usable grant; asking again is the remedy, not signing in again.
+            assertThat(resp.isReauthRequired()).isFalse();
             // Neither grant's token left the process.
             assertThat(requestCounter.get()).isEqualTo(0);
             assertThat(capturedHeaders).isEmpty();
@@ -1136,6 +1143,51 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
             assertThat(persistedLogs.get(0).getGrantId()).isEqualTo(42L);
             assertThat(persistedLogs.get(0).getOutcomeCategory()).isEqualTo("PREFLIGHT_DENIED");
             assertThat(persistedLogs.get(0).getHttpStatus()).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse dispatch with the picker's reason and no re-authentication when the session's grant comes to wait at the picker after pre-flight")
+    void shouldRefuseDispatchWithoutReauth_whenAuthoritySelectionBecomesPendingUnderDispatchLock() {
+        // A reconnect in another window finished its callback between the two checks: the
+        // session's step-up grant is now one that waits for the organisation choice.
+        when(grantEnforcementService.resolveGatewayGrant(any()))
+                .thenReturn(verifiedDecision(activeGrant))
+                .thenReturn(refusedDecision(
+                        OneIdGrantEnforcementService.GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING));
+
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayResponse resp = client.execute(authenticatedHttpRequest(), immunizationSearch().build());
+
+            assertThat(resp.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED);
+            // The same reason and the same signal as the pre-flight check gives for this state.
+            assertThat(resp.getPreflightReasonCode())
+                    .isEqualTo(OneAccessGatewayClient.REASON_AUTHORITY_SELECTION_PENDING);
+            assertThat(resp.isReauthRequired()).isFalse();
+            assertThat(requestCounter.get()).isEqualTo(0);
+            assertThat(capturedHeaders).isEmpty();
+            assertThat(persistedLogs).hasSize(1);
+            assertThat(persistedLogs.get(0).getOutcomeCategory()).isEqualTo("PREFLIGHT_DENIED");
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse dispatch with the organisation's reason and ask for re-authentication when the grant's organisation is unconfirmed under the dispatch lock")
+    void shouldRefuseDispatchWithReauth_whenOrganisationIsUnconfirmedUnderDispatchLock() {
+        when(grantEnforcementService.resolveGatewayGrant(any()))
+                .thenReturn(verifiedDecision(activeGrant))
+                .thenReturn(refusedDecision(
+                        OneIdGrantEnforcementService.GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED));
+
+        try (OneAccessGatewayClient client = createLoopbackClient(new OneIdFeatureAvailability(() -> "ON"))) {
+            OneAccessGatewayResponse resp = client.execute(authenticatedHttpRequest(), immunizationSearch().build());
+
+            assertThat(resp.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED);
+            assertThat(resp.getPreflightReasonCode())
+                    .isEqualTo(OneAccessGatewayClient.REASON_ORGANISATION_UNCONFIRMED);
+            assertThat(resp.isReauthRequired()).isTrue();
+            assertThat(requestCounter.get()).isEqualTo(0);
+            assertThat(capturedHeaders).isEmpty();
         }
     }
 
@@ -1252,6 +1304,7 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
             OneAccessGatewayResponse lowered = client.execute(
                     authenticatedHttpRequest(), huge.maxResponseBytesOverride(1024).build());
             assertThat(lowered.getOutcomeCategory()).isEqualTo(OneAccessGatewayResponse.OutcomeCategory.TRANSPORT_ERROR);
+            assertThat(lowered.getPreflightReasonCode()).isEqualTo(OneAccessGatewayClient.REASON_RESPONSE_TOO_LARGE);
             assertThat(lowered.getBodyBytes()).isEmpty();
 
             // 4.5 MiB with the largest limit a request can name: capped at the 4 MiB ceiling.
@@ -1266,6 +1319,8 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
                             .build());
             assertThat(pastCeiling.getOutcomeCategory())
                     .isEqualTo(OneAccessGatewayResponse.OutcomeCategory.TRANSPORT_ERROR);
+            assertThat(pastCeiling.getPreflightReasonCode())
+                    .isEqualTo(OneAccessGatewayClient.REASON_RESPONSE_TOO_LARGE);
             assertThat(pastCeiling.getBodyBytes()).isEmpty();
         }
     }

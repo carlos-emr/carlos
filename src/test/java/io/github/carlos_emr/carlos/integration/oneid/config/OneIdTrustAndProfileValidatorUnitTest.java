@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.config;
 
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -103,6 +105,40 @@ class OneIdTrustAndProfileValidatorUnitTest {
         assertThat(viaEarlierConstructor.getAllowedViewletOrigins()).isEmpty();
         assertThatThrownBy(() -> listed.getAllowedViewletOrigins().add("https://added.example.test"))
                 .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("should allow no viewlet origin, and still start, when the viewlet list holds an entry that is not an HTTPS origin")
+    void shouldAllowNoViewletOrigin_whenListHoldsMalformedEntry() {
+        for (String mistyped : List.of(
+                "https://consent.ehealthontario.ca, http://viewlet.example.test",
+                "https://consent.ehealthontario.ca, viewlet.example.test",
+                "https://user:secret-value@viewlet.example.test",
+                "https://consent.ehealthontario.ca, not a url")) {
+            Properties props = new Properties();
+            props.setProperty(OneIdDeploymentTrustRoots.PROP_ALLOWED_VIEWLET_ORIGINS, mistyped);
+            try (LogCapture logs = LogCapture.forLogger(OneIdDeploymentTrustRoots.class)) {
+                OneIdDeploymentTrustRoots roots = OneIdDeploymentTrustRoots.fromProperties(props);
+
+                // Nothing is framed, not even the well-formed entry beside the mistake.
+                assertThat(roots.getAllowedViewletOrigins()).as(mistyped).isEmpty();
+                assertThat(roots.isAllowedViewletUrl("https://consent.ehealthontario.ca/pcoi")).isFalse();
+                // The other lists are read as before.
+                assertThat(roots.isAllowedGatewayUrl("https://provider.ehealthontario.ca/fhir")).isTrue();
+                assertThat(logs.events()).singleElement()
+                        .extracting(event -> event.getLevel()).isEqualTo(Level.ERROR);
+                assertThat(logs.messages()).singleElement().asString()
+                        .contains(OneIdDeploymentTrustRoots.PROP_ALLOWED_VIEWLET_ORIGINS)
+                        .doesNotContain("viewlet.example.test")
+                        .doesNotContain("secret-value");
+            }
+        }
+
+        // The two lists that decide where tokens are sent still refuse to load with a mistake.
+        Properties gateway = new Properties();
+        gateway.setProperty(OneIdDeploymentTrustRoots.PROP_ALLOWED_GATEWAY_ORIGINS, "http://gateway.example.test");
+        assertThatThrownBy(() -> OneIdDeploymentTrustRoots.fromProperties(gateway))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

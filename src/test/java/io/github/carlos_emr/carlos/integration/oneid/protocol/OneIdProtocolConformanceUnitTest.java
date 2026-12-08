@@ -498,7 +498,27 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                     ",\"toolbar\":\"%%% not base64 %%%\",\"authzid\":{\"x\":1}");
 
             assertThat(unreadable.accessTokenUaoUpi()).isNull();
+            assertThat(unreadable.accessTokenUaoUnreadable()).isTrue();
             assertThat(unreadable.launchParameters()).isEqualTo(OneIdLaunchParameters.EMPTY);
+            // "No claim" and "a claim that cannot be read" are told apart.
+            assertThat(full.accessTokenUaoUnreadable()).isFalse();
+            assertThat(fallback.accessTokenUaoUnreadable()).isFalse();
+
+            // 4. An access token whose organisation claim is a list or an empty text, beside an ID
+            //    token that names an organisation as text: the sign-in still validates, the ID
+            //    token's claim is reported as it is, and the access token's is marked unreadable
+            //    so that nothing takes the ID token's organisation for the access token's.
+            OneIdVerifiedTokens listClaim = exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "launch-4", List.of(organisation, "2.16.840.1.113883.3.239.9:100000000009"), organisation,
+                    List.of(), null, "");
+            OneIdVerifiedTokens emptyClaim = exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "launch-5", "", organisation, List.of(), null, "");
+
+            for (OneIdVerifiedTokens tokens : List.of(listClaim, emptyClaim)) {
+                assertThat(tokens.accessTokenUaoUpi()).isNull();
+                assertThat(tokens.accessTokenUaoUnreadable()).isTrue();
+                assertThat(tokens.brokerSelectedUaoUpi()).isEqualTo(organisation);
+            }
         }
     }
 

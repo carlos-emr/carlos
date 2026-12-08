@@ -40,6 +40,8 @@ public final class OneIdBrowserGrantFixture {
     public static final byte[] DEPLOYMENT = "synthetic-deployment".getBytes(StandardCharsets.UTF_8);
     /** Security number every fixture grant carries. */
     public static final Integer SECURITY_NO = 990001;
+    /** Provider every fixture grant belongs to. */
+    public static final String PROVIDER_NO = "900101";
     /** Organisation every fixture grant has selected. */
     public static final String UAO = "synthetic-uao";
     /** Sealed token every fixture grant holds. */
@@ -66,7 +68,7 @@ public final class OneIdBrowserGrantFixture {
         grant.setFlowMode("STEP_UP");
         grant.setStatus(status);
         grant.setSecurityNo(SECURITY_NO);
-        grant.setExpectedProviderNo("900101");
+        grant.setExpectedProviderNo(PROVIDER_NO);
         grant.setLinkGeneration(1L);
         grant.setAccountGeneration(1L);
         grant.setProfileGeneration(1L);

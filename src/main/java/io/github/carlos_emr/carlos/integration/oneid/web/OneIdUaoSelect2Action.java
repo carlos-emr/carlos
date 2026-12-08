@@ -22,16 +22,13 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAuthorityMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdUaoAuthorityDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
@@ -85,7 +82,6 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
     private final transient OneIdFeatureAvailability availability;
     private final transient OneIdProfileRuntimeLoader profileLoader;
     private final transient OneIdBrowserGrantDao browserGrantDao;
-    private final transient OneIdUaoAuthorityDao uaoAuthorityDao;
     private final transient OneIdUaoService uaoService;
     private final transient OneIdDirectLoginService directLoginService;
     private final transient OneIdStepUpService stepUpService;
@@ -98,20 +94,7 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
      * Default Struts constructor using lazy Spring resolution.
      */
     public OneIdUaoSelect2Action() {
-        this(null, null, null, null, null, null, null, null, null, null);
-    }
-
-    OneIdUaoSelect2Action(
-            OneIdFeatureAvailability availability,
-            OneIdProfileRuntimeLoader profileLoader,
-            OneIdBrowserGrantDao browserGrantDao,
-            OneIdUaoAuthorityDao uaoAuthorityDao,
-            OneIdUaoService uaoService,
-            OneIdDirectLoginService directLoginService,
-            OneIdAuthorizationFlowService authFlowService,
-            PrimarySessionCompletionService completionService) {
-        this(null, availability, profileLoader, browserGrantDao, uaoAuthorityDao,
-                uaoService, directLoginService, null, authFlowService, completionService);
+        this(null, null, null, null, null, null, null, null, null);
     }
 
     OneIdUaoSelect2Action(
@@ -119,7 +102,6 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
             OneIdFeatureAvailability availability,
             OneIdProfileRuntimeLoader profileLoader,
             OneIdBrowserGrantDao browserGrantDao,
-            OneIdUaoAuthorityDao uaoAuthorityDao,
             OneIdUaoService uaoService,
             OneIdDirectLoginService directLoginService,
             OneIdStepUpService stepUpService,
@@ -129,7 +111,6 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         this.availability = availability;
         this.profileLoader = profileLoader;
         this.browserGrantDao = browserGrantDao;
-        this.uaoAuthorityDao = uaoAuthorityDao;
         this.uaoService = uaoService;
         this.directLoginService = directLoginService;
         this.stepUpService = stepUpService;
@@ -356,16 +337,9 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
 
     private List<OneIdUaoService.UaoOption> loadEligibleOptions(
             OneIdRegistrationProfile profile, OneIdBrowserGrant grant) {
-        if (profile.getAuthorityMode() == OneIdAuthorityMode.FEDERATION_ENTITLEMENT) {
-            return resolveBean(uaoService, OneIdUaoService.class).decryptGrantEntitlements(grant);
-        }
-        List<OneIdUaoAuthority> rows =
-                resolveBean(uaoAuthorityDao, OneIdUaoAuthorityDao.class)
-                        .findActiveByProviderNo(grant.getExpectedProviderNo());
-        return rows == null ? List.of() : rows.stream()
-                .map(r -> new OneIdUaoService.UaoOption(
-                        r.getUaoUpiAsString(), r.getFriendlyName(), "LOCAL", r.isDefaultAuthority()))
-                .toList();
+        List<OneIdUaoService.UaoOption> options =
+                resolveBean(uaoService, OneIdUaoService.class).eligibleOptions(profile, grant);
+        return options == null ? List.of() : options;
     }
 
     private Optional<GrantBinding> resolveTargetGrant(

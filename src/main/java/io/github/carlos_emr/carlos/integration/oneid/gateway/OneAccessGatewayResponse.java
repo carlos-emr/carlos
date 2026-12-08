@@ -198,6 +198,14 @@ public final class OneAccessGatewayResponse {
         return supportRef;
     }
 
+    /**
+     * The reason code of a local refusal ({@link OutcomeCategory#PREFLIGHT_DENIED},
+     * {@link OutcomeCategory#CONCURRENCY_LIMITED}), or the more precise reason of a
+     * {@link OutcomeCategory#TRANSPORT_ERROR} when the client knows one:
+     * {@code AUDIT_COMPLETION_FAILED} or {@link OneAccessGatewayClient#REASON_RESPONSE_TOO_LARGE}.
+     *
+     * @return String the reason code, or {@code null} when there is none
+     */
     public String getPreflightReasonCode() {
         return preflightReasonCode;
     }

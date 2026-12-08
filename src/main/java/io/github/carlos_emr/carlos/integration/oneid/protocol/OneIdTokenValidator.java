@@ -259,6 +259,12 @@ public class OneIdTokenValidator {
         // that names none still signs the user in, and the gateway is what refuses it (see
         // OneIdGrantEnforcementService#resolveGatewayGrant).
         String accessTokenUao = optionalText(accessClaims, "uao");
+        // A claim that is there but is not a non-blank text (a list, a number, an empty string)
+        // is kept apart from "no claim": the token states an organisation in a form that cannot
+        // be relied on, so the ID token's claim must not stand in for it.
+        JsonNode accessTokenUaoNode = accessClaims.get("uao");
+        boolean accessTokenUaoUnreadable = accessTokenUao == null
+                && accessTokenUaoNode != null && !accessTokenUaoNode.isNull();
 
         String accessJti = requireNonEmptyText(accessClaims, "jti",
                 OneIdTokenValidationException.Reason.MALFORMED_TOKEN);
@@ -303,7 +309,8 @@ public class OneIdTokenValidator {
                 exchangeResult.rawRefreshToken(),
                 exchangeResult.grantedScopes(),
                 accessTokenUao,
-                launchParameters);
+                launchParameters,
+                accessTokenUaoUnreadable);
     }
 
     /**

@@ -95,9 +95,38 @@ class OneIdBrowserGrantDaoLaunchContextIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("update")
-    @DisplayName("should clear the launch context when the grants of one authority are revoked")
-    void shouldClearLaunchContext_whenRevokedByUao() {
-        assertCleared("ACTIVE", id -> grantDao.revokeByDeploymentAndUao(DEPLOYMENT, UAO, NOW));
+    @DisplayName("should clear the launch context when one provider's grants of one authority are revoked")
+    void shouldClearLaunchContext_whenRevokedByProviderAndUao() {
+        assertCleared("ACTIVE", id -> grantDao.revokeByDeploymentProviderAndUao(
+                DEPLOYMENT, OneIdBrowserGrantFixture.PROVIDER_NO, UAO, NOW));
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should leave another provider's grant for the same authority alone")
+    void shouldKeepOtherProvidersGrant_whenRevokedByProviderAndUao() {
+        OneIdBrowserGrant own = OneIdBrowserGrantFixture.newGrant("ACTIVE", 1, NOW);
+        OneIdBrowserGrant colleagues = OneIdBrowserGrantFixture.newGrant("ACTIVE", 2, NOW);
+        colleagues.setExpectedProviderNo("900102");
+        OneIdBrowserGrant otherAuthority = OneIdBrowserGrantFixture.newGrant("ACTIVE", 3, NOW);
+        otherAuthority.setSelectedUaoUpi("synthetic-uao-2");
+        otherAuthority.setTokenUaoUpi("synthetic-uao-2");
+        grantDao.persist(own);
+        grantDao.persist(colleagues);
+        grantDao.persist(otherAuthority);
+        entityManager.flush();
+        entityManager.clear();
+
+        int changed = grantDao.revokeByDeploymentProviderAndUao(
+                DEPLOYMENT, OneIdBrowserGrantFixture.PROVIDER_NO, UAO, NOW);
+        entityManager.clear();
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(grantDao.find(own.getId()).getStatus()).isEqualTo("REVOKED");
+        assertThat(grantDao.find(colleagues.getId()).getStatus()).isEqualTo("ACTIVE");
+        assertThat(grantDao.find(colleagues.getId()).getEncryptedAccessToken())
+                .isEqualTo(OneIdBrowserGrantFixture.SEALED_TOKEN);
+        assertThat(grantDao.find(otherAuthority.getId()).getStatus()).isEqualTo("ACTIVE");
     }
 
     @Test
