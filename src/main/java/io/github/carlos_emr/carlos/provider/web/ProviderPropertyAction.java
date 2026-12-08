@@ -77,14 +77,23 @@ public class ProviderPropertyAction {
     public static final String FULL_FORM_PARAMETER = "fullPreferenceForm";
 
     /**
+     * A field only the full Preferences form posts, and always posts (a select). A Preferences page
+     * opened before the upgrade that added {@link #FULL_FORM_PARAMETER} has no marker but carries
+     * this, and is still the whole form; no schedule switch posts it.
+     */
+    static final String FULL_FORM_ONLY_FIELD = "rx_page_size";
+
+    /**
      * Whether this save request is the full Preferences form, the only post that carries every
      * checkbox and list of the page.
      *
      * @param request the preference save request
-     * @return {@code true} when {@link #FULL_FORM_PARAMETER} is {@code "1"}
+     * @return {@code true} when {@link #FULL_FORM_PARAMETER} is {@code "1"}, or when it is absent and
+     *         the post carries {@link #FULL_FORM_ONLY_FIELD} (a page opened before the marker existed)
      */
     public static boolean isFullPreferenceForm(HttpServletRequest request) {
-        return "1".equals(request.getParameter(FULL_FORM_PARAMETER));
+        String marker = request.getParameter(FULL_FORM_PARAMETER);
+        return "1".equals(marker) || (marker == null && request.getParameter(FULL_FORM_ONLY_FIELD) != null);
     }
 
     /**

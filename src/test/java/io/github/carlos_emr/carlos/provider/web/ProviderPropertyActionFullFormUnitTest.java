@@ -15,6 +15,7 @@ package io.github.carlos_emr.carlos.provider.web;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -110,6 +111,32 @@ class ProviderPropertyActionFullFormUnitTest {
         verify(dao).saveProp("999998", UserProperty.CPP_SINGLE_LINE, "no");
         verify(dao).saveProp("999998", UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS, "false");
         verify(dao).saveProp("999998", UserProperty.PREVENTION_SSO_WARNING, "false");
+    }
+
+    @Test
+    @DisplayName("a Preferences page opened before the marker existed is still saved as the full form")
+    void shouldSaveUncheckedBoxesAsNo_whenPreferencesPageFromBeforeTheMarkerPosts() {
+        // The page as it was before the upgrade: every field, no marker.
+        request.setParameter("rx_page_size", "10");
+        request.setParameter("lab_ack_comment", "on");
+
+        save();
+
+        verify(dao).saveProp("999998", UserProperty.LAB_ACK_COMMENT, "yes");
+        verify(dao).saveProp("999998", UserProperty.RX_SHOW_PATIENT_DOB, "no");
+    }
+
+    @Test
+    @DisplayName("the field that marks an older Preferences page is one the page always posts")
+    void shouldPostFullFormOnlyField_fromFullPreferencesFormOnly() throws Exception {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp"),
+                StandardCharsets.UTF_8);
+        assertThat(page).contains("<select name=\"" + ProviderPropertyAction.FULL_FORM_ONLY_FIELD + "\"");
+        for (String schedule : List.of("appointmentprovideradminday.jsp", "appointmentprovideradminmonth.jsp",
+                "receptionistfindprovider.jsp")) {
+            assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/" + schedule),
+                    StandardCharsets.UTF_8)).doesNotContain(ProviderPropertyAction.FULL_FORM_ONLY_FIELD);
+        }
     }
 
     @Test
