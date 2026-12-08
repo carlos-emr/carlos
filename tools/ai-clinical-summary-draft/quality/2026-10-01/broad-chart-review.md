@@ -96,7 +96,7 @@ uses shared eChart patient state.
   handler) were corrected. Only the abandoned synthetic test lock was removed,
   guarded by its exact row, patient, provider, note ID and acquisition time.
 - Final independent review, commit and CI status are tracked in
-  [PR #4065](https://github.com/carlos-emr/carlos/pull/4065) and the local supervisor ledger.
+  [PR #4065](https://github.com/carlos-emr/carlos/pull/4065).
 
 These are development fixtures and software checks, not clinical validation or a
 precision/recall measurement. The feature remains off by default and each note or
@@ -145,7 +145,7 @@ These fixes use synthetic regressions and previously accepted quotations. They d
 not establish exhaustive clinical extraction. Cached trial suggestions remain a
 reviewable draft, with the same explicit approval and medication/allergy handoff
 limitations described above. Final test, independent-review, and CI status are
-tracked on the PR and in the supervisor ledger.
+tracked on the PR.
 
 
 A further review added exact fallback inventory for explicit Risk Factors,
