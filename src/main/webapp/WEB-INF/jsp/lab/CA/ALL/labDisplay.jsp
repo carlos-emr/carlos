@@ -350,7 +350,7 @@
             // can render without one, so say so instead of failing with a NullPointerException.
 %>
 <!DOCTYPE HTML>
-<html>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
     <meta charset="UTF-8">
     <title><fmt:message key="oscarMDS.segmentDisplay.msgUnreadable"/></title>
@@ -457,7 +457,7 @@ if (securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", demoI) && is
 %>
 <!DOCTYPE HTML>
 
-<html>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">

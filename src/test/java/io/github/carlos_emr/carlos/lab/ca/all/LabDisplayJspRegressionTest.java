@@ -98,6 +98,20 @@ class LabDisplayJspRegressionTest {
     }
 
     @Test
+    @DisplayName("should declare the language its messages render in on every html element of the lab display")
+    void shouldDeclareNegotiatedLanguage_onEveryHtmlElement() throws IOException {
+        String display = Files.readString(LAB_DISPLAY_JSP, StandardCharsets.UTF_8);
+        // The report page and the unreadable-report page; <html:...> tags are not html elements.
+        long elements = Pattern.compile("<html(?=[\\s>])").matcher(display).results().count();
+        long declared = Pattern.compile(Pattern.quote(
+                "<html lang=\"<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>\">"))
+                .matcher(display).results().count();
+
+        assertThat(elements).isEqualTo(2);
+        assertThat(declared).isEqualTo(elements);
+    }
+
+    @Test
     @DisplayName("should render acknowledgement handler with htmlAttribute encoding in lab display")
     void shouldRenderAcknowledgementHandler_withHtmlAttributeEncodingInLabDisplay() throws IOException {
         assertAcknowledgementHandlerUsesHtmlAttributeEncoding(
