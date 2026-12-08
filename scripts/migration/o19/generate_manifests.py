@@ -2386,26 +2386,88 @@ _BASE_TYPE_RE = re.compile(
     re.I)
 
 
+def _value_list(definition: str, i: int) -> Optional[str]:
+    """The `('a','b')` list of an ENUM or SET declaration that starts at
+    `definition[i]`, after any spaces, spelled the way information_schema's
+    COLUMN_TYPE spells it. Each member keeps its case and inner spaces, and
+    loses its trailing spaces as the server's CREATE TABLE drops them. Each
+    is single-quoted, with `''` for a quote and `\\\\` for a backslash and
+    nothing between members. None when no list this can read starts there.
+
+    The members are values: `'Not Set'` is not `'NotSet'`. carlos-ctl reads
+    the list the same way (o19etl._value_list) and copies an adaptive
+    ENUM or SET only into one whose members match character for character."""
+    n = len(definition)
+    while i < n and definition[i].isspace():
+        i += 1
+    if i >= n or definition[i] != "(":
+        return None
+    i += 1
+    members: List[str] = []
+    while True:
+        while i < n and definition[i].isspace():
+            i += 1
+        if i >= n or definition[i] not in "'\"":
+            return None
+        quote, i, member = definition[i], i + 1, []
+        while True:
+            if i >= n:
+                return None
+            ch = definition[i]
+            if ch == "\\":
+                # a backslash or a quote, escaped; any other escape is not
+                # read, so the column keeps the archive path
+                if i + 1 >= n or definition[i + 1] not in "\\'\"":
+                    return None
+                member.append(definition[i + 1])
+                i += 2
+            elif ch == quote:
+                if i + 1 < n and definition[i + 1] == quote:
+                    member.append(quote)
+                    i += 2
+                else:
+                    i += 1
+                    break
+            else:
+                member.append(ch)
+                i += 1
+        members.append("".join(member).rstrip(" "))
+        while i < n and definition[i].isspace():
+            i += 1
+        if i < n and definition[i] == ")":
+            break
+        if i >= n or definition[i] != ",":
+            return None
+        i += 1
+    return "(" + ",".join("'" + m.replace("\\", "\\\\").replace("'", "''")
+                          + "'" for m in members) + ")"
+
+
 def column_base_type(definition: str) -> str:
     """The type a column definition declares, spelled the way
     information_schema's COLUMN_TYPE spells it: lower-cased, length and
     sign kept, every attribute after them dropped (`int(10) unsigned`,
-    `varchar(255)`, `datetime`).
+    `varchar(255)`, `datetime`). ZEROFILL is spelled as the server spells
+    it, `unsigned zerofill`; an ENUM or SET keeps its members as data
+    (_value_list), and one whose list cannot be read has no type here.
 
     carlos-ctl compares it with the source column's COLUMN_TYPE before it
     copies an adaptive column (adaptive_type_ok), so a same-named column
-    of another type keeps the archive path instead of being converted."""
+    of another type keeps the archive path instead of being converted, as
+    does a column with no type."""
     m = _BASE_TYPE_RE.match(definition)
     if not m:
         return ""
     base = m.group(1).lower()
+    if base in ("enum", "set"):
+        listed = _value_list(definition, m.end(1))
+        return base + listed if listed else ""
     if base == "integer":
         base = "int"
-    length = re.sub(r"\s+", "", m.group(2) or "")
-    if base not in ("enum", "set"):
-        length = length.lower()
-    sign = " ".join(w.lower() for w in (m.group(3) or "").split()
-                    if w.lower() != "signed")
+    length = re.sub(r"\s+", "", m.group(2) or "").lower()
+    words = (m.group(3) or "").lower().split()
+    sign = ("unsigned zerofill" if "zerofill" in words
+            else "unsigned" if "unsigned" in words else "")
     return (base + length + (" " + sign if sign else "")).strip()
 
 

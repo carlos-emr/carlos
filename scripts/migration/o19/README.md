@@ -132,12 +132,16 @@ leaves unfilled, keyed by CARLOS's spelling:
   declaration can hold no value CARLOS's cannot. It decides from the two
   declarations before reading a row:
   - integers: one that holds the whole range (signed into unsigned never,
-    unsigned into signed only when the target is wider);
+    unsigned into signed only when the target is wider; ZEROFILL is
+    unsigned);
   - text: as many characters, with CHAR only from CHAR; for a TEXT target,
     as many bytes once in utf8mb4, counting a source in a character set
     other than utf8 or utf8mb4 at four bytes a character;
   - bytes: as many bytes, with BINARY only from the same BINARY;
-  - any other type: the same declaration.
+  - any other type: the same declaration. For an ENUM or SET that means
+    the same members in the same order, each spelled exactly: case and
+    inner spaces are part of a value. `column_base_type` writes the type
+    as the server's COLUMN_TYPE does, members included.
 
   A copied column therefore never meets the width check's refusal, which no
   `--accept` clears. Any other column is archived as before, and the

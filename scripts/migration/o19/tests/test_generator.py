@@ -2105,6 +2105,24 @@ class TestAdaptiveColumnRulings(unittest.TestCase):
                 ("decimal(10, 2) NOT NULL", "decimal(10,2)"),
                 ("tinyint(1) signed DEFAULT 0", "tinyint(1)"),
                 ("bigint(20) unsigned zerofill", "bigint(20) unsigned zerofill"),
+                # ZEROFILL is unsigned, and the server says so
+                ("int(11) zerofill", "int(11) unsigned zerofill"),
+                ("INT(5) ZEROFILL UNSIGNED NOT NULL", "int(5) unsigned zerofill"),
+                ("tinyint zerofill", "tinyint unsigned zerofill"),
+                # an ENUM or SET member is a value: case and inner spaces
+                # stay; the server drops only its trailing spaces
+                ("enum('Not Set','Yes') NOT NULL DEFAULT 'Not Set'",
+                 "enum('Not Set','Yes')"),
+                ("enum('in  side',' lead','trail  ')",
+                 "enum('in  side',' lead','trail')"),
+                ("ENUM ( 'a' , \"b\" ) DEFAULT 'a'", "enum('a','b')"),
+                ("enum('a)b','c,d') COMMENT 'x'", "enum('a)b','c,d')"),
+                ("enum('it''s','it\\'s','a\\\\b')",
+                 "enum('it''s','it''s','a\\\\b')"),
+                ("set('x','y') DEFAULT NULL", "set('x','y')"),
+                # a list this cannot read gives no type, so the column is
+                # archived rather than copied on a guess
+                ("enum(a,b)", ""), ("enum('a\\nb')", ""), ("enum('a'", ""),
                 ("", "")):
             with self.subTest(definition=definition):
                 self.assertEqual(self.gen.column_base_type(definition),
