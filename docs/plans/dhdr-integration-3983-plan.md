@@ -2,10 +2,11 @@
 
 **Status: approved on 2026-12-08, with decisions D1 to D15 as recommended. A third review pass
 after that approval refined D1, D13 and D14; a fourth, made with the first code, refined D1
-and D13 again; and a fifth refined D1, D5, D12 and D13 and one default behind D11 (see "Third
-pass, after approval", "Fourth pass, with the first code" and "Fifth pass, with the ONE ID
-extension under way" below). Implementation follows the delivery sequence in section 17;
-step 1 is built and step 2 is partly built.**
+and D13 again; a fifth refined D1, D5, D12 and D13 and one default behind D11; and a sixth
+reversed one of the fifth's changes to D1 and refined D5 and D13 (see "Third pass, after
+approval", "Fourth pass, with the first code", "Fifth pass, with the ONE ID extension under
+way" and "Sixth pass, with the ONE ID extension built" below). Implementation follows the
+delivery sequence in section 17; steps 1 and 2 are built.**
 
 This plan covers the Digital Health Drug Repository (DHDR) viewer for Ontario: searching a
 patient's dispensed-drug and pharmacy-service history through the ONE Access Gateway, the five
@@ -142,6 +143,37 @@ Direct ONE ID user with more than one facility could never finish choosing a fac
 because one update statement named a column the grant does not have. It is fixed, with
 tests, in the same commit as the persistence corrections.
 
+### Sixth pass, with the ONE ID extension built
+
+Three more independent reviews followed: one of the plan against the code and the
+specifications, one of the ONE ID code, one of the persistence code. They found one
+blocker, eight things that should be fixed and seventeen smaller ones. Each was checked
+against the code or the specification text first; all held, and all are dealt with here
+or in the code. One change made in the fifth pass is reversed, and D5 and D13 are refined;
+say so if you want any of them as first worded.
+
+| Area | The plan said | What is true, and what the plan now does |
+|---|---|---|
+| Who chooses the organisation (D1) | With the gateway on, the organisation the token names is the grant's, and CARLOS's own picker is not shown | That had ONE ID's picker make the choice for a user with several organisations. OntarioMD's SSO03.01 says the EMR must use its own, and that Ontario Health's picker "is not an acceptable implementation"; SSO03.03 requires CARLOS's prompt. Now CARLOS chooses and the token confirms: no request for the gateway's token leaves without naming an organisation, and a grant keeps a gateway token only if the token names that organisation. Two things follow for users. A session opened with ONE ID holds no gateway token until its first "Connect ONE ID", because a sign-in cannot name an organisation. And a connect by a user with several organisations, naming none, makes two trips to ONE ID with CARLOS's picker between them. A registration with the broker as selection source can no longer enable the gateway. Built and tested (sections 3.2, 3.3, 6.5, 7, 12, 16.2 and 18). |
+| Time limits while the viewlet is open | "CARLOS sets no time limit of its own" | CARLOS does not time the viewlet, but the user's session still ends for inactivity, and work inside the viewlet is not activity CARLOS can see: fifteen minutes by default for a session opened with ONE ID, sixty for a password session. The viewlet window now says when, with a **Stay signed in** button. The time left on the ONE ID connection, and the minimum needed to start an override, are measured against the earliest of the grant's four limits and no longer the token alone (sections 4.3, 6.4, 6.5, 7 and 12). |
+| A reply larger than CARLOS accepts | Shown as "not responding, try again" | Trying again fails the same way every time. DHDR searches now pass the 4 MiB ceiling in place of the 1 MiB default, the gateway client reports an over-size reply with a reason of its own, and the user is told to narrow the period (sections 7, 12 and 13). |
+| A 5xx from the context service | "CMS publishes no 5xx reply of its own" | It publishes 500 on every transaction page and in the developer guide. A 5xx is still sent again, because an event is safe to repeat; after the last attempt, one that carries a CMS error is reported as the service's answer, with its code (sections 3.2, 6.2 and 12). |
+| Opening a patient over one left open | Confirmed: the new `Patient-open` overwrites the patient | The published rule covers duplicate events only, and the developer guide requires a close first. It is now an open item, and a refused `Patient-open` is followed by one more attempt at the outstanding close, with a new connection as the way out (sections 3.3, 6.2 and 12). |
+| The record of an open consent session (D5, D13) | Kept on the context-session row of the ONE ID grant | That row is deleted with its grant a day after the grant expires, so a session nobody came back to lost its only marker and was never recorded as lapsed. The override row, which is never deleted, is now the record. It also lets the database refuse a second open session for one user, and a second decision for one blocked search, which the earlier tables could not (sections 6.2, 8, 9 and 15). |
+| A blocked viewlet origin | "Recorded with the attempt" | The attempt had no column for it. It has one now (sections 6.4 and 9). |
+| Smaller corrections | | The reconnect form's field is `returnDestination`; the account page's own form sent a field nothing read. Firewall reply rules name their two administration pages, the consent report for both methods. Section 3.3 has twelve items, not eight. The access token is cleared at eleven places, not ten. The privilege names have a class, `DhdrPrivileges`, and a test. The round-trip tests do not catch two swapped columns; the contract test now does. |
+
+The ONE ID code review also led to changes outside the organisation choice, all built and
+tested (section 7): the gateway client's second look at a grant under its dispatch lock
+now gives the same reasons as the first; an unreadable organisation claim in the access
+token counts as no organisation, without falling back to the ID token; a malformed
+viewlet-origin list allows no origin, without stopping the application; the ONE ID account
+page shows a connection only while it can be used, with the organisation's friendly name
+and a switch link; three refusals have a message of their own; and the authority
+administration page refuses one organisation entered twice in two notations, has a
+Deactivate button, and on deactivation ends only that provider's connections, where it
+ended every provider's under the organisation.
+
 ---
 
 ## 1. Scope
@@ -175,12 +207,13 @@ tests, in the same commit as the persistence corrections.
 ## 2. Decisions
 
 All fifteen were approved as recommended on 2026-12-08. The third pass then refined the
-wording of D1, D13 and D14, the fourth refined D1 and D13 again, and the fifth refined D1,
-D5, D12 and D13; the header lists what changed in each.
+wording of D1, D13 and D14, the fourth refined D1 and D13 again, the fifth refined D1,
+D5, D12 and D13, and the sixth changed D1 once more and refined D5 and D13; the header
+lists what changed in each.
 
 | # | Decision | Recommendation | Reason |
 |---|---|---|---|
-| D1 | Extend the ONE ID foundation | Yes, as section 7 lists: capture `toolbar`, `authzid` and the `rid` claim; store them encrypted on the grant; send `_profile`; add the settings fields the gateway needs (mTLS key alias and password, origin, scopes, resource profiles, subscribed products); add four gateway request options; and make a ONE ID reconnect usable (which grant the gateway uses, with logout, disconnect and the account page following the same grant; a return destination; the authority picker). With the gateway on, the organisation the token names becomes the grant's organisation. | Without each of these DHDR either cannot be sent, cannot open the consent viewlet, stops working ten minutes after sign-in, or can act under one organisation while recording another. All but two add to the foundation. The grant choice and the token's organisation each correct a defect; neither loosens a check, and the second adds one. |
+| D1 | Extend the ONE ID foundation | Yes, as section 7 lists: capture `toolbar`, `authzid` and the `rid` claim; store them encrypted on the grant; send `_profile`; add the settings fields the gateway needs (mTLS key alias and password, origin, scopes, resource profiles, subscribed products); add four gateway request options; and make a ONE ID reconnect usable (which grant the gateway uses, with logout, disconnect and the account page following the same grant; a return destination; the authority picker). With the gateway on, CARLOS chooses the organisation and the token must confirm it (sixth pass; the fifth had the token choose). | Without each of these DHDR either cannot be sent, cannot open the consent viewlet, stops working ten minutes after sign-in, or can act under one organisation while recording another. All but two add to the foundation. The grant choice and the way a grant's organisation is chosen each correct a defect; neither loosens a check, and the second adds one. |
 | D2 | Default query shape | The current Ontario Health search (`Bundle?composition.patient.identifier=…`, capability statement dated 2025-03-12). Two older published shapes stay selectable by an administrator. | OntarioMD's 2023 text names the endpoint `MedicationDispense`; Ontario Health has since published two newer shapes. The endpoint value has no default: Ontario Health supplies it at onboarding. |
 | D3 | Privileges | Clinical use, including the consent decision: `_rx` read, checked against the patient, plus `_oneid.use` (enforced by the gateway). New `_admin.dhdr.config` and `_admin.dhdr.audit`. Saving a personal default: `_pref` write. | Matches how the Rx module is guarded. The override itself is authorised by Ontario Health inside the viewlet under the user's own ONE ID. Stricter alternative: require `_rx` write to choose Continue. |
 | D4 | New packages | `integration.dhdr` and `integration.cms`. | CMS is a separate provincial service with its own logging requirement (CM07.01) and will be needed by DHIR and other viewlets. |
@@ -241,11 +274,24 @@ D5, D12 and D13; the header lists what changed in each.
 - The organisation in a token. The access token's `uao` claim is mandatory and holds a
   single value; the ID token's is optional (OIDC specification). The developer guide says
   the organisation "can be retrieved by parsing through the access_token or id_token values
-  in the token response". When the client sends no `uao` with its authorisation request,
-  ONE ID passes on the user's only organisation, or asks the user to choose among several.
-- CMS processes events in the order they arrive and always overwrites the resources an
-  event sends, so repeating an event does no harm; and its published replies to an event
-  are 200, 204, 400, 404 and 405.
+  in the token response".
+- Who chooses the organisation. The OIDC specification (section 3.3) gives three rules: a
+  `uao` sent with the authorisation request is checked and used; with none sent and one
+  organisation, that one is passed on; with none sent and several, "the ONE ID OIDC Service
+  will request the user to select one", a picker it offers "when it is not managed by the
+  client". The sequence diagram shows both ways: the client's own picker (an identity
+  request, the list of organisations, the client's choice, then the request for the access
+  token), and one request when the client has settled the organisation ahead of time.
+  OntarioMD's Federation ID and SSO requirements decide between them for an EMR: the EMR
+  holds each user's organisations with friendly names (SSO03.01, SSO03.02), prompts from
+  them itself (SSO03.03) and sends the choice with the request (SSO03.04), and "Leveraging
+  the OH UAO Picker is not an acceptable implementation" (SSO03.01).
+- CMS processes events in the order they arrive, and "for duplicate events CMS will ALWAYS
+  overwrite the resources that were sent", so repeating an event does no harm. Its
+  published replies are 200, 204, 400, 404, 405 and 500: the response-handling page lists
+  the first five, and the transaction pages and the developer guide add 500. An error reply
+  carries a code and a reason. The developer guide requires that a client switching
+  patients "must first issue a Patient-close event, followed by a Patient-open event".
 
 ### 3.3 Still unconfirmed, to be settled in Ontario Health conformance testing
 
@@ -269,7 +315,10 @@ Each is isolated behind one class and one fixture set, so a correction is a one-
    entirely for an unregulated user, or sent without an identifier as planned;
    whether CMS accepts a new topic with `OH.userLogin` after an organisation switch, where
    the developer guide describes `OH.Organization-change` on the existing topic (section 8
-   says why CARLOS cannot send that event); and one sentence in the guide
+   says why CARLOS cannot send that event); whether CMS accepts a `Patient-open` on a topic
+   where an earlier patient's `Patient-close` could not be delivered (only duplicate events
+   are published as overwriting; section 6.2 says what CARLOS does if it is refused); and
+   one sentence in the guide
    that speaks of "POSTing to the hub.topic url" although its sample and the diagram post to
    the hub address.
 4. **Authorisation:** the scope names Ontario Health registers; which of the three `_profile`
@@ -295,13 +344,18 @@ Each is isolated behind one class and one fixture set, so a correction is a one-
    the form now lives at `https://forms.mgcs.gov.on.ca/en/dataset/014-5056-87`, the proposed
    default. OntarioMD's address for the Exceptional Access Program did not answer; the proposed
    default is the province's current page (section 13). Both are settings.
-9. **A user with several organisations.** What ONE ID and CMS do for such a user has been
-   read, not seen: no test account with two organisations was available. The rule in section
-   7 (the organisation the token names is the grant's organisation) rests on the access
-   token always naming one, as the specification requires. A token that names none leaves
-   the gateway closed for that grant, and the user is told to connect again. Testing must
-   confirm that this never happens to a user who is entitled to DHDR, and that a local
-   authority row holds the identifier exactly as the token writes it (`OID:UPI`).
+9. **Who chooses the organisation.** What ONE ID and CMS do for a user with several
+   organisations has been read, not seen: no test account with two was available. The
+   design in section 7 (CARLOS chooses, the token confirms) rests on three things the
+   specification says and testing must show. An identity-only request never brings up ONE
+   ID's own picker. A second request that names the organisation is answered from the ONE
+   ID session already open, without the user signing in again. And the access token of a
+   request that named an organisation names that organisation. Where the third fails the
+   connection is refused and the user is told so; a clinic would then be unable to use DHDR
+   until it is resolved. ONE ID writes an organisation both as `OID:UPI` and as the UPI
+   alone; CARLOS treats the two as one organisation everywhere it compares, and testing
+   must confirm that ONE ID accepts the notation the administrator entered when it is sent
+   as `uao`.
 10. **How long a consent override takes in the viewlet.** It decides how often the
    ten-minute token expires first (section 6.5). Also unknown: whether CMS would accept a
    `Patient-close` for an earlier topic under a later token of the same ONE ID session.
@@ -310,6 +364,19 @@ Each is isolated behind one class and one fixture set, so a correction is a one-
    preventing two windows, so that the per-user switch of CM06.02 is not required. If it
    does not, the switch and its log entry are a small addition to the user's DHDR
    preferences.
+12. **Two readings of SSO03.03 and SSO03.04 in the existing ONE ID code.** Neither is
+   changed here, and both are put to OntarioMD. First, a user with no organisation
+   assigned: the requirement says the EMR "MUST continue with no assigned UAO value" and
+   "MUST NOT attempt to interact with the Authentication Server or the OAG". With the gateway
+   on, a connect by such a user is refused before anything is sent to ONE ID, which is that
+   rule. A direct
+   ONE ID sign-in by such a user is refused by the existing code after the sign-in, and the
+   user signs in with the CARLOS password instead; whether "continue" requires the ONE ID
+   sign-in itself to succeed is the question. Second, the registration setting
+   `FEDERATION_ENTITLEMENT` lists the organisations in the user's ONE ID token in place of
+   those an administrator assigned. The default, `LOCAL_AUTHORIZATION`, is what the
+   requirement's wording describes ("the configured UAO values in the EMR Offering"), and
+   the operator guide says to use it for DHDR.
 
 Nothing can go live without Ontario Health onboarding, credentials and conformance testing.
 
@@ -323,12 +390,12 @@ They could be read there, but I recommend against it, for four reasons.
   sign-on code as material implementers must not read. DHDR extends that module.
 - The fork is not authoritative. Issue #3983 shows it used the older `MedicationDispense` search
   that Ontario Health has since replaced.
-- Ontario Health's own documents settled all but the eight items above, and those are exactly
+- Ontario Health's own documents settled all but the twelve items above, and those are exactly
   the things conformance testing exists to settle.
 
 If you still want it consulted, the route that keeps the clean-room record intact is the existing
 `/cleanroom-spec` command, run in a separate session that never writes ONE ID or DHDR code and
-produces a written description of those eight items only.
+produces a written description of those twelve items only.
 
 ---
 
@@ -425,7 +492,7 @@ io.github.carlos_emr.carlos.integration.dhdr
   support/     static utilities (URIs, messages, date formats, redaction)
   model/       JPA entities
   dao/         one DAO per entity
-  config/      privilege names
+  config/      DhdrPrivileges: the two security object names
 io.github.carlos_emr.carlos.integration.cms
   service/  dto/  model/  dao/  support/
 ```
@@ -462,7 +529,9 @@ written to the database.
 step is still the user's current one; a page with a consent step open asks every 15 seconds
 (section 6.2). It reads one row, writes nothing and sends nothing to the province. It
 carries `autoRefresh=true`, the marker both of CARLOS's idle timers use for a page's own
-polling, so it never keeps an idle session alive. The consent report accepts POST for filtered searches so
+polling, so it never keeps an idle session alive. The same route sent without that marker
+is the viewlet window's **Stay signed in** button (section 6.4): a request the user made,
+which both timers count. The consent report accepts POST for filtered searches so
 a patient's last name never appears in a URL or an access log.
 
 ### 4.4 Class inventory
@@ -513,6 +582,11 @@ a patient's last name never appears in a URL or an access log.
 
 **Support (static, no Spring):** `DhdrFhirSystems`, `DhdrMessages`, `DhdrDisplayDates`,
 `DhdrGenders`, `DhdrRegulatoryBodies`, `DhdrLogRedaction`.
+
+**Configuration (static):** `DhdrPrivileges` in `config/`, holding `ADMIN_CONFIG`
+(`_admin.dhdr.config`) and `ADMIN_AUDIT` (`_admin.dhdr.audit`), as `OneIdPrivileges` does
+for ONE ID. `DhdrPrivilegesUnitTest` checks that each is seeded and granted in the migration
+(section 9).
 
 **Persistence:** entities `DhdrConfig`, `DhdrTransactionLog`, `DhdrConsentOverride`,
 `DhdrViewletAttempt` with one DAO each; in `integration.cms`, `CmsContextSession`,
@@ -764,6 +838,8 @@ sequenceDiagram
 
 - The decision row is written before anything else happens, so Refuse and Cancel are always
   reported even if a later step fails. A reason is recorded for Continue and Refuse (DHDR09.04).
+  One blocked search has one decision: the database refuses a second row for the same
+  search, so a double click or a re-sent request finds the first and continues it.
 - The decision must reference a blocked search. The server checks that the referenced
   `dhdr_transaction_log` row belongs to this user and patient, recorded a consent block, and is
   recent. A browser cannot fabricate an override for another patient.
@@ -775,11 +851,14 @@ sequenceDiagram
   developer guide advises. No acknowledgement means a timeout, a transport failure, or any
   HTTP 5xx. The gateway reports a back end that did not answer within 60 seconds as HTTP
   500, and CARLOS itself waits 60 seconds by default, so which of the two a silent CMS
-  produces is a matter of milliseconds. CMS publishes no 5xx reply of its own to an event
-  (section 3.2), so a 5xx is never its answer; any codes a 5xx body does carry are still
-  logged and shown. A 4xx is an answer, not silence: it is shown and not retried
-  automatically. After either, the user can retry with one click (`dhdr/consentContext`);
-  the decision is not recorded twice.
+  produces is a matter of milliseconds. CMS also publishes a 500 of its own (section 3.2),
+  and the status alone does not tell the two apart, so every 5xx is sent again: an event
+  is safe to repeat. What differs is the report after the last attempt. A 5xx whose body
+  is a CMS error, with a code and a reason, is the service's answer: the page says the
+  provincial context service reported an error and shows the code and reason. A 5xx with
+  no such body is reported as no answer. A 4xx is an answer, not silence: it is shown and
+  not retried automatically. After any of these the user can retry with one click
+  (`dhdr/consentContext`); the decision is not recorded twice.
 - **Time limits.** Each attempt waits for the gateway timeout period, which is the gateway
   profile's read timeout. OntarioMD's specification says the gateway defines every CMS
   timeout and that the EMR waits that period for CMS as for any other service (OAG03.02), so
@@ -804,9 +883,12 @@ sequenceDiagram
 - Missing context data is reported by name and nothing is submitted (CM08.01).
 - **One consent session at a time** per user (decision D13). A session is open from the
   first attempt to send its `Patient-open`, acknowledged or not, until its close is
-  recorded. The open session is looked up by user across all of that user's ONE ID grants,
+  recorded. The decision row is the record of it: while the session is open the row
+  carries the user in a column of its own, which a unique key allows on one row only, and
+  the column is emptied when the close is recorded. The open session is therefore found by
+  user, whatever ONE ID grant it ran under, and the database itself refuses a second one,
   so a reconnect, which creates a new grant, or a second browser cannot open a second one
-  unnoticed. If one is already open when the user chooses Continue, the server refuses,
+  unnoticed, even when two requests arrive together. If one is already open when the user chooses Continue, the server refuses,
   says when the other was started, and offers to close it and continue here. Nothing else
   closes another window's session: a search never does.
 - **Taking over**, in this order. First the other session is marked superseded, in one
@@ -815,11 +897,24 @@ sequenceDiagram
   that session's grant is the one this action is bound to; under any other grant the close
   cannot be sent and is recorded as not sent. Then the new sequence runs, whatever became
   of that close. A close that failed or went unanswered is recorded on the superseded
-  session and named in the answer to the user, and it is not tried again: where the two
-  sessions share a topic the new `Patient-open` overwrites the patient there (section
-  3.2), and where they do not, the old topic is out of reach. The one attempt is the
-  request's first call, so the time budget never refuses it. A retry of the new sequence
-  finds the other session already superseded and does not send its close again.
+  session and named in the answer to the user. Where the two sessions do not share a
+  topic, the old topic is out of reach and the close is not tried again. Where they do,
+  the new `Patient-open` arrives at a topic that may still hold the other patient; what
+  CMS does with it is not published (section 3.3, item 3), and the next rule says what
+  CARLOS does if it is refused. The one attempt is the request's first call, so the time
+  budget never refuses it. A retry of the new sequence finds the other session already
+  superseded and does not send its close again.
+- **A `Patient-open` refused while a patient is still open.** This can follow a take-over
+  whose close failed, and any earlier session on the same topic whose close could not be
+  delivered. The developer guide requires a `Patient-close` before a `Patient-open` when
+  the user changes patient (section 10.2 of the guide). So when a `Patient-open` is
+  answered with a 4xx, and the user's latest earlier session under the same grant has a
+  close that was not sent or not acknowledged, CARLOS sends that `Patient-close` once
+  more and then the `Patient-open` once more, while the time budget covers both calls. A
+  close acknowledged this way is recorded on the earlier session. If the second
+  `Patient-open` is refused too, or there is no such earlier session, the page shows the
+  service's code and reason with two buttons: Try again, and Connect ONE ID. The second
+  does not depend on CMS: a new grant has a new topic, which holds no patient.
 - **The other window closes.** The page announces a take-over on a `BroadcastChannel`, as
   the logout broadcast does, so another window in the same browser closes its viewlet at
   once. A window in another browser cannot hear that. Every page with a consent step open,
@@ -840,7 +935,11 @@ sequenceDiagram
   override.
   One case needs no offer: a session opened more than eight hours ago is recorded as
   lapsed, with its close not sent, because Ontario Health has cleared that context by then
-  (developer guide, section 13.1).
+  (developer guide, section 13.1). The lapse is written when the user next starts a
+  consent step. Until then the consent report shows such a row as lapsed from its opening
+  time, so the report is right even if the user never comes back. Nothing here depends on
+  the ONE ID grant still existing: grants are deleted a day after they expire, and the
+  decision row is never deleted.
 - **An organisation switch in another window.** The developer guide requires an open viewlet
   to be closed and relaunched when the user switches organisation. The authority picker
   therefore announces each submission on a `BroadcastChannel`. A DHDR page with a viewlet
@@ -862,7 +961,7 @@ sequenceDiagram
 - `Patient-close` is sent for every consent session whose `Patient-open` was sent, whatever
   the outcome and whether or not the viewlet was opened (CM06.03). The guide requires it to
   carry the Patient resource of the chart being closed, so it is rebuilt from the patient
-  number recorded on the context session; this also covers a take-over and a close that
+  number on the decision row; this also covers a take-over and a close that
   happens later. It can only be sent on one of the user's own requests, and only under the
   grant the session was opened with, because the gateway needs that grant's live token. It
   is tried again on silence like any other event, but only while the time budget still
@@ -906,22 +1005,43 @@ and anything else is dropped and counted. The viewlet's free text is never sent 
 the request firewall is never given text CARLOS did not write on that route, and none is
 stored.
 
-### 6.4 When the viewlet does not load (VF05.01, VF06.01)
+### 6.4 Loading the viewlet, and time limits while it is open (VF04.02, VF05.01, VF06.01)
 
 - The page waits for the frame's `load` event for the gateway timeout period. Each launch is one
   attempt, recorded in `dhdr_viewlet_attempt` with the time, the viewlet address (origin and
   path only), the user, the status and any return codes.
 - If the frame has not loaded in that time, or the browser reports that the page's own
   enforced frame policy blocked it (section 10), the page reloads it: three attempts in
-  total. A blocked origin is recorded with the attempt. A report raised under a report-only
+  total. A blocked origin is recorded with the attempt, in a column of its own (the
+  origin only, never a path or a query string), so an administrator can see which origin
+  to allow. A report raised under a report-only
   policy, which the packaged web server sends with every page, is not a block and is
   ignored.
 - If all three fail, the user is told the viewlet could not be opened, the operation is
   cancelled, and `Patient-close` is sent.
-- Once the frame has loaded, CARLOS sets no time limit of its own (VF04.02). A cross-origin
-  frame cannot be inspected, so "Reload" and "Close" stay available to the user throughout.
-  If the viewlet later navigates to an origin the page does not allow, the browser reports
-  that block too; it is recorded and shown, and the user chooses between the two buttons.
+- Once the frame has loaded, CARLOS does not time the viewlet and waits for its result
+  (VF04.02). A cross-origin frame cannot be inspected, so "Reload" and "Close" stay
+  available to the user throughout. If the viewlet later navigates to an origin the page
+  does not allow, the browser reports that block too; it is recorded and shown, and the
+  user chooses between the two buttons.
+- **CARLOS's inactivity sign-out still applies.** The user's CARLOS session is ended after
+  a time without activity, and work inside the viewlet is not activity CARLOS can see: the
+  frame belongs to another origin and sends CARLOS nothing, and the page's own polls are
+  marked so that they do not count (section 4.3). Two limits apply to every session: the
+  general one (`INACTIVITY_LIMIT_MINS`, 60 minutes by default) and the container's session
+  timeout behind it. A session opened with ONE ID has a third, the ONE ID profile's idle
+  limit, 15 minutes by default. When one passes, the next poll finds the session ended.
+  The logout handling then closes the DHDR window and the viewlet with it, `Patient-close`
+  is not sent, and the consent session stays recorded as open until the user's next
+  override or the eight-hour lapse (section 6.2).
+- So that this is not a surprise, the viewlet window shows from the start when the user
+  will be signed out for inactivity, with a **Stay signed in** button, and the notice
+  becomes a warning two minutes before that time. The server gives the page the shortest
+  limit that applies to the session; the page counts from its own last request that was
+  the user's, so activity in another CARLOS window can only make the real time later than
+  the one shown. The button sends `dhdr/consentSession` without the polling marker, which
+  every timer counts, and the count starts again. Nothing extends the session by itself:
+  an open viewlet with nobody at the screen must not keep a session alive.
 
 ### 6.5 Access-token lifetime
 
@@ -931,15 +1051,30 @@ gateway calls once the token has expired. A reconnect creates a new grant.
 - A search with no usable grant returns "connect ONE ID" with a button, and the server keeps a
   note of the pending search (patient number and period only) in the user's HTTP session for 15
   minutes.
-- The button posts the existing `oneId/connect` form in the same window, naming a new return
-  destination, `DHDR_RESUME`. When the session already holds a ONE ID grant with an
-  organisation, the form also names that organisation as `uao`, so ONE ID issues the new
-  token for the organisation the user already had and does not ask again. The foundation
-  treats a connect that names an organisation as a switch to it, and completes it only if
-  the returned token names that organisation (section 7). When ONE ID sends the user back,
-  `dhdr/resume` checks the user's access to that patient again and reopens the DHDR page
-  with the saved period, where the search runs as on any open. With no note left, it says
-  ONE ID is connected and asks the user to reopen DHDR from the chart.
+- The button posts a form to the existing `oneId/connect` route in the same window. Its
+  `returnDestination` field names a new return destination, `DHDR_RESUME`. That is the
+  field `OneIdConnect2Action` reads; a destination it does not know, or a field under any
+  other name, falls back to the ONE ID account page without an error, so the browser check
+  asserts that a reconnect ends on `dhdr/resume`. (The account page's own form sent a
+  field called `returnTo`, which nothing read; this change removes it.) When the session
+  already holds a ONE ID grant with an organisation, the form also names that organisation
+  as `uao`, so the new token is for the organisation the user already had and nobody is
+  asked again. The foundation completes a connect that names an organisation only if the
+  returned token names it (section 7). When ONE ID sends the user back, `dhdr/resume`
+  checks the user's access to that patient again and reopens the DHDR page with the saved
+  period, where the search runs as on any open. With no note left, it says ONE ID is
+  connected and asks the user to reopen DHDR from the chart.
+- **The first connect of a session.** A session opened with a password holds no ONE ID
+  grant, and one opened with ONE ID holds no gateway token: a sign-in cannot name an
+  organisation, and CARLOS never asks for the gateway's token without naming one (section
+  7). Either way the first DHDR search answers "connect ONE ID". A session opened with ONE
+  ID already has its organisation, so its connect names it and is one trip to ONE ID,
+  where the user is already signed in. In a password session a user with one organisation
+  makes one trip. A user with several makes two: the first signs the user in, CARLOS's own
+  picker then asks which organisation (SSO03.03), and the second trip names the choice and
+  normally shows the user nothing. A user with no organisation in CARLOS is refused before
+  anything is sent to ONE ID (SSO03.04); the ONE ID status page says that no organisation
+  is assigned and to contact the clinic administrator.
 - The same window is used on purpose. CARLOS pages are served with
   `Cross-Origin-Opener-Policy: same-origin` (one unrelated page excepted), so a page cannot
   watch a second window that has been to ONE ID and back, and the ONE ID account page sends no
@@ -956,9 +1091,16 @@ gateway calls once the token has expired. A reconnect creates a new grant.
 - A grant whose token did not name the grant's organisation is refused by the gateway with
   a reason of its own (section 7). The page shows the same "connect ONE ID" button; the
   reconnect then asks for that organisation by name.
-- Before starting the consent sequence the server requires a minimum of remaining token life
-  (configurable from 90 to 480 seconds, 300 by default). Below that it asks the user to
-  reconnect first. The lower limit is longer than one whole gateway call (section 5.1).
+- **How long a connection can still be used.** The gateway refuses a grant at the earliest
+  of four limits: the access token's expiry, the grant's idle limit, its absolute limit
+  and the end of the ONE ID session. The launch context therefore carries that earliest
+  time (`usableUntil`, section 7), and DHDR uses it wherever it speaks of time left. The
+  token's expiry is normally the earliest, but a step-up grant's idle limit is fixed when
+  the grant is created (the ONE ID profile's idle limit, 15 minutes by default), so with
+  that setting under ten minutes the grant ends before its token does.
+- Before starting the consent sequence the server requires a minimum of remaining usable
+  time (the setting "minimum token life": 90 to 480 seconds, 300 by default). Below that it
+  asks the user to reconnect first. The lower limit is longer than one whole gateway call (section 5.1).
 - **The viewlet can outlast the token.** The token lasts ten minutes from the moment ONE ID
   issues it, and the viewlet asks for a consent form that may be printed and signed. An
   override that starts at the default minimum has five minutes in the viewlet, less the
@@ -970,8 +1112,10 @@ gateway calls once the token has expired. A reconnect creates a new grant.
   after the reconnect it runs under the new grant, and because the reconnect asks for the
   same organisation, and the temporary unblock belongs to the organisation at DHDR, it
   shows the results. So that neither is a surprise, the viewlet window shows the time left
-  on the ONE ID connection and, once it has run out, says that seeing the results will
-  need a reconnect. How often a real override takes longer than the token is not known
+  on the ONE ID connection, counted to `usableUntil`, and, once it has run out, says that
+  seeing the results will need a reconnect. This is a second count beside the inactivity
+  one (section 6.4), and **Stay signed in** does not move it: nothing renews a token. How
+  often a real override takes longer than the token is not known
   (section 3.3). It is the main cost of having no token renewal (decision D11), and an
   administrator who meets it often can raise the minimum to 480 seconds.
 - A new grant has no hub topic; the next override creates one.
@@ -981,22 +1125,28 @@ gateway calls once the token has expired. A reconnect creates a new grant.
 ## 7. ONE ID foundation extension
 
 Every change but two adds to the foundation. The exceptions are which grant the gateway uses
-and which organisation a grant carries; each corrects a defect.
+and how a grant's organisation is chosen; each corrects a defect. Everything in the table is
+built and tested except the one row marked "with the DHDR pages", which is built with the
+page that uses it.
 
 | Change | Detail |
 |---|---|
-| Gateway grant choice | `OneIdGrantEnforcementService.verifyActiveGrantForGateway` looks only at the Direct ONE ID Login grant when the session has one. Once that grant's token expires, a reconnect stores a new step-up grant that is never used, so the gateway stays closed until the user signs out. The change: the session's step-up grant is used whenever the session holds one, and the direct grant only when it holds none, which is the order `OneIdStepUpService` already uses. The choice depends on what the session holds, never on which grant happens to pass. A session can hold two live grants for different organisations (a direct sign-in followed by a step-up or an organisation switch), so "try one, then the other" would let a call go out under the organisation the user had switched away from as soon as the newer grant expired or was rejected. If the chosen grant fails any existing check, the answer is "connect ONE ID". That includes a step-up grant still waiting at the authority picker, whose handle the foundation puts in the session before the picker is shown: gateway calls are refused with a reason of their own and a link back to the picker, and the direct grant is not used in its place, because the user may already have left its organisation. Finishing the picker, or starting a new reconnect, ends that state. The gateway client gains one check as well: the grant it verifies again under its dispatch lock must be the grant it verified first, or the call is refused. Today it would send the second grant's token and record the first in the audit row. No check is loosened. |
-| The same order outside the gateway | Three other places choose the direct grant first: the ONE ID account page (`OneIdAccount2Action`), disconnect (`OneIdLogoutService.disconnect`) and logout (`Logout2Action`, which hands one grant to `OneIdLogoutService`). Left as they are, a user who signed in with ONE ID and reconnected once would see the first grant's organisation on the account page while the gateway used the second's, and logout or disconnect would end only the first grant. The grant in use would stay active, with its sealed token and launch context, until the expiry sweep. The change: the account page shows the grant the gateway would use, and logout and disconnect end every grant the session holds, each in the way one grant is ended today (status, sealed token cleared, tokens queued for revocation, handle refused from then on). At logout the grant in use, which is the step-up grant when the session holds one, supplies the ID token for ONE ID's end-session request (SSO04.01); the other grant is ended in the store first. Each grant gets the one bounded revocation attempt a logout makes today, three seconds at most, so a logout that holds two grants can take three seconds longer than before. |
-| The token's organisation | A user with several organisations is asked to choose one by ONE ID, which puts the choice in the token, and could then be asked again by CARLOS's own picker, where a different one could be bound to the same grant. The gateway would act under the token's organisation while CARLOS recorded the other. With the gateway on: (1) the organisation the tokens name decides. The access token's `uao` claim is read first, because the specification makes it mandatory and the access token is what the gateway receives; the ID token's optional claim is the fallback; Ontario Health's "Not Authorized" placeholder counts as none; two different names are refused. (2) When the tokens name an organisation the user is authorised for, the grant is created for it and CARLOS's picker is not shown; when they name one the user is not authorised for, the sign-in is refused, as it already is for a registration whose selection source is the broker. (3) The grant records the token's organisation in a new column, `token_uao_upi`. (4) The gateway refuses a grant whose selected organisation is not that one, after every other check, with the reason `ONEID_ORGANISATION_UNCONFIRMED` and a signal to connect again. This covers a token that named no organisation: the grant's organisation is then settled as it is with the gateway off (the user's only one, or CARLOS's picker), and the gateway stays closed until a reconnect, which asks for that organisation by name, returns a token that names it. (5) The picker refuses a choice that differs from a recorded token organisation, and an organisation switch is checked against the same rule. With the gateway off nothing changes, and the grant records no token organisation. The local authority row must hold the identifier exactly as the token writes it (`OID:UPI`); the authority page says so. |
+| Gateway grant choice | `OneIdGrantEnforcementService.verifyActiveGrantForGateway` looks only at the Direct ONE ID Login grant when the session has one. Once that grant's token expires, a reconnect stores a new step-up grant that is never used, so the gateway stays closed until the user signs out. The change: the session's step-up grant is used whenever the session holds one, and the direct grant only when it holds none, which is the order `OneIdStepUpService` already uses. The choice depends on what the session holds, never on which grant happens to pass. A session can hold two live grants for different organisations (a direct sign-in followed by a step-up or an organisation switch), so "try one, then the other" would let a call go out under the organisation the user had switched away from as soon as the newer grant expired or was rejected. If the chosen grant fails any existing check, the answer is "connect ONE ID". That includes a step-up grant still waiting at the authority picker, whose handle the foundation puts in the session before the picker is shown: gateway calls are refused with a reason of their own and a link back to the picker, and the direct grant is not used in its place, because the user may already have left its organisation. Finishing the picker, or starting a new reconnect, ends that state. The gateway client gains one check as well: the grant it verifies again under its dispatch lock must be the grant it verified first, or the call is refused. Today it would send the second grant's token and record the first in the audit row. That second look applies the same rules as the first and gives the same reasons: a grant that has meanwhile gone back to the picker, or whose organisation is unconfirmed, is refused with its own reason, and only the second asks the user to connect again. No check is loosened. |
+| The same order outside the gateway | Three other places choose the direct grant first: the ONE ID account page (`OneIdAccount2Action`), disconnect (`OneIdLogoutService.disconnect`) and logout (`Logout2Action`, which hands one grant to `OneIdLogoutService`). Left as they are, a user who signed in with ONE ID and reconnected once would see the first grant's organisation on the account page while the gateway used the second's, and logout or disconnect would end only the first grant. The grant in use would stay active, with its sealed token and launch context, until the expiry sweep. The change: the account page shows the grant the gateway would use, and only while that grant can still be used (a step-up grant past any of its limits is not shown as a connection; a session opened with ONE ID then shows its own grant). Logout and disconnect end every grant the session holds, each in the way one grant is ended today (status, sealed token cleared, tokens queued for revocation, handle refused from then on). At logout the grant in use, which is the step-up grant when the session holds one, supplies the ID token for ONE ID's end-session request (SSO04.01); the other grant is ended in the store first. Each grant gets the one bounded revocation attempt a logout makes today, three seconds at most, so a logout that holds two grants can take three seconds longer than before. |
+| The organisation: CARLOS chooses, the token confirms | OntarioMD makes the choice of organisation the EMR's own (SSO03.01, SSO03.03): where a user has several, CARLOS must ask, from the organisations CARLOS holds for that user, and Ontario Health's picker "is not an acceptable implementation". ONE ID shows its picker to a request that asks for a health service and names no organisation. The foundation sent exactly that request with the gateway on, and its own picker could afterwards bind a different organisation to the grant than the token named, so the gateway would act under one organisation while CARLOS recorded another. With the gateway on: (1) **No request for the gateway's token leaves without naming an organisation.** A connect settles the organisation before the user leaves for ONE ID: the one the form names, which must be one of the user's, or else the user's only one. A user with none, or naming one that is not theirs, is refused before ONE ID is contacted (SSO03.04). A user with several who named none is sent to ONE ID for identity only (no gateway scopes and no `_profile`), is asked by CARLOS's picker on return, and is then sent a second time, naming the choice. Under `FEDERATION_ENTITLEMENT` the list of organisations arrives with the tokens, so every connect that names none takes the two trips. The grant of the first trip settles the organisation only: its access token is not kept and is queued for revocation at once. (2) **A sign-in with ONE ID never asks for the gateway's token**, because the user is not known until ONE ID has answered. CARLOS settles the session's organisation as it does with the gateway off (the only one, or the picker), whatever the tokens say, and the session holds no gateway token until its first connect, which names that organisation. (3) **The token confirms.** A grant that keeps a gateway token is created only if its tokens name an organisation the user holds, and a request that named one is completed only if the token names the same one. The access token's `uao` claim is read first, because the specification makes it mandatory and the access token is what the gateway receives; the ID token's optional claim is the fallback; Ontario Health's "Not Authorized" placeholder counts as none; a claim that is present and unreadable (a list, or empty text) counts as none without the fallback; two different names are refused. The grant records the token's organisation in a new column, `token_uao_upi`. (4) **The gateway refuses** a grant whose selected organisation is not the recorded one, after every other check, with the reason `ONEID_ORGANISATION_UNCONFIRMED` and a signal to connect again. (5) The picker refuses a choice that differs from a recorded token organisation, and an organisation switch is checked against the same rule. The picker's list of choices comes from one method, `OneIdUaoService.eligibleOptions`, which the account page uses too. (6) A profile that registers the broker as the selection source cannot enable the gateway; the validator says why. With the gateway off nothing changes, and the grant records no token organisation. The two published notations of an organisation (the bare identifier, and the identifier after its OID and a colon) are compared as one, and the request carries the notation the administrator entered. Section 3.3, item 12, lists what this leaves open. |
 | Return to DHDR | `OneIdReturnDestination` gains `DHDR_RESUME` (`/dhdr/resume`). The list stays closed, so the return address is still never taken from the request. |
-| Return after the authority picker | A user with more than one authority is sent to the picker, and `OneIdUaoSelect2Action` then always redirects to the ONE ID account page. The change: when the callback sends the user to the picker it keeps the attempt's destination name in the session, together with the pending grant's handle hash and a 15-minute expiry. The picker's last redirect uses it only for that grant and within that time, and otherwise goes to the account page. Every outcome of a picker submission removes it, including those that go elsewhere (an error, or a fresh sign-in for an organisation switch), and an exception on the way removes it in a `finally` block. Showing the picker does not remove it, since the user has yet to choose. A later, unrelated use of the picker cannot be sent to DHDR by an abandoned reconnect: by then the kept destination names another grant, or has expired. |
-| Capture launch parameters | `OneIdTokenExchangeClient` reads `toolbar` and `authzid` from the token response; `OneIdTokenValidator` keeps the validated ID token's `rid` values. A new static `OneIdToolbarParser` reads both published toolbar layouts and bounds what it keeps (64 entries, 2,048 characters a value, 32 `rid` values); an entry it cannot use is dropped, and nothing in these values can fail a sign-in. They travel in a new record `OneIdLaunchParameters` whose `toString` is redacted. `TokenExchangeResult` gains one component and `OneIdVerifiedTokens` two (the launch parameters and the access token's organisation), each with a compatibility constructor; `OneIdVerifiedTokens` has none today and seven call sites. |
-| Store them | New nullable column `oneid_browser_grant.encrypted_launch_context`, sealed with the existing `{ONEID1}` cipher and bound to the grant. Written by a new static `OneIdSealedLaunchContext` at the two places a grant is created, only when the gateway is enabled and only beside an access token; a value too large for the column is not stored, with a warning. Cleared wherever the access token is cleared: the entity setter (a plain assignment today, called with null at ten places) also clears it, and the seven bulk update statements in the grant DAO are extended. |
-| Read them | New `OneIdLaunchContextResolver`: for a verified live grant, returns a `OneIdLaunchContext` holding the grant's id, its organisation and organisation name, the toolbar values, `authzid`, the `rid` values and the token's expiry. A stored value that cannot be opened gives no context and one error line, never a partial one. Toolbar lookup is by configured key, case-insensitive, because OntarioMD writes `PCOI_url` and the developer guide writes `pcoi_url`. Declared in `applicationContextOneId.xml` with explicit references. |
+| Return after the authority picker | With the gateway off, a user with more than one authority is sent to the picker, and `OneIdUaoSelect2Action` then always redirects to the ONE ID account page. The change: when the callback sends the user to the picker it keeps the attempt's destination name in the session, together with the pending grant's handle hash and a 15-minute expiry. The picker's last redirect uses it only for that grant and within that time, and otherwise goes to the account page. Every outcome of a picker submission removes it, including those that go elsewhere (an error, or a fresh sign-in for an organisation switch), and an exception on the way removes it in a `finally` block. Showing the picker does not remove it, since the user has yet to choose. A later, unrelated use of the picker cannot be sent to DHDR by an abandoned reconnect: by then the kept destination names another grant, or has expired. |
+| Capture launch parameters | `OneIdTokenExchangeClient` reads `toolbar` and `authzid` from the token response; `OneIdTokenValidator` keeps the validated ID token's `rid` values. A new static `OneIdToolbarParser` reads both published toolbar layouts and bounds what it keeps (64 entries, 2,048 characters a value, 32 `rid` values); an entry it cannot use is dropped, and nothing in these values can fail a sign-in. They travel in a new record `OneIdLaunchParameters` whose `toString` is redacted. `TokenExchangeResult` gains one component and `OneIdVerifiedTokens` three (the launch parameters, the access token's organisation, and whether that claim was present but unreadable), with compatibility constructors; `OneIdVerifiedTokens` has none today and seven call sites. |
+| Store them | New nullable column `oneid_browser_grant.encrypted_launch_context`, sealed with the existing `{ONEID1}` cipher and bound to the grant. Written by a new static `OneIdSealedLaunchContext` at the two places a grant is created, only when the gateway is enabled and only beside an access token; a value too large for the column is not stored, with a warning. Cleared wherever the access token is cleared: the entity setter (a plain assignment today, called with null at eleven places) also clears it, and the seven bulk update statements in the grant DAO are extended. |
+| Read them | New `OneIdLaunchContextResolver`: for a verified live grant, returns a `OneIdLaunchContext` holding the grant's id, its organisation and organisation name, the toolbar values, `authzid`, the `rid` values, the token's expiry and `usableUntil`: the earliest of the token's expiry and the grant's idle, absolute and ONE ID session limits, which is when the gateway stops accepting the grant (section 6.5). A stored value that cannot be opened gives no context and one error line, never a partial one. Toolbar lookup is by configured key, case-insensitive, because OntarioMD writes `PCOI_url` and the developer guide writes `pcoi_url`. Declared in `applicationContextOneId.xml` with explicit references. |
 | Send `_profile` | New registration-profile field `approvedResourceProfiles`. `OneIdAuthorizationFlowService` adds `_profile` under the same condition as the gateway scopes. DHDR needs one value. The specification shows only a single value in the request, so if several are ever configured the separator (a space, as for scopes) must be confirmed first. `aud` is not sent; the specification makes the gateway the default. |
 | Settings screen | `admin/oneId/settings` cannot switch the gateway on today: enabling it requires the gateway mTLS key alias, and the page has no field for it. The action already reads `gatewayMtlsKeyAlias`, `gatewayMtlsKeystorePassword`, `gatewayBaseOrigin` and `registeredGatewayScopes`; the page sends none of them. This change adds those four fields, plus resource profiles and subscribed gateway products with their four-part versions. The validator checks each. The action leaves a field unchanged when it is submitted blank; the resource-profile field is the one exception, where a submitted empty value clears it, because the step for going back a release (below) depends on being able to clear it. The identity fields the page also omits are filled from the chosen environment and are left alone. |
-| Gateway request options | `targetOrigin(String)`: send to this origin instead of the profile's, accepted only if it is in the server-owned `oneid.gateway.allowedOrigins`; the audit row records the origin used. `retainErrorBody(boolean)`: keep the body of a response that is not 200, 201 or 204, at both places it is discarded today (the client and `OneAccessGatewayResponse`); the body is still withheld when the call's audit row could not be completed, so nothing received is handed on unaudited. `maxResponseBytesOverride(Integer)`: this call's response limit in place of the configured one (1 MiB by default), whether higher or lower, never past the existing 4 MiB ceiling. `requireGrantId(Long)`: send only under this grant; when the session's grant is a different one the call is refused before dispatch with `GATEWAY_GRANT_CHANGED`, and when the grant changes between the first check and the dispatch lock, with `GRANT_CHANGED_BEFORE_DISPATCH`; nothing is sent in either case. DHDR and CMS read the grant once at the start of a user action and bind every call of that action to it. |
-| Viewlet allowlist | `OneIdDeploymentTrustRoots` reads `oneid.viewlet.allowedOrigins`. Its one public constructor has six call sites; a compatibility constructor keeps them compiling. |
+| Gateway request options | `targetOrigin(String)`: send to this origin instead of the profile's, accepted only if it is in the server-owned `oneid.gateway.allowedOrigins`; the audit row records the origin used. `retainErrorBody(boolean)`: keep the body of a response that is not 200, 201 or 204, at both places it is discarded today (the client and `OneAccessGatewayResponse`); the body is still withheld when the call's audit row could not be completed, so nothing received is handed on unaudited. `maxResponseBytesOverride(Integer)`: this call's response limit in place of the configured one (1 MiB by default), whether higher or lower, never past the existing 4 MiB ceiling. A reply over the limit in force used to be reported as a transport failure like any other; it now carries the reason `RESPONSE_TOO_LARGE`, with the body discarded as before, so a caller can tell the user to ask for less instead of to try again. `requireGrantId(Long)`: send only under this grant; when the session's grant is a different one the call is refused before dispatch with `GATEWAY_GRANT_CHANGED`, and when the grant changes between the first check and the dispatch lock, with `GRANT_CHANGED_BEFORE_DISPATCH`; nothing is sent in either case. DHDR and CMS read the grant once at the start of a user action and bind every call of that action to it. |
+| Viewlet allowlist | `OneIdDeploymentTrustRoots` reads `oneid.viewlet.allowedOrigins`. Its one public constructor has six call sites; a compatibility constructor keeps them compiling. A list with an entry that is not a plain `https` origin allows no viewlet origin at all and logs one error naming the property, never the value. It does not stop the application: the trust roots are read at start-up by parts that have nothing to do with viewlets. |
+| Account page | With the gateway on, the ONE ID account page is where a user sees and changes the organisation in use (SSO03.02, SSO03.05). It now shows the organisation's friendly name beside its identifier; a "Switch organization" link to CARLOS's picker, only for a user with more than one organisation; a notice with a link to the picker while a connection is waiting for that choice; and Connect ONE ID for a session opened with ONE ID that holds no gateway token yet. |
+| Status messages | `oneId/status` gave its generic message for three refusals the organisation rules produce. A token that did not confirm the organisation asked for (`UAO_SWITCH_MISMATCH`, `UAO_TOKEN_CLAIMS_DISAGREE`) now says so and asks the user to try again; `UAO_OUTSIDE_FEDERATION_ENTITLEMENTS` says the organisation is not authorised for the account. |
+| Authority administration page | `admin/oneId/uao` is where the organisations of SSO03.01 are kept. Two gaps are closed. It accepted the same organisation twice for one user, once in each notation, which showed the user a picker with two entries for one organisation; a second row in the other notation is now refused, naming the stored one. And an assignment could be deactivated only by re-typing it with a hidden operation; each active row now has a Deactivate button. With that button in reach, a third: deactivating one provider's assignment revoked the ONE ID grants of every provider under that organisation, which signed out colleagues who had signed in with ONE ID. It now revokes that provider's grants only. |
+| Idle limit of a session opened with ONE ID (with the DHDR pages) | `OneIdGrantEnforcementService` gains a read-only method that gives, for the current session, the idle limit that ONE ID enforcement applies to it, or nothing for a session opened with a password. The DHDR page uses it for the sign-out notice of section 6.4. No limit and no check changes. |
 | Picker announcement | The authority picker page, which has no script today, loads one small same-origin script. When the form is submitted it posts a fixed word on a `BroadcastChannel`, so that a page with a provincial viewlet open can close it (section 6.2). The message carries no data, and the picker works unchanged where the browser has no such channel. |
 | Readiness and inventory | `OneIdSchemaReadinessVerifier` requires both new columns. `EncryptedDataCountLoader` gains a probe for the encrypted one. |
 
@@ -1042,7 +1192,7 @@ Three things to know:
 | `CmsResponseParser` | Reads the CMS reply: success, or `status`, `code`, `reason` and `errorCodes`. A reply may have no body. |
 | `CmsRealIdentityParser` | Reads the ONE ID `rid` values into a licence system and number, "not a regulated provider", or "absent". |
 | `ContextManagementService` | `ensureHubTopic`, `userLogin`, `languageChange`, `patientOpen`, `consentTargetChange`, `patientClose`. Bounded retries. Every attempt logged. |
-| `CmsContextSessionPersister`, `CmsContextSessionLoader` | Write and read the topic of each grant, and find a user's open patient context across grants. A row older than its grant is treated as stale and replaced. |
+| `CmsContextSessionPersister`, `CmsContextSessionLoader` | Write and read the topic of each grant and what was last sent on it. A row older than its grant is treated as stale and updated in place, never deleted and inserted again, which the unique key on the grant would refuse within one transaction. Which patient is open is not kept here: that is the caller's record (for DHDR, the consent decision row, section 9). |
 | `CmsContextLogPersister`, `CmsContextLogLoader` | The log, written in its own transaction; paged reading for the administration page. |
 | `dto/`: `CmsUserContext`, `CmsPatientContext`, `CmsEventResult`, `CmsRealIdentity` | The values an event is built from, and what CMS answered. |
 | `CmsEvents`, `CmsIdentifierSystems`, `CmsProfiles` | Event names, identifier systems, profile addresses. |
@@ -1129,9 +1279,9 @@ inserts), because the devcontainer re-runs migrations that touch the security ta
 |---|---|---|
 | `dhdr_config` | Single settings row | `enabled` (default 0), `service_label`, `query_profile`, `endpoint_value`, `fhir_issuer_toolbar_key`, `pcoi_toolbar_key`, `cms_toolbar_key`, `consent_target`, `default_search_mode`, `default_search_days` (120), `default_range_from_days_ago`, `default_range_to_days_ago`, `all_events_from_date`, `page_size`, `max_events`, `search_deadline_seconds`, `min_token_seconds_for_override`, `disclaimer_info_url`, `odb_formulary_url`, `eap_url`, `version` |
 | `dhdr_transaction_log` | DHDR15.01, OAG04.02 | `started_at`, `completed_at`, `ehr_service`, `emr_transaction_id` (`X-Request-Id` sent), `gateway_transaction_id` (`X-Request-Id` returned), `correlation_id` (`X-Correlation-Id`), `ehr_transaction_id` (`X-LobTxId`), `gateway_client_id`, `provider_no`, `demographic_no`, `transaction_type`, `status`, `http_status`, `outcome`, `issues` (every returned code, severity and redacted text), `emr_message`, `search_mode`, `search_from`, `search_to`, `result_count`, `bundle_id`, `document_ids`, `dispense_refs`, `uao`, `support_ref` |
-| `dhdr_consent_override` | DHDR09.04, DHDR13.02, DHDR15.02 | `created_at`, `provider_no`, `demographic_no`, `decision`, `reason`, `search_transaction_id`, `search_mode`, `search_from`, `search_to`, `state`, `hub_topic`, `patient_close_status`, `final_outcome`, `completed_at`, `resubmit_transaction_id`, `resubmit_outcome`, `version` |
-| `dhdr_viewlet_attempt` | VF05.01, VF06.01 | `override_id`, `attempt_no`, `started_at`, `viewlet_endpoint`, `provider_no`, `status`, `return_codes`, `completed_at` |
-| `cms_context_session` | One hub topic per ONE ID grant | `grant_id` (unique), `provider_no`, `hub_topic`, `created_at`, `user_login_at`, `sent_uao_upi`, `sent_app_language`, `open_demographic_no`, `open_override_id`, `patient_opened_at`, `version` |
+| `dhdr_consent_override` | DHDR09.04, DHDR13.02, DHDR15.02 | `created_at`, `provider_no`, `demographic_no`, `decision`, `reason`, `search_transaction_id`, `search_mode`, `search_from`, `search_to`, `state`, `hub_topic`, `grant_id`, `patient_opened_at`, `open_provider_no`, `patient_close_status`, `final_outcome`, `completed_at`, `resubmit_transaction_id`, `resubmit_outcome`, `version` |
+| `dhdr_viewlet_attempt` | VF05.01, VF06.01 | `override_id`, `attempt_no`, `started_at`, `viewlet_endpoint`, `provider_no`, `status`, `return_codes`, `blocked_origin`, `completed_at` |
+| `cms_context_session` | One hub topic per ONE ID grant | `grant_id` (unique), `provider_no`, `hub_topic`, `created_at`, `user_login_at`, `sent_uao_upi`, `sent_app_language`, `version` |
 | `cms_context_log` | CM07.01 | `created_at`, `provider_no`, `service_name`, `action`, `attempt_no`, `hub_topic`, `status`, `http_status`, `error_codes`, `cms_message`, `emr_message`, `x_request_id`, `x_correlation_id`, `x_lob_tx_id`, `gateway_client_id`, `demographic_no`, `support_ref` |
 
 Every table also carries the project's two audit columns, `lastUpdateUser` and
@@ -1146,6 +1296,23 @@ mode "days back" with 120 days and no range; early date 1900-01-01; page size 50
 1,000; search deadline 120 seconds; minimum token life for an override 300 seconds; and the
 three links of section 13.
 
+**Keys the design relies on.** Four unique keys carry rules that a read followed by an
+insert could not, because two requests can read at the same moment:
+
+- `dhdr_consent_override.search_transaction_id`: one decision for one blocked search.
+- `dhdr_consent_override.open_provider_no`: one open consent session for one user. The
+  column holds the user's provider number while the session is open and is null before
+  and after, and a unique key admits any number of nulls.
+- `dhdr_viewlet_attempt (override_id, attempt_no)`: attempt numbers do not repeat.
+- `cms_context_session.grant_id`: one topic for one grant.
+
+Each is declared on its entity as well, so the H2 test schema has it and the refusal is
+tested; a persister answers a refused insert by reading the row that won.
+
+`dhdr_consent_override.grant_id` records the ONE ID grant a consent session ran under, so
+that an earlier session on the same topic can be found (section 6.2). It is a plain
+number with no foreign key, because the decision row outlives the grant.
+
 `cms_context_session` rows are removed with their ONE ID grant (a foreign key with cascading
 delete), because the foundation purges expired grants and a stale topic must never be reused.
 The entity maps `grant_id` as a plain column, as the ONE ID account link does for its own
@@ -1159,9 +1326,10 @@ on a grant made with the gateway off or from a token that named none; section 7)
 single `dhdr_config` row, seeded as above; and the security objects
 `_admin.dhdr.config` and `_admin.dhdr.audit`, granted to the `admin` role in the same way the
 ONE ID migration grants its own (configuration with full rights, audit read-only). The names in
-code are constants, as ONE ID's are. `SecurityObjectSeedContractUnitTest` reads only names
-written out inside a `hasPrivilege(` call, so it would not see them; a DHDR unit test therefore
-checks that each constant is seeded and granted in this migration. Writing the names out
+code are constants in `DhdrPrivileges`, as ONE ID's are in `OneIdPrivileges`.
+`SecurityObjectSeedContractUnitTest` reads only names written out inside a `hasPrivilege(`
+call, so it would not see them; `DhdrPrivilegesUnitTest` therefore checks that each constant
+is seeded and granted in this migration. Writing the names out
 instead would fail that contract test for British Columbia, where these objects are rightly
 not seeded.
 
@@ -1182,6 +1350,17 @@ Notes:
   displayed. Messages returned by DHDR or CMS are length-bounded and have long digit runs
   removed before storage. The one free-text field is the user's override reason, which is shown
   only on the report.
+- **What the persisters must do**, because the tables cannot do it for them. Text that
+  arrives from outside (a hub topic, the gateway's and CMS's header identifiers, the
+  gateway client identifier, returned messages and issue lists) is cut to its column's
+  length before it is stored; production MariaDB would truncate it silently, while the
+  strict mode of development and CI would lose the whole audit row. The settings persister
+  compares the version the form posted with the version it loaded, since Hibernate checks
+  only the latter. No transaction is held across a gateway call: inserting a context
+  session takes a shared lock on its grant row, which the gateway's own 401 handling
+  updates. The consent report reads the search rows of one page in a single query, and a
+  last-name filter that matches more than 500 patients asks for a narrower name instead
+  of building a longer list.
 - Paged queries order by a timestamp and then the identifier, as the generic DAO paging rule
   requires. Each look-up the two log pages make has an index: by time, by user, by patient,
   and by reference (a request identifier, the identifier the gateway returned, or a support
@@ -1189,7 +1368,8 @@ Notes:
 - H2 builds the test schema from the entities, not from this migration. Drift between the two
   is caught by `DhdrEntitySchemaContractUnitTest`, which reads the migration text and
   compares every DHDR and CMS entity with it: one entity per table, every column mapped
-  once, type, length, nullability, defaults and the seed row. The schema contract job, which
+  once and named after its field, type, length, nullability, defaults, the unique keys and
+  the seed row. The schema contract job, which
   needs a MariaDB server, compares the migration with the contract file and never looks at
   the entities (section 15).
 - The WAR needs the migration. The grant's two new columns are read on every grant load, so
@@ -1278,13 +1458,18 @@ Notes:
     the transaction log unreadable whenever it was listed. Rules keyed to route, method,
     status 200 and content type lift the Java, SQL and web-server error-text checks from the
     JSON replies of `dhdr/search`, `dhdr/consentDecision`, `dhdr/consentContext` and
-    `dhdr/viewletOutcome`, and from the two administration pages, following the existing
-    rules for the measurements and tickler replies. Error statuses and every other route
+    `dhdr/viewletOutcome`, and from the two administration pages that show such text:
+    `admin/dhdr/transactionLog` (GET) and `admin/dhdr/consentReport`, for GET and for POST,
+    because a filtered report is a POST. Each existing rule of this kind is keyed to one
+    route and one method, so the report gets one for each method. `admin/dhdr/settings`
+    shows only what an administrator entered and gets none. The rules follow the existing
+    ones for the measurements and tickler replies. Error statuses and every other route
     keep those checks, so a real CARLOS fault is still caught. A `<?` in a message needs no
     rule: escaped in JSON and encoded in a page, it passed.
 
-  New harness cases pin each rule and its edges: the wrong route, method, status or content
-  type stays blocked, and script injection in the reason stays blocked. The engine here is
+  New harness cases pin each rule and its edges, one case for each route and method named
+  above: the wrong route, method, status or content type stays blocked, and script
+  injection in the reason stays blocked. The engine here is
   core rule set 3.3.5; CI runs the same harness on the release's own packages.
 
 ---
@@ -1449,9 +1634,12 @@ never from a status alone.
 | Consent block | The mandated message and the prompt |
 | Temporary unblock in effect | An information notice above the results |
 | No answer within the timeout, or a transport failure | "The DHDR EHR Service is not responding", with the time, a support reference and "try again" |
+| A reply larger than CARLOS accepts (4 MiB for DHDR, section 13) | "The DHDR EHR Service returned more than CARLOS can read at once. Narrow the search period and search again." No "try again": the same search would fail the same way. The reply is discarded and the log row says why. An administrator who sees this often can lower the page size. |
 | Gateway HTTP 500 with no DHDR content | "The DHDR EHR Service could not complete the request", with the time, a support reference and "try again". The gateway uses 500 for a back-end error, a back-end timeout and a token it could not validate, so if it repeats the message also offers reconnecting ONE ID. |
-| The ONE ID token did not name the organisation selected in CARLOS | "Connect ONE ID" with the button, which asks ONE ID for that organisation by name; nothing is sent. If ONE ID then issues a token for another organisation, or for none, the reconnect ends on the ONE ID status page with its reason and a support reference. |
-| The ONE ID token names an organisation the user is not authorised for in CARLOS, or the two tokens name different organisations | The sign-in or reconnect is refused on the ONE ID status page, with the reason and a support reference; the clinic's administrator records the authority or reports the fault |
+| The session holds no gateway token yet: opened with a password, or opened with ONE ID and not yet connected | "Connect ONE ID" with the button; nothing is sent. A user with several organisations is asked which by CARLOS's picker on the way (section 6.5). |
+| The user has no organisation in CARLOS | The connect is refused before anything is sent to ONE ID; the ONE ID status page says that no organisation is assigned and to contact the clinic administrator (SSO03.04) |
+| The ONE ID token does not confirm the organisation CARLOS asked for: it names another, names none, or the two tokens disagree | The connect ends on the ONE ID status page: ONE ID did not confirm the organisation, try again, and give the support reference to the administrator if it repeats. No connection is made. |
+| A grant whose recorded token organisation is not the one selected | "Connect ONE ID" with the button, which asks for that organisation by name; nothing is sent |
 | No usable ONE ID grant, or HTTP 401 | "Connect ONE ID" with the button. If it repeats straight after reconnecting, the message says the clinic's ONE ID registration needs an administrator: the gateway also answers 401 for a missing scope, profile or client. |
 | HTTP 400 | The returned code and description when present; otherwise that the request was rejected and that the clinic's CARLOS administrator should be told, with the support reference. The gateway also uses 400 for token problems, so reconnecting is offered. |
 | HTTP 403, 404, 405 | DHDR is not available with the current settings; the status and support reference; contact the administrator |
@@ -1462,8 +1650,12 @@ never from a status alone.
 | DHDR is enabled but not set up, or a toolbar value, allowed origin or subscribed product is missing | A message naming the missing item and saying that an administrator must fix it; nothing is sent |
 | More events than the configured limit, or the deadline passed | A visible "partial results" warning with the totals, and advice to narrow the period |
 | A CMS event is answered with a 4xx | The CMS code and reason, and **Try again** or **Cancel** |
-| CMS does not acknowledge an event: a timeout, a transport failure or any HTTP 5xx, after the automatic attempts | "The provincial context service is not responding", with the time, any returned code, a support reference and **Try again** or **Cancel**. Cancel, like leaving the page, closes the patient context if it was opened. |
-| The ONE ID token ran out while the viewlet was open | Shown in the viewlet window as it happens. Afterwards: "connect ONE ID" to see the results, and a note that the patient context could not be closed at Ontario Health and will lapse there |
+| `Patient-open` is answered with a 4xx while an earlier patient may still be open on the topic | CARLOS first sends the outstanding `Patient-close` once more and the `Patient-open` again (section 6.2). If that is refused too: the CMS code and reason, with **Try again**, **Connect ONE ID** (a new connection has a new topic) and **Cancel** |
+| CMS answers an event with a 5xx and an error of its own, after the automatic attempts | "The provincial context service reported an error", with the CMS code and reason, the time, a support reference and **Try again** or **Cancel** |
+| CMS does not acknowledge an event: a timeout, a transport failure, or a 5xx with no CMS error in it, after the automatic attempts | "The provincial context service is not responding", with the time, a support reference and **Try again** or **Cancel**. Cancel, like leaving the page, closes the patient context if it was opened. |
+| The ONE ID connection ran out while the viewlet was open | Shown in the viewlet window as it happens. Afterwards: "connect ONE ID" to see the results, and a note that the patient context could not be closed at Ontario Health and will lapse there |
+| The user is about to be signed out of CARLOS for inactivity while the viewlet is open | The viewlet window shows the time and **Stay signed in** from the start, and a warning two minutes before (section 6.4) |
+| The user was signed out for inactivity while the viewlet was open | The window goes to the sign-in page, as every CARLOS window does. At the user's next consent override: when the earlier step was started, and **Close it and continue here**; nothing is offered once eight hours have passed. |
 | This window's consent step was closed from another window | The viewlet is closed; the user is told that the step was continued elsewhere |
 | Another consent step of this user is still open | When it was started, and **Close it and continue here** |
 | A ONE ID organisation choice was started and not finished | That the choice must be finished first, with a link to the picker; nothing is sent |
@@ -1512,6 +1704,12 @@ at onboarding. CARLOS's gateway client refuses a service code with no entry, and
 wants a version of four numbers. Ontario Health's transport specification does not say whether
 CMS is subscribed as its own product, so that entry may simply repeat what onboarding provides.
 
+**Response size:** every DHDR search passes the gateway client's 4 MiB ceiling as its limit
+(`maxResponseBytesOverride`, section 7), in place of the 1 MiB default, because one page of
+fifty dispense records can be large. There is no setting: 4 MiB is the most the client
+accepts. A page larger than that is reported as in section 12, and the page size setting is
+the remedy. CMS calls keep the default.
+
 **Timeouts:** the gateway profile's read timeout is the one timeout for DHDR calls, CMS calls
 and the viewlet load wait (OAG03.02); DHDR has no timeout setting of its own. The settings
 page shows a warning while that timeout is under 60 seconds, the period Ontario Health's
@@ -1541,13 +1739,14 @@ developer notes, the traceability matrix, the known limits), a short DHDR sectio
 | `src/main/resources/spring_jpa.xml` | The two entity packages. There is no test `persistence.xml`; the test context scans the whole tree. |
 | `src/main/resources/applicationContextOneId.xml` | The launch-context resolver bean |
 | `OneIdGrantEnforcementService`, `OneIdReturnDestination`, `OneIdAuthorizationFlowService`, `OneIdUaoSelect2Action` | The reconnect path (section 7): grant choice, the new return destination, and the destination kept across the authority picker |
-| `OneIdAccount2Action`, `OneIdLogoutService`, `Logout2Action` | The same grant order outside the gateway: the account page shows the grant in use; logout and disconnect end every grant the session holds |
-| `OneAccessGatewayClient`, `OneAccessGatewayRequest`, `OneAccessGatewayResponse` | The four request options (the response class is the second place an error body is discarded today), the check that the grant verified under the dispatch lock is the one verified first, and the refusal reason for a grant whose token did not confirm its organisation |
-| `OneIdTokenExchangeClient`, `OneIdTokenValidator`, `OneIdVerifiedTokens`, new `OneIdLaunchParameters`, new `OneIdToolbarParser` | Launch parameters captured from the token response and the validated ID token, and the access token's organisation |
-| `OneIdUaoService`, `OneIdGrantEnforcementService`, `OneIdStepUpService`, `OneIdDirectLoginService`, `OneIdAuthorizationFlowService`, `WEB-INF/jsp/admin/oneid/uao.jsp` | The token's organisation (section 7): resolution, the grant's `token_uao_upi`, the gateway's refusal, the picker's refusal, the switch check, and the hint on the authority page |
-| `OneIdBrowserGrant`, `OneIdBrowserGrantDaoImpl` (done in step 1), `OneIdStepUpService`, `OneIdDirectLoginService`, new `OneIdSealedLaunchContext`, new `OneIdLaunchContextResolver` and `OneIdLaunchContext` | The sealed launch context: cleared with the access token, written at the two places a grant is created, and read for a verified live grant |
+| `OneIdAccount2Action`, `WEB-INF/jsp/provider/oneIdAccount.jsp`, `OneIdLogoutService`, `Logout2Action` | The same grant order outside the gateway: the account page shows the grant in use while it can be used, with the organisation's friendly name, the switch link and Connect ONE ID; logout and disconnect end every grant the session holds |
+| `OneAccessGatewayClient`, `OneAccessGatewayRequest`, `OneAccessGatewayResponse` | The four request options (the response class is the second place an error body is discarded today), the check that the grant verified under the dispatch lock is the one verified first, the refusal reasons that second look gives, the refusal reason for a grant whose token did not confirm its organisation, and `RESPONSE_TOO_LARGE` |
+| `OneIdTokenExchangeClient`, `OneIdTokenValidator`, `OneIdVerifiedTokens`, new `OneIdLaunchParameters`, new `OneIdToolbarParser` | Launch parameters captured from the token response and the validated ID token, the access token's organisation, and whether that claim was unreadable |
+| `OneIdUaoService`, `OneIdGrantEnforcementService`, `OneIdStepUpService`, `OneIdDirectLoginService`, `OneIdAuthorizationFlowService`, `OneIdUaoSelect2Action`, `OneIdRegistrationProfileValidator` | The organisation (section 7): settled before a connect leaves for ONE ID, the identity-only first trip and the second trip from the picker, the token's confirmation, the grant's `token_uao_upi`, the gateway's refusal, the picker's refusal and its one list of choices, the switch check, and the broker selection source refused with the gateway |
+| `OneIdAdminUao2Action`, `WEB-INF/jsp/admin/oneid/uao.jsp`, `OneIdBrowserGrantDao` and its implementation, `OneIdStatus2Action` | One organisation refused in a second notation, the Deactivate button, a deactivation that revokes one provider's grants only, and the three status messages |
+| `OneIdBrowserGrant`, `OneIdBrowserGrantDaoImpl` (done in step 1), `OneIdStepUpService`, `OneIdDirectLoginService`, new `OneIdSealedLaunchContext`, new `OneIdLaunchContextResolver` and `OneIdLaunchContext` | The sealed launch context: cleared with the access token, written at the two places a grant is created, and read for a verified live grant, with the time until which the grant can be used |
 | `OneIdRegistrationProfile`, `OneIdRegistrationProfileValidator` | The resource-profile field, left out of the stored JSON while empty |
-| `OneIdDeploymentTrustRoots` | `oneid.viewlet.allowedOrigins` |
+| `OneIdDeploymentTrustRoots` | `oneid.viewlet.allowedOrigins`, allowing no origin when the list is malformed |
 | `WEB-INF/jsp/provider/oneIdUaoSelect.jsp` and a small script beside it | The picker announces a submission to other windows (section 6.2) |
 | `struts-integration.xml` | Fifteen routes |
 | `HttpMethodGuardFilter` | The slash-named POST-only DHDR routes |
@@ -1590,11 +1789,13 @@ the published profiles; no provincial example file is copied):
   logs.
 - Assemblers: ordering, grouping, group counts, filter values, identity mismatches, totals,
   mandated wording.
-- Consent workflow: decision always recorded; CMS event order; retry only on silence, where
-  silence is a timeout, a transport failure, a gateway 500 with no body and a 5xx with a
-  body, and a 4xx is not; missing context, including a patient with no gender; each
-  viewlet outcome, including one message that carries a success, errors and the cancel code
-  together; attempts logged; the token-life check; the re-query after a success, errors, a
+- Consent workflow: decision always recorded; CMS event order; an event sent again after a
+  timeout, a transport failure and any 5xx, and not after a 4xx; after the last attempt, a
+  5xx with a CMS error in its body reported as the service's answer with its code and
+  reason, and a 5xx without one as no answer; missing context, including a patient with
+  no gender; each viewlet outcome, including one message that carries a success, errors
+  and the cancel code together; attempts logged; the minimum-time check measured against
+  the earliest of the grant's four limits, not the token alone; the re-query after a success, errors, a
   cancel and no report, and none after the window leaving, failed loads or an organisation
   switch; forged or stale search references refused; return codes outside the pattern
   dropped; `Patient-close` recorded as not sent, with the reason, when the session's grant
@@ -1607,7 +1808,16 @@ the published profiles; no provincial example file is copied):
   once when acknowledged, refused, unanswered and under another grant, the new sequence
   running in each case; two take-overs at once, one answered 409; a retry not sending the
   old close again. `dhdr/consentSession`: current, superseded and closed sessions,
-  another user's session refused, and the request not counted as user activity.
+  another user's session refused; the request with the polling marker not counted as user
+  activity by any of the three timers, and the same request without it counted by each.
+- A `Patient-open` refused with a 4xx: with an earlier session under the same grant whose
+  close was not sent or not acknowledged, that close sent once more and the open once
+  more, and the earlier session's record corrected when the close is acknowledged; with no
+  such session, or when refused again, the code and reason shown with Try again and
+  Connect ONE ID; nothing repeated when the time budget does not cover both calls.
+- Reply size: every DHDR search passing the 4 MiB limit; a reply over it shown as "narrow
+  the search period" with no "try again", and logged with its reason.
+- `DhdrPrivilegesUnitTest`: each constant seeded and granted in the migration.
 - Time budget: the first call always runs; a later event starts only with two whole calls
   left and a repeat with one; `Patient-close` is not repeated when that would leave no
   time for the search; no call is given a timeout of its own.
@@ -1627,27 +1837,50 @@ the published profiles; no provincial example file is copied):
   expired; the authority picker forwarding to the kept destination and to the account page
   when none is kept; DHDR reporting "not set up" while step-up mode is off.
 - Consent session scope: a second session refused for the same user under a new grant and
-  from a second browser session; a stale context-session row replaced; the sequence stopping
-  at its time budget.
+  from a second browser session, including when the database refuses the second of two
+  simultaneous requests; a second decision for one blocked search answered with the
+  first; a session whose grant has been deleted still found, offered and, after eight
+  hours, recorded as lapsed; the report showing an unvisited lapsed session as lapsed; a
+  stale context-session row updated in place; the sequence stopping at its time budget.
 - ONE ID extension: launch parameters parsed in both toolbar shapes and sealed, cleared with the
   access token at every site, `_profile` sent only with the gateway scopes, the new settings
   fields validated, `targetOrigin` refused outside the allowlist, error body retained only on
-  request, `maxResponseBytesOverride` raising the limit and never past the ceiling; the
+  request, `maxResponseBytesOverride` raising the limit and never past the ceiling, a reply
+  over the limit carrying `RESPONSE_TOO_LARGE` and no body; `usableUntil` as the earliest
+  of the grant's four limits; a viewlet-origin list with a malformed entry allowing no
+  origin and logging the property's name, never its value; the
   existing loopback mTLS gateway conformance test is extended. The settings page is rendered
   and checked for the four gateway fields, because a binding test passes without them. A
   submitted empty resource-profile value clears the field, the stored JSON then has no such
   member, and the previous profile shape reads it.
-- Token organisation: the access token's claim first, the ID token's as fallback, the
-  placeholder as none, two different names refused; a user with two organisations bound to
-  the one the token names, with no picker; a token organisation the user lacks refused; a
-  token naming none leaving the gateway closed with its own reason and a signal to connect
-  again; the picker refusing another choice; a switch completed when only the access token
-  names the organisation; step-up and direct sign-in recording the token's organisation and
-  the sealed launch context with the gateway on, and neither with it off; the reconnect
-  form naming the session's organisation.
+- The organisation, with the gateway on: a connect naming the user's only organisation
+  without asking; a connect naming the one the form asks for, in either notation, and
+  refused before ONE ID is contacted when it is not the user's or the user has none; a
+  user with several sent for identity only, with no gateway scopes and no `_profile`,
+  then asked by CARLOS's picker, then sent again naming the choice, ending at the
+  destination the connect asked for; the first trip's access token not kept; a sign-in
+  with ONE ID never asking for the gateway's token, settling the organisation in CARLOS
+  whatever the tokens say, and leaving the gateway closed until a connect; a profile with
+  the broker as selection source refused when the gateway is enabled.
+- The token's confirmation: the access token's claim first, the ID token's as fallback,
+  the placeholder as none, a claim that is a list or empty text as none with no fallback,
+  two different names refused; a token naming another organisation than the one asked
+  for, or none, refused with a message of its own on the status page; a grant whose
+  recorded token organisation is not the one selected refused by the gateway with its
+  own reason and a signal to connect again, at the first check and again under the
+  dispatch lock; the picker refusing another choice; step-up recording the token's
+  organisation and the sealed launch context with the gateway on, and neither with it
+  off; the reconnect form naming the session's organisation.
+- Account, status and authority pages: the account page showing the grant in use only
+  while it can be used, the friendly name, Connect ONE ID for a session opened with ONE
+  ID that has no gateway token, the notice while a choice is pending, and the switch
+  link only for a user with several organisations; the three status messages; a second
+  authority row for the same organisation in the other notation refused, the
+  Deactivate button, and a deactivation revoking that provider's grants and leaving a
+  colleague's grant for the same organisation active.
 - Grant choice: a session holding a direct and a step-up grant for different organisations
   uses the step-up grant and never falls back to the other; a call is refused when the grant
-  changes under the dispatch lock; `requireGrantId` refuses another grant; the picker's kept
+  changes under the dispatch lock, without asking the user to connect again; `requireGrantId` refuses another grant; the picker's kept
   destination is used only for its own grant, expires, survives showing the picker, and is
   removed by every outcome of a submission and by an exception; the new
   profile field is absent from the JSON while empty and the previous profile shape still
@@ -1656,10 +1889,16 @@ the published profiles; no provincial example file is copied):
   disconnect each end both, and the account page shows the step-up grant.
 
 **Integration tests** (`@Tag("integration")`, H2): the four DHDR DAOs and two CMS DAOs,
-including paged ordering. Each stores every mapped column with a value of its own and reads
-it back, so a column left out of a mapping, or two swapped, fails. A unit test,
-`DhdrEntitySchemaContractUnitTest`, compares every entity with the migration text (section
-9). In CI the DAO tests also run on a MariaDB server, on a schema built from the entities;
+including paged ordering where two rows share a timestamp. Each stores every mapped column
+with a value of its own and reads it back. That alone would not catch two columns of one
+type mapped to each other's fields, because the value returns through the same mapping. A
+unit test, `DhdrEntitySchemaContractUnitTest`, therefore compares every entity with the
+migration text (section 9): the set of columns, each type, length, nullability and default,
+the unique keys, and the rule that every column is named after its field, which is what
+rules a swap out. The DAO tests also store a second row against each unique key and expect
+the refusal, and a unit test checks that the production persistence unit lists the package
+of every DHDR, CMS and ONE ID entity, which the test context, scanning the whole tree, would
+never notice. In CI the DAO tests also run on a MariaDB server, on a schema built from the entities;
 that lane picks them up by name. The lane that runs DAO tests on the schema Flyway builds
 takes its classes from a list in a workflow file, which this change does not edit (section
 14), so the new DAO tests are not in it until a maintainer adds them.
@@ -1682,8 +1921,9 @@ the viewlet stays open; another frames an origin outside the policy and asserts 
 attempt is counted as blocked. It also asserts the close reported when the window leaves
 the page, with the viewlet open and before it has opened; the viewlet closed on the
 picker's announcement and on a "superseded" answer to the 15-second check; the time left
-on the ONE ID connection shown in the viewlet window; and the reconnect form carrying the
-organisation.
+on the ONE ID connection shown in the viewlet window; the inactivity notice, its warning
+and **Stay signed in** sending a request without the polling marker; the reconnect form
+carrying `returnDestination` and the organisation; and a reconnect ending on `dhdr/resume`.
 
 **Build and policy checks I will run before reporting anything as done:** compile and the unit
 and integration suites for the touched packages; the encoder lint; the i18n parity check; the
@@ -1779,17 +2019,24 @@ test; the encrypted-data inventory tests.
 | OAG03.01 | Gateway response codes identified and reported (section 12). |
 | OAG04.01 | A new `X-Request-Id` for every call, logged, and visible on the transaction log page for both DHDR and CMS calls. The foundation's own gateway log page lists them too. |
 | OAG04.02 | The foundation's gateway log has every item except the client ID (item c). `dhdr_transaction_log` and `cms_context_log` record it for the calls this change makes. |
-| Federation ID and SSO | The foundation's subject. Not changed here. |
+| SSO01, SSO02, SSO05, SSO06 | The foundation's subject: sign-in, linking an account, errors and logging. Not changed here, except that three refusals now have a message of their own on the status page (SSO05.01, section 7). |
+| SSO03.01 | Organisations and their friendly names are kept on `admin/oneId/uao`, restricted to `_admin.oneid.config`. Corrected here: one organisation can no longer be entered twice for a user in the two notations, and a row can be deactivated from the page. Ontario Health's picker is never used: no request for a health service leaves CARLOS without naming the organisation (section 7). |
+| SSO03.02 | None, one or several organisations for each user, on the same page. |
+| SSO03.03 | Changed here (section 7). With one organisation it is taken without a prompt. With several, CARLOS's picker asks, showing the friendly name and the identifier; before this change, with the gateway on, ONE ID's picker would have asked. With none, nothing is preselected; section 3.3, item 12, gives the reading put to OntarioMD. |
+| SSO03.04 | Changed here. Every request for the gateway's token names the user's organisation, and the token must confirm it before the gateway is used. A user with none is refused before ONE ID or the gateway is contacted. The gateway scopes are sent with that request. |
+| SSO03.05 | Changed here. The ONE ID account page shows the organisation in use with its friendly name and, only for a user with several, a link to CARLOS's picker. A switch is a new request to ONE ID naming the choice; the user is not logged out. |
+| SSO04.01 | Changed here: logout ends every ONE ID grant the session holds and uses the grant in use for ONE ID's end-session request (section 7). |
+| SSO04.02 | The foundation's logout broadcast closes CARLOS windows; the DHDR page and its viewlet close with them (VF03.02). Not changed here. |
 | VF01.01, VF01.03 | The PCOI viewlet is used; its address comes from the toolbar. |
 | VF02.01, VF02.02 | Rendered in the browser; `appLanguage` set from the user's current language, and updated with `OH.languageChange` when it has changed since it was last sent; English when the viewlet does not support the language. |
 | VF03.02 | The viewlet lives inside a CARLOS page, which the existing logout broadcast closes. The browser check asserts this. |
-| VF04.01, VF04.02 | Success and failure identified; failure shown to the user; no time limit once loaded. |
+| VF04.01, VF04.02 | Success and failure identified; failure shown to the user. CARLOS waits for the viewlet's result and does not time the viewlet. The user's CARLOS session can still end for inactivity while it is open; the window says when, with a button to stay signed in (section 6.4). |
 | VF05.01 | Load confirmation, three attempts, then the user is told and the operation is cancelled (section 6.4). |
 | VF06.01 | `dhdr_viewlet_attempt`, one row per attempt. |
 | CM01.02 | CMS endpoint from the toolbar. |
 | CM02.01 to CM02.03, CM03.01 | Section 8: what each event carries, when it is sent, and that the organisation is always included. |
 | CM04.01 | The topic is created by `createHubTopic` before any context is set. |
-| CM05.01, CM08.01, CM08.02 | Wait for acknowledgement for the gateway timeout period; a silent event, which includes one the gateway answers with a 5xx, is tried again, up to three attempts in total; manual retry; missing data named and nothing submitted. |
+| CM05.01, CM08.01, CM08.02 | Wait for acknowledgement for the gateway timeout period; an event that gets no answer or a 5xx is tried again, up to three attempts in total, and a 5xx carrying a CMS error is then reported as the service's answer; manual retry; missing data named and nothing submitted. |
 | CM06.01, CM06.02 | A control, with a notice: one consent session per user, across grants and browsers (decision D13). A second cannot start until the user has been told that another is open and has chosen to close it; the other window then closes at once in the same browser and within 15 seconds in another, unless it cannot reach CARLOS. On that reading the switch of CM06.02 is not required; section 3.3 lists the reading for conformance testing. |
 | CM06.03 | `Patient-close` for every consent session whose `Patient-open` was sent, also when the sequence stops before the viewlet opens and when the window is closed. Not possible, and recorded as not sent, when the ONE ID token has expired (a viewlet session longer than the token's remaining life, section 6.5), when the grant has changed, or when the page never reports (section 6.2). |
 | CM07.01 | `cms_context_log`, including messages CARLOS itself issued. |
@@ -1814,7 +2061,7 @@ Each step is one commit that compiles and passes its own tests.
    their harness cases.
 6. **Administration and prescribing screen:** settings, consent report, transaction log, admin
    menu, per-user default, coverage links, language bundles, and the firewall reply rules
-   for the two administration pages. A repository test refuses a firewall rule that names
+   for the transaction log and the consent report (GET and POST). A repository test refuses a firewall rule that names
    a route which is not yet an action, so each rule arrives with its route.
 7. **Documentation and browser check**, then the full verification run.
 
@@ -1827,19 +2074,21 @@ I will push to `claude/nifty-mccarthy-u1extw` and open no pull request unless yo
 | Risk or limit | Mitigation |
 |---|---|
 | A protocol detail in section 3.3 differs in Ontario Health's test environment | Each is confined to one class and one fixture set. |
-| The ONE ID extension touches security-critical code | No check a token or grant must pass is removed or loosened, and one is added. Two defects are corrected, in which grant the gateway uses and in which organisation a grant carries, with tests for both sign-in types, for a session holding two grants and for a user with two organisations; the stored values share the access token's lifetime; conformance tests extended. |
+| The ONE ID extension touches security-critical code | No check a token or grant must pass is removed or loosened, and one is added. Two defects are corrected, in which grant the gateway uses and in how a grant's organisation is chosen, with tests for both sign-in types, for a session holding two grants and for a user with two organisations; the stored values share the access token's lifetime; conformance tests extended. |
 | A 10-minute token means frequent reconnects | The reconnect returns the user to the pending search in the same window (section 6.5). When ONE ID still has the user's session this is one click; otherwise the user signs in to ONE ID again. Renewal is decision D11. |
 | DHDR depends on ONE ID step-up mode | Without it nobody can reconnect, and a password session can never connect. Until it is on, the DHDR page and the settings page both say that DHDR is not set up and why. |
 | The viewlet reports its outcome through the browser | Treated as a hint; the re-query decides. |
 | Patient context can outlive the consent step | Two causes. A viewlet session longer than the ONE ID token's remaining life: the close cannot be sent, and the context stays at Ontario Health until it is cleared there, eight hours at most. The default minimum token life leaves five minutes, the window shows the time left, and how often real overrides take longer is to be measured in conformance testing; token renewal (decision D11) is the remedy if it is often. And a page that never reports, after a crash, a lost connection or a logout: the context stays until the user agrees to close it at the next consent override, or lapses the same way. Both are recorded and stated in the documentation. |
-| With the gateway on, sign-in changes for a user with several organisations | CARLOS's own picker is not shown when the token already names an organisation, and a token naming an organisation the user lacks in CARLOS refuses the sign-in. Both follow from ONE ID having made the choice; the operator guide says that authority rows must hold the identifier as the token writes it. Unchanged with the gateway off. |
-| A page with a consent step open polls every 15 seconds | One indexed read per poll, only while a step is open; the request is marked as the page's own, so it does not keep an idle session alive. |
+| With the gateway on, connecting changes for every user | A session opened with ONE ID no longer holds a gateway token from sign-in: the first use of DHDR, or of any gateway service, needs one "Connect ONE ID", which is a click while ONE ID still has the user's session. A user with several organisations is asked by CARLOS's picker and makes two trips to ONE ID on a connect that names none. Both follow from SSO03.01: the choice must be made in CARLOS, and a sign-in cannot name an organisation. A reconnect names the organisation already in use and is one trip. Unchanged with the gateway off. |
+| A registration that used the broker as the selection source cannot enable the gateway | The validator refuses it and says why. The default is CARLOS's own picker, and the settings page offers no other. |
+| The user is signed out for inactivity while filling in the viewlet | Fifteen minutes by default for a session opened with ONE ID, sixty for a password session. The viewlet window shows the time and a **Stay signed in** button from the start, and warns two minutes before (section 6.4). If it happens the override may still have reached DHDR; the patient context is left open and is offered for closing at the next override, or lapses in eight hours. |
+| A page with a consent step open polls every 15 seconds | One indexed read per poll, only while a step is open; the request is marked as the page's own, so it does not keep an idle session alive. A session that has gone idle is ended on the next poll, as on any request. |
 | Location cannot be determined for a user at several sites | Left out, as the specifications allow when it matches the organisation; stated in the documentation. |
-| Large histories | Page size, event limit, response-size ceiling and deadline are bounded and configurable; truncation is always shown. |
+| Large histories | Page size, event limit and deadline are bounded and configurable, and reaching the event limit or the deadline is always shown as partial results. One page of the reply is accepted up to 4 MiB, the most the gateway client allows; a larger page is refused with its own message and the advice to narrow the period, and a smaller page size is the administrator's remedy (sections 12 and 13). |
 | The legacy prescribing page is fragile | One placeholder and one script; no change to its existing logic; its policy counts do not move. |
 | The schema contract's new rows were derived, not exported from a database | The derivation reproduces the existing ONE ID rows exactly; CI's schema job compares the file with a real database (section 15). |
 | The firewall refuses or cuts off DHDR traffic on a packaged install | Measured with the real engine; one request rule and narrowly keyed reply rules, each pinned by harness cases (section 10). |
-| The viewlet navigates the frame through an origin the page does not allow | The ONE ID origin is allowed by default; a blocked frame is reported, counted as a failed attempt and logged with its origin (sections 6.4 and 10). |
+| The viewlet navigates the frame through an origin the page does not allow | The ONE ID origin is allowed by default; a blocked frame is reported, counted as a failed attempt and recorded with its origin (sections 6.4, 9 and 10). |
 | A silent context service makes the user wait | Each attempt waits the gateway timeout period, as OntarioMD requires, so a silent CMS takes minutes to report. The page shows the wait, the request is bounded at 240 seconds, and the user can retry (section 6.2). |
 | After an organisation switch CARLOS starts a new context topic where the developer guide describes an organisation-change event | Listed for conformance testing (section 3.3). If Ontario Health requires the event, a topic would have to be carried from one grant to the next, which is a ONE ID foundation change. |
 | Going back to the previous release after DHDR is configured | The previous release cannot read a profile that names a resource profile; the operator guide gives the steps (section 7). |
