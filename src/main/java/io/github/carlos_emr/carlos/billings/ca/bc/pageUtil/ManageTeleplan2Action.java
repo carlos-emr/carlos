@@ -459,10 +459,12 @@ public class ManageTeleplan2Action extends ActionSupport {
      * Sends one claim batch to Teleplan, at most once (issue #7011).
      *
      * <p>{@link TeleplanBatchSendService#sendOnce} holds the batch locked from its status check until it is marked
-     * sent, so a double click or a second window sending the same batch waits for the first Send and is then told
-     * the batch was already sent, instead of uploading the claims again. Every outcome returns to the submission
-     * page with a message, and a batch whose upload may have reached Teleplan without a confirmed reply stays unsent
-     * with a message asking the user to check with MSP before sending it again.</p>
+     * sent, and a second Send of the batch (a double click, another window) is refused at once rather than queued
+     * behind the first: it uploads nothing and the page asks the user to reload and see whether the batch is marked
+     * sent. A Send after the first has finished is told the batch was already sent. Every outcome returns to the
+     * submission page with a message, and a batch whose upload may have reached Teleplan without a confirmed reply
+     * stays unsent with a message asking the user to check with MSP before sending it again. A batch whose claim
+     * file cannot be read is not sent, and the page says so rather than asking the user to check with MSP.</p>
      */
     public String sendFile()
             throws Exception {
@@ -508,6 +510,13 @@ public class ManageTeleplan2Action extends ActionSupport {
             // nosemgrep: carlos.crlf-injection-logs
             log.debug("File exists: {}", f.exists());
             log.debug("Resolved Teleplan file");
+        }
+        if (!f.isFile() || !f.canRead()) {
+            // Checked before the send: the upload would fail on opening the file, before anything went to Teleplan,
+            // and be reported as an upload of unknown outcome, asking the user to check with MSP for claims that
+            // were never sent.
+            log.warn("Teleplan claim file for the batch is missing or unreadable; nothing was sent");
+            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendFileMissing");
         }
 
         final TeleplanAPI teleplan = tAPI;

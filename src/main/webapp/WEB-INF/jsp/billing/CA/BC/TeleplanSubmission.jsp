@@ -202,9 +202,9 @@
         //-->
     </script>
     <script>
-        // One click sends one upload (issue #7011). The server refuses a batch already sent and holds a second
-        // Send of the same batch until the first finishes; this only stops a double click from asking twice and
-        // shows that the upload is on its way, which can take a while.
+        // One click sends one upload (issue #7011). The server refuses a batch already sent, and refuses at once a
+        // second Send of a batch another Send is still uploading; this only stops a double click from asking twice
+        // and shows that the upload is on its way, which can take a while.
         var teleplanSendStarted = false;
 
         function sendTeleplanFile(id, link) {

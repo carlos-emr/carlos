@@ -367,8 +367,8 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * The send service throws when it cannot start (the batch's lock is held past the wait limit by another Send,
-     * the database is unavailable): nothing went to Teleplan. Thrown after the upload started, it comes from the
+     * The send service throws when it cannot start (another Send of the batch holds its lock, the database is
+     * unavailable): nothing went to Teleplan. Thrown after the upload started, it comes from the
      * commit that marks the batch sent, so Teleplan may hold the claims and the user must check before resending.
      */
     @ParameterizedTest
@@ -392,6 +392,24 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(request.getAttribute("error")).isEqualTo(message);
         verify(teleplanApi, org.mockito.Mockito.times(uploadStarted ? 1 : 0)).putMSPFile(any(File.class));
+    }
+
+    /**
+     * A batch whose claim file cannot be read on the server is not sent. The upload would have failed on opening the
+     * file, before anything went to Teleplan, and been reported as an upload of unknown outcome, asking the user to
+     * check with MSP for claims that were never sent.
+     */
+    @Test
+    void shouldSendNothingAndSaySo_whenTheBatchsClaimFileIsMissing(@TempDir Path homeDir) throws Exception {
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
+
+        assertThat(sendAsClinicBillingAdmin(homeDir, false)).isEqualTo("submission");
+
+        assertThat(request.getAttribute("error")).isEqualTo("The claim file for this batch could not be read on the "
+                + "server, so nothing was sent to Teleplan. Ask your CARLOS administrator to check the file before "
+                + "sending the batch again.");
+        verifyNoInteractions(sender);
+        verify(teleplanApi, org.mockito.Mockito.never()).putMSPFile(any(File.class));
     }
 
     /** A missing or malformed batch id used to end on an error page; now nothing is sent and the page says so. */
@@ -438,6 +456,14 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
 
     /** A clinic-wide billing administrator sends batch 7, whose claim file is under {@code homeDir}. */
     private String sendAsClinicBillingAdmin(Path homeDir) throws Exception {
+        return sendAsClinicBillingAdmin(homeDir, true);
+    }
+
+    /**
+     * A clinic-wide billing administrator sends batch 7; its claim file is written under {@code homeDir} only when
+     * {@code withClaimFile} is set.
+     */
+    private String sendAsClinicBillingAdmin(Path homeDir, boolean withClaimFile) throws Exception {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), nullable(String.class)))
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("r"), nullable(String.class)))
@@ -445,7 +471,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
         var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
         legacyBatch.setOhipfilename("H1201231_120000_001");
-        Files.writeString(homeDir.resolve("H1201231_120000_001"), "synthetic claim file");
+        if (withClaimFile) {
+            Files.writeString(homeDir.resolve("H1201231_120000_001"), "synthetic claim file");
+        }
         when(teleplanApi.putMSPFile(any(File.class))).thenReturn(teleplanResponse);
         String previousHome = CarlosProperties.getInstance().getProperty("HOME_DIR");
         CarlosProperties.getInstance().setProperty("HOME_DIR", homeDir.toString());
