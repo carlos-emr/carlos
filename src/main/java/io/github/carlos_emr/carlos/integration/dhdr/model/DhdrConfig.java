@@ -84,7 +84,7 @@ public class DhdrConfig extends AbstractModel<Integer> {
     /** Seeded time one search may take, in seconds. */
     public static final int DEFAULT_SEARCH_DEADLINE_SECONDS = 120;
     /** Seeded token life a consent override needs before it starts, in seconds. */
-    public static final int DEFAULT_MIN_TOKEN_SECONDS_FOR_OVERRIDE = 120;
+    public static final int DEFAULT_MIN_TOKEN_SECONDS_FOR_OVERRIDE = 300;
     /** Seeded address of the disclaimer information form. */
     public static final String DEFAULT_DISCLAIMER_INFO_URL = "https://forms.mgcs.gov.on.ca/en/dataset/014-5056-87";
     /** Seeded address of the Ontario Drug Benefit formulary search. */

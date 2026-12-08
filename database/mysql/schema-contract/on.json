@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "8f81528101cc402c0c2e3a9faa5a7b56d8bd45c714e9a65ac3a9b657a434cc62",
+ "migration_sha256": "4aa25105cd9a6e59e4ed66b8d4fc3992bd50357042d06e663c76e33cff333d84",
  "province": "on",
  "schema": {
   "checks": [
@@ -24118,7 +24118,7 @@
     "min_token_seconds_for_override",
     "int(11)",
     "NO",
-    "120",
+    "300",
     "",
     null,
     null,
