@@ -160,7 +160,7 @@ class JspJavaScriptEncodingRegressionTest {
                 .contains("SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode())")
                 // Group 3 writes its handler inline with the null-safe tag (issue #6996).
                 .contains("onclick=\"addSvcCode('<carlos:encode value='<%= billlist3[i].getServiceCode() %>'"
-                        + " context=\"javaScriptAttribute\"/>')\"");
+                        + " context=\"javaScriptAttribute\"/>', this)\"");
     }
 
     @Test
