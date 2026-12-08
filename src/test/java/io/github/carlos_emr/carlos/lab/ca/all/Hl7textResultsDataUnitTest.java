@@ -1191,6 +1191,81 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
 
     }
 
+    private static String encoded(String message) {
+        return java.util.Base64.getEncoder().encodeToString(message.getBytes(StandardCharsets.ISO_8859_1));
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.Hl7TextMessage delivery(int id, String type, String body) {
+        var delivery = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        ReflectionTestUtils.setField(delivery, "id", id);
+        delivery.setType(type);
+        delivery.setBase64EncodedeMessage(body);
+        return delivery;
+    }
+
+    @ParameterizedTest(name = "second delivery {0}")
+    @CsvSource({"absent, Missing", "from another lab, Incomplete", "without a message, Incomplete"})
+    void shouldRefuseTheOntarioHistory_whenADeliveryCannotBeCompared(String second, String refusal) {
+        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var reports = new java.util.ArrayList<>(List.of(delivery(101, "ExcellerisON", encoded("OBX|1"))));
+        if (second.equals("from another lab")) reports.add(delivery(102, "CML", encoded("OBX|1")));
+        if (second.equals("without a message")) reports.add(delivery(102, "ExcellerisON", null));
+        when(messages.findByIds(List.of(101, 102))).thenReturn(reports);
+
+        assertThatThrownBy(() -> Hl7textResultsData.currentVersion(new String[]{"101", "102"}, false, true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(refusal + " Ontario report in version history");
+    }
+
+    @Test
+    void shouldRefuseTheOntarioHistory_whenALabNumberIsMalformed() {
+        assertThatThrownBy(() -> Hl7textResultsData.currentVersion(new String[]{"101", "x"}, false, true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Malformed lab number in Ontario version history")
+                .hasCauseInstanceOf(NumberFormatException.class);
+    }
+
+    @Test
+    void shouldKeepShortSegments_whenComparingOntarioReports() {
+        // A bare "MSH" and a header too short to hold MSH-7 and MSH-10 are compared as written; an empty line is not.
+        String shortHeader = "MSH|^~\\&|SYNTHETIC";
+
+        assertThat(Hl7textResultsData.ontarioReportIdentity(encoded("MSH\r\r" + shortHeader + "\rOBX|1")))
+                .isEqualTo("MSH\r" + shortHeader + "\rOBX|1\r");
+    }
+
+    private static List<?> filedFrom(String type, String result, String identifier, String name, String status) {
+        var report = mock(MessageHandler.class);
+        when(report.getMsgType()).thenReturn(type);
+        when(report.getOBRCount()).thenReturn(1);
+        when(report.getOBXCount(0)).thenReturn(1);
+        when(report.getOBXResult(0, 0)).thenReturn(result);
+        when(report.getOBXIdentifier(0, 0)).thenReturn(identifier);
+        when(report.getOBXName(0, 0)).thenReturn(name);
+        when(report.getOBXResultStatus(0, 0)).thenReturn(status);
+        when(report.getOBXReferenceRange(0, 0)).thenReturn("");
+        when(report.getTimeStamp(0, 0)).thenReturn("2026-03-10 07:00:00");
+        var properties = mock(CarlosProperties.class);
+        try (var configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            return Hl7textResultsData.buildFiledMeasurements(report, "4616", "42");
+        }
+    }
+
+    @ParameterizedTest(name = "{0}: result [{1}] code [{2}] name [{3}] status {4}")
+    @CsvSource({"ExcellerisON, '', GLU, Glucose, F", "ExcellerisON, DNR, GLU, Glucose, F",
+            "ExcellerisON, 4.3, GLU, Glucose, DNS", "ExcellerisON, 4.3, '', '', F", "CML, 4.3, GLU, '', F"})
+    void shouldSkipAResult_whenItIsEmptyWithheldOrUnnamed(String type, String result, String identifier, String name,
+            String status) {
+        assertThat(filedFrom(type, result, identifier, name, status)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}: code [{1}] name [{2}]")
+    @CsvSource(value = {"ExcellerisON, GLU, ''", "CML, GLU, NIL"}, nullValues = "NIL")
+    void shouldFileAResult_whenItsNameIsAbsentOrAnOntarioCodeStandsIn(String type, String identifier, String name) {
+        assertThat(filedFrom(type, "4.3", identifier, name, "F")).hasSize(1);
+    }
+
     private static String shippedFilter() throws IOException {
         Properties properties = new Properties();
         try (InputStream in = Thread.currentThread().getContextClassLoader()
