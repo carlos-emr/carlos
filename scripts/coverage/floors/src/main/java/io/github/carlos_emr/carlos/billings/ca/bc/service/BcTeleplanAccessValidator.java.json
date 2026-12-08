@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.52631578947368,
+    "instructions": 93.07359307359307,
+    "branches": 76.20967741935483,
+    "sourceBlob": "0e59f60fcf41b153c82f8302d262b9cb83fe0f9b"
+  },
+  "evidenceSha256": "9615d38ec2db1515adb809e19457e06260cef28a530f72ca287cac4cb4dabce0"
+}

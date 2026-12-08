@@ -281,7 +281,10 @@ importer therefore reconciles the role matrix instead of choosing one side:
   with a **binary** compare — the column's collation is case-insensitive and the
   map's `dTaP` would otherwise drag the valid pediatric `DTaP` into `Tdap` (the
   upstream script has that latent defect; codes the map does not know stay as
-  they are and are reported) — and the Rich Text Letter eForm is brought to
+  they are and are reported; the application carries the same table as
+  `PreventionTypeAliases`, so a flowsheet, report or stored row that still names a
+  retired code is read with the current one, and `PreventionTypeAliasesUnitTest`
+  fails when the two tables differ) — and the Rich Text Letter eForm is brought to
   2026.3.0 with the packaged scripts under `/usr/share/carlos-emr/schema/o19-fixups/`
   run through the ETL executor (`sql_mode=''`). The scripts address
   `form_name = 'Rich Text Letter'` with `subject LIKE 'Rich Text Letter Generator%'`

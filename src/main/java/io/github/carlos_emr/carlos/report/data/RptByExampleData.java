@@ -33,12 +33,17 @@ package io.github.carlos_emr.carlos.report.data;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Properties;
-
+import java.util.Set;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ContentDigests;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -46,6 +51,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Validates and executes Query-by-Example SQL for authorized report users.
@@ -64,6 +70,13 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * {@link ReportingConnectionService}, which MariaDB grants {@code SELECT} only on reportable tables
  * (issue #3372). A query that the validator lets through but the database refuses ends as
  * {@link QueryByExampleAccessDeniedException}; there is no fallback to the application account.</p>
+ *
+ * <p>The signed-in user's patient access is applied on top (issue #6628): a site- or team-scoped
+ * account, or one without {@code _demographic} read, is refused with
+ * {@link QueryByExampleScopeRefusedException}; an account with patient lockouts may run only a plain
+ * query of the demographic table; and rows about patients the user may not open are left out of a
+ * result that shows a patient number column. A row whose patient column names no patient is kept
+ * unless the user has patient lockouts. See {@code docs/query-by-example-least-privilege.md}.</p>
  */
 public class RptByExampleData {
     public static final int MAX_ROWS = 1_000;
@@ -98,12 +111,35 @@ public class RptByExampleData {
         LegacyJdbcQuery.TrustedSql validate(String sql, Properties properties) throws SQLException;
     }
 
+    /**
+     * One query's result.
+     *
+     * @param html encoded result table
+     * @param rowCount rows shown
+     * @param truncated whether the output budget cut the table short
+     * @param rowLimitReached whether rows beyond {@link #MAX_ROWS} were left out
+     * @param durationMillis time the run took
+     * @param withheldRows rows left out because they concern a patient whose record the user
+     *        may not open; always 0 when {@code patientRestricted}, so no count about patients the
+     *        user is locked out of leaves this class
+     * @param patientRestricted whether the user has patient lockouts, so the result was limited to
+     *        the patients they may open whether or not any row was actually left out; the page
+     *        says so on every such result rather than only when a row was withheld, which would
+     *        tell the user something about a patient they are locked out of
+     */
     public record QueryResult(String html, int rowCount, boolean truncated, boolean rowLimitReached,
-            long durationMillis) {
+            long durationMillis, int withheldRows, boolean patientRestricted) {
+
+        /** A result the patient filter left whole. */
+        public QueryResult(String html, int rowCount, boolean truncated, boolean rowLimitReached,
+                long durationMillis) {
+            this(html, rowCount, truncated, rowLimitReached, durationMillis, 0, false);
+        }
     }
 
     private static final class ExecutionProgress {
         private int rowCount;
+        private boolean patientRestricted;
 
         int rowCount() {
             return rowCount;
@@ -112,10 +148,23 @@ public class RptByExampleData {
         void recordRows(int renderedRows) {
             rowCount = renderedRows;
         }
+
+        boolean patientRestricted() {
+            return patientRestricted;
+        }
+
+        void markPatientRestricted() {
+            patientRestricted = true;
+        }
     }
+
+    private static final Set<String> DEMOGRAPHIC_COLUMN_NAMES = Set.of(
+            "demographic_no", "demographicno", "demo_no", "patient_no", "patient_id");
 
     private final ConnectionProvider connectionProvider;
     private final QueryValidator queryValidator;
+    private LoggedInInfo loggedInInfo;
+    private ReportCohortAccessResolver cohortAccessResolver;
 
     /** Runs queries as the reporting account configured in carlos.properties. */
     public RptByExampleData() {
@@ -129,6 +178,14 @@ public class RptByExampleData {
     RptByExampleData(ConnectionProvider connectionProvider, QueryValidator queryValidator) {
         this.connectionProvider = connectionProvider;
         this.queryValidator = queryValidator;
+    }
+
+    public void setLoggedInInfo(LoggedInInfo loggedInInfo) {
+        this.loggedInInfo = loggedInInfo;
+    }
+
+    void setCohortAccessResolver(ReportCohortAccessResolver cohortAccessResolver) {
+        this.cohortAccessResolver = cohortAccessResolver;
     }
 
     /**
@@ -147,6 +204,9 @@ public class RptByExampleData {
      *         is refused, or holds more than reportable {@code SELECT}; the query is not run
      * @throws QueryByExampleAccessDeniedException if the database refuses the query because it
      *         reads a table or column the reporting account is not granted
+     * @throws QueryByExampleScopeRefusedException if the user's own access does not allow the
+     *         query: the account is site- or team-scoped or lacks {@code _demographic} read, or it
+     *         has patient lockouts and the query is not a plain query of the demographic table
      * @throws SQLTimeoutException if execution exceeds {@link #QUERY_TIMEOUT_SECONDS}
      * @throws SQLException if the query or JDBC resource handling fails
      * @throws RuntimeException if an unexpected validation, execution, or rendering failure occurs
@@ -162,8 +222,12 @@ public class RptByExampleData {
             LegacyJdbcQuery.TrustedSql trustedSql = queryValidator.validate(sql, properties);
             RptResultStruct.StructuredResult structured = executeWithConnection(trustedSql, properties, progress);
             outcome = OUTCOME_SUCCESS;
+            // A user with patient lockouts gets no count: how many rows were left out would tell
+            // them whether a patient they are locked out of matched their WHERE clause.
+            int withheldRows = progress.patientRestricted() ? 0 : structured.withheldRows();
             return new QueryResult(structured.html(), structured.rowCount(), structured.truncated(),
-                    structured.rowLimitReached(), elapsedMillis(startedAt));
+                    structured.rowLimitReached(), elapsedMillis(startedAt), withheldRows,
+                    progress.patientRestricted());
         } catch (QueryByExampleValidationException e) {
             outcome = OUTCOME_REJECTED;
             throw e;
@@ -173,6 +237,12 @@ public class RptByExampleData {
             throw e;
         } catch (SQLTimeoutException e) {
             outcome = OUTCOME_TIMEOUT;
+            throw e;
+        } catch (QueryByExampleScopeRefusedException e) {
+            // The user's own access refused the query before it reached the database: audited as
+            // denied, like a database refusal, not logged as a failure.
+            outcome = OUTCOME_DENIED;
+            logScopeRefused(providerNo, e.reason());
             throw e;
         } catch (SQLException e) {
             if (QueryByExampleAccessDeniedException.isAccessDenied(e)) {
@@ -210,7 +280,7 @@ public class RptByExampleData {
         }
     }
 
-    private static RptResultStruct.StructuredResult executeValidatedQuery(Connection connection,
+    private RptResultStruct.StructuredResult executeValidatedQuery(Connection connection,
             LegacyJdbcQuery.TrustedSql trustedSql, ExecutionProgress progress) throws SQLException {
         boolean originalReadOnly = connection.isReadOnly();
         try {
@@ -230,24 +300,107 @@ public class RptByExampleData {
         return result;
     }
 
-    private static RptResultStruct.StructuredResult executeStatement(Connection connection,
+    private RptResultStruct.StructuredResult executeStatement(Connection connection,
             LegacyJdbcQuery.TrustedSql trustedSql, ExecutionProgress progress) throws SQLException {
+        boolean enforcePatientLockouts = false;
+        ReportCohortAccessResolver resolver = null;
+        if (loggedInInfo != null) {
+            resolver = cohortAccessResolver != null
+                    ? cohortAccessResolver
+                    : ReportCohortAccessResolver.fromSpring();
+            SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+            if (!security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
+                    || resolver.resolveAllowedProviderNos(loggedInInfo).isPresent()) {
+                throw new QueryByExampleScopeRefusedException(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
+            }
+            Set<Integer> deniedPatients = PatientReadAccess.deniedPatients(
+                    security, loggedInInfo, "_demographic", SecurityInfoManager.READ);
+            if (!deniedPatients.isEmpty()) {
+                if (!DemographicReportScope.hasIndependentlyScopedDemographicRows(trustedSql.sql())) {
+                    throw new QueryByExampleScopeRefusedException(
+                            QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
+                }
+                enforcePatientLockouts = true;
+                progress.markPatientRestricted();
+            }
+        }
         try (PreparedStatement statement = prepareValidatedStatement(connection, trustedSql)) {
             statement.setMaxRows(MAX_ROWS + 1);
             statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
-            return readStatementResult(statement, progress);
+            return readStatementResult(statement, progress, enforcePatientLockouts, resolver);
         }
     }
 
-    private static RptResultStruct.StructuredResult readStatementResult(PreparedStatement statement,
-            ExecutionProgress progress)
+    private RptResultStruct.StructuredResult readStatementResult(PreparedStatement statement,
+            ExecutionProgress progress,
+            boolean enforcePatientLockouts,
+            ReportCohortAccessResolver resolver)
             throws SQLException {
+        RptResultStruct.BufferedResult buffered;
+        int demographicCol;
         try (ResultSet resultSet = statement.executeQuery()) {
-            RptResultStruct.StructuredResult structured = RptResultStruct.getStructureWithCount(
-                    resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
-            progress.recordRows(structured.rowCount());
-            return structured;
+            demographicCol = findPhysicalDemographicColumn(resultSet.getMetaData());
+            if (demographicCol < 0) {
+                if (enforcePatientLockouts) {
+                    throw new QueryByExampleScopeRefusedException(
+                            QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
+                }
+                RptResultStruct.StructuredResult structured =
+                        RptResultStruct.getStructureWithCount(resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
+                progress.recordRows(structured.rowCount());
+                return structured;
+            }
+            if (resolver == null) {
+                RptResultStruct.StructuredResult structured =
+                        RptResultStruct.getStructureWithCount(resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
+                progress.recordRows(structured.rowCount());
+                return structured;
+            }
+            buffered = RptResultStruct.bufferRows(resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
         }
+        // ResultSet is now closed: resolve all candidate demographic IDs in ONE batch call (no N+1).
+        Set<Integer> candidateIds = new LinkedHashSet<>();
+        for (List<String> row : buffered.rows()) {
+            Integer id = RptResultStruct.PatientRowFilter.patientNumber(row.get(demographicCol - 1));
+            if (id != null) {
+                candidateIds.add(id);
+            }
+        }
+        Set<Integer> allowedIds = candidateIds.isEmpty()
+                ? Set.of()
+                : resolver.filterAllowedDemographics(loggedInInfo, candidateIds);
+        // A row that names no patient (NULL, blank, 0, negative, not a number: an appointment
+        // booked for no patient, an unmatched outer join) is about no one the user could be locked
+        // out of, so it stays in the result. Only a user with patient lockouts fails closed on such
+        // rows; their query is already limited to the demographic table, whose key is never NULL.
+        RptResultStruct.PatientRowFilter filter = new RptResultStruct.PatientRowFilter(
+                demographicCol, allowedIds::contains, !enforcePatientLockouts);
+        RptResultStruct.StructuredResult structured = RptResultStruct.renderBufferedRows(
+                buffered, MAX_OUTPUT_CHARACTERS, MAX_ROWS, filter);
+        progress.recordRows(structured.rowCount());
+        return structured;
+    }
+
+    private static int findPhysicalDemographicColumn(ResultSetMetaData meta) throws SQLException {
+        int count = meta.getColumnCount();
+        for (int i = 1; i <= count; i++) {
+            String physicalName = meta.getColumnName(i);
+            String tableName = meta.getTableName(i);
+            if (physicalName != null && tableName != null && !tableName.isBlank()
+                    && DEMOGRAPHIC_COLUMN_NAMES.contains(asciiLower(physicalName.trim()))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String asciiLower(String value) {
+        StringBuilder sb = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        return sb.toString();
     }
 
     private static void restoreReadOnlyAfterFailure(Connection connection, boolean originalReadOnly,
@@ -329,6 +482,14 @@ public class RptByExampleData {
             MiscUtils.getLogger().warn(
                     "Query-by-Example unavailable provider={} reason={}; see docs/query-by-example-least-privilege.md",
                     LogSafe.sanitize(providerNo), LogSafe.sanitize(reason));
+        }
+    }
+
+    private static void logScopeRefused(String providerNo, QueryByExampleScopeRefusedException.Reason reason) {
+        if (MiscUtils.getLogger().isInfoEnabled()) {
+            MiscUtils.getLogger().info(
+                    "Query-by-Example refused by the user's access provider={} reason={}",
+                    LogSafe.sanitize(providerNo), reason);
         }
     }
 

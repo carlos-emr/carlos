@@ -120,7 +120,9 @@
         String type = "";
         for (int i = 0; i < vaccines.size(); i++) {
             Map<String, Object> vacHash = vaccines.get(i);
-            type = (String) vacHash.get("type");
+            // Compared under the code each type is recorded under now, so a row stored under a
+            // retired code ("Flu", "HepA", "HepB") is counted with the rest (issue #6987).
+            type = io.github.carlos_emr.carlos.prevention.PreventionTypeAliases.current((String) vacHash.get("type"));
 
             String oldDateFormat = "yyyy-MM-dd";
             String newDateFormat = "dd/MM/yyyy";
@@ -129,7 +131,7 @@
             String vacDate = date == null ? (String) vacHash.get("prevention_date_no_time")
                     : UtilDateUtilities.DateToString(date, newDateFormat);
 
-            if (type.equals("Flu")) {
+            if (type.equals("Inf")) {
                 fluCount++;
                 props.setProperty("pg1_fluDate" + fluCount, vacDate);
             } else if (type.equals("Pneu-C")) {
@@ -138,10 +140,10 @@
             } else if (type.equals("Td")) {
                 tdCount++;
                 props.setProperty("pg1_tdDate" + tdCount, vacDate);
-            } else if (type.equals("HepA")) {
+            } else if (type.equals("HA")) {
                 hepaCount++;
                 props.setProperty("pg1_hepaDate" + hepaCount, vacDate);
-            } else if (type.equals("HepB")) {
+            } else if (type.equals("HB")) {
                 hepbCount++;
                 props.setProperty("pg1_hepbDate" + hepbCount, vacDate);
             } else {

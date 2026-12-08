@@ -33,6 +33,7 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth;
 
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.inject.Inject;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,10 +51,17 @@ import org.apache.cxf.jaxrs.utils.JAXRSUtils;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.OAuthData; // model used by 3rdpartyLogin.jsp
+import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.util.regex.Pattern;
@@ -61,22 +69,64 @@ import java.util.regex.Pattern;
 @Produces(MediaType.TEXT_HTML)
 public class AuthorizeResource {
 
+    /**
+     * The one provider status that means inactive. Sign-in, SOAP, REST and the liveness cache treat
+     * every other value, NULL included, as active; consent must agree, or a provider who can sign
+     * in would be refused here.
+     */
+    private static final String INACTIVE_PROVIDER_STATUS = "0";
+
     @Context private HttpServletRequest  request;
     @Context private HttpServletResponse response;
 
     @Inject  private OscarOAuthDataProvider provider;
+    private ProviderDao providerDao;
+    private SecurityDao securityDao;
+
+    @Inject
+    void setAccountDaos(ProviderDao providerDao, SecurityDao securityDao) {
+        this.providerDao = providerDao;
+        this.securityDao = securityDao;
+    }
 
     /** The CXF message being served. A field so a unit test can supply one outside a CXF chain. */
     private Supplier<Message> currentMessage = JAXRSUtils::getCurrentMessage;
 
-    private String getLoggedInProviderNo() {
-        HttpSession session = request.getSession(false);
+    private String getLoggedInProviderNo(HttpSession session) {
         Object u = session == null ? null : session.getAttribute("user");
         if (u == null) {
             return null;
         }
         String providerNo = u.toString();
         return providerNo.isBlank() ? null : providerNo;
+    }
+
+    /**
+     * Re-verifies against persisted state that the authorizing session belongs to an active
+     * provider (any status but {@code "0"}, as at sign-in) backed by an existing, unexpired,
+     * matching {@link Security} record that does not have a mandatory forced password reset pending.
+     */
+    private boolean isAuthorizingAccountActive(HttpSession session, String providerNo) {
+        if (providerDao == null || securityDao == null) {
+            return false;
+        }
+        Object securityCodeAttr = session.getAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE);
+        if (!(securityCodeAttr instanceof Integer securityNo) || securityNo <= 0) {
+            return false;
+        }
+        Provider persistedProvider = providerDao.getProvider(providerNo);
+        if (persistedProvider == null || INACTIVE_PROVIDER_STATUS.equals(persistedProvider.getStatus())) {
+            return false;
+        }
+        Security persistedSecurity = securityDao.find(securityNo);
+        if (!AccountLivenessResolver.isSecurityUnexpired(persistedSecurity)) {
+            return false;
+        }
+        if (!providerNo.equals(persistedSecurity.getProviderNo())) {
+            return false;
+        }
+        return !(Login2Action.isMandatoryPasswordResetEnabled()
+                && Boolean.TRUE.equals(persistedSecurity.isForcePasswordReset()));
     }
 
     /** GET /ws/oauth/authorize?oauth_token=... — show consent UI */
@@ -160,8 +210,9 @@ public class AuthorizeResource {
     public Response approve(@FormParam("oauth_token") String tokenId,
                             @FormParam("session_authenticity_token") String submittedNonce,
                             @FormParam("oauthDecision") String oauthDecision) {
-        String providerNo = getLoggedInProviderNo();
-        if (providerNo == null) {
+        HttpSession session = request.getSession(false);
+        String providerNo = getLoggedInProviderNo(session);
+        if (session == null || providerNo == null) {
             return textResponse(401, "login_required");
         }
 
@@ -176,11 +227,20 @@ public class AuthorizeResource {
         if (!"allow".equals(oauthDecision)) {
             return textResponse(403, "authorization_denied");
         }
-        if (!OAuthAuthorizationSessionState.consumeNonce(request.getSession(false), tokenId, submittedNonce)) {
+        // LoginFilter's pending-facility gate already redirects this POST to /select_facility; refuse
+        // here as well so approval never depends on that filter's mapping or exemption lists. The
+        // nonce is not consumed: the consent page resumes after the provider chooses a facility.
+        if (Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))) {
+            return textResponse(409, "facility_selection_required");
+        }
+        if (!OAuthAuthorizationSessionState.consumeNonce(session, tokenId, submittedNonce)) {
             return textResponse(403, "invalid_authorization_nonce");
         }
         if (rt.getVerifier() != null && !rt.getVerifier().isBlank()) {
             return textResponse(409, "request_token_already_authorized");
+        }
+        if (!isAuthorizingAccountActive(session, providerNo)) {
+            return textResponse(403, "account_inactive");
         }
 
         URI callbackUri;
@@ -310,8 +370,9 @@ public class AuthorizeResource {
             return null;
         }
         String scheme = asciiToLowerCase(callbackUri.getScheme());
+        // callbackRedirectUri refuses a callback without a host, so host is never null here.
         String host = callbackUri.getHost();
-        if (host == null || !SAFE_CSP_HOST.matcher(host).matches()) {
+        if (!SAFE_CSP_HOST.matcher(host).matches()) {
             return null;
         }
         host = asciiToLowerCase(host);

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ReportCohortAccessResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.66666666666667,
+    "instructions": 93.32220367278798,
+    "branches": 78.33333333333333,
+    "sourceBlob": "af7f818dcbfce84cf4c2515ef4b36e5fbc1ab081"
+  },
+  "evidenceSha256": "924b639c4c8049bc3fc8c25392ca67d4adbe7b35be5ade17aa74a3a1cd658958"
+}

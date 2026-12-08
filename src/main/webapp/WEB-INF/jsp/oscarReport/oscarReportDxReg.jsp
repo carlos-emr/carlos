@@ -142,14 +142,16 @@
         if (useProviderPreference && providerPreference != null) mygroupno = providerPreference.getMyGroupNo();
         if (mygroupno == null || mygroupno.isBlank()) mygroupno = "*";
         pageContext.setAttribute("mygroupno", mygroupno);
-        String radiostatus = (String) session.getAttribute("radiovaluestatus");
+        String radiostatus = (String) request.getAttribute("radiovaluestatus");
+        if (radiostatus == null || radiostatus.isEmpty()) {
+            radiostatus = (String) session.getAttribute("radiovaluestatus");
+        }
         if (radiostatus == null || radiostatus.isEmpty()) {
             radiostatus = "patientRegistedAll";
             session.setAttribute("radiovaluestatus", radiostatus);
         }
         String formAction = request.getContextPath() + "/report/DxresearchReport?method=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(radiostatus);
         request.setAttribute("radiostatus", radiostatus);
-        request.setAttribute("listview", request.getSession().getAttribute("listview"));
         request.setAttribute("codeSearch", request.getSession().getAttribute("codeSearch"));
         //request.setAttribute("editingCode", request.getSession().getAttribute("editingCode"));
         String editingCodeType = (String) session.getAttribute("editingCodeType");
@@ -337,8 +339,18 @@
 
 
             <c:if test="${not empty listview}">
-                <input type="button" class="btn btn-secondary" value="Download Excel"
-                       onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=patientExcelReport';this.form.submit()">
+                <c:choose>
+                    <c:when test="${not empty dxExportToken}">
+                        <input type="hidden" name="exportToken" value="${carlos:forHtmlAttribute(dxExportToken)}"/>
+                        <input type="button" class="btn btn-secondary" value="Download Excel"
+                               onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=patientExcelReport';this.form.submit()">
+                    </c:when>
+                    <c:otherwise>
+                        <div class="alert alert-warning" role="alert">
+                            Report export exceeds the configured download size limit. Narrow the report criteria to export.
+                        </div>
+                    </c:otherwise>
+                </c:choose>
             </c:if>
 
         </form>

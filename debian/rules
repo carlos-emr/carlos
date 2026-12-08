@@ -333,6 +333,10 @@ override_dh_auto_install:
 	install -d $(STAGE)/etc/nginx/conf.d
 	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-limits.conf \
 	    $(STAGE)/etc/nginx/conf.d/carlos-emr-limits.conf
+	# Declarations added after 2026.08.0-beta10 that the site needs: a file of their
+	# own, so an operator's kept carlos-emr-limits.conf cannot leave them undeclared.
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-site-http.conf \
+	    $(STAGE)/etc/nginx/conf.d/carlos-emr-site-http.conf
 	install -d $(STAGE)/etc/carlos-emr/modsecurity
 	install -m 0644 debian/assets/modsecurity/main.conf $(STAGE)/etc/carlos-emr/modsecurity/main.conf
 	install -m 0644 debian/assets/modsecurity/crs-overrides.conf $(STAGE)/etc/carlos-emr/modsecurity/crs-overrides.conf
@@ -400,6 +404,10 @@ override_dh_auto_install:
 	install -m 0644 debian/assets/skel/carlos-emr.env $(STAGE)/$(SHAREDIR)/skel/carlos-emr.env
 	install -m 0644 debian/assets/skel/backup.env $(STAGE)/$(SHAREDIR)/skel/backup.env
 	install -m 0644 debian/assets/nginx/proxy-params.conf $(STAGE)/$(SHAREDIR)/skel/proxy-params.conf
+	# The packaged limits defaults, outside the conffile an operator may keep:
+	# postinst declares from here any zone the site uses that a kept copy lacks.
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-limits.conf \
+	    $(STAGE)/$(SHAREDIR)/skel/carlos-emr-limits.conf
 	# CarlosDocument skeleton. Every directory that a property SET by carlos-ctl
 	# names must be here: Startup.checkAndSetProperty only auto-creates
 	# directories for properties it derives itself (i.e. UNSET ones), so a

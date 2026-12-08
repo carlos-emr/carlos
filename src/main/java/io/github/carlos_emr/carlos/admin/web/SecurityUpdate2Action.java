@@ -170,9 +170,22 @@ public class SecurityUpdate2Action extends ActionSupport {
                 "1".equals(request.getParameter("enableMfa")),
                 SecurityEditVersion.isPresent(renderedVersion) ? renderedVersion.trim() : null);
 
-        switch (securityRecordUpdateService.update(loggedInInfo, edit)) {
+        // Read before the save: revoking the edited login's access can end this session too.
+        String auditProvider = (String) request.getSession().getAttribute("user");
+        SecurityRecordUpdateService.UpdateResult result;
+        try {
+            result = securityRecordUpdateService.updateAndRevoke(edit, loggedInInfo);
+        } catch (SecurityException outOfScope) {
+            // The service re-checks scope under the administration lock; a refusal is not a failed save.
+            throw outOfScope;
+        } catch (RuntimeException failure) {
+            logger.error("Security record update failed for securityNo={}", LogSafe.sanitizeObject(securityNo), failure);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return outcome(request, OUTCOME_FAILED);
+        }
+        switch (result.outcome()) {
             case SAVED -> {
-                LogAction.addLog((String) request.getSession().getAttribute("user"), LogConst.UPDATE, LogConst.CON_SECURITY, // nosemgrep: java.servlets.security.tainted-session-from-http-request.tainted-session-from-http-request -- the session is only read (literal key "user"); the request values go to the OscarLog audit row through LogAction.addLog, and nothing here writes to the session
+                LogAction.addLog(auditProvider, LogConst.UPDATE, LogConst.CON_SECURITY,
                         request.getParameter("security_no") + "->" + rawUserName, request.getRemoteAddr());
                 return outcome(request, OUTCOME_SAVED);
             }
@@ -205,9 +218,24 @@ public class SecurityUpdate2Action extends ActionSupport {
 
     /** The posted {@code security_no}, or {@code null} when it names no possible login. */
     private static Integer securityNo(String value) {
-        if (value == null || !value.trim().matches("\\d{1,9}")) {
+        if (value == null) {
             return null;
         }
-        return Integer.valueOf(value.trim());
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c < '0' || c > '9') {
+                return null;
+            }
+        }
+        try {
+            int parsed = Integer.parseInt(trimmed);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

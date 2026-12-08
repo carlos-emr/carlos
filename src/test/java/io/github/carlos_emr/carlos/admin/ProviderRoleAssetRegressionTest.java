@@ -53,15 +53,36 @@ class ProviderRoleAssetRegressionTest {
         String jsp = readProviderRoleJsp();
 
         assertThat(jsp)
-                .contains("targetValidator.assignableRoleNames(loggedInInfo)")
-                .contains("targetValidator.changeStaffRole(loggedInInfo, change.providerNo(), change.role(), change.assignmentId()")
-                .contains("Integer roleId = change.assignmentId();")
-                .doesNotContain("Integer.parseInt(roleId)")
+                .contains("vecRoleName.addAll(targetValidator.assignableRoleNames(loggedInInfo));")
+                // Every role write is authorized under the role-administration lock, inside the
+                // transaction that applies it; the page never writes secUserRole rows itself.
+                .contains("targetValidator.changeStaffRole(loggedInInfo, providerNo, roleName, null,")
+                .contains("roleUpdates.replace(loggedInInfo, number,")
+                .contains("roleUpdates.add(loggedInInfo, number, roleNew);")
+                .contains("roleUpdates.delete(loggedInInfo, number,")
+                .doesNotContain("secUserRoleDao.updateRoleName(")
+                .doesNotContain("secUserRoleDao.deleteById(")
+                .doesNotContain("secUserRoleDao.save(")
                 // The unguarded narrowing hid the seeded `admin` role from the only
                 // account able to grant it on a standalone install (2026.08 alpha).
                 .doesNotContainPattern("if \\(isSiteAccessPrivacy\\) \\{\\s+"
                         + "omit = CarlosProperties\\.getInstance\\(\\)")
                 .doesNotContain("secRole.getName().equals(omit)");
+    }
+
+    @Test
+    @DisplayName("should write each role-change audit in the transaction that applies the change")
+    void shouldWriteRoleChangeAudits_inTheRoleChangeTransaction() throws IOException {
+        String jsp = readProviderRoleJsp();
+
+        // The changeStaffRole callbacks run inside one transaction. The asynchronous addLog wrote its
+        // row from another thread, so a rolled-back change kept an audit saying it happened and a
+        // failed audit write left a committed change unaudited; addLogStrict joins the transaction.
+        assertThat(jsp)
+                .contains("LogAction.addLogStrict(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE,")
+                .contains("LogAction.addLogStrict(curUser_no, LogConst.ADD, LogConst.CON_ROLE,")
+                .contains("LogAction.addLogStrict(curUser_no, LogConst.DELETE, LogConst.CON_ROLE,")
+                .doesNotContain("LogAction.addLog(");
     }
 
     @Test

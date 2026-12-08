@@ -64,6 +64,12 @@ import org.apache.struts2.ServletActionContext;
 import org.springframework.web.util.WebUtils;
 
 public class RunClinicalReport2Action extends ActionSupport {
+
+    /** Maximum number of {@code report_measurement*} columns accepted per clinical report run. */
+    public static final int MAX_MEASUREMENT_FIELDS = 20;
+    /** Maximum number of completed {@link ReportEvaluator} entries retained in the user's HTTP session. */
+    public static final int MAX_SESSION_HISTORY_ENTRIES = 20;
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -98,6 +104,18 @@ public class RunClinicalReport2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             response.setHeader("Allow", "POST");
             return NONE;
+        }
+        int measurementFieldCount = 0;
+        for (Object paramKey : request.getParameterMap().keySet()) {
+            String requestParam = (String) paramKey;
+            if (requestParam.startsWith("report_measurement") && !"-1".equals(request.getParameter(requestParam))) {
+                measurementFieldCount++;
+                if (measurementFieldCount > MAX_MEASUREMENT_FIELDS) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST,
+                            "At most " + MAX_MEASUREMENT_FIELDS + " measurement fields may be requested");
+                    return NONE;
+                }
+            }
         }
         ClinicalReportManager reports = ClinicalReportManager.getInstance();
 
@@ -149,9 +167,14 @@ public class RunClinicalReport2Action extends ActionSupport {
         List<Map.Entry<String, String>> extraVal = null;
         for (Object params : request.getParameterMap().keySet()) {
             String requestParam = (String) params;
-            if (requestParam.startsWith("report_measurement") && !request.getParameter(requestParam).equals("-1")) {
+            if (requestParam.startsWith("report_measurement") && !"-1".equals(request.getParameter(requestParam))) {
                 if (extraVal == null) {
-                    extraVal = new LinkedList();
+                    extraVal = new LinkedList<>();
+                }
+                if (extraVal.size() >= MAX_MEASUREMENT_FIELDS) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST,
+                            "At most " + MAX_MEASUREMENT_FIELDS + " measurement fields may be requested");
+                    return NONE;
                 }
                 Map.Entry<String, String> kv = new AbstractMap.SimpleEntry<>(requestParam, request.getParameter(requestParam));
                 extraVal.add(kv);
@@ -250,12 +273,15 @@ public class RunClinicalReport2Action extends ActionSupport {
         return values;
     }
 
-    /** Appends the completed report without modifying any history a page is already reading. */
+    /** Appends the completed report without modifying any history a page is already reading, bounded to MAX_SESSION_HISTORY_ENTRIES. */
     static void appendToHistory(HttpSession session, ReportEvaluator report) {
         synchronized (WebUtils.getSessionMutex(session)) {
             List<?> previous = (List<?>) session.getAttribute("ClinicalReports");
             ArrayList<Object> history = previous == null ? new ArrayList<>() : new ArrayList<>(previous);
             history.add(report);
+            while (history.size() > MAX_SESSION_HISTORY_ENTRIES) {
+                history.remove(0);
+            }
             session.setAttribute("ClinicalReports", history); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- completed report and previous entries are computed server-side
         }
     }

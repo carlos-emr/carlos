@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.14728682170542,
+    "instructions": 91.56193895870736,
+    "branches": 84.48275862068965,
+    "sourceBlob": "e3251ce906524ca2633936170e01e61b92aeca7c"
+  },
+  "evidenceSha256": "c7d931b1988d6346088c89e7ddee21aff36548a234373658a33ec1c0e2ef9d43"
+}

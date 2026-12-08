@@ -3417,9 +3417,16 @@ function updateCPPNote() {
         origCaseNote = $F(caseNote);
         caseMgtEntryfrm.submit();
 
+        // A note add-on runs only if its page registered it here by name. The attribute used to be
+        // eval()'d, which let any markup reaching the note page name code to run; nothing in CARLOS
+        // renders span[note_addon], so add-ons must register in CARLOS_NOTE_ADDON_HANDLERS.
+        var noteAddonHandlers = window.CARLOS_NOTE_ADDON_HANDLERS || {};
         jQuery("span[note_addon]").each(function (i) {
             var func = jQuery(this).attr('note_addon');
-            eval(func + "()");
+            if (func && Object.prototype.hasOwnProperty.call(noteAddonHandlers, func)
+                    && typeof noteAddonHandlers[func] === 'function') {
+                noteAddonHandlers[func]();
+            }
         });
 
 
@@ -4015,6 +4022,79 @@ function updateCPPNote() {
         return false;
     }
 
+    /*
+     * Calculators drop-down beside Filter (ChartNotes.jsp). The notes panel is re-rendered by
+     * script, so the menu is looked up on every call rather than cached, and the document-level
+     * listeners below are registered once from here instead of in the panel's markup.
+     */
+    function setChartCalculatorsOpen(open) {
+        var menu = document.getElementById('chartCalculatorsMenu');
+        var toggle = document.getElementById('chartCalculatorsToggle');
+        if (!menu || !toggle) return;
+        if (open) bindChartCalculatorsListeners();
+        menu.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+        if (open) {
+            var first = menu.querySelector('[role="menuitem"]');
+            if (first) first.focus();
+        }
+    }
+
+    function toggleChartCalculators() {
+        var menu = document.getElementById('chartCalculatorsMenu');
+        if (menu) setChartCalculatorsOpen(menu.hidden);
+        return false;
+    }
+
+    // CARLOS's own calculators are opened from the chart window itself, so "paste to note" finds
+    // this chart through window.opener. An outside site has nothing to paste and gets no handle
+    // on the chart, with which its page could navigate the chart away. The application's
+    // Cross-Origin-Opener-Policy already cuts that link, but browsers honour that header only on
+    // HTTPS, so the popup is also opened with noopener (window.open then returns null).
+    function openChartCalculator(height, width, url, windowName, external) {
+        setChartCalculatorsOpen(false);
+        var features = 'height=' + height + ',width=' + width
+            + ',status=yes,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=100,left=100';
+        if (external) features += ',noopener,noreferrer';
+        var popup = window.open(url, windowName, features);
+        if (popup) popup.focus();
+        return false;
+    }
+
+    // Registered the first time the menu opens, not while this script loads: the chart script
+    // touches no DOM at load, and the checks that evaluate it without a document rely on that.
+    var chartCalculatorsListenersBound = false;
+
+    function bindChartCalculatorsListeners() {
+        if (chartCalculatorsListenersBound) return;
+        chartCalculatorsListenersBound = true;
+
+        document.addEventListener('click', function (event) {
+            var menu = document.getElementById('chartCalculatorsMenu');
+            if (!menu || menu.hidden) return;
+            var wrapper = menu.parentNode;
+            if (wrapper && !wrapper.contains(event.target)) setChartCalculatorsOpen(false);
+        });
+
+        document.addEventListener('keydown', function (event) {
+            var menu = document.getElementById('chartCalculatorsMenu');
+            if (!menu || menu.hidden) return;
+            var items = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'));
+            var index = items.indexOf(document.activeElement);
+            if (event.key === 'Escape') {
+                setChartCalculatorsOpen(false);
+                var toggle = document.getElementById('chartCalculatorsToggle');
+                if (toggle) toggle.focus();
+            } else if (event.key === 'ArrowDown' && items.length) {
+                event.preventDefault();
+                items[(index + 1) % items.length].focus();
+            } else if (event.key === 'ArrowUp' && items.length) {
+                event.preventDefault();
+                items[(index - 1 + items.length) % items.length].focus();
+            }
+        });
+    }
+
     function clearIssueFilter() {
         return filter(false, true);
     }
@@ -4275,6 +4355,59 @@ function autoSave() {
         }
     }
 
+
+    // An open editor reports about once a minute that it is still there, so that its note lock
+    // is not taken for one a closed window left behind (NoteLockLease, issue #3423). The report
+    // has its own timer: it must not stop when autosave does. It asks the session heartbeat
+    // first, which answers an ended sign-in without an error, and reports only to a live one,
+    // where a lock that is no longer this editor's is answered without an error as well. So the
+    // report never fails in the ordinary course, and it shows nothing: an editor that lost its
+    // note is told by its next save or draft save, as before. autoRefresh keeps both requests
+    // from counting as the clinician's own activity, so an untouched chart is still signed out
+    // on time.
+    var NOTE_LOCK_RENEWAL_MS = 45000;
+    var noteLockRenewedAt = Date.now();
+
+    /** The note this window is editing, as its lock names it, or null when no editor is open. */
+    function heldNoteReference() {
+        var form = document.forms["caseManagementEntryForm"];
+        if (lostNoteLock || !$(caseNote) || !form || !form.noteId) return null;
+        return form.noteId.value < 0 ? 0 : form.noteId.value;
+    }
+
+    function renewNoteLock() {
+        if (heldNoteReference() === null || typeof fetch !== "function"
+                || Date.now() - noteLockRenewedAt < NOTE_LOCK_RENEWAL_MS) return;
+        noteLockRenewedAt = Date.now();
+        var signedIn;
+        try {
+            signedIn = fetch(ctx + "/status/SessionHeartbeat?autoRefresh=true",
+                    {credentials: "same-origin", redirect: "manual", cache: "no-store"});
+        } catch (unavailable) {
+            return;
+        }
+        signedIn
+            .then(function (response) {
+                return response.ok ? response.json() : null;
+            })
+            .then(function (state) {
+                // The editor may have closed or moved to another note while the answer was awaited.
+                var noteId = heldNoteReference();
+                if (!state || state.valid !== true || state.facilitySelectionPending === true
+                        || noteId === null) return;
+                CarlosAjax.request(chartActionUrl("/CaseManagementEntry?autoRefresh=true"), {
+                    method: 'post',
+                    postBody: "method=renewNoteLock&demographicNo=" + demographicNo + "&noteId=" + noteId
+                });
+            })
+            .catch(function () {
+                // No usable answer. The next report asks again.
+            });
+    }
+
+    // Checked more often than it is due: a browser slows a hidden window's timers to about one a
+    // minute, and the report must still go out on each of those.
+    var noteLockRenewalTimer = setInterval(renewNoteLock, 15000);
 
     function backup() {
         var editor = $(caseNote);

@@ -95,6 +95,7 @@ class ProviderProperty2ActionLabRecallUnitTest extends CarlosUnitTestBase {
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(OWNER);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_lab"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_lab"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
         registerMock(UserPropertyDAO.class, properties);
         registerMock(ProviderDao.class, providers);

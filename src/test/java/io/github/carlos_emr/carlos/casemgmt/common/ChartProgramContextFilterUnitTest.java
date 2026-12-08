@@ -116,6 +116,41 @@ class ChartProgramContextFilterUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectAQueryContextFromAnotherSessionWithoutParsingTheBody() throws Exception {
+        String stale = token(authenticatedSession(), "101", "11");
+        var request = new ParameterTrackingRequest("POST", "/ws/rs/recordUX/getCurrentNote");
+        request.setServletPath("/ws");
+        request.setContentType("application/json");
+        request.setSession(authenticatedSession());
+        request.setQueryString("demographicNo=101&chartContext=" + stale);
+        var response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(request.parametersRead).isFalse();
+        verifyNoInteractions(chain);
+    }
+
+    @Test
+    void shouldAcceptAValidQueryContextWithoutParsingTheBody() throws Exception {
+        MockHttpSession session = authenticatedSession();
+        var request = new ParameterTrackingRequest("POST", "/ws/rs/recordUX/getCurrentNote");
+        request.setServletPath("/ws");
+        request.setSession(session);
+        request.setQueryString("unrelated&demographic_no=101&chart%43ontext=" + token(session, "101", "11"));
+        var response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(request.parametersRead).isFalse();
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
     void shouldContinueWithTheWindowProgram_whenEquivalentPatientAliasesAreRepeated() throws Exception {
         MockHttpSession session = authenticatedSession();
         String token = token(session, "101", "11");

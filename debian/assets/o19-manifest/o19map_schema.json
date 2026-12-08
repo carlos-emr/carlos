@@ -13670,7 +13670,9 @@
    "updatedatetime",
    "status",
    "total",
-   "sentdate"
+   "sentdate",
+   "teleplan_msp_practitioners",
+   "teleplan_html_practitioners"
   ],
   "billcenter": [
    "billcenter_code",
@@ -25363,7 +25365,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-9+dc1f3b31",
+   "SCHEMA_MAP_VERSION": "o19map-9+27d13409",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -26744,6 +26746,7 @@
     },
     "billing_cdm_service_codes": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "cdmCode",
@@ -26768,6 +26771,7 @@
     },
     "billing_msp_servicecode_times": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "billingservice_no",
@@ -26886,6 +26890,7 @@
     },
     "billing_service_code_conditions": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "serviceCode",
@@ -27071,6 +27076,7 @@
     },
     "billingstatus_types": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "billingstatus",
       "displayName",
@@ -27080,6 +27086,7 @@
     },
     "billingtypes": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "billingtype",
       "sortOrder"
@@ -27573,6 +27580,7 @@
     },
     "ctl_billingservice_age_rules": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "minAge",
@@ -42572,6 +42580,7 @@
     },
     "teleplan_adj_codes": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "adj_code",
@@ -42580,6 +42589,7 @@
     },
     "teleplan_refusal_code": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "code",
@@ -44312,7 +44322,9 @@
      "updatedatetime",
      "status",
      "total",
-     "sentdate"
+     "sentdate",
+     "teleplan_msp_practitioners",
+     "teleplan_html_practitioners"
     ],
     "billcenter": [
      "billcenter_code",
@@ -58288,9 +58300,14 @@
     "app_lookuptable_fields": 40,
     "appointment_status": 15,
     "bed_type": 1,
+    "billing_cdm_service_codes": 3,
+    "billing_msp_servicecode_times": 47,
     "billing_payment_type": 10,
+    "billing_service_code_conditions": 8,
     "billingreferral": 10676,
     "billingservice": 11047,
+    "billingstatus_types": 16,
+    "billingtypes": 4,
     "billingvisit": 21,
     "caisi_role": 18,
     "clinic": 1,
@@ -58301,6 +58318,7 @@
     "criteria_type": 24,
     "criteria_type_option": 106,
     "ctl_billingservice": 193,
+    "ctl_billingservice_age_rules": 149,
     "ctl_diagcode": 18,
     "ctl_doc_class": 154,
     "ctl_doctype": 17,
@@ -58347,6 +58365,8 @@
     "secRole": 33,
     "secUserRole": 2,
     "security": 1,
+    "teleplan_adj_codes": 70,
+    "teleplan_refusal_code": 698,
     "tickler_category": 3,
     "tickler_text_suggest": 20,
     "validations": 17

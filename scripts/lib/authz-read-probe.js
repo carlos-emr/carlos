@@ -93,12 +93,15 @@ function forbiddenByApp(result) {
 /**
  * The application's deliberate refusal: HTTP 403 ("Security Exception") carrying the application's
  * own response header, or the redirect a <security:oscarSec> block in a view sends to
- * /securityError?type=_object or /noRights.html. A bare 3xx (a login redirect, a session timeout)
- * and an unmarked 403 (WAF block) are NOT refusals here.
+ * /securityError?type=_object or /noRights.html, also carrying that header (ResponseDefaultsFilter
+ * marks every application response, redirects included; the front-door proxy adds no such header).
+ * A bare 3xx (a login redirect, a session timeout), an unmarked redirect to a refusal page and an
+ * unmarked 403 (WAF block) are NOT refusals here.
  */
 function refusedByApp(result) {
   if (forbiddenByApp(result)) return true;
-  return result.status >= 300 && result.status < 400 && /securityError|noRights/i.test(result.location || '');
+  return result.status >= 300 && result.status < 400 && result.fromApp === true
+    && /securityError|noRights/i.test(result.location || '');
 }
 
 /** The refusal expected for HEAD: the application's refusal, or its own 405 where the route is GET-only. */

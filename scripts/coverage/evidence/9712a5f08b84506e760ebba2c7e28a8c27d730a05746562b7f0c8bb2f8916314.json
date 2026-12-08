@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "313ac335fb5b6db510c9096dc68a226941c0ccbf",
+  "comparisonSha256": "a2d2969c20de609e07068d914b536b01ee5e2b6f713804c110f3e98c3f3c9f9f",
+  "baselineCommit": "b4746085e522fbf5f00986d779d3e67de86475ed",
+  "baselineSourceTree": "313ac335fb5b6db510c9096dc68a226941c0ccbf",
+  "baselineReportSha256": "b3d3872a0ed06b822b7c975f9aceed8624ad6ed264f87fb7f02801cfdc3bfac5",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.managers.InboxManagerImplUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/InboxManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5cd996ba95274a874813220761dcf809a9a1acd7"
+    }
+  },
+  "exclusions": {}
+}

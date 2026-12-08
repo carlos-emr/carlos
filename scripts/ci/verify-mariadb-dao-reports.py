@@ -37,6 +37,10 @@ BOUND_FAMILIES = {
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnFileAccessServiceIntegrationTest",
     "BillingOnSiteVisibilityIntegrationTest":
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnSiteVisibilityIntegrationTest",
+    "BillingOnInvoiceBalanceMariaDbIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.BillingOnInvoiceBalanceMariaDbIntegrationTest",
+    "LegacyBcTeleplanExportMariaDbIntegrationTest":
+        "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
     "IncomingDocumentQueuePreferenceIntegrationTest":
         "io.github.carlos_emr.carlos.documentManager.IncomingDocumentQueuePreferenceIntegrationTest",
     "ScheduleDateOverrideServiceIntegrationTest":
@@ -98,6 +102,12 @@ REQUIRED_CASES = {
         "shouldCheckEveryDiskMember_whileAllowingTheirIndividualHtml",
         "shouldRequireAUniqueLegacyOhipOwner_acrossInactiveProvidersAndBothFileTables",
         "shouldKeepTheBillingReadGateAndAllowAnIssuedNonbillingReport_inACoLocatedDirectory",
+    },
+    "BillingOnInvoiceBalanceMariaDbIntegrationTest": {
+        "shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents",
+    },
+    "LegacyBcTeleplanExportMariaDbIntegrationTest": {
+        "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
     },
     "BillingOnSiteVisibilityIntegrationTest": {
         "shouldShowUnassignedBillersAndDisks_whenSingleSiteHasSeededPrivacyGrant",
@@ -458,6 +468,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "BillingOnFileAccessServiceIntegrationTest": 3,
                        "BillingOnOutputFilenamesIntegrationTest": 3,
                        "BillingOnSiteVisibilityIntegrationTest": 8,
+                       "BillingOnInvoiceBalanceMariaDbIntegrationTest": 1,
                        "IncomingDocumentQueuePreferenceIntegrationTest": 9,
                        "ScheduleDateOverrideServiceIntegrationTest": 19,
                        "ConsultationListProjectionIntegrationTest": 17,
@@ -502,7 +513,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            "AntenatalReportDaoIntegrationTest": 5,
                            "EFormGroupDaoIntegrationTest": 9,
                            "BcBillingDaoTransactionIntegrationTest": 4,
-                           "LegacyBcTeleplanExportMariaDbIntegrationTest": 29,
+                           "LegacyBcTeleplanExportMariaDbIntegrationTest": 30,
                            "BCAR2020FormSaveTransactionIntegrationTest": 15,
                            "DemographicMergeMariaDbIntegrationTest": 9,
                            "DemographicUpdateDaoTransactionIntegrationTest": 30,

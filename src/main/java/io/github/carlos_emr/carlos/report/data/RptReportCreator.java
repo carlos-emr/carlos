@@ -35,14 +35,20 @@ package io.github.carlos_emr.carlos.report.data;
 
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportConfigDao;
+import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.Vector;
 
 import org.apache.commons.lang3.time.DateFormatUtils;
@@ -58,55 +64,147 @@ public final class RptReportCreator {
         return SpringUtils.getBean(ReportConfigDao.class);
     }
 
+    @FunctionalInterface
+    interface ColumnNamesLoader {
+        List<String> load(String sql) throws SQLException;
+    }
+
+    private final EncounterFormDao encounterFormDaoOverride;
+    private final ColumnNamesLoader columnNamesLoader;
+
+    public RptReportCreator() {
+        this(null, ConfiguredReportQuery::columnNames);
+    }
+
+    RptReportCreator(EncounterFormDao encounterFormDaoOverride, ColumnNamesLoader columnNamesLoader) {
+        this.encounterFormDaoOverride = encounterFormDaoOverride;
+        this.columnNamesLoader = columnNamesLoader != null ? columnNamesLoader : ConfiguredReportQuery::columnNames;
+    }
+
     // select formBCAR.pg1_ethOrig as Ethnic Origin, ...
     public String getSelectField(String recordId) throws SQLException {
         StringBuilder ret = new StringBuilder();
+        Map<String, Set<String>> allowedColumnsByTable = new HashMap<>();
+        Set<String> formTables = null;
         for (var r : configurationDao().findByReportId(RptReportConfigData.parseReportId(recordId))) {
             String caption = RptReportConfigData.text(r.getCaption());
+            String table = requireValidReportIdentifier(RptReportConfigData.text(r.getTableName()));
+            if (!"demographic".equals(table)) {
+                if (formTables == null) {
+                    formTables = loadAllowedFormTables();
+                }
+                requireFormTable(table, formTables);
+            }
+            String column = requireValidReportColumnIdentifier(RptReportConfigData.text(r.getName()));
+            validateReportTableAndColumn(table, column, allowedColumnsByTable);
             ret.append(ret.isEmpty() ? " " : ", ");
-            ret.append(requireValidReportIdentifier(RptReportConfigData.text(r.getTableName()))).append(".")
-                    .append(requireValidReportColumnIdentifier(RptReportConfigData.text(r.getName())));
+            ret.append(table).append(".").append(column);
             if (!caption.isEmpty()) ret.append(" as ").append(quoteSqlStringLiteral(caption));
         }
         return ret.toString();
     }
 
+    private void validateReportTableAndColumn(String table, String column,
+                                              Map<String, Set<String>> allowedColumnsByTable) {
+        Set<String> columns = allowedColumnsByTable.computeIfAbsent(table, this::loadAllowedColumnsForTable);
+        if (!columns.contains(column)) {
+            MiscUtils.getLogger().error("Unlisted report column SQL identifier rejected");
+            throw new SecurityException("Invalid report column SQL identifier");
+        }
+    }
+
+    private String validateAllowedReportTable(String rawTable) {
+        String table = requireValidReportIdentifier(rawTable);
+        if ("demographic".equals(table)) {
+            return table;
+        }
+        requireFormTable(table, loadAllowedFormTables());
+        return table;
+    }
+
+    private Set<String> loadAllowedFormTables() {
+        EncounterFormDao encounterFormDao;
+        try {
+            encounterFormDao = encounterFormDaoOverride != null
+                    ? encounterFormDaoOverride
+                    : SpringUtils.getBean(EncounterFormDao.class);
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("EncounterFormDao lookup failed for report table allowlist validation");
+            throw new SecurityException("Invalid report SQL identifier", e);
+        }
+        if (encounterFormDao == null) {
+            MiscUtils.getLogger().error("EncounterFormDao unavailable for report table allowlist validation");
+            throw new SecurityException("Invalid report SQL identifier");
+        }
+        List<EncounterForm> forms = encounterFormDao.findAll();
+        Set<String> formTables = new HashSet<>();
+        if (forms != null) {
+            for (EncounterForm form : forms) {
+                if (form != null) {
+                    formTables.add(form.getFormTable());
+                }
+            }
+        }
+        return formTables;
+    }
+
+    private static void requireFormTable(String table, Set<String> formTables) {
+        if (!formTables.contains(table)) {
+            MiscUtils.getLogger().error("Unlisted report table SQL identifier rejected");
+            throw new SecurityException("Invalid report SQL identifier");
+        }
+    }
+
+    private Set<String> loadAllowedColumnsForTable(String table) {
+        try {
+            List<String> loaded = columnNamesLoader.load("select * from " + table + " where 1=0");
+            if (loaded == null || loaded.isEmpty()) {
+                MiscUtils.getLogger().error("No column metadata returned for report table");
+                throw new SecurityException("Invalid report column SQL identifier");
+            }
+            return new HashSet<>(loaded);
+        } catch (SecurityException e) {
+            throw e;
+        } catch (SQLException | RuntimeException e) {
+            MiscUtils.getLogger().error("Unable to verify report column metadata ({})", e.getClass().getSimpleName());
+            throw new SecurityException("Unable to verify report column metadata", e);
+        }
+    }
+
     // from formBCAR
     public String getFromTableFirst(String recordId) throws SQLException {
         List<String> tables = configurationDao().findTableNames(RptReportConfigData.parseReportId(recordId));
-        return tables.isEmpty() ? "  " : RptReportConfigData.text(tables.get(0));
+        return tables.isEmpty() ? "  " : validateAllowedReportTable(RptReportConfigData.text(tables.get(0)));
     }
 
     // from formBCAR, demographic
     public String getFromTable(String recordId) throws SQLException {
         List<String> tables = configurationDao().findTableNames(RptReportConfigData.parseReportId(recordId));
-        return "  " + String.join(",", tables.stream().map(RptReportConfigData::text).toList());
+        return "  " + String.join(",", tables.stream()
+                .map(RptReportConfigData::text)
+                .map(this::validateAllowedReportTable)
+                .toList());
     }
 
     // tableName: formBCAR,formBCNewBorn... how to handle??
     public String getWhereJoinClause(String tableName, boolean bDemo) {
         String ret = "";
         if (bDemo)
-            ret = tableName + ".demographic_no=demographic.demographic_no";
+            ret = validateAllowedReportTable(tableName) + ".demographic_no=demographic.demographic_no";
         return ret;
     }
 
     /**
-     * Validates a report table identifier and returns its canonical (trimmed)
-     * form for emission into generated SQL. Surrounding whitespace is tolerated
-     * and only a simple or single schema-qualified name ({@code schema.table})
-     * is accepted, matching {@link io.github.carlos_emr.carlos.report.pageUtil.RptFormQuery#validateTableName(String)}
-     * so the same {@code reportConfig.table_name} value is handled consistently
-     * across the report query and SELECT-list paths.
+     * Validates a report table identifier and returns its canonical (trimmed) bare form.
+     * Schema-qualified/dotted names are rejected to prevent cross-schema reads (source #6628).
      *
      * @param identifier String the table identifier to validate
-     * @return String the trimmed, validated table identifier
-     * @throws SecurityException when the value is not a valid table identifier
+     * @return String the trimmed, validated bare table identifier
+     * @throws SecurityException when the value is not a bare SQL table identifier
      */
     static String requireValidReportIdentifier(String identifier) {
         String trimmed = identifier == null ? null : identifier.trim();
-        if (!SqlIdentifierValidator.isValidIdentifier(trimmed)
-                || trimmed.chars().filter(ch -> ch == '.').count() > 1) {
+        if (trimmed == null || trimmed.indexOf('.') >= 0 || !SqlIdentifierValidator.isValidIdentifier(trimmed)) {
             MiscUtils.getLogger().error("Invalid report SQL identifier rejected");
             throw new SecurityException("Invalid report SQL identifier");
         }
@@ -114,21 +212,15 @@ public final class RptReportCreator {
     }
 
     /**
-     * Validates a column identifier emitted into the report SELECT list. The
-     * column is already qualified with its table value ({@code table.column}),
-     * so only a simple, undotted name is allowed here; a dotted value such as
-     * {@code schema.table.column} or {@code t.col} would double-qualify into an
-     * invalid multi-part reference and is rejected. Surrounding whitespace is
-     * tolerated and the trimmed value is returned, matching the table-identifier
-     * handling.
+     * Validates a column identifier emitted into the report SELECT list.
      *
      * @param identifier String the column identifier to validate
-     * @return String the trimmed, validated column identifier
+     * @return String the trimmed, validated bare column identifier
      * @throws SecurityException when the value is not a simple SQL identifier
      */
     static String requireValidReportColumnIdentifier(String identifier) {
         String trimmed = identifier == null ? null : identifier.trim();
-        if (!SqlIdentifierValidator.isValidIdentifier(trimmed) || trimmed.indexOf('.') >= 0) {
+        if (trimmed == null || !SqlIdentifierValidator.isValidIdentifier(trimmed) || trimmed.indexOf('.') >= 0) {
             MiscUtils.getLogger().error("Invalid report column SQL identifier rejected");
             throw new SecurityException("Invalid report column SQL identifier");
         }

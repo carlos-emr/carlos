@@ -113,6 +113,12 @@ ERROR_MESSAGES = (
 RFI = "http://10.0.0.5/pacs/study"
 TRAVERSAL = "../../private/record"
 XSS = "<script>alert(1)</script>"
+# A 2048-bit signature's worth of random Base64 that libinjection reads as SQL (942100): the one such
+# value among some 800,000 tried for issue #6976, kept verbatim because it is too rare to find by number.
+LAB_UPLOAD_SQLI = ("OHZGuBkzXXt3G25/K4ELqWxPdLFIZsrvecU0IG7kD95J/+3GO+MgJnQHhji6ki+SNPr2L05Wgb3270c7nSL61YwiAAtny0CmJI3E"
+                   "r//PLszAf5doE9j47JrW/zbdrrTcsxhYx8Iy7HN59pJSSeOiIlUMNZ/NG2yYyMWJcq2oFcxBByUSzJrh8xFyP+3rdAoql9B/ntH2"
+                   "+kFlrt2h9MWz10a0QFpH5yxqJ/GpBXAxZGRXsqPZERBNukWL4NoIM7PQeOq2DqHEBHATtaJKvUY/vdBnqyY5mU0XV8Ip4F1RtM3L"
+                   "j9p+lOrYvjBJJNkmVLtNMpZ0ZM0lPScra9oo732iAw==")
 HEADER = "X-Waf-Harness-Id"
 MARKER = "X-Waf-Harness-Upstream"
 EVALUATION = {"949110", "949111", "959100", "980130"}
@@ -178,6 +184,31 @@ def signature_png(size=96 * 1024):
         counter += 1
     image = b"\x89PNG\r\n\x1a\n" + bytes(noise[:size])
     return "data:image/png;base64," + base64.b64encode(image).decode("ascii")
+
+
+def lab_upload_blob(sample, size=256):
+    """Base64 of deterministic noise the size of one 2048-bit RSA block.
+
+    A signed lab upload's ``key`` (the RSA-wrapped AES key) and ``signature`` are ciphertext, so
+    their Base64 is as random as this. ``sample`` numbers the value: the lab-upload cases name the
+    samples whose text happens to spell a keyword, found by sending the first few thousand through
+    the engine (issue #6976).
+    """
+    noise = bytearray()
+    counter = 0
+    while len(noise) < size:
+        noise += hashlib.sha256(b"carlos-6976-lab-upload-%d-%d" % (sample, counter)).digest()
+        counter += 1
+    return base64.b64encode(bytes(noise[:size])).decode("ascii")
+
+
+def lab_upload_body(boundary, signature, key, service="SYNTHETICLAB", ciphertext="c2ludGhldGljLWNpcGhlcnRleHQ"):
+    """The multipart body a lab sender posts: service, key, signature, then the encrypted file."""
+    def field(name, value):
+        return f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+    return (field("service", service) + field("key", key) + field("signature", signature)
+            + f'--{boundary}\r\nContent-Disposition: form-data; name="importFile"; filename="result.xml"\r\n'
+              f"Content-Type: application/octet-stream\r\n\r\n{ciphertext}\r\n--{boundary}--\r\n")
 
 
 def build_cases(phrases, corpus, repo=ROOT):
@@ -717,6 +748,66 @@ def build_cases(phrases, corpus, repo=ROOT):
                           expect="inbound", signatures=("920420",), forbidden_rules=("200002",),
                           headers=(("Content-Type", ct_val),)))
 
+    # Rule 1085 (#6976): a signed lab upload posts the RSA-wrapped AES key and the RSA signature as
+    # Base64, and random Base64 spells a keyword by chance. Each sample below is unmodified noise
+    # from lab_upload_blob that scores the named rule; the same body posted to the CML upload route,
+    # which has no exclusion, is the control that the value really is refused and that the
+    # exclusion does not travel. Sample 0 scores nothing and fills the other argument.
+    lab_upload, lab_upload_cml = "/carlos/lab/newLabUpload", "/carlos/lab/CMLlabUpload"
+    lab_boundary = "----CarlosLabUploadBoundary7MA4YWxkTrZu0gW"
+    lab_headers = (("Content-Type", f"multipart/form-data; boundary={lab_boundary}"),)
+    quiet = lab_upload_blob(0)
+    cases.append(Case("lab-upload-quiet-allow", 6976, "POST", lab_upload,
+                      lab_upload_body(lab_boundary, quiet, lab_upload_blob(1)), headers=lab_headers))
+    for rule, sample in (("941120", 5756), ("932140", 1106), ("942100", LAB_UPLOAD_SQLI)):
+        noisy = sample if isinstance(sample, str) else lab_upload_blob(sample)
+        for field, body in (("signature", lab_upload_body(lab_boundary, noisy, quiet)),
+                            ("key", lab_upload_body(lab_boundary, quiet, noisy))):
+            cases.append(Case(f"lab-upload-{rule}-in-{field}-allow", 6976, "POST", lab_upload, body, headers=lab_headers))
+            cases.append(Case(f"lab-upload-{rule}-in-{field}-cml-route-control", 6976, "POST", lab_upload_cml, body,
+                              expect="inbound", signatures=(rule,), headers=lab_headers))
+    # 921110 (request smuggling) reads the RAW body, where each value is followed by a line ending:
+    # Base64 that ends "...<method>+<word>" is then a request line ("put xyz<CRLF>"), and so is
+    # the same run of bytes anywhere in the encrypted file. No argument matches, so only the
+    # REQUEST_BODY removal lets these through.
+    smuggling_shaped = lab_upload_blob(9659)
+    file_shaped = "x7Qput\tZk3\nB8fQ"
+    for name, body in (
+        ("signature-line", lab_upload_body(lab_boundary, smuggling_shaped, quiet)),
+        ("key-line", lab_upload_body(lab_boundary, quiet, smuggling_shaped)),
+        ("file-bytes", lab_upload_body(lab_boundary, quiet, lab_upload_blob(1), ciphertext=file_shaped)),
+    ):
+        cases.append(Case(f"lab-upload-921110-{name}-allow", 6976, "POST", lab_upload, body, headers=lab_headers))
+        cases.append(Case(f"lab-upload-921110-{name}-cml-route-control", 6976, "POST", lab_upload_cml, body,
+                          expect="inbound", signatures=("921110",), headers=lab_headers))
+    # What the exclusion must NOT reach: other methods, lookalike routes, other arguments (the
+    # sender's name above all), and on the two arguments themselves every family it does not unhook.
+    event_handler = lab_upload_blob(5756)
+    lab_xss = {"expect": "inbound", "signatures": ("941120",)}
+    cases.append(request_case("lab-upload-wrong-GET", 6976, lab_upload, "signature", event_handler, "GET", **lab_xss))
+    cases.append(Case("lab-upload-wrong-PUT", 6976, "PUT", lab_upload,
+                      lab_upload_body(lab_boundary, event_handler, quiet), headers=lab_headers, **lab_xss))
+    for suffix in ("Evil", "/child", "/..;/CMLlabUpload"):
+        cases.append(Case(f"lab-upload-route-{suffix.strip('/').replace('/', '-').replace(';', '').replace('.', 'dot')}", 6976,
+                          "POST", lab_upload + suffix, lab_upload_body(lab_boundary, event_handler, quiet),
+                          headers=lab_headers, **lab_xss))
+    cases.append(Case("lab-upload-service-still-inspected", 6976, "POST", lab_upload,
+                      lab_upload_body(lab_boundary, quiet, lab_upload_blob(1), service=event_handler),
+                      headers=lab_headers, **lab_xss))
+    for similar in ("signature2", "signatureData", "keys", "apikey"):
+        body = lab_upload_body(lab_boundary, quiet, lab_upload_blob(1)).replace(
+            f'--{lab_boundary}--', f'--{lab_boundary}\r\nContent-Disposition: form-data; name="{similar}"\r\n\r\n'
+                                   f'{event_handler}\r\n--{lab_boundary}--')
+        cases.append(Case(f"lab-upload-similar-name-{similar}", 6976, "POST", lab_upload, body, headers=lab_headers, **lab_xss))
+    for family, value, signatures in (("lfi", TRAVERSAL, ("930100", "930110")),
+                                      ("rfi", RFI, ("931100",)),
+                                      ("php", "<?php echo 1;", ("933100",)),
+                                      ("smuggling", "GET /carlos/admin HTTP/1.1", ("921110",))):
+        for field, body in (("signature", lab_upload_body(lab_boundary, value, quiet)),
+                            ("key", lab_upload_body(lab_boundary, quiet, value))):
+            cases.append(Case(f"lab-upload-{field}-{family}-still-inspected", 6976, "POST", lab_upload, body,
+                              expect="inbound", signatures=signatures, headers=lab_headers))
+
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("duplicate case names")
     return cases
@@ -1214,6 +1305,24 @@ class MechanicsTests(unittest.TestCase):
                 exclusions = re.findall(r"ctl:ruleRemoveTargetByTag=([^;]+);ARGS:([^,\"\s]+)", block)
                 self.assertEqual(set(exclusions), {(tag, field) for tag in common for field in approved_fields})
                 self.assertEqual(block.count("ctl:"), len(exclusions))
+
+    def test_lab_upload_exclusion_covers_only_the_two_ciphertext_arguments_on_the_signed_route(self):
+        # Rule 1085 (#6976). The signed route's `service` stays inspected, and the CML route, whose
+        # `key` is a typed shared secret and not ciphertext, gets no exclusion at all.
+        policy = (ROOT / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
+        sections = [part.split("\n\n", 1)[0] for part in re.split(r"(?m)(?=^SecRule REQUEST_URI )", policy)]
+        block, = [part for part in sections if '"id:1085,' in part]
+        self.assertIn('SecRule REQUEST_URI "@rx ^/carlos/lab/newLabUpload(?:[;?]|$)"', block)
+        self.assertIn('"id:1085,phase:1,pass,nolog,chain"', block)
+        self.assertIn('SecRule REQUEST_METHOD "@streq POST"', block)
+        by_tag = set(re.findall(r"ctl:ruleRemoveTargetByTag=([^;]+);([^,\"\s]+)", block))
+        self.assertEqual(by_tag, {(tag, "ARGS:" + field) for tag in ("attack-sqli", "attack-xss", "attack-rce")
+                                  for field in ("signature", "key")})
+        self.assertEqual(re.findall(r"ctl:ruleRemoveTargetById=([^,\"\s]+)", block), ["921110;REQUEST_BODY"])
+        self.assertEqual(block.count("ctl:"), len(by_tag) + 1)
+        for part in sections:
+            if '"id:1085,' not in part:
+                self.assertNotIn("labupload", part.split("\n", 1)[0].lower(), "only rule 1085 may name a lab upload route")
 
     def test_csrf_token_gate_matches_exactly_the_wars_token_shape(self):
         # Rule 10150 exempts ARGS:CSRF-TOKEN only for a value shaped like CSRFGuard's token, which
