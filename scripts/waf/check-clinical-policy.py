@@ -576,7 +576,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/appointment/appointmentTypeAction", ("reason", "notes"), ()),
         ("/carlos/admin/BillingSettings", ("invoice_custom_clinic_info",), ()),
         ("/carlos/admin/ManageClinic", ("clinic.clinicAddress",), ()),
-        ("/carlos/admin/DisplayDocumentDescriptionTemplate", ("docDescription",), ()),
+        ("/carlos/DocumentDescriptionTemplate", ("description",), (("method", "addDocumentDescription"),)),
         ("/carlos/eform/uploadHtml", ("formSubject",), ()),
         ("/carlos/admin/AdminSaveMyGroup", ("mygroup_no",), ()),
         ("/carlos/schedule/HolidaySetting", ("holiday_name",), ()),
@@ -584,7 +584,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/schedule/TemplateCodeSetting", ("description",), ()),
         ("/carlos/schedule/EditTemplate", ("summary",), ()),
         ("/carlos/billing/CA/ON/AddEditServiceCode", ("description",), ()),
-        ("/carlos/tickler/EditTicklerTextSuggest", ("newTextSuggest",), ()),
+        ("/carlos/tickler/EditTicklerTextSuggest", ("newTextSuggest", "activeText", "inactiveText"), ()),
         # Fields added to existing rules.
         ("/carlos/encounter/RequestConsultation", ("address",), ()),
         ("/carlos/rx/RxReason", ("archiveReason",), ()),
@@ -615,6 +615,15 @@ def build_cases(phrases, corpus, repo=ROOT):
                                   extra=extra, **inbound))
         cases.append(request_case(f"second-pass-{slug}-wrong-GET", 6910, route, fields[0], RFI, "GET",
                                   extra=extra, **inbound))
+    # Suggested text as Save posts it: every line of each list as its own value, "text:" + the line.
+    suggested = tuple("text:" + line for line in corpus.split("\n") if line)
+    for field in ("activeText", "inactiveText"):
+        cases.append(request_case(f"second-pass-tickler-EditTicklerTextSuggest-{field}-as-posted", 6910,
+                                  "/carlos/tickler/EditTicklerTextSuggest", field, suggested[-1],
+                                  extra=tuple((field, value) for value in suggested[:-1])))
+    # The page route the template list is shown on takes no description.
+    cases.append(request_case("second-pass-admin-DisplayDocumentDescriptionTemplate-description", 6910,
+                              "/carlos/admin/DisplayDocumentDescriptionTemplate", "description", RFI, **inbound))
     # The Save-only template rule: the name is inspected on Edit and Delete.
     cases.append(request_case("second-pass-admin-ProviderTemplate-name-edit", 6910, "/carlos/admin/ProviderTemplate",
                               "name", RFI, extra=(("dboperation", "Edit"),), **inbound))

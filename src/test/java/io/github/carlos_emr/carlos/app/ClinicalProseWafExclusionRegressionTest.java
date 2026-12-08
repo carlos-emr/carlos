@@ -217,7 +217,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1171", "/carlos/appointment/appointmentTypeAction", "POST", List.of("reason", "notes")),
                 Arguments.of("1172", "/carlos/admin/BillingSettings", "POST", List.of("invoice_custom_clinic_info")),
                 Arguments.of("1173", "/carlos/admin/ManageClinic", "POST", List.of("clinic.clinicAddress")),
-                Arguments.of("1174", "/carlos/admin/DisplayDocumentDescriptionTemplate", "POST", List.of("docDescription")),
+                // The template page saves through the template endpoint, not its own route.
+                Arguments.of("1174", "/carlos/DocumentDescriptionTemplate", "POST", List.of("description")),
                 Arguments.of("1175", "/carlos/eform/uploadHtml", "POST", List.of("formSubject")),
                 Arguments.of("1176", "/carlos/admin/AdminSaveMyGroup", "POST", List.of("mygroup_no")),
                 Arguments.of("1177", "/carlos/schedule/HolidaySetting", "POST", List.of("holiday_name")),
@@ -225,7 +226,9 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1179", "/carlos/schedule/TemplateCodeSetting", "POST", List.of("description")),
                 Arguments.of("1180", "/carlos/schedule/EditTemplate", "POST", List.of("summary")),
                 Arguments.of("1181", "/carlos/billing/CA/ON/AddEditServiceCode", "POST", List.of("description")),
-                Arguments.of("1182", "/carlos/tickler/EditTicklerTextSuggest", "POST", List.of("newTextSuggest")));
+                // Save posts the Active and Inactive lists, each line as "text:" + the line.
+                Arguments.of("1182", "/carlos/tickler/EditTicklerTextSuggest", "POST",
+                        List.of("newTextSuggest", "activeText", "inactiveText")));
     }
 
     /** Routes whose prose rides a GET query string; everything else must chain to POST. */
