@@ -168,6 +168,12 @@ class PreventionTypeAliasesUnitTest {
                     .contains("PreventionTypeAliases.current((String) vacHash.get(\"type\"))")
                     .contains("type.equals(\"Inf\")");
         }
+        // Page 2 leaves out the vaccine page 1 lists. That label may have been saved under a
+        // retired code, so it is resolved too and never compared as it was stored.
+        assertThat(Files.readString(WEBAPP.resolve("WEB-INF/jsp/form/formbchppg2.jsp"), StandardCharsets.UTF_8))
+                .contains("PreventionTypeAliases.current(props.getProperty(\"pg1_otherVac\"))")
+                .contains("!type.equals(pageOneOtherVaccine)")
+                .doesNotContain("type.equals(props.getProperty(\"pg1_otherVac\"))");
     }
 
     @Test
@@ -204,6 +210,15 @@ class PreventionTypeAliasesUnitTest {
                     .contains(retired.getKey())
                     .isEqualTo(PreventionTypeAliases.storedNames(retired.getValue()));
         }
+    }
+
+    @Test
+    @DisplayName("should answer no stored name for a missing type instead of failing")
+    void shouldListNoStoredName_forNullType() {
+        // No record is stored under a null type. The record lookup hands any type it is given to
+        // this list, and used to get an empty answer for null from the database.
+        assertThat(PreventionTypeAliases.storedNames(null)).isEmpty();
+        assertThat(PreventionTypeAliases.current(null)).isNull();
     }
 
     /** The {@code name} of every prevention type in {@code PreventionItems.xml}. */

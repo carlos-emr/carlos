@@ -91,11 +91,15 @@ public final class PreventionTypeAliases {
     /**
      * Every code a prevention type may be stored under.
      *
-     * @param type a prevention type code, current or retired
+     * @param type a prevention type code, current or retired; may be null
      * @return the current code first, then the retired codes it replaced in alphabetical order;
-     *         only {@code type} itself when no code was ever retired for it
+     *         only {@code type} itself when no code was ever retired for it; empty for a null
+     *         type, which no record is stored under
      */
     public static List<String> storedNames(String type) {
+        if (type == null) {
+            return List.of();
+        }
         String current = current(type);
         List<String> names = new ArrayList<>();
         names.add(current);

@@ -195,6 +195,16 @@ class PreventionDataRetiredCodeLookupUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should answer no record for a missing type instead of failing")
+    void shouldFindNothing_whenTypeIsNull() {
+        // The typed lookup is public and takes whatever type its caller holds. A null one used
+        // to reach the database and match nothing; it must not fail in the alias list.
+        assertThat(PreventionData.getPrevention(user, null, PATIENT)).isEmpty();
+
+        verify(preventionDao, never()).findByTypeAndDemoNo(anyString(), anyInt());
+    }
+
+    @Test
     @DisplayName("should still list every type when no type is asked for")
     void shouldListEveryType_whenNoTypeIsGiven() {
         Prevention flu = prevention(60, "Flu", 2020);

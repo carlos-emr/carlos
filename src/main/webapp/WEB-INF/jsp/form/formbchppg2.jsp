@@ -119,6 +119,10 @@
         int otherCount = 0;
         int fluCount = 0;
         String type = "";
+        // Page 1 names the one other vaccine it lists. A passport whose page 1 was saved before a
+        // code was retired holds the retired code there, so it is compared under the current one
+        // too; otherwise that vaccine would be listed again on this page.
+        String pageOneOtherVaccine = io.github.carlos_emr.carlos.prevention.PreventionTypeAliases.current(props.getProperty("pg1_otherVac"));
         for (int i = 0; i < vaccines.size(); i++) {
             Map<String, Object> vacHash = vaccines.get(i);
             // Compared under the code each type is recorded under now, as on page 1 (issue #6987).
@@ -131,7 +135,7 @@
             String vacDate = date == null ? (String) vacHash.get("prevention_date_no_time")
                     : UtilDateUtilities.DateToString(date, newDateFormat);
 
-            if (!type.equals("Pneu-C") && !type.equals("Td") && !type.equals("HA") && !type.equals("HB") && !type.equals(props.getProperty("pg1_otherVac"))) {
+            if (!type.equals("Pneu-C") && !type.equals("Td") && !type.equals("HA") && !type.equals("HB") && !type.equals(pageOneOtherVaccine)) {
 
                 if (type.equals("Inf")) {
                     fluCount++;
