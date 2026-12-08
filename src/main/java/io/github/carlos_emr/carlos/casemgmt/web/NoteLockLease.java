@@ -187,7 +187,7 @@ public final class NoteLockLease {
 
     private static CasemgmtNoteLock find(CasemgmtNoteLockDao dao, Long noteId, Integer demographicNo,
                                          String providerNo, String sessionId, long now, long timeoutMillis) {
-        return noteId != null && noteId == 0L
+        return Long.valueOf(0L).equals(noteId)
                 ? findNewNoteLock(dao, demographicNo, providerNo, sessionId, now, timeoutMillis)
                 : dao.findByNoteDemo(demographicNo, noteId);
     }
