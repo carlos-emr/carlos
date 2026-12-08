@@ -1440,7 +1440,7 @@ Ontario, Canada
                                             data-loc="<carlos:encode value='<%= types.get(j).getLocation() %>' context="htmlAttribute"/>"
                                             data-notes="<carlos:encode value='<%= types.get(j).getNotes() %>' context="htmlAttribute"/>"
                                             data-resources="<carlos:encode value='<%= types.get(j).getResources() %>' context="htmlAttribute"/>"
-                                            <%= types.get(j).getName().equalsIgnoreCase(postedType) ? "selected" : "" %>>
+                                            <% if (types.get(j).getName().equalsIgnoreCase(postedType)) { %>selected<% } %>>
                                         <carlos:encode value='<%= types.get(j).getName() %>' context="html"/>
                                     </option>
                                 <% } %>

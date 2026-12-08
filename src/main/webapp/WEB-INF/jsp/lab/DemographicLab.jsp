@@ -300,7 +300,7 @@
                                    data-lab-type="<carlos:encode value='<%= result.labType %>' context='htmlAttribute'/>"/>
                         </td>
                         <% } %>
-                        <td data-order="<%= d1 == null ? 0 : d1.getTime() %>"><%=SafeEncode.forHtmlContent(formattedDate)%></td>
+                        <td data-order="<carlos:encode value='<%= d1 == null ? "0" : String.valueOf(d1.getTime()) %>' context="htmlAttribute"/>"><%=SafeEncode.forHtmlContent(formattedDate)%></td>
                         <td>
                             <%
                                 String labUrl = null;
