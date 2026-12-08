@@ -41,8 +41,12 @@
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@ page import="io.github.carlos_emr.carlos.login.Login2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
+<fmt:setBundle basename="oscarResources"/>
 <%
     FacilityDao facilityDao = (FacilityDao) SpringUtils.getBean(FacilityDao.class);
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
@@ -60,13 +64,15 @@
     }
 %>
 <!DOCTYPE html>
-<html>
+<%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale
+     fmt:message resolves against), so screen readers pronounce it correctly. --%>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <%@ include file="/WEB-INF/jspf/login-shell-head.jspf" %>
-    <title>Select Facility</title>
+    <title><fmt:message key="loginApplication.selectFacility.title"/></title>
     <style>
         .facility-list {
             margin: 0;
@@ -87,8 +93,8 @@
     <main class="form-panel">
         <div class="login-content">
             <div class="login-card">
-                <h1 class="login-card-title">Select a facility</h1>
-                <p class="login-card-text">Please select which facility you would like to currently work in.</p>
+                <h1 class="login-card-title"><fmt:message key="loginApplication.selectFacility.title"/></h1>
+                <p class="login-card-text"><fmt:message key="loginApplication.selectFacility.prompt"/></p>
                 <ul class="facility-list">
                     <%
                         for (Integer facilityId : facilityIds) {

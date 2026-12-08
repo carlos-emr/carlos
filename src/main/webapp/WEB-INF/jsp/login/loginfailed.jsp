@@ -35,8 +35,12 @@
     session="false": this page is reachable before sign-in and must not create a session.
 --%>
 <%@ page session="false" contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
     // In-action security failures pass a request attribute; legacy redirects still pass errormsg
@@ -49,14 +53,16 @@
 %>
 
 <!DOCTYPE html>
-<html>
+<%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale
+     fmt:message resolves against), so screen readers pronounce it correctly. --%>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jspf/login-shell-head.jspf" %>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title>Login Failure</title>
+        <title><fmt:message key="loginApplication.failedTitle"/></title>
     </head>
     <body class="login-page">
     <div class="login-shell">
@@ -66,9 +72,13 @@
         <main class="form-panel">
             <div class="login-content">
                 <div class="login-card">
-                    <h1 class="login-card-title">Login Failure</h1>
+                    <h1 class="login-card-title"><fmt:message key="loginApplication.failedTitle"/></h1>
+                    <%-- /loginfailed can be opened with no message at all; show the box only
+                         when there is something to say, never as an empty red bar. --%>
+                    <c:if test="${not empty fn:trim(errormsg)}">
                     <div class="login-error" role="alert"><carlos:encode value="${errormsg}" context="html"/></div>
-                    <p class="login-card-text">Please correct and try again.</p>
+                    </c:if>
+                    <p class="login-card-text"><fmt:message key="loginApplication.failedHint"/></p>
                     <a class="login-button" href="${pageContext.request.contextPath}/index"><fmt:message key="loginApplication.returnToSignIn"/></a>
                 </div>
             </div>

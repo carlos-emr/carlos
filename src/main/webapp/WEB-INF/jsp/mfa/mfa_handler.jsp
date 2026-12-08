@@ -39,6 +39,8 @@
     }
 %>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -46,7 +48,9 @@
 
 
 <!DOCTYPE html>
-<html>
+<%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale
+     fmt:message resolves against), so screen readers pronounce it correctly. --%>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
     <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>

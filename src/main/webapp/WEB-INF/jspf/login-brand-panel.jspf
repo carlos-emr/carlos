@@ -9,6 +9,10 @@
     The logo's alt text is empty because the visible "CARLOS" name beside it already names it;
     a screen reader would otherwise announce the name twice.
 
+    The tagline spells out the product name (C-A-R-L-O-S), so it is not translated: it is marked
+    lang="en" so a screen reader reading a French, Spanish, Polish or Portuguese page still
+    pronounces it as English.
+
     @since 2026-11-29
 --%>
 <aside class="brand-panel">
@@ -17,7 +21,7 @@
             <img src="${pageContext.request.contextPath}/images/carlos-logo.png" alt=""
                  width="96" height="96"/>
         </div>
-        <div>
+        <div lang="en">
             <div class="brand-name">CARLOS</div>
             <div class="brand-tagline">Clinical Assisting Recording Ledger Open Source</div>
         </div>

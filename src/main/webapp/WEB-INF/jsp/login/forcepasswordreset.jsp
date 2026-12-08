@@ -53,12 +53,13 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="org.springframework.web.util.JavaScriptUtils" %>
 <%@ page
         import="java.lang.*,io.github.carlos_emr.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.PasswordPolicy" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%!
     CarlosProperties op = CarlosProperties.getInstance();
@@ -70,10 +71,16 @@
     PasswordPolicy.Requirements policy = PasswordPolicy.requirements(op);
     int passwordMinLength = policy.minLength();
     int passwordMinGroups = policy.minGroups();
+    // Page attributes so the checklist's <fmt:param>s read them through EL.
+    pageContext.setAttribute("passwordMinLength", passwordMinLength);
+    pageContext.setAttribute("passwordMinGroups", passwordMinGroups);
 %>
+<fmt:message key="provider.providerchangepassword.errorNewPasswordSameAsOld" var="sameAsOldMessage"/>
 
 <!DOCTYPE html>
-<html>
+<%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale
+     fmt:message resolves against), so screen readers pronounce it correctly. --%>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -102,6 +109,13 @@
                     setfocus('newPassword');
                     return false;
                 }
+                // Login2Action refuses a new password equal to the old one while the password
+                // rules are enforced; say so here, in the server's words, before submitting.
+                if (passwordRules.enforced && pwd1 === document.forms[0].oldPassword.value) {
+                    alert('${carlos:forJavaScript(sameAsOldMessage)}');
+                    setfocus('newPassword');
+                    return false;
+                }
                 if (pwd1 != pwd2) {
                     alert('<fmt:message key="provider.providerchangepassword.msgPasswordConfirmError"/>');
                     setfocus('confirmPassword');
@@ -117,10 +131,10 @@
                 minLength: <%= passwordMinLength %>,
                 minGroups: <%= passwordMinGroups %>,
                 groups: [
-                    "<%= JavaScriptUtils.javaScriptEscape(policy.lowerChars()) %>",
-                    "<%= JavaScriptUtils.javaScriptEscape(policy.upperChars()) %>",
-                    "<%= JavaScriptUtils.javaScriptEscape(policy.digitChars()) %>",
-                    "<%= JavaScriptUtils.javaScriptEscape(policy.specialChars()) %>"
+                    "<%= SafeEncode.forJavaScript(policy.lowerChars()) %>",
+                    "<%= SafeEncode.forJavaScript(policy.upperChars()) %>",
+                    "<%= SafeEncode.forJavaScript(policy.digitChars()) %>",
+                    "<%= SafeEncode.forJavaScript(policy.specialChars()) %>"
                 ]
             };
 
@@ -174,11 +188,13 @@
                 var confirmPwd = form.confirmPassword.value;
                 setPasswordRule('length', pwd.length >= passwordRules.minLength);
                 setPasswordRule('groups', countPasswordGroups(pwd) >= passwordRules.minGroups);
+                setPasswordRule('differs', pwd.length > 0 && pwd !== form.oldPassword.value);
                 setPasswordRule('match', confirmPwd.length > 0 && pwd === confirmPwd);
             }
 
             document.addEventListener('DOMContentLoaded', function () {
                 var form = document.forms[0];
+                form.oldPassword.addEventListener('input', updatePasswordRules);
                 form.newPassword.addEventListener('input', updatePasswordRules);
                 form.confirmPassword.addEventListener('input', updatePasswordRules);
                 updatePasswordRules();
@@ -187,7 +203,7 @@
             function validatePin(pin) {
 
                 var password_pin_min_length = <%=op.getProperty("password_pin_min_length")%>;
-                var password_group_digits = "<%=JavaScriptUtils.javaScriptEscape(op.getProperty("password_group_digits"))%>";
+                var password_group_digits = "<%=SafeEncode.forJavaScript(op.getProperty("password_group_digits"))%>";
 
                 if (pin.length < password_pin_min_length) {
                     alert('<fmt:message key="password.policy.violation.msgPinLengthError"/> ' +
@@ -237,18 +253,18 @@
 
                         <div class="login-field">
                             <label for="newPassword"><fmt:message key="provider.providerchangepassword.msgChooseNew"/> <fmt:message key="provider.providerchangepassword.formNewPassword"/></label>
+                            <input type="password" id="newPassword" name="newPassword" value="" maxlength="32"
+                                   autocomplete="new-password"<% if (!policy.ignored()) { %> aria-describedby="newPasswordRules"<% } %>>
                             <% if (!policy.ignored()) { %>
-                            <input type="password" id="newPassword" name="newPassword" value="" maxlength="32"
-                                   autocomplete="new-password" aria-describedby="newPasswordRules">
                             <%-- Ticked by updatePasswordRules() as each rule is met. Each item's
-                                 .rule-state text gives screen readers the state the tick shows. --%>
+                                 .rule-state text gives screen readers the state the tick shows.
+                                 Shown only while the rules are enforced: with
+                                 IGNORE_PASSWORD_REQUIREMENTS the server checks none of them. --%>
                             <ul class="password-rules" id="newPasswordRules">
-                                <li data-rule="length"><fmt:message key="password.policy.checklist.minLength"><fmt:param value="<%= passwordMinLength %>"/></fmt:message><span class="rule-state visually-hidden"></span></li>
-                                <li data-rule="groups"><fmt:message key="password.policy.checklist.minGroups"><fmt:param value="<%= passwordMinGroups %>"/></fmt:message><span class="rule-state visually-hidden"></span></li>
+                                <li data-rule="length"><fmt:message key="password.policy.checklist.minLength"><fmt:param value="${passwordMinLength}"/></fmt:message><span class="rule-state visually-hidden"></span></li>
+                                <li data-rule="groups"><fmt:message key="password.policy.checklist.minGroups"><fmt:param value="${passwordMinGroups}"/></fmt:message><span class="rule-state visually-hidden"></span></li>
+                                <li data-rule="differs"><fmt:message key="password.policy.checklist.differs"/><span class="rule-state visually-hidden"></span></li>
                             </ul>
-                            <% } else { %>
-                            <input type="password" id="newPassword" name="newPassword" value="" maxlength="32"
-                                   autocomplete="new-password">
                             <% } %>
                         </div>
 

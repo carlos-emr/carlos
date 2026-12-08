@@ -516,7 +516,7 @@
 14	0	src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp
 4	0	src/main/webapp/WEB-INF/jsp/lab/LinkReq.jsp
 1	0	src/main/webapp/WEB-INF/jsp/layouts/html_top.jspf
-10	0	src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp
+4	0	src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp
 3	0	src/main/webapp/WEB-INF/jsp/login/location.jsp
 2	0	src/main/webapp/WEB-INF/jsp/login/select_facility.jsp
 5	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp

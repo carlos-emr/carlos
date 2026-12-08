@@ -40,9 +40,13 @@ body.login-page {
     background-color: var(--carlos-page-bg);
 }
 
-body.login-page *,
-body.login-page *::before,
-body.login-page *::after {
+/* Zero specificity (:where), so any rule that sizes an element differently still wins. The MFA
+   code box relies on this: mfa_otp_handler.jsp resets it with :where([autocomplete=one-time-code])
+   { all: unset } and an inline width of 16.6ch for six content-box cells, which a border-box
+   rule with class specificity would shrink by its padding, cutting off the sixth cell. */
+:where(body.login-page) *,
+:where(body.login-page) *::before,
+:where(body.login-page) *::after {
     box-sizing: border-box;
 }
 

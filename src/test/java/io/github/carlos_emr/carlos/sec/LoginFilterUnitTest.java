@@ -453,6 +453,10 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {
                 "/images/favicon.ico",
+                // The sign-in flow's shared frame: brand panel logo, stylesheet and font.
+                "/images/carlos-logo.png",
+                "/share/css/login-shell.css",
+                "/css/Roboto.css",
                 "/library/jquery/jquery-ui-1.14.2.min.css",
                 "/library/jquery/jquery-ui-1.14.2.min.js",
                 "/library/jquery/jquery-3.7.1.min.js",
@@ -858,7 +862,11 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/css/caisi_css.css",
                 "/js/global.js",
                 "/csrfguard",
-                "/status/SessionHeartbeat"
+                "/status/SessionHeartbeat",
+                // The facility chooser is drawn in the sign-in flow's shared frame.
+                "/images/carlos-logo.png",
+                "/share/css/login-shell.css",
+                "/css/Roboto.css"
         })
         @DisplayName("should pass required support routes when facility selection pending")
         void shouldPassSupportRoutes_whenFacilitySelectionPending(String path)

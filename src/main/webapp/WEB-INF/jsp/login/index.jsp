@@ -32,6 +32,8 @@
 
 <%@ page import="io.github.carlos_emr.carlos.login.UAgentInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.MfaManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri='jakarta.tags.core' prefix="c" %>
@@ -52,7 +54,9 @@
 <jsp:useBean id="LoginResourceBean" beanName="io.github.carlos_emr.carlos.login.LoginResourceBean" type="io.github.carlos_emr.carlos.login.LoginResourceBean"/>
 <c:set var="login_error" value="" scope="page"/>
 <!DOCTYPE html>
-<html>
+<%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale
+     fmt:message resolves against), so screen readers pronounce it correctly. --%>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 
     <head>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
@@ -307,6 +311,7 @@
             }
 
             .caps-lock-warning {
+                display: block; /* <output> is inline by default */
                 margin: -4px 0 15px;
                 padding: 6px 10px;
                 font-size: 13px;
@@ -741,8 +746,10 @@
 
                             <%-- Filled in by updateCapsLockWarning() while Caps Lock is on in the
                                  password field; empty (and hidden by CSS) otherwise. The text is
-                                 copied in rather than shown/hidden so screen readers announce it. --%>
-                            <div id="capsLockWarning" class="caps-lock-warning" role="status" aria-live="polite"></div>
+                                 copied in rather than shown/hidden so screen readers announce it:
+                                 <output> is a polite live region (implicit role "status"). It has
+                                 no name, so it is never submitted with the form. --%>
+                            <output id="capsLockWarning" class="caps-lock-warning" aria-live="polite"></output>
                             <template id="capsLockText"><fmt:message key="loginApplication.capsLockOn"/></template>
 
 							<% if (MfaManager.isOscarLegacyPinEnabled()) { %>
