@@ -2144,7 +2144,7 @@ String imageUrl=request.getContextPath()+"/imageRenderingServlet?source="+ImageR
 String storedImgUrl=request.getContextPath()+"/imageRenderingServlet?source="+ImageRenderingServlet.Source.signature_stored.name()+"&digitalSignatureId=";
 %>
         <fmt:message key="tabletSignature.msgCaptureLost" var="signatureCaptureLostMessage"/>
-        if (<%=signatureCaptureLost%>) {
+        if (<%= SafeEncode.forJavaScript(String.valueOf(signatureCaptureLost)) %>) {
             alert('<carlos:encode value="${signatureCaptureLostMessage}" context="javaScriptBlock"/>');
         }
 
