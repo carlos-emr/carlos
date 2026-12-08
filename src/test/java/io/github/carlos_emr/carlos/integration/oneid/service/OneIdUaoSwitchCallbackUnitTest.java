@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdProfileStatus;
@@ -42,6 +43,7 @@ import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCoo
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -102,10 +104,13 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
     private static final String REQUESTED_BARE = "100000000002";
     private static final String OTHER_BARE = "100000000001";
     private static final String STEP_UP_HANDLE = "step-up-handle-synthetic-1";
+    private static final int SECURITY_NO = 202;
+    private static final String PROVIDER = "999998";
 
     private OneIdEnvelopeCipher cipher;
     private OneIdProfileRuntimeLoader profileLoader;
     private OneIdAuthAttemptDao authAttemptDao;
+    private OneIdTokenExchangeClient tokenExchangeClient;
     private OneIdTokenValidator tokenValidator;
     private OneIdTokenCleanupService tokenCleanupService;
     private OneIdStepUpService stepUpService;
@@ -123,7 +128,7 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
         profileLoader = mock(OneIdProfileRuntimeLoader.class);
         authAttemptDao = mock(OneIdAuthAttemptDao.class);
         OneIdKeystoreAccess keystoreAccess = mock(OneIdKeystoreAccess.class);
-        OneIdTokenExchangeClient tokenExchangeClient = mock(OneIdTokenExchangeClient.class);
+        tokenExchangeClient = mock(OneIdTokenExchangeClient.class);
         tokenValidator = mock(OneIdTokenValidator.class);
         tokenCleanupService = mock(OneIdTokenCleanupService.class);
         stepUpService = mock(OneIdStepUpService.class);
@@ -144,7 +149,7 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
                 new OneIdTokenExchangeClient.TokenExchangeResult(
                         OneIdTokenExchangeClient.ExchangeStatus.SUCCESS, 200, null,
                         "id-token", "access-token", null, 600L, Set.of("openid"), "OK"));
-        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), any())).thenReturn(
+        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any())).thenReturn(
                 new OneIdStepUpService.StepUpCompletionOutcome(true, false, 501L, null, "ONEID-0123456789ABCDEF"));
         when(authAttemptDao.claimAtomically(eq(42L), eq("LAUNCHED"), eq("CLAIMED"), eq(NOW))).thenReturn(1);
 
@@ -163,7 +168,9 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
         assertThat(outcome.success()).isTrue();
         assertThat(outcome.redirectPath())
                 .isEqualTo(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath("/carlos"));
-        verify(stepUpService).completeStepUp(any(), any(), any(), eq(profile), any(), eq("127.0.0.1"));
+        // A request that named its organisation with the gateway on asked for the gateway's token.
+        verify(stepUpService).completeStepUp(any(), any(), any(), eq(profile), any(), eq(true), eq("127.0.0.1"));
+        verify(tokenExchangeClient).exchangeCode(any(), any(), any(), any(), any(), eq(true), any());
         verify(tokenCleanupService, never()).quarantineTokens(
                 any(), any(), any(), anyLong(), any(), any(), anyBoolean(), any());
     }
@@ -172,7 +179,7 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
     @DisplayName("should complete the switch when the gateway is on and both tokens name the requested organisation")
     void shouldCompleteSwitch_whenGatewayOnAndBothTokensNameRequestedOrganisation() {
         assertThat(callback(true, tokens(REQUESTED, REQUESTED)).success()).isTrue();
-        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), any());
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -198,7 +205,8 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
     void shouldGoByIdTokenAlone_whenGatewayOff() {
         // Unchanged behaviour: with the gateway off the access token's claim is not looked at.
         assertThat(callback(false, tokens(REQUESTED, OTHER)).success()).isTrue();
-        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), any());
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), eq(false), any());
+        verify(tokenExchangeClient).exchangeCode(any(), any(), any(), any(), any(), eq(false), any());
     }
 
     @Test
@@ -212,28 +220,28 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
     void shouldCompleteSwitch_whenRequestIsBareAndTokenIsPrefixed() {
         assertThat(callback(true, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH, REQUESTED_BARE,
                 OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, null, tokens(null, REQUESTED)).success()).isTrue();
-        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), any());
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
     @DisplayName("should complete the switch when the request named the namespace and the tokens write the bare UPI")
     void shouldCompleteSwitch_whenRequestIsPrefixedAndTokensAreBare() {
         assertThat(callback(true, tokens(REQUESTED_BARE, REQUESTED_BARE)).success()).isTrue();
-        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), any());
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
     @DisplayName("should complete the switch when the two tokens write the requested organisation in different notations")
     void shouldCompleteSwitch_whenTokensDifferOnlyInNotation() {
         assertThat(callback(true, tokens(REQUESTED_BARE, REQUESTED)).success()).isTrue();
-        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), any());
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
     @DisplayName("should go by the ID token in either notation when the gateway is off")
     void shouldAcceptEitherNotation_whenGatewayOff() {
         assertThat(callback(false, tokens(REQUESTED_BARE, null)).success()).isTrue();
-        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), any());
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -245,7 +253,7 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should keep the reconnect's destination for the picker when the user must still choose an organisation")
     void shouldKeepDestinationForPicker_whenPickerIsRequired() {
-        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), any())).thenReturn(
+        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any())).thenReturn(
                 new OneIdStepUpService.StepUpCompletionOutcome(true, true, 501L, null, "ONEID-0123456789ABCDEF"));
         MockHttpSession session = new MockHttpSession();
         session.setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, STEP_UP_HANDLE);
@@ -287,7 +295,7 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should keep nothing for the picker when the reconnect asked for the account page")
     void shouldKeepNothingForPicker_whenDestinationIsAccountPage() {
-        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), any())).thenReturn(
+        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any())).thenReturn(
                 new OneIdStepUpService.StepUpCompletionOutcome(true, true, 501L, null, "ONEID-0123456789ABCDEF"));
         MockHttpSession session = new MockHttpSession();
         session.setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, STEP_UP_HANDLE);
@@ -304,10 +312,112 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
     }
 
+    // ---- a connect that could not name its organisation at the start (gateway on) ----
+
+    @Test
+    @DisplayName("should ask ONE ID for the gateway's token, naming the organisation, once a connect that named none has settled it")
+    void shouldAskForGatewayToken_whenIdentityOnlyConnectSettledTheOrganisation() {
+        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any())).thenReturn(
+                new OneIdStepUpService.StepUpCompletionOutcome(
+                        true, false, 501L, REQUESTED, null, "ONEID-0123456789ABCDEF"));
+        when(stepUpService.settleLaunchOrganisation(profile, PROVIDER, REQUESTED)).thenReturn(
+                new OneIdUaoService.LaunchOrganisation(OneIdUaoService.LaunchOrganisationStatus.NAMED, REQUESTED));
+        profile.setApprovedGatewayScopes(List.of("user/MedicationDispense.read"));
+        profile.setApprovedResourceProfiles(List.of("http://ehealthontario.ca/StructureDefinition/ca-on-dhdr-profile-MedicationDispense"));
+        MockHttpSession session = signedInSession();
+
+        OneIdAuthorizationFlowService.CallbackOutcome outcome = callback(
+                true, OneIdAuthorizationFlowService.FLOW_STEP_UP, null,
+                OneIdReturnDestination.DHDR_RESUME, session, tokens(OTHER, OTHER));
+
+        // The first round trip asked for identity only, and its tokens were treated that way.
+        verify(tokenExchangeClient).exchangeCode(any(), any(), any(), any(), any(), eq(false), any());
+        verify(stepUpService).completeStepUp(any(), any(), any(), eq(profile), any(), eq(false), eq("127.0.0.1"));
+        // The second names the organisation and asks for the gateway's scopes and profiles.
+        assertThat(outcome.success()).isTrue();
+        assertThat(outcome.redirectPath())
+                .startsWith(profile.getAuthorizeUrl())
+                .contains("uao=" + java.net.URLEncoder.encode(REQUESTED, java.nio.charset.StandardCharsets.UTF_8))
+                .contains("user%2FMedicationDispense.read")
+                .contains("_profile=");
+        org.mockito.ArgumentCaptor<OneIdAuthAttempt> launched = org.mockito.ArgumentCaptor.forClass(OneIdAuthAttempt.class);
+        verify(authAttemptDao).persist(launched.capture());
+        assertThat(launched.getValue().getFlowType()).isEqualTo(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH);
+        assertThat(launched.getValue().getRequestedUaoUpi()).isEqualTo(REQUESTED);
+        assertThat(launched.getValue().getReturnDestination()).isEqualTo(OneIdReturnDestination.DHDR_RESUME.name());
+        assertThat(launched.getValue().getIntendedSecurityNo()).isEqualTo(SECURITY_NO);
+        assertThat(launched.getValue().getIntendedProviderNo()).isEqualTo(PROVIDER);
+    }
+
+    @Test
+    @DisplayName("should end at the status page, not at the destination, when the request for the gateway's token cannot be sent")
+    void shouldEndAtStatusPage_whenGatewayTokenRequestIsRefused() {
+        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any())).thenReturn(
+                new OneIdStepUpService.StepUpCompletionOutcome(
+                        true, false, 501L, REQUESTED, null, "ONEID-0123456789ABCDEF"));
+        // The organisation was withdrawn between the sign-in and the second request.
+        when(stepUpService.settleLaunchOrganisation(profile, PROVIDER, REQUESTED)).thenReturn(
+                new OneIdUaoService.LaunchOrganisation(OneIdUaoService.LaunchOrganisationStatus.NOT_ASSIGNED, null));
+
+        OneIdAuthorizationFlowService.CallbackOutcome outcome = callback(
+                true, OneIdAuthorizationFlowService.FLOW_STEP_UP, null,
+                OneIdReturnDestination.DHDR_RESUME, signedInSession(), tokens(null, null));
+
+        assertThat(outcome.success()).isFalse();
+        assertThat(outcome.reasonCode()).isEqualTo("UAO_NOT_AUTHORIZED");
+        assertThat(outcome.redirectPath()).startsWith("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED");
+        verify(authAttemptDao, never()).persist(any());
+    }
+
+    @Test
+    @DisplayName("should not ask for the gateway's token in anyone's name when the session no longer holds a signed-in user")
+    void shouldNotAskForGatewayToken_whenSessionHoldsNoUser() {
+        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any())).thenReturn(
+                new OneIdStepUpService.StepUpCompletionOutcome(
+                        true, false, 501L, REQUESTED, null, "ONEID-0123456789ABCDEF"));
+
+        OneIdAuthorizationFlowService.CallbackOutcome outcome = callback(
+                true, OneIdAuthorizationFlowService.FLOW_STEP_UP, null,
+                OneIdReturnDestination.DHDR_RESUME, new MockHttpSession(), tokens(null, null));
+
+        assertThat(outcome.success()).isFalse();
+        assertThat(outcome.reasonCode()).isEqualTo("SESSION_NOT_READY");
+        verify(stepUpService, never()).settleLaunchOrganisation(any(), any(), any());
+        verify(authAttemptDao, never()).persist(any());
+    }
+
+    @Test
+    @DisplayName("should go straight to the destination after a connect that named no organisation when the gateway is off")
+    void shouldGoStraightToDestination_whenGatewayOffAndConnectNamedNone() {
+        when(stepUpService.completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any())).thenReturn(
+                new OneIdStepUpService.StepUpCompletionOutcome(
+                        true, false, 501L, REQUESTED, null, "ONEID-0123456789ABCDEF"));
+
+        OneIdAuthorizationFlowService.CallbackOutcome outcome = callback(
+                false, OneIdAuthorizationFlowService.FLOW_STEP_UP, null,
+                OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, signedInSession(), tokens(null, null));
+
+        assertThat(outcome.success()).isTrue();
+        assertThat(outcome.redirectPath())
+                .isEqualTo(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath("/carlos"));
+        verify(stepUpService).completeStepUp(any(), any(), any(), any(), any(), eq(false), any());
+        verify(authAttemptDao, never()).persist(any());
+    }
+
+    private static MockHttpSession signedInSession() {
+        MockHttpSession session = new MockHttpSession();
+        Security security = new Security();
+        security.setSecurityNo(SECURITY_NO);
+        security.setProviderNo(PROVIDER);
+        session.setAttribute("user", PROVIDER);
+        session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security);
+        return session;
+    }
+
     private void assertSwitchRefused(OneIdAuthorizationFlowService.CallbackOutcome outcome) {
         assertThat(outcome.success()).isFalse();
         assertThat(outcome.reasonCode()).isEqualTo("UAO_SWITCH_MISMATCH");
-        verify(stepUpService, never()).completeStepUp(any(), any(), any(), any(), any(), any());
+        verify(stepUpService, never()).completeStepUp(any(), any(), any(), any(), any(), anyBoolean(), any());
         // The tokens of the refused sign-in are handed to cleanup, attached to no grant.
         verify(tokenCleanupService).quarantineTokens(
                 eq(DEPLOY_ID), eq(null), eq(202), eq(1L), eq(profile), any(), eq(false), any());
@@ -337,7 +447,12 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
         config.setGatewayEnabled(gatewayEnabled);
         when(profileLoader.loadActiveProfile())
                 .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(config, profile)));
-        when(tokenValidator.validateTokenPair(any(), anyLong(), any(), any(), any(), eq(gatewayEnabled), any(), any()))
+        // Only a request that named its organisation, with the gateway on, asked for the
+        // gateway's token; the validator must be told exactly that, or it returns nothing here.
+        boolean gatewayToken = gatewayEnabled
+                && OneIdAuthorizationFlowService.FLOW_UAO_SWITCH.equals(flowType)
+                && requestedUao != null;
+        when(tokenValidator.validateTokenPair(any(), anyLong(), any(), any(), any(), eq(gatewayToken), any(), any()))
                 .thenReturn(tokens);
 
         String stateSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(STATE));

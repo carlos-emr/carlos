@@ -347,6 +347,156 @@ class OneIdUaoSelect2ActionUnitTest {
         }
     }
 
+    // ---- with the gateway on, the picker's choice is followed by a request for the gateway's token ----
+
+    /** Makes the mocked bind do what the real one does to the grant. */
+    private void bindRecordsTheChoice() {
+        when(uaoService.bindSelectedUao(any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(call -> {
+                    OneIdBrowserGrant bound = call.getArgument(0);
+                    String chosen = call.getArgument(3);
+                    bound.setSelectedUaoUpi(chosen);
+                    return new OneIdUaoService.UaoOption(chosen, "Fake Clinic A", "LOCAL", false);
+                });
+    }
+
+    @Test
+    @DisplayName("should ask ONE ID for the gateway's token, naming the organisation just chosen, when the gateway is on")
+    void shouldAskForGatewayToken_whenThePickerSettledTheOrganisation() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(OneIdPrivileges.USE, "r");
+            config.setGatewayEnabled(true);
+            pendingStepUpGrant(scenario);
+            bindRecordsTheChoice();
+            HttpSession session = scenario.request.getSession(false);
+            OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, sha(STEP_UP_HANDLE), Instant.now());
+            when(flowService.launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any())).thenReturn(
+                    new OneIdAuthorizationFlowService.LaunchOutcome(
+                            true, "https://fake-oneid.example/authorize?uao=x", null, null));
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
+            assertThat(scenario.response.getHeader("Location")).isEqualTo("https://fake-oneid.example/authorize?uao=x");
+            // The grant is settled first; the request names its organisation and ends where the
+            // connect asked to end.
+            verify(grantDao).transitionStatusConditionally(eq(77L),
+                    eq(OneIdStepUpService.GRANT_STATUS_PENDING_UAO),
+                    eq(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE), any());
+            verify(flowService).launchGatewayTokenRequest(any(), any(), eq(OneIdActionScenario.SECURITY_NO),
+                    eq(OneIdActionScenario.PROVIDER_NO), eq(OneIdReturnDestination.DHDR_RESUME), eq(ORG_A),
+                    eq(OneIdActionScenario.REMOTE_ADDR));
+            assertThat(kept(session)).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should ask for the gateway's token with the account page as the end when nothing was kept")
+    void shouldAskForGatewayTokenEndingAtAccountPage_whenNothingWasKept() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(OneIdPrivileges.USE, "r");
+            config.setGatewayEnabled(true);
+            pendingStepUpGrant(scenario);
+            bindRecordsTheChoice();
+            when(flowService.launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any())).thenReturn(
+                    new OneIdAuthorizationFlowService.LaunchOutcome(
+                            true, "https://fake-oneid.example/authorize?uao=x", null, null));
+
+            action(scenario).execute();
+
+            verify(flowService).launchGatewayTokenRequest(any(), any(), eq(OneIdActionScenario.SECURITY_NO),
+                    eq(OneIdActionScenario.PROVIDER_NO), eq(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT),
+                    eq(ORG_A), anyString());
+        }
+    }
+
+    @Test
+    @DisplayName("should end on the status page when the request for the gateway's token cannot be started")
+    void shouldEndAtStatusPage_whenTheGatewayTokenRequestIsRefused() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(OneIdPrivileges.USE, "r");
+            config.setGatewayEnabled(true);
+            OneIdBrowserGrant grant = pendingStepUpGrant(scenario);
+            bindRecordsTheChoice();
+            when(flowService.launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any())).thenReturn(
+                    new OneIdAuthorizationFlowService.LaunchOutcome(false, null, "RATE_LIMITED", "ONEID-FAKE0001"));
+
+            action(scenario).execute();
+
+            assertThat(scenario.response.getHeader("Location"))
+                    .isEqualTo("/carlos/oneId/status?code=RATE_LIMITED&ref=ONEID-FAKE0001");
+            // The choice stands: a later connect names it.
+            assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
+            assertThat(grant.getSelectedUaoUpi()).isEqualTo(ORG_A);
+        }
+    }
+
+    @Test
+    @DisplayName("should not go back to ONE ID after the picker when the gateway is off")
+    void shouldNotAskForGatewayToken_whenTheGatewayIsOff() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(OneIdPrivileges.USE, "r");
+            pendingStepUpGrant(scenario);
+            bindRecordsTheChoice();
+
+            action(scenario).execute();
+
+            assertThat(scenario.response.getHeader("Location")).isEqualTo(ACCOUNT_PAGE);
+            verify(flowService, never()).launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("should not ask for the gateway's token when the picker completes a pending ONE ID sign-in")
+    void shouldNotAskForGatewayToken_whenThePickerCompletesASignIn() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.withNoSignedInUser();
+            config.setGatewayEnabled(true);
+            OneIdBrowserGrant pendingDirect = grant(DIRECT_HANDLE, "PENDING_UAO");
+            scenario.request.getSession(true)
+                    .setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, DIRECT_HANDLE);
+            when(grantDao.findByGrantHandleSha256(pendingDirect.getGrantHandleSha256()))
+                    .thenReturn(Optional.of(pendingDirect));
+            bindRecordsTheChoice();
+            when(directLoginService.completeAfterUaoSelection(any(), any(), any(), anyBoolean(), any(), any()))
+                    .thenReturn(new OneIdDirectLoginService.DirectLoginOutcome(
+                            OneIdDirectLoginService.OutcomeStatus.PENDING_FACILITY, null, null, null));
+
+            String result = action(scenario).execute();
+
+            // The sign-in finishes; the gateway's token is asked for by the first connect that needs it.
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            verify(completionService).deliverPostCommitRedirect(
+                    any(), eq("/carlos/select_facility?nextPage=provider"), any());
+            verify(flowService, never()).launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any());
+            verify(flowService, never()).launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a switch for a signed-in user that names no organisation")
+    void shouldRefuseTheSwitch_whenNoOrganisationWasChosen() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(OneIdPrivileges.USE, "r");
+            config.setGatewayEnabled(true);
+            OneIdBrowserGrant active = grant(STEP_UP_HANDLE, PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
+            scenario.request.getSession(true);
+            when(stepUpService.verifyDualProofGrant(any(), any(), any(), anyBoolean()))
+                    .thenReturn(Optional.of(new OneIdStepUpService.VerifiedStepUpGrant(active, false)));
+            when(uaoService.requiresReauthForMidSessionUaoSwitch(profile, config)).thenReturn(true);
+            OneIdUaoSelect2Action action = action(scenario);
+            action.setSelectedUaoUpi("  ");
+
+            action.execute();
+
+            assertThat(scenario.response.getHeader("Location"))
+                    .isEqualTo("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED");
+            // A launch without an organisation would be treated as a connect, not a switch.
+            verify(flowService, never()).launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any());
+        }
+    }
+
     // ---- the announcement to the user's other windows ----
 
     @Test

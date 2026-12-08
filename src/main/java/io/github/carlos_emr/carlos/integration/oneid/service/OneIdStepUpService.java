@@ -106,6 +106,8 @@ public class OneIdStepUpService {
      * @param success             boolean {@code true} if the step-up grant was bound
      * @param pickerRequired      boolean {@code true} if {@code /oneId/uaoSelect} must still be shown
      * @param grantId             Long created grant id (when successful)
+     * @param selectedUaoUpi      String the organisation settled on the grant, or {@code null} when
+     *                            the picker must still be shown or the completion failed
      * @param reasonCode          String denial reason code on failure
      * @param supportRef          String audit support correlation reference
      */
@@ -113,8 +115,24 @@ public class OneIdStepUpService {
             boolean success,
             boolean pickerRequired,
             Long grantId,
+            String selectedUaoUpi,
             String reasonCode,
             String supportRef) {
+
+        /**
+         * An outcome that settles no organisation: every failure, and a success in which no
+         * organisation is reported.
+         *
+         * @param success        boolean {@code true} if the step-up grant was bound
+         * @param pickerRequired boolean {@code true} if {@code /oneId/uaoSelect} must still be shown
+         * @param grantId        Long created grant id (when successful)
+         * @param reasonCode     String denial reason code on failure
+         * @param supportRef     String audit support correlation reference
+         */
+        public StepUpCompletionOutcome(
+                boolean success, boolean pickerRequired, Long grantId, String reasonCode, String supportRef) {
+            this(success, pickerRequired, grantId, null, reasonCode, supportRef);
+        }
     }
 
     /**
@@ -173,6 +191,12 @@ public class OneIdStepUpService {
      * @param config       OneIdProfileConfig active deployment config
      * @param profile      OneIdRegistrationProfile active profile
      * @param tokens       OneIdVerifiedTokens cryptographically verified broker tokens
+     * @param gatewayToken boolean {@code true} when the authorisation request named the
+     *                     organisation and asked for the gateway's token, which is the only kind
+     *                     of token pair that is kept for the gateway. {@code false} for every
+     *                     request with the gateway off, and with it on for a request that named
+     *                     no organisation: the grant then settles the organisation only, and its
+     *                     access token is queued for revocation at once
      * @param remoteIp     String client IP address
      * @return StepUpCompletionOutcome completion result
      */
@@ -183,7 +207,15 @@ public class OneIdStepUpService {
             OneIdProfileConfig config,
             OneIdRegistrationProfile profile,
             OneIdVerifiedTokens tokens,
+            boolean gatewayToken,
             String remoteIp) {
+        // Never keep a gateway token the deployment has not enabled the gateway for.
+        boolean keepForGateway = gatewayToken && config.isGatewayEnabled();
+        OneIdUaoService.OrganisationChoice organisationChoice = !config.isGatewayEnabled()
+                ? OneIdUaoService.OrganisationChoice.REGISTERED_SOURCE
+                : keepForGateway
+                        ? OneIdUaoService.OrganisationChoice.TOKEN_CONFIRMS
+                        : OneIdUaoService.OrganisationChoice.CARLOS_CHOOSES;
         HttpSession session = request.getSession(false);
         String deploymentId = config.getDeploymentIdAsString();
         if (session == null
@@ -229,7 +261,7 @@ public class OneIdStepUpService {
 
         OneIdAccountLink link = linkOpt.get();
         OneIdUaoService.ResolutionResult uaoResult = uaoService.resolveInitialUao(
-                profile, tokens, providerNo, config.isGatewayEnabled());
+                profile, tokens, providerNo, organisationChoice);
         if (uaoResult.status() == OneIdUaoService.ResolutionStatus.DENIED) {
             quarantineRejectedTokens(deploymentId, security.getSecurityNo(), config, profile, tokens);
             String ref = auditService.record(deploymentId, "ONEID_STEPUP_UAO_DENIED", "DENIED",
@@ -281,7 +313,7 @@ public class OneIdStepUpService {
                 grant.setEncryptedEntitlements(
                         uaoService.encryptGrantEntitlements(deploymentId, grantHandleSha, uaoResult.availableOptions()));
             }
-            if (config.isGatewayEnabled() && cipher != null
+            if (keepForGateway && cipher != null
                     && tokens.rawAccessToken() != null && !tokens.rawAccessToken().isBlank()) {
                 grant.setEncryptedAccessToken(cipher.seal(
                         new OneIdCryptoContext(
@@ -292,13 +324,14 @@ public class OneIdStepUpService {
                                 "grant_access_token"),
                         tokens.rawAccessToken()));
                 grant.setAccessTokenExpiresAt(tokens.accessTokenExpiresAt());
-                // Kept with the token they came with, and only when the gateway is enabled.
+                // Kept with the token they came with, and only for a gateway token.
                 grant.setEncryptedLaunchContext(OneIdSealedLaunchContext.seal(
                         cipher, deploymentId, grantHandleSha, tokens.launchParameters()));
             }
-            if (config.isGatewayEnabled()) {
+            if (keepForGateway) {
                 // The organisation the token itself names. The gateway refuses the grant unless
-                // this is the organisation selected on it.
+                // this is the organisation selected on it. A token pair that was not asked to
+                // name an organisation records none: nothing relies on what it happens to say.
                 grant.setTokenUaoUpi(OneIdUaoService.tokenOrganisation(tokens).uaoUpi());
             }
             grant.setUpstreamIdp(tokens.upstreamIdp());
@@ -313,7 +346,7 @@ public class OneIdStepUpService {
             grant.setUpdatedAt(now);
             browserGrantDao.persist(grant);
 
-            // Quarantine tokens (HELD_BY_ACTIVE_GRANT when gatewayEnabled, PENDING_REVOKE when identity-only;
+            // Quarantine tokens (HELD_BY_ACTIVE_GRANT for a gateway token, PENDING_REVOKE when identity-only;
             // unsolicited refresh_token always enters PENDING_REVOKE immediately per DC_GR_14).
             tokenCleanupService.quarantineTokens(
                     deploymentId,
@@ -322,7 +355,7 @@ public class OneIdStepUpService {
                     config.getProfileGeneration(),
                     profile,
                     tokens,
-                    config.isGatewayEnabled(),
+                    keepForGateway,
                     absoluteExpiresAt);
 
             // Bind onto existing HttpSession WITHOUT rotating JSESSIONID, and emit dual-proof hex cookie.
@@ -340,8 +373,22 @@ public class OneIdStepUpService {
                     remoteIp,
                     null,
                     "step-up connected without session rotation");
-            return new StepUpCompletionOutcome(true, pickerRequired, grant.getId(), null, ref);
+            return new StepUpCompletionOutcome(
+                    true, pickerRequired, grant.getId(), grant.getSelectedUaoUpi(), null, ref);
         }
+    }
+
+    /**
+     * Settles, before the user is sent to ONE ID, which organisation a connect is to name.
+     *
+     * @param profile         OneIdRegistrationProfile active registration profile
+     * @param providerNo      String CARLOS {@code provider_no} of the signed-in user
+     * @param requestedUaoUpi String the organisation asked for, or {@code null}
+     * @return OneIdUaoService.LaunchOrganisation see {@link OneIdUaoService#settleLaunchOrganisation}
+     */
+    public OneIdUaoService.LaunchOrganisation settleLaunchOrganisation(
+            OneIdRegistrationProfile profile, String providerNo, String requestedUaoUpi) {
+        return uaoService.settleLaunchOrganisation(profile, providerNo, requestedUaoUpi);
     }
 
     /**

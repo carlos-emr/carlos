@@ -243,6 +243,11 @@ class OneIdGatewayGrantChoiceUnitTest extends CarlosUnitTestBase {
         OneIdBrowserGrant pending = stepUpGrant();
         pending.setStatus(OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
         pending.setSelectedUaoUpi(null);
+        // The sign-in that leads to the picker asked for identity only, so the grant holds no
+        // gateway token yet: that is asked for once the organisation is chosen.
+        pending.setTokenUaoUpi(null);
+        pending.setEncryptedAccessToken(null);
+        pending.setAccessTokenExpiresAt(null);
         storeGrant(pending);
 
         MockHttpServletRequest request = request(true, true, true);
@@ -262,19 +267,57 @@ class OneIdGatewayGrantChoiceUnitTest extends CarlosUnitTestBase {
         OneIdBrowserGrant pending = stepUpGrant();
         pending.setStatus(OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
         pending.setSelectedUaoUpi(null);
+        pending.setTokenUaoUpi(null);
+        pending.setEncryptedAccessToken(null);
+        pending.setAccessTokenExpiresAt(null);
         storeGrant(pending);
 
-        // Its token has expired: the picker would not lead anywhere.
-        pending.setAccessTokenExpiresAt(NOW.minusSeconds(1));
+        // Its idle time has run out: the picker would not lead anywhere.
+        pending.setIdleExpiresAt(NOW.minusSeconds(1));
+        assertRefusedAsNoGrant(request(false, true, true));
+
+        // The ONE ID session behind it has ended.
+        pending.setIdleExpiresAt(NOW.plusSeconds(300));
+        pending.setBrokerExpiresAt(NOW.minusSeconds(1));
+        assertRefusedAsNoGrant(request(false, true, true));
+
+        // It was created under an earlier gateway setting.
+        pending.setBrokerExpiresAt(NOW.plusSeconds(28_800));
+        pending.setGatewayGeneration(0L);
         assertRefusedAsNoGrant(request(false, true, true));
 
         // Its assurance cookie is absent.
-        pending.setAccessTokenExpiresAt(NOW.plusSeconds(600));
+        pending.setGatewayGeneration(1L);
         assertRefusedAsNoGrant(request(false, true, false));
 
         // Its handle was refused on this node (a disconnect in progress).
         denyLatch.denyGrantHandle(pending.getGrantHandleSha256(), false);
         assertRefusedAsNoGrant(request(false, true, true));
+    }
+
+    @Test
+    @DisplayName("should refuse as no grant an active grant that holds no gateway token, which a connect naming its organisation then asks for")
+    void shouldRefuseAsNoGrant_whenActiveGrantHoldsNoGatewayToken() {
+        // A direct sign-in never asks for the gateway's token.
+        OneIdBrowserGrant direct = directGrant();
+        direct.setTokenUaoUpi(null);
+        direct.setEncryptedAccessToken(null);
+        direct.setAccessTokenExpiresAt(null);
+        storeGrant(direct);
+        MockHttpServletRequest directRequest = signedIn(request(true, false, false), 202);
+        assertRefusedAsNoGrant(directRequest);
+        // The reconnect form can still name the organisation the user chose at sign-in.
+        assertThat(enforcementService.findSessionGrantOrganisation(directRequest)).contains(DIRECT_UAO);
+
+        // A step-up grant settled at the picker whose request for the gateway's token did not finish.
+        OneIdBrowserGrant settled = stepUpGrant();
+        settled.setTokenUaoUpi(null);
+        settled.setEncryptedAccessToken(null);
+        settled.setAccessTokenExpiresAt(null);
+        storeGrant(settled);
+        MockHttpServletRequest stepUpRequest = signedIn(request(false, true, true), 202);
+        assertRefusedAsNoGrant(stepUpRequest);
+        assertThat(enforcementService.findSessionGrantOrganisation(stepUpRequest)).contains(STEP_UP_UAO);
     }
 
     @Test

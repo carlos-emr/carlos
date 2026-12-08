@@ -313,8 +313,8 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should send the approved resource profiles as one _profile parameter when the gateway is on")
-    void shouldSendResourceProfiles_whenGatewayIsOn() {
+    @DisplayName("should send the approved resource profiles as one _profile parameter when the request names the organisation")
+    void shouldSendResourceProfiles_whenRequestNamesTheOrganisation() {
         OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
         profile.setApprovedGatewayScopes(List.of("user/MedicationDispense.read"));
         profile.setApprovedResourceProfiles(List.of(
@@ -322,7 +322,7 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
                 " http://ehealthontario.ca/StructureDefinition/ca-on-dhir-profile-Immunization ",
                 "http://ehealthontario.ca/StructureDefinition/ca-on-dhdr-profile-MedicationDispense"));
 
-        String url = launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP);
+        String url = launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP, named(ORGANISATION));
 
         // One parameter; the profiles in order, each once, separated by a space as the scopes are.
         assertThat(url.split("[?&]_profile=", -1)).hasSize(2);
@@ -340,7 +340,7 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
         OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
         profile.setApprovedResourceProfiles(List.of("http://ehealthontario.ca/StructureDefinition/a"));
 
-        String url = launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH);
+        String url = launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH, named(ORGANISATION));
 
         assertThat(parseUrlQuery(url).get("_profile")).isEqualTo("http://ehealthontario.ca/StructureDefinition/a");
     }
@@ -351,7 +351,10 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
         OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
         profile.setApprovedResourceProfiles(List.of("http://ehealthontario.ca/StructureDefinition/a"));
 
-        assertThat(launchFor(profile, false, OneIdAuthorizationFlowService.FLOW_STEP_UP)).doesNotContain("_profile");
+        assertThat(launchFor(profile, false, OneIdAuthorizationFlowService.FLOW_STEP_UP, null))
+                .doesNotContain("_profile");
+        // With the gateway off the registered selection source decides, as it always has.
+        verify(stepUpService, never()).settleLaunchOrganisation(any(), any(), any());
     }
 
     @Test
@@ -360,7 +363,8 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
         OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
         profile.setApprovedResourceProfiles(List.of("http://ehealthontario.ca/StructureDefinition/a"));
 
-        assertThat(launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_LINK)).doesNotContain("_profile");
+        assertThat(launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_LINK, null)).doesNotContain("_profile");
+        verify(stepUpService, never()).settleLaunchOrganisation(any(), any(), any());
     }
 
     @Test
@@ -368,25 +372,229 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
     void shouldSendNoResourceProfiles_whenNoneIsRegistered() {
         OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
         // A profile stored before the field existed, and one with only blank entries.
-        assertThat(launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP)).doesNotContain("_profile");
+        assertThat(launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP, named(ORGANISATION)))
+                .doesNotContain("_profile");
 
         profile.setApprovedResourceProfiles(java.util.Arrays.asList(" ", "", null));
-        assertThat(launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP)).doesNotContain("_profile");
+        assertThat(launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP, named(ORGANISATION)))
+                .doesNotContain("_profile");
     }
 
-    /** Launches one authorization for a signed-in user and returns the address the browser is sent to. */
-    private String launchFor(OneIdRegistrationProfile profile, boolean gatewayEnabled, String flowType) {
+    @Test
+    @DisplayName("should turn a connect that names no organisation into a request naming the user's only one")
+    void shouldNameSettledOrganisation_whenConnectAsksForNone() {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        profile.setApprovedGatewayScopes(List.of("user/MedicationDispense.read"));
+        profile.setApprovedResourceProfiles(List.of("http://ehealthontario.ca/StructureDefinition/a"));
+
+        String url = launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP, named(ORGANISATION));
+
+        Map<String, String> query = parseUrlQuery(url);
+        assertThat(query.get("uao")).isEqualTo(ORGANISATION);
+        assertThat(query.get("scope")).contains("openid").contains("user/MedicationDispense.read");
+        assertThat(query.get("_profile")).isEqualTo("http://ehealthontario.ca/StructureDefinition/a");
+        verify(stepUpService).settleLaunchOrganisation(profile, "999998", null);
+
+        OneIdAuthAttempt attempt = persistedAttempt();
+        assertThat(attempt.getFlowType()).isEqualTo(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH);
+        assertThat(attempt.getRequestedUaoUpi()).isEqualTo(ORGANISATION);
+        assertThat(attempt.getRequestedScopes()).contains("user/MedicationDispense.read");
+    }
+
+    @Test
+    @DisplayName("should send the stored notation of the organisation the connect asked for")
+    void shouldSendStoredNotation_whenConnectNamesTheOrganisation() {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
         when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(
-                new OneIdProfileRuntimeLoader.LoadedProfile(activeConfig(true, true, gatewayEnabled), profile)));
+                new OneIdProfileRuntimeLoader.LoadedProfile(activeConfig(true, true, true), profile)));
+        when(stepUpService.settleLaunchOrganisation(profile, "999998", "100000000002"))
+                .thenReturn(named(ORGANISATION));
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/connect");
         req.setContextPath("/carlos");
-        String requestedUao = OneIdAuthorizationFlowService.FLOW_UAO_SWITCH.equals(flowType)
-                ? "2.16.840.1.113883.3.239.9:100000000002" : null;
+
+        // Surrounding white space is dropped before CARLOS looks the organisation up.
+        OneIdAuthorizationFlowService.LaunchOutcome out = flowService.launchAuthorization(
+                req, new MockHttpServletResponse(), OneIdAuthorizationFlowService.FLOW_UAO_SWITCH,
+                202, "999998", OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, " 100000000002 ", "127.0.0.1");
+
+        assertThat(out.launched()).isTrue();
+        assertThat(parseUrlQuery(out.authorizeRedirectUrl()).get("uao")).isEqualTo(ORGANISATION);
+        assertThat(persistedAttempt().getRequestedUaoUpi()).isEqualTo(ORGANISATION);
+    }
+
+    @Test
+    @DisplayName("should ask for identity only when the organisation is chosen in CARLOS after sign-in")
+    void shouldAskForIdentityOnly_whenOrganisationIsChosenAfterSignIn() {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        profile.setApprovedGatewayScopes(List.of("user/MedicationDispense.read"));
+        profile.setApprovedResourceProfiles(List.of("http://ehealthontario.ca/StructureDefinition/a"));
+
+        String url = launchFor(profile, true, OneIdAuthorizationFlowService.FLOW_STEP_UP,
+                new OneIdUaoService.LaunchOrganisation(
+                        OneIdUaoService.LaunchOrganisationStatus.ASK_AFTER_SIGN_IN, null));
+
+        // A request that asks for a health service without naming the organisation is the one
+        // ONE ID answers with its own picker, which OntarioMD does not accept (SSO03.01).
+        Map<String, String> query = parseUrlQuery(url);
+        assertThat(query).doesNotContainKey("uao").doesNotContainKey("_profile");
+        assertThat(query.get("scope")).doesNotContain("MedicationDispense");
+
+        OneIdAuthAttempt attempt = persistedAttempt();
+        assertThat(attempt.getFlowType()).isEqualTo(OneIdAuthorizationFlowService.FLOW_STEP_UP);
+        assertThat(attempt.getRequestedUaoUpi()).isNull();
+        assertThat(attempt.getRequestedScopes()).doesNotContain("MedicationDispense");
+    }
+
+    @Test
+    @DisplayName("should ask for identity only on an organisation switch that names none and the user has several")
+    void shouldAskForIdentityOnly_whenSwitchNamesNoneAndUserHasSeveral() {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        profile.setApprovedGatewayScopes(List.of("user/MedicationDispense.read"));
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(
+                new OneIdProfileRuntimeLoader.LoadedProfile(activeConfig(true, true, true), profile)));
+        when(stepUpService.settleLaunchOrganisation(profile, "999998", null))
+                .thenReturn(new OneIdUaoService.LaunchOrganisation(
+                        OneIdUaoService.LaunchOrganisationStatus.ASK_AFTER_SIGN_IN, null));
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/connect");
+        req.setContextPath("/carlos");
+
+        OneIdAuthorizationFlowService.LaunchOutcome out = flowService.launchAuthorization(
+                req, new MockHttpServletResponse(), OneIdAuthorizationFlowService.FLOW_UAO_SWITCH,
+                202, "999998", OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, "  ", "127.0.0.1");
+
+        assertThat(out.launched()).isTrue();
+        assertThat(parseUrlQuery(out.authorizeRedirectUrl())).doesNotContainKey("uao");
+        assertThat(persistedAttempt().getFlowType()).isEqualTo(OneIdAuthorizationFlowService.FLOW_STEP_UP);
+    }
+
+    @Test
+    @DisplayName("should refuse the launch before ONE ID is contacted when the user has no organisation")
+    void shouldRefuseLaunch_whenUserHasNoOrganisation() {
+        OneIdAuthorizationFlowService.LaunchOutcome out = refusedLaunch(
+                new OneIdUaoService.LaunchOrganisation(
+                        OneIdUaoService.LaunchOrganisationStatus.NONE_ASSIGNED, null), null);
+
+        assertThat(out.launched()).isFalse();
+        assertThat(out.authorizeRedirectUrl()).isNull();
+        assertThat(out.reasonCode()).isEqualTo("NO_ACTIVE_UAO");
+        assertThat(out.supportRef()).isEqualTo("ONEID-0123456789ABCDEF");
+        verify(authAttemptDao, never()).persist(any());
+        verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_LAUNCH_DENIED"), eq("DENIED"), eq("NO_ACTIVE_UAO"),
+                eq(202), eq(202), any(), eq("127.0.0.1"), any(), any());
+    }
+
+    @Test
+    @DisplayName("should refuse the launch when the organisation asked for is not one of the user's")
+    void shouldRefuseLaunch_whenAskedOrganisationIsNotTheUsers() {
+        OneIdAuthorizationFlowService.LaunchOutcome out = refusedLaunch(
+                new OneIdUaoService.LaunchOrganisation(
+                        OneIdUaoService.LaunchOrganisationStatus.NOT_ASSIGNED, null), "100000000009");
+
+        assertThat(out.launched()).isFalse();
+        assertThat(out.reasonCode()).isEqualTo("UAO_NOT_AUTHORIZED");
+        verify(authAttemptDao, never()).persist(any());
+        verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_LAUNCH_DENIED"), eq("DENIED"),
+                eq("UAO_NOT_AUTHORIZED"), eq(202), eq(202), any(), eq("127.0.0.1"), any(), any());
+    }
+
+    @Test
+    @DisplayName("should ask for identity only on a direct sign-in, with the gateway on or off")
+    void shouldAskForIdentityOnly_whenSigningInDirectly() {
+        for (boolean gatewayEnabled : new boolean[] {true, false}) {
+            OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+            profile.setApprovedGatewayScopes(List.of("user/MedicationDispense.read"));
+            profile.setApprovedResourceProfiles(List.of("http://ehealthontario.ca/StructureDefinition/a"));
+            when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(
+                    new OneIdProfileRuntimeLoader.LoadedProfile(activeConfig(true, true, gatewayEnabled), profile)));
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/login");
+            req.setContextPath("/carlos");
+
+            OneIdAuthorizationFlowService.LaunchOutcome out = flowService.launchAuthorization(
+                    req, new MockHttpServletResponse(), OneIdAuthorizationFlowService.FLOW_DIRECT_LOGIN,
+                    null, null, OneIdReturnDestination.ONEID_DIRECT_CHALLENGE, null, "127.0.0.1");
+
+            assertThat(out.launched()).isTrue();
+            Map<String, String> query = parseUrlQuery(out.authorizeRedirectUrl());
+            assertThat(query).doesNotContainKey("uao").doesNotContainKey("_profile");
+            assertThat(query.get("scope")).doesNotContain("MedicationDispense");
+        }
+        verify(stepUpService, never()).settleLaunchOrganisation(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should ask for the gateway's token only when the gateway is on and the request names the organisation")
+    void shouldAskForGatewayToken_onlyWhenGatewayOnAndOrganisationNamed() {
+        OneIdProfileConfig on = activeConfig(true, true, true);
+        OneIdProfileConfig off = activeConfig(true, true, false);
+
+        assertThat(OneIdAuthorizationFlowService.asksForGatewayToken(
+                on, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH, ORGANISATION)).isTrue();
+        assertThat(OneIdAuthorizationFlowService.asksForGatewayToken(
+                off, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH, ORGANISATION)).isFalse();
+        assertThat(OneIdAuthorizationFlowService.asksForGatewayToken(
+                on, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH, null)).isFalse();
+        assertThat(OneIdAuthorizationFlowService.asksForGatewayToken(
+                on, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH, "  ")).isFalse();
+        assertThat(OneIdAuthorizationFlowService.asksForGatewayToken(
+                on, OneIdAuthorizationFlowService.FLOW_STEP_UP, ORGANISATION)).isFalse();
+        assertThat(OneIdAuthorizationFlowService.asksForGatewayToken(
+                on, OneIdAuthorizationFlowService.FLOW_DIRECT_LOGIN, ORGANISATION)).isFalse();
+        assertThat(OneIdAuthorizationFlowService.asksForGatewayToken(
+                on, OneIdAuthorizationFlowService.FLOW_LINK, ORGANISATION)).isFalse();
+    }
+
+    private static final String ORGANISATION = "2.16.840.1.113883.3.239.9:100000000002";
+
+    private static OneIdUaoService.LaunchOrganisation named(String organisation) {
+        return new OneIdUaoService.LaunchOrganisation(OneIdUaoService.LaunchOrganisationStatus.NAMED, organisation);
+    }
+
+    /** The one attempt the launch stored. */
+    private OneIdAuthAttempt persistedAttempt() {
+        ArgumentCaptor<OneIdAuthAttempt> captor = ArgumentCaptor.forClass(OneIdAuthAttempt.class);
+        verify(authAttemptDao).persist(captor.capture());
+        return captor.getValue();
+    }
+
+    /**
+     * Launches one authorization for a signed-in user and returns the address the browser is sent to.
+     *
+     * @param settled what CARLOS settles about the organisation before the user leaves; {@code null}
+     *                for a launch that never asks
+     */
+    private String launchFor(OneIdRegistrationProfile profile, boolean gatewayEnabled, String flowType,
+            OneIdUaoService.LaunchOrganisation settled) {
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(
+                new OneIdProfileRuntimeLoader.LoadedProfile(activeConfig(true, true, gatewayEnabled), profile)));
+        if (settled != null) {
+            when(stepUpService.settleLaunchOrganisation(any(), any(), any())).thenReturn(settled);
+        }
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/connect");
+        req.setContextPath("/carlos");
+        String requestedUao = OneIdAuthorizationFlowService.FLOW_UAO_SWITCH.equals(flowType) ? ORGANISATION : null;
         OneIdAuthorizationFlowService.LaunchOutcome out = flowService.launchAuthorization(
                 req, new MockHttpServletResponse(), flowType,
                 202, "999998", OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, requestedUao, "127.0.0.1");
         assertThat(out.launched()).as("launch reason %s", out.reasonCode()).isTrue();
         return out.authorizeRedirectUrl();
+    }
+
+    /** Launches a connect with the gateway on that CARLOS refuses before ONE ID is contacted. */
+    private OneIdAuthorizationFlowService.LaunchOutcome refusedLaunch(
+            OneIdUaoService.LaunchOrganisation settled, String requestedUao) {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(
+                new OneIdProfileRuntimeLoader.LoadedProfile(activeConfig(true, true, true), profile)));
+        when(stepUpService.settleLaunchOrganisation(profile, "999998", requestedUao)).thenReturn(settled);
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/connect");
+        req.setContextPath("/carlos");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        OneIdAuthorizationFlowService.LaunchOutcome out = flowService.launchAuthorization(
+                req, resp, OneIdAuthorizationFlowService.FLOW_STEP_UP,
+                202, "999998", OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, requestedUao, "127.0.0.1");
+        // No correlation cookie either: nothing was started.
+        assertThat(resp.getHeader("Set-Cookie")).isNull();
+        return out;
     }
 
     @Test

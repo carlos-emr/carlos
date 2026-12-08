@@ -69,6 +69,12 @@ import java.util.Optional;
  * that destination for this grant ({@link OneIdPickerReturn}); otherwise on the ONE ID account
  * page. Every outcome of a submission discards the kept destination.</p>
  *
+ * <p>With the gateway enabled this page is how the organisation is chosen: OntarioMD requires the
+ * EMR's own prompt, over the organisations the EMR holds for the user, and does not accept
+ * Ontario Health's picker (SSO03.01, SSO03.03). The sign-in that leads here therefore asks ONE ID
+ * for identity only, and a choice made here is followed at once by a request for the gateway's
+ * token that names it.</p>
+ *
  * @since 2026-12-05
  */
 public final class OneIdUaoSelect2Action extends OneIdActionSupport {
@@ -235,6 +241,11 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
 
         OneIdUaoService uaoSvc = resolveBean(uaoService, OneIdUaoService.class);
         if (midSession && uaoSvc.requiresReauthForMidSessionUaoSwitch(profile, config)) {
+            // A switch names the organisation switched to. Without one there is nothing to ask
+            // ONE ID for, and the launch would treat the request as a connect.
+            if (selectedUaoUpi == null || selectedUaoUpi.isBlank()) {
+                return redirectToStatus(req, resp, "UAO_NOT_AUTHORIZED", null);
+            }
             // OIDC Spec §3.3.1 / Gateway Spec §4.0: MUST launch fresh OIDC authorization with uao=<OID:UPI>.
             OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
             OneIdAuthorizationFlowService.LaunchOutcome launch = flow.launchAuthorization(
@@ -294,7 +305,9 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         }
 
         // Step-up pending UAO grant now transitions atomically PENDING_UAO -> ACTIVE.
+        boolean settledByThisPicker = false;
         if (OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(grant.getStatus())) {
+            settledByThisPicker = true;
             OneIdBrowserGrantDao dao = resolveBean(browserGrantDao, OneIdBrowserGrantDao.class);
             Instant now = Instant.now();
             if (grant.getId() != null) {
@@ -318,6 +331,26 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         // otherwise the ONE ID account page, as before.
         OneIdReturnDestination destination = OneIdPickerReturn.resolve(
                 req.getSession(false), grant.getGrantHandleSha256(), Instant.now());
+        if (settledByThisPicker && config.isGatewayEnabled()) {
+            // With the gateway on, the sign-in that led here asked for identity only, so that
+            // this picker and not ONE ID's would make the choice (OntarioMD SSO03.01, SSO03.03).
+            // Now ask ONE ID for the gateway's token, naming the organisation just chosen; the
+            // user is already signed in there, and the request ends where the connect asked to.
+            OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+            OneIdAuthorizationFlowService.LaunchOutcome launch = flow.launchGatewayTokenRequest(
+                    req,
+                    resp,
+                    grant.getSecurityNo(),
+                    grant.getExpectedProviderNo(),
+                    destination,
+                    grant.getSelectedUaoUpi(),
+                    resolveClientIp(req));
+            if (!launch.launched()) {
+                // The grant keeps the organisation; a later connect names it.
+                return redirectToStatus(req, resp, launch.reasonCode(), launch.supportRef());
+            }
+            return redirectSeeOther(resp, launch.authorizeRedirectUrl());
+        }
         return redirectSeeOther(resp, destination.resolvePath(req.getContextPath()));
     }
 

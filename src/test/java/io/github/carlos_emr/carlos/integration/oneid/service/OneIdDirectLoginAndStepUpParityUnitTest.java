@@ -188,8 +188,10 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
 
         OneIdAccountLink link = activeLink(101, "999998", profile.getIssuer(), "sub-clinician-1");
         when(linkDao.findByDeploymentAndSecurityNo(config.getDeploymentId(), 101)).thenReturn(Optional.of(link));
-        // The gateway is on in this configuration, and the service must say so when it resolves.
-        when(uaoService.resolveInitialUao(eq(profile), any(), eq("999998"), eq(true)))
+        // The gateway is on and the request named its organisation, and the service must say so
+        // when it resolves: the token confirms the organisation.
+        when(uaoService.resolveInitialUao(
+                eq(profile), any(), eq("999998"), eq(OneIdUaoService.OrganisationChoice.TOKEN_CONFIRMS)))
                 .thenReturn(new OneIdUaoService.ResolutionResult(
                         OneIdUaoService.ResolutionStatus.RESOLVED,
                         new OneIdUaoService.UaoOption("2.16.840.1:CLINIC-A", "Clinic A", "LOCAL", true),
@@ -208,7 +210,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         OneIdVerifiedTokens tokens = sampleTokens(profile.getIssuer(), "sub-clinician-1");
 
         OneIdStepUpService.StepUpCompletionOutcome outcome =
-                stepUpService.completeStepUp(req, resp, config, profile, tokens, "127.0.0.1");
+                stepUpService.completeStepUp(req, resp, config, profile, tokens, true, "127.0.0.1");
 
         assertThat(outcome.success()).isTrue();
         assertThat(req.getSession(false)).isSameAs(existingSession);
@@ -237,7 +239,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         OneIdVerifiedTokens wrongClinicianTokens = sampleTokens(profile.getIssuer(), "sub-other-clinician");
         OneIdStepUpService.StepUpCompletionOutcome mismatch =
                 stepUpService.completeStepUp(req, new MockHttpServletResponse(), config, profile,
-                        wrongClinicianTokens, "127.0.0.1");
+                        wrongClinicianTokens, true, "127.0.0.1");
         assertThat(mismatch.success()).isFalse();
         assertThat(mismatch.reasonCode()).isEqualTo("SUBJECT_MISMATCH");
         assertThat(existingSession.isInvalid()).isFalse();
@@ -250,7 +252,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         OneIdRateLimiter rateLimiter = new OneIdRateLimiter();
         OneIdDirectLoginService directService = new OneIdDirectLoginService(
                 linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService, rateLimiter,
-                cipher, auditService, securityDao, providerDao, secUserRoleDao, securityManager,
+                auditService, securityDao, providerDao, secUserRoleDao, securityManager,
                 securityInfoManager, mfaManager, completionService,
                 (p, a, c, cid, ip, d) -> { }, CLOCK);
 
@@ -291,7 +293,8 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(linkDao.findByDeploymentAndSecurityNo(config.getDeploymentId(), 202)).thenReturn(Optional.of(link));
         // The gateway is off in this configuration.
-        when(uaoService.resolveInitialUao(eq(profile), any(), eq("999998"), eq(false)))
+        when(uaoService.resolveInitialUao(
+                eq(profile), any(), eq("999998"), eq(OneIdUaoService.OrganisationChoice.REGISTERED_SOURCE)))
                 .thenReturn(new OneIdUaoService.ResolutionResult(
                         OneIdUaoService.ResolutionStatus.RESOLVED,
                         new OneIdUaoService.UaoOption("2.16.840.1:CLINIC-A", "Clinic A", "LOCAL", true),
@@ -327,7 +330,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         // Verify AUA acceptance parity when AUA is active.
         OneIdDirectLoginService auaDirectService = new OneIdDirectLoginService(
                 linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService, rateLimiter,
-                cipher, auditService, securityDao, providerDao, secUserRoleDao, securityManager,
+                auditService, securityDao, providerDao, secUserRoleDao, securityManager,
                 securityInfoManager, mfaManager, completionService,
                 (p, a, c, cid, ip, d) -> { }, () -> true, CLOCK);
         try (MockedStatic<MfaManager> mfaStatic = mockStatic(MfaManager.class)) {
@@ -487,7 +490,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         // Direct Login completeAfterUaoSelection MUST deny when account was unlinked during UAO picker!
         OneIdDirectLoginService directService = new OneIdDirectLoginService(
                 linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService, new OneIdRateLimiter(),
-                cipher, auditService, securityDao, providerDao, secUserRoleDao, securityManager,
+                auditService, securityDao, providerDao, secUserRoleDao, securityManager,
                 securityInfoManager, mfaManager, completionService,
                 (p, a, c, cid, ip, d) -> { }, CLOCK);
         String directHandle = "pending-uao-handle";
@@ -581,7 +584,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
 
             OneIdDirectLoginService directService = new OneIdDirectLoginService(
                     linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService, new OneIdRateLimiter(),
-                    cipher, auditService, securityDao, providerDao, secUserRoleDao, securityManager,
+                    auditService, securityDao, providerDao, secUserRoleDao, securityManager,
                     securityInfoManager, mfaManager, completionService,
                     (p, a, c, cid, ip, d) -> { }, CLOCK);
 

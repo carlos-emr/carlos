@@ -88,10 +88,12 @@ import static org.mockito.Mockito.when;
  * names and the launch parameters delivered with it. Both sign-in paths are driven with a real
  * {@link OneIdUaoService}, so the organisation on the grant is the one the resolution rules give.
  *
- * <p>With the gateway enabled the grant must carry the token's organisation, and that must be
- * the selected one whenever the token names an organisation, because the gateway refuses a grant
- * where the two differ. With the gateway off the grant must hold none of this: no access token,
- * no launch parameters, no token organisation.</p>
+ * <p>With the gateway enabled, a grant made from a request that named its organisation must
+ * carry the token's organisation as the selected one, with the token and its launch parameters:
+ * the gateway refuses a grant where the two differ. A grant made from a request that named none
+ * (every direct sign-in, and a connect whose user must still be asked) settles the organisation
+ * the CARLOS way and keeps nothing of the token, whatever organisation the token names. With the
+ * gateway off the grant holds none of this either.</p>
  *
  * @since 2026-12-08
  */
@@ -179,15 +181,17 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
     class StepUp {
 
         @Test
-        @DisplayName("should record the token's organisation as the selected one and seal the launch parameters when the gateway is on")
-        void shouldRecordTokenOrganisationAndLaunchParameters_whenGatewayIsOn() {
+        @DisplayName("should record the token's organisation as the selected one and seal the launch parameters when the request named the organisation")
+        void shouldRecordTokenOrganisationAndLaunchParameters_whenRequestNamedTheOrganisation() {
             OneIdProfileConfig config = config(false, true, true);
+            OneIdVerifiedTokens tokens = tokens(null, ORG_B, LAUNCH);
 
             // Two authorised organisations; the access token alone names the second.
-            OneIdStepUpService.StepUpCompletionOutcome outcome = completeStepUp(config, tokens(null, ORG_B, LAUNCH));
+            OneIdStepUpService.StepUpCompletionOutcome outcome = completeStepUp(config, tokens, true);
 
             assertThat(outcome.success()).isTrue();
-            assertThat(outcome.pickerRequired()).as("no picker: the token decided").isFalse();
+            assertThat(outcome.pickerRequired()).as("no picker: the token confirmed the organisation asked for").isFalse();
+            assertThat(outcome.selectedUaoUpi()).isEqualTo(ORG_B);
             OneIdBrowserGrant grant = onlyGrant();
             assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
             assertThat(grant.getSelectedUaoUpi()).isEqualTo(ORG_B);
@@ -197,24 +201,53 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
             assertThat(grant.getAccessTokenExpiresAt()).isEqualTo(NOW.plusSeconds(600));
             assertThat(grant.getEncryptedLaunchContext()).startsWith("{ONEID1}");
             assertThat(OneIdSealedLaunchContext.open(cipher, grant)).isEqualTo(LAUNCH);
+            verifyTokensQuarantinedForGrant(config, tokens, grant, true);
         }
 
         @Test
-        @DisplayName("should ask for a choice and record no token organisation when the token names none and the gateway is on")
-        void shouldRecordNoTokenOrganisation_whenTokenNamesNoneAndGatewayIsOn() {
+        @DisplayName("should ask at the CARLOS picker and keep nothing from the token when the gateway is on and the request named no organisation")
+        void shouldAskAtPickerAndKeepNoToken_whenGatewayIsOnAndRequestNamedNone() {
             OneIdProfileConfig config = config(false, true, true);
+            // Both tokens name the second organisation. That must not make the choice for a user
+            // who has two: OntarioMD SSO03.03 has CARLOS ask.
+            OneIdVerifiedTokens tokens = tokens(ORG_B, ORG_B, LAUNCH);
 
-            OneIdStepUpService.StepUpCompletionOutcome outcome =
-                    completeStepUp(config, tokens("Not Authorized", null, LAUNCH));
+            OneIdStepUpService.StepUpCompletionOutcome outcome = completeStepUp(config, tokens, false);
 
             assertThat(outcome.success()).isTrue();
             assertThat(outcome.pickerRequired()).isTrue();
+            assertThat(outcome.selectedUaoUpi()).isNull();
             OneIdBrowserGrant grant = onlyGrant();
             assertThat(grant.getStatus()).isEqualTo(OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
             assertThat(grant.getSelectedUaoUpi()).isNull();
-            // Nothing to confirm a later choice against: the gateway refuses this grant.
+            // Not a gateway token: none of it is kept, and it is queued for revocation at once.
             assertThat(grant.getTokenUaoUpi()).isNull();
-            assertThat(OneIdSealedLaunchContext.open(cipher, grant)).isEqualTo(LAUNCH);
+            assertThat(grant.getEncryptedAccessToken()).isNull();
+            assertThat(grant.getAccessTokenExpiresAt()).isNull();
+            assertThat(grant.getEncryptedLaunchContext()).isNull();
+            assertThat(grant.getGatewayGeneration()).isEqualTo(config.getGatewayModeGeneration());
+            verifyTokensQuarantinedForGrant(config, tokens, grant, false);
+        }
+
+        @Test
+        @DisplayName("should settle the user's only organisation, without a token, when the gateway is on and the request named none")
+        void shouldSettleOnlyOrganisationWithoutToken_whenGatewayIsOnAndRequestNamedNone() {
+            OneIdProfileConfig config = config(false, true, true);
+            when(uaoDao.findActiveByProviderNo(PROVIDER)).thenReturn(List.of(authority(ORG_A, "Clinic A")));
+
+            // The token names another organisation; it is not looked at.
+            OneIdStepUpService.StepUpCompletionOutcome outcome =
+                    completeStepUp(config, tokens(ORG_OTHER, ORG_OTHER, LAUNCH), false);
+
+            assertThat(outcome.success()).isTrue();
+            assertThat(outcome.pickerRequired()).isFalse();
+            assertThat(outcome.selectedUaoUpi()).as("what the request for the gateway's token will name").isEqualTo(ORG_A);
+            OneIdBrowserGrant grant = onlyGrant();
+            assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
+            assertThat(grant.getSelectedUaoUpi()).isEqualTo(ORG_A);
+            assertThat(grant.getTokenUaoUpi()).isNull();
+            assertThat(grant.getEncryptedAccessToken()).isNull();
+            assertThat(grant.getEncryptedLaunchContext()).isNull();
         }
 
         @Test
@@ -222,18 +255,25 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
         void shouldKeepNothingFromTheToken_whenGatewayIsOff() {
             OneIdProfileConfig config = config(false, true, false);
 
-            // The access token names an organisation; with the gateway off nothing reads it.
-            OneIdStepUpService.StepUpCompletionOutcome outcome = completeStepUp(config, tokens(null, ORG_B, LAUNCH));
+            // The access token names an organisation; with the gateway off nothing reads it, even
+            // if a caller wrongly says the request asked for the gateway's token.
+            for (boolean gatewayToken : new boolean[] {false, true}) {
+                persisted.clear();
+                OneIdStepUpService.StepUpCompletionOutcome outcome =
+                        completeStepUp(config, tokens(null, ORG_B, LAUNCH), gatewayToken);
 
-            assertThat(outcome.success()).isTrue();
-            assertThat(outcome.pickerRequired()).as("two organisations, as before the gateway").isTrue();
-            OneIdBrowserGrant grant = onlyGrant();
-            assertThat(grant.getSelectedUaoUpi()).isNull();
-            assertThat(grant.getTokenUaoUpi()).isNull();
-            assertThat(grant.getEncryptedAccessToken()).isNull();
-            assertThat(grant.getAccessTokenExpiresAt()).isNull();
-            assertThat(grant.getEncryptedLaunchContext()).isNull();
-            assertThat(grant.getGatewayGeneration()).isNull();
+                assertThat(outcome.success()).isTrue();
+                assertThat(outcome.pickerRequired()).as("two organisations, as before the gateway").isTrue();
+                OneIdBrowserGrant grant = onlyGrant();
+                assertThat(grant.getSelectedUaoUpi()).isNull();
+                assertThat(grant.getTokenUaoUpi()).isNull();
+                assertThat(grant.getEncryptedAccessToken()).isNull();
+                assertThat(grant.getAccessTokenExpiresAt()).isNull();
+                assertThat(grant.getEncryptedLaunchContext()).isNull();
+                assertThat(grant.getGatewayGeneration()).isNull();
+            }
+            verify(cleanupService, never()).quarantineTokens(
+                    any(), any(), any(), anyLong(), any(), any(), eq(true), any());
         }
 
         @Test
@@ -241,7 +281,7 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
         void shouldStoreNoLaunchContext_whenTokenResponseCarriedNone() {
             OneIdProfileConfig config = config(false, true, true);
 
-            completeStepUp(config, tokens(ORG_A, ORG_A, OneIdLaunchParameters.EMPTY));
+            completeStepUp(config, tokens(ORG_A, ORG_A, OneIdLaunchParameters.EMPTY), true);
 
             OneIdBrowserGrant grant = onlyGrant();
             assertThat(grant.getTokenUaoUpi()).isEqualTo(ORG_A);
@@ -256,10 +296,11 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
             OneIdProfileConfig config = config(false, true, true);
             OneIdVerifiedTokens tokens = tokens(null, ORG_OTHER, LAUNCH);
 
-            OneIdStepUpService.StepUpCompletionOutcome outcome = completeStepUp(config, tokens);
+            OneIdStepUpService.StepUpCompletionOutcome outcome = completeStepUp(config, tokens, true);
 
             assertThat(outcome.success()).isFalse();
             assertThat(outcome.reasonCode()).isEqualTo("UAO_NOT_AUTHORIZED");
+            assertThat(outcome.selectedUaoUpi()).isNull();
             assertThat(persisted).isEmpty();
             verifyTokensQuarantinedWithoutGrant(config, tokens);
         }
@@ -270,7 +311,7 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
             OneIdProfileConfig config = config(false, true, true);
             OneIdVerifiedTokens tokens = tokens(ORG_A, ORG_B, LAUNCH);
 
-            OneIdStepUpService.StepUpCompletionOutcome outcome = completeStepUp(config, tokens);
+            OneIdStepUpService.StepUpCompletionOutcome outcome = completeStepUp(config, tokens, true);
 
             assertThat(outcome.success()).isFalse();
             assertThat(outcome.reasonCode()).isEqualTo(OneIdUaoService.REASON_TOKEN_CLAIMS_DISAGREE);
@@ -278,8 +319,23 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
             verifyTokensQuarantinedWithoutGrant(config, tokens);
         }
 
+        @Test
+        @DisplayName("should deny and create no grant when the request named an organisation and the tokens name none")
+        void shouldDenyWithoutGrant_whenRequestNamedAnOrganisationAndTokensNameNone() {
+            OneIdProfileConfig config = config(false, true, true);
+            OneIdVerifiedTokens tokens = tokens("Not Authorized", null, LAUNCH);
+
+            OneIdStepUpService.StepUpCompletionOutcome outcome = completeStepUp(config, tokens, true);
+
+            assertThat(outcome.success()).isFalse();
+            assertThat(outcome.pickerRequired()).as("never the picker for a request that named its organisation").isFalse();
+            assertThat(outcome.reasonCode()).isEqualTo(OneIdUaoService.REASON_TOKEN_NAMES_NO_ORGANISATION);
+            assertThat(persisted).isEmpty();
+            verifyTokensQuarantinedWithoutGrant(config, tokens);
+        }
+
         private OneIdStepUpService.StepUpCompletionOutcome completeStepUp(
-                OneIdProfileConfig config, OneIdVerifiedTokens tokens) {
+                OneIdProfileConfig config, OneIdVerifiedTokens tokens, boolean gatewayToken) {
             OneIdStepUpService service = new OneIdStepUpService(
                     linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService,
                     cipher, auditService, securityInfoManager, CLOCK);
@@ -302,7 +358,7 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(info, OneIdPrivileges.USE, "r", null)).thenReturn(true);
 
             return service.completeStepUp(
-                    request, new MockHttpServletResponse(), config, profile, tokens, "127.0.0.1");
+                    request, new MockHttpServletResponse(), config, profile, tokens, gatewayToken, "127.0.0.1");
         }
     }
 
@@ -334,19 +390,41 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should record the token's organisation as the selected one and seal the launch parameters when the gateway is on")
-        void shouldRecordTokenOrganisationAndLaunchParameters_whenGatewayIsOn() {
+        @DisplayName("should leave the choice to CARLOS and keep nothing from the token when the gateway is on and the user has two organisations")
+        void shouldLeaveChoiceToCarlosAndKeepNoToken_whenGatewayIsOn() {
             OneIdProfileConfig config = config(true, false, true);
+            // Both tokens name the first organisation; a sign-in never asks for the gateway's
+            // token, so that is not a choice and nothing of the token is kept.
+            OneIdVerifiedTokens tokens = tokens(ORG_A, ORG_A, LAUNCH);
 
-            OneIdDirectLoginService.DirectLoginOutcome outcome = stage(config, tokens(ORG_A, ORG_A, LAUNCH));
+            OneIdDirectLoginService.DirectLoginOutcome outcome = stage(config, tokens);
 
             assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.CHALLENGE_REQUIRED);
             OneIdBrowserGrant grant = onlyGrant();
             assertThat(grant.getStatus()).isEqualTo(OneIdDirectLoginService.GRANT_STATUS_PENDING_LOCAL_PROOF);
-            assertThat(grant.getSelectedUaoUpi()).isEqualTo(ORG_A);
-            assertThat(grant.getTokenUaoUpi()).isEqualTo(ORG_A);
-            assertThat(openAccessToken(grant)).isEqualTo("raw-access-token");
-            assertThat(OneIdSealedLaunchContext.open(cipher, grant)).isEqualTo(LAUNCH);
+            assertThat(grant.getSelectedUaoUpi()).as("two organisations: chosen at the CARLOS picker").isNull();
+            assertThat(grant.getTokenUaoUpi()).isNull();
+            assertThat(grant.getEncryptedAccessToken()).isNull();
+            assertThat(grant.getAccessTokenExpiresAt()).isNull();
+            assertThat(grant.getEncryptedLaunchContext()).isNull();
+            assertThat(grant.getGatewayGeneration()).isEqualTo(config.getGatewayModeGeneration());
+            verifyTokensQuarantinedForGrant(config, tokens, grant, false);
+        }
+
+        @Test
+        @DisplayName("should take the user's only organisation, whatever the tokens name, when the gateway is on")
+        void shouldTakeOnlyOrganisation_whenGatewayIsOnAndUserHasOne() {
+            OneIdProfileConfig config = config(true, false, true);
+            when(uaoDao.findActiveByProviderNo(PROVIDER)).thenReturn(List.of(authority(ORG_B, "Clinic B")));
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = stage(config, tokens(ORG_OTHER, ORG_OTHER, LAUNCH));
+
+            assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.CHALLENGE_REQUIRED);
+            OneIdBrowserGrant grant = onlyGrant();
+            assertThat(grant.getSelectedUaoUpi()).isEqualTo(ORG_B);
+            assertThat(grant.getSelectedUaoName()).isEqualTo("Clinic B");
+            assertThat(grant.getTokenUaoUpi()).isNull();
+            assertThat(grant.getEncryptedAccessToken()).isNull();
         }
 
         @Test
@@ -362,18 +440,20 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
             assertThat(grant.getTokenUaoUpi()).isNull();
             assertThat(grant.getEncryptedAccessToken()).isNull();
             assertThat(grant.getEncryptedLaunchContext()).isNull();
+            assertThat(grant.getGatewayGeneration()).isNull();
         }
 
         @Test
-        @DisplayName("should deny and create no grant when the token names an organisation the user is not authorised for")
-        void shouldDenyWithoutGrant_whenTokenOrganisationIsNotAuthorised() {
+        @DisplayName("should deny and create no grant when the user has no organisation, even if a token names one")
+        void shouldDenyWithoutGrant_whenUserHasNoOrganisation() {
             OneIdProfileConfig config = config(true, false, true);
-            OneIdVerifiedTokens tokens = tokens(ORG_OTHER, null, LAUNCH);
+            when(uaoDao.findActiveByProviderNo(PROVIDER)).thenReturn(List.of());
+            OneIdVerifiedTokens tokens = tokens(ORG_A, ORG_A, LAUNCH);
 
             OneIdDirectLoginService.DirectLoginOutcome outcome = stage(config, tokens);
 
             assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
-            assertThat(outcome.reasonCode()).isEqualTo("UAO_NOT_AUTHORIZED");
+            assertThat(outcome.reasonCode()).isEqualTo("NO_ACTIVE_UAO");
             assertThat(persisted).isEmpty();
             verifyTokensQuarantinedWithoutGrant(config, tokens);
         }
@@ -382,7 +462,7 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
                 OneIdProfileConfig config, OneIdVerifiedTokens tokens) {
             OneIdDirectLoginService service = new OneIdDirectLoginService(
                     linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService,
-                    new OneIdRateLimiter(), cipher, auditService, securityDao, providerDao, secUserRoleDao,
+                    new OneIdRateLimiter(), auditService, securityDao, providerDao, secUserRoleDao,
                     mock(SecurityManager.class), securityInfoManager, mfaManager,
                     mock(PrimarySessionCompletionService.class), (p, a, c, cid, ip, d) -> { }, CLOCK);
             return service.stageDirectLoginChallenge(
@@ -402,6 +482,19 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
                 new OneIdCryptoContext(DEPLOY_ID, "oneid_browser_grant", "encrypted_access_token",
                         grant.getGrantHandleSha256(), "grant_access_token"),
                 grant.getEncryptedAccessToken());
+    }
+
+    /**
+     * A grant's tokens go to the cleanup queue: held while the grant lives when they are the
+     * gateway's, and queued for revocation at once when they are not.
+     */
+    private void verifyTokensQuarantinedForGrant(
+            OneIdProfileConfig config, OneIdVerifiedTokens tokens, OneIdBrowserGrant grant, boolean heldForGateway) {
+        verify(cleanupService).quarantineTokens(
+                eq(DEPLOY_ID), eq(grant.getId()), eq(SECURITY_NO), eq(config.getProfileGeneration()), eq(profile),
+                eq(tokens), eq(heldForGateway), any(Instant.class));
+        verify(cleanupService, never()).quarantineTokens(
+                any(), any(), any(), anyLong(), any(), any(), eq(!heldForGateway), any());
     }
 
     /** A refused sign-in hands its tokens to the cleanup queue for revocation, tied to no grant. */

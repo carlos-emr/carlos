@@ -407,6 +407,21 @@ class OneIdTrustAndProfileValidatorUnitTest {
                 .serializeProfileJson(profile)).isEqualTo(withoutField);
     }
 
+    @Test
+    @DisplayName("should refuse the gateway for a profile that registers the ONE ID picker as the selection source")
+    void shouldRefuseGatewayActivation_whenBrokerIsTheSelectionSource() {
+        OneIdRegistrationProfile profile = validGatewayProfile();
+        assertThat(profile.getUaoSelectionSource()).isEqualTo(OneIdUaoSelectionSource.RP_PICKER);
+
+        profile.setUaoSelectionSource(OneIdUaoSelectionSource.BROKER);
+
+        // OntarioMD SSO03.01: the organisation is chosen in the EMR, never at Ontario Health's picker.
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+                .anyMatch(e -> e.contains("uaoSelectionSource must be RP_PICKER"));
+        // Without the gateway the registered source is still accepted.
+        assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
+    }
+
     /** A PST profile that passes gateway activation with a secret present. */
     private static OneIdRegistrationProfile validGatewayProfile() {
         OneIdRegistrationProfile profile = validPstProfile();

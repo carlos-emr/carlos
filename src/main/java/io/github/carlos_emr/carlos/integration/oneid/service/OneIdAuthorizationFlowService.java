@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.oneid.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -45,6 +46,7 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -298,6 +300,38 @@ public class OneIdAuthorizationFlowService {
             return new LaunchOutcome(false, null, "RATE_LIMITED", ref);
         }
 
+        // With the gateway on, CARLOS settles the organisation before the user leaves for ONE ID
+        // whenever it can (OntarioMD SSO03.01, SSO03.03, SSO03.04). A connect that can name the
+        // organisation becomes a request for the gateway's token naming it; one that cannot asks
+        // for identity only, and the gateway's token is asked for once the user has chosen. A
+        // user with no organisation, or one asking for an organisation that is not theirs, is
+        // refused here, before ONE ID is contacted.
+        String launchFlowType = flowType;
+        String launchUaoUpi = requestedUaoUpi != null && !requestedUaoUpi.isBlank() ? requestedUaoUpi.trim() : null;
+        if (config.isGatewayEnabled() && (FLOW_STEP_UP.equals(flowType) || FLOW_UAO_SWITCH.equals(flowType))) {
+            OneIdUaoService.LaunchOrganisation settled =
+                    stepUpService.settleLaunchOrganisation(profile, intendedProviderNo, launchUaoUpi);
+            switch (settled.status()) {
+                case NAMED -> {
+                    launchFlowType = FLOW_UAO_SWITCH;
+                    launchUaoUpi = settled.uaoUpi();
+                }
+                case ASK_AFTER_SIGN_IN -> {
+                    launchFlowType = FLOW_STEP_UP;
+                    launchUaoUpi = null;
+                }
+                default -> {
+                    String reason = settled.status() == OneIdUaoService.LaunchOrganisationStatus.NONE_ASSIGNED
+                            ? "NO_ACTIVE_UAO" : "UAO_NOT_AUTHORIZED";
+                    String ref = auditService.record(deploymentId, "ONEID_LAUNCH_DENIED", "DENIED",
+                            reason, intendedSecurityNo, intendedSecurityNo, null, remoteIp, null,
+                            "no organisation to name in the authorisation request");
+                    return new LaunchOutcome(false, null, reason, ref);
+                }
+            }
+        }
+        boolean gatewayToken = asksForGatewayToken(config, launchFlowType, launchUaoUpi);
+
         // Mint independent 32-byte CSPRNG state, nonce, PKCE code_verifier, and correlation cookie.
         String state = mintBase64Url32();
         String nonce = mintBase64Url32();
@@ -309,7 +343,8 @@ public class OneIdAuthorizationFlowService {
         String stateSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(state));
         String corrSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(corrCookieValue));
 
-        // Assemble requested scopes: approvedIdentityScopes + approvedGatewayScopes ONLY when gatewayEnabled.
+        // Assemble requested scopes: approvedIdentityScopes, and approvedGatewayScopes ONLY for a
+        // request that asks for the gateway's token (gateway on, organisation named).
         // NEVER request offline_access.
         Set<String> scopeSet = new LinkedHashSet<>();
         for (String scope : profile.getApprovedIdentityScopes()) {
@@ -317,7 +352,7 @@ public class OneIdAuthorizationFlowService {
                 scopeSet.add(scope.trim());
             }
         }
-        if (config.isGatewayEnabled() && !FLOW_LINK.equals(flowType)) {
+        if (gatewayToken) {
             for (String scope : profile.getApprovedGatewayScopes()) {
                 if (scope != null && !scope.isBlank() && !"offline_access".equalsIgnoreCase(scope.trim())) {
                     scopeSet.add(scope.trim());
@@ -330,7 +365,7 @@ public class OneIdAuthorizationFlowService {
         // Health reads the two together to decide which resource the token is for. Several are
         // separated by a space, as the scopes are.
         Set<String> resourceProfileSet = new LinkedHashSet<>();
-        if (config.isGatewayEnabled() && !FLOW_LINK.equals(flowType)) {
+        if (gatewayToken) {
             for (String resourceProfile : profile.getApprovedResourceProfiles()) {
                 if (resourceProfile != null && !resourceProfile.isBlank()) {
                     resourceProfileSet.add(resourceProfile.trim());
@@ -343,7 +378,7 @@ public class OneIdAuthorizationFlowService {
         OneIdAuthAttempt attempt = new OneIdAuthAttempt();
         attempt.setDeploymentId(config.getDeploymentId());
         attempt.setAttemptHex8(attemptHex8);
-        attempt.setFlowType(flowType);
+        attempt.setFlowType(launchFlowType);
         attempt.setStatus(STATUS_LAUNCHED);
         attempt.setCorrelationCookieSha256(corrSha);
         attempt.setStateSha256(stateSha);
@@ -356,8 +391,7 @@ public class OneIdAuthorizationFlowService {
         attempt.setReturnDestination(
                 (returnDestination != null ? returnDestination : OneIdReturnDestination.PROVIDER_HOME).name());
         attempt.setRequestedScopes(requestedScopes);
-        attempt.setRequestedUaoUpi(requestedUaoUpi != null && !requestedUaoUpi.isBlank()
-                ? requestedUaoUpi.trim() : null);
+        attempt.setRequestedUaoUpi(launchUaoUpi);
         attempt.setEncryptedPkceVerifier(cipher.seal(
                 attemptContext(deploymentId, stateSha, "encrypted_pkce_verifier", "pkce_verifier"),
                 pkceVerifier));
@@ -384,7 +418,7 @@ public class OneIdAuthorizationFlowService {
                 deploymentId,
                 "ONEID_AUTH_LAUNCHED",
                 "SUCCESS",
-                flowType,
+                launchFlowType,
                 intendedSecurityNo,
                 intendedSecurityNo,
                 null,
@@ -393,6 +427,27 @@ public class OneIdAuthorizationFlowService {
                 "attempt=" + attemptHex8);
 
         return new LaunchOutcome(true, authorizeUrl, null, null);
+    }
+
+    /**
+     * Says whether an authorisation request asks for the gateway's token.
+     *
+     * <p>Only a request that names the organisation does, and only with the gateway on. ONE ID
+     * shows its own organisation picker to a request that asks for a health service without
+     * naming one, and OntarioMD requires that the choice be made in the EMR (SSO03.01), so a
+     * request that names no organisation asks for identity scopes alone.</p>
+     *
+     * @param config          OneIdProfileConfig active deployment config
+     * @param flowType        String the flow type of the request
+     * @param requestedUaoUpi String the organisation the request names, or {@code null}
+     * @return boolean {@code true} when the gateway scopes and resource profiles are requested
+     *         and the token pair that comes back is validated and kept as a gateway token
+     */
+    static boolean asksForGatewayToken(OneIdProfileConfig config, String flowType, String requestedUaoUpi) {
+        return config.isGatewayEnabled()
+                && FLOW_UAO_SWITCH.equals(flowType)
+                && requestedUaoUpi != null
+                && !requestedUaoUpi.isBlank();
     }
 
     /**
@@ -748,6 +803,8 @@ public class OneIdAuthorizationFlowService {
         SSLContext oidcMtls = loadOptionalOidcMtls(profile, secrets);
         Map<String, RSAPrivateKey> decryptionKeys = loadOptionalDecryptionKeys(profile, secrets);
 
+        // The same answer the launch gave: it decided which scopes were requested.
+        boolean gatewayToken = asksForGatewayToken(config, attempt.getFlowType(), attempt.getRequestedUaoUpi());
         Set<String> requestedScopeSet = new LinkedHashSet<>(Arrays.asList(attempt.getRequestedScopes().split("\\s+")));
         OneIdTokenExchangeClient.TokenExchangeResult exchangeResult;
         try {
@@ -757,7 +814,7 @@ public class OneIdAuthorizationFlowService {
                     params.get("code"),
                     pkceVerifier,
                     requestedScopeSet,
-                    config.isGatewayEnabled() && !FLOW_LINK.equals(attempt.getFlowType()),
+                    gatewayToken,
                     oidcMtls);
         } catch (RuntimeException exchangeFailure) {
             persistAttemptStatus(attempt, STATUS_EXCHANGE_UNKNOWN, null, null);
@@ -801,7 +858,7 @@ public class OneIdAuthorizationFlowService {
                     exchangeResult,
                     expectedNonce,
                     params.get("code"),
-                    config.isGatewayEnabled() && !FLOW_LINK.equals(attempt.getFlowType()),
+                    gatewayToken,
                     decryptionKeys,
                     oidcMtls);
         } catch (OneIdTokenValidationException validationError) {
@@ -895,8 +952,8 @@ public class OneIdAuthorizationFlowService {
 
             // STEP_UP or verified UAO_SWITCH
             persistAttemptStatus(attempt, STATUS_COMPLETED, null, null);
-            OneIdStepUpService.StepUpCompletionOutcome stepUpOutcome =
-                    stepUpService.completeStepUp(request, response, config, profile, verifiedTokens, remoteIp);
+            OneIdStepUpService.StepUpCompletionOutcome stepUpOutcome = stepUpService.completeStepUp(
+                    request, response, config, profile, verifiedTokens, gatewayToken, remoteIp);
             if (!stepUpOutcome.success()) {
                 return statusRedirectOutcome(request, stepUpOutcome.reasonCode(), stepUpOutcome.supportRef());
             }
@@ -909,19 +966,84 @@ public class OneIdAuthorizationFlowService {
                 // reconnect started.
                 OneIdPickerReturn.keep(
                         stepUpSession, requested, pendingStepUpHandleSha(stepUpSession), clock.instant());
-            } else {
-                // A destination kept for an earlier, abandoned picker must not outlive this grant.
-                OneIdPickerReturn.discard(stepUpSession);
+                return new CallbackOutcome(
+                        true,
+                        OneIdReturnDestination.ONEID_UAO_SELECT.resolvePath(request.getContextPath()),
+                        null,
+                        stepUpOutcome.supportRef());
             }
-            OneIdReturnDestination dest = stepUpOutcome.pickerRequired()
-                    ? OneIdReturnDestination.ONEID_UAO_SELECT
-                    : requested;
-            return new CallbackOutcome(true, dest.resolvePath(request.getContextPath()), null, stepUpOutcome.supportRef());
+            // A destination kept for an earlier, abandoned picker must not outlive this grant.
+            OneIdPickerReturn.discard(stepUpSession);
+            if (config.isGatewayEnabled() && !gatewayToken) {
+                // The sign-in settled the organisation without asking; now ask ONE ID for the
+                // gateway's token, naming it. The user is already signed in there.
+                return continueWithGatewayTokenRequest(
+                        request, response, requested, stepUpOutcome.selectedUaoUpi(), remoteIp,
+                        stepUpOutcome.supportRef());
+            }
+            return new CallbackOutcome(
+                    true, requested.resolvePath(request.getContextPath()), null, stepUpOutcome.supportRef());
         } catch (RuntimeException postRedemptionError) {
             persistAttemptStatus(attempt, STATUS_EXCHANGE_UNKNOWN, null, null);
             return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                     "UNKNOWN_REMOTE_OUTCOME", remoteIp, "post-redemption completion failure");
         }
+    }
+
+    /**
+     * Sends the user back to ONE ID for the gateway's token, naming the organisation CARLOS has
+     * just settled. This is the second request of a connect that could not name its organisation
+     * at the start: the first signed the user in, CARLOS then took the only organisation or asked,
+     * and this one names the result. It ends at the destination the connect asked for.
+     *
+     * @param request           HttpServletRequest current request
+     * @param response          HttpServletResponse servlet response
+     * @param securityNo        Integer the signed-in user's {@code security_no}
+     * @param providerNo        String the signed-in user's {@code provider_no}
+     * @param returnDestination OneIdReturnDestination where the connect is to end
+     * @param uaoUpi            String the organisation settled on the session's step-up grant
+     * @param remoteIp          String client IP address
+     * @return LaunchOutcome the redirect to ONE ID, or why the request was not sent
+     */
+    public LaunchOutcome launchGatewayTokenRequest(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Integer securityNo,
+            String providerNo,
+            OneIdReturnDestination returnDestination,
+            String uaoUpi,
+            String remoteIp) {
+        if (uaoUpi == null || uaoUpi.isBlank()) {
+            return new LaunchOutcome(false, null, "NO_ACTIVE_UAO", null);
+        }
+        return runInNewTransaction(() -> launchAuthorization(
+                request, response, FLOW_UAO_SWITCH, securityNo, providerNo, returnDestination, uaoUpi, remoteIp));
+    }
+
+    private CallbackOutcome continueWithGatewayTokenRequest(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            OneIdReturnDestination returnDestination,
+            String uaoUpi,
+            String remoteIp,
+            String supportRef) {
+        // The user the step-up was just completed for is the session's, which is what the
+        // completion verified; the request is made in that user's name.
+        HttpSession session = request.getSession(false);
+        Object sessionSecurity = session != null ? session.getAttribute(SessionConstants.LOGGED_IN_SECURITY) : null;
+        Object sessionProvider = session != null ? session.getAttribute("user") : null;
+        if (!(sessionSecurity instanceof Security security) || security.getSecurityNo() == null
+                || !(sessionProvider instanceof String providerNo) || providerNo.isBlank()) {
+            return statusRedirectOutcome(request, "SESSION_NOT_READY", supportRef);
+        }
+        LaunchOutcome launch = launchGatewayTokenRequest(
+                request, response, security.getSecurityNo(), providerNo, returnDestination, uaoUpi, remoteIp);
+        if (!launch.launched()) {
+            // The session keeps the grant that settled the organisation; a later connect names it.
+            return statusRedirectOutcome(request, launch.reasonCode(),
+                    launch.supportRef() != null ? launch.supportRef() : supportRef);
+        }
+        return new CallbackOutcome(true, launch.authorizeRedirectUrl(), null, supportRef);
     }
 
     /**

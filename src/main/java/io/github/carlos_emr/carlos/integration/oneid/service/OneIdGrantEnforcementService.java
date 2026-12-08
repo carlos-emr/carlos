@@ -431,13 +431,18 @@ public class OneIdGrantEnforcementService {
                 && !PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus())) {
             return noGrant;
         }
-        if (grant.getEncryptedAccessToken() == null || grant.getEncryptedAccessToken().isBlank()) {
+        // A grant waiting at the picker holds no gateway token: the sign-in that created it asked
+        // for identity only, so that the choice is made in CARLOS. The two token checks are
+        // therefore for a grant that claims to be usable.
+        if (!authoritySelectionPending
+                && (grant.getEncryptedAccessToken() == null || grant.getEncryptedAccessToken().isBlank())) {
             return noGrant;
         }
         if (grant.getGatewayGeneration() == null || grant.getGatewayGeneration() != config.getGatewayModeGeneration()) {
             return noGrant;
         }
-        if (grant.getAccessTokenExpiresAt() == null || !now.isBefore(grant.getAccessTokenExpiresAt())) {
+        if (!authoritySelectionPending
+                && (grant.getAccessTokenExpiresAt() == null || !now.isBefore(grant.getAccessTokenExpiresAt()))) {
             return noGrant;
         }
         if (grant.getIdleExpiresAt() == null || !now.isBefore(grant.getIdleExpiresAt())) {

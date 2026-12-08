@@ -277,6 +277,13 @@ public final class OneIdRegistrationProfileValidator {
         if (isBlank(profile.getGatewayMtlsKeystorePath()) || isBlank(profile.getGatewayMtlsKeyAlias())) {
             errors.add("Dedicated gatewayMtlsKeystorePath and gatewayMtlsKeyAlias are required for Gateway mTLS");
         }
+        // With the gateway on CARLOS always makes the choice of organisation itself (OntarioMD
+        // SSO03.01 does not accept Ontario Health's picker), so a profile that registers the
+        // broker as the selection source would say one thing while CARLOS did another.
+        if (profile.getUaoSelectionSource() == OneIdUaoSelectionSource.BROKER) {
+            errors.add("uaoSelectionSource must be RP_PICKER to enable ONE Access Provider Gateway:"
+                    + " the organisation is chosen in CARLOS, not by the ONE ID picker");
+        }
         if (profile.getGatewayConnectTimeoutSeconds() < 1
                 || profile.getGatewayConnectTimeoutSeconds() > MAX_GATEWAY_CONNECT_TIMEOUT_SECONDS) {
             errors.add("gatewayConnectTimeoutSeconds must be between 1 and "

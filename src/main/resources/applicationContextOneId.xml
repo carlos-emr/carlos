@@ -236,7 +236,6 @@
         <constructor-arg ref="oneIdTokenCleanupService"/>
         <constructor-arg ref="oneIdUaoService"/>
         <constructor-arg ref="oneIdRateLimiter"/>
-        <constructor-arg ref="oneIdEnvelopeCipher"/>
         <constructor-arg ref="oneIdSecurityAuditService"/>
         <constructor-arg ref="securityDao"/>
         <constructor-arg ref="providerDao"/>

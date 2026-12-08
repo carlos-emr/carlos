@@ -31,8 +31,6 @@ import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
-import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
-import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityEpochDao;
@@ -217,7 +215,6 @@ public class OneIdDirectLoginService {
     private final OneIdTokenCleanupService tokenCleanupService;
     private final OneIdUaoService uaoService;
     private final OneIdRateLimiter rateLimiter;
-    private final OneIdEnvelopeCipher cipher;
     private final OneIdSecurityAuditService auditService;
     private final SecurityDao securityDao;
     private final ProviderDao providerDao;
@@ -242,7 +239,6 @@ public class OneIdDirectLoginService {
             OneIdTokenCleanupService tokenCleanupService,
             OneIdUaoService uaoService,
             OneIdRateLimiter rateLimiter,
-            OneIdEnvelopeCipher cipher,
             OneIdSecurityAuditService auditService,
             SecurityDao securityDao,
             ProviderDao providerDao,
@@ -260,7 +256,6 @@ public class OneIdDirectLoginService {
                 tokenCleanupService,
                 uaoService,
                 rateLimiter,
-                cipher,
                 auditService,
                 securityDao,
                 providerDao,
@@ -286,7 +281,6 @@ public class OneIdDirectLoginService {
             OneIdTokenCleanupService tokenCleanupService,
             OneIdUaoService uaoService,
             OneIdRateLimiter rateLimiter,
-            OneIdEnvelopeCipher cipher,
             OneIdSecurityAuditService auditService,
             SecurityDao securityDao,
             ProviderDao providerDao,
@@ -305,7 +299,6 @@ public class OneIdDirectLoginService {
                 tokenCleanupService,
                 uaoService,
                 rateLimiter,
-                cipher,
                 auditService,
                 securityDao,
                 providerDao,
@@ -330,7 +323,6 @@ public class OneIdDirectLoginService {
             OneIdTokenCleanupService tokenCleanupService,
             OneIdUaoService uaoService,
             OneIdRateLimiter rateLimiter,
-            OneIdEnvelopeCipher cipher,
             OneIdSecurityAuditService auditService,
             SecurityDao securityDao,
             ProviderDao providerDao,
@@ -349,7 +341,6 @@ public class OneIdDirectLoginService {
         this.tokenCleanupService = Objects.requireNonNull(tokenCleanupService, "tokenCleanupService");
         this.uaoService = Objects.requireNonNull(uaoService, "uaoService");
         this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
-        this.cipher = cipher;
         this.auditService = Objects.requireNonNull(auditService, "auditService");
         this.securityDao = Objects.requireNonNull(securityDao, "securityDao");
         this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
@@ -410,9 +401,18 @@ public class OneIdDirectLoginService {
         }
 
         // Pre-validate UAO / federation entitlements so 0 active UAOs or invalid entitlements fail early.
+        // A sign-in never asks for the gateway's token: the user is not known until ONE ID has
+        // answered, so the request cannot name the organisation, and a request for a health
+        // service that names none would have ONE ID's own picker make the choice (OntarioMD
+        // SSO03.01 forbids that). With the gateway on CARLOS therefore chooses here, whatever the
+        // tokens say, and the gateway's token is asked for later by a connect that names the
+        // organisation settled on this grant.
         OneIdUaoService.ResolutionResult uaoCheck =
                 uaoService.resolveInitialUao(
-                        profile, tokens, link.getExpectedProviderNo(), config.isGatewayEnabled());
+                        profile, tokens, link.getExpectedProviderNo(),
+                        config.isGatewayEnabled()
+                                ? OneIdUaoService.OrganisationChoice.CARLOS_CHOOSES
+                                : OneIdUaoService.OrganisationChoice.REGISTERED_SOURCE);
         if (uaoCheck.status() == OneIdUaoService.ResolutionStatus.DENIED) {
             quarantineRejected(deploymentId, link.getSecurityNo(), config, profile, tokens);
             String ref = auditService.record(deploymentId, "ONEID_DIRECT_UAO_DENIED", "DENIED",
@@ -452,26 +452,9 @@ public class OneIdDirectLoginService {
             grant.setEncryptedEntitlements(
                     uaoService.encryptGrantEntitlements(deploymentId, handleSha, uaoCheck.availableOptions()));
         }
-        if (config.isGatewayEnabled() && cipher != null
-                && tokens.rawAccessToken() != null && !tokens.rawAccessToken().isBlank()) {
-            grant.setEncryptedAccessToken(cipher.seal(
-                    new OneIdCryptoContext(
-                            deploymentId,
-                            "oneid_browser_grant",
-                            "encrypted_access_token",
-                            handleSha,
-                            "grant_access_token"),
-                    tokens.rawAccessToken()));
-            grant.setAccessTokenExpiresAt(tokens.accessTokenExpiresAt());
-            // Kept with the token they came with, and only when the gateway is enabled.
-            grant.setEncryptedLaunchContext(OneIdSealedLaunchContext.seal(
-                    cipher, deploymentId, handleSha, tokens.launchParameters()));
-        }
-        if (config.isGatewayEnabled()) {
-            // The organisation the token itself names. The gateway refuses the grant unless
-            // this is the organisation selected on it.
-            grant.setTokenUaoUpi(OneIdUaoService.tokenOrganisation(tokens).uaoUpi());
-        }
+        // The sign-in's access token is not a gateway token (see above): it is not kept, no launch
+        // context is kept with it, and the grant records no token organisation. The gateway
+        // refuses this grant until a connect naming its organisation has added a step-up grant.
         grant.setUpstreamIdp(tokens.upstreamIdp());
         grant.setAcrValue(tokens.acrValue());
         grant.setAmrValues(OneIdStepUpService.serializeAmrValues(tokens.amrValues()));
@@ -491,7 +474,7 @@ public class OneIdDirectLoginService {
                 config.getProfileGeneration(),
                 profile,
                 tokens,
-                config.isGatewayEnabled(),
+                false,
                 absoluteExpiresAt);
 
         // Rotate to a 300s pre-auth session carrying NO "user" attribute (LoginFilter blocks all clinical routes).
