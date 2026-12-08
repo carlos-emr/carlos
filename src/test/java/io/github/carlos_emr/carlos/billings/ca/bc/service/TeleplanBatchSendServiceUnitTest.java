@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendServi
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.SendResult;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import org.hibernate.Timeouts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -57,12 +58,12 @@ class TeleplanBatchSendServiceUnitTest {
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
         batch = new BillActivity();
         batch.setStatus("A");
-        when(entityManager.find(BillActivity.class, 7, LockModeType.PESSIMISTIC_WRITE)).thenReturn(batch);
+        when(entityManager.find(BillActivity.class, 7, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT)).thenReturn(batch);
         uploads = new AtomicInteger();
     }
 
     @Test
-    @DisplayName("an accepted upload marks the batch sent, after locking its row")
+    @DisplayName("an accepted upload marks the batch sent, after locking its row without waiting")
     void shouldMarkTheBatchSent_whenTeleplanAcceptsTheUpload() {
         SendResult result = service.sendOnce(7, replying("SUCCESS", null));
 
@@ -70,7 +71,7 @@ class TeleplanBatchSendServiceUnitTest {
         assertThat(uploads).hasValue(1);
         assertThat(batch.getStatus()).isEqualTo("S");
         assertThat(batch.getSentDate()).isNotNull();
-        verify(entityManager).find(BillActivity.class, 7, LockModeType.PESSIMISTIC_WRITE);
+        verify(entityManager).find(BillActivity.class, 7, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
     }
 
     @Test

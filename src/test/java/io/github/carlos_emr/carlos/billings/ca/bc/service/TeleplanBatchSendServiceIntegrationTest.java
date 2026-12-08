@@ -12,8 +12,14 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -22,9 +28,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.Outcome;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.SendResult;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import javax.sql.DataSource;
+import org.apache.commons.dbcp2.BasicDataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,16 +45,15 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
  * Two Sends of one Teleplan batch upload it once (issue #7011), against a real database and real commits.
  *
- * <p>The first Send holds the batch's row while its upload is on its way. The second Send of the same batch waits
- * for it, then finds the batch sent and uploads nothing. Before the fix both read the batch as unsent and both
- * uploaded it.</p>
+ * <p>The first Send holds the batch's row while its upload is on its way. A second Send of the same batch meanwhile is
+ * refused at once and uploads nothing, also when the first upload's outcome is unknown and the batch stays unsent.
+ * Before the fix both read the batch as unsent and both uploaded it.</p>
  *
  * @since 2026-12-08
  */
@@ -56,55 +64,146 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
 
     @Autowired private ApplicationContext applicationContext;
     @Autowired private PlatformTransactionManager transactions;
+    @Autowired private DataSource dataSource;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @DisplayName("a second Send of a batch waits for the first and then uploads nothing")
+    @DisplayName("a second Send of a batch while the first is uploading is refused at once and uploads nothing")
     void shouldUploadOnce_whenTwoSendsOfOneBatchOverlap() throws Exception {
         var tx = new TransactionTemplate(transactions);
         int id = insertUnsentBatch(tx);
         var sender = applicationContext.getAutowireCapableBeanFactory().createBean(TeleplanBatchSendService.class);
-        TeleplanResponse accepted = reply("SUCCESS");
-        var firstUploading = new CountDownLatch(1);
-        var secondStarted = new CountDownLatch(1);
-        var teleplanAnswers = new CountDownLatch(1);
         var firstUploads = new AtomicInteger();
         var secondUploads = new AtomicInteger();
-        try (var threads = Executors.newFixedThreadPool(2)) {
-            var first = threads.submit(() -> sender.sendOnce(id, () -> {
-                firstUploads.incrementAndGet();
-                firstUploading.countDown();
-                await(teleplanAnswers);
-                return accepted;
-            }));
-            await(firstUploading);
-            var second = threads.submit(() -> {
-                secondStarted.countDown();
-                return sender.sendOnce(id, () -> {
-                    secondUploads.incrementAndGet();
-                    return accepted;
-                });
-            });
-            try {
-                await(secondStarted);
-                // The second Send is held on the batch's row while the first upload is still waiting for Teleplan.
-                assertThatThrownBy(() -> second.get(250, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-            } finally {
-                teleplanAnswers.countDown();
-            }
+        try {
+            SendResult first = secondSendWhileFirstUploads(sender, id, firstUploads, reply("SUCCESS"), secondUploads);
 
-            assertThat(first.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(Outcome.SENT);
-            assertThat(second.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(Outcome.ALREADY_SENT);
+            assertThat(first.outcome()).isEqualTo(Outcome.SENT);
             assertThat(firstUploads).hasValue(1);
             assertThat(secondUploads).hasValue(0);
-
             BillActivity stored = tx.execute(status -> entityManager.find(BillActivity.class, id));
             assertThat(stored.getStatus()).isEqualTo("S");
             assertThat(stored.getSentDate()).isNotNull();
+            // A Send after the first has finished finds the batch sent.
+            assertThat(sender.sendOnce(id, () -> {
+                secondUploads.incrementAndGet();
+                return reply("SUCCESS");
+            }).outcome()).isEqualTo(Outcome.ALREADY_SENT);
+            assertThat(secondUploads).hasValue(0);
         } finally {
-            teleplanAnswers.countDown();
             delete(tx, id);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("a second Send made while an upload of unknown outcome is on its way does not upload the batch again")
+    void shouldNotUploadAgain_whenASecondSendOverlapsAnUploadOfUnknownOutcome() throws Exception {
+        var tx = new TransactionTemplate(transactions);
+        int id = insertUnsentBatch(tx);
+        var sender = applicationContext.getAutowireCapableBeanFactory().createBean(TeleplanBatchSendService.class);
+        var firstUploads = new AtomicInteger();
+        var secondUploads = new AtomicInteger();
+        try {
+            // Teleplan gives no readable reply to the first upload, so the batch stays unsent. A second Send queued
+            // behind it would then have read the batch as unsent and uploaded the claims again.
+            SendResult first = secondSendWhileFirstUploads(sender, id, firstUploads, null, secondUploads);
+
+            assertThat(first.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+            assertThat(firstUploads).hasValue(1);
+            assertThat(secondUploads).hasValue(0);
+            assertThat(tx.execute(status -> entityManager.find(BillActivity.class, id)).getStatus()).isEqualTo("A");
+        } finally {
+            delete(tx, id);
+        }
+    }
+
+    /**
+     * Starts a first Send of the batch whose upload waits for Teleplan, so it holds the batch's row; makes a second
+     * Send of the batch meanwhile and asserts it is refused at once; then lets Teleplan answer {@code answer} and
+     * returns the first Send's result.
+     *
+     * <p>A lock wait is made to outlast the test first (H2 otherwise gives up after one second), so a second Send
+     * that queued behind the first cannot pass for one that was refused.</p>
+     */
+    private SendResult secondSendWhileFirstUploads(TeleplanBatchSendService sender, int id, AtomicInteger firstUploads,
+            TeleplanResponse answer, AtomicInteger secondUploads) throws Exception {
+        var uploading = new CountDownLatch(1);
+        var teleplanAnswers = new CountDownLatch(1);
+        try (var lockWait = lockWaitOutlastingTheTest(); var threads = Executors.newFixedThreadPool(2)) {
+            var first = threads.submit(() -> sender.sendOnce(id, () -> {
+                firstUploads.incrementAndGet();
+                uploading.countDown();
+                await(teleplanAnswers);
+                return answer;
+            }));
+            try {
+                await(uploading);
+                var second = threads.submit(() -> sender.sendOnce(id, () -> {
+                    secondUploads.incrementAndGet();
+                    return reply("SUCCESS");
+                }));
+                try {
+                    second.get(5, TimeUnit.SECONDS);
+                    throw new AssertionError("a second Send of a batch another Send holds was not refused");
+                } catch (TimeoutException waited) {
+                    throw new AssertionError("the second Send waited for the first instead of being refused", waited);
+                } catch (ExecutionException refused) {
+                    assertThat(refused.getCause()).isInstanceOf(RuntimeException.class);
+                }
+            } finally {
+                teleplanAnswers.countDown();
+            }
+            return first.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    /**
+     * Makes H2 wait 30 seconds for a row lock until closed; MariaDB already waits 50 seconds by default.
+     *
+     * <p>H2 otherwise gives up after one second. Its default applies to sessions opened after it is set, and the
+     * test context pools its sessions, so the pool's idle sessions are replaced on the way in and again on the way
+     * out.</p>
+     */
+    private AutoCloseable lockWaitOutlastingTheTest() throws Exception {
+        String previous = "1000";
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            if (!connection.getMetaData().getDatabaseProductName().contains("H2")) {
+                return () -> { };
+            }
+            try (ResultSet setting = statement.executeQuery(
+                    "SELECT SETTING_VALUE FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'DEFAULT_LOCK_TIMEOUT'")) {
+                if (setting.next()) {
+                    previous = String.valueOf(Integer.parseInt(setting.getString(1)));
+                }
+            }
+            statement.execute("SET DEFAULT_LOCK_TIMEOUT 30000");
+        }
+        renewPooledSessions();
+        String restore = "SET DEFAULT_LOCK_TIMEOUT " + previous;
+        return () -> {
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                statement.execute(restore);
+            }
+            renewPooledSessions();
+        };
+    }
+
+    /** Closes the pool's idle sessions, so the next ones open with the database's current default lock wait. */
+    private void renewPooledSessions() throws Exception {
+        if (!(dataSource instanceof BasicDataSource pool)) {
+            return;
+        }
+        List<Connection> idle = new ArrayList<>();
+        try {
+            for (int i = pool.getNumIdle(); i > 0; i--) {
+                idle.add(pool.getConnection());
+            }
+        } finally {
+            for (Connection connection : idle) {
+                pool.invalidateConnection(connection);
+            }
         }
     }
 

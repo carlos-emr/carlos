@@ -23,6 +23,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import org.apache.logging.log4j.Logger;
+import org.hibernate.Timeouts;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,9 +35,10 @@ import org.springframework.transaction.annotation.Transactional;
  * batch while the first upload was on its way uploaded the claims again, and MSP received every claim twice.</p>
  *
  * <p>{@link #sendOnce} holds the batch's {@code billactivity} row locked from the status check until the batch is
- * marked sent, so a second Send for the same batch waits for the first and then finds it sent. The upload runs
- * inside that lock, and the batch is marked sent in the same transaction once Teleplan reports success. Other
- * batches are not held.</p>
+ * marked sent. The upload runs inside that lock, and the batch is marked sent in the same transaction once Teleplan
+ * reports success. A second Send of the same batch while the first holds it is refused at once rather than queued
+ * behind it: had it waited, it would have found the batch still unsent after a first upload whose outcome was unknown
+ * and uploaded the claims again. Other batches are not held.</p>
  *
  * <p>No new status is introduced: a batch is unsent ({@code A}) or sent ({@code S}), as in OSCAR 19. When the
  * upload started but CARLOS cannot tell whether Teleplan accepted it (no reply, an unreadable reply, an error after
@@ -94,9 +96,10 @@ public class TeleplanBatchSendService {
     /**
      * Uploads batch {@code batchId} unless it is already sent, and marks it sent when Teleplan accepts it.
      *
-     * <p>The row lock is taken before the status is read and released when this transaction ends, so a second call
-     * for the same batch blocks until the first has committed. A failure before {@code upload} is called (the lock
-     * wait timing out, the database unavailable) is thrown, and nothing was uploaded. Every failure of the upload
+     * <p>The row lock is taken before the status is read and released when this transaction ends. It is taken
+     * without waiting: a second call for the same batch while the first holds it fails at once. A failure before
+     * {@code upload} is called (the batch held by another Send, the database unavailable) is thrown, and nothing was
+     * uploaded. Every failure of the upload
      * itself is reported as {@link Outcome#OUTCOME_UNKNOWN}, never thrown, because the request may have reached
      * Teleplan. An exception thrown after this method returns {@link Outcome#SENT} comes from the commit: the upload
      * was accepted but the batch could not be marked sent, which the caller must also treat as unknown.</p>
@@ -107,7 +110,10 @@ public class TeleplanBatchSendService {
      */
     @Transactional
     public SendResult sendOnce(int batchId, BatchUpload upload) {
-        BillActivity batch = entityManager.find(BillActivity.class, batchId, LockModeType.PESSIMISTIC_WRITE);
+        // NO_WAIT: a Send queued behind one whose upload ends with an unknown outcome would find the batch unsent and
+        // upload it again (for update nowait, accepted by MariaDB and MySQL 8).
+        BillActivity batch = entityManager.find(BillActivity.class, batchId, LockModeType.PESSIMISTIC_WRITE,
+                Timeouts.NO_WAIT);
         if (batch != null && Billactivity.SENT.equals(batch.getStatus())) {
             return SendResult.of(Outcome.ALREADY_SENT);
         }
