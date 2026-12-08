@@ -667,3 +667,29 @@ CDS export reads in `MeasurementsExtDaoImpl` and `Hl7TextInfoDaoImpl`. Those flo
 still have to be met by the release-lane union. No waiver was added. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/f197956e3371f7b8fd02cf3cd3225743137f8885773e13a4531d7e36840cc711.json)
+
+## 2026.08.0 pre-release fixes coverage
+
+The measurement at `946cc878cc65` covers the 33 Java sources changed by the PR
+that fixes the issues from the 2026.08.0 pre-release review (#6986 to #6997
+except #6998, #6999 to #7004, #3423 and #6976). Thirteen of them had no floor,
+and 20 had floors bound to earlier source blobs. The measured commit has
+`release/2026.08` at `5cc14fe639` merged in. One local JDK 25 Maven run with
+JaCoCo 0.8.16 ran the complete Java suite: 51,504 cases, no failures or errors,
+and 553 skips. Of the skips, 496 are in the `*MariaDb*` test classes, which need
+a MariaDB server this run did not provide. Against the fixed comparison base,
+the 33 sources have 1,342 changed executable lines. The run executed 1,328 of
+them (98.96%).
+
+This measurement has no zero floor. The importer raised floors on
+`OhipClaimFileService`, `HRMModifyDocument2Action`, `HRMReportAccess`,
+`LabDataController` and `PreventionData` (instructions and branches). It kept
+four earlier floors that exceed this run: `CaseManagementEntry2Action`
+(instructions and branches), `CommonLabResultData`, `LogAction` and
+`PreventionData` (lines). The 14 lines the run did not execute, in
+`OhipClaimFileService`, `CommonLabResultData`, `LogAction`, `PreventionData`,
+`ChildImmunizationReport` and `FluReport`, were all written by earlier merged PRs
+in the same comparison; every line this PR wrote in the 33 sources was executed.
+The kept floors still have to be met by the release-lane union. No waiver was
+added. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/1fd4cd91797df4303bb4dd2429b65c8f69d0dd7a790a927d809e000fcf28341d.json)
