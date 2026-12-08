@@ -154,6 +154,44 @@ async function checkLegacyAutosave(s, { patient, chartContext, opener = s.schedu
     await expectValue(sql, `SELECT note FROM casemgmt_tmpsave WHERE demographic_no=${patient}
       AND provider_no=${h.sqlString(provider)} ORDER BY id DESC LIMIT 1`, `${retryText}-after-timeout`,
     'Legacy timeout recovery lost the retained clinical text');
+    // A 409 stops the legacy autosave only when the server marks the note lock as lost. An
+    // unmarked 409 (a session handoff still pending, a lock read that failed) leaves the lock with
+    // this editor, and its autosaves are what renew the lease, so they must go on.
+    const conflict = lockLost => route => (isAutosave(route.request())
+      ? route.fulfill({ status: 409, contentType: 'text/plain', body: '',
+        headers: lockLost ? { 'X-Carlos-Note-Lock-Lost': 'true' } : {} })
+      : route.continue());
+    const sendConflict = async (lockLost, text) => {
+      const handler = conflict(lockLost);
+      const before = { responses: new Set(recorder.badResponses), console: new Set(recorder.consoleIssues) };
+      await editor.evaluate(() => { clearTimeout(legacyAutosaveTimer); legacyAutosaveTimer = null; });
+      await editor.route(match, handler);
+      try {
+        await send(text, 409);
+      } finally { await editor.unroute(match, handler); }
+      // Only the 409 just fulfilled and its Chromium resource diagnostic are this probe's own evidence.
+      recorder.badResponses = recorder.badResponses.filter(entry => before.responses.has(entry)
+        || !(entry.method === 'POST' && entry.status === 409 && new URL(entry.url).pathname.endsWith('/CaseManagementEntry')));
+      recorder.consoleIssues = recorder.consoleIssues.filter(entry => before.console.has(entry)
+        || !/^Failed to load resource:.*409/.test(entry.text));
+      return editor.evaluate(() => ({ stopped: legacyAutosaveStopped, scheduled: legacyAutosaveTimer !== null }));
+    };
+    const unmarked = await sendConflict(false, `${retryText}-after-unmarked-conflict`);
+    h.assert(!unmarked.stopped && unmarked.scheduled && await status.getAttribute('data-autosave-state') === 'failed'
+      && /could not be saved/i.test(await status.innerText()),
+    'An unmarked 409 stopped the legacy autosave as if the note lock were lost');
+    h.assert(await editor.locator(NOTE).inputValue() === `${retryText}-after-unmarked-conflict`,
+      'An unmarked 409 discarded the legacy editor text');
+    await send(`${retryText}-after-unmarked-conflict`, 200);
+    h.assert(await status.getAttribute('data-autosave-state') === 'saved', 'Legacy autosave did not resume after an unmarked 409');
+    await expectValue(sql, `SELECT note FROM casemgmt_tmpsave WHERE demographic_no=${patient}
+      AND provider_no=${h.sqlString(provider)} ORDER BY id DESC LIMIT 1`, `${retryText}-after-unmarked-conflict`,
+    'Legacy autosave after an unmarked 409 lost the retained clinical text');
+    const lost = await sendConflict(true, `${retryText}-after-lock-lost`);
+    h.assert(lost.stopped && !lost.scheduled && await status.getAttribute('data-autosave-state') === 'conflict',
+      'A 409 marking the note lock as lost did not stop the legacy autosave');
+    h.assert(await editor.locator(NOTE).inputValue() === `${retryText}-after-lock-lost`,
+      'A lost note lock discarded the legacy editor text');
     await editor.close();
   });
 }

@@ -60,6 +60,8 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
               Image: class {},
               addEventListener() {},
               jQuery() {},
+              // The chart script starts its note-lock keep-alive timer as it loads (#3423).
+              setInterval() { return 0; },
               alert(message) { alerts.push(message); }
             };
             chart.window = chart;

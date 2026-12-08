@@ -560,6 +560,27 @@ BY_PROVINCE = {
             # that table's seed is deleted would leave 14209 rows
             # pointing at specIds that no longer exist.
             "serviceSpecialists",
+            # The BC billing reference lists V1.0.59.70 seeds for a fresh
+            # install (#6997): bill statuses and types, the fee-item time,
+            # age and chronic-disease rules, and the Teleplan adjustment
+            # and explanatory codes. Until that migration these tables
+            # were empty on a Flyway-built target and the clinic's rows
+            # were simply copied in. The clinic's rows still win, whole:
+            # the lists are what its billing has been validated against,
+            # and OSCAR 19's own seed differs from CARLOS's (10 time rules
+            # against 47, 126 age rules against 149, and 281 explanatory
+            # codes worded differently), so a merge would change how an
+            # imported clinic's claims validate. An id-intact copy on top
+            # of the seed would collide on every primary key; deleting the
+            # seed first keeps the import's result what it was.
+            #
+            # A dump without one of these tables leaves the CARLOS seed
+            # in place (absent_table_disposition: "CARLOS defaults stand").
+            "billingstatus_types", "billingtypes",
+            "billing_msp_servicecode_times",
+            "billing_service_code_conditions", "billing_cdm_service_codes",
+            "ctl_billingservice_age_rules",
+            "teleplan_adj_codes", "teleplan_refusal_code",
         },
         # P0 requires a copy-class table to hold EXACTLY the manifest's
         # seed count, and serviceSpecialists' seed is produced by an

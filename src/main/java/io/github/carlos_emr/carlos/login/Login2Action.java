@@ -172,6 +172,15 @@ public final class Login2Action extends ActionSupport {
             Pattern.compile("[A-Za-z0-9._~\\-]{1,200}");
 
     /**
+     * A PIN that login passes on to the credential check: digits only, four to six of them.
+     *
+     * <p>The administration screens let a PIN be up to six digits long, and OSCAR 19 accounts
+     * arrive with five and six digit PINs. Login used to pass on a PIN of exactly four digits
+     * and blank every other one, so those accounts could never match their stored PIN (#6993).</p>
+     */
+    private static final Pattern LOGIN_PIN_PATTERN = Pattern.compile("[0-9]{4,6}");
+
+    /**
      * Session attribute name holding an opaque random token that references credential
      * material stashed in {@link LoginCredentialCache}. The token itself contains no
      * credential information; credential hashes and PINs are never placed in the session.
@@ -480,12 +489,7 @@ public final class Login2Action extends ActionSupport {
 
             password = cached.getEncodedPassword();
 
-            pin = cached.getPin();
-
-            // pins are integers only
-            if (pin == null || !Pattern.matches("[0-9]{4}", pin)) {
-                pin = "";
-            }
+            pin = loginPinOrBlank(cached.getPin());
             nextPage = cached.getNextPage();
             // Validate cached nextPage as defense in depth against open redirects.
             if (!RedirectValidationUtils.isValidRelativeRedirect(nextPage)) {
@@ -589,12 +593,7 @@ public final class Login2Action extends ActionSupport {
                 userName = "Invalid Username";
             }
             password = this.getPassword();
-            pin = this.getPin();
-
-            // pins are integers only
-            if (pin == null || !Pattern.matches("[0-9]{4}", pin)) {
-                pin = "";
-            }
+            pin = loginPinOrBlank(this.getPin());
             nextPage = request.getParameter("nextPage");
 
             logger.debug("nextPage: {}", LogSafe.sanitize(nextPage)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -1773,7 +1772,7 @@ public final class Login2Action extends ActionSupport {
      * @param request HttpServletRequest to access the session
      * @param userName String the username (must match [a-zA-Z0-9]{1,30} pattern)
      * @param password String the plain-text password (will be encoded before caching)
-     * @param pin String the 4-digit PIN (must match [0-9]{4} pattern)
+     * @param pin String the PIN, four to six digits (see {@link #loginPinOrBlank})
      * @param nextPage String the relative URL to redirect to after password reset (validated before caching)
      * @param security Security the verified login snapshot
      * @see SecurityManager#encodePassword for password encoding algorithm
@@ -2143,9 +2142,24 @@ public final class Login2Action extends ActionSupport {
     }
 
     /**
+     * Returns the PIN login passes on to the credential check, or an empty string for anything
+     * that cannot be a PIN.
+     *
+     * <p>A PIN is four to six digits ({@link #LOGIN_PIN_PATTERN}). Anything else is replaced by
+     * an empty string, which the credential check never accepts where a PIN is required, so a
+     * malformed PIN fails the login the same way a wrong one does.</p>
+     *
+     * @param pin String the PIN from the login form or the forced-reset credential cache; may be null
+     * @return String the PIN unchanged when it is four to six digits, otherwise an empty string
+     */
+    static String loginPinOrBlank(String pin) {
+        return pin != null && LOGIN_PIN_PATTERN.matcher(pin).matches() ? pin : "";
+    }
+
+    /**
      * Gets the provider PIN from the login form.
      *
-     * @return String the 4-digit PIN code
+     * @return String the PIN as submitted
      */
     public String getPin() {
         return pin;
@@ -2157,7 +2171,8 @@ public final class Login2Action extends ActionSupport {
      * <p>Struts2 automatically calls this method to populate the pin field
      * from the "pin" request parameter.
      *
-     * @param pin String the 4-digit PIN submitted from the form (validated to [0-9]{4})
+     * @param pin String the PIN submitted from the form; {@link #loginPinOrBlank} decides
+     *            whether it is passed on to the credential check
      */
     @StrutsParameter
     public void setPin(String pin) {

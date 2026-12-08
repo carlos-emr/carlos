@@ -171,6 +171,13 @@ public class CarlosCsrfGuardFilter implements Filter {
         try {
             valid = new CsrfValidator().isValid(forContainerPath(httpRequest), interceptResponse);
         } catch (Exception e) {
+            // The validator reads the token parameter. A body the container cannot decode is a
+            // malformed request, not a forged one: it gets the container's own answer (#6991).
+            var malformed = MalformedRequestParameters.in(e);
+            if (malformed != null) {
+                MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+                return;
+            }
             LOGGER.error("Unexpected error during CSRF validation for {} method — rejecting with 403",
                     httpRequest.getMethod(), e);
             httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);

@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b6dfb880c1b9f3fe353173d74bcac429efb53ddd",
+  "comparisonSha256": "3dd2d01299598bb7977d1fec2a7d41509a79de7f0c042f64ccbadf7dd995369b",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "946cc878cc65badbebabe0bcee8c6de3e405a96d",
+  "baselineSourceTree": "b6dfb880c1b9f3fe353173d74bcac429efb53ddd",
+  "baselineReportSha256": "c9445893cf4ddf19bcbd190811cb8aa38b52c9ae961a460a4a0923ad44501263",
+  "baselineLane": "PR for the fixes from the 2026.08.0 pre-release issue review (#6986 to #6997 except #6998, #6999 to #7004, #3423, #6976): complete Java suite (unit and H2 integration tests) with JaCoCo, run locally and not in CI, on commit 946cc878cc, which has release/2026.08 at 5cc14fe639 merged in. Production and test classes were compiled from that tree with javac --release 25, then: mvn -o -B -ntp jacoco:prepare-agent surefire:test (4 forks), OpenJDK 25.0.5 and Maven 3.9.11 on Ubuntu 24.04, with cds.export.test.documentRoot set to a private directory through JAVA_TOOL_OPTIONS. Maven reported 51504 tests run, 0 failures, 0 errors, 553 skipped; baselineTestCounts is the total of the run's Surefire XML reports. The rows of the 33 Java sources this PR changes are measured from that run's jacoco.xml with the checker's own measure(). No Chromium smoke lane; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 51358,
+    "skipped": 553,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "d40bd786eb430128f22d12d0d55e1dc4fae6f1fa8db5d78742e47ca29256e9c5",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "946cc878cc65badbebabe0bcee8c6de3e405a96d",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "730407a3c1657743a54d46240520075048012347"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "905c667103ad9f5c91c5d5073762bfb781d4ad35"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/MalformedRequestParameters.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "947802b4bce67fb84c81973035b55459f6872d54"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java": {
+      "lines": 78.57142857142857,
+      "instructions": 76.69172932330827,
+      "branches": 100.0,
+      "sourceBlob": "e0f2f852f8fe1be13aa631e0486ea427d318fd65"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartSessionKeys.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1026b6b644606619e020867f454e75afddebf50d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.56361149110808,
+      "branches": 88.49557522123894,
+      "sourceBlob": "d3d0764146229a48954f220930b45597753505fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteLockLease.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1c18e7cd8a45e208c44aca263ec42a1626e6f9ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CasemgmtNoteLockDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d42720d7465f59e462e19151acf738938861e646"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CasemgmtNoteLockDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2fdd5f15c92a4511e31ef5ad2058b2984971d38d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/CareTeamProviderOptions.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "02461f4256c5513454affde82cc429438caeacc5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEdit2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "130c59a051252ce578624241e105bd249733ee61"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "166c68eaec3cfa81b12b4e21722c9570efaa8342"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMModifyDocument2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.0295566502463,
+      "branches": 81.25,
+      "sourceBlob": "756541010b667da0b399d226d3118f7082df662e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportAccess.java": {
+      "lines": 100.0,
+      "instructions": 99.21259842519684,
+      "branches": 97.82608695652173,
+      "sourceBlob": "5525d9b83141fbd02b9464e00377150ae78a491c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/service/HrmProviderRoutingService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "767409d7a4a363e771b7635303e433ece27f60ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataController.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "baeb0e76a9dc3a3f7e85bf756e9e925877517d48"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/BioTestHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "11dc2b8db0b7e23b6c3e66cd6828e89b4cd89dbb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/CDLHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0c7e9a6695d12c23be65e9a76cc9ae1dddd7e519"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/SpireHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "264002f133f0b9645349621c9020090a908d8dca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/TRUENORTHHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ee085f59870c8d15b80f55a02d33a8cd75b6175b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabResultData.java": {
+      "lines": 98.24561403508773,
+      "instructions": 97.15189873417721,
+      "branches": 93.75,
+      "sourceBlob": "6961e300d2f04229c1d5c9cb548f8c24ad5439bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogAction.java": {
+      "lines": 94.11764705882354,
+      "instructions": 95.38461538461539,
+      "branches": 100.0,
+      "sourceBlob": "0ea5cbaa134d0226f3cfbebc2684d5c34800f179"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d83da874d2d4d2f7398bd6137ea88b96bcef1c40"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginCredentialCache.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e5f66d5a46c652295e38f2a54cbbeeafc2f037cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/ReportReassign2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7e64d4d4e16112f98752cc84411acf43670b836a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/SendMostResponProv2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2877231a1a6972dbdf66b8bfda43ebf2aebe8fd9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/AllergyDrugIdentifierResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5f0982f93d35015e8eb604c71e23afaed238f2ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddAllergy2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "478ad8b38c18361a9b70ee568e884befe6184b34"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionData.java": {
+      "lines": 96.22641509433963,
+      "instructions": 92.71255060728745,
+      "branches": 75.0,
+      "sourceBlob": "50e6167787ec92b755918791ded022ea7cefd9af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionTypeAliases.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9e1a5592bba02b930c253dd0e65829b7d6720e76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/ChildImmunizationReport.java": {
+      "lines": 93.33333333333333,
+      "instructions": 87.3015873015873,
+      "branches": 100.0,
+      "sourceBlob": "fcf883229b00d751170649b7e83b15d4171f2b07"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FluReport.java": {
+      "lines": 84.61538461538461,
+      "instructions": 71.9298245614035,
+      "branches": 100.0,
+      "sourceBlob": "388a551d3486886ed1e3b5983b830ffae83958fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5b55525f378d970b218df761efbefaecf226f063"
+    }
+  }
+}

@@ -1318,6 +1318,48 @@ class TestTheBritishColumbiaProfile(unittest.TestCase):
                       "professionalSpecialists"):
             self.assertTrue(self.tables[table].get("replace_seed"), table)
 
+    def test_the_bc_billing_reference_seed_gives_way_to_the_clinics_rows(self):
+        """The eight lists bc/V1.0.59.70 seeds for a fresh install (#6997).
+
+        They used to be empty on a Flyway-built target, so a plain copy
+        carried the clinic's rows in. Seeded and still plain `copy`, P0
+        would refuse every BC host ("16 row(s), expected 0") and an
+        id-intact copy would collide on the primary key. Counted and
+        replace_seed keeps both the gate and the import's result: the
+        clinic's own lists, whole. A merge is deliberately not used:
+        OSCAR 19's seed differs (fewer time and age rules, 281
+        explanatory codes worded differently), so merging would change
+        how an imported clinic's claims validate.
+
+        The counts are the rows the migration writes as literal VALUES,
+        which is what a fresh BC install holds."""
+        seeded = {
+            "billingstatus_types": 16,
+            "billingtypes": 4,
+            "billing_msp_servicecode_times": 47,
+            "billing_service_code_conditions": 8,
+            "billing_cdm_service_codes": 3,
+            "ctl_billingservice_age_rules": 149,
+            "teleplan_adj_codes": 70,
+            "teleplan_refusal_code": 698,
+        }
+        tolerated = self.data["PRISTINE_TOLERATED_TABLES"]
+        for table, rows in seeded.items():
+            with self.subTest(table=table):
+                self.assertEqual(self.tables[table]["class"], "copy")
+                self.assertTrue(self.tables[table].get("replace_seed"))
+                self.assertEqual(self.data["SEED_ROW_COUNTS"].get(table), rows)
+                # counted exactly, so P0 still tells a used table from a
+                # fresh one, and a dump without the table keeps the seed
+                self.assertNotIn(table, tolerated)
+        # Ontario has no such tables to seed: the ruling is BC's alone.
+        on = profile_data("on")
+        for table in seeded:
+            with self.subTest(table=table, province="on"):
+                self.assertNotIn(table, on["SEED_ROW_COUNTS"])
+                self.assertFalse(
+                    on["TABLES"].get(table, {}).get("replace_seed"))
+
     def test_privilege_seed_floor_is_counted_from_the_bc_migrations(self):
         # The release BC baseline seeds two more grants and one more object.
         self.assertEqual(self.data["SEED_ROW_COUNTS"]["secObjPrivilege"], 518)

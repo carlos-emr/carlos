@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/NoteLockLostException.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a94e197a991691cd83aef9ff6ae62add2c6658bd"
+  },
+  "evidenceSha256": "935decaa9fd32e7d07ed4cf68c0295d4805056f0ae189f604e7c191f65e611bb"
+}

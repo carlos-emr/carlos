@@ -538,6 +538,13 @@ public class LoginFilter implements Filter {
                     session.setAttribute("last_request_time", thisRequestDate);
                 }
             } catch (Exception e) {
+                // Parameters the container could not decode are a fault of this request, not of
+                // the inactivity check: answer the request and leave the session signed in (#6991).
+                var malformed = io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(e);
+                if (malformed != null) {
+                    io.github.carlos_emr.carlos.app.MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+                    return;
+                }
                 if (inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)) {
                     logger.warn("ERROR checking for last activity on timeout-redirect-exempt public page; "
                                     + "skipping redirect to avoid loop. Limit Activity: {} uri={}",
