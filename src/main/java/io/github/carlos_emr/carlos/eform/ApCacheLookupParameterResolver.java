@@ -27,6 +27,8 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
@@ -46,6 +48,10 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * only the saved form's {@code fdid}. When no form id is given, the form id and the patient are
  * read from that saved row on the server, so the lookup runs for the form and patient the row
  * belongs to, never for a patient named alongside it in the query (#6922).</p>
+ *
+ * <p>The lookup page returns chart data (allergies, medications and the like) for the patient
+ * resolved here, so {@link #mayReadPatient} decides whether this user may have it for that
+ * patient, before any key is read.</p>
  *
  * <p>Static utility, no state; not instantiable.</p>
  */
@@ -96,6 +102,46 @@ public final class ApCacheLookupParameterResolver {
             }
         }
         return null;
+    }
+
+    /**
+     * Whether the user may receive the chart data a lookup returns for {@code demographicNo}, the value
+     * {@link #resolveDemographicNo} gave. The page's own check is {@code _eform} read with no patient;
+     * this adds what opening that patient's chart would require: {@code _eform} read for this patient
+     * (its {@code _eform$<n>} rows) and access to the patient's record (the {@code _demographic$<n>} and
+     * {@code _eChart$<n>} lockouts). The same two checks guard the Rx pages' patient
+     * ({@code RxRequestedPatientAccess}).
+     *
+     * <p>A lookup with no patient (no value, or the text {@code null} a form opened without one can
+     * carry) reads no patient's data and is allowed, as before. A value that is not a number is refused:
+     * no real patient is named that way, and the database would read a leading number from it. The
+     * number is parsed as the lookup's query parses it, so {@code 007} is checked as patient 7; a number
+     * that is zero or negative names no patient record and is allowed.</p>
+     *
+     * @param securityInfoManager the authorisation service
+     * @param loggedInInfo the signed-in user; {@code null} is never allowed a patient
+     * @param demographicNo the resolved patient, as {@link #resolveDemographicNo} returns it
+     * @return whether the lookup may run for this patient
+     */
+    public static boolean mayReadPatient(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
+                                         String demographicNo) {
+        if (demographicNo == null || demographicNo.isBlank() || "null".equals(demographicNo)) {
+            return true;
+        }
+        int patient;
+        try {
+            // Integer.valueOf, not a digits-only match: the page passes Integer.valueOf(demographic_no)
+            // to the query, so this is the patient whose rows it would read.
+            patient = Integer.valueOf(demographicNo);
+        } catch (NumberFormatException notANumber) {
+            return false;
+        }
+        if (patient <= 0) {
+            return true;
+        }
+        return loggedInInfo != null
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, patient)
+                && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient);
     }
 
     /** The saved form the request's {@code fdid} names, or {@code null} when it names none. */

@@ -12,12 +12,18 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("APCache lookup parameter resolver")
@@ -166,5 +172,82 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(missing)).isNull();
         assertThat(ApCacheLookupParameterResolver.resolveFid(tooLarge)).isNull();
         assertThat(ApCacheLookupParameterResolver.resolveFid(malformed)).isNull();
+    }
+
+    @Test
+    @DisplayName("should let a lookup with no patient run without a patient check")
+    void shouldAllowLookup_whenNoPatientIsNamed() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        LoggedInInfo user = mock(LoggedInInfo.class);
+
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, user, null)).isTrue();
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, user, "")).isTrue();
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, user, "null")).isTrue();
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, user, "-1")).isTrue();
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, user, "0")).isTrue();
+        verifyNoInteractions(security);
+    }
+
+    @Test
+    @DisplayName("should let the lookup run for a patient whose chart the user may open")
+    void shouldAllowLookup_whenTheUserMayOpenThePatientsChart() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(security.hasPrivilege(user, "_eform", "r", 7)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 7)).thenReturn(true);
+
+        // "007" is checked as patient 7, the patient the lookup's query would read.
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, user, "007")).isTrue();
+        verify(security).hasPrivilege(user, "_eform", "r", 7);
+        verify(security).isAllowedAccessToPatientRecord(user, 7);
+    }
+
+    @Test
+    @DisplayName("should refuse the lookup when the user lacks eForm read for that patient")
+    void shouldRefuseLookup_whenPatientLevelEformReadIsMissing() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(security.hasPrivilege(user, "_eform", "r", 101)).thenReturn(false);
+        when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
+
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, user, "101")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should refuse the lookup when the patient's record is locked to the user")
+    void shouldRefuseLookup_whenPatientRecordIsLockedOut() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(security.hasPrivilege(user, "_eform", "r", 101)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
+
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, user, "101")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should refuse a patient that is not a number, and any patient without a signed-in user")
+    void shouldRefuseLookup_forMalformedPatientOrNoUser() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, mock(LoggedInInfo.class), "101abc"))
+                .isFalse();
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, mock(LoggedInInfo.class), " 101"))
+                .isFalse();
+        assertThat(ApCacheLookupParameterResolver.mayReadPatient(security, null, "101")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should check the patient on the lookup page before it writes or reads any key")
+    void shouldCheckThePatientFirst_onTheLookupPage() throws java.io.IOException {
+        String page = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp"));
+        int check = page.indexOf("ApCacheLookupParameterResolver.mayReadPatient(securityInfoManager, loggedInInfo, demographic_no)");
+        assertThat(check).isPositive();
+        assertThat(check).isLessThan(page.indexOf("<input type=\"hidden\""));
+        assertThat(check).isLessThan(page.indexOf("request.getParameterValues(\"key\")"));
+        assertThat(page.indexOf("resolveDemographicNo(request)")).isLessThan(check);
+        assertThat(page.split("resolveDemographicNo\\(request\\)", -1)).hasSize(2);
     }
 }
