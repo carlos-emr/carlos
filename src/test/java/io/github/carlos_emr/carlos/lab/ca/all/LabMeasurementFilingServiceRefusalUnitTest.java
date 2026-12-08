@@ -109,6 +109,12 @@ class LabMeasurementFilingServiceRefusalUnitTest extends CarlosUnitTestBase {
         lenient().when(filingQueue.complete(anyInt(), nullable(Integer.class))).thenReturn(true);
         lenient().when(filingQueue.deferAfterFailure(anyInt(), nullable(Integer.class), any(), any())).thenReturn(true);
         lenient().when(locks.lockByLabNumber(anyInt())).thenReturn(new Hl7TextInfo());
+        // A stored measurement gets its own id, which its extensions name.
+        var ids = new java.util.concurrent.atomic.AtomicInteger(1000);
+        lenient().doAnswer(invocation -> {
+            ReflectionTestUtils.setField(invocation.getArgument(0), "id", ids.incrementAndGet());
+            return null;
+        }).when(measurementDao).persist(any(Measurement.class));
     }
 
     private LabMeasurementFilingService service(String lockedChain, BiFunction<String, IntPredicate, String> matchingLabs,
@@ -239,6 +245,8 @@ class LabMeasurementFilingServiceRefusalUnitTest extends CarlosUnitTestBase {
         // A legacy unlink cleared version 100's route (no patient on its row) but left its readings on
         // chart 7: it is still this chart's history, so refiling 101 archives them instead of stacking.
         var unlinked = onChart(7);
+        // A stored reading has an id; the archived copy records it.
+        ReflectionTestUtils.setField(unlinked, "id", 55);
         when(patientRoutings.findByLabNoAndLabTypeForUpdate(100, "HL7")).thenReturn(List.of(routeTo(null)));
         when(measurementDao.findByValue("lab_no", "100")).thenReturn(List.of(unlinked));
 
