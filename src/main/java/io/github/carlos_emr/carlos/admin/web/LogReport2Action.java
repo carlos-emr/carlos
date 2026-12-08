@@ -61,9 +61,9 @@ import org.apache.struts2.ServletActionContext;
  * </ul>
  *
  * <p>The {@code content} parameter is sanitised via an allowlist: only the
- * literal values {@code "login"} and {@code "admin"} are passed through; all
- * other values default to the wildcard {@code "%"} so that the query matches
- * all content types.</p>
+ * literal value {@code "login"} is passed through. Every other value, the
+ * page's {@code "admin"} choice included, becomes the wildcard {@code "%"}, so
+ * the query matches all content types, as OSCAR 19 read the Admin choice.</p>
  *
  * <p>Request attributes set for the JSP:
  * <ul>
