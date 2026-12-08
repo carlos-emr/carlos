@@ -852,8 +852,24 @@
             function updateEnrolledTo() {
                 var rosterSelect = document.getElementById("roster_status");
                 if (rosterSelect.value == "RO") {
-                    if (document.getElementById("enrolledTo").value != document.getElementById("mrp").value && confirm(i18n.msgConfirmEnrolledToMRP)) {
-                        document.getElementById("enrolledTo").value = document.getElementById("mrp").value;
+                    var mrp = document.getElementById("mrp");
+                    var enrolledTo = document.getElementById("enrolledTo");
+                    if (enrolledTo.value != mrp.value && confirm(i18n.msgConfirmEnrolledToMRP)) {
+                        // The MRP list can offer a provider this list does not: one who is no longer
+                        // an active doctor and is listed only because the patient is assigned to them
+                        // (#7003). A select given a value none of its options has selects nothing, and
+                        // the save would then clear Enrolled To. Offer that provider here first.
+                        var chosen = mrp.options[mrp.selectedIndex];
+                        var offered = false;
+                        for (var i = 0; i < enrolledTo.options.length; i++) {
+                            if (enrolledTo.options[i].value == mrp.value) {
+                                offered = true;
+                            }
+                        }
+                        if (chosen && !offered) {
+                            enrolledTo.add(new Option(chosen.text, chosen.value));
+                        }
+                        enrolledTo.value = mrp.value;
                     }
                 } else {
                     if (document.getElementById("enrolledTo").value != "" && confirm(i18n.msgConfirmClearEnrolledTo.replace('{0}', rosterSelect.value))) {
