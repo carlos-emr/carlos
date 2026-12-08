@@ -223,7 +223,7 @@ public class ChartSpaceLayoutService {
     @Transactional
     public Optional<ChartSpaceLayout> saveProviderLayout(String providerNo, String json) {
         Objects.requireNonNull(providerNo, "A provider is required");
-        Optional<ChartSpaceLayout> layout = validator.parse(json);
+        Optional<ChartSpaceLayout> layout = validator.parseSubmitted(json);
         layout.ifPresent(valid -> storedLayouts.saveProvider(providerNo, ChartSpaceLayoutValidator.toJson(valid)));
         return layout;
     }
@@ -238,7 +238,7 @@ public class ChartSpaceLayoutService {
     @Transactional
     public Optional<ChartSpaceLayout> saveClinicLayout(String json, String updatedBy) {
         Objects.requireNonNull(updatedBy, "An administrator is required");
-        Optional<ChartSpaceLayout> layout = validator.parse(json);
+        Optional<ChartSpaceLayout> layout = validator.parseSubmitted(json);
         layout.ifPresent(valid -> storedLayouts.saveClinic(ChartSpaceLayoutValidator.toJson(valid), updatedBy));
         return layout;
     }

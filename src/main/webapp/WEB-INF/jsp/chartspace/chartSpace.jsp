@@ -245,6 +245,38 @@
 <fmt:message key="chartspace.photo.failed" var="csPhoto_failed"/>
 <fmt:message key="chartspace.photo.wrongType" var="csPhoto_wrongType"/>
 <fmt:message key="chartspace.photo.open" var="csPhoto_open"/>
+<fmt:message key="chartspace.header.name" var="csHeader_name"/>
+<fmt:message key="chartspace.header.age" var="csHeader_age"/>
+<fmt:message key="chartspace.header.dob" var="csHeader_dob"/>
+<fmt:message key="chartspace.header.sex" var="csHeader_sex"/>
+<fmt:message key="chartspace.header.gender" var="csHeader_gender"/>
+<fmt:message key="chartspace.header.pronoun" var="csHeader_pronoun"/>
+<fmt:message key="chartspace.header.hin" var="csHeader_hin"/>
+<fmt:message key="chartspace.header.phone" var="csHeader_phone"/>
+<fmt:message key="chartspace.header.cellPhone" var="csHeader_cellPhone"/>
+<fmt:message key="chartspace.header.homePhone" var="csHeader_homePhone"/>
+<fmt:message key="chartspace.header.workPhone" var="csHeader_workPhone"/>
+<fmt:message key="chartspace.header.email" var="csHeader_email"/>
+<fmt:message key="chartspace.header.address" var="csHeader_address"/>
+<fmt:message key="chartspace.header.city" var="csHeader_city"/>
+<fmt:message key="chartspace.header.province" var="csHeader_province"/>
+<fmt:message key="chartspace.header.postal" var="csHeader_postal"/>
+<fmt:message key="chartspace.header.mrp" var="csHeader_mrp"/>
+<fmt:message key="chartspace.header.nextAppointment" var="csHeader_nextAppointment"/>
+<fmt:message key="chartspace.header.rosterStatus" var="csHeader_rosterStatus"/>
+<fmt:message key="chartspace.header.patientStatus" var="csHeader_patientStatus"/>
+<fmt:message key="chartspace.header.chartNo" var="csHeader_chartNo"/>
+<fmt:message key="chartspace.header.language" var="csHeader_language"/>
+<fmt:message key="chartspace.header.layoutName" var="csHeader_layoutName"/>
+<fmt:message key="chartspace.header.editLayout" var="csHeader_editLayout"/>
+<fmt:message key="chartspace.header.search" var="csHeader_search"/>
+<fmt:message key="chartspace.header.legacyChart" var="csHeader_legacyChart"/>
+<fmt:message key="chartspace.header.masterRecord" var="csHeader_masterRecord"/>
+<fmt:message key="chartspace.header.appointmentHistory" var="csHeader_appointmentHistory"/>
+<fmt:message key="chartspace.header.calculators" var="csHeader_calculators"/>
+<fmt:message key="chartspace.header.spacer" var="csHeader_spacer"/>
+<fmt:message key="encounter.header.clickToCopy" var="csHeader_clickToCopy"/>
+<fmt:message key="global.copiedToClipboard" var="csHeader_copied"/>
 <fmt:message key="chartspace.photo.cameraStarting" var="csPhoto_cameraStarting"/>
 <fmt:message key="chartspace.photo.noCamera" var="csPhoto_noCamera"/>
 <fmt:message key="chartspace.chartSpace.oceanOff" var="csOceanOff"/>
@@ -270,15 +302,27 @@
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/chartspace.css?v=${carlos:forUriComponent(csAssetVersion)}">
 </head>
 <body class="cs-page" data-preset="<carlos:encode value="${csLayoutPresetId}" context="htmlAttribute"/>">
-<header class="cs-header">
-    <h1 class="cs-title"><carlos:encode value="${csPatientName}"/>
-        <span class="cs-patient-age">${empty csPatientAge ? '' : '<span aria-hidden="true">&middot;</span> '}<carlos:encode value="${csPatientAge}"/></span></h1>
-    <fmt:message key="chartspace.layout.label" var="csLayoutLabel"/>
-    <fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>
-    <span id="cs-layout-name" class="cs-layout-name"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csLayoutCustomised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span></span>
+<%-- The patient bar (#4349): up to three rows of header items, as the layout places them
+     (ChartSpaceHeaderItem). The items the page draws itself wait in #cs-header-parts, each marked
+     with data-header-item; chartspace-header.js moves them into the rows and builds the patient
+     details (csHeaderValuesJson) as text. "Edit layout" is in every layout. --%>
+<fmt:message key="chartspace.layout.label" var="csLayoutLabel"/>
+<fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>
+<header class="cs-header" id="cs-header">
+    <div class="cs-header-row" data-row="0"></div>
+    <div class="cs-header-row" data-row="1" hidden></div>
+    <div class="cs-header-row" data-row="2" hidden></div>
+    <div id="cs-header-parts" hidden>
+    <%-- The page's one h1: when the layout leaves the name out of the header, it stays, visually hidden. --%>
+    <h1 class="cs-title" data-header-item="name"><carlos:encode value="${csPatientName}"/></h1>
+    <c:if test="${not empty csPatientAge}">
+        <span class="cs-patient-age" data-header-item="age"><carlos:encode value="${csPatientAge}"/></span>
+    </c:if>
+    <span id="cs-layout-name" class="cs-layout-name" data-header-item="layoutName"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csLayoutCustomised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span></span>
     <c:if test="${csCanEditLayout}">
         <%-- The layout editor is a mode (chartspace-editor.js): the buttons after this one, the gears and
-             dragging appear only while it is on. --%>
+             dragging appear only while it is on. They move with "Edit layout" as one header item. --%>
+        <span class="cs-edit-cluster" data-header-item="editLayout">
         <button type="button" id="cs-layout-edit" class="btn btn-outline-secondary btn-sm" aria-pressed="false"><carlos:encode value="${csEdit_editLayout}"/></button>
         <%-- Switching preset replaces the provider's own layout (chartspace-editor.js asks first). --%>
         <span class="cs-edit-only">
@@ -298,17 +342,26 @@
             <button type="button" id="cs-layout-reset-clinic" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_resetClinic}"/></button>
         </c:if>
         <span id="cs-layout-status" class="cs-layout-status" role="status" aria-live="polite"></span>
+        </span>
     </c:if>
     <%-- Chart search (#4349, chartspace-search.js): filters the boxes as you type; "/" jumps here. --%>
-    <span class="cs-search ms-auto" role="search">
+    <span class="cs-search" role="search" data-header-item="search">
         <label class="visually-hidden" for="cs-search"><carlos:encode value="${csSearchLabel}"/></label>
         <input id="cs-search" type="search" class="form-control form-control-sm" autocomplete="off" spellcheck="false"
                placeholder="<carlos:encode value="${csSearchPlaceholder}" context="htmlAttribute"/>"
                title="<carlos:encode value="${csSearchLabel}" context="htmlAttribute"/>">
         <span id="cs-search-sum" class="cs-search-sum" role="status" aria-live="polite"></span>
     </span>
-    <a id="cs-legacy-link" class="btn btn-outline-primary btn-sm"
+    <a id="cs-legacy-link" class="btn btn-outline-primary btn-sm" data-header-item="legacyChart"
        href="<carlos:encode value="${csLegacyChartUrl}" context="htmlAttribute"/>"><carlos:encode value="${csLinkLegacyEchart}"/></a>
+    <%-- The legacy eChart header's links to the patient's pages; each page checks its own rights. --%>
+    <a class="btn btn-outline-secondary btn-sm" data-header-item="masterRecord" target="_blank" rel="noopener"
+       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(demographicNo)}"><carlos:encode value="${csHeader_masterRecord}"/></a>
+    <a class="btn btn-outline-secondary btn-sm" data-header-item="appointmentHistory" target="_blank" rel="noopener"
+       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicApptHistory?demographic_no=${carlos:forUriComponent(demographicNo)}&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25"><carlos:encode value="${csHeader_appointmentHistory}"/></a>
+    <a class="btn btn-outline-secondary btn-sm" data-header-item="calculators" target="_blank" rel="noopener"
+       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(demographicNo)}"><carlos:encode value="${csHeader_calculators}"/></a>
+    </div>
 </header>
 
 <div class="cs-layout" id="cs-layout" data-empty-left="false" data-empty-right="false">
@@ -372,6 +425,7 @@
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-header.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
@@ -421,7 +475,46 @@
             photo: {
                 canWrite: ${csCanAddPhoto ? 'true' : 'false'}
             },
+            // The patient details the layout's header places (ChartSpaceHeaderViewModelAssembler):
+            // item id -> {text, href}. Written as text by chartspace-header.js.
+            headerValues: JSON.parse('${carlos:forJavaScript(csHeaderValuesJson)}'),
             i18n: {
+                header: {
+                    clickToCopy: '${carlos:forJavaScript(csHeader_clickToCopy)}',
+                    copied: '${carlos:forJavaScript(csHeader_copied)}',
+                    labels: {
+                    name: '${carlos:forJavaScript(csHeader_name)}',
+                    age: '${carlos:forJavaScript(csHeader_age)}',
+                    dob: '${carlos:forJavaScript(csHeader_dob)}',
+                    sex: '${carlos:forJavaScript(csHeader_sex)}',
+                    gender: '${carlos:forJavaScript(csHeader_gender)}',
+                    pronoun: '${carlos:forJavaScript(csHeader_pronoun)}',
+                    hin: '${carlos:forJavaScript(csHeader_hin)}',
+                    phone: '${carlos:forJavaScript(csHeader_phone)}',
+                    cellPhone: '${carlos:forJavaScript(csHeader_cellPhone)}',
+                    homePhone: '${carlos:forJavaScript(csHeader_homePhone)}',
+                    workPhone: '${carlos:forJavaScript(csHeader_workPhone)}',
+                    email: '${carlos:forJavaScript(csHeader_email)}',
+                    address: '${carlos:forJavaScript(csHeader_address)}',
+                    city: '${carlos:forJavaScript(csHeader_city)}',
+                    province: '${carlos:forJavaScript(csHeader_province)}',
+                    postal: '${carlos:forJavaScript(csHeader_postal)}',
+                    mrp: '${carlos:forJavaScript(csHeader_mrp)}',
+                    nextAppointment: '${carlos:forJavaScript(csHeader_nextAppointment)}',
+                    rosterStatus: '${carlos:forJavaScript(csHeader_rosterStatus)}',
+                    patientStatus: '${carlos:forJavaScript(csHeader_patientStatus)}',
+                    chartNo: '${carlos:forJavaScript(csHeader_chartNo)}',
+                    language: '${carlos:forJavaScript(csHeader_language)}',
+                    layoutName: '${carlos:forJavaScript(csHeader_layoutName)}',
+                    editLayout: '${carlos:forJavaScript(csHeader_editLayout)}',
+                    search: '${carlos:forJavaScript(csHeader_search)}',
+                    legacyChart: '${carlos:forJavaScript(csHeader_legacyChart)}',
+                    masterRecord: '${carlos:forJavaScript(csHeader_masterRecord)}',
+                    appointmentHistory: '${carlos:forJavaScript(csHeader_appointmentHistory)}',
+                    calculators: '${carlos:forJavaScript(csHeader_calculators)}',
+                    spacer: '${carlos:forJavaScript(csHeader_spacer)}'
+                    }
+                },
                 btnHidden: '${carlos:forJavaScript(csBtnHidden)}',
                 msgHiddenHasData: '${carlos:forJavaScript(csMsgHiddenHasData)}',
                 msgLoading: '${carlos:forJavaScript(csMsgLoading)}',

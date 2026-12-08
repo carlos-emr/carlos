@@ -565,6 +565,19 @@
       });
     }
 
+    /** Places the patient bar's items in their rows (chartspace-header.js), from the layout's header. */
+    function applyHeader() {
+      if (!cs.header) {
+        return;
+      }
+      cs.header.apply({
+        doc: doc,
+        rows: cs.header.normalize(serverLayout.header),
+        values: options.headerValues,
+        i18n: i18n.header || {}
+      });
+    }
+
     /**
      * Applies the layout's page sizes (chartspace-layout.js sizesOf) as CSS variables: on the page
      * for the column widths, which then win over the preset's own (chartspace.css), and on the area
@@ -894,6 +907,7 @@
       serverLayout = next || {};
       layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
       ids.forEach(styleBox);
+      applyHeader();
       applySizes();
       place();
       fit();
@@ -953,6 +967,7 @@
     }
 
     ids.forEach(styleBox);
+    applyHeader();
     applySizes();
     place();
 

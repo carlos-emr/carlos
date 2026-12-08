@@ -39,6 +39,7 @@ What it demonstrates, and where each piece stands in the real page:
 | History (CPP) boxes and encounter notes in the centre; saved notes are read only, and the notes scroll inside the column | Yes | History boxes yes: Social and Medical History, Ongoing Concerns and Reminders above the notes, Family History, Other Meds and Risk Factors on the right (`CppNoteBlockLoader`), read-only, with the legacy checks and program filter. Notes not yet |
 | The rest of the legacy boxes: Family Doctor, Messenger and HRM Documents on the left; Disease Registry, Unresolved and Resolved Issues, Decision Support Alerts and Health Care Team on the right; each reads what its legacy box reads, with the same privilege and program checks | Yes | Yes (`FamilyDoctorBlockLoader`, `MessengerBlockLoader`, `HrmBlockLoader`, `DiseaseRegistryBlockLoader`, `IssueListBlockLoader`, `DecisionSupportBlockLoader`, `HealthCareTeamBlockLoader`) |
 | New note: the legacy editor's essentials above the notes: encounter type, the "[date .: ]" stamp, Save, Sign & Save, and Sign, Save & Bill | Stand-in | Not yet (the legacy editor is to be brought in for now) |
+| Patient bar as header items, as OSCAR 19's eChart header: up to 3 rows of patient details (name, age, date of birth, sex, gender, pronouns, HIN, phones, email, address, city, province, postal code, MRP, next appointment, roster and patient status, chart no., language), the page's controls (layout name, Edit layout, chart search, Open legacy eChart), links to the legacy patient pages (master record, appointment history, calculators) and a space that pushes what follows to the end of its row. A detail copies itself when clicked, or is a `tel:`/`mailto:` link where the legacy header gives one | No | Yes: the layout's `header` (`ChartSpaceHeaderItem`, `chartspace-header.js`); only the details placed are sent (`ChartSpaceHeaderViewModelAssembler`, built on the legacy header's assembler). "Edit layout" is in every layout: a save without it is refused, a stored layout without it has it put back. Editing the rows in the page: next step |
 | Per-provider layout with a clinic default | Scope selector | Yes: a provider's own customised layout, else their preset choice, else the clinic's customised default, else the clinic's preset (`ChartSpaceLayoutService`, table `chartspace_layout`). Saved through `encounter/chartspace/layout` |
 
 The stored-layout JSON shown at the bottom of the mockup's configuration panel was the first sketch
@@ -50,7 +51,8 @@ one place per box:
  "top": [], "left": ["preventions", "labs"], "right": ["w1", "allergies"],
  "boxes": {"labs": {"mode": "always", "rows": 8, "color": "#a0509c", "text": "lg", "bold": true}},
  "widgets": {"w1": {"type": "ocean", "title": "Ocean", "settings": {}}},
- "sizes": {"left": 25, "right": 22, "topRows": 18, "topColumns": 3}}
+ "sizes": {"left": 25, "right": 22, "topRows": 18, "topColumns": 3},
+ "header": [["name", "age", "layoutName", "editLayout", "spacer", "search", "legacyChart"], ["hin", "phone", "city"]]}
 ```
 
 `ChartSpaceLayoutValidator` checks every value on the way in and out; only listed modes, sizes,

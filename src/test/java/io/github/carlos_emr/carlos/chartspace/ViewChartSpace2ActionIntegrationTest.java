@@ -93,7 +93,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(ChartSpaceRequestValidator.class, new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager));
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, mockSecurityInfoManager);
         demographicManager = mock(DemographicManager.class);
-        when(demographicManager.getDemographic(any(LoggedInInfo.class), anyInt()))
+        when(demographicManager.getDemographicWithExt(any(LoggedInInfo.class), anyInt()))
                 .thenReturn(new Demographic(2, "FAKE-Given", "FAKE-Family"));
         replaceSpringUtilsBean(DemographicManager.class, demographicManager);
         ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
@@ -103,6 +103,9 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         EchartDisplayPreferenceResolver displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve(anyString())).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
         replaceSpringUtilsBean(EchartDisplayPreferenceResolver.class, displayPreferences);
+        ChartSpaceHeaderViewModelAssembler headerValues = mock(ChartSpaceHeaderViewModelAssembler.class);
+        when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of());
+        replaceSpringUtilsBean(ChartSpaceHeaderViewModelAssembler.class, headerValues);
     }
 
     @Test
@@ -121,7 +124,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldReturn404_whenPatientMissing() throws Exception {
         addRequestParameter("demographicNo", "2");
         allowPrivilege("_eChart", "r");
-        when(demographicManager.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(null);
+        when(demographicManager.getDemographicWithExt(any(LoggedInInfo.class), anyInt())).thenReturn(null);
 
         assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

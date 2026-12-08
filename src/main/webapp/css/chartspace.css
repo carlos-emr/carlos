@@ -98,15 +98,28 @@
 .cs-block[data-widget-type="findings"] { --cs-box-color: #4b2e83; }
 .cs-block[data-widget-type="links"] { --cs-box-color: #2f4f4f; }
 
-/* Patient bar: the legacy eChart's lavender band. */
+/* Patient bar: the legacy eChart's lavender band, in up to three rows of header items
+   (chartspace-header.js). A spacer pushes the items after it to the end of its row. */
 .cs-header {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem;
+  display: flex; flex-direction: column; gap: .125rem;
   background: var(--cs-patient-bar); color: var(--cs-patient-fg);
   padding: .125rem var(--cs-page-pad-x); margin-bottom: var(--cs-gap);
   position: sticky; top: 0; z-index: 40;
 }
+.cs-header-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-width: 0; }
+.cs-header-row > * { min-width: 0; }
+.cs-header-row + .cs-header-row { border-top: 1px solid rgba(255, 255, 255, .45); padding-top: .125rem; }
+.cs-header-spacer { margin-left: auto; }
+.cs-edit-cluster { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+/* A patient detail: a small label, then the value, which copies itself when clicked (or is a tel:/mailto: link). */
+.cs-hd { display: inline-flex; align-items: baseline; gap: .25rem; font-size: .92em; overflow-wrap: anywhere; }
+.cs-hd-label { opacity: .75; }
+.cs-hd-value { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; text-align: left; }
+button.cs-hd-value { cursor: copy; }
+a.cs-hd-value { text-decoration: underline; }
+.cs-hd-value.is-copied::after { content: " \2713 " attr(data-copied); font-weight: 400; }
 .cs-title { font-size: 1em; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.cs-patient-age { font-weight: 400; color: inherit; margin-left: .25rem; }
+.cs-patient-age { font-weight: 400; color: inherit; }
 .cs-layout-name { font-size: .92em; background: rgba(255, 255, 255, .35); border-radius: 999px; padding: 0 .5rem; }
 .cs-layout-preset { display: inline-block; width: auto; font-size: .75rem; padding-block: 0; min-height: 0; }
 .cs-header .btn { --bs-btn-padding-y: 0; --bs-btn-font-size: .75rem; }

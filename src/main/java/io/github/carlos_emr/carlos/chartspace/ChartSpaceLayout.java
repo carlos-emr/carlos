@@ -40,11 +40,14 @@ import java.util.Map;
  * again ({@code chartspace-layout.js normalizeLayout}), so neither side trusts the other.</p>
  *
  * <p>The page's own sizes (column widths, the height of the boxes above the notes and how many sit
- * side by side) are in {@link #sizes()}; a layout without them uses its preset's.</p>
+ * side by side) are in {@link #sizes()}; a layout without them uses its preset's. The patient bar's
+ * rows of {@link ChartSpaceHeaderItem items} are in {@link #header()}; a layout without them has
+ * {@link ChartSpaceHeaderItem#DEFAULT_ROWS}.</p>
  *
  * <p>Format history: version 1 held the regions and a {@code hidden} list and was never stored;
  * version 2 replaced {@code hidden} with per-box modes and added box settings and widgets, and later
- * the optional {@code sizes}, which a version 2 layout stored before them simply does not have.</p>
+ * the optional {@code sizes} and {@code header}, which a version 2 layout stored before them simply
+ * does not have.</p>
  *
  * @param version the format version, {@link #CURRENT_VERSION}
  * @param preset  the id of the {@link ChartSpacePreset} the layout started from, for its name
@@ -54,11 +57,12 @@ import java.util.Map;
  * @param boxes   settings of the boxes that differ from the defaults, by box id
  * @param widgets the layout's own widgets, by widget id
  * @param sizes   the page's sizes that differ from the preset's
+ * @param header  the patient bar: 1 to {@link ChartSpaceHeaderItem#MAX_ROWS} rows of header item ids
  * @since 2026-11-30
  */
 public record ChartSpaceLayout(int version, String preset, List<String> top, List<String> left, List<String> right,
                                Map<String, ChartSpaceBoxSettings> boxes, Map<String, ChartSpaceWidget> widgets,
-                               ChartSpacePageSizes sizes) {
+                               ChartSpacePageSizes sizes, List<List<String>> header) {
 
     /** The format this code reads and writes. */
     public static final int CURRENT_VERSION = 2;
@@ -71,12 +75,14 @@ public record ChartSpaceLayout(int version, String preset, List<String> top, Lis
         boxes = boxes == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(boxes));
         widgets = widgets == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(widgets));
         sizes = sizes == null ? ChartSpacePageSizes.DEFAULT : sizes;
+        header = header == null || header.isEmpty() ? ChartSpaceHeaderItem.DEFAULT_ROWS
+                : header.stream().map(List::copyOf).toList();
     }
 
-    /** A layout with its preset's sizes. */
+    /** A layout with its preset's sizes and the default header. */
     public ChartSpaceLayout(int version, String preset, List<String> top, List<String> left, List<String> right,
                             Map<String, ChartSpaceBoxSettings> boxes, Map<String, ChartSpaceWidget> widgets) {
-        this(version, preset, top, left, right, boxes, widgets, ChartSpacePageSizes.DEFAULT);
+        this(version, preset, top, left, right, boxes, widgets, ChartSpacePageSizes.DEFAULT, null);
     }
 
     /**

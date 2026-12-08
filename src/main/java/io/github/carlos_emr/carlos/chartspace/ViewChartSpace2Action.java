@@ -39,7 +39,6 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import java.util.Date;
 import java.util.Optional;
 
 /**
@@ -68,12 +67,14 @@ import java.util.Optional;
 public class ViewChartSpace2Action extends ActionSupport {
 
     public static final String SPRING_BEAN_NAME = "viewChartSpace2Action";
+    private static final com.fasterxml.jackson.databind.ObjectMapper HEADER_JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 
     private final transient ChartSpaceRequestValidator validator;
     private final transient DemographicManager demographicManager;
     private final transient ChartSpaceLayoutService layoutService;
     private final transient EchartDisplayPreferenceResolver displayPreferences;
     private final transient SecurityInfoManager securityInfoManager;
+    private final transient ChartSpaceHeaderViewModelAssembler headerValues;
 
     /**
      * Creates the action for Struts-managed instantiation paths, resolving
@@ -84,7 +85,8 @@ public class ViewChartSpace2Action extends ActionSupport {
     public ViewChartSpace2Action() {
         this(SpringUtils.getBean(ChartSpaceRequestValidator.class), SpringUtils.getBean(DemographicManager.class),
                 SpringUtils.getBean(ChartSpaceLayoutService.class),
-                SpringUtils.getBean(EchartDisplayPreferenceResolver.class), SpringUtils.getBean(SecurityInfoManager.class));
+                SpringUtils.getBean(EchartDisplayPreferenceResolver.class), SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ChartSpaceHeaderViewModelAssembler.class));
     }
 
     /**
@@ -95,17 +97,20 @@ public class ViewChartSpace2Action extends ActionSupport {
      * @param layoutService the layout the provider sees: theirs, the clinic default or the built-in one
      * @param displayPreferences the provider's eChart display settings (ChartSpace hover behaviour)
      * @param securityInfoManager whether the provider may change their own layout or the clinic's
+     * @param headerValues the patient details the layout's header places
      */
     @Autowired
     public ViewChartSpace2Action(ChartSpaceRequestValidator validator, DemographicManager demographicManager,
                                  ChartSpaceLayoutService layoutService,
                                  EchartDisplayPreferenceResolver displayPreferences,
-                                 SecurityInfoManager securityInfoManager) {
+                                 SecurityInfoManager securityInfoManager,
+                                 ChartSpaceHeaderViewModelAssembler headerValues) {
         this.validator = validator;
         this.demographicManager = demographicManager;
         this.layoutService = layoutService;
         this.displayPreferences = displayPreferences;
         this.securityInfoManager = securityInfoManager;
+        this.headerValues = headerValues;
     }
 
     @Override
@@ -118,8 +123,9 @@ public class ViewChartSpace2Action extends ActionSupport {
             return NONE;
         }
 
-        // Only after the validator has passed: the lookup re-checks _demographic r per patient.
-        Demographic patient = demographicManager.getDemographic(validated.get().loggedInInfo(),
+        // Only after the validator has passed: the lookup re-checks _demographic r per patient. With
+        // its extensions, MRP and next appointment, for the header's details (as the legacy header).
+        Demographic patient = demographicManager.getDemographicWithExt(validated.get().loggedInInfo(),
                 validated.get().demographicNo());
         if (patient == null) {
             // Direct response: own the error and end Struts processing. No identifiers in the message.
@@ -172,16 +178,16 @@ public class ViewChartSpace2Action extends ActionSupport {
         // Legacy popups name the box they changed by its legacy command; the page maps it to a block.
         request.setAttribute("csLegacyBoxesJson", LegacyNavbarCommands.blockIdsByCommandJson());
         request.setAttribute("csPatientName", patient.getFullName());
-        // getAgeAsOf substitutes "1900" for an empty year of birth, which would show a fabricated
-        // age of ~126 years, so only ask for an age when a year of birth is actually recorded.
-        String yearOfBirth = patient.getYearOfBirth();
-        if (yearOfBirth != null && !yearOfBirth.isBlank()) {
-            // Already localized by Demographic ("45 years"); null/blank means no usable date of birth.
-            String age = patient.getAgeAsOf(new Date(), request.getLocale());
-            if (age != null && !age.isBlank()) {
-                request.setAttribute("csPatientAge", age);
-            }
+        // Already localized by Demographic ("45 years"); empty when no year of birth is recorded
+        // (getAgeAsOf would take it as 1900 and show an age of about 126 years).
+        String age = ChartSpaceHeaderViewModelAssembler.age(patient, request.getLocale());
+        if (age != null && !age.isBlank()) {
+            request.setAttribute("csPatientAge", age);
         }
+        // The patient details the layout's header places (#4349), and nothing more of the record.
+        request.setAttribute("csHeaderValuesJson", HEADER_JSON.writeValueAsString(ChartSpaceHeaderViewModelAssembler.asJson(
+                headerValues.assemble(loggedIn.getLoggedInProviderNo(), patient, preferences, request.getLocale(),
+                        layout.layout().header()))));
         return SUCCESS;
     }
 }

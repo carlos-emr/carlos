@@ -57,7 +57,9 @@ import java.util.regex.Pattern;
  *       anything else falls back to the default;</li>
  *   <li>at most {@link #MAX_WIDGETS} widgets with an id like {@code w12}, a registered type that
  *       accepts their settings, at most one of a one-per-layout type, and a plain-text title;</li>
- *   <li>the page's sizes ({@link ChartSpacePageSizes}) within their ranges.</li>
+ *   <li>the page's sizes ({@link ChartSpacePageSizes}) within their ranges;</li>
+ *   <li>the patient bar's rows of {@link ChartSpaceHeaderItem header items}, always with "Edit
+ *       layout" ({@link #header}); a save without it is refused ({@link #parseSubmitted}).</li>
  * </ul>
  * <p>A registered block or widget the layout does not place is added to the end of the right column
  * in "More boxes", so a block added in a later release is found, not lost.</p>
@@ -216,7 +218,92 @@ public class ChartSpaceLayoutValidator {
             }
         }
         return new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, preset, top, left, right, boxes, widgets,
-                sizes(root.get("sizes")));
+                sizes(root.get("sizes")), header(root.get("header")));
+    }
+
+    /**
+     * Like {@link #parse}, for a layout a provider is saving: one whose header leaves out the
+     * "Edit layout" button is refused, because without it they could not get back into the editor.
+     * A layout without a header (an older page) has the default one, which holds it.
+     *
+     * @param json the submitted document
+     * @return the valid layout, or empty when it is refused
+     */
+    public Optional<ChartSpaceLayout> parseSubmitted(String json) {
+        Optional<ChartSpaceLayout> layout = parse(json);
+        if (layout.isEmpty()) {
+            return layout;
+        }
+        try {
+            JsonNode header = JSON.readTree(json).get("header");
+            if (header != null && !containsEditLayout(header)) {
+                return Optional.empty();
+            }
+        } catch (JsonProcessingException e) {
+            return Optional.empty(); // parse() already read it, so this does not happen
+        }
+        return layout;
+    }
+
+    private static boolean containsEditLayout(JsonNode header) {
+        if (!header.isArray()) {
+            return false;
+        }
+        for (JsonNode row : header) {
+            if (row.isArray()) {
+                for (JsonNode item : row) {
+                    if (item.isTextual() && ChartSpaceHeaderItem.EDIT_LAYOUT.id().equals(item.textValue())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The patient bar's rows: at most {@link ChartSpaceHeaderItem#MAX_ROWS}, of known item ids, each
+     * item once (the spacer once per row), empty rows dropped. No header, or one with nothing valid
+     * in it, is the default. "Edit layout" is always kept: where it is missing it is put back at the
+     * end of the first row.
+     */
+    static List<List<String>> header(JsonNode node) {
+        if (node == null || !node.isArray()) {
+            return ChartSpaceHeaderItem.DEFAULT_ROWS;
+        }
+        Set<String> placed = new HashSet<>();
+        List<List<String>> rows = new ArrayList<>();
+        for (JsonNode rowNode : node) {
+            if (rows.size() >= ChartSpaceHeaderItem.MAX_ROWS) {
+                break;
+            }
+            if (!rowNode.isArray()) {
+                continue;
+            }
+            List<String> row = new ArrayList<>();
+            boolean spacer = false;
+            for (JsonNode itemNode : rowNode) {
+                Optional<ChartSpaceHeaderItem> item = ChartSpaceHeaderItem.fromId(text(itemNode));
+                if (item.isEmpty()) {
+                    continue;
+                }
+                if (item.get() == ChartSpaceHeaderItem.SPACER ? !spacer : placed.add(item.get().id())) {
+                    spacer |= item.get() == ChartSpaceHeaderItem.SPACER;
+                    row.add(item.get().id());
+                }
+            }
+            // A row of nothing, or of a spacer alone, shows nothing.
+            if (row.stream().anyMatch(id -> !ChartSpaceHeaderItem.SPACER.id().equals(id))) {
+                rows.add(row);
+            }
+        }
+        if (rows.isEmpty()) {
+            return ChartSpaceHeaderItem.DEFAULT_ROWS;
+        }
+        if (!placed.contains(ChartSpaceHeaderItem.EDIT_LAYOUT.id())) {
+            rows.get(0).add(ChartSpaceHeaderItem.EDIT_LAYOUT.id());
+        }
+        return rows;
     }
 
     /**

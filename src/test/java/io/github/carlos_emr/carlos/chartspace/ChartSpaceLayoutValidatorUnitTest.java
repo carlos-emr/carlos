@@ -328,6 +328,45 @@ class ChartSpaceLayoutValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("header rows")
+    class Header {
+
+        @Test
+        @DisplayName("should give a layout without a header the default one, with Edit layout")
+        void shouldUseDefaultHeader_whenMissing() {
+            assertThat(parse("{\"version\":2}").header()).isEqualTo(ChartSpaceHeaderItem.DEFAULT_ROWS);
+            assertThat(ChartSpaceHeaderItem.DEFAULT_ROWS.get(0)).contains("editLayout");
+        }
+
+        @Test
+        @DisplayName("should keep known items once, a spacer once per row, and at most three rows")
+        void shouldCleanHeaderRows() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"header\":[[\"name\",\"bogus\",\"name\",\"spacer\",\"spacer\","
+                    + "\"search\",7],[\"spacer\"],[\"hin\",\"editLayout\",\"spacer\"],[\"city\"],[\"email\"]]}");
+
+            assertThat(layout.header()).containsExactly(List.of("name", "spacer", "search"),
+                    List.of("hin", "editLayout", "spacer"), List.of("city"));
+        }
+
+        @Test
+        @DisplayName("should put Edit layout back at the end of the first row of a stored layout without it")
+        void shouldRestoreEditLayout_whenStoredWithout() {
+            assertThat(parse("{\"version\":2,\"header\":[[\"name\"],[\"city\"]]}").header())
+                    .containsExactly(List.of("name", "editLayout"), List.of("city"));
+        }
+
+        @Test
+        @DisplayName("should refuse to save a header without Edit layout, and accept one that moved it")
+        void shouldRefuseSave_whenEditLayoutRemoved() {
+            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":[[\"name\",\"search\"]]}")).isEmpty();
+            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":[[\"name\"],[\"city\",\"editLayout\"]]}"))
+                    .get().extracting(ChartSpaceLayout::header).isEqualTo(List.of(List.of("name"), List.of("city", "editLayout")));
+            assertThat(validator.parseSubmitted("{\"version\":2}")).as("an older page: the default header").isPresent();
+            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":\"x\"}")).isEmpty();
+        }
+    }
+
+    @Nested
     @DisplayName("round trip and widget types")
     class RoundTrip {
 
