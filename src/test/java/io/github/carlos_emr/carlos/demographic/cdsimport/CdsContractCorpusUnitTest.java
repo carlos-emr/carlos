@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport;
 
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsInputLimitsDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsRecordDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalDto.Precision;
@@ -34,12 +35,82 @@ import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.*;
 
 /** Shared real-wire corpus for schema, native installed CLI and authenticated browser verification. */
 @Tag("unit")
 class CdsContractCorpusUnitTest {
     @TempDir Path temporary;
+
+    @Test
+    void shouldSelectTheNativeNameColumn_fromTheRecordedDinAndUnicodeName() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var input = mapper.createObjectNode();
+        input.putArray("diagnostics");
+        var type = io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationDto.class;
+        assertThat(mapper.treeToValue(input, type).usesCustomNameColumn()).isTrue();
+        input.put("name", "𐐀".repeat(120));
+        assertThat(mapper.treeToValue(input, type).usesCustomNameColumn()).isTrue();
+        input.put("name", "𐐀".repeat(121));
+        assertThat(mapper.treeToValue(input, type).usesCustomNameColumn()).isFalse();
+        input.put("name", "Recorded product");
+        input.put("din", "01234567");
+        assertThat(mapper.treeToValue(input, type).usesCustomNameColumn()).isFalse();
+    }
+
+    @Test
+    void shouldReadTheExactPatientAlert_withEscapedWhitespace() {
+        String carrier = "{\"alert\":\"Review\\u0020medication\",\"version\":1}";
+        assertThat(CdsNativeExtensionContract.decodePatientAlert(carrier))
+                .isEqualTo("Review medication");
+    }
+
+    @Test
+    void shouldDistinguishAbsentValues_whenDecodingEmptyClinicalText() {
+        assertThatThrownBy(() -> CdsNativeExtensionContract.encodeNarrative(null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("CDS_HISTORY_NARRATIVE_ENCODING_INVALID");
+        assertThat(CdsNativeExtensionContract.decodeNarrative(CdsNativeExtensionContract.encodeNarrative(""))).isEmpty();
+        assertThat(CdsNativeExtensionContract.ArchiveRegimen.displayedName(null, 50)).isNull();
+        assertThat(CdsNativeExtensionContract.ArchiveRegimen.matchesElement(null, null, 50)).isTrue();
+        assertThat(CdsNativeExtensionContract.ArchiveRegimen.matchesElement(null, "recorded name", 50)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0xd800, 0xdc00})
+    void shouldRefuseAnUnpairedSurrogate_whenRestoringExactChartText(int codeUnit) {
+        String original = "Recorded " + (char) codeUnit;
+        assertThat(CdsNativeExtensionContract.isElementTextOf("Recorded \ufffd", original)).isFalse();
+        assertThat(CdsNativeExtensionContract.isElementTextOf("Recorded 𐐀", "Recorded 𐐀")).isTrue();
+    }
+
+    @Test
+    void shouldWithholdAStandardConcentration_whenTheRecordedDenominatorIsZero() {
+        assertThat(CdsNativeExtensionContract.ArchiveStrength.from("5 mg/0 mL", "Liquid")).isNull();
+        assertThat(CdsNativeExtensionContract.ArchiveStrength.from("5 mg/5 mL", "Liquid"))
+                .isEqualTo(new CdsNativeExtensionContract.ArchiveStrength("5/5", "mg/mL"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {
+        " ", "\t", "\r", "\n", "{", "null", "[]", "{}",
+        "{\"version\":2,\"alert\":\"x\"}",
+        "{\"version\":\"1\",\"alert\":\"x\"}",
+        "{\"version\":1,\"alert\":\"\"}",
+        "{\"version\":1,\"alert\":17}",
+        "{\"version\":1,\"alert\":\"x\",\"extra\":true}",
+        "{\"version\":1,\"alert\":\"x\"}{}",
+        "{\"version\":2,\"version\":1,\"alert\":\"x\"}",
+        "{\"version\":1,\"alert\":\"first\",\"alert\":\"second\"}"
+    })
+    void shouldRejectUnreadablePatientAlertCarriers_withTheReviewCode(String carrier) {
+        assertThatThrownBy(() -> CdsNativeExtensionContract.decodePatientAlert(carrier))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_PATIENT_ALERT_CARRIER_INVALID");
+    }
 
     @Test
     void shouldSealEveryCategoryAndPreserveNativeInputs_whenCompleteWireCorpusIsParsed()

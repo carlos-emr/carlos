@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "62a02f9a5155f5ba69e0d98e3fc3b3557f2cf7f9"
+  },
+  "evidenceSha256": "dfe01543a310b38da4aebe995f7594047c7b78cddab8d8601fecf379c99de368"
+}

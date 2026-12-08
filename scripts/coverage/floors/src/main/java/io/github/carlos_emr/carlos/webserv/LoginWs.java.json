@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/LoginWs.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "0bbb5427519a3abb4b7d293c73950d1d8b56e588"
+  },
+  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+}

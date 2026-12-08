@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "61ebca9a8718ac1bc1c1cd20b530a34cb78858c3",
+  "comparisonSha256": "9d1c144fba4e592dd128667987379b6c24394a4c01e7a9b73e6b3b01deebebd2",
+  "baselineCommit": "178d16f276f77ab2e183c3740b28c7705959528d",
+  "baselineSourceTree": "61ebca9a8718ac1bc1c1cd20b530a34cb78858c3",
+  "baselineTestSourceTree": "8b0ea4ee11bc897c5435c1a914c467e7a8d6cf47",
+  "baselineReportSha256": "c8a18736d6e6b7b81d472e055b2bb26a0d5a1d93469791e82c2aff529c452a82",
+  "baselineLane": "PR 6491 focused JDK 25 prescription write, CDS medication renewal import/export and Rx manager regression tests (focused run, not a complete release lane); unit and H2 integration classes listed in baselineSelectedTestClasses",
+  "baselineTestCounts": {
+    "tests": 3780,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities (classname, name) from the lane's TEST-*.xml reports.",
+  "baselineTestReportsSha256": "456bcbe4009ecd395e57d6cf9ac08d8917284e21f73e53a7b008ad4a1b445fda",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "BpmhDrugUnitTest",
+    "BpmhForm2HandlerUnitTest",
+    "CdsClinicalNormalizationServiceUnitTest",
+    "CdsContractCorpusUnitTest",
+    "CdsExportClinicalOccurrenceServiceUnitTest",
+    "CdsExportMedicationFieldReconcilerUnitTest",
+    "CdsExportMedicationRetainedAssemblerUnitTest",
+    "CdsExportNativeMedicationMapperUnitTest",
+    "CdsImportedDispenseUnitResolverIntegrationTest",
+    "CdsImportedDispenseUnitResolverUnitTest",
+    "CdsMedicationRenewalActionUnitTest",
+    "CdsMedicationResidualReaderUnitTest",
+    "CdsSourceContextRestorationUnitTest",
+    "CdsSpecificationCrosswalkUnitTest",
+    "DrugConverterUnitTest",
+    "DrugDaoIntegrationTest",
+    "DrugMedicationHistoryUnitTest",
+    "DrugStrengthUnitTest",
+    "FavoriteConverterQuantityUnitTest",
+    "MedicationDetailsUnitTest",
+    "OmpO09MedicationUnitTest",
+    "PrescriptionQrCodeUIBeanUnitTest",
+    "RxCorrectionSaveRollbackIntegrationTest",
+    "RxFavoriteSaveUnitTest",
+    "RxFavoriteWriteUnitTest",
+    "RxManagerUnitTest",
+    "RxPrescriptionDataImportedRefillsUnitTest",
+    "RxPrescriptionDataRenewalDefaultsIntegrationTest",
+    "RxPrescriptionDataRenewalDefaultsUnitTest",
+    "RxPrescriptionDataUnitTest",
+    "RxPrescriptionPatientIsolationUnitTest",
+    "RxRePrescribe2ActionUnitTest",
+    "RxUniquePrescriptionsUnitTest",
+    "RxUtilFloatToStringUnitTest",
+    "RxUtilInstrucParserUnitTest",
+    "RxUtilPickupTimeUnitTest",
+    "RxUtilPrivacyUnitTest",
+    "RxUtilQuantityTextUnitTest",
+    "RxUtilRegexUnitTest",
+    "RxWebServiceEndpointTest",
+    "RxWebServiceRegressionTest",
+    "RxWebServiceSecurityUnitTest",
+    "RxWebServiceUnitTest",
+    "RxWriteScript2ActionCardCorrectionUnitTest",
+    "RxWriteScript2ActionCreateNewRxUnitTest",
+    "RxWriteScript2ActionCustomNoteTextUnitTest",
+    "RxWriteScript2ActionIntegrationTest",
+    "RxWriteScript2ActionListPreviousInstructionsUnitTest",
+    "RxWriteScript2ActionWriteIsolationUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b6741c6fc968a7762f994e0377384a58c418fcb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "lines": 56.36363636363637,
+      "instructions": 58.40220385674931,
+      "branches": 52.17391304347826,
+      "sourceBlob": "f76a6d16b2e0e75b10739986625aea55b8765b20"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRenewalHistory.java": {
+      "lines": 94.0,
+      "instructions": 95.01661129568106,
+      "branches": 60.0,
+      "sourceBlob": "8fcb94b605a5963134537335c7720bef3272d303"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": {
+      "lines": 100.0,
+      "instructions": 99.25373134328358,
+      "branches": 92.1875,
+      "sourceBlob": "2f5e2428ffba9a7cb51d526aab9c4005b2b903c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationRenewalHistory.java": {
+      "lines": 100.0,
+      "instructions": 97.38041002277905,
+      "branches": 82.03125,
+      "sourceBlob": "837f98b7c7d0a91ed6bba6eaec18f77dee54dd1b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "502e66207246befa3b50b833fab43e78fb78ba13"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.34296977660972,
+      "branches": 94.87179487179488,
+      "sourceBlob": "aa38cb137ab75f61256f25acf4efa0c235fb177b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "lines": 97.27272727272727,
+      "instructions": 97.84946236559139,
+      "branches": 90.0,
+      "sourceBlob": "db70c8d12c62b26b025bd95b94332cab0e07dcaf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "lines": 82.95165394402035,
+      "instructions": 83.73091603053435,
+      "branches": 76.53478854024557,
+      "sourceBlob": "f3a94270ca99d9f52924c809e728df0ccd1ba7e7"
+    }
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDao.java": {
+      "coveredLines": 0,
+      "missedLines": 0,
+      "coveredInstructions": 0,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "coveredLines": 31,
+      "missedLines": 24,
+      "coveredInstructions": 212,
+      "missedInstructions": 151,
+      "coveredBranches": 24,
+      "missedBranches": 22
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRenewalHistory.java": {
+      "coveredLines": 47,
+      "missedLines": 3,
+      "coveredInstructions": 286,
+      "missedInstructions": 15,
+      "coveredBranches": 12,
+      "missedBranches": 8
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": {
+      "coveredLines": 158,
+      "missedLines": 0,
+      "coveredInstructions": 798,
+      "missedInstructions": 6,
+      "coveredBranches": 118,
+      "missedBranches": 10
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationRenewalHistory.java": {
+      "coveredLines": 146,
+      "missedLines": 0,
+      "coveredInstructions": 855,
+      "missedInstructions": 23,
+      "coveredBranches": 105,
+      "missedBranches": 23
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManager.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 4,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "coveredLines": 129,
+      "missedLines": 0,
+      "coveredInstructions": 756,
+      "missedInstructions": 5,
+      "coveredBranches": 148,
+      "missedBranches": 8
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "coveredLines": 428,
+      "missedLines": 12,
+      "coveredInstructions": 2275,
+      "missedInstructions": 50,
+      "coveredBranches": 189,
+      "missedBranches": 21
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "coveredLines": 652,
+      "missedLines": 134,
+      "coveredInstructions": 3510,
+      "missedInstructions": 682,
+      "coveredBranches": 561,
+      "missedBranches": 172
+    }
+  },
+  "baselineSuiteCounterCollisions": [
+    {
+      "suite": "io.github.carlos_emr.carlos.managers.RxManagerUnitTest",
+      "declaredTests": 245,
+      "executedCases": 247,
+      "distinctCases": 247
+    },
+    {
+      "suite": "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest",
+      "declaredTests": 95,
+      "executedCases": 98,
+      "distinctCases": 98
+    }
+  ]
+}

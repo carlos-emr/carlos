@@ -160,6 +160,17 @@ public class AuthorizeResource {
             return textResponse(401, "login_required");
         }
 
+        // Durable OAuth 1.0a token guard (§7.1): Direct ONE ID primary sessions must supply
+        // independent native local credential proof so link revocation cannot be outlived by a
+        // durable third-party access token. Password-authenticated OAuth 1 flows stay unchanged.
+        HttpSession activeSession = request.getSession(false);
+        if (activeSession != null
+                && activeSession.getAttribute(io.github.carlos_emr.carlos.utility.SessionConstants.ONEID_PRIMARY_GRANT_HANDLE) != null) {
+            if (!verifyIndependentLocalProofForDirectOneId(request)) {
+                return textResponse(403, "local_credential_proof_required");
+            }
+        }
+
         URI callbackUri;
         try {
             callbackUri = callbackRedirectUri(rt.getCallback());
@@ -175,6 +186,36 @@ public class AuthorizeResource {
 
         // OOB: show verifier
         return Response.ok("oauth_verifier=" + enc(verifier)).type(MediaType.TEXT_PLAIN).build();
+    }
+
+    /**
+     * Verifies independent native CARLOS local password proof submitted with the OAuth 1.0a
+     * approval POST when the current session is a Direct ONE ID primary session.
+     */
+    private boolean verifyIndependentLocalProofForDirectOneId(HttpServletRequest req) {
+        String localPassword = req.getParameter("localPassword");
+        if (localPassword == null || localPassword.isEmpty()) {
+            return false;
+        }
+        io.github.carlos_emr.carlos.utility.LoggedInInfo info =
+                io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(req);
+        if (info == null || info.getLoggedInSecurity() == null || info.getLoggedInSecurity().getSecurityNo() == null) {
+            return false;
+        }
+        try {
+            io.github.carlos_emr.carlos.commn.dao.SecurityDao securityDao =
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.commn.dao.SecurityDao.class);
+            io.github.carlos_emr.carlos.managers.SecurityManager securityManager =
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.managers.SecurityManager.class);
+            io.github.carlos_emr.carlos.commn.model.Security security =
+                    securityDao.find(info.getLoggedInSecurity().getSecurityNo().intValue());
+            return io.github.carlos_emr.carlos.login.NativeLocalAuthBridge
+                    .verifyLocalPassword(securityManager, security, localPassword);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     private static URI callbackRedirectUri(String callback) {

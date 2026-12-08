@@ -89,9 +89,33 @@ public class MsgMessengerAdmin2Action extends ActionSupport {
     private static final String INVALID_REASON = "invalid";
     private static final Logger logger = MiscUtils.getLogger();
 
-    private MessengerGroupManager messengerGroupManager = SpringUtils.getBean(MessengerGroupManager.class);
-    private GroupsDao groupsDao = SpringUtils.getBean(GroupsDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient MessengerGroupManager messengerGroupManager;
+    private final transient GroupsDao groupsDao;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MsgMessengerAdmin2Action() {
+        this(SpringUtils.getBean(MessengerGroupManager.class),
+                SpringUtils.getBean(GroupsDao.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param messengerGroupManager MessengerGroupManager the injected collaborator
+     * @param groupsDao GroupsDao the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public MsgMessengerAdmin2Action(MessengerGroupManager messengerGroupManager,
+            GroupsDao groupsDao,
+            SecurityInfoManager securityInfoManager) {
+        this.messengerGroupManager = messengerGroupManager;
+        this.groupsDao = groupsDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Main execution method that routes to specific operations based on the method parameter.

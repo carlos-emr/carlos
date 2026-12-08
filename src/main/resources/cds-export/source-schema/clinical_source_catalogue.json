@@ -1,15 +1,15 @@
 {
-  "table": "clinical_source_catalogue",
-  "engine": "TRUSTED_SOURCE_CATALOGUE",
   "columns": [
     {
-      "name": "catalogueSha256",
-      "type": "char(64)",
-      "nullable": "NO",
       "charset": "ascii",
       "collation": "ascii_bin",
-      "expression": "701d8210d65089690203d025cca9857c606af78fd7b40df1ffa1fa2ab926e635"
+      "expression": "43c016a5bc9307342e5b854508599be23fceb4dac80bc35f124f6cf3c9145e13",
+      "name": "catalogueSha256",
+      "nullable": "NO",
+      "type": "char(64)"
     }
   ],
-  "primaryKeyColumns": []
+  "engine": "TRUSTED_SOURCE_CATALOGUE",
+  "primaryKeyColumns": [],
+  "table": "clinical_source_catalogue"
 }

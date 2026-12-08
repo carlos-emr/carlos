@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/PrescriptionWs.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 57.142857142857146,
+    "instructions": 67.6470588235294,
+    "branches": 50.0,
+    "sourceBlob": "dc13e2750ac708b7fe6dc1cb0bc0385a71795876"
+  },
+  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+}

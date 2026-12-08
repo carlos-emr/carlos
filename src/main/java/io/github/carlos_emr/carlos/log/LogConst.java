@@ -92,6 +92,8 @@ public class LogConst {
     public static final String CON_MEDICATION = "medication";
     public static final String CON_DRUGS = "drugs";
     public static final String CON_DRUGREASON = "drugReason";
+    /** Ontario's Digital Health Drug Repository: a DHDR page, search or printout for a patient. */
+    public static final String CON_DHDR = "dhdr";
     public static final String CON_ALLERGY = "allergy";
     public static final String CON_PREVENTION = "prevention";
     public static final String CON_MEASUREMENT = "measurement";

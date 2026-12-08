@@ -61,7 +61,7 @@ appointment), staff tick **Offer open times with the request** and choose:
 - **The visit mode.** With one enabled mode it is shown read-only ("The times are shown to the
   patient as: By phone"). When the clinic enables several (`patient_portal.booking.visit_modes`),
   staff choose one per request (`offerVisitMode`, validated against the enabled modes). It is stored
-  on each offer (`portal_booking_offer.visit_mode`, V1.0.83), shown to the patient with the times,
+  on each offer (`portal_booking_offer.visit_mode`, V1.0.85), shown to the patient with the times,
   and the booking-sync job gives replacement times for a refused pick **the refused time's own
   mode**. The mode **in force when the times are made is the mode stored**, the clinic default
   included: staff never send "no mode", the dialog sends the mode it shows, and a later change of the

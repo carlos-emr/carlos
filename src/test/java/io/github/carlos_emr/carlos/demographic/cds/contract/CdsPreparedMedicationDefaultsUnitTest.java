@@ -23,11 +23,55 @@ package io.github.carlos_emr.carlos.demographic.cds.contract;
 
 import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class CdsPreparedMedicationDefaultsUnitTest {
     private final JsonMapper json = JsonMapper.builder().build();
+
+    @Test
+    void shouldRestoreMissingFieldsAsExplicitNulls_whenReopeningAnOlderPreparedPrescription() throws Exception {
+        var prepared = CdsPreparedMedicationDefaults.apply(json.readTree("{\"source\":{\"durationDays\":null}}"));
+        var reopened = CdsPreparedMedicationDefaults.apply(prepared);
+        assertThat(reopened).isEqualTo(prepared);
+        for (String field : java.util.List.of("quantityUnit", "asNeeded", "strengthText", "writtenDirections", "medicationComponents")) {
+            assertThat(reopened.path("source").path(field).isNull()).as(field).isTrue();
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"Keep the original\nwording."})
+    void shouldPreserveAnExplicitDirectionMarker_whenReopeningARestoredPrescription(String text) throws Exception {
+        var input = json.createObjectNode();
+        var source = input.putObject("source");
+        source.put("duration", "03").put("durationUnit", "D").put("quantityUnit", "mL").put("asNeeded", false);
+        source.put("strengthText", "875 mg / 125 mg").put("medicationComponents", "[]");
+        source.putObject("writtenDirections").put("text", text);
+
+        var result = CdsPreparedMedicationDefaults.apply(input);
+        assertThat(result.path("source")).isEqualTo(source);
+        assertThat(result.path("source").get("writtenDirections").has("text")).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"strengthText\":[]}", "{\"medicationComponents\":{}}", "{\"writtenDirections\":4}",
+            "{\"writtenDirections\":{}}", "{\"writtenDirections\":{\"value\":\"Take daily\"}}",
+            "{\"writtenDirections\":{\"text\":2}}", "{\"writtenDirections\":{\"text\":null,\"extra\":true}}",
+            "{\"duration\":2}", "{\"durationUnit\":3}"})
+    void shouldFlagInvalidPreparedFields_whenReopeningMedicationWouldChangeTheirMeaning(String supplied) throws Exception {
+        var input = json.createObjectNode();
+        var source = input.putObject("source").put("duration", "2").put("durationUnit", "D");
+        source.setAll((ObjectNode) json.readTree(supplied));
+
+        assertThatThrownBy(() -> CdsPreparedMedicationDefaults.apply(input))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("CDS_PREPARED_MEDICATION_DEFAULTS_INVALID");
+    }
 
     @Test
     void shouldTranslateDurationDaysToDayUnits_onlyInACopyOfTheVerifiedTree() throws Exception {

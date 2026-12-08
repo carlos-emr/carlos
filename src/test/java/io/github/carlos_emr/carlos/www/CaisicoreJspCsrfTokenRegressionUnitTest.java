@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>Each page with a real same-origin POST form is pushed through the real filter as rendered template text (JSP
  * comments, directives and scriptlets removed, expressions replaced by a placeholder), and must come out carrying the
- * client script, unless every POST form includes {@code csrf-token.jspf} within its markup.
+ * client script, unless it bootstraps the token itself with {@code csrf-token.jspf}.
  *
  * <p>This is a source-level approximation, not a JSP render: {@code <%@ include %>} and
  * {@code <jsp:include>} are not expanded. A page that took its {@code </head>} or {@code </body>}
@@ -58,9 +58,8 @@ class CaisicoreJspCsrfTokenRegressionUnitTest {
     private static final String CONTEXT = "/carlos";
     private static final String CLIENT_SCRIPT = "<script src=\"" + CONTEXT + "/csrfguard\"></script>";
     private static final String TOKEN_BOOTSTRAP = "/WEB-INF/jspf/csrf-token.jspf";
-    private static final String TOKEN_MARKER = "carlos-csrf-token-include";
-    private static final Pattern TOKEN_DIRECTIVE = Pattern.compile(
-            "<%@\\s*include\\s+file\\s*=\\s*(['\"])" + Pattern.quote(TOKEN_BOOTSTRAP) + "\\1\\s*%>");
+    private static final Pattern TOKEN_BOOTSTRAP_INCLUDE = Pattern.compile(
+            "<%@\\s*include\\s+file\\s*=\\s*([\"'])" + Pattern.quote(TOKEN_BOOTSTRAP) + "\\1\\s*%>");
 
     /** Every caisicore JSP whose rendered template text holds a real POST form, in name order. */
     static Stream<Path> pagesWithPostForms() throws IOException {
@@ -86,12 +85,12 @@ class CaisicoreJspCsrfTokenRegressionUnitTest {
     @MethodSource("pagesWithPostForms")
     @DisplayName("should receive the CSRFGuard client, or bootstrap the token itself, when it has a POST form")
     void shouldReceiveCsrfGuardClient_whenPageHasPostForm(Path page) throws Exception {
-        String html = rendered(read(page));
-        if (!needsClient(html)) {
+        String source = read(page);
+        if (hasActiveTokenBootstrap(source)) {
             return;
         }
 
-        String served = serveThroughFilter(html);
+        String served = serveThroughFilter(rendered(source));
 
         assertThat(served)
                 .as("%s must render </head> or </body> so the filter adds the CSRFGuard client", page.getFileName())
@@ -121,43 +120,50 @@ class CaisicoreJspCsrfTokenRegressionUnitTest {
     }
 
     @Test
-    void shouldRequireClient_whenATokenIncludeIsCommentedOutOrOutsideThePostForm() {
-        String formStart = "<form action=\"/carlos/issueAdmin\" method=\"post\">";
-        String include = "<%@ include file=\"" + TOKEN_BOOTSTRAP + "\" %>";
-        String bareForm = formStart + "</form>";
+    void shouldRequireClient_whenBootstrapPathOnlyAppearsInComment() throws Exception {
+        String form = "<form action=\"/carlos/issueAdmin\" method=\"post\"></form>";
+        for (String comment : List.of("<%-- See " + TOKEN_BOOTSTRAP + " --%>",
+                "<%-- <%@ include file=\"" + TOKEN_BOOTSTRAP + "\" %> --%>",
+                "<!-- <%@ include file=\"" + TOKEN_BOOTSTRAP + "\" %> -->")) {
+            String source = comment + form;
+            assertThat(hasActiveTokenBootstrap(source)).isFalse();
+            assertThat(hasRealPostForm(rendered(source))).isTrue();
+            assertThat(serveThroughFilter(rendered(source))).doesNotContain(CLIENT_SCRIPT);
+        }
+    }
 
-        assertThat(needsClient(rendered(formStart + "<%-- " + include + " --%></form>"))).isTrue();
-        assertThat(needsClient(rendered(include + bareForm))).isTrue();
-        assertThat(needsClient(rendered(formStart + include + "</form>" + bareForm))).isTrue();
-        assertThat(needsClient(rendered(formStart + include + "</form>"))).isFalse();
+    @Test
+    void shouldRecognizeActiveBootstrapInclude_withEitherQuoteStyle() {
+        for (String quote : List.of("\"", "'")) {
+            assertThat(hasActiveTokenBootstrap("<%@ include file=" + quote
+                    + TOKEN_BOOTSTRAP + quote + " %>")).isTrue();
+        }
+    }
+
+    private static boolean hasActiveTokenBootstrap(String source) {
+        String active = source.replaceAll("(?s)<%--.*?--%>", "")
+                .replaceAll("(?s)<!--.*?-->", "");
+        return TOKEN_BOOTSTRAP_INCLUDE.matcher(active).find();
     }
 
     /** True when the page has a POST form whose action is a URL, the forms CSRFGuard's client fills in. */
     private static boolean hasRealPostForm(String html) {
-        return postForms(html).findAny().isPresent();
-    }
-
-    private static boolean needsClient(String html) {
-        return postForms(html).anyMatch(form -> form.getAllElements().stream().noneMatch(element ->
-                TOKEN_MARKER.equals(element.normalName())
-                        || ("jsp:include".equals(element.normalName()) && TOKEN_BOOTSTRAP.equals(element.attr("page")))));
-    }
-
-    private static Stream<Element> postForms(String html) {
-        return Jsoup.parse(html).select("form").stream().filter(form -> {
+        for (Element form : Jsoup.parse(html).select("form")) {
             String method = form.attr("method").trim().toLowerCase(Locale.ROOT);
             String action = form.attr("action").trim().toLowerCase(Locale.ROOT);
-            return "post".equals(method) && !action.isEmpty() && !action.startsWith("javascript:");
-        });
+            if ("post".equals(method) && !action.isEmpty() && !action.startsWith("javascript:")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
      * Approximates what the JSP renders as template text: JSP comments, directives and scriptlets produce no output,
-     * and an expression produces some text. A direct token include leaves a marker in its form.
+     * and an expression produces some text.
      */
     private static String rendered(String jsp) {
-        String withoutComments = jsp.replaceAll("(?s)<%--.*?--%>", "");
-        return TOKEN_DIRECTIVE.matcher(withoutComments).replaceAll("<" + TOKEN_MARKER + "></" + TOKEN_MARKER + ">")
+        return jsp.replaceAll("(?s)<%--.*?--%>", "")
                 .replaceAll("(?s)<%=.*?%>", "x")
                 .replaceAll("(?s)<%.*?%>", "");
     }

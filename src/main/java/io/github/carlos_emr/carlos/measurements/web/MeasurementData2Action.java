@@ -87,7 +87,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Security considerations:</p>
  * <ul>
  *   <li>All operations require proper user authentication via {@link LoggedInInfo}</li>
- *   <li>Patient data access is validated through {@link SecurityInfoManager}</li>
+ *   <li>Patient data access is validated through {@link SecurityInfoManager}: read access for the reads, write
+ *       access for the saves, each judged on the parsed patient number the request then reads or stores</li>
  *   <li>Input validation and escaping prevents XSS and injection attacks</li>
  * </ul>
  * 
@@ -160,7 +161,8 @@ public class MeasurementData2Action extends ActionSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String getLatestValues() throws IOException {
-        String demographicNo = request.getParameter("demographicNo");
+        // The patient is judged, and then read, by its parsed number before anything else in the request is used.
+        int demographicNo = requirePatientAccess(request.getParameter("demographicNo"), SecurityInfoManager.READ);
         String typeStr = request.getParameter("types");
         String appointmentNo = request.getParameter("appointmentNo");
         int apptNo = 0;
@@ -168,13 +170,9 @@ public class MeasurementData2Action extends ActionSupport {
             apptNo = Integer.parseInt(appointmentNo);
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
         int prevApptNo = 0;
         if (apptNo > 0) {
-            List<Appointment> appts = appointmentDao.getAppointmentHistory(Integer.parseInt(demographicNo));
+            List<Appointment> appts = appointmentDao.getAppointmentHistory(demographicNo);
             if (appts.size() > 1) {
                 for (int x = 0; x < appts.size(); x++) {
                     Appointment appt = appts.get(x);
@@ -199,7 +197,7 @@ public class MeasurementData2Action extends ActionSupport {
         }
         String[] types = typeStr.split(",");
 
-        Map<String, Measurement> measurementMap = measurementDao.getMeasurements(Integer.parseInt(demographicNo), types);
+        Map<String, Measurement> measurementMap = measurementDao.getMeasurements(demographicNo, types);
 
         Date nctTs = null;
         Date applanationTs = null;
@@ -265,14 +263,10 @@ public class MeasurementData2Action extends ActionSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String getMeasurementsGroupByDate() throws Exception {
-        String demographicNo = request.getParameter("demographicNo");
+        int demographicNo = requirePatientAccess(request.getParameter("demographicNo"), SecurityInfoManager.READ);
         String[] types = (request.getParameter("types") != null ? request.getParameter("types") : "").split(",");
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
-        List<Date> measurementDates = measurementDao.getDatesForMeasurements(Integer.parseInt(demographicNo), types);
+        List<Date> measurementDates = measurementDao.getDatesForMeasurements(demographicNo, types);
         HashMap<String, HashMap<String, Measurement>> measurementsMap = new HashMap<String, HashMap<String, Measurement>>();
 
         for (Date d : measurementDates) {
@@ -282,7 +276,7 @@ public class MeasurementData2Action extends ActionSupport {
             Date outDate = c.getTime();
 
             if (!measurementsMap.keySet().contains(outDate.getTime() + ""))
-                measurementsMap.put(outDate.getTime() + "", measurementDao.getMeasurementsPriorToDate(Integer.parseInt(demographicNo), d));
+                measurementsMap.put(outDate.getTime() + "", measurementDao.getMeasurementsPriorToDate(demographicNo, d));
         }
 
         boolean isJsonRequest = request.getParameter("json") != null && request.getParameter("json").equalsIgnoreCase("true");
@@ -297,16 +291,16 @@ public class MeasurementData2Action extends ActionSupport {
     /**
      * Saves a new measurement object to the database.
      * Request object contains the demographic number, appointment number, measurement type, value and instruction.
+     * A request that names no valid patient, or a caller without write access to that patient, is refused before
+     * anything is stored; the measurement is stored against the patient number the rights check judged.
      *
      * @return JSON object containing boolean to let the user know if the save was successful or not
+     * @throws SecurityException when there is no session, no valid patient number, or no write access to it
      */
     public String saveMeasurement() throws NumberFormatException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String demographicNo = request.getParameter("demographicNo");
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+        int demographicNo = requirePatientAccess(request.getParameter("demographicNo"), SecurityInfoManager.WRITE);
         // execute() has already refused a non-POST save (strict method invocation routes only execute()).
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String appointmentNoString = request.getParameter("appointmentNo");
         String measurementType = request.getParameter("type");
@@ -328,12 +322,12 @@ public class MeasurementData2Action extends ActionSupport {
             MiscUtils.getLogger().error("Failed to save measurement - invalid date observed", e);
         }
 
-        if (!StringUtils.isNullOrEmpty(measurementType) && !StringUtils.isNullOrEmpty(measurementValue) && !StringUtils.isNullOrEmpty(demographicNo)) {
+        if (!StringUtils.isNullOrEmpty(measurementType) && !StringUtils.isNullOrEmpty(measurementValue)) {
             Measurement measurement = new Measurement();
             measurement.setDataField(measurementValue);
             measurement.setType(measurementType);
             measurement.setDateObserved(dateObserved);
-            measurement.setDemographicId(Integer.parseInt(demographicNo));
+            measurement.setDemographicId(demographicNo);
             measurement.setMeasuringInstruction(measurementInstruction);
             measurement.setProviderNo(providerNo);
             measurement.setAppointmentNo(appointmentNo);
@@ -355,12 +349,10 @@ public class MeasurementData2Action extends ActionSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String saveValues() throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String demographicNo = request.getParameter("demographicNo");
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+        // Every value is stored against the patient number the write check judged, never the parameter's spelling.
+        int demographicNo = requirePatientAccess(request.getParameter("demographicNo"), SecurityInfoManager.WRITE);
         // execute() has already refused a non-POST save (strict method invocation routes only execute()).
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String strAppointmentNo = request.getParameter("appointmentNo");
         int appointmentNo = Integer.parseInt(strAppointmentNo);
@@ -384,7 +376,7 @@ public class MeasurementData2Action extends ActionSupport {
                     m.setComments("");
                     m.setDataField(values[0]);
                     m.setDateObserved(new Date());
-                    m.setDemographicId(Integer.parseInt(demographicNo));
+                    m.setDemographicId(demographicNo);
                     m.setMeasuringInstruction("");
                     m.setProviderNo(providerNo);
                     m.setType(key);
@@ -412,7 +404,9 @@ public class MeasurementData2Action extends ActionSupport {
     }
 
     public String getDataByType() throws Exception {
-        String demoNo = request.getParameter("demoNo");
+        // The values are the patient's own measurements: the same patient read check as the other reads, before any
+        // lookup (an anonymous request reaches no measurement even if LoginFilter were bypassed).
+        int demographicNo = requirePatientAccess(request.getParameter("demoNo"), SecurityInfoManager.READ);
         String typeList = request.getParameter("typeList");
         String searchDate = request.getParameter("searchDate");
         String[] type_list = typeList.split(",");
@@ -432,7 +426,7 @@ public class MeasurementData2Action extends ActionSupport {
             }
         }
         for (int i = 0; i < type_list.length; i++) {
-            List<Measurement> m = measurementDao.findMeasurementByTypeAndDate(Integer.parseInt(demoNo), type_list[i], start, end);
+            List<Measurement> m = measurementDao.findMeasurementByTypeAndDate(demographicNo, type_list[i], start, end);
             if (m.size() > 0) {
                 json.put(type_list[i], m.get(0).getDataField());
             } else {
@@ -458,11 +452,11 @@ public class MeasurementData2Action extends ActionSupport {
      * @return JSON object containing measurement data
      */
     public String getMeasurementsByType() throws NumberFormatException, IOException {
-        String demographicNo = request.getParameter("demographicNo");
+        int demographicNo = requirePatientAccess(request.getParameter("demographicNo"), SecurityInfoManager.READ);
         String measurementType = request.getParameter("measurementType");
 
         ObjectNode json = objectMapper.createObjectNode();
-        List<Measurement> measurements = measurementDao.findByType(Integer.parseInt(demographicNo), measurementType);
+        List<Measurement> measurements = measurementDao.findByType(demographicNo, measurementType);
         if (measurements.isEmpty()) {
             json.put("-1", "No Results Found");
         } else {
@@ -481,6 +475,51 @@ public class MeasurementData2Action extends ActionSupport {
 
         writeJson(json.toString());
         return null;
+    }
+
+    /**
+     * The patient a read or save names, as the number it then reads or stores, once the caller has the given access
+     * to that patient and to that patient's measurements. Three checks, all before any measurement or appointment is
+     * read or stored:
+     * <ul>
+     *   <li>{@code _demographic} for the patient, as this route has always required;</li>
+     *   <li>the patient-scoped {@code _measurement} privilege, which governs the patient's measurements across the
+     *       module (the REST measurement read and the Health Tracker save check the same);</li>
+     *   <li>{@link SecurityInfoManager#isAllowedAccessToPatientRecord}: a patient-specific chart restriction can close
+     *       a chart to a provider who otherwise has demographic access, and the measurements are part of that
+     *       chart.</li>
+     * </ul>
+     * Each check judges the parsed number, never the raw parameter: {@code 0123} or {@code +123} reaches patient 123
+     * but has no patient-specific privilege row of its own, so checking its spelling would fall back to the general
+     * privilege of a caller whom {@code _demographic$123} refuses. A request without a session, or whose parameter is
+     * not a positive patient number, is refused before any rights lookup. Callers use the returned number for every
+     * lookup and for what they store, never the parameter again.
+     *
+     * @param rawDemographicNo the request parameter naming the patient
+     * @param privilege the access needed to the patient: {@link SecurityInfoManager#READ} for a read,
+     *                  {@link SecurityInfoManager#WRITE} for a save
+     * @return the patient number to read or store
+     * @throws SecurityException when there is no session, no valid patient number, or no such access to the patient,
+     *                           its measurements or its chart
+     */
+    private int requirePatientAccess(String rawDemographicNo, String privilege) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        int demographicNo;
+        try {
+            demographicNo = Integer.parseInt(rawDemographicNo);
+        } catch (NumberFormatException malformed) {
+            demographicNo = 0;
+        }
+        String patient = Integer.toString(demographicNo);
+        if (loggedInInfo == null || demographicNo <= 0
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", privilege, patient)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", privilege, patient)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+            throw new SecurityException("missing required sec object (_measurement)");
+        }
+        return demographicNo;
     }
 
     private void writeJson(String json) throws IOException {

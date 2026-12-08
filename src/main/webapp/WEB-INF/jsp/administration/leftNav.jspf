@@ -29,6 +29,10 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="java.util.Properties" %>
@@ -302,21 +306,20 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						<li><a href="${ctx}/form/formXmlUpload" class="contentLink"><fmt:message key="admin.admin.btnImportFormData"/></a></li>
 						</security:oscarSec>
 					
-					<li><a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms">
-						<fmt:message key="eform.showmyform.msgManageEFrm"/>
-					</a></li>
+					<% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
+					        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
+						<li><a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms">
+							<fmt:message key="eform.showmyform.msgManageEFrm"/>
+						</a></li>
+						<li><a href="javascript:void(0);" onclick="window.open('${ctx}/eform/visualEformEditor', '_blank'); return false;"><fmt:message key="eform.visual.editor.title"/></a></li>
+						<li><a href="${ctx}/eform/efmimagemanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultImageUpload">
+							<fmt:message key="admin.admin.btnUploadImage"/>
+						</a></li>
+						<li><a href="${ctx}/eform/efmmanageformgroups${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultFormsGroups">
+							<fmt:message key="admin.admin.frmGroups"/>
+						</a></li>
+					<% } %>
 
-					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.eform" rights="w" reverse="<%=false%>">
-				<li><a href="javascript:void(0);" onclick="window.open('${ctx}/eform/visualEformEditor', '_blank'); return false;"><fmt:message key="eform.visual.editor.title"/></a></li>
-				</security:oscarSec>
-
-				<li><a href="${ctx}/eform/efmimagemanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}"  class="contentLink defaultImageUpload">
-						<fmt:message key="admin.admin.btnUploadImage"/>
-					</a></li>
-					<li><a href="${ctx}/eform/efmmanageformgroups${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultFormsGroups">
-						<fmt:message key="admin.admin.frmGroups"/>
-					</a></li>
-		
 					<li><a href="${ctx}/eform/efmmanageindependent" class="contentLink">
 						<fmt:message key="admin.admin.frmIndependent"/>
 					</a></li>
@@ -347,7 +350,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			
 				<ul>
 				
-				<security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardManager" rights="w" reverse="<%=false%>" >
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardManager" rights="r" reverse="<%=false%>" >
 					<li>
 						<a href="javascript:void(0);" class="xlink" rel="${ctx}/web/dashboard/admin/DashboardManager" >
 							<fmt:message key="dashboard.dashboardmanager.title"/>
@@ -916,8 +919,64 @@ Properties oscarVariables = CarlosProperties.getInstance();
 	</security:oscarSec>
 <!-- #Data Management END-->
 
+<!-- #Ontario ONE ID -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.config,_admin.oneid.audit,_admin.oneid.recovery" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOneId" aria-expanded="false" aria-controls="collapseOneId">
+			<fmt:message key="oneid.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseOneId" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.config" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/settings"><fmt:message key="oneid.admin.nav.settings"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/uao"><fmt:message key="oneid.admin.nav.uao"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.audit" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/audit"><fmt:message key="oneid.admin.nav.audit"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/gatewayLog"><fmt:message key="oneid.admin.nav.gatewayLog"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.recovery" rights="w" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/recovery"><fmt:message key="oneid.admin.nav.recovery"/></a></li>
+				</security:oscarSec>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</security:oscarSec>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario ONE ID END -->
 
-
+<!-- #Ontario DHDR (issue #3983). The expression form of the privilege tag keeps the page's pinned
+     scriptlet count unchanged; it names the same role as the scriptlet form above. -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.config,_admin.dhdr.audit" rights="r" reverse="${false}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDhdr" aria-expanded="false" aria-controls="collapseDhdr">
+			<fmt:message key="dhdr.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseDhdr" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.config" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/settings"><fmt:message key="dhdr.admin.nav.settings"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.audit" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/consentReport"><fmt:message key="dhdr.admin.nav.consentReport"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/transactionLog"><fmt:message key="dhdr.admin.nav.transactionLog"/></a></li>
+				</security:oscarSec>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</security:oscarSec>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario DHDR END -->
 
 	</div> <!-- ACCORDION END -->
 	

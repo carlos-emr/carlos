@@ -1,0 +1,65 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "26ec9d71cabce217058983fcdc6dc29671ee9b90",
+  "baselineLane": "Java 25 medication import, archive, REST, prescribing, pharmacy message, medication-history PDF and persistence tests. All 3537 cases across 54 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "e3d1bfaf57f4f8d197afa61185c63d1549e04f84f2d16c0b7dd8d61849919a51",
+  "baselineSourceTree": "fa190ad8c793f510e2e5bd5c246001a8f8c98c4d",
+  "baselineTestSourceTree": "4442094c0c3fe10185ae1874712292114ac463c4",
+  "comparisonSha256": "847d5f61eeb02c1ea91a40ec09a84f5191f880861f26f2ec7d52144b39cbceaa",
+  "exclusions": {},
+  "executionDataSha256": "1e46fdc9d03eca18637a80686ec9027dbb5f6426e51675975ffdccae70a22291",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "297a9861943720aa63dbc261d7a29c303ed9078a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "branches": 96.19952494061758,
+      "instructions": 99.82888432580424,
+      "lines": 100.0,
+      "sourceBlob": "dcdd457e49faf6162eec8b32051237e833f5f064"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "previousEvidenceSha256": "83fca99206ae8d4c92ddc77bbff3bb679084ffe26df894f887b1808b38bb335a",
+      "previousSourceBlob": "32ed4b9ac442dc490dbc7e1a563f80176ad70ae9",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "14f0a5908b0cb6afdf3c7540b25ae22c6bfea957",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "fa190ad8c793f510e2e5bd5c246001a8f8c98c4d",
+  "verificationInputs": [
+    {
+      "name": "Legacy strength projection and ingredient evidence, activity units, bounded favourite supply, historical chart snapshots and atomic UTF-8 storage boundary refusals",
+      "selectedProductionClassCount": 4,
+      "selectedProductionClassSetSha256": "0314cff9d9e8c08abe4d67c571cedf2ff2695b04f30c53f40e1a8d56db0a8399",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3537
+      },
+      "surefireReportSetSha256": "97a1b89d12df3be3222cd2edbd6d281cc770be49b52934c0d3dfc0160d71367e",
+      "surefireXmlFiles": 54
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}
