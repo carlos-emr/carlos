@@ -27,6 +27,7 @@ import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.ArrayList;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -65,6 +66,15 @@ public class BillingClaimSubmissionService {
     private static final String PAYMENT_METHOD_PARAMETER = "payMethod";
     private static final String DISCOUNT_PARAMETER = "discount";
     private static final String TOTAL_PAYMENT_PARAMETER = "total_payment";
+    /**
+     * Review-page actions that save the upfront payment typed on the review page
+     * as the invoice's paid total. OSCAR 19 keyed this on the clicked button's
+     * label ({@code submit=Save}, ...); the review page now names the action in
+     * {@code billingAction}, and its buttons post no {@code submit} (the only
+     * {@code submit} that arrives is the bill page's echoed "Next"). Settle &amp; Print
+     * derives the paid total from the items instead ({@code settlePrivateInvoice}).
+     */
+    private static final Set<String> UPFRONT_PAYMENT_ACTIONS = Set.of("SAVE", "SAVE_ADD_ANOTHER", "SAVE_PRINT");
     private static final String TOTAL_DISCOUNT_PARAMETER = "total_discount";
     private static final String TOTAL_PARAMETER = "total";
 
@@ -435,7 +445,8 @@ public class BillingClaimSubmissionService {
         String paid = "";
         if (submit.equalsIgnoreCase("Settle")) {
             paid = val.getParameter(TOTAL_PARAMETER);
-        } else if (submit.equalsIgnoreCase("Save & Print Invoice")
+        } else if (UPFRONT_PAYMENT_ACTIONS.contains(getDefaultSpace(val.getParameter("billingAction")))
+                || submit.equalsIgnoreCase("Save & Print Invoice")
                 || submit.equalsIgnoreCase("Settle & Print Invoice")
                 || submit.equalsIgnoreCase("Save")
                 || submit.equalsIgnoreCase("Save & Add Another Bill")) {

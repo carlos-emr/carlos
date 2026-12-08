@@ -35,6 +35,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -170,6 +172,34 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         var submission = service.getSubmission(request);
         assertThat(submission.header().getStatus()).isEqualTo("P");
         assertThat(submission.items()).extracting(BillingClaimItemDto::getPaid).containsExactly("0.00", "0.00");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SAVE", "SAVE_ADD_ANOTHER", "SAVE_PRINT"})
+    void shouldRecordUpfrontPaymentAsPaid_whenReviewActionSaves(String billingAction) {
+        // The review page posts billingAction; the only "submit" that arrives is the
+        // bill page's echoed Next button, which names no save action (#6935).
+        MockHttpServletRequest request = standardBillingRequest("PAT", "Next");
+        request.setParameter("billingAction", billingAction);
+        request.setParameter("total_payment", "25.00");
+        request.setParameter("totalItem", "0");
+
+        ArrayList claim = service.getBillingClaimObj(request);
+
+        BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
+        assertThat(header.getPaid()).isEqualTo("25.00");
+        assertThat(header.getStatus()).isEqualTo("P");
+    }
+
+    @Test
+    void shouldLeavePaidBlank_whenNoSaveActionIsPosted() {
+        MockHttpServletRequest request = standardBillingRequest("PAT", "Next");
+        request.setParameter("total_payment", "25.00");
+        request.setParameter("totalItem", "0");
+
+        ArrayList claim = service.getBillingClaimObj(request);
+
+        assertThat(((BillingClaimHeaderDto) claim.get(0)).getPaid()).isEmpty();
     }
 
     @Test
