@@ -425,11 +425,15 @@ class AiReviewedDocumentSummaryActionUnitTest {
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewDiscarded", AUDIT, "11", 7, "documentId=11"));
         audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewRevised"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
     }
-    @Test void shouldNameTheClinicMachineOnTheGenerateRowOnly_whenTheClinicAgentIsUsed() throws Exception {
+    @Test void shouldNameTheClinicMachineOnTheSummarizeRowOnly_whenTheClinicAgentIsUsed() throws Exception {
         String sentTo = "upstream=clinic-ai,model=FAKE-model@0123456789ab,server_key=abcdef012345";
         action = new AiReviewedDocumentSummary2Action(context, generator, "FAKE-model@r1", () -> sentTo);
         var review = generate();
-        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11," + sentTo));
+        // The row written when the document goes to the model names where it went; the admitted request does not.
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewSummarize", AUDIT, "11", 7, "documentId=11," + sentTo));
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewGenerate"), anyString(), anyString(),
+                nullable(Integer.class), contains("clinic-ai")), never());
         approve(review);
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewApproved", AUDIT, "11", 7, "documentId=11"));
     }
@@ -746,6 +750,19 @@ class AiReviewedDocumentSummaryActionUnitTest {
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));
         audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewSummarize"), anyString(), anyString(),
                 nullable(Integer.class), anyString()), never());
+    }
+
+    @Test void shouldNameNoClinicMachine_whenAPreparedDraftIsUsed() throws Exception {
+        // The background preparation sent the document earlier; this request sends nothing, so no row may say it did.
+        String sentTo = "upstream=clinic-ai,model=FAKE-model@0123456789ab,server_key=abcdef012345";
+        when(generator.savedSummaryKey(eq(11), anyString(), eq("en"))).thenReturn(java.util.Optional.of(PREPARED_KEY));
+        action = new AiReviewedDocumentSummary2Action(context, generator, "FAKE-model@r1", () -> sentTo, saved, preparation, () -> true);
+        when(saved.findCurrent(actor, PREPARED_KEY, java.util.EnumSet.of(Origin.SCHEDULED))).thenReturn(java.util.Optional.of(preparedRow()));
+        generate();
+        verify(generator, never()).summarize(anyString());
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));
+        audit.verify(() -> LogAction.addLogSynchronous(any(), anyString(), anyString(), anyString(), nullable(Integer.class),
+                contains("clinic-ai")), never());
     }
 
     @Test void shouldNameTheScheduledDraftOnTheApprovalRow_whenTheReviewStartedFromAPreparedSummary() throws Exception {
