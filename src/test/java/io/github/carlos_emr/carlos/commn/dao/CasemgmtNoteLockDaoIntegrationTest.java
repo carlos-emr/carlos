@@ -251,7 +251,7 @@ class CasemgmtNoteLockDaoIntegrationTest {
         try (var em = factory.createEntityManager()) {
             em.getTransaction().begin();
             for (Long id : new Long[] {stale, atCutoff, undated, misdated}) {
-                assertThat(dao(em).claimIdle(id, cutoff, ahead, "2002", "192.0.2.7", "next-session", now)).isEqualTo(1);
+                assertThat(dao(em).claimIdle(id, 42L, cutoff, ahead, "2002", "192.0.2.7", "next-session", now)).isEqualTo(1);
             }
             em.getTransaction().commit();
         }
@@ -276,9 +276,9 @@ class CasemgmtNoteLockDaoIntegrationTest {
         Long liveAhead = seed("1001", 2, 42, "live-session", ahead);
         try (var em = factory.createEntityManager()) {
             em.getTransaction().begin();
-            assertThat(dao(em).claimIdle(live, cutoff, ahead, "2002", "192.0.2.7", "next-session", now)).isZero();
-            assertThat(dao(em).claimIdle(liveAhead, cutoff, ahead, "2002", "192.0.2.7", "next-session", now)).isZero();
-            assertThat(dao(em).claimIdle(liveAhead + 1_000L, cutoff, ahead, "2002", "192.0.2.7", "next-session", now))
+            assertThat(dao(em).claimIdle(live, 42L, cutoff, ahead, "2002", "192.0.2.7", "next-session", now)).isZero();
+            assertThat(dao(em).claimIdle(liveAhead, 42L, cutoff, ahead, "2002", "192.0.2.7", "next-session", now)).isZero();
+            assertThat(dao(em).claimIdle(liveAhead + 1_000L, 42L, cutoff, ahead, "2002", "192.0.2.7", "next-session", now))
                     .isZero();
             em.getTransaction().commit();
         }
@@ -288,6 +288,30 @@ class CasemgmtNoteLockDaoIntegrationTest {
         assertThat(lock.getLockAcquired()).hasSameTimeAs(renewed);
         assertThat(stored(liveAhead).getSessionId()).isEqualTo("live-session");
         assertThat(stored(liveAhead).getLockAcquired()).hasSameTimeAs(ahead);
+    }
+
+    /**
+     * A save that outlasted the lease commits while a takeover waits on the row, and points the
+     * lock at the revision it stored. The takeover asked for the earlier note, so it must not be
+     * handed a lock on another one.
+     */
+    @Test
+    void shouldLeaveTheLockWithItsHolder_whenItNowNamesAnotherNote() {
+        Date cutoff = new Date(1_800_000_000_000L);
+        Date now = new Date(cutoff.getTime() + 300_000L);
+        Date ahead = new Date(now.getTime() + 300_000L);
+        Date idle = new Date(cutoff.getTime() - 1_000L);
+        Long id = seed("1001", 1, 43, "saving-window", idle);
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).claimIdle(id, 42L, cutoff, ahead, "2002", "192.0.2.7", "next-session", now)).isZero();
+            em.getTransaction().commit();
+        }
+        CasemgmtNoteLock kept = stored(id);
+        assertThat(kept.getProviderNo()).isEqualTo("1001");
+        assertThat(kept.getSessionId()).isEqualTo("saving-window");
+        assertThat(kept.getNoteId()).isEqualTo(43L);
+        assertThat(kept.getLockAcquired()).hasSameTimeAs(idle);
     }
 
     @Test
@@ -358,7 +382,7 @@ class CasemgmtNoteLockDaoIntegrationTest {
         CasemgmtNoteLock read = stored(id);
         try (var em = factory.createEntityManager()) {
             em.getTransaction().begin();
-            assertThat(dao(em).claimIdle(id, cutoff, new Date(now.getTime() + 300_000L), "2002", "192.0.2.8",
+            assertThat(dao(em).claimIdle(id, 42L, cutoff, new Date(now.getTime() + 300_000L), "2002", "192.0.2.8",
                     "their-window", now)).isEqualTo(1);
             em.getTransaction().commit();
         }
@@ -413,7 +437,7 @@ class CasemgmtNoteLockDaoIntegrationTest {
         Long id = seed("1001", 1, 42, "first-window", new Date(cutoff.getTime() - 1_000L));
         try (var em = factory.createEntityManager()) {
             em.getTransaction().begin();
-            assertThat(dao(em).claimIdle(id, cutoff, new Date(now.getTime() + 300_000L), "2002", "192.0.2.8",
+            assertThat(dao(em).claimIdle(id, 42L, cutoff, new Date(now.getTime() + 300_000L), "2002", "192.0.2.8",
                     "their-window", now)).isEqualTo(1);
             em.getTransaction().commit();
         }

@@ -54,9 +54,11 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   `CaseManagementManager.saveWithOwnedNoteLock`: the lock row is read for update first, then
   the note is stored, then the row is pointed at the new revision
   (`CasemgmtNoteLockDao.pointAtRevision`), all in one transaction. A takeover of an idle lock
-  that arrives while the save is running waits for the commit; one that got in first ends the
-  save before it writes anything, and the editor is told as for any displaced window. Draft
-  saves use the same check (`replaceTmpSaveWithOwnedLock`).
+  that arrives while the save is running waits for the commit, and then changes nothing:
+  `claimIdle` also names the note the lock was read with, and the row now names the stored
+  revision, so the other editor looks again for the note they asked for. One that got in first
+  ends the save before it writes anything, and the editor is told as for any displaced window.
+  Draft saves use the same check (`replaceTmpSaveWithOwnedLock`).
 - **A lock row is never written whole.** Renewing, moving a note to another window of the same
   provider (`moveToSession`) and advancing to a saved revision are single conditional
   `UPDATE`s that name the provider and session the row was read with, like `claimIdle`. A
