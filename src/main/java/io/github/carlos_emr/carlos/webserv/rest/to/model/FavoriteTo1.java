@@ -54,6 +54,16 @@ public class FavoriteTo1 implements Serializable {
     private String regionalIdentifier;
 
     private Integer providerNo;
+    @jakarta.xml.bind.annotation.XmlTransient
+    private String providerIdentifier;
+
+    /** Exact owner identifier when the legacy integer cannot represent its spelling. */
+    @jakarta.xml.bind.annotation.XmlElement
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public String getProviderIdentifier() {
+        return providerNo != null && providerNo.toString().equals(providerIdentifier) ? null : providerIdentifier;
+    }
+    public void setProviderIdentifier(String providerIdentifier) { this.providerIdentifier = providerIdentifier; }
 
     private float takeMin;
 
@@ -62,6 +72,13 @@ public class FavoriteTo1 implements Serializable {
     private String frequency;
 
     private Integer duration;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String durationText;
+
+    /** Exact recorded course on detailed reads; the legacy duration can express only whole numbers. */
+    public String getDurationText() { return durationText; }
+    public void setDurationText(String durationText) { this.durationText = durationText; }
 
     private String durationUnit;
 
@@ -88,6 +105,12 @@ public class FavoriteTo1 implements Serializable {
     private Boolean longTerm;
 
     private Boolean noSubstitutions;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private MedicationDetails medicationDetails;
+
+    public MedicationDetails getMedicationDetails() { return medicationDetails; }
+    public void setMedicationDetails(MedicationDetails medicationDetails) { this.medicationDetails = medicationDetails; }
 
     public Integer getId() {
         return favoriteId;
@@ -178,6 +201,7 @@ public class FavoriteTo1 implements Serializable {
         this.frequency = frequency;
     }
 
+    /** Returns the legacy whole-number course, or null when the stored course cannot be expressed as an integer. */
     public Integer getDuration() {
         return duration;
     }
@@ -282,6 +306,7 @@ public class FavoriteTo1 implements Serializable {
         this.noSubstitutions = noSubstitutions;
     }
 
+    /** Returns the legacy whole-number quantity, or null when the stored quantity cannot be expressed as an integer. */
     public Integer getQuantity() {
         return quantity;
     }

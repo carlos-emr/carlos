@@ -170,8 +170,8 @@ class CaseManagementEntryNoteLockJspRegressionTest {
 
     @Test
     void shouldUseEachIssueDescription_asItsCheckboxLabel() {
-        assertThat(page).contains("id=\"note-issue-select-${status.index}\"",
-                "<label for=\"note-issue-select-${status.index}\">${carlos:forHtmlContent(cbb.issueDisplay.description)}</label>",
+        assertThat(page).contains("id=\"issue-check-${status.index}\"",
+                "<label for=\"issue-check-${status.index}\">${carlos:forHtmlContent(cbb.issueDisplay.description)}</label>",
                 "value=\"${carlos:forHtmlAttribute(cbb.issueDisplay.role)}\"");
         assertThat(page).doesNotContain(">${cbb.issueDisplay.description}<", "value=\"${cbb.issueDisplay.role}\"");
     }

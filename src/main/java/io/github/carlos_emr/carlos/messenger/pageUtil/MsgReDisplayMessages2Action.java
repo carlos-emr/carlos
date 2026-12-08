@@ -87,7 +87,23 @@ public class MsgReDisplayMessages2Action extends ActionSupport {
     /**
      * Security manager for enforcing write permissions on messaging operations.
      */
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MsgReDisplayMessages2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public MsgReDisplayMessages2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Executes the bulk message operation for selected messages.
@@ -100,8 +116,7 @@ public class MsgReDisplayMessages2Action extends ActionSupport {
      *   <li>Returns success to redisplay the updated message list</li>
      * </ol>
      * 
-     * @return String SUCCESS constant to redisplay the message list, or {@code null}
-     *         if the response was redirected (e.g., session timeout redirect to index)
+     * @return SUCCESS to redisplay the message list, or NONE if the action handled the response
      * @throws IOException if there's an I/O error during redirect
      * @throws ServletException if there's a servlet processing error
      * @throws SecurityException if user lacks "_msg" write permissions, or if the session
@@ -109,7 +124,13 @@ public class MsgReDisplayMessages2Action extends ActionSupport {
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    @Override
     public String execute() throws IOException, ServletException {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
 
         // Validate session and permissions
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -127,7 +148,7 @@ public class MsgReDisplayMessages2Action extends ActionSupport {
         if (bean == null) {
             MiscUtils.getLogger().warn("MsgSessionBean is null in MsgReDisplayMessages2Action; redirecting to login.");
             response.sendRedirect(request.getContextPath() + "/index");
-            return null;
+            return NONE;
         }
 
         // Defensive check: verify the session bean's provider matches the logged-in user.

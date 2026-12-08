@@ -64,19 +64,32 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>OWASP ASVS 4.0 §11.1.4 — Rate limiting on authentication endpoints</li>
  * </ul>
  *
- * <p><strong>Configuration</strong> (via {@code carlos.properties}):</p>
+ * <p><strong>Configuration</strong> (via {@code carlos.properties}). The shipped file enforces
+ * rate limiting with the values below. In parentheses is what this filter uses instead when a key
+ * is missing or its value is unusable:</p>
  * <ul>
- *   <li>{@code WAF_RATE_LIMIT_ENABLED} — master toggle (default: false)</li>
+ *   <li>{@code WAF_RATE_LIMIT_ENABLED} — master toggle; only {@code true}, {@code yes} or
+ *       {@code on}, in any letter case, turn it on (shipped: true; missing or any other value:
+ *       off)</li>
  *   <li>{@code WAF_RATE_LIMIT_MODE} — {@code enforce} (block with 429) or {@code detect}
- *       (log only, default: detect)</li>
- *   <li>{@code WAF_RATE_LIMIT_DEFAULT_REQUESTS} — global requests per window (default: 100)</li>
- *   <li>{@code WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS} — global window duration (default: 60)</li>
+ *       (log only), in any letter case (shipped: enforce; missing, blank or any other value:
+ *       detect, with a warning for an unrecognised value)</li>
+ *   <li>{@code WAF_RATE_LIMIT_DEFAULT_REQUESTS} — global requests per window (shipped: 3000;
+ *       missing, blank, not an integer or not positive: 100)</li>
+ *   <li>{@code WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS} — global window duration (shipped: 60;
+ *       same rule, falls back to 60)</li>
  *   <li>{@code WAF_RATE_LIMIT_PATHS} — comma-separated path-specific tiers, format:
- *       {@code /login=10/60,/ws/=200/60} (prefix matching)</li>
+ *       {@code /login=30/60,/ws/=1200/60} (a path ending in "/" matches as a prefix). An entry
+ *       that does not parse or holds a number that is not positive is skipped with a warning; a
+ *       missing key means no path tiers.</li>
+ *   <li>{@code WAF_RATE_LIMIT_INDEPENDENT_PATHS} — comma-separated tiers, each named exactly as in
+ *       {@code WAF_RATE_LIMIT_PATHS}, whose requests are counted on that tier alone and neither use
+ *       nor wait for the global counter (shipped: {@code /ws/rs/soapTokens}; missing: none). An
+ *       entry that is not a tier is skipped with a warning.</li>
  *   <li>{@code WAF_RATE_LIMIT_EXEMPT_IPS} — comma-separated IPs exempt from limiting
- *       (default: loopback addresses)</li>
+ *       (missing: loopback addresses; present but empty: no exemptions)</li>
  *   <li>{@code WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS} — stale counter eviction interval
- *       (default: 300)</li>
+ *       (shipped: 300; same rule as the other numbers, falls back to 300)</li>
  * </ul>
  *
  * <p><strong>Thread Safety:</strong> Counter storage uses {@link ConcurrentHashMap} for
@@ -122,6 +135,13 @@ public final class RateLimitFilter implements Filter {
      * Checked before the global default. More specific paths take precedence.
      */
     private Map<String, RateConfig> pathRates;
+
+    /**
+     * Path tiers counted on their own counter alone, not also on the global counter
+     * (WAF_RATE_LIMIT_INDEPENDENT_PATHS). Holds only keys of {@link #pathRates}, so every path
+     * here keeps a limit of its own.
+     */
+    private Set<String> independentPaths = Collections.emptySet();
 
     /** Set of client IP addresses that are exempt from rate limiting. */
     private Set<String> exemptIps;
@@ -196,6 +216,7 @@ public final class RateLimitFilter implements Filter {
 
         String pathsConfig = props.getProperty("WAF_RATE_LIMIT_PATHS");
         pathRates = parsePathRates(pathsConfig != null ? pathsConfig : "");
+        independentPaths = parseIndependentPaths(props.getProperty("WAF_RATE_LIMIT_INDEPENDENT_PATHS"), pathRates);
 
         String exemptConfig = props.getProperty("WAF_RATE_LIMIT_EXEMPT_IPS");
         // Both ::1 and 0:0:0:0:0:0:0:1 represent IPv6 loopback — both are included because
@@ -215,10 +236,10 @@ public final class RateLimitFilter implements Filter {
         cleanupScheduler.scheduleAtFixedRate(
                 this::evictStaleCounters, cleanupInterval, cleanupInterval, TimeUnit.SECONDS);
 
-        logger.info("Rate limit filter: mode={}, default={}/{}, paths={}, exempt-ips={}",
+        logger.info("Rate limit filter: mode={}, default={}/{}, paths={}, independent-paths={}, exempt-ips={}",
                 enforcing ? "enforce" : "detect",
                 defaultRequests, defaultWindowSeconds,
-                pathRates.size(), exemptIps.size());
+                pathRates.size(), independentPaths.size(), exemptIps.size());
     }
 
     /**
@@ -229,9 +250,10 @@ public final class RateLimitFilter implements Filter {
      *   <li>If disabled, pass through immediately.</li>
      *   <li>Extract client IP from {@code request.getRemoteAddr()}.</li>
      *   <li>If IP is in the exempt list, pass through.</li>
-     *   <li>Increment the global counter first and, if a path-specific rule matches, increment
-     *       that counter as well (defense-in-depth — both are always checked); if either limit
-     *       is exceeded, log and (in enforce mode) send 429.</li>
+     *   <li>Find the most specific path tier. Unless that tier is independent, increment the
+     *       global counter first; then, if a tier matched, increment its counter as well
+     *       (defense-in-depth — both are checked for every tier that is not independent). If a
+     *       limit is exceeded, log and (in enforce mode) send 429.</li>
      * </ol>
      *
      * <p>Logs retain IP, rule category and numeric limits; request/configured paths and parameter values are omitted.</p>
@@ -267,61 +289,72 @@ public final class RateLimitFilter implements Filter {
             return;
         }
 
-        String requestUri = httpRequest.getRequestURI();
-        String contextPath = httpRequest.getContextPath();
-        // Strip context path for path matching
-        String path = (contextPath != null && !contextPath.isEmpty() && requestUri.startsWith(contextPath))
-                ? requestUri.substring(contextPath.length())
-                : requestUri;
+        // Match tiers against the path the container will run, not the raw URI: Tomcat decodes and
+        // normalises the path, so /%6cogin, //login and /./login all run /login and must count
+        // against the /login tier.
+        String path = ContainerRequestPath.of(httpRequest);
+        String matchedPath = findMatchingPath(path);
 
-        // Check global counter
-        FixedWindowCounter globalCounter =
-                counterFor(clientIp, defaultRequests, defaultWindowSeconds * 1000L, "global");
-
-        boolean globalAllowed = globalCounter.tryAcquire();
-
-        if (!globalAllowed) {
-            long retryAfterSeconds = globalCounter.retryAfterSeconds();
-            if (enforcing) {
-                logger.warn("RATE BLOCK: ip={} rule=rate-limit-global", LogSafe.sanitize(clientIp));
-                if (!httpResponse.isCommitted()) {
-                    httpResponse.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
-                    httpResponse.sendError(429, "Too Many Requests");
-                }
+        // An independent tier is counted on its own counter alone. The address's global allowance
+        // is shared with all its other traffic (static assets included, and a stolen SOAP token's
+        // flood), so if it also applied here, that traffic could refuse the one request meant to
+        // stop the flood: revoking the token. The tier's own limit still bounds a flood aimed at
+        // the route itself.
+        if (matchedPath == null || !independentPaths.contains(matchedPath)) {
+            FixedWindowCounter globalCounter =
+                    counterFor(clientIp, defaultRequests, defaultWindowSeconds * 1000L, "global");
+            if (refused(globalCounter, null, clientIp, httpResponse)) {
                 return;
-            } else {
-                logger.warn("RATE DETECT: ip={} rule=rate-limit-global", LogSafe.sanitize(clientIp));
             }
         }
 
-        // Check path-specific counter (defense-in-depth: count against both global and path)
-        String matchedPath = findMatchingPath(path);
+        // Check path-specific counter (defense-in-depth: every other tier is counted against both
+        // the global counter and its own)
         if (matchedPath != null) {
             RateConfig pathConfig = pathRates.get(matchedPath);
             String counterKey = clientIp + "|" + matchedPath;
             FixedWindowCounter pathCounter = counterFor(
                     counterKey, pathConfig.requests, pathConfig.windowSeconds * 1000L, "path:" + matchedPath);
-
-            boolean pathAllowed = pathCounter.tryAcquire();
-
-            if (!pathAllowed) {
-                long retryAfterSeconds = pathCounter.retryAfterSeconds();
-                if (enforcing) {
-                    logger.warn("RATE BLOCK: ip={} rule=rate-limit-path limit={} windowSeconds={}",
-                            LogSafe.sanitize(clientIp), LogSafe.sanitizeObject(pathConfig.requests), LogSafe.sanitizeObject(pathConfig.windowSeconds));
-                    if (!httpResponse.isCommitted()) {
-                        httpResponse.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
-                        httpResponse.sendError(429, "Too Many Requests");
-                    }
-                    return;
-                } else {
-                    logger.warn("RATE DETECT: ip={} rule=rate-limit-path limit={} windowSeconds={}",
-                            LogSafe.sanitize(clientIp), LogSafe.sanitizeObject(pathConfig.requests), LogSafe.sanitizeObject(pathConfig.windowSeconds));
-                }
+            if (refused(pathCounter, pathConfig, clientIp, httpResponse)) {
+                return;
             }
         }
 
         chain.doFilter(request, response);
+    }
+
+    /**
+     * Counts one request on {@code counter}. Over the limit, logs the event and, in enforce mode,
+     * answers 429 with {@code Retry-After}; detect mode only logs.
+     *
+     * @param counter    the counter to charge
+     * @param pathConfig the tier the counter belongs to, or {@code null} for the global counter
+     * @param clientIp   the client address, for the log line
+     * @param response   the response that carries the 429
+     * @return {@code true} when the request was refused and must not reach the chain
+     * @throws IOException if sending the 429 fails
+     */
+    private boolean refused(FixedWindowCounter counter, RateConfig pathConfig, String clientIp,
+            HttpServletResponse response) throws IOException {
+        if (counter.tryAcquire()) {
+            return false;
+        }
+        String event = enforcing ? "BLOCK" : "DETECT";
+        if (pathConfig == null) {
+            logger.warn("RATE {}: ip={} rule=rate-limit-global", event, LogSafe.sanitize(clientIp));
+        } else {
+            logger.warn("RATE {}: ip={} rule=rate-limit-path limit={} windowSeconds={}", event,
+                    LogSafe.sanitize(clientIp), LogSafe.sanitizeObject(pathConfig.requests),
+                    LogSafe.sanitizeObject(pathConfig.windowSeconds));
+        }
+        if (!enforcing) {
+            return false;
+        }
+        if (!response.isCommitted()) {
+            response.setHeader("Retry-After", String.valueOf(counter.retryAfterSeconds()));
+            response.sendError(429, "Too Many Requests");
+        }
+        return true;
     }
 
     private void warnIfForwardedAddressWasNotApplied(HttpServletRequest request, String clientIp) {
@@ -573,6 +606,32 @@ public final class RateLimitFilter implements Filter {
             }
         }
         return Collections.unmodifiableMap(result);
+    }
+
+    /**
+     * Parses {@code WAF_RATE_LIMIT_INDEPENDENT_PATHS}: the tiers counted on their own counter
+     * alone.
+     *
+     * <p>An entry must name a tier of {@code WAF_RATE_LIMIT_PATHS} exactly. One that does not is
+     * skipped with a warning, and the requests it names keep the global counter: otherwise an
+     * override that drops a tier would leave its route with no limit at all.</p>
+     *
+     * @param config    the raw configuration string, or {@code null} when the key is missing
+     * @param pathRates the parsed path tiers
+     * @return an unmodifiable set of tier keys, each present in {@code pathRates}
+     */
+    Set<String> parseIndependentPaths(String config, Map<String, RateConfig> pathRates) {
+        Set<String> result = new HashSet<>();
+        for (String entry : parseCsv(config)) {
+            if (pathRates.containsKey(entry)) {
+                result.add(entry);
+            } else {
+                logger.warn("Rate limit: WAF_RATE_LIMIT_INDEPENDENT_PATHS entry '{}' is not a tier in "
+                        + "WAF_RATE_LIMIT_PATHS; skipping it, so its requests keep the global counter",
+                        LogSafe.sanitize(entry));
+            }
+        }
+        return Collections.unmodifiableSet(result);
     }
 
     /**

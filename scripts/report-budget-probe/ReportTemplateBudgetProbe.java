@@ -4,13 +4,11 @@ package io.github.carlos_emr.carlos.report.reportByTemplate;
 import java.lang.management.ManagementFactory;
 import java.sql.ResultSet;
 import java.sql.SQLTimeoutException;
-import java.util.List;
 
 import org.apache.commons.dbcp2.BasicDataSource;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
-import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Standalone, small-heap probe; requires a disposable MariaDB database with sequence tables. */
@@ -72,7 +70,7 @@ public final class ReportTemplateBudgetProbe {
         long started = System.nanoTime();
         String outcome;
         ReportResultBudget budget = new ReportResultBudget(limits);
-        try (ResultSet rs = LegacyJdbcQuery.getBoundedReportResultSet(new ParameterizedSql(sql, List.of()),
+        try (ResultSet rs = LegacyJdbcQuery.getBoundedReportResultSet(LegacyJdbcQuery.trustedReportSelectSql(sql),
                 limits.maxRows() + 1, System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(
                         scenario.contains("timeout") ? 1 : limits.timeoutSeconds()))) {
             if (scenario.equals("stream-timeout") && System.nanoTime() - started > 500_000_000L) {

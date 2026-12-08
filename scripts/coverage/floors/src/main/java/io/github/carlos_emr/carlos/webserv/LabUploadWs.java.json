@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/LabUploadWs.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 45.45454545454545,
+    "instructions": 45.45454545454545,
+    "branches": 100.0,
+    "sourceBlob": "7a3777b95204e3266a2261fe54a92c7c8b04c885"
+  },
+  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+}

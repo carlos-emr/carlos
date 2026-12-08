@@ -1,0 +1,226 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.service;
+
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdNotificationOutboxDao;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdNotificationOutbox;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Transactional account-holder security notification outbox protecting recipient addresses and
+ * notice payloads with {@code {ONEID1}} contextual authenticated encryption, idempotency keys,
+ * bounded exponential retry backoff, and {@code _admin.oneid.recovery} manual retry support.
+ *
+ * @since 2026-12-05
+ */
+public class OneIdNotificationOutboxService {
+
+    /** Status constants for {@code oneid_notification_outbox.status}. */
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_SENT = "SENT";
+    public static final String STATUS_EXHAUSTED = "EXHAUSTED";
+
+    /** Maximum automatic delivery attempts before transitioning to {@link #STATUS_EXHAUSTED}. */
+    public static final int MAX_AUTOMATIC_ATTEMPTS = 5;
+
+    /**
+     * Delivery adapter invoked by background processing to dispatch decrypted security notices.
+     */
+    @FunctionalInterface
+    public interface NotificationSender {
+        /**
+         * Sends a decrypted account-holder security notice.
+         *
+         * @param recipientEmail String verified clinician email or supervised channel destination
+         * @param eventType      String ONE ID security event type
+         * @param bodyText       String notice text (secret-free, PHI-free)
+         * @throws Exception on transient or permanent delivery failure
+         */
+        void send(String recipientEmail, String eventType, String bodyText) throws Exception;
+    }
+
+    private final OneIdNotificationOutboxDao outboxDao;
+    private final OneIdEnvelopeCipher cipher;
+    private final Clock clock;
+
+    /**
+     * Constructs the transactional outbox service.
+     *
+     * @param outboxDao OneIdNotificationOutboxDao outbox DAO
+     * @param cipher    OneIdEnvelopeCipher contextual {@code {ONEID1}} cipher
+     * @param clock     Clock injectable UTC clock
+     */
+    public OneIdNotificationOutboxService(
+            OneIdNotificationOutboxDao outboxDao,
+            OneIdEnvelopeCipher cipher,
+            Clock clock) {
+        this.outboxDao = Objects.requireNonNull(outboxDao, "outboxDao");
+        this.cipher = Objects.requireNonNull(cipher, "cipher");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * Enqueues a contextual-encrypted account-holder security notice idempotently inside the
+     * caller's active database transaction.
+     *
+     * @param deploymentId   String server-owned deployment id
+     * @param idempotencyKey String deterministic unique key preventing duplicate notices
+     * @param securityNo     Integer affected CARLOS {@code security_no}
+     * @param eventType      String event type ({@code ACCOUNT_LINKED}, {@code ACCOUNT_UNLINKED}, etc.)
+     * @param recipient      String verified notification email or supervised channel identifier
+     * @param payloadText    String non-secret notification body
+     * @return OneIdNotificationOutbox persisted (or existing idempotent) outbox row
+     */
+    @Transactional
+    public OneIdNotificationOutbox enqueueInTransaction(
+            String deploymentId,
+            String idempotencyKey,
+            Integer securityNo,
+            String eventType,
+            String recipient,
+            String payloadText) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException("Outbox idempotencyKey must not be blank");
+        }
+        if (recipient == null || recipient.isBlank() || payloadText == null || payloadText.isBlank()) {
+            throw new IllegalArgumentException("Outbox recipient and payload must not be blank");
+        }
+        var existing = outboxDao.findByIdempotencyKey(idempotencyKey);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        Instant now = clock.instant();
+        String ownerScope = "outbox:" + idempotencyKey;
+        OneIdCryptoContext recipientCtx = new OneIdCryptoContext(
+                deploymentId, "oneid_notification_outbox", ownerScope, "encrypted_recipient", "outbox_recipient");
+        OneIdCryptoContext payloadCtx = new OneIdCryptoContext(
+                deploymentId, "oneid_notification_outbox", ownerScope, "encrypted_payload", "outbox_payload");
+
+        OneIdNotificationOutbox row = new OneIdNotificationOutbox();
+        row.setDeploymentId(OneIdExactBytes.toUtf8Bytes(deploymentId));
+        row.setIdempotencyKey(idempotencyKey);
+        row.setSecurityNo(securityNo);
+        row.setEventType(eventType);
+        row.setStatus(STATUS_PENDING);
+        row.setEncryptedRecipient(cipher.seal(recipientCtx, recipient.trim()));
+        row.setEncryptedPayload(cipher.seal(payloadCtx, payloadText));
+        row.setAttemptCount(0);
+        row.setNextRetryAt(now);
+        row.setCreatedAt(now);
+        row.setUpdatedAt(now);
+        outboxDao.persist(row);
+        return row;
+    }
+
+    /** Bounded delivery claim lease duration before a crashed worker's row becomes re-claimable. */
+    public static final Duration DELIVERY_LEASE_DURATION = Duration.ofMinutes(5);
+
+    /**
+     * Delivers up to {@code batchLimit} due pending outbox notices via {@code sender}, atomically
+     * claiming each row before dispatch so overlapping workers never send duplicate notices.
+     *
+     * @param sender     NotificationSender delivery implementation
+     * @param batchLimit int maximum rows processed in this cycle
+     * @return int number of notifications successfully delivered
+     */
+    @Transactional
+    public int processDueDeliveries(NotificationSender sender, int batchLimit) {
+        Objects.requireNonNull(sender, "sender");
+        Instant now = clock.instant();
+        Instant leaseExpiresAt = now.plus(DELIVERY_LEASE_DURATION);
+        List<OneIdNotificationOutbox> due = outboxDao.findDueForDelivery(now, Math.max(1, batchLimit));
+        int delivered = 0;
+        for (OneIdNotificationOutbox row : due) {
+            if (row.getId() != null && outboxDao.claimForDelivery(row.getId(), now, leaseExpiresAt) == 0) {
+                continue;
+            }
+            String deploymentId = OneIdExactBytes.fromUtf8Bytes(row.getDeploymentId());
+            String ownerScope = "outbox:" + row.getIdempotencyKey();
+            OneIdCryptoContext recipientCtx = new OneIdCryptoContext(
+                    deploymentId, "oneid_notification_outbox", ownerScope, "encrypted_recipient", "outbox_recipient");
+            OneIdCryptoContext payloadCtx = new OneIdCryptoContext(
+                    deploymentId, "oneid_notification_outbox", ownerScope, "encrypted_payload", "outbox_payload");
+            try {
+                String recipient = cipher.open(recipientCtx, row.getEncryptedRecipient());
+                String payload = cipher.open(payloadCtx, row.getEncryptedPayload());
+                sender.send(recipient, row.getEventType(), payload);
+                row.setStatus(STATUS_SENT);
+                row.setAttemptCount(row.getAttemptCount() + 1);
+                row.setNextRetryAt(null);
+                row.setLastErrorCode(null);
+                row.setUpdatedAt(now);
+                outboxDao.merge(row);
+                delivered++;
+            } catch (Exception e) {
+                int attempts = row.getAttemptCount() + 1;
+                row.setAttemptCount(attempts);
+                row.setLastErrorCode(e.getClass().getSimpleName());
+                if (attempts >= MAX_AUTOMATIC_ATTEMPTS) {
+                    row.setStatus(STATUS_EXHAUSTED);
+                    row.setNextRetryAt(null);
+                } else {
+                    row.setStatus(STATUS_PENDING);
+                    long backoffMinutes = 1L << Math.min(attempts, 6);
+                    row.setNextRetryAt(now.plus(Duration.ofMinutes(backoffMinutes)));
+                }
+                row.setUpdatedAt(now);
+                outboxDao.merge(row);
+            }
+        }
+        return delivered;
+    }
+
+    /**
+     * Re-queues an {@link #STATUS_EXHAUSTED} notification for immediate retry (gated by
+     * {@code _admin.oneid.recovery} at the web action layer).
+     *
+     * @param outboxId Long outbox row primary key
+     * @return boolean {@code true} if the row existed and was re-queued
+     */
+    @Transactional
+    public boolean requeueExhaustedNotification(Long outboxId) {
+        if (outboxId == null) {
+            return false;
+        }
+        OneIdNotificationOutbox row = outboxDao.find(outboxId);
+        if (row == null || !STATUS_EXHAUSTED.equals(row.getStatus())) {
+            return false;
+        }
+        Instant now = clock.instant();
+        row.setStatus(STATUS_PENDING);
+        row.setAttemptCount(0);
+        row.setNextRetryAt(now);
+        row.setLastErrorCode(null);
+        row.setUpdatedAt(now);
+        outboxDao.merge(row);
+        return true;
+    }
+}

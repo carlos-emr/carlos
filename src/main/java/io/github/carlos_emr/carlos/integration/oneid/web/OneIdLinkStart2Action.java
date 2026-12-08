@@ -1,0 +1,215 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.web;
+
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
+import io.github.carlos_emr.carlos.managers.MfaManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import java.time.Clock;
+import java.time.Instant;
+
+/**
+ * {@code POST /oneId/linkStart} — Starts first-time Ontario ONE ID account linking from a fully
+ * authenticated local CARLOS session after fresh local credential re-authentication (password +
+ * MFA/PIN if enabled), stamping the session's re-authentication timestamp for the 5-minute
+ * {@code /oneId/linkConfirm} confirmation window (§6.1).
+ *
+ * @since 2026-12-05
+ */
+public final class OneIdLinkStart2Action extends OneIdActionSupport {
+
+    private static final long serialVersionUID = 1L;
+
+    /** Session attribute holding the UTC instant when local re-authentication succeeded. */
+    public static final String SESSION_LOCAL_REAUTH_AT = "oneIdLocalReauthAt";
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient SecurityManager securityManager;
+    private final transient MfaManager mfaManager;
+    private final transient OneIdFeatureAvailability availability;
+    private final transient OneIdAuthorizationFlowService authFlowService;
+    private final transient OneIdRateLimiter rateLimiter;
+    private final transient Clock clock;
+
+    private String localPassword;
+    private String pin;
+    private String mfaCode;
+
+    /**
+     * Default Struts constructor using lazy Spring resolution.
+     */
+    public OneIdLinkStart2Action() {
+        this(null, null, null, null, null, null, Clock.systemUTC());
+    }
+
+    OneIdLinkStart2Action(
+            SecurityInfoManager securityInfoManager,
+            SecurityManager securityManager,
+            MfaManager mfaManager,
+            OneIdFeatureAvailability availability,
+            OneIdAuthorizationFlowService authFlowService,
+            Clock clock) {
+        this(securityInfoManager, securityManager, mfaManager, availability, authFlowService, null, clock);
+    }
+
+    OneIdLinkStart2Action(
+            SecurityInfoManager securityInfoManager,
+            SecurityManager securityManager,
+            MfaManager mfaManager,
+            OneIdFeatureAvailability availability,
+            OneIdAuthorizationFlowService authFlowService,
+            OneIdRateLimiter rateLimiter,
+            Clock clock) {
+        this.securityInfoManager = securityInfoManager;
+        this.securityManager = securityManager;
+        this.mfaManager = mfaManager;
+        this.availability = availability;
+        this.authFlowService = authFlowService;
+        this.rateLimiter = rateLimiter;
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    @StrutsParameter
+    public void setLocalPassword(String localPassword) {
+        this.localPassword = localPassword;
+    }
+
+    @StrutsParameter
+    public void setPin(String pin) {
+        this.pin = pin;
+    }
+
+    @StrutsParameter
+    public void setMfaCode(String mfaCode) {
+        this.mfaCode = mfaCode;
+    }
+
+    @Override
+    public String execute() throws Exception {
+        HttpServletRequest req = request();
+        HttpServletResponse resp = response();
+
+        if (!"POST".equalsIgnoreCase(req.getMethod())) {
+            return rejectMethod(resp, "POST");
+        }
+
+        SecurityInfoManager secMgr = resolveBean(securityInfoManager, SecurityInfoManager.class);
+        LoggedInInfo loggedInInfo = requirePrivilege(secMgr, req, OneIdPrivileges.USE, "w");
+
+        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
+        if (!avail.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, avail);
+        }
+
+        HttpSession session = req.getSession(false);
+        Security security = loggedInInfo.getLoggedInSecurity();
+        if (session == null
+                || security == null
+                || security.getSecurityNo() == null
+                || Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))
+                || session.getAttribute(SessionConstants.CURRENT_FACILITY) == null) {
+            return redirectToStatus(req, resp, "SESSION_NOT_READY", null);
+        }
+
+        // Enforce native + ONE ID lockout tracking on repeated link-start credential guesses.
+        SecurityManager pwdMgr = resolveBean(securityManager, SecurityManager.class);
+        MfaManager mfa = resolveBean(mfaManager, MfaManager.class);
+        OneIdRateLimiter limiter = resolveBean(rateLimiter, OneIdRateLimiter.class);
+        String remoteIp = resolveClientIp(req);
+        Instant now = clock.instant();
+
+        if ((limiter != null && limiter.isAccountLockedOut(security.getSecurityNo()))
+                || NativeLocalAuthBridge.isIpOrAccountBlocked(remoteIp, security.getUserName())) {
+            return redirectToStatus(req, resp, "ACCOUNT_OR_IP_LOCKED", null);
+        }
+
+        if (!NativeLocalAuthBridge.verifyLocalPassword(pwdMgr, security, localPassword)) {
+            return recordReauthFailureAndRedirect(req, resp, limiter, security, remoteIp);
+        }
+        if (NativeLocalAuthBridge.requiresPin(security, remoteIp)
+                && !NativeLocalAuthBridge.verifyLocalPin(pwdMgr, security, pin)) {
+            return recordReauthFailureAndRedirect(req, resp, limiter, security, remoteIp);
+        }
+        if (mfa != null && MfaManager.isOscarMfaEnabled() && Boolean.TRUE.equals(security.isUsingMfa())) {
+            String secret = mfa.getMfaSecret(security);
+            if (!NativeLocalAuthBridge.verifyTotpWithReplayGuard(security.getSecurityNo(), secret, mfaCode, now)) {
+                return recordReauthFailureAndRedirect(req, resp, limiter, security, remoteIp);
+            }
+        }
+
+        if (limiter != null) {
+            limiter.clearLocalProofFailures(security.getSecurityNo());
+        }
+        session.setAttribute(SESSION_LOCAL_REAUTH_AT, now);
+
+        OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+        if (flow == null) {
+            return sendUnavailable(resp, avail);
+        }
+
+        OneIdAuthorizationFlowService.LaunchOutcome outcome = flow.launchAuthorization(
+                req,
+                resp,
+                OneIdAuthorizationFlowService.FLOW_LINK,
+                security.getSecurityNo(),
+                loggedInInfo.getLoggedInProviderNo(),
+                OneIdReturnDestination.ONEID_LINK_CONFIRM,
+                null,
+                remoteIp);
+
+        if (!outcome.launched()) {
+            if ("ONEID_UNAVAILABLE".equals(outcome.reasonCode())
+                    || "IDENTITY_FLOWS_DISABLED".equals(outcome.reasonCode())) {
+                return sendUnavailable(resp, avail);
+            }
+            return redirectToStatus(req, resp, outcome.reasonCode(), outcome.supportRef());
+        }
+        return redirectSeeOther(resp, outcome.authorizeRedirectUrl());
+    }
+
+    private String recordReauthFailureAndRedirect(
+            HttpServletRequest req,
+            HttpServletResponse resp,
+            OneIdRateLimiter limiter,
+            Security security,
+            String remoteIp) {
+        NativeLocalAuthBridge.recordFailedAttempt(remoteIp, security.getUserName());
+        int failures = limiter != null ? limiter.recordLocalProofFailure(security.getSecurityNo()) : 0;
+        boolean locked = failures >= OneIdRateLimiter.MAX_LOCAL_PROOF_FAILURES
+                || NativeLocalAuthBridge.isIpOrAccountBlocked(remoteIp, security.getUserName());
+        return redirectToStatus(req, resp, locked ? "ACCOUNT_OR_IP_LOCKED" : "REAUTH_REQUIRED", null);
+    }
+}

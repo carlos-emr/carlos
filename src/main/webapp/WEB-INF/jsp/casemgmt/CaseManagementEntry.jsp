@@ -524,8 +524,12 @@
         </c:if>
         <input type="hidden" name="addIssue" value="null"/>
         <%-- Patient issue (casemgmt_issue id) a Delete or Change Issue button targets; never a row position (#6090). --%>
-        <input type="hidden" name="caseIssueId" value=""/>
         <input type="hidden" name="issueSelectionById" value="true"/>
+        <input type="hidden" name="renderedIssueIdentity" value=""/>
+        <c:forEach var="renderedIssue" items="${caseManagementEntryForm.issueCheckList}">
+            <input type="hidden" name="renderedIssueIdentity"
+                   value="${carlos:forHtmlAttribute(renderedIssue.issue.id)}:${carlos:forHtmlAttribute(renderedIssue.issue.issue_id)}"/>
+        </c:forEach>
 
         <b><fmt:message key="casemanagementEntry.clientname"/>
             <I>
@@ -585,15 +589,15 @@
 
         <tr style="background-color: ${counter % 2 == 0 ? '#EEEEFF' : 'white'}; text-align: center;">
             <td>
-                <input type="checkbox" name="${cbb.issue.id > 0 ? 'selectedCaseIssueId' : 'selectedCatalogIssueId'}"
-                       id="note-issue-select-${status.index}"
+                <input type="checkbox" id="issue-check-${status.index}" name="${cbb.issue.id > 0 ? 'selectedCaseIssueId' : 'selectedCatalogIssueId'}"
                        value="<carlos:encode value='${cbb.issue.id > 0 ? cbb.issue.id : cbb.issue.issue_id}' context='htmlAttribute'/>"
                        onchange="setChangeFlag(true);"
+                       ${cbb.checked eq 'on' ? 'checked' : ''}
                        disabled ${checkBoxDisabled ? '' : 'data-note-lock-edit'} />
             </td>
             <td id="note-issue-description-${status.index}"
                 style="${cbb.issueDisplay.priority eq 'allergy' ? 'background-color: yellow;' : ''}">
-                <label for="note-issue-select-${status.index}">${carlos:forHtmlContent(cbb.issueDisplay.description)}</label>
+                <label for="issue-check-${status.index}">${carlos:forHtmlContent(cbb.issueDisplay.description)}</label>
             </td>
             <td>
                 <select id="note-issue-acute-${status.index}" name="issueCheckList[${status.index}].issueDisplay.acute"
@@ -634,15 +638,13 @@
             <td>
                 <c:if test="${cbb.issueDisplay.location eq 'local'}">
                     <c:if test="${!cbb.used}">
-                        <button type="submit" disabled data-note-lock-edit
-                                onclick="this.form.method.value='issueDelete'; this.form.caseIssueId.value=this.getAttribute('data-case-issue-id');"
-                                data-case-issue-id="<carlos:encode value='${cbb.issue.id}' context='htmlAttribute'/>">
+                        <button type="submit" name="caseIssueId" value="${carlos:forHtmlAttribute(cbb.issue.id)}" disabled data-note-lock-edit
+                                onclick="this.form.method.value='issueDelete';">
                             Delete
                         </button>
                     </c:if>
-                    <button type="submit" disabled data-note-lock-edit
-                            onclick="this.form.method.value='changeDiagnosis'; this.form.caseIssueId.value=this.getAttribute('data-case-issue-id');"
-                            data-case-issue-id="<carlos:encode value='${cbb.issue.id}' context='htmlAttribute'/>">
+                    <button type="submit" name="caseIssueId" value="${carlos:forHtmlAttribute(cbb.issue.id)}" disabled data-note-lock-edit
+                            onclick="this.form.method.value='changeDiagnosis';">
                         Change Issue
                     </button>
                 </c:if>

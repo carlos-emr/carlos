@@ -317,6 +317,11 @@ public class DroolsNumerator3 implements Numerator {
         return repVal;
     }
 
+    @Override
+    public void validateReplaceableValues() {
+        ClinicalReportOperands.validate(replaceableValues, null, true);
+    }
+
     /** Sets the replaceable values map for runtime parameter injection. */
     public void setReplaceableValues(Hashtable vals) {
         replaceableValues = vals;

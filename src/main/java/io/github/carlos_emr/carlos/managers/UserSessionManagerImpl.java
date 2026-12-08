@@ -183,7 +183,12 @@ public class UserSessionManagerImpl implements UserSessionManager {
 
     private String sessionIdForLog(HttpSession session) {
         try {
-            return session.getId();
+            String raw = session.getId();
+            if (raw == null || raw.isEmpty()) {
+                return "empty";
+            }
+            String sanitized = io.github.carlos_emr.carlos.utility.LogSafe.sanitize(raw);
+            return sanitized.length() > 8 ? sanitized.substring(0, 8) + "..." : sanitized;
         } catch (IllegalStateException e) {
             return "invalidated";
         }

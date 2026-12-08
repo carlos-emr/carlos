@@ -80,7 +80,8 @@ public class LoggedInUserFilter implements jakarta.servlet.Filter {
 
         HttpServletRequest request = (HttpServletRequest) tmpRequest;
         HttpSession session = request.getSession(false);
-        if (hasAuthenticatedSession(session)) {
+        if (hasAuthenticatedSession(session)
+                && !Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
             LoggedInInfo loggedInInfo = generateLoggedInInfoFromSession(request, session);
             LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);
         }

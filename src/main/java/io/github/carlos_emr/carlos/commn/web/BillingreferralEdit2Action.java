@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.commn.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.util.ArrayList;
+import org.springframework.web.util.WebUtils;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,7 +40,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 
-import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -85,97 +85,84 @@ public class BillingreferralEdit2Action extends ActionSupport {
     }
 
     public String list() {
-        List<ProfessionalSpecialist> referrals = psDao.findAll();
-        request.setAttribute("referrals", referrals);
-        request.setAttribute("searchBy", "searchByName");
-        return "list";
+        return directoryPage(null, null, null, null, null, true, "searchByName");
     }
 
     public String searchByNo() {
-        //DynaBean lazyForm = (DynaBean) form;
-        String referralNo = search;
-
-        List<ProfessionalSpecialist> referrals = psDao.findByReferralNo(referralNo);
-        request.setAttribute("referrals", referrals);
-
-        request.setAttribute("searchBy", "searchByNo");
-
-        return "list";
+        return directoryPage(search, null, null, null, null, true, "searchByNo");
     }
 
     public String searchBySpecialty() {
-        //DynaBean lazyForm = (DynaBean) form;
-        String specialty = search;
-
-        List<ProfessionalSpecialist> referrals = psDao.findBySpecialty(specialty);
-        request.setAttribute("referrals", referrals);
-        request.setAttribute("searchBy", "searchBySpecialty");
-
-        return "list";
+        return directoryPage(null, null, null, search, null, true, "searchBySpecialty");
     }
 
     public String searchByName() {
-        //DynaBean lazyForm = (DynaBean) form;
-        String name = search;
-
-        String last_name = "", first_name = "";
-        if (name != null && !name.equals("")) {
-            if (name.indexOf(',') < 0) {
-                last_name = name;
-            } else {
-                name = name.substring(0, name.indexOf(','));
-                first_name = name.substring(name.indexOf(',') + 1, name.length());
-            }
-        }
-
-        List<ProfessionalSpecialist> referrals = psDao.findByFullName(last_name, first_name);
-        request.setAttribute("referrals", referrals);
-        request.setAttribute("searchBy", "searchByName");
-
-        return "list";
+        String[] names = (search == null ? "" : search).split(",", 2);
+        return directoryPage(null, names[0].trim(), names.length == 2 ? names[1].trim() : "",
+                null, null, true, "searchByName");
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String modifyBatch() throws IOException {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing write)");
         }
-        String referralId = request.getParameter("id");
-        String checked = request.getParameter("checked");
-        String clear = request.getParameter("clear");
-
-        List<ProfessionalSpecialist> checkedSpecs = (List<ProfessionalSpecialist>) request.getSession().getAttribute("billingReferralAdminCheckList");
-        if (checkedSpecs == null) {
-            checkedSpecs = new ArrayList<ProfessionalSpecialist>();
-        }
-
-        if ("true".equals(clear)) {
-            //empty list
-            checkedSpecs.clear();
-        }
-
-        if ("true".equals(checked)) {
-            //add to list
-            ProfessionalSpecialist ps = psDao.find(Integer.parseInt(referralId));
-            if (ps != null && !checkedSpecs.contains(ps)) {
-                checkedSpecs.add(ps);
+        boolean clear = "true".equals(request.getParameter("clear"));
+        boolean checked = "true".equals(request.getParameter("checked"));
+        Integer id = null;
+        ProfessionalSpecialist specialist = null;
+        if (!clear) {
+            try {
+                id = Integer.valueOf(request.getParameter("id"));
+                if (id <= 0) throw new NumberFormatException();
+            } catch (NumberFormatException invalid) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
             }
-        } else {
-            //remove from list
-            ProfessionalSpecialist tmp = null;
-            for (ProfessionalSpecialist ps : checkedSpecs) {
-                if (ps.getId().intValue() == Integer.parseInt(referralId)) {
-                    tmp = ps;
-                    break;
+            if (checked) {
+                specialist = psDao.find(id.intValue());
+                if (specialist == null) {
+                    response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                    return NONE;
                 }
             }
-            if (tmp != null) {
-                checkedSpecs.remove(tmp);
-            }
         }
 
-        request.getSession().setAttribute("billingReferralAdminCheckList", checkedSpecs); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+        var session = request.getSession();
+        List<ProfessionalSpecialist> checkedSpecs;
+        synchronized (WebUtils.getSessionMutex(session)) {
+            // Published lists are never mutated. Other tabs and in-flight PDF renders
+            // can finish reading their snapshot while this request publishes the next one.
+            @SuppressWarnings("unchecked")
+            var previous = (List<ProfessionalSpecialist>) session.getAttribute(ReferralLabelChecklist.SELECTION);
+            checkedSpecs = previous == null ? List.of() : previous;
+            long revision = ReferralLabelChecklist.revision(session);
+            String expected = request.getParameter("revision");
+            final Integer referralId = id;
+            boolean adding = !clear && checked && checkedSpecs.stream().noneMatch(entry -> referralId.equals(entry.getId()));
+            if (expected != null && !Long.toString(revision).equals(expected)) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+            } else if (adding && checkedSpecs.size() >= PrintReferralLabel2Action.MAX_LABELS_PER_BATCH) {
+                // Return the unchanged selection and revision so the browser can undo just this addition.
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            } else {
+                checkedSpecs = clear ? new ArrayList<>() : new ArrayList<>(checkedSpecs);
+                if (adding) {
+                    checkedSpecs.add(specialist);
+                } else if (!clear && !checked) {
+                    checkedSpecs.removeIf(entry -> referralId.equals(entry.getId()));
+                }
+                // Advance even for a no-op: it supersedes an older request that may still arrive.
+                revision = ReferralLabelChecklist.publish(session, checkedSpecs);
+            }
+            response.setHeader(ReferralLabelChecklist.REVISION_HEADER, Long.toString(revision));
+        }
 
         ArrayNode arr = objectMapper.valueToTree(checkedSpecs);
         response.setContentType("application/json");
@@ -186,57 +173,58 @@ public class BillingreferralEdit2Action extends ActionSupport {
     }
 
     public String advancedSearch() {
-        List<ProfessionalSpecialist> referrals = new ArrayList<ProfessionalSpecialist>();
-
         String name = request.getParameter("nameQuery");
         String specialty = request.getParameter("specialtyQuery");
         String address = request.getParameter("addressQuery");
-        String pShowHidden = request.getParameter("showHidden");
-        Boolean showHidden;
-        if (pShowHidden != null && "on".equals(pShowHidden)) {
-            showHidden = true;
-        } else {
-            showHidden = false;
-        }
-        Integer referralNo = null;
-
-        //check if it's a referralNo
-        if (!StringUtils.isEmpty(name)) {
-            try {
-                referralNo = Integer.parseInt(name);
-            } catch (NumberFormatException e) {
-                //MiscUtils.getLogger().error("Error",e);
-            }
-        }
-
-        String last_name = "", first_name = "";
-
-        if (referralNo != null) {
-            //referral no search
-            referrals = psDao.findByReferralNo(referralNo.toString());
-        } else {
-            //advanced search...can be name and/or specialty
-
-            if (name != null && !name.equals("")) {
-                if (name.indexOf(',') < 0) {
-                    last_name = name;
-                } else {
-                    last_name = name.substring(0, name.indexOf(','));
-                    first_name = name.substring(name.indexOf(',') + 1, name.length());
-                }
-            }
-            referrals = psDao.findByFullNameAndSpecialtyAndAddress(last_name, first_name, specialty, address, showHidden);
-        }
-
-        if (referrals.isEmpty()) {
-            referrals = null;
-        }
-
-        request.setAttribute("referrals", referrals);
+        boolean showHidden = "on".equals(request.getParameter("showHidden"));
         request.setAttribute("name", name);
         request.setAttribute("specialty", specialty);
         request.setAttribute("address", address);
         request.setAttribute("showHidden", showHidden);
+        Integer referralNumber = null;
+        if (name != null && !name.isEmpty()) {
+            try { referralNumber = Integer.valueOf(name); }
+            catch (NumberFormatException notReferralNumber) {
+                // Preserve the legacy fallback: nonnumeric or overflowing input is a name.
+            }
+        }
+        if (referralNumber != null) {
+            return directoryPage(referralNumber.toString(), null, null, null, null, true, "searchByName");
+        }
+        String[] names = (name == null ? "" : name).split(",", 2);
+        return directoryPage(null, names[0].trim(), names.length == 2 ? names[1].trim() : "",
+                specialty, address, showHidden, "searchByName");
+    }
+
+    private String directoryPage(String referral, String last, String first, String specialty,
+            String address, boolean includeHidden, String searchBy) {
+        int requestedPage;
+        try { requestedPage = io.github.carlos_emr.carlos.utility.ServerTablePage.requested(request); }
+        catch (IllegalArgumentException invalidPage) {
+            ServletActionContext.getResponse().setStatus(400);
+            return NONE;
+        }
+        var page = psDao.findDirectoryPage(referral, last, first, specialty, address, includeHidden, requestedPage);
+        request.setAttribute("referrals", page.getRows());
+        java.util.Set<Integer> selectedIds = new java.util.HashSet<>();
+        var session = request.getSession();
+        Object selected;
+        synchronized (WebUtils.getSessionMutex(session)) {
+            selected = session.getAttribute(ReferralLabelChecklist.SELECTION);
+            request.setAttribute("labelChecklist", selected);
+            request.setAttribute("labelChecklistRevision", ReferralLabelChecklist.revision(session));
+        }
+        if (selected instanceof List<?> rows) {
+            for (Object row : rows) if (row instanceof ProfessionalSpecialist specialist) selectedIds.add(specialist.getId());
+        }
+        request.setAttribute("selectedReferralIds", selectedIds);
+        request.setAttribute("searchBy", searchBy);
+        java.util.Map<String, String[]> parameters = new java.util.LinkedHashMap<>();
+        for (String key : List.of("method", "search", "nameQuery", "specialtyQuery", "addressQuery", "showHidden")) {
+            if (request.getParameterValues(key) != null) parameters.put(key, request.getParameterValues(key));
+        }
+        io.github.carlos_emr.carlos.utility.ServerTablePage.publish(request, page,
+                "/admin/ManageBillingReferral", "get", parameters);
         return "list";
     }
 

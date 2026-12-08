@@ -230,7 +230,7 @@ async function workflow(s) {
     await status.locator('input[type="submit"][value="Create Report"]').click();
     await navigated;
     await status.waitForLoadState('networkidle', { timeout: 30000 });
-    const rows = status.locator('tr').filter({ has: status.locator(`a[onclick*="BillingONCorrection?billing_no=${headerId}'"]`) });
+    const rows = status.locator('tr').filter({ has: status.locator(`a[href$="/billing/CA/ON/BillingONCorrection?billing_no=${headerId}"]`) });
     h.assert(await rows.count() === 1, 'The bill status report did not list exactly one row for the owned bill');
     const cells = (await rows.first().locator('td').allInnerTexts()).map(text => text.trim());
     h.assert(cells.includes('W') && cells.includes(code) && cells.includes(patient),

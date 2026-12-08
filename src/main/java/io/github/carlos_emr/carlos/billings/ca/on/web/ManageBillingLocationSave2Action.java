@@ -62,9 +62,28 @@ public class ManageBillingLocationSave2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private BillingFormConfigurationService billingFormConfigurationService =
-            SpringUtils.getBean(BillingFormConfigurationService.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient BillingFormConfigurationService billingFormConfigurationService;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ManageBillingLocationSave2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(BillingFormConfigurationService.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param billingFormConfigurationService BillingFormConfigurationService the injected collaborator
+     */
+    public ManageBillingLocationSave2Action(SecurityInfoManager securityInfoManager,
+            BillingFormConfigurationService billingFormConfigurationService) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingFormConfigurationService = billingFormConfigurationService;
+    }
 
     /**
      * Adds clinic location entries from the submitted form parameters. Despite

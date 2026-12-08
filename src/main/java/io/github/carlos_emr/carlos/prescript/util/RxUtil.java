@@ -38,13 +38,16 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.managers.PrescriptionWriteException;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.prescript.data.RxCodesData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
@@ -311,19 +314,54 @@ public class RxUtil {
     }
 
     /**
-     * Renders a structured dose as text. The Rx page and the quantity callback parse this text back
-     * with {@code Double.parseDouble}, so the digits are never grouped (a 1000-unit dose rendered as
-     * "1,000" made that parse throw) and the decimal separator is the dot whatever the server's
-     * default locale is.
+     * Renders a structured dose as text: the exact plain decimal of {@link DoseText#of(float)}, with
+     * no trailing zero, no exponent and no rounding.
+     *
+     * <p>The Rx page and the quantity callback parse this text back with {@code Double.parseDouble},
+     * and the Rx page posts it back as the dose, so the digits are never grouped (a 1000-unit dose
+     * rendered as "1,000" made that parse throw), the decimal separator is the dot whatever the
+     * server's default locale is, and the text reads back to the same stored float. It was rounded
+     * to three decimal places until #6185: a stored 0.0625 was shown as "0.062", and saving the
+     * page stored 0.062.
      */
     public static String FloatToString(float value) {
-        java.text.NumberFormat fmt = java.text.NumberFormat.getNumberInstance(Locale.ROOT);
-        fmt.setGroupingUsed(false);
-        return fmt.format(value);
+        return DoseText.of(value);
     }
 
     public static float StringToFloat(String value) {
         return Float.parseFloat(value);
+    }
+
+    /** Legacy records use zero or -1 for an unknown dose bound. A positive opposite bound is evidence on its own. */
+    public static boolean isOnlyRecordedDoseBound(float bound, float oppositeBound) {
+        return Float.isFinite(bound) && bound > 0 && (oppositeBound == 0 || oppositeBound == -1);
+    }
+
+    /** A recorded dose unit when the record distinguishes it from the product and the dispense unit. */
+    public static String recordedDoseUnit(String unit, String form, String strength, String explicitDose) {
+        if (org.apache.commons.lang3.StringUtils.isBlank(unit)
+                || org.apache.commons.lang3.Strings.CI.equals("null", unit.strip())) return null;
+        if (org.apache.commons.lang3.StringUtils.isNotBlank(explicitDose)
+                || org.apache.commons.lang3.StringUtils.isBlank(strength)
+                || org.apache.commons.lang3.Strings.CI.equals(unit.strip(), org.apache.commons.lang3.StringUtils.trimToNull(form))
+                || isCountedForm(unit.strip())) return unit;
+        return null;
+    }
+
+    private static final Pattern DOSE_WORD_OR_PERCENT = Pattern.compile("\\p{L}++|%");
+    private static final Set<String> AMOUNT_WORDS = Set.of("up", "to", "or", "and", "a", "one", "two", "three",
+            "four", "five", "six", "seven", "eight", "nine", "ten", "half", "halves", "quarter", "quarters", "\u00e0");
+
+    /** Adds the recorded dose unit to a bare amount or written range. An already worded dose keeps its own units. */
+    public static String recordedDoseText(String dose, String unit) {
+        if (!hasUnitName(dose) || !hasUnitName(unit)) return dose;
+        String amount = dose.strip();
+        if (DoseText.numberEnd(amount, 0) == amount.length()) return recordedDispenseText(dose, unit);
+        Matcher words = DOSE_WORD_OR_PERCENT.matcher(dose);
+        while (words.find()) {
+            if (!AMOUNT_WORDS.contains(lowerCase(words.group()))) return dose;
+        }
+        return recordedDispenseText(dose, unit);
     }
 
     public static Object IIf(boolean Expression, Object TruePart, Object FalsePart) {
@@ -404,6 +442,7 @@ public class RxUtil {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static double findNDays(String durationUnit) {
+        durationUnit = Objects.toString(durationUnit, "").strip();
         double nDays = 0d;
         if (durationUnit.equalsIgnoreCase("D")) {
             nDays = 1;
@@ -418,6 +457,7 @@ public class RxUtil {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static Double findNPerDay(String frequency) {
+        frequency = Objects.toString(frequency, "").strip();
         double nPerDay = 0d;
         if (frequency.equalsIgnoreCase("od")) {
             nPerDay = 1;
@@ -463,99 +503,198 @@ public class RxUtil {
         return nPerDay;
     }
 
+    /**
+     * The unit of a quantity typed with one ("2.5 mL" gives "mL"): the text with its amount taken
+     * out.
+     *
+     * <p>Only the amount itself is removed. The amount used to be the first run of digits and every
+     * copy of those digits was deleted, so "2.5 mL" left the unit ".5 mL" and was printed as
+     * {@code Qty:2 .5 mL} (#6185), and "1 bottle (120 mL)" left "bottle (20 mL)".
+     *
+     * @param qStr the quantity as typed or stored, which may be {@code null}
+     * @return the unit, or {@code null} when the text has no amount or nothing besides it
+     */
     public static String getUnitNameFromQuantityText(String qStr) {
-        if (qStr != null) {
-            Pattern p1 = Pattern.compile("\\d+");
-            Matcher m1 = p1.matcher(qStr);
-            if (m1.find()) {
-                String qNum = qStr.substring(m1.start(), m1.end());
-                //get the quantity unit
-                String qUnit = qStr.replace(qNum, "").trim();
-                if (qUnit != null && qUnit.length() > 0) {
-                    return qUnit;
-                }
-            }
+        if (qStr == null) {
+            return null;
         }
-        return null;
+        NumberToken amount = findFirstQuantityAmount(qStr);
+        if (amount == null) {
+            return null;
+        }
+        String unit = (qStr.substring(0, amount.start) + qStr.substring(amount.end)).trim();
+        return unit.isEmpty() ? null : unit;
     }
 
+    /** Returns the first numeric amount available for legacy quantity displays. */
     public static String getQuantityFromQuantityText(String qStr) {
-        if (qStr != null) {
-            Pattern p1 = Pattern.compile("\\d+");
-            Matcher m1 = p1.matcher(qStr);
-            if (m1.find()) {
-                String qNum = qStr.substring(m1.start(), m1.end());
-                return qNum;
-            }
+        if (qStr == null) {
+            return null;
         }
-        return null;
+        NumberToken amount = findFirstQuantityAmount(qStr);
+        return amount == null ? null : DoseText.ofNumericText(amount.value);
     }
 
-    public static boolean isMitte(String qStr) {
-        boolean isMitte = false;
-        String[] durationUnits = {"[0-9]+\\s+(?i)days\\s", "[0-9]+\\s+(?i)weeks\\s", "[0-9]+\\s+(?i)months\\s", "[0-9]+\\s+(?i)day\\s", "[0-9]+\\s+(?i)week\\s", "[0-9]+\\s+(?i)month\\s", "[0-9]+\\s+(?i)d\\s", "[0-9]+\\s+(?i)w\\s", "[0-9]+\\s+(?i)m\\s", "[0-9]+\\s+(?i)mo\\s", "[0-9]+\\s+(?i)days$", "[0-9]+\\s+(?i)weeks$", "[0-9]+\\s+(?i)months$", "[0-9]+\\s+(?i)day$", "[0-9]+\\s+(?i)week$", "[0-9]+\\s+(?i)month$", "[0-9]+\\s+(?i)d$", "[0-9]+\\s+(?i)w$", "[0-9]+\\s+(?i)m$", "[0-9]+\\s+(?i)mo$",
-                "\\s[0-9]+(?i)days\\s", "\\s[0-9]+(?i)weeks\\s", "\\s[0-9]+(?i)months\\s", "\\s[0-9]+(?i)day\\s", "\\s[0-9]+(?i)week\\s", "\\s[0-9]+(?i)month\\s", "\\s[0-9]+(?i)d\\s", "\\s[0-9]+(?i)w\\s", "\\s[0-9]+(?i)m\\s", "\\s[0-9]+(?i)mo\\s", "\\s[0-9]+(?i)days$", "\\s[0-9]+(?i)weeks$", "\\s[0-9]+(?i)months$", "\\s[0-9]+(?i)day$", "\\s[0-9]+(?i)week$", "\\s[0-9]+(?i)month$", "\\s[0-9]+(?i)d$", "\\s[0-9]+(?i)w$", "\\s[0-9]+(?i)m$", "\\s[0-9]+(?i)mo$", "^[0-9]+(?i)days$", "^[0-9]+(?i)weeks$",
-                "^[0-9]+(?i)months$", "^[0-9]+(?i)day$", "^[0-9]+(?i)week$", "^[0-9]+(?i)month$", "^[0-9]+(?i)d$", "^[0-9]+(?i)w$", "^[0-9]+(?i)m$", "^[0-9]+(?i)mo$", "^[0-9]+\\s+(?i)days$", "^[0-9]+\\s+(?i)weeks$", "^[0-9]+\\s+(?i)months$", "^[0-9]+\\s+(?i)day$", "^[0-9]+\\s+(?i)week$", "^[0-9]+\\s+(?i)month$", "^[0-9]+\\s+(?i)d$", "^[0-9]+\\s+(?i)w$", "^[0-9]+\\s+(?i)m$", "^[0-9]+\\s+(?i)mo$"};
-        for (String s : durationUnits) {
-            Pattern p = Pattern.compile(s);
-            Matcher m = p.matcher(qStr);
-            if (m.find()) {
-                String foundStr = (qStr.substring(m.start(), m.end())).trim();
-                qStr = qStr.replace(foundStr, "");
-                qStr = qStr.trim();
-                if (qStr.length() == 0) {
-                    isMitte = true;
-                    break;
+    private record DispenseQuantity(String text, String unit, BigDecimal amount) {}
+
+    private static DispenseQuantity parseDispenseQuantity(String input) {
+        if (input == null || input.isBlank()) {
+            return new DispenseQuantity(null, null, null);
+        }
+        String trimmed = input.strip();
+        NumberToken token = findDecimalAt(trimmed, 0);
+        if (token == null) {
+            return new DispenseQuantity(input, null, null);
+        }
+        String unit = trimmed.substring(skipDispenseSpace(trimmed, token.end)).stripTrailing();
+        // In "1 bottle (120 mL)" the parenthesis qualifies the package. A
+        // second number outside it may be a range, fraction, or grouped amount.
+        if (!unit.isEmpty() && !isDispenseUnit(unit)) {
+            return new DispenseQuantity(input, null, null);
+        }
+        BigDecimal amount = new BigDecimal(token.value);
+        return new DispenseQuantity(amount.stripTrailingZeros().toPlainString(),
+                unit.isEmpty() ? null : unit, amount);
+    }
+
+    /** Recognizes a complete dispensing unit or measured package without interpreting free-text directions. */
+    public static boolean isDispenseUnit(String unit) {
+        return StringUtils.isNotBlank(unit) && PrescriptionDispensingFooter.isDispenseUnit(unit.strip());
+    }
+
+    /** Comparison spelling for dispense fields copied from printed or localized prescription text. */
+    public static String normalizeDispenseSpacing(String text) {
+        return text.replace('\u00a0', ' ').replace('\u2007', ' ').replace('\u202f', ' ');
+    }
+
+    /** Skips the separator after a dispensing amount, leaving the following unit exactly as written. */
+    public static int skipDispenseSpace(String text, int index) {
+        while (index < text.length()) {
+            char c = text.charAt(index);
+            if (!Character.isWhitespace(c) && Character.getType(c) != Character.SPACE_SEPARATOR) break;
+            index++;
+        }
+        return index;
+    }
+
+    /** Returns the dispensing unit recorded with the quantity, including an explicitly matching dose unit. */
+    public static String recordedDispenseUnit(String unitName) {
+        return hasUnitName(unitName) ? unitName.strip() : null;
+    }
+
+    /** Combines recorded dispense fields for text exports while preserving the authored quantity. */
+    public static String recordedDispenseText(String quantity, String unit) {
+        if (!hasUnitName(quantity)) return null;
+        if (!hasUnitName(unit)) return quantity;
+        String amount = quantity.stripTrailing();
+        String suffix = unit.strip();
+        return hasDispensingSuffix(amount, suffix) ? quantity : amount + " " + suffix;
+    }
+
+    static boolean hasDispensingSuffix(String amount, String unit) {
+        String shown = PrescriptionDispensingFooter.dispenseUnitKey(amount);
+        String suffix = PrescriptionDispensingFooter.dispenseUnitKey(unit);
+        int start = shown.length() - suffix.length();
+        return shown.endsWith(suffix)
+                && (start == 0 || !Character.isLetter(shown.codePointBefore(start)));
+    }
+
+    /** Extends an integer token across a simple fraction ("1/2") when no further "/" or "." follows. */
+    private static int fractionEnd(String text, int start, int numeratorEnd) {
+        if (numeratorEnd + 1 >= text.length() || text.charAt(numeratorEnd) != '/') {
+            return numeratorEnd;
+        }
+        for (int i = start; i < numeratorEnd; i++) {
+            if (!isDigit(text.charAt(i))) {
+                return numeratorEnd;
+            }
+        }
+        int denomEnd = numeratorEnd + 1;
+        while (denomEnd < text.length() && isDigit(text.charAt(denomEnd))) {
+            denomEnd++;
+        }
+        if (denomEnd == numeratorEnd + 1) {
+            return numeratorEnd;
+        }
+        if (denomEnd < text.length() && (text.charAt(denomEnd) == '/' || text.charAt(denomEnd) == '.')) {
+            return numeratorEnd;
+        }
+        return denomEnd;
+    }
+
+    /**
+     * Applies the duration named by a staged Mitte quantity, such as seven days. The legacy
+     * duration fields represent whole days, weeks or months. If a fractional amount equals a
+     * whole number of days, use that duration. Otherwise use the original quantity to calculate
+     * the end date and leave the structured duration empty.
+     *
+     * @param rx staged prescription with its dispense amount and unit separated
+     * @return whether the dispense unit represents a Mitte duration
+     */
+    public static boolean applyMitteDuration(RxPrescriptionData.Prescription rx) {
+        if (!rx.isMitte()) {
+            return false;
+        }
+        if (rx.isDurationSpecifiedByUser() && (courseDays(rx) > 0 || rx.isFavoriteCourse() && rx.hasRecordedDuration())) {
+            return true;
+        }
+        rx.setDurationSpecifiedByUser(false);
+        String unit = mitteDurationUnit(rx);
+        Integer duration = Drug.wholeQuantity(rx.getQuantity());
+        if (duration == null) {
+            ExactAmount days = mitteDurationInDays(rx, unit);
+            if (days.numerator().signum() > 0) {
+                try {
+                    duration = days.numerator().divide(days.denominator(), 0, RoundingMode.UNNECESSARY).intValueExact();
+                    unit = "D";
+                } catch (ArithmeticException _) {
+                    // The structured fields cannot represent this number of days exactly.
                 }
             }
         }
-        return isMitte;
+        if (duration != null && duration <= 0) duration = null;
+        rx.setDuration(Objects.toString(duration, null));
+        rx.setDurationUnit(duration == null ? null : unit);
+        return true;
     }
 
-    public static String getDurationFromQuantityText(String qStr) {
-        String retStr = "";
-        String[] durationUnits = {"[0-9]+\\s+(?i)days\\s", "[0-9]+\\s+(?i)weeks\\s", "[0-9]+\\s+(?i)months\\s", "[0-9]+\\s+(?i)day\\s", "[0-9]+\\s+(?i)week\\s", "[0-9]+\\s+(?i)month\\s", "[0-9]+\\s+(?i)d\\s", "[0-9]+\\s+(?i)w\\s", "[0-9]+\\s+(?i)m\\s", "[0-9]+\\s+(?i)mo\\s", "[0-9]+\\s+(?i)days$", "[0-9]+\\s+(?i)weeks$", "[0-9]+\\s+(?i)months$", "[0-9]+\\s+(?i)day$", "[0-9]+\\s+(?i)week$", "[0-9]+\\s+(?i)month$", "[0-9]+\\s+(?i)d$", "[0-9]+\\s+(?i)w$", "[0-9]+\\s+(?i)m$", "[0-9]+\\s+(?i)mo$",
-                "\\s[0-9]+(?i)days\\s", "\\s[0-9]+(?i)weeks\\s", "\\s[0-9]+(?i)months\\s", "\\s[0-9]+(?i)day\\s", "\\s[0-9]+(?i)week\\s", "\\s[0-9]+(?i)month\\s", "\\s[0-9]+(?i)d\\s", "\\s[0-9]+(?i)w\\s", "\\s[0-9]+(?i)m\\s", "\\s[0-9]+(?i)mo\\s", "\\s[0-9]+(?i)days$", "\\s[0-9]+(?i)weeks$", "\\s[0-9]+(?i)months$", "\\s[0-9]+(?i)day$", "\\s[0-9]+(?i)week$", "\\s[0-9]+(?i)month$", "\\s[0-9]+(?i)d$", "\\s[0-9]+(?i)w$", "\\s[0-9]+(?i)m$", "\\s[0-9]+(?i)mo$", };
-        for (String s : durationUnits) {
-            Pattern p = Pattern.compile(s);
-            Matcher m = p.matcher(qStr);
-            if (m.find()) {
-                String foundStr = (qStr.substring(m.start(), m.end())).trim();
-                Pattern p2 = Pattern.compile("[0-9]+");
-                Matcher m2 = p2.matcher(foundStr);
-                if (m2.find()) {
-                    String duration = (foundStr.substring(m2.start(), m2.end())).trim();
-                    retStr = duration;
-                }
-                break;
-            }
+    /**
+     * Calculates the period covered by a time-based supply and all authorized repeats.
+     * Round up once because the stored end date has day precision.
+     *
+     * @param rx prescription with its dispense amount and unit separated
+     * @return days covered, or zero if the dispense quantity does not state a positive duration
+     */
+    public static int mitteEndDateDays(RxPrescriptionData.Prescription rx) {
+        if (!rx.isMitte()) {
+            return 0;
         }
-        return retStr;
+        ExactAmount days = mitteDurationInDays(rx, mitteDurationUnit(rx));
+        long fills = 1L + Math.max(0, rx.getRepeat());
+        return new ExactAmount(days.numerator().multiply(BigDecimal.valueOf(fills)), days.denominator()).ceilingUnits();
     }
 
-    public static String getDurationUnitFromQuantityText(String qStr) {
-        String retStr = "";
-        String[] durationUnits = {"[0-9]+\\s+(?i)days\\s", "[0-9]+\\s+(?i)weeks\\s", "[0-9]+\\s+(?i)months\\s", "[0-9]+\\s+(?i)day\\s", "[0-9]+\\s+(?i)week\\s", "[0-9]+\\s+(?i)month\\s", "[0-9]+\\s+(?i)d\\s", "[0-9]+\\s+(?i)w\\s", "[0-9]+\\s+(?i)m\\s", "[0-9]+\\s+(?i)mo\\s", "[0-9]+\\s+(?i)days$", "[0-9]+\\s+(?i)weeks$", "[0-9]+\\s+(?i)months$", "[0-9]+\\s+(?i)day$", "[0-9]+\\s+(?i)week$", "[0-9]+\\s+(?i)month$", "[0-9]+\\s+(?i)d$", "[0-9]+\\s+(?i)w$", "[0-9]+\\s+(?i)m$", "[0-9]+\\s+(?i)mo$",
-                "\\s[0-9]+(?i)days\\s", "\\s[0-9]+(?i)weeks\\s", "\\s[0-9]+(?i)months\\s", "\\s[0-9]+(?i)day\\s", "\\s[0-9]+(?i)week\\s", "\\s[0-9]+(?i)month\\s", "\\s[0-9]+(?i)d\\s", "\\s[0-9]+(?i)w\\s", "\\s[0-9]+(?i)m\\s", "\\s[0-9]+(?i)mo\\s", "\\s[0-9]+(?i)days$", "\\s[0-9]+(?i)weeks$", "\\s[0-9]+(?i)months$", "\\s[0-9]+(?i)day$", "\\s[0-9]+(?i)week$", "\\s[0-9]+(?i)month$", "\\s[0-9]+(?i)d$", "\\s[0-9]+(?i)w$", "\\s[0-9]+(?i)m$", "\\s[0-9]+(?i)mo$", };
-        for (String s : durationUnits) {
-            Pattern p = Pattern.compile(s);
-            Matcher m = p.matcher(qStr);
-            if (m.find()) {
-                String foundStr = (qStr.substring(m.start(), m.end())).trim();
-                Pattern p2 = Pattern.compile("[0-9]+");
-                Matcher m2 = p2.matcher(foundStr);
-                if (m2.find()) {
-                    String duration = (foundStr.substring(m2.start(), m2.end())).trim();
-                    String durationUnit = foundStr.replace(duration, "").trim();
-                    if (durationUnit.startsWith("d") || durationUnit.startsWith("D")) retStr = "D";
-                    else if (durationUnit.startsWith("w") || durationUnit.startsWith("W")) retStr = "W";
-                    else if (durationUnit.startsWith("m") || durationUnit.startsWith("M")) retStr = "M";
-                    else retStr = "";
-                    break;
-                }
-            }
+    private static long courseDays(RxPrescriptionData.Prescription rx) {
+        int duration = NumberUtils.toInt(rx.getDuration());
+        return duration * (long) findNDays(StringUtils.defaultString(rx.getDurationUnit()));
+    }
+
+    private static String mitteDurationUnit(RxPrescriptionData.Prescription rx) {
+        // isMitte recognizes day, week and month spellings and abbreviations.
+        return String.valueOf(Character.toUpperCase(rx.getUnitName().charAt(0)));
+    }
+
+    private static ExactAmount mitteDurationInDays(RxPrescriptionData.Prescription rx, String unit) {
+        String quantity = DoseText.ofNumericText(rx.getQuantity());
+        // The formatter leaves exponents that exceed its plain-decimal limit untouched.
+        if (!isBareQuantity(quantity) || quantity.indexOf('e') >= 0 || quantity.indexOf('E') >= 0) {
+            return ExactAmount.ZERO;
         }
-        return retStr;
+        ExactAmount amount = ExactAmount.parse(quantity);
+        if (amount.numerator().signum() <= 0) {
+            return ExactAmount.ZERO;
+        }
+        return new ExactAmount(amount.numerator().multiply(BigDecimal.valueOf((int) findNDays(unit))), amount.denominator());
     }
 
     /**
@@ -569,46 +708,199 @@ public class RxUtil {
      *         quantity), a missing quantity or a zero dose leaves it incalculable
      */
     public static String findDuration(RxPrescriptionData.Prescription rx) {
-        String typedQuantity = rx.getQuantity() == null ? "" : rx.getQuantity().trim();
+        String typedQuantity = rx.getQuantity();
+        String typedUnit = rx.getUnitName();
+        DispenseQuantity quantity = parseDispenseQuantity(typedQuantity);
         instrucParser(rx);
-        if (!typedQuantity.isEmpty() && calculatedNoQuantity(rx)) {
-            rx.setQuantity(typedQuantity);
+        boolean hasTypedUnit = hasUnitName(typedUnit);
+        if (quantity.text() != null && (calculatedNoQuantity(rx) || quantity.amount() == null
+                || quantity.unit() != null || hasTypedUnit)) {
+            if (hasTypedUnit) {
+                rx.setQuantity(typedQuantity);
+                rx.setUnitName(typedUnit);
+            } else {
+                applyQuantityText(rx, typedQuantity);
+            }
         }
         if (rx.isDurationSpecifiedByUser()) {
             return rx.getDuration();
         }
-        if (rx.getUnitName() != null) {
+        if (quantity.amount() == null || quantity.unit() != null || hasTypedUnit || rx.getPrn()) {
             return null;
         }
-        Matcher digits = Pattern.compile("\\d+").matcher(typedQuantity);
-        if (!digits.find()) {
-            logger.error("quantity is not specified");
+        return wholeDurationUnits(typedQuantity, rx, rx.getDurationUnit());
+    }
+
+    /** Finds the first numeric amount, including a decimal or simple fraction, in recorded quantity text. */
+    private static NumberToken findFirstQuantityAmount(String text) {
+        for (int index = 0; index < text.length(); index++) {
+            NumberToken token = findDecimalAt(text, index);
+            if (token != null) {
+                int end = fractionEnd(text, token.start, token.end);
+                return end == token.end ? token : new NumberToken(text, token.start, end);
+            }
+        }
+        return null;
+    }
+
+    public static String wholeDurationUnits(RxPrescriptionData.Prescription rx, String durationUnit) {
+        return wholeDurationUnits(rx.getQuantity(), rx, durationUnit);
+    }
+
+    private static String durationCoveredBy(String quantity, ExactAmount dose, String frequency, String durationUnit) {
+        if (frequency == null || durationUnit == null) {
             return null;
         }
-        String number = digits.group();
-        String quantityUnit = typedQuantity.replace(number, "").trim();
-        if (!quantityUnit.isEmpty()) {
-            // A quantity typed with its own unit (a Mitte quantity) leaves the duration incalculable.
-            rx.setUnitName(quantityUnit);
+        ExactAmount required = exactDispenseTotal(dose, "1", durationUnit, frequency);
+        if (required.numerator().signum() <= 0) {
             return null;
         }
-        return durationForQuantity(rx, Double.parseDouble(number));
+        BigDecimal available = new BigDecimal(quantity).multiply(required.denominator());
+        BigDecimal duration = available.divide(required.numerator(), 0, RoundingMode.FLOOR);
+        return duration.min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
+    }
+
+    /** True when the unit name is non-blank and not the legacy placeholder string {@code "null"}. */
+    public static boolean hasUnitName(String unitName) {
+        return unitName != null && !unitName.isBlank()
+                && !org.apache.commons.lang3.Strings.CI.equals("null", unitName.strip());
+    }
+
+    /**
+     * Parsed leading decimal or simple fraction amount (normalized via {@link DoseText#ofNumericText})
+     * and recognized dispense unit split from a single quantity string.
+     *
+     * @param amount String normalized leading numeric or fractional amount
+     * @param unit String recognized dispense unit
+     * @since 2026-11-28
+     */
+    public record QuantityParts(String amount, String unit) {
+    }
+
+    /**
+     * Reports whether quantity text gives an amount alone, such as {@code 2.5} or {@code 1/2}.
+     *
+     * @param text quantity text, which can be null
+     * @return whether the full text is a decimal or simple fraction
+     */
+    public static boolean isBareQuantity(String text) {
+        if (StringUtils.isBlank(text)) {
+            return false;
+        }
+        String trimmed = text.strip();
+        int start = trimmed.startsWith("+") || trimmed.startsWith("-") ? 1 : 0;
+        int end = DoseText.numberEnd(trimmed, start);
+        return end > start && fractionEnd(trimmed, start, end) == trimmed.length();
+    }
+
+    /**
+     * Splits a leading decimal or simple fraction amount and clean dispense unit (such as
+     * {@code "2.5 mL"}, {@code "1/2 bottle"}, or {@code "1 bottle (120 mL)"}) when the suffix passes
+     * {@link Drug#isEmbeddedDispenseUnit}.
+     *
+     * @param text String quantity text to inspect, which may be {@code null}
+     * @return QuantityParts when {@code text} splits cleanly into amount and dispense unit, otherwise {@code null}
+     */
+    public static QuantityParts splitLeadingQuantityAndUnit(String text) {
+        if (StringUtils.isBlank(text)) {
+            return null;
+        }
+        String trimmed = text.strip();
+        int end = DoseText.numberEnd(trimmed, 0);
+        if (end == 0) {
+            return null;
+        }
+        end = fractionEnd(trimmed, 0, end);
+        if (end == trimmed.length()) {
+            return null;
+        }
+        String unit = trimmed.substring(skipDispenseSpace(trimmed, end));
+        if (!Drug.isEmbeddedDispenseUnit(unit) || !isDispenseUnit(unit)) {
+            return null;
+        }
+        return new QuantityParts(DoseText.ofNumericText(trimmed.substring(0, end)), unit);
+    }
+
+    /**
+     * Applies submitted quantity text onto a staged prescription, splitting a clean leading decimal
+     * or simple fraction amount and dispense unit while preserving ambiguous ranges
+     * ({@code "1 to 2 bottles"}) or word-only quantities ({@code "one bottle"}) unsplit.
+     *
+     * @param rx RxPrescriptionData.Prescription staged prescription to update
+     * @param quantityText String submitted quantity text
+     */
+    public static void applyQuantityText(RxPrescriptionData.Prescription rx, String quantityText) {
+        String trimmed = StringUtils.trimToEmpty(quantityText);
+        if (trimmed.isEmpty()) {
+            rx.setQuantity("0");
+            rx.setUnitName(null);
+            return;
+        }
+        QuantityParts split = splitLeadingQuantityAndUnit(trimmed);
+        if (split != null) {
+            rx.setQuantity(split.amount());
+            rx.setUnitName(split.unit());
+            applyMitteDuration(rx);
+            return;
+        }
+        rx.setQuantity(DoseText.ofNumericText(trimmed));
+        rx.setUnitName(null);
+    }
+
+    /**
+     * Normalizes a carried-over prescription's stored quantity and unit before staging: splits a
+     * clean embedded unit when {@code sourceUnitName} is blank (or matches the embedded unit),
+     * normalizes pure numeric quantities with {@link DoseText#ofNumericText}, and preserves
+     * non-numeric/fractional quantities together with any existing {@code sourceUnitName}.
+     *
+     * @param rx RxPrescriptionData.Prescription target staged prescription
+     * @param sourceQuantity String stored quantity value, which may be {@code null}
+     * @param sourceUnitName String stored dispense unit, which may be {@code null}
+     */
+    public static void normalizeCarriedQuantity(RxPrescriptionData.Prescription rx,
+                                                String sourceQuantity,
+                                                String sourceUnitName) {
+        String unitName = sourceUnitName == null ? null : sourceUnitName.strip();
+        String quantity = sourceQuantity;
+        QuantityParts split = splitLeadingQuantityAndUnit(quantity);
+        if (split != null) {
+            if (StringUtils.isBlank(unitName)) {
+                quantity = split.amount();
+                unitName = split.unit();
+            } else if (PrescriptionDispensingFooter.dispenseUnitKey(split.unit())
+                    .equals(PrescriptionDispensingFooter.dispenseUnitKey(unitName.strip()))) {
+                quantity = split.amount();
+                unitName = unitName.strip();
+            }
+        }
+        String normalized = DoseText.ofNumericText(quantity);
+        rx.setCarriedDispenseDisplay(normalized, unitName, PrescriptionDispensingFooter.writtenPackageUnit(
+                rx.getSpecial(), sourceQuantity, sourceUnitName, rx.getRecordedRepeat()));
+        // Historical rows have no explicit-course flag. A recorded course that differs from
+        // the original time-based supply must survive renewal and subsequent quantity edits.
+        long recordedDays = courseDays(rx);
+        if (recordedDays > 0 && rx.isMitte()) {
+            ExactAmount suppliedDays = mitteDurationInDays(rx, mitteDurationUnit(rx));
+            if (suppliedDays.denominator().multiply(BigDecimal.valueOf(recordedDays))
+                    .compareTo(suppliedDays.numerator()) != 0 || directionsStateCourse(rx)) {
+                rx.setDurationSpecifiedByUser(true);
+            }
+        }
+    }
+
+    private static boolean directionsStateCourse(RxPrescriptionData.Prescription rx) {
+        String directions = trimSpecial(rx);
+        if (StringUtils.isBlank(directions)) return false;
+        RxPrescriptionData.Prescription parsed = new RxPrescriptionData.Prescription(0, null, 0);
+        parsed.setSpecial(directions);
+        instrucParser(parsed);
+        return parsed.isDurationSpecifiedByUser();
     }
 
     /** True when the parser left no calculated quantity behind: null, empty or "0". */
     private static boolean calculatedNoQuantity(RxPrescriptionData.Prescription rx) {
         String quantity = rx.getQuantity();
         return quantity == null || quantity.isEmpty() || "0".equals(quantity);
-    }
-
-    /**
-     * Divides the quantity by the units taken per duration unit: the maximum dose per
-     * administration, the administrations per day and the days per duration unit.
-     *
-     * @return the whole duration, or null when the dose, the frequency or the duration unit is unknown
-     */
-    private static String durationForQuantity(RxPrescriptionData.Prescription rx, double quantity) {
-        return wholeDurationUnits(quantity, rx.getTakeMax(), rx.getFrequencyCode(), rx.getDurationUnit());
     }
 
     /**
@@ -619,29 +911,91 @@ public class RxUtil {
      * first, so a dose stored as a float (a third of a tablet) does not fall just short of a whole
      * unit. Shared with the quantity callback of the Rx page.
      *
-     * @return the duration in the given unit, at most {@link Integer#MAX_VALUE}, or null when the
-     *         dose, the frequency or the duration unit is unknown
+     * @param quantity the dispense quantity as a decimal
+     * @param dosePerAdministration the stored dose per administration
+     * @param frequency the administration frequency code
+     * @param durationUnit the day, week or month code
+     * @return the duration, at most {@link Integer#MAX_VALUE}, or null when the dose, frequency
+     *         or duration unit cannot be used
      */
     public static String wholeDurationUnits(double quantity, double dosePerAdministration, String frequency,
             String durationUnit) {
+        return Double.isFinite(quantity) && quantity >= 0 && Double.isFinite(dosePerAdministration) && dosePerAdministration > 0d
+                ? wholeDurationUnits(BigDecimal.valueOf(quantity), BigDecimal.valueOf(dosePerAdministration),
+                        BigDecimal.ONE, frequency, durationUnit)
+                : null;
+    }
+
+    /** Derives duration only from an unambiguous dispense count, converting float doses via their decimal spelling. */
+    public static String wholeDurationUnits(String quantity, float dosePerAdministration, String frequency,
+            String durationUnit) {
+        DispenseQuantity parsed = parseDispenseQuantity(quantity);
+        return parsed.unit() == null && parsed.amount() != null && Float.isFinite(dosePerAdministration) && dosePerAdministration > 0f
+                ? wholeDurationUnits(parsed.amount(), new BigDecimal(Float.toString(dosePerAdministration)),
+                        BigDecimal.ONE, frequency, durationUnit)
+                : null;
+    }
+
+    /**
+     * Derives duration using the exact authored dose when parsing recorded one. Legacy float-only
+     * records keep their numeric value; this method never infers a fraction from a float.
+     *
+     * @param quantity String unambiguous dispense count
+     * @param rx Prescription staged medication containing dose and frequency
+     * @param durationUnit String duration unit code
+     * @return String whole duration, or null when the calculation is unavailable
+     */
+    public static String wholeDurationUnits(String quantity, RxPrescriptionData.Prescription rx, String durationUnit) {
+        DispenseQuantity parsedQuantity = parseDispenseQuantity(quantity);
+        if (parsedQuantity.unit() != null || parsedQuantity.amount() == null) return null;
+        if (rx.getTakeMaxNumerator() != null && rx.getTakeMaxDenominator() != null) {
+            return durationCoveredBy(parsedQuantity.text(), new ExactAmount(rx.getTakeMaxNumerator(), rx.getTakeMaxDenominator()),
+                    rx.getFrequencyCode(), durationUnit);
+        }
+        if (StringUtils.isNotBlank(rx.getSpecial()) && Float.isFinite(rx.getTakeMax())) {
+            RxPrescriptionData.Prescription parsed = new RxPrescriptionData.Prescription(0, null, 0);
+            parsed.setSpecial(rx.getSpecial());
+            parsed.setDosage(rx.getDosage());
+            parsed.setDrugForm(rx.getDrugForm());
+            parsed.setUnit(rx.getUnit());
+            DirectionAmounts amounts = parseDirections(parsed);
+            if (parsed.getTakeMin() == rx.getTakeMin() && parsed.getTakeMax() == rx.getTakeMax() && !amounts.maximumDose().isZero()) {
+                return durationCoveredBy(parsedQuantity.text(), amounts.maximumDose(), rx.getFrequencyCode(), durationUnit);
+            }
+        }
+        return wholeDurationUnits(quantity, rx.getTakeMax(), rx.getFrequencyCode(), durationUnit);
+    }
+
+    private static String wholeDurationUnits(String quantity, ExactAmount dosePerAdministration, String frequency,
+            String durationUnit) {
+        DispenseQuantity parsed = parseDispenseQuantity(quantity);
+        return parsed.unit() == null && parsed.amount() != null && dosePerAdministration != null
+                ? durationCoveredBy(parsed.text(), dosePerAdministration, frequency, durationUnit) : null;
+    }
+
+    private static String wholeDurationUnits(BigDecimal quantity, BigDecimal doseNumerator, BigDecimal doseDenominator,
+            String frequency, String durationUnit) {
         double nDays = durationUnit == null ? 0d : findNDays(durationUnit);
-        if (dosePerAdministration <= 0d || nDays == 0d || frequency == null) {
+        if (doseNumerator == null || doseDenominator == null
+                || doseNumerator.signum() <= 0 || doseDenominator.signum() <= 0
+                || nDays == 0d || frequency == null) {
             return null;
         }
+        BigDecimal effectiveQuantity = quantity.multiply(doseDenominator);
         BigDecimal unitsPerDurationUnit;
         int intervalDays = periodicIntervalDays(frequency);
         if (intervalDays > 0) {
-            unitsPerDurationUnit = BigDecimal.valueOf(dosePerAdministration).multiply(BigDecimal.valueOf(nDays))
+            unitsPerDurationUnit = doseNumerator.multiply(BigDecimal.valueOf(nDays))
                     .divide(BigDecimal.valueOf(intervalDays), MathContext.DECIMAL64);
         } else {
             double nPerDay = findNPerDay(frequency);
             if (nPerDay == 0d) {
                 return null;
             }
-            unitsPerDurationUnit = BigDecimal.valueOf(dosePerAdministration).multiply(BigDecimal.valueOf(nPerDay))
+            unitsPerDurationUnit = doseNumerator.multiply(BigDecimal.valueOf(nPerDay))
                     .multiply(BigDecimal.valueOf(nDays));
         }
-        return BigDecimal.valueOf(quantity).divide(unitsPerDurationUnit, MathContext.DECIMAL64)
+        return effectiveQuantity.divide(unitsPerDurationUnit, MathContext.DECIMAL64)
                 .setScale(6, RoundingMode.HALF_UP).setScale(0, RoundingMode.FLOOR)
                 .min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
     }
@@ -650,7 +1004,7 @@ public class RxUtil {
     // FindSecBugs IMPROPER_UNICODE: normalization of internal frequency codes, not a security or authorization decision. See docs/static-analysis-workflows.md.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "normalization of internal frequency codes, not a security or authorization decision")
     private static int periodicIntervalDays(String frequency) {
-        return switch (frequency.toUpperCase(Locale.ROOT)) {
+        return switch (frequency.strip().toUpperCase(Locale.ROOT)) {
             case "Q1WEEK" -> 7;
             case "Q2WEEK" -> 14;
             case "Q1MONTH" -> 30;
@@ -809,17 +1163,16 @@ public class RxUtil {
     }
 
     /**
-     * The parse behind {@link #instrucParser}. It also hands back the exact course total the
-     * directions calculate (dose per administration over the stated duration, as a fraction before
-     * rounding), or null when nothing was calculated, so that a tapering course can sum its
-     * segments exactly and round upward once.
+     * The parse behind {@link #instrucParser}. Returns the maximum dose for deriving duration
+     * from a dispense quantity and the exact course total, when calculated, for summing taper
+     * steps before rounding.
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @SuppressWarnings("java:S3776") // the legacy parser body of instrucParser, renamed here; its complexity predates this change and its decomposition is follow-up work
-    private static ExactAmount parseDirections(RxPrescriptionData.Prescription rx) {
+    private static DirectionAmounts parseDirections(RxPrescriptionData.Prescription rx) {
         if (rx == null) {
-            return null;
+            return DirectionAmounts.UNAVAILABLE;
         }
         String instructions = rx.getSpecial();
         if (instructions == null) {
@@ -829,7 +1182,7 @@ public class RxUtil {
         // A tapering course joins segments with "then"; each states its own dose, frequency and
         // duration, and the course dispenses their sum over their total days.
         if (TAPER_SEPARATOR.matcher(instructions).find() && sumTaperSegments(rx, instructions)) {
-            return null;
+            return DirectionAmounts.UNAVAILABLE;
         }
 
         // All values should be reset before each iteration as it is unknown if any previously entered
@@ -1224,16 +1577,15 @@ public class RxUtil {
         // is not approximated before the quantity is rounded.
         ExactAmount minimumDose = ExactAmount.parse(takeMin);
         ExactAmount maximumDose = ExactAmount.parse(takeMax);
-        //make sure min is smaller than max
-        if (maximumDose.isLessThan(minimumDose)) {
-            //      p("max<min");
-            ExactAmount swap = minimumDose;
-            minimumDose = maximumDose;
-            maximumDose = swap;
+        if (maximumDose.compareValueTo(minimumDose) < 0) {
+            rx.setTakeMin(minimumDose.numerator(), minimumDose.denominator());
+            rx.setTakeMax(maximumDose.numerator(), maximumDose.denominator());
+            rx.setSpecial(instructions);
+            var problems = new ArrayList<>(policyViolations);
+            problems.add("The entered maximum dose is below the minimum. Review the written range.");
+            rx.setPolicyViolations(problems);
+            return DirectionAmounts.UNAVAILABLE;
         }
-
-        double nPerDay = 0d; //number of drugs per day
-        double nDays = 0d; //number of days per duration unit
 
         boolean isUnitNameUsed = true;
         if (rx.getUnitName() == null || rx.getUnitName().trim().length() == 0) isUnitNameUsed = false;
@@ -1252,16 +1604,9 @@ public class RxUtil {
         ExactAmount courseTotal = null;
         if (duration.equals("0") || duration.length() == 0 || duration == null) {//if duration is not specified, find duration based on quantity
             rx.setDurationSpecifiedByUser(false);
-            if (!isUnitNameUsed && rx.getQuantity() != null && !rx.getQuantity().equalsIgnoreCase("null") && !rx.getQuantity().equals("") && !durationUnit.equals("") && !frequency.equals("") && !maximumDose.isZero()) {
-                quantity = Integer.parseInt(rx.getQuantity());
-                double quantityD = quantity;
-                nPerDay = findNPerDay(frequency);
-                nDays = findNDays(durationUnit);
-                double durationD = quantityD / (maximumDose.doubleValue() * nPerDay * nDays);
-                Integer durationI = (int) durationD;
-                duration = durationI.toString();
-                rx.setDuration(duration);
-            } else rx.setDuration("0");
+            String derived = isUnitNameUsed || prn ? null
+                    : wholeDurationUnits(rx.getQuantity(), maximumDose, frequency, durationUnit);
+            rx.setDuration(derived == null ? "0" : derived);
         } else {//if duration is valid, find quantity based on duration
             rx.setDurationSpecifiedByUser(true);
             rx.setDuration(duration);
@@ -1277,8 +1622,8 @@ public class RxUtil {
             rx.setRoute(route);
         }
 
-        rx.setTakeMax(maximumDose.floatValue());
-        rx.setTakeMin(minimumDose.floatValue());
+        rx.setTakeMax(maximumDose.numerator(), maximumDose.denominator());
+        rx.setTakeMin(minimumDose.numerator(), minimumDose.denominator());
         rx.setMethod(method);
         rx.setFrequencyCode(frequency);
         rx.setDurationUnit(durationUnit);
@@ -1309,7 +1654,7 @@ public class RxUtil {
         hm.put("quantity", rx.getQuantity());
         hm.put("policyViolations", policyViolations);
 
-        return courseTotal;
+        return new DirectionAmounts(minimumDose, maximumDose, courseTotal);
     }
 
     /**
@@ -1340,8 +1685,7 @@ public class RxUtil {
         }
         ExactAmount courseTotal = ExactAmount.ZERO;
         long totalDays = 0;
-        float firstTakeMin = 0f;
-        float firstTakeMax = 0f;
+        DirectionAmounts firstDose = DirectionAmounts.UNAVAILABLE;
         String firstFrequency = "";
         String firstMethod = "";
         String firstRoute = "";
@@ -1356,7 +1700,8 @@ public class RxUtil {
                 // as if written: "Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks" stays grams of
                 // cream, and IU after "Take ... po" stays a strength.
                 rx.setSpecial(i == 0 ? segment : inheritContext(segment, firstMethod, firstRoute));
-                ExactAmount segmentTotal = parseDirections(rx);
+                DirectionAmounts amounts = parseDirections(rx);
+                ExactAmount segmentTotal = amounts.courseTotal();
                 if (segmentTotal == null || !rx.isDurationSpecifiedByUser() || rx.getFrequencyCode().isEmpty()
                         || rx.getTakeMax() == 0f) {
                     return false;
@@ -1370,8 +1715,7 @@ public class RxUtil {
                 // "prn" on any segment marks the course, as the whole-text scan did.
                 coursePrn |= rx.getPrn();
                 if (i == 0) {
-                    firstTakeMin = rx.getTakeMin();
-                    firstTakeMax = rx.getTakeMax();
+                    firstDose = amounts;
                     firstFrequency = rx.getFrequencyCode();
                     firstMethod = rx.getMethod();
                     firstRoute = rx.getRoute();
@@ -1381,8 +1725,8 @@ public class RxUtil {
             // The original text is what is saved and shown, whether or not the segments were read.
             rx.setSpecial(instructions);
         }
-        rx.setTakeMin(firstTakeMin);
-        rx.setTakeMax(firstTakeMax);
+        rx.setTakeMin(firstDose.minimumDose().numerator(), firstDose.minimumDose().denominator());
+        rx.setTakeMax(firstDose.maximumDose().numerator(), firstDose.maximumDose().denominator());
         rx.setFrequencyCode(firstFrequency);
         rx.setMethod(firstMethod);
         rx.setRoute(firstRoute);
@@ -1882,7 +2226,7 @@ public class RxUtil {
     private static String[] unitsPerDose(InstructionSegment segment, RxPrescriptionData.Prescription rx) {
         ExactAmount statedMin = ExactAmount.parse(segment.productMin);
         ExactAmount statedMax = ExactAmount.parse(segment.productMax);
-        if (statedMax.isLessThan(statedMin)) {
+        if (statedMax.compareValueTo(statedMin) < 0) {
             ExactAmount lower = statedMax;
             statedMax = statedMin;
             statedMin = lower;
@@ -2159,7 +2503,7 @@ public class RxUtil {
     }
 
     /** True for a dosage-form word that is counted out one by one ("tabs", "capsule", "puffs"). */
-    private static boolean isCountedForm(String word) {
+    static boolean isCountedForm(String word) {
         return COUNTED_FORMS.contains(lowerCase(word));
     }
 
@@ -2732,6 +3076,10 @@ public class RxUtil {
         }
     }
 
+    private record DirectionAmounts(ExactAmount minimumDose, ExactAmount maximumDose, ExactAmount courseTotal) {
+        private static final DirectionAmounts UNAVAILABLE = new DirectionAmounts(ExactAmount.ZERO, ExactAmount.ZERO, null);
+    }
+
     /**
      * A dose amount kept exact until it is used: decimals as written, fractions as
      * numerator and denominator, so a course total is rounded only once, at the end.
@@ -2760,16 +3108,8 @@ public class RxUtil {
             return numerator.signum() == 0;
         }
 
-        boolean isLessThan(ExactAmount other) {
-            return numerator.multiply(other.denominator).compareTo(other.numerator.multiply(denominator)) < 0;
-        }
-
-        double doubleValue() {
-            return numerator.divide(denominator, MathContext.DECIMAL64).doubleValue();
-        }
-
-        float floatValue() {
-            return (float) doubleValue();
+        int compareValueTo(ExactAmount other) {
+            return numerator.multiply(other.denominator).compareTo(other.numerator.multiply(denominator));
         }
 
         /** The exact sum of this amount and another. */
@@ -2862,6 +3202,375 @@ public class RxUtil {
     }
 
 
+    private static final List<String> QTY_LABELS = List.of(
+            "Qty:", "Mitte:", "Qty/Mitte:", "Qt\u00e9/Mitte:", "Cant/Mitte:", "Ilo\u015b\u0107/Mitte:", "Qtd/Mitte:");
+    private static final List<String> REPEAT_LABELS = List.of(
+            "Repeats:", "R\u00e9p\u00e9titions:", "Repite:", "ponownie:", "Repeti\u00e7\u00f5es:");
+
+    private static final Pattern WRITTEN_QUANTITY = dispensingLabel(QTY_LABELS);
+    private static final Pattern WRITTEN_REPEATS = dispensingLabel(REPEAT_LABELS);
+    private static final Pattern REPEAT_VALUE = Pattern.compile("[ \\t]*+([0-9]++)(?:[ \\t]++No Subs)?[ \\t]*+(?=[\\r\\n]|\\z|(?<=[ \\t])LU Code:)",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern DISPENSING_PROSE = Pattern.compile("\\b(?:dispens(?:e|ing)|supply|refills?|repeats?|quantity|mitte)\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    private static Pattern dispensingLabel(List<String> labels) {
+        return Pattern.compile("(?<![\\p{L}\\p{N}_])(?:" + String.join("|", labels) + ")", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.CANON_EQ);
+    }
+
+    /** Reconciles a generated dispensing footer using the source dispensing unit established from prescription history. */
+    public static String reconcileDispensingInstructions(Drug original, Drug replacement, String originalDispenseUnit) {
+        String text = reconcileDispensingFields(original, replacement, originalDispenseUnit);
+        if (text != null && (WRITTEN_QUANTITY.matcher(text).find() || WRITTEN_REPEATS.matcher(text).find())) return text;
+        // The renewal API returns editable directions without the verified old dispensing line.
+        // Publish its package size on the new order only if the submitted container still matches.
+        String sourcePackage = PrescriptionDispensingFooter.writtenPackageUnit(original.getSpecial(),
+                original.getQuantity(), originalDispenseUnit, original.getRepeat());
+        String amount = PrescriptionDispensingFooter.quantityWithPackage(replacement.getQuantity(),
+                replacement.getUnitName(), sourcePackage);
+        if (amount.equals(PrescriptionDispensingFooter.quantityWithUnit(replacement.getQuantity(), replacement.getUnitName()))) return text;
+        String footer = PrescriptionDispensingFooter.forIssue(false, amount, null, replacement.getRepeat());
+        if (StringUtils.isNotBlank(text)) return text + "\n" + footer;
+        // Drug.setSpecial converts empty REST directions to null. A verified package can still be present.
+        if (!renewalDirections(original, originalDispenseUnit).isEmpty()) return text;
+        String remaining = PrescriptionDispensingFooter.removeFrom(original.getSpecial(), replacement.getQuantity(),
+                replacement.getUnitName(), replacement.getRepeat(), null,
+                Boolean.TRUE.equals(original.getNoSubs()) && Boolean.TRUE.equals(replacement.getNoSubs()));
+        return "".equals(remaining) ? original.getSpecial() : footer;
+    }
+
+    private static String reconcileDispensingFields(Drug original, Drug replacement, String originalDispenseUnit) {
+        String text = replacement.getSpecial();
+        String oldQuantity = recordedDispenseText(original.getQuantity(), originalDispenseUnit);
+        String quantity = recordedDispenseText(replacement.getQuantity(), replacement.getUnitName());
+        if (Objects.equals(oldQuantity, quantity) && Objects.equals(original.getRepeat(), replacement.getRepeat())) {
+            if (!Objects.equals(original.getSpecial(), text)) {
+                PrescriptionDispensingFooter.requireConsistentDispensing(text, replacement.getQuantity(),
+                        replacement.getUnitName(), replacement.getRepeat());
+            }
+            return text;
+        }
+
+        String originalText = Objects.toString(original.getSpecial(), "");
+        if (text == null || text.isBlank()) {
+            if (WRITTEN_QUANTITY.matcher(originalText).find() || WRITTEN_REPEATS.matcher(originalText).find()
+                    || DISPENSING_PROSE.matcher(originalText).find()) throw PrescriptionWriteException.dispensingReconciliationRequired();
+            return text;
+        }
+        Set<String> originalLines = new HashSet<>(originalText.lines().map(String::strip).toList());
+        var single = PrescriptionDispensingFooter.singleField(text);
+        if (single != null) {
+            String outside = text.substring(0, single.labelStart()) + "\n" + text.substring(single.end());
+            if (outside.lines().map(String::strip).anyMatch(line -> originalLines.contains(line) && hasDispensingRestriction(line)))
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            if (!text.equals(originalText) && single.matchesOnlyRecordedField(text, replacement.getQuantity(),
+                    replacement.getUnitName(), replacement.getRepeat())) return text;
+            var originalField = PrescriptionDispensingFooter.singleField(originalText);
+            if (originalField == null || single.quantityField() != originalField.quantityField()
+                    || !originalField.matchesOnlyRecordedField(originalText, original.getQuantity(), originalDispenseUnit, original.getRepeat())
+                    || !single.matchesOnlyRecordedField(text, original.getQuantity(), originalDispenseUnit, original.getRepeat())
+                    || quantity != null && FooterQuantity.parse(quantity, FooterQuantitySyntax.PLAIN) == null)
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            try {
+                return single.replace(text, replacement.getQuantity(), replacement.getUnitName(), replacement.getRepeat());
+            } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            }
+        }
+        if (text.equals(originalText)) {
+            String echoed;
+            try {
+                echoed = PrescriptionDispensingFooter.updateEchoed(text, original.getQuantity(), originalDispenseUnit,
+                        original.getRepeat(), replacement.getQuantity(), replacement.getUnitName(), replacement.getRepeat());
+            } catch (PrescriptionDispensingFooter.ConflictingInstructionsException historicalConflict) {
+                // The client echoed a saved instruction. Return the legacy write refusal so it can be reviewed.
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            }
+            if (!text.equals(echoed)) {
+                if (quantity == null || replacement.getRepeat() == null || FooterQuantity.parse(quantity, FooterQuantitySyntax.PLAIN) == null) {
+                    throw PrescriptionWriteException.dispensingReconciliationRequired();
+                }
+                for (String line : originalLines) {
+                    if (hasDispensingRestriction(line) && !WRITTEN_QUANTITY.matcher(line).find() && !WRITTEN_REPEATS.matcher(line).find()) {
+                        throw PrescriptionWriteException.dispensingReconciliationRequired();
+                    }
+                }
+                return echoed;
+            }
+        }
+        // References to a quantity within newly authored prose are not dispensing fields.
+        boolean hasWrittenFields = WRITTEN_REPEATS.matcher(text).find()
+                || text.lines().anyMatch(line -> matchLabelPrefix(line.stripLeading(), WRITTEN_QUANTITY) > 0);
+        DispensingFooter footer = hasWrittenFields ? dispensingFooter(text) : null;
+        String outsideFooter = footer == null ? text : text.substring(0, footer.labelStart()) + "\n" + text.substring(footer.countEnd());
+        if (outsideFooter.lines().map(String::strip).anyMatch(line -> originalLines.contains(line) && hasDispensingRestriction(line))) {
+            throw PrescriptionWriteException.dispensingReconciliationRequired();
+        }
+        if (footer == null) return text;
+        if (!text.equals(originalText) && !footer.wasCopiedFrom(text, originalText)) {
+            PrescriptionDispensingFooter.requireAuthoredFields(text.substring(footer.amountStart(), footer.amountEnd()),
+                    text.substring(footer.countStart(), footer.countEnd()), replacement.getQuantity(), replacement.getUnitName(),
+                    replacement.getRepeat());
+            return text;
+        }
+        return footer.reconcile(text, oldQuantity, quantity, original.getRepeat(), replacement.getRepeat());
+    }
+
+    private static boolean hasDispensingRestriction(String line) {
+        return DISPENSING_PROSE.matcher(line).find()
+                && (line.codePoints().anyMatch(Character::isDigit) || REFILL_RESTRICTION.matcher(line).find());
+    }
+
+    private static final Pattern REFILL_RESTRICTION = Pattern.compile("(?i)\\b(?:no|zero|once|twice)\\b");
+
+    private record DispensingFooter(int labelStart, int amountStart, int amountEnd, int countStart, int countEnd) {
+        private boolean wasCopiedFrom(String text, String originalText) {
+            DispensingFooter original;
+            try {
+                original = dispensingFooter(originalText);
+            } catch (PrescriptionWriteException ambiguousOriginal) {
+                // An incomplete historical footer cannot establish that the submitted pair was copied.
+                return false;
+            }
+            return original != null
+                    && text.substring(amountStart, amountEnd).equals(originalText.substring(original.amountStart, original.amountEnd))
+                    && text.substring(countStart, countEnd).equals(originalText.substring(original.countStart, original.countEnd));
+        }
+
+        String reconcile(String text, String oldQuantity, String quantity, Integer oldCount, Integer newCount) {
+            String writtenQty = text.substring(amountStart, amountEnd);
+            String writtenCount = text.substring(countStart, countEnd);
+            boolean matchesNew = quantity != null && !quantity.isEmpty() && matchesDispensingQuantity(writtenQty, quantity);
+            if (matchesNew && writtenCount.equals(Objects.toString(newCount, ""))) return text;
+            int lineStart = Math.max(text.lastIndexOf('\n', labelStart), text.lastIndexOf('\r', labelStart)) + 1;
+            String prefix = text.substring(lineStart, labelStart).strip();
+            if (!PrescriptionDispensingFooter.allowsInlineFooter(prefix)
+                    || quantity == null || newCount == null
+                    || FooterQuantity.parse(writtenQty, FooterQuantitySyntax.PLAIN) == null || FooterQuantity.parse(quantity, FooterQuantitySyntax.PLAIN) == null
+                    || !matchesNew && (oldQuantity == null || oldQuantity.isEmpty() || !matchesDispensingQuantity(writtenQty, oldQuantity))
+                    || !writtenCount.equals(Objects.toString(oldCount, "")) && !writtenCount.equals(newCount.toString())) {
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            }
+            return text.substring(0, amountStart) + quantity + text.substring(amountEnd, countStart)
+                    + newCount + text.substring(countEnd);
+        }
+    }
+
+    /** A different product must carry its own matching written footer when one is supplied. */
+    public static void validateWrittenDispensing(Drug drug) {
+        String text = drug.getSpecial();
+        if (text == null) return;
+        var single = PrescriptionDispensingFooter.singleField(text);
+        if (single != null) {
+            if (!single.matchesOnlyRecordedField(text, drug.getQuantity(), drug.getUnitName(), drug.getRepeat()))
+                throw PrescriptionWriteException.dispensingReconciliationRequired();
+            return;
+        }
+        DispensingFooter footer = dispensingFooter(text);
+        if (footer == null) return;
+        String recorded = recordedDispenseText(drug.getQuantity(), drug.getUnitName());
+        if (recorded == null || !matchesDispensingQuantity(text.substring(footer.amountStart(), footer.amountEnd()), recorded)
+                || !Objects.equals(text.substring(footer.countStart(), footer.countEnd()), Objects.toString(drug.getRepeat(), null))) {
+            throw PrescriptionWriteException.dispensingReconciliationRequired();
+        }
+    }
+
+    private static DispensingFooter dispensingFooter(String text) {
+        Matcher qty = WRITTEN_QUANTITY.matcher(text);
+        Matcher repeats = WRITTEN_REPEATS.matcher(text);
+        boolean hasQuantity = qty.find();
+        boolean hasRepeats = repeats.find();
+        if (!hasQuantity && !hasRepeats) return null;
+        if (!hasQuantity || !hasRepeats || qty.end() >= repeats.start()) throw PrescriptionWriteException.dispensingReconciliationRequired();
+
+        int labelStart = qty.start();
+        String amount = text.substring(qty.end(), repeats.start()).strip();
+        int amountStart = text.indexOf(amount, qty.end());
+        Matcher count = REPEAT_VALUE.matcher(text).region(repeats.end(), text.length());
+        if (qty.find() || repeats.find() || !count.lookingAt() || amount.isEmpty()) {
+            throw PrescriptionWriteException.dispensingReconciliationRequired();
+        }
+        return new DispensingFooter(labelStart, amountStart, amountStart + amount.length(), count.start(1), count.end(1));
+    }
+
+    /** Removes a complete generated one-line or two-line dispensing footer from normalized directions. */
+    public static String stripDispensingTrailer(String text, String recordedQuantity) {
+        return stripDispensingTrailer(text, recordedQuantity, null, false);
+    }
+
+    private static String stripDispensingTrailer(String text, String recordedQuantity, Integer expectedRepeats,
+            boolean renewal) {
+        if (text == null) return null;
+        String withoutSingle = PrescriptionDispensingFooter.withoutSingleField(text, recordedQuantity, null, expectedRepeats,
+                null, true);
+        if (!Objects.equals(text, withoutSingle)) return withoutSingle;
+        String withoutTrailingSpace = text.stripTrailing();
+        int lastBreak = withoutTrailingSpace.lastIndexOf('\n');
+        String last = withoutTrailingSpace.substring(lastBreak + 1);
+        if (isDispensingTrailer(last, recordedQuantity, expectedRepeats, renewal)) {
+            return lastBreak < 0 ? "" : text.substring(0, lastBreak);
+        }
+        int repeatPrefix = matchLabelPrefix(last, WRITTEN_REPEATS);
+        if (lastBreak >= 0 && repeatPrefix > 0 && isRepeatsClause(last.substring(repeatPrefix).strip(), expectedRepeats)) {
+            int prevBreak = withoutTrailingSpace.lastIndexOf('\n', lastBreak - 1);
+            String prev = withoutTrailingSpace.substring(prevBreak + 1, lastBreak);
+            int qtyPrefix = matchLabelPrefix(prev, WRITTEN_QUANTITY);
+            if (qtyPrefix > 0 && isQtyClause(prev.substring(qtyPrefix).strip(), recordedQuantity, renewal)) {
+                return prevBreak < 0 ? "" : text.substring(0, prevBreak);
+            }
+        }
+        // Older cards sometimes placed the generated footer at the end of the dosing line.
+        if (renewal && last.stripLeading().matches("(?is)(?:take|apply|rub)\\b.*")) {
+            for (String label : QTY_LABELS) {
+                int index = last.lastIndexOf(" " + label);
+                if (index >= 0 && isDispensingTrailer(last.substring(index + 1),
+                        recordedQuantity, expectedRepeats, true)) {
+                    return withoutTrailingSpace.substring(0, lastBreak + 1 + index);
+                }
+            }
+        }
+        return text;
+    }
+
+    private static int matchLabelPrefix(String line, Pattern label) {
+        Matcher match = label.matcher(line);
+        return match.lookingAt() ? match.end() : 0;
+    }
+
+    private static boolean isDispensingTrailer(String line, String recordedQuantity, Integer expectedRepeats, boolean renewal) {
+        int qtyPrefix = matchLabelPrefix(line, WRITTEN_QUANTITY);
+        if (qtyPrefix == 0) return false;
+        for (String repeatLabel : REPEAT_LABELS) {
+            String token = " " + repeatLabel;
+            int repeatsIndex = line.lastIndexOf(token);
+            if (repeatsIndex < qtyPrefix) continue;
+            String qtyPart = line.substring(qtyPrefix, repeatsIndex).strip();
+            String repeatsPart = line.substring(repeatsIndex + token.length()).strip();
+            if (isRepeatsClause(repeatsPart, expectedRepeats) && isQtyClause(qtyPart, recordedQuantity, renewal)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isRepeatsClause(String repeatsPart, Integer expectedRepeats) {
+        String count = org.apache.commons.lang3.Strings.CI.removeEnd(repeatsPart, " No Subs").stripTrailing();
+        return expectedRepeats == null ? isPlainInteger(count) : expectedRepeats.toString().equals(count);
+    }
+
+    private static boolean isQtyClause(String qtyPart, String recordedQuantity, boolean renewal) {
+        String recorded = Objects.toString(recordedQuantity, "").strip();
+        if (renewal && !recorded.isEmpty()) {
+            return qtyPart.equals(recorded);
+        }
+        return matchesDispensingQuantity(qtyPart, recorded);
+    }
+
+    /** Matches complete, recognized dispensing amounts exactly, including equivalent fractions. */
+    static boolean matchesDispensingQuantity(String qtyPart, String recorded) {
+        return matchesDispensingQuantity(qtyPart, recorded, false);
+    }
+
+    static boolean matchesDispensingQuantity(String qtyPart, String recorded, boolean allowBareWrittenCount) {
+        FooterQuantity written = FooterQuantity.parse(qtyPart, recorded.isEmpty()
+                ? FooterQuantitySyntax.LEGACY_SEPARATED : FooterQuantitySyntax.LEGACY_COMPACT);
+        if (written == null) return false;
+        if (recorded.isEmpty()) return true;
+        FooterQuantity stored = FooterQuantity.parse(recorded, FooterQuantitySyntax.LEGACY_COMPACT);
+        return stored != null && (allowBareWrittenCount && written.unit().isEmpty()
+                || comparableFooterUnit(stored.unit()).equals(comparableFooterUnit(written.unit())))
+                && written.amount().compareValueTo(stored.amount()) == 0;
+    }
+
+    /** Equates established count-unit spellings only when comparing verified dispensing fields. */
+    private static String comparableFooterUnit(String unit) {
+        int size = unit.indexOf(" (");
+        String form = size < 0 ? unit : unit.substring(0, size);
+        String canonical = switch (form) {
+            case "tab", "tabs", "tablets" -> "tablet";
+            case "cap", "caps", "capsules" -> "capsule";
+            case "patches" -> "patch";
+            case "boxes" -> "box";
+            case "suppositories" -> "suppository";
+            default -> form.endsWith("s") && form.length() > 1 && isDispenseUnit(form.substring(0, form.length() - 1))
+                    ? form.substring(0, form.length() - 1) : form;
+        };
+        return size < 0 ? canonical : canonical + unit.substring(size);
+    }
+
+    /** End of a written count, which may be a decimal, grouped number, fraction or mixed number. */
+    private static int recordedQuantityEnd(String text) {
+        int end = digitRunEnd(text, 0);
+        if (end > 0) {
+            int numeratorStart = end;
+            while (text.startsWith(" ", numeratorStart) || text.startsWith("\t", numeratorStart)) numeratorStart++;
+            int slash = end;
+            if (numeratorStart > end) {
+                slash = digitRunEnd(text, numeratorStart);
+                if (slash == numeratorStart) return end;
+            }
+            if (text.startsWith("/", slash)) {
+                int fractionEnd = digitRunEnd(text, slash + 1);
+                if (fractionEnd > slash + 1) return fractionEnd;
+            }
+            if (end <= 3) {
+                while (text.startsWith(",", end) && digitRunEnd(text, end + 1) - end > 3) end += 4;
+            }
+        }
+        if (text.startsWith(".", end)) {
+            int decimalEnd = digitRunEnd(text, end + 1);
+            if (decimalEnd > end + 1) return decimalEnd;
+        }
+        return end;
+    }
+
+    private static int digitRunEnd(String text, int start) {
+        int end = start;
+        while (end < text.length() && isDigit(text.charAt(end))) end++;
+        return end;
+    }
+
+    private enum FooterQuantitySyntax { PLAIN, LEGACY_SEPARATED, LEGACY_COMPACT }
+
+    /** The exact amount and recognized package in a generated dispensing footer. */
+    private record FooterQuantity(ExactAmount amount, String unit) {
+        static FooterQuantity parse(String text, FooterQuantitySyntax syntax) {
+            text = normalizeDispenseSpacing(text).stripLeading();
+            int end = recordedQuantityEnd(text);
+            if (syntax != FooterQuantitySyntax.PLAIN) end = Math.max(end, DoseText.numberEnd(text, 0));
+            // An attached unit may confirm a recorded field. On its own it can also be authored dose text.
+            if (end == 0 || syntax != FooterQuantitySyntax.LEGACY_COMPACT
+                    && end < text.length() && !Character.isWhitespace(text.charAt(end))) return null;
+            String unit = PrescriptionDispensingFooter.dispenseUnitKey(text.substring(end).strip());
+            if (!unit.isEmpty() && !isDispenseUnit(unit)) return null;
+
+            String number = text.substring(0, end);
+            if (number.indexOf('/') >= 0) {
+                int wholeEnd = org.apache.commons.lang3.StringUtils.indexOfAny(number, ' ', '\t');
+                if (wholeEnd >= 0) {
+                    NumberToken mixed = findMixedNumberAt(number, new NumberToken(number, 0, wholeEnd));
+                    if (mixed == null) return null;
+                    number = mixed.value;
+                }
+                ExactAmount fraction = ExactAmount.parse(number);
+                return fraction.isZero() ? null : new FooterQuantity(fraction, unit);
+            }
+            try {
+                BigDecimal decimal = new BigDecimal(number.replace(",", ""));
+                return new FooterQuantity(new ExactAmount(decimal, BigDecimal.ONE), unit);
+            } catch (NumberFormatException _) {
+                return null;
+            }
+        }
+    }
+
+    private static boolean isPlainInteger(String value) {
+        if (value.isEmpty()) return false;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < '0' || ch > '9') return false;
+        }
+        return true;
+    }
+
     /**
      * Removes drug names and structured prescription metadata from the free-text instructions.
      *
@@ -2871,81 +3580,50 @@ public class RxUtil {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static String trimSpecial(RxPrescriptionData.Prescription rx) {
-        String special = rx.getSpecial();
-        if (special == null || special.trim().length() == 0) return "";
+        return renewalDirections(rx.getSpecial(), rx.getSpecialInstruction(), rx.getRecordedQuantity(),
+                rx.getRecordedUnitName(), rx.getRecordedRepeat(), rx.getNosubs(), rx.getDosage(), rx.getBrandName(), rx.getGenericName(), rx.getCustomName());
+    }
 
-        //if prescript has special instruction, remove it from special
-        if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && rx.getSpecialInstruction().trim().length() > 0) {
-            special = special.replace(rx.getSpecialInstruction(), "");
+    /** Reads the directions for the REST renewal from the same recorded envelope as the staged editor. */
+    public static String renewalDirections(Drug drug) {
+        return renewalDirections(drug, drug.getUnitName());
+    }
+
+    public static String renewalDirections(Drug drug, String effectiveDispenseUnit) {
+        return renewalDirections(drug.getSpecial(), drug.getSpecialInstruction(), drug.getQuantity(),
+                effectiveDispenseUnit, drug.getRepeat(), Boolean.TRUE.equals(drug.getNoSubs()), drug.getDosage(), drug.getBrandName(), drug.getGenericName(), drug.getCustomName());
+    }
+
+    private static String renewalDirections(String special, String pharmacy, String amount, String unit, Integer repeats,
+            boolean substitutionRecorded, String dosage, String... names) {
+        if (special == null || special.isBlank()) return "";
+        special = special.replace("\r\n", "\n").replace('\r', '\n');
+        String quantity = recordedDispenseText(amount, unit);
+        String withoutFooter = PrescriptionDispensingFooter.removeFrom(special, amount, unit, repeats, pharmacy, substitutionRecorded);
+        boolean removedFooter = !special.equals(withoutFooter);
+        special = removedFooter ? withoutFooter : stripDispensingTrailer(special, quantity, repeats, true);
+        if (!removedFooter && hasUnitName(pharmacy)) {
+            String note = pharmacy.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
+            special = org.apache.commons.lang3.StringUtils.removeEnd(special.stripTrailing(), "\n" + note);
+            if (special.equals(note)) special = "";
         }
 
-        //remove Qty:num
-        String regex1 = "Qty:\\s*[0-9]*\\.?[0-9]*\\s*";
-        String unitName = rx.getUnitName();
-        if (unitName != null && special.indexOf(unitName) != -1) {
-            regex1 += "\\Q" + unitName + "\\E";
-        }
-        Pattern p = Pattern.compile(regex1);
-        Matcher m = p.matcher(special);
-        special = m.replaceAll("");
-
-        //remove Repeats:num from special
-        String regex2 = "Repeats:\\s*[0-9]*\\.?[0-9]*\\s*";
-        p = Pattern.compile(regex2);
-        m = p.matcher(special);
-        special = m.replaceAll("");
-
-        //remove brand name
-        String regex3 = rx.getBrandName();
-        if (regex3 != null) {
-            regex3 = regex3.trim();
-            special = special.replace(regex3, "");
-        }
-
-        //remove generic name
-        String regex4 = rx.getGenericName();
-        if (regex4 != null) {
-            regex4 = regex4.trim();
-            special = special.replace(regex4, "");
-        }
-
-        //remove custom name
-        String regex5 = rx.getCustomName();
-        if (regex5 != null) {
-            regex5 = regex5.trim();
-            special = special.replace(regex5, "");
-        }
-        String regex6 = "Mitte:\\s*[0-9]+\\s*\\w+";
-        p = Pattern.compile(regex6);
-        m = p.matcher(special);
-        special = m.replaceAll("");
-        //assume drug name is before method and drug name is the first part of the instruction.
-        String rx_enhance = CarlosProperties.getInstance().getProperty("rx_enhance");
-        //rx_enhance changes the behavior by not deleting anything up to the words Take, apply..
-        if (!(rx_enhance != null && rx_enhance.equals("true"))) {
-            if (special.indexOf("Take") != -1) {
-                special = special.substring(special.indexOf("Take"));
-            } else if (special.indexOf("take") != -1) {
-                special = special.substring(special.indexOf("take"));
-            } else if (special.indexOf("TAKE") != -1) {
-                special = special.substring(special.indexOf("TAKE"));
-            } else if (special.indexOf(METHOD_APPLY) != -1) {
-                special = special.substring(special.indexOf(METHOD_APPLY));
-            } else if (special.indexOf(APPLY_WORD) != -1) {
-                special = special.substring(special.indexOf(APPLY_WORD));
-            } else if (special.indexOf("APPLY") != -1) {
-                special = special.substring(special.indexOf("APPLY"));
-            } else if (special.indexOf(METHOD_RUB_WELL_IN) != -1) {
-                special = special.substring(special.indexOf(METHOD_RUB_WELL_IN));
-            } else if (special.indexOf("rub well in") != -1) {
-                special = special.substring(special.indexOf("rub well in"));
-            } else if (special.indexOf("RUB WELL IN") != -1) {
-                special = special.substring(special.indexOf("RUB WELL IN"));
-            } else if (special.indexOf("Rub Well In") != -1) {
-                special = special.substring(special.indexOf("Rub Well In"));
+        // Match the generated product heading only. A name or a dosing verb in an authored note is clinical text.
+        String directions = special.strip();
+        int endOfLine = directions.indexOf('\n');
+        String first = endOfLine < 0 ? directions : directions.substring(0, endOfLine);
+        for (String name : names) {
+            if (name == null || name.isBlank()) continue;
+            String drugName = name.strip();
+            if (first.equals(drugName) || first.startsWith(drugName + " ") && dosage != null
+                    && first.substring(drugName.length()).strip().equals(dosage.strip())) {
+                return endOfLine < 0 ? "" : directions.substring(endOfLine + 1).strip();
+            }
+            if (first.startsWith(drugName + " ")) {
+                String afterName = directions.substring(drugName.length()).stripLeading();
+                if (afterName.matches("(?is)(?:take|apply|rub)\\b.*")) return afterName;
             }
         }
-
         return special.trim();
 
     }
@@ -2976,22 +3654,10 @@ public class RxUtil {
     }
 
     private static void setResultSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, Drug d) {
-        String qStr = d.getQuantity() == null ? "" : d.getQuantity();
-        Pattern p1 = Pattern.compile("\\d+");
-        Matcher m1 = p1.matcher(qStr);
-        if (m1.find()) {
-            String qNum = qStr.substring(m1.start(), m1.end());
-            rx.setQuantity(qNum);
-            //get the quantity unit
-            String qUnit = qStr.replace(qNum, "").trim();
-            if (qUnit != null && qUnit.length() > 0) {
-                rx.setUnitName(qUnit);
-            }
-        }
-        rx.setUnitName(d.getUnitName());
-
+        // Imported quantities can carry their unit in the quantity text instead of the unit column.
         rx.setRepeat(d.getRepeat() == null ? 0 : d.getRepeat());
         rx.setSpecial(d.getSpecial());
+        normalizeCarriedQuantity(rx, d.getQuantity(), d.getUnitName());
         rx.setSpecial(trimSpecial(rx));
     }
 
@@ -3181,65 +3847,109 @@ public class RxUtil {
         }
     }
 
-    private static boolean checkLastPrescribed(RxPrescriptionData.Prescription rx, int drugId) {
-        //make a another query to get the latest drug with same name but archived not equals one and arhived reason equals to deleted.
-        //check if drugId is greater than that compare id
-        //if yes, return true;
-        //if not, return false;
-        boolean lastPrescribed = true;
-        //need the max drugId, not using DIN because it doesn't work with customed drugs.
+    public static boolean checkDiscontinuedBefore(RxPrescriptionData.Prescription rx) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        Integer lastId = dao.findLastNotArchivedId(rx.getBrandName(), rx.getGenericName(), rx.getDemographicNo());
-
-        if (lastId != null) {
-            int compareId = lastId.intValue();
-            if (drugId > compareId) {
-                lastPrescribed = true;
-            } else {
-                lastPrescribed = false;
-            }
-        } else {
-            lastPrescribed = true;
-        }
-        return lastPrescribed;
+        var candidates = dao.findByDemographicId(rx.getDemographicNo()).stream()
+                .filter(drug -> sameMedicationProduct(rx, drug))
+                .filter(drug -> activeMedicationEvent(drug) || drug.isDiscontinued() && !Drug.REPRESCRIBED.equals(drug.getArchivedReason()))
+                .toList();
+        // If any relevant event on a day lacks a time, use row IDs for the entire day.
+        // Mixing time and ID comparisons pairwise makes the latest event depend on query order.
+        var dateOnlyDays = candidates.stream().filter(RxUtil::hasCalendarDatePrecision)
+                .map(RxUtil::medicationEventDay).collect(java.util.stream.Collectors.toSet());
+        Comparator<Drug> order = Comparator.comparing(RxUtil::medicationEventDay, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparingLong(row -> {
+                    Date date = medicationEventDate(row);
+                    return date == null || dateOnlyDays.contains(medicationEventDay(row)) ? 0 : date.getTime();
+                }).thenComparing(Drug::getId, Comparator.nullsFirst(Integer::compareTo));
+        Drug latest = candidates.stream().max(order).orElse(null);
+        boolean show = latest != null && !activeMedicationEvent(latest);
+        rx.setLastArchDate(show && latest.getArchivedDate() != null ? DateToString(latest.getArchivedDate()) : null);
+        rx.setLastArchReason(show ? latest.getArchivedReason() : null);
+        return show;
     }
 
-    public static boolean checkDiscontinuedBefore(RxPrescriptionData.Prescription rx) {
+    private static boolean activeMedicationEvent(Drug drug) {
+        return !drug.isArchived() && (drug.getCdsCurrentness() == null
+                ? !drug.isExpired() || drug.isLongTerm() : drug.isCurrent());
+    }
 
-        //check if this drug was discontinued before
-        //String sql="SELECT * FROM drugs WHERE archived=1 AND (archived_reason>'' OR archived_reason<'' ) AND ATC='" + this.atcCode + "' AND regional_identifier='" + this.regionalIdentifier + "' AND demographic_no=" + this.demographicNo+" order by written_date desc";
-        //the query will fail to check if a drug A is prescribed, and drug A is prescribed again, and then the first drug A is discontinued, when the second drug A is represcribed
-        //or a third drug A is added, no warning will be given.
-        boolean discontinuedLatest = false;
+    private static java.time.LocalDate medicationEventDay(Drug row) {
+        Date date = medicationEventDate(row);
+        return date == null ? null : java.time.Instant.ofEpochMilli(date.getTime())
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+    }
 
-        DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        Drug drug = dao.findByDemographicIdRegionalIdentifierAndAtcCode(rx.getAtcCode(), rx.getRegionalIdentifier(), rx.getDemographicNo());
+    private static boolean hasCalendarDatePrecision(Drug row) {
+        return !(row.isArchived() && row.getArchivedDate() != null)
+                && (row.getWrittenDate() != null || row.getRxDate() != null);
+    }
 
-        if (drug != null) {//get the first result which has the largest drugid and hence the most recent result.
+    private static Date medicationEventDate(Drug row) {
+        if (row.isArchived() && row.getArchivedDate() != null) return row.getArchivedDate();
+        if (row.getWrittenDate() != null) return row.getWrittenDate();
+        return row.getRxDate() != null ? row.getRxDate() : row.getCreateDate();
+    }
 
-            int drugId = drug.getId();
-
-            boolean isLastPrescribed = checkLastPrescribed(rx, drugId); //check if this drug was saved after discontinued.
-            if (isLastPrescribed) {
-
-                //get date discontinued
-                //get reason for discontinued
-                Date archivedDate = drug.getArchivedDate();
-                // String archDate = rs.getProperty("archived_date");
-                String archDate = RxUtil.DateToString(archivedDate);
-                String archReason = drug.getArchivedReason();
-
-                rx.setLastArchDate(archDate);
-                rx.setLastArchReason(archReason);
-                discontinuedLatest = true;
-            } else {
-                discontinuedLatest = false;
-            }
-        } else {
-            discontinuedLatest = false;
+    static boolean sameMedicationProduct(RxPrescriptionData.Prescription rx, Drug drug) {
+        String requestedDin = cleanIdentityValue(rx.getRegionalIdentifier());
+        String storedDin = cleanIdentityValue(drug.getRegionalIdentifier());
+        if (requestedDin != null && storedDin != null) {
+            return requestedDin.equals(storedDin);
         }
+        if (!DrugStrength.sameIdentityText(cleanIdentityValue(rx.getDosage()), cleanIdentityValue(drug.getDosage()))
+                || !Objects.equals(identityForm(rx.getDrugForm()), identityForm(drug.getDrugForm()))) return false;
+        String brand = cleanIdentityValue(rx.getBrandName()), otherBrand = cleanIdentityValue(drug.getBrandName());
+        String generic = ingredientName(rx.getGenericName(), rx.getDosage(), rx.getDrugForm());
+        String otherGeneric = ingredientName(drug.getGenericName(), drug.getDosage(), drug.getDrugForm());
+        String custom = cleanIdentityValue(rx.getCustomName()), otherCustom = cleanIdentityValue(drug.getCustomName());
+        if (differentRecordedNames(brand, otherBrand) || differentRecordedNames(generic, otherGeneric)
+                || differentRecordedNames(custom, otherCustom)) return false;
+        for (String left : Arrays.asList(brand, generic, custom)) {
+            if (left == null) continue;
+            for (String right : Arrays.asList(otherBrand, otherGeneric, otherCustom)) {
+                if (right != null && DrugStrength.sameIdentityText(left, right)) return true;
+            }
+        }
+        return false;
+    }
 
-        return discontinuedLatest;
+    /** DrugRef includes recorded strength and form after the generic ingredient on staged cards. */
+    private static String ingredientName(String name, String dosage, String form) {
+        String value = DrugStrength.identityText(cleanIdentityValue(name));
+        if (value == null) return null;
+        int lastSpace = value.lastIndexOf(' ');
+        String fullForm = DrugStrength.identityText(cleanIdentityValue(form));
+        if (fullForm != null && org.apache.commons.lang3.Strings.CI.endsWith(value, " " + fullForm)) {
+            value = value.substring(0, value.length() - fullForm.length()).stripTrailing();
+        } else if (lastSpace > 0 && form != null && Objects.equals(identityForm(value.substring(lastSpace + 1)), identityForm(form))) {
+            value = value.substring(0, lastSpace).stripTrailing();
+        }
+        String strength = DrugStrength.identityText(cleanIdentityValue(dosage));
+        if (strength != null && org.apache.commons.lang3.Strings.CI.endsWith(value, " " + strength)) {
+            value = value.substring(0, value.length() - strength.length()).stripTrailing();
+        }
+        return value;
+    }
+
+    private static boolean differentRecordedNames(String first, String second) {
+        return first != null && second != null && !DrugStrength.sameIdentityText(first, second);
+    }
+
+    private static String identityForm(String form) {
+        String value = cleanIdentityValue(form);
+        if (value == null) return null;
+        return switch (lowerCase(value)) {
+            case "tab", "tabs", "tablet", "tablets" -> "tablet";
+            case "cap", "caps", "capsule", "capsules" -> "capsule";
+            default -> lowerCase(value);
+        };
+    }
+
+    private static String cleanIdentityValue(String value) {
+        if (value == null) return null;
+        String trimmed = value.strip();
+        return trimmed.isEmpty() || org.apache.commons.lang3.Strings.CI.equals("null", trimmed) ? null : trimmed;
     }
 
     //check to see if a represcription of a med is clicked twice.

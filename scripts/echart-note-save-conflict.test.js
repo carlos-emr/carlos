@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
 const start = source.indexOf('    function saveNoteAjax(method, chain) {');
-const end = source.indexOf('    function savePage(method, chain) {', start);
+const end = source.indexOf('    function savePage(', start);
 assert.ok(start >= 0 && end > start);
 
 function harness() {
@@ -17,6 +17,8 @@ function harness() {
   const form = {method: {}, ajax: {}, chain: {}, includeIssue: {}};
   const context = {
     lostNoteLock: false, noteLockLostError: 'note lock lost', savingNoteError: 'save failed', sessionExpiredError: 'session expired',
+    draftSaveConflictMessage: 'draft conflict', showAutosaveStatus() {},
+    saveAnsweredByAction: () => true,
     chartActionUrl: path => '/carlos'+path, destroyNoteIssueAutocomplete() {},
     caseNote: 'editor', caisiEnabled: false, ctx: '/carlos', fullChart: 'true',
     document: {forms: {caseManagementEntryForm: form}},
@@ -42,7 +44,8 @@ for (const status of [409, 403, 500]) {
   test(`HTTP ${status} preserves the editor and restores controls`, () => {
     const h = harness(); h.context.saveNoteAjax('save', '');
     assert.equal(h.updates.length, 0, 'pending save must keep typed text');
-    h.requests[0].onFailure({status, responseText: 'refusal page'});
+    h.requests[0].onFailure({status, responseText: 'refusal page',
+      getResponseHeader: name => status === 409 && name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null});
     h.requests[0].onComplete();
     assert.equal(h.updates.length, 0); assert.equal(h.restored, 1); assert.equal(h.alerts.length, 1);
     assert.equal(h.context.lostNoteLock, status === 409); assert.equal(h.timers, status === 409 ? 0 : 1);
@@ -63,7 +66,7 @@ test('a successful save installs the returned notes pane', () => {
 
 // savePage (Sign & Save, Sign & Verify, Bill, Ctrl+B) submits the form natively, so a refused save
 // leaves the chart for the server's refusal page; with the lock already known lost it must not try.
-const pageStart = source.indexOf('    function savePage(method, chain) {');
+const pageStart = end;
 const pageEnd = source.indexOf('    var changeIssueMsg;', pageStart);
 assert.ok(pageStart >= 0 && pageEnd > pageStart);
 
@@ -71,11 +74,14 @@ function pageHarness(lostNoteLock) {
   const alerts = [];
   let submits = 0;
   const form = {method: {}, ajax: {}, chain: {}, includeIssue: {}, submit: () => submits++};
+  const editor = {value: 'recoverable clinical text'};
   const noAddons = () => ({each() {}});
   const context = {
     lostNoteLock, noteLockLostError: 'note lock lost', caseNote: 'editor', caisiEnabled: false,
     needToReleaseLock: false, origCaseNote: '',
-    document: {forms: {caseManagementEntryForm: form, caseManagementViewForm: {method: {}}}},
+    document: {getElementById: () => editor, forms: {caseManagementEntryForm: form, caseManagementViewForm: {method: {}}}},
+    beginNoteSwitchSave: () => () => {}, whenStillSignedIn: submit => submit(),
+    releaseHeldNoteInsertions: () => 0,
     $F: () => 'recoverable clinical text', $: () => undefined,
     alert: text => alerts.push(text), deferNoteSaveUntilIssues: () => false,
     clearAutoSaveTimer() {}, jQuery: noAddons,

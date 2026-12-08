@@ -159,14 +159,16 @@ class AllergyWsSecurityUnitTest {
     void shouldDelegate_whenGetAllergiesUpdatedAfterDatePrivilegeGranted() {
         allowAllergyReadPrivilege();
         Date updatedAfter = new Date();
-        when(allergyManager.getUpdatedAfterDate(loggedInInfo, updatedAfter, 5))
+        when(allergyManager.getUpdatedAfterDateForSync(eq(loggedInInfo), eq(updatedAfter), eq(5),
+                org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(allergy("Penicillin")));
 
         assertThat(service.getAllergiesUpdatedAfterDate(updatedAfter, 5))
                 .extracting(AllergyTransfer::getDescription).containsExactly("Penicillin");
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_allergy", SecurityInfoManager.READ, null);
-        verify(allergyManager).getUpdatedAfterDate(loggedInInfo, updatedAfter, 5);
+        verify(allergyManager).getUpdatedAfterDateForSync(eq(loggedInInfo), eq(updatedAfter), eq(5),
+                org.mockito.ArgumentMatchers.any());
         verifyNoMoreInteractions(allergyManager);
     }
 
@@ -222,6 +224,12 @@ class AllergyWsSecurityUnitTest {
     private void allowAllergyReadPrivilege() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_allergy"),
                 eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(
+                loggedInInfo, "_allergy", SecurityInfoManager.READ, Integer.toString(TEST_DEMOGRAPHIC_ID))).thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilegeOrThrow(
+                loggedInInfo, "_allergy", SecurityInfoManager.READ, Integer.toString(TEST_DEMOGRAPHIC_ID))).thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(
+                loggedInInfo, TEST_DEMOGRAPHIC_ID)).thenReturn(true);
     }
 
     private void denyAllergyReadPrivilege() {

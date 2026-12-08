@@ -101,6 +101,7 @@ public class BookingWs extends AbstractWs {
 
     public BookingType[] getExternalAppointmentTypes(Integer demographicNo) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
+        requirePatientAccess(APPOINTMENT_OBJECT, "r", demographicNo);
 
         SearchConfig config = appointmentSearchManager.getProviderSearchConfig(this.getLoggedInInfo().getLoggedInProviderNo());
         if (config == null) return null;
@@ -118,6 +119,7 @@ public class BookingWs extends AbstractWs {
     //findAppointment
     public AppointmentResults findAppointment(Integer demographicNo, String appointmentTypeStr, Calendar startDate) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
+        requirePatientAccess(APPOINTMENT_OBJECT, "r", demographicNo);
         String providerNo = this.getLoggedInInfo().getLoggedInProviderNo();
         SearchConfig config = appointmentSearchManager.getProviderSearchConfig(providerNo);
         AppointmentResults appointmentResults = null;
@@ -176,6 +178,7 @@ public class BookingWs extends AbstractWs {
         try {
 
             TimeSlot timeslot = config.decryptTimeSlot(encryptedAppointmentTimeSlot);
+            requirePatientAccess(APPOINTMENT_OBJECT, "w", timeslot.getDemographicNo());
             AppointmentType apptType = config.getAppointmentType(timeslot.getAppointmentType());
             String reason = apptType.getName();
 
@@ -220,6 +223,8 @@ public class BookingWs extends AbstractWs {
                 return new AppointmentConfirmationTransfer(timeslot.getAvailableApptTime(), endTime, getLongExtDateTime(getLoggedInInfo().getLocale(), timeslot.getAvailableApptTime()), EDocUtil.getProviderName(timeslot.getProviderNo()), config.getTitle());
             }
 
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (Exception e) {
             logger.error("Unexpected error", e);
         }

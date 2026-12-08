@@ -13,6 +13,15 @@ import release_verification as gate
 from junit_evidence import EvidenceError, display_literal
 
 
+def native_family_selected(family, required_cases, selectors):
+    if any(fnmatch.fnmatchcase(family, selector) for selector in selectors):
+        return True
+    # Surefire checks execution counts, including each invocation of a parameterized method.
+    # A method-only selection must include every specifically required method.
+    return bool(required_cases) and all(
+        f'{family}#{case}' in selectors for case in required_cases)
+
+
 class RequiredExecutionsTest(unittest.TestCase):
     def test_permission_skips_require_a_real_covered_unprivileged_lane(self):
         plan = gate.load_plan()
@@ -39,6 +48,35 @@ class RequiredExecutionsTest(unittest.TestCase):
             stream = next(row for row in plan['workstreams'] if row['id'] == stream_id)
             self.assertIn(lane_id, stream['requiredChecks'])
 
+    def test_legacy_note_flag_skips_route_every_native_invocation(self):
+        checks = {check['id']: check for check in gate.load_plan()['checks']}
+        family = 'CaseManagementNoteLegacyFlagsMariaDbIntegrationTest'
+        classname = 'io.github.carlos_emr.carlos.casemgmt.dao.' + family
+        route = checks['java-all']['routedSkips'][classname]
+        self.assertEqual(route['check'], 'java-native-flyway')
+        expected = {
+            'shouldLoadNullableFlags_whenReadingANoteById(Boolean, Integer, boolean, int)': 9,
+            'shouldLoadNullableFlags_whenReadingANoteIdList(Boolean, Integer, boolean, int)': 9,
+            'shouldLoadNullableFlags_whenReadingTheNativePatientNoteList(Boolean, Integer, boolean, int)': 9,
+            'shouldPersistExplicitFlagChanges_whenUpdatingALegacyNullNote(boolean)': 2,
+            'shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema': 1,
+        }
+        self.assertEqual(len(route['cases']), len(expected))
+        self.assertEqual({row['name'] for row in route['cases']}, set(expected))
+        for row in route['cases']:
+            self.assertEqual(row.get('container', ''), '')
+            count = expected[row['name']]
+            if count > 1:
+                self.assertEqual(row['destinations'], [
+                    {'name': row['name'] + f'[{index}]', 'container': ''}
+                    for index in range(1, count + 1)])
+        for lane_id in ('java-native-flyway', 'java-native-bc-flyway'):
+            lane = checks[lane_id]
+            self.assertGreaterEqual(lane['requiredFamilies'][family], sum(expected.values()))
+            selection = next(arg.removeprefix('-Dtest=') for arg in lane['command']
+                             if arg.startswith('-Dtest='))
+            self.assertIn(family, selection.split(','))
+
     def test_path_bindings_reject_non_object_entries(self):
         plan = gate.read_json(gate.DEFAULT_PLAN)
         with tempfile.TemporaryDirectory() as temporary:
@@ -58,13 +96,30 @@ class RequiredExecutionsTest(unittest.TestCase):
         for mode, check_id in (('generated', 'java-native-generated'),
                               ('flyway', 'java-native-flyway'), ('bc-flyway', 'java-native-bc-flyway')):
             check = checks[check_id]
-            selectors = next(value[len('-Dtest='):] for value in check['command']
-                             if value.startswith('-Dtest=')).split(',')
+            selections = [value.removeprefix('-Dtest=') for value in check['command']
+                          if value.startswith('-Dtest=')]
+            self.assertEqual(len(selections), 1, f'{check_id} must have one Maven test selector')
+            selectors = selections[0].split(',')
             for family, count in contract.REQUIRED[mode].items():
                 with self.subTest(mode=mode, family=family):
-                    self.assertGreaterEqual(check['requiredFamilies'].get(family, 0), count)
-                    self.assertTrue(any(fnmatch.fnmatchcase(family, selector) for selector in selectors),
-                                    'Required native family omitted from Maven selection: ' + family)
+                    minimum_cases = check['requiredFamilies'].get(family, 0)
+                    self.assertGreaterEqual(minimum_cases, count)
+                    self.assertTrue(native_family_selected(family,
+                                                          contract.REQUIRED_CASES.get(family, set()), selectors),
+                                    'Required native cases omitted from Maven selection: ' + family)
+
+    def test_method_selections_must_cover_the_named_contract(self):
+        family = 'DrugDaoIntegrationTest'
+        name = 'shouldScopeScriptLookup_toPersistedPatientOwnership'
+        selector = f'{family}#{name}'
+        self.assertTrue(native_family_selected(family, {name}, [selector]))
+        self.assertTrue(native_family_selected(family, {name}, [selector, selector]))
+        self.assertTrue(native_family_selected(family, {name}, ['*DaoIntegrationTest']))
+        for required, selectors in (({name}, []), ({name}, [f'{family}#differentTest']),
+                                    ({name}, [f'OtherIntegrationTest#{name}']),
+                                    ({name, 'otherTest'}, [selector]), (set(), [selector])):
+            with self.subTest(cases=required, selectors=selectors):
+                self.assertFalse(native_family_selected(family, required, selectors))
 
     def test_removing_one_manual_province_is_rejected(self):
         plan = gate.read_json(gate.DEFAULT_PLAN)
@@ -81,10 +136,20 @@ class RequiredExecutionsTest(unittest.TestCase):
         checks = {check['id']: check for check in plan['checks']}
         source = checks['java-all']['routedSkips']['io.github.carlos_emr.carlos.utility.JdbcConnectorMariaDbIntegrationTest']
         self.assertEqual(source['check'], 'java-native-generated')
-        self.assertEqual(len(source['cases']), 16)
-        for case in source['cases']:
-            self.assertEqual([row['name'] for row in case['destinations']],
-                             [case['name'] + '[1]', case['name'] + '[2]'])
+        parameterized = [case for case in source['cases'] if case['name'].endswith('(boolean)')]
+        self.assertEqual(len(parameterized), 23)
+        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 47)
+        for case in parameterized:
+            name = case['name']
+            with self.subTest(case=name):
+                self.assertEqual(case.get('container', ''), '')
+                self.assertEqual([(row.get('container', ''), row['name']) for row in case['destinations']],
+                                 [('', name + '[1]'), ('', name + '[2]')])
+        # A plain @Test runs once natively under its own name, so it routes without destinations.
+        plain = [case for case in source['cases'] if case not in parameterized]
+        self.assertEqual([(case.get('container', ''), case['name']) for case in plain],
+                         [('', 'shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions')])
+        self.assertTrue(all('destinations' not in case for case in plain))
         self.assertIn('JdbcConnectorMariaDbIntegrationTest', ' '.join(checks['java-native-generated']['command']))
 
     def test_browser_smoke_routes_match_the_lane_selection_and_test_sources(self):

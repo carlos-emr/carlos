@@ -105,17 +105,41 @@ public class MsgViewMessage2Action extends ActionSupport {
     /**
      * Security manager for enforcing read permissions on messaging operations.
      */
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
     
     /**
      * Manager for core messaging operations including message retrieval and status updates.
      */
-    private MessagingManager messagingManager = SpringUtils.getBean(MessagingManager.class);
+    private final transient MessagingManager messagingManager;
     
     /**
      * Manager for demographic-message associations.
      */
-    private MessengerDemographicManager messengerDemographicManager = SpringUtils.getBean(MessengerDemographicManager.class);
+    private final transient MessengerDemographicManager messengerDemographicManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MsgViewMessage2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(MessagingManager.class),
+                SpringUtils.getBean(MessengerDemographicManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param messagingManager MessagingManager the injected collaborator
+     * @param messengerDemographicManager MessengerDemographicManager the injected collaborator
+     */
+    public MsgViewMessage2Action(SecurityInfoManager securityInfoManager,
+            MessagingManager messagingManager,
+            MessengerDemographicManager messengerDemographicManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.messagingManager = messagingManager;
+        this.messengerDemographicManager = messengerDemographicManager;
+    }
 
     /**
      * Executes the message viewing workflow with demographic integration support.

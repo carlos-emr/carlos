@@ -190,7 +190,7 @@ async function callbackWorkflow(s,credentials) {
     // Deny leaves this request pending, not permanently revoked. It has no
     // verifier; only a subsequent explicit authorization can make it usable.
     const exchanged=await api.post(accessEndpoint,{headers:{Authorization:sign('POST',accessEndpoint,request,{oauth_verifier:'owned-unapproved-verifier'})},maxRedirects:0});
-    h.assert(exchanged.status()===401&&(await exchanged.text()).trim()==='invalid_verifier','Denied attempt could mint an access token');await exchanged.dispose();
+    h.assert(exchanged.status()===401&&(await exchanged.text()).trim()==='token_request_rejected','Denied attempt could mint an access token');await exchanged.dispose();
     assert.deepEqual(counts(),before,'Refused denied-token exchange changed token state');await page.close();
   });
   for(const [label,callback] of [['different host',registered.replace('127.0.0.1','127.0.0.2')],

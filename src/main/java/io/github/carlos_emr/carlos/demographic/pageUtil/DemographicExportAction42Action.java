@@ -1799,32 +1799,17 @@ public class DemographicExportAction42Action extends ActionSupport {
                                 }
                                 String regionalId = arr[p].getRegionalIdentifier();
                                 if (StringUtils.filled(regionalId)) {
-                                    medi.setDrugIdentificationNumber(regionalId);
+                                    Cds4MedicationExportSupport.writeScalar(medi, "Recorded DIN", regionalId, 20, medi::setDrugIdentificationNumber);
                                     mSummary = Util.addSummary(mSummary, "DIN", regionalId);
                                 }
                                 String drugName = arr[p].getBrandName();
                                 if (StringUtils.filled(drugName)) {
-                                    if (drugName.length() > 120) {
-                                        addResidualInformation(medi.addNewResidualInfo(), "string", "DrugName", drugName);
-                                    }
-                                    medi.setDrugName(StringUtils.maxLenString(drugName, 120, 100, "... (see residual)"));
+                                    Cds4MedicationExportSupport.writeName(medi, drugName);
                                     mSummary = Util.addSummary(mSummary, "Drug Name", drugName);
                                 } else {
                                     drugName = arr[p].getCustomName();
                                     if (StringUtils.filled(drugName)) {
-                                        medi.setDrugName(drugName);
-                                        String description = arr[p].getCustomName() + " " + arr[p].getSpecialInstruction();
-                                        if (description.length() > 2000) {
-                                            medi.setDrugDescription(new String(arr[p].getCustomName() + " (see residuals) " + arr[p].getSpecialInstruction()).substring(0, 2000));
-                                            //set residual
-                                            ResidualInformation ri = medi.addNewResidualInfo();
-                                            DataElement de = ri.addNewDataElement();
-                                            de.setName("Drug Description");
-                                            de.setDataType("string");
-                                            de.setContent(description);
-                                        } else {
-                                            medi.setDrugDescription(description);
-                                        }
+                                        Cds4MedicationExportSupport.writeCustomDescription(medi, drugName);
                                         mSummary = Util.addSummary(mSummary, "Drug Description", drugName);
                                     } else {
                                         exportError.add("Error! No medication name for Patient " + demoNo + " (" + (p + 1) + ")");
@@ -1835,130 +1820,12 @@ public class DemographicExportAction42Action extends ActionSupport {
                                 DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
                                 List<DrugReason> drugReasons = drugReasonDao.getReasonsForDrugID(arr[p].getDrugId(), true);
                                 if (drugReasons.size() > 0 && StringUtils.filled(drugReasons.get(0).getCode()))
-                                    medi.setProblemCode(drugReasons.get(0).getCode());
+                                    Cds4MedicationExportSupport.writeScalar(medi, "Recorded problem code", drugReasons.get(0).getCode(), 10, medi::setProblemCode);
 
-                                if (StringUtils.filled(arr[p].getDosage())) {
-                                    String[] strength = arr[p].getDosage().split(" ");
+                                mSummary = writeMedicationRegimen(medi, arr[p], mSummary);
 
-                                    cdsDt.DrugMeasure drugM = medi.addNewStrength();
-                                    if (Util.leadingNumWithFraction(strength[0]).equals(strength[0])) {//amount & unit separated by space
-                                        drugM.setAmount(strength[0]);
-                                        if (strength.length > 1) drugM.setUnitOfMeasure(strength[1]);
-                                        else drugM.setUnitOfMeasure("unit"); //UnitOfMeasure cannot be null
-
-                                    } else {//amount & unit not separated, probably e.g. 50mg / 2tablet
-                                        if (strength.length > 1 && strength[1].equals("/")) {
-                                            if (strength.length > 2) {
-                                                String unit1 = Util.leadingNumWithFraction(strength[2]).equals("") ? "1" : Util.leadingNumWithFraction(strength[2]);
-                                                String unit2 = Util.trailingTxt(strength[2]).equals("") ? "unit" : Util.trailingTxt(strength[2]);
-
-                                                drugM.setAmount(Util.leadingNumWithFraction(strength[0]) + "/" + unit1);
-                                                drugM.setUnitOfMeasure(Util.trailingTxt(strength[0]) + "/" + unit2);
-                                            }
-                                        } else {
-                                            drugM.setAmount(Util.leadingNumWithFraction(strength[0]));
-                                            drugM.setUnitOfMeasure(Util.trailingTxt(strength[0]));
-                                        }
-                                    }
-                                    mSummary = Util.addSummary(mSummary, "Strength", drugM.getAmount() + " " + drugM.getUnitOfMeasure());
-                                }
-
-                                String drugForm = arr[p].getDrugForm();
-                                if (StringUtils.filled(drugForm)) {
-                                    medi.setForm(drugForm);
-                                    mSummary = Util.addSummary(mSummary, "Form", drugForm);
-                                }
-
-                                //Process dosage export
-                                Float dosageValue = arr[p].getTakeMin();
-                                if (dosageValue == 0) { //takemin=0, try takemax
-                                    dosageValue = arr[p].getTakeMax();
-                                }
-                                String drugUnit = StringUtils.noNull(arr[p].getUnit());
-
-                                if (drugUnit.equalsIgnoreCase(getDosageUnit(arr[p].getDosage()))) {
-                                    //drug unit should not be same as dosage unit
-                                    //check drug form to see if it matches the following list
-
-                                    if (StringUtils.containsIgnoreCase(drugForm, "capsule")) drugUnit = "capsule";
-                                    else if (StringUtils.containsIgnoreCase(drugForm, "drop")) drugUnit = "drop";
-                                    else if (StringUtils.containsIgnoreCase(drugForm, "dosing")) drugUnit = "dosing";
-                                    else if (StringUtils.containsIgnoreCase(drugForm, "grobule")) drugUnit = "grobule";
-                                    else if (StringUtils.containsIgnoreCase(drugForm, "granule")) drugUnit = "granule";
-                                    else if (StringUtils.containsIgnoreCase(drugForm, "patch")) drugUnit = "patch";
-                                    else if (StringUtils.containsIgnoreCase(drugForm, "pellet")) drugUnit = "pellet";
-                                    else if (StringUtils.containsIgnoreCase(drugForm, "pill")) drugUnit = "pill";
-                                    else if (StringUtils.containsIgnoreCase(drugForm, "tablet")) drugUnit = "tablet";
-
-                                    if (drugUnit.equals(arr[p].getUnit())) {
-                                        //drugUnit not changed by the above
-                                        //export dosage as "take * dosageValue"
-                                        dosageValue *= getDosageValue(arr[p].getDosage());
-                                    }
-                                }
-
-                                //export dosage
-                                medi.setDosage(dosageValue.toString());
-                                if (StringUtils.filled(drugUnit)) medi.setDosageUnitOfMeasure(drugUnit);
-                                mSummary = Util.addSummary(mSummary, "Dosage", dosageValue + " " + drugUnit);
-
-                                if (StringUtils.filled(arr[p].getSpecialInstruction()) && medi.getDrugDescription() != null) {
-                                    String[] parts = arr[p].getSpecial().split("\n");
-                                    if (parts.length == 4) {
-                                        medi.setPrescriptionInstructions(parts[1]);
-                                        mSummary = Util.addSummary(mSummary, "Prescription Instructions", parts[1]);
-                                    }
-                                }
-                                if (StringUtils.filled(arr[p].getSpecialInstruction()) && medi.getDrugDescription() == null) {
-                                    medi.setPrescriptionInstructions(arr[p].getSpecialInstruction());
-                                    mSummary = Util.addSummary(mSummary, "Prescription Instructions", arr[p].getSpecialInstruction());
-                                }
-
-                                if (StringUtils.filled(arr[p].getRoute())) {
-                                    medi.setRoute(arr[p].getRoute());
-                                    mSummary = Util.addSummary(mSummary, "Route", arr[p].getRoute());
-                                }
-                                if (StringUtils.filled(arr[p].getFreqDisplay())) {
-                                    medi.setFrequency(arr[p].getFreqDisplay());
-                                    mSummary = Util.addSummary(mSummary, "Frequency", arr[p].getFreqDisplay());
-                                }
-                                String duration = arr[p].getDuration();
-                                if (StringUtils.filled(duration)) {
-                                    String durunit = StringUtils.noNull(arr[p].getDurationUnit());
-                                    Integer fctr = 1;
-                                    if (durunit.equalsIgnoreCase("W")) fctr = 7;
-                                    else if (durunit.equalsIgnoreCase("M")) fctr = 30;
-                                    else if (durunit.equalsIgnoreCase("Y")) fctr = 365;
-
-                                    if (NumberUtils.isDigits(duration)) {
-                                        duration = String.valueOf(Integer.parseInt(duration) * fctr);
-                                        medi.setDuration(duration);
-                                        mSummary = Util.addSummary(mSummary, "Duration", duration + " Day(s)");
-                                    }
-                                }
-                                if (StringUtils.filled(arr[p].getQuantity())) {
-                                    medi.setQuantity(arr[p].getQuantity());
-                                    mSummary = Util.addSummary(mSummary, "Quantity", arr[p].getQuantity());
-                                }
-
-                                if (arr[p].getNosubs()) medi.setSubstitutionNotAllowed("Y");
-                                else medi.setSubstitutionNotAllowed("N");
-                                mSummary = Util.addSummary(mSummary, "Substitution not Allowed", arr[p].getNosubs() ? "Yes" : "No");
-
-                                if (StringUtils.filled(medi.getDrugName()) || StringUtils.filled(medi.getDrugIdentificationNumber())) {
-                                    medi.setNumberOfRefills(String.valueOf(arr[p].getRepeat()));
-                                    mSummary = Util.addSummary(mSummary, "Number of Refills", String.valueOf(arr[p].getRepeat()));
-                                }
-                                if (StringUtils.filled(arr[p].getETreatmentType())) {
-                                    medi.setTreatmentType(arr[p].getETreatmentType());
-                                    mSummary = Util.addSummary(mSummary, "Treatment Type", arr[p].getETreatmentType());
-                                }
-                                if (StringUtils.filled(arr[p].getRxStatus())) {
-                                    medi.setPrescriptionStatus(arr[p].getRxStatus());
-                                    mSummary = Util.addSummary(mSummary, "Prescription Status", arr[p].getRxStatus());
-                                }
                                 if (StringUtils.filled(arr[p].getDispenseInterval())) {
-                                    medi.setDispenseInterval(String.valueOf(arr[p].getDispenseInterval()));
+                                    Cds4MedicationExportSupport.writeScalar(medi, "Recorded dispense interval", arr[p].getDispenseInterval(), 10, medi::setDispenseInterval);
                                     mSummary = Util.addLine(mSummary, "Dispense Interval", arr[p].getDispenseInterval().toString());
                                 }
                                 if (arr[p].getRefillDuration() != null) {
@@ -1988,10 +1855,6 @@ public class DemographicExportAction42Action extends ActionSupport {
                                     pastMed = "Unknown";
                                 } else if (isPastMed) {
                                     pastMed = "Yes";
-                                }
-                                //TODO change the library class so that it can handle null values.
-                                if (isPastMed != null) {
-                                    medi.addNewPastMedications().setBoolean(arr[p].isPastMed());
                                 }
                                 mSummary = Util.addSummary(mSummary, "Past Medcation", pastMed);
 
@@ -2033,27 +1896,28 @@ public class DemographicExportAction42Action extends ActionSupport {
                                     mSummary = Util.addSummary(mSummary, "Prescription Identifier", medi.getPrescriptionIdentifier());
                                 }
 
-                                if (StringUtils.filled(String.valueOf(arr[p].getPriorRxProtocol()))) { // PriorRxProtocol should be Prior Prescription Reference
-                                    medi.setPriorPrescriptionReferenceIdentifier(arr[p].getPriorRxProtocol());
+                                if (StringUtils.filled(arr[p].getPriorRxProtocol())) { // PriorRxProtocol should be Prior Prescription Reference
+                                    Cds4MedicationExportSupport.writeScalar(medi, "Recorded prior prescription reference", arr[p].getPriorRxProtocol(), 20, medi::setPriorPrescriptionReferenceIdentifier);
                                     mSummary = Util.addSummary(mSummary, "Prior Prescription Reference Identifier", medi.getPriorPrescriptionReferenceIdentifier());
                                 }
 
                                 if (StringUtils.filled(arr[p].getProtocol())) {
-                                    medi.setProtocolIdentifier(arr[p].getProtocol());
-                                    mSummary = Util.addSummary(mSummary, "Prior Prescription Reference Identifier", arr[p].getProtocol());
+                                    Cds4MedicationExportSupport.writeScalar(medi, "Recorded protocol identifier", arr[p].getProtocol(), 20, medi::setProtocolIdentifier);
+                                    mSummary = Util.addSummary(mSummary, "Protocol Identifier", arr[p].getProtocol());
                                 }
 
                                 if (StringUtils.filled(arr[p].getComment())) {
-                                    medi.setNotes(arr[p].getComment());
+                                    Cds4MedicationExportSupport.writeScalar(medi, "Recorded notes", arr[p].getComment(), 32768, medi::setNotes);
                                     mSummary = Util.addSummary(mSummary, "Notes", arr[p].getComment());
                                 } else { // can't have more than one note.
                                     annotation = getNonDumpNote(CaseManagementNoteLink.DRUGS, (long) arr[p].getDrugId(), null);
                                     if (StringUtils.filled(annotation)) {
-                                        medi.setNotes(annotation);
+                                        Cds4MedicationExportSupport.writeScalar(medi, "Recorded notes", annotation, 32768, medi::setNotes);
                                         mSummary = Util.addSummary(mSummary, "Notes", annotation);
                                     }
                                 }
 
+                                Cds4MedicationExportSupport.writeArchiveRegimen(medi, arr[p]);
                                 if (StringUtils.empty(mSummary))
                                     exportError.add("Error! No Category Summary Line (Medications & Treatments) for Patient " + demoNo + " (" + (p + 1) + ")");
                                 //	medi.setCategorySummaryLine(mSummary);
@@ -3842,6 +3706,89 @@ public class DemographicExportAction42Action extends ActionSupport {
         entries.put(category + exportNo, n);
     }
 
+    /** Writes the CDS 4 administration and dispensing fields in their existing summary order. */
+    private static String writeMedicationRegimen(MedicationsAndTreatments medi,
+            RxPrescriptionData.Prescription prescription, String summary) {
+        summary = writeMedicationStrength(medi, prescription.getDosage(), prescription.getDrugForm(), summary);
+        String drugForm = prescription.getDrugForm();
+        if (StringUtils.filled(drugForm)) {
+            Cds4MedicationExportSupport.writeScalar(medi, "Recorded drug form", drugForm, 120, medi::setForm);
+            summary = Util.addSummary(summary, "Form", drugForm);
+        }
+
+        summary = Cds4MedicationExportSupport.writeMedicationDose(medi, prescription, summary);
+
+        Cds4MedicationExportSupport.writeRecordedDirectionsFallback(medi, prescription.getSpecial());
+        Cds4MedicationExportSupport.writePharmacyInstruction(medi, prescription.getSpecialInstruction());
+        if (medi.isSetPrescriptionInstructions()) {
+            summary = Util.addSummary(summary, "Prescription Instructions", medi.getPrescriptionInstructions());
+        }
+
+        if (StringUtils.filled(prescription.getRoute())) {
+            Cds4MedicationExportSupport.writeScalar(medi, "Recorded route", prescription.getRoute(), 120, medi::setRoute);
+            summary = Util.addSummary(summary, "Route", prescription.getRoute());
+        }
+        Cds4MedicationExportSupport.writeFrequency(medi, prescription);
+        if (medi.isSetFrequency()) {
+            summary = Util.addSummary(summary, "Frequency", medi.getFrequency());
+        }
+        summary = writeMedicationDuration(medi, prescription, summary);
+        summary = Cds4MedicationExportSupport.writeQuantity(medi, prescription, summary);
+
+        boolean noSubstitutions = prescription.getNosubs();
+        medi.setSubstitutionNotAllowed(noSubstitutions ? "Y" : "N");
+        summary = Util.addSummary(summary, "Substitution not Allowed", noSubstitutions ? "Yes" : "No");
+
+        if (prescription.getRecordedRepeat() != null && (StringUtils.filled(medi.getDrugName()) || StringUtils.filled(medi.getDrugIdentificationNumber()))) {
+            medi.setNumberOfRefills(String.valueOf(prescription.getRepeat()));
+            summary = Util.addSummary(summary, "Number of Refills", String.valueOf(prescription.getRepeat()));
+        }
+        return Cds4MedicationExportSupport.writeTreatmentAndStatus(medi, prescription, summary);
+    }
+
+    private static String writeMedicationStrength(MedicationsAndTreatments medi, String dosage, String form, String summary) {
+        if (!StringUtils.filled(dosage)) return summary;
+        var strength = io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.ArchiveStrength.from(dosage, form);
+        if (strength == null || !dosage.equals(strength.amount() + " " + strength.unit())) {
+            Cds4MedicationExportSupport.addResidualText(medi, "Recorded product strength", dosage);
+        }
+        if (strength == null) return summary;
+        cdsDt.DrugMeasure measure = medi.addNewStrength();
+        measure.setAmount(strength.amount());
+        measure.setUnitOfMeasure(strength.unit());
+        return Util.addSummary(summary, "Strength", strength.amount() + " " + strength.unit());
+    }
+
+    /** Converts a recorded numeric course to the day count used by the CDS 4 summary and XML. */
+    private static String writeMedicationDuration(MedicationsAndTreatments medi,
+            RxPrescriptionData.Prescription prescription, String summary) {
+        String duration = prescription.getDuration();
+        if (!StringUtils.filled(duration)) return summary;
+        String unit = prescription.getDurationUnit();
+        int daysPerUnit = switch (StringUtils.noNull(unit)) {
+            case "D", "d" -> 1;
+            case "W", "w" -> 7;
+            case "M", "m" -> 30;
+            case "Y", "y" -> 365;
+            default -> 0;
+        };
+        if (daysPerUnit == 0 || !NumberUtils.isDigits(duration) || duration.length() > 1024) {
+            Cds4MedicationExportSupport.addResidualText(medi, "Recorded duration",
+                    io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseText(duration, unit));
+            return summary;
+        }
+        java.math.BigInteger amount = new java.math.BigInteger(duration);
+        if (amount.signum() == 0) return summary;
+        String days = amount.multiply(java.math.BigInteger.valueOf(daysPerUnit)).toString();
+        if (days.length() > 1024) {
+            Cds4MedicationExportSupport.addResidualText(medi, "Recorded duration",
+                    io.github.carlos_emr.carlos.prescript.util.RxUtil.recordedDispenseText(duration, prescription.getDurationUnit()));
+            return summary;
+        }
+        medi.setDuration(days);
+        return Util.addSummary(summary, "Duration", days + " Day(s)");
+    }
+
     private String getNonDumpNote(Integer tableName, Long tableId, String otherId) {
         String note = null;
 
@@ -4518,25 +4465,25 @@ public class DemographicExportAction42Action extends ActionSupport {
         }
     }
 
-    private Float getDosageValue(String dosage) {
-        String[] dosageBreak = getDosageMultiple1st(dosage).split(" ");
-
-        if (NumberUtils.isNumber(dosageBreak[0])) return Float.parseFloat(dosageBreak[0]);
-        else return 0f;
-    }
-
-    private String getDosageUnit(String dosage) {
-        String[] dosageBreak = getDosageMultiple1st(dosage).split(" ");
-
-        if (dosageBreak.length == 2) return dosageBreak[1].trim();
-        else return null;
-    }
-
-    private String getDosageMultiple1st(String dosage) {
-        if (StringUtils.empty(dosage)) return "";
-
-        String[] dosageMultiple = dosage.split("/");
-        return dosageMultiple[0].trim();
+    /**
+     * Writes a dose as a plain decimal a person can read safely. {@code Float.toString} prints a
+     * whole dose as "1.0" and a large one as "1.0E7"; a trailing zero is on ISMP Canada's
+     * <i>Do Not Use</i> list because "1.0 mg" can be read as 10 mg (#6185). The result has no
+     * trailing zero, no exponent, and keeps the leading zero of a fraction ("0.5", never ".5").
+     *
+     * @param dose the dose quantity, as stored on the drug
+     * @return the dose as a plain decimal string, or {@code Float.toString} for a non-finite value
+     */
+    static String plainDosage(Float dose) {
+        if (dose == null) {
+            return "0";
+        }
+        if (!Float.isFinite(dose)) {
+            return dose.toString();
+        }
+        // Float.toString gives the shortest decimal that identifies the float, so 0.1f stays 0.1
+        // rather than the binary expansion BigDecimal(float) would produce.
+        return new BigDecimal(Float.toString(dose)).stripTrailingZeros().toPlainString();
     }
 
     private String getProviderName(String providerNo) {

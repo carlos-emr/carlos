@@ -85,7 +85,7 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
     }
 
     @AfterEach
@@ -115,15 +115,17 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "action={0}")
     @ValueSource(strings = {"add", "edit", "delete"})
-    @DisplayName("should require _report write, not only read, to change a template")
-    void shouldThrowSecurityException_whenReportWriteDenied(String operation) {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(false);
+    @DisplayName("should require administrator write access to change a template")
+    void shouldThrowSecurityException_whenCallerHoldsOnlyReportWrite(String operation) {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
+                .thenReturn(false);
         request.setParameter("action", operation);
         request.setParameter("templateid", "7");
 
         assertThatThrownBy(() -> newAction().execute())
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_report)");
+                .hasMessage("missing required sec object (_admin or _admin.reporting)");
         verifyNoInteractions(reportManager);
     }
 
@@ -194,9 +196,20 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldConfirmDeletionInTheEditor_whenAuthorLacksReportRead() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null))
+                .thenReturn(false);
+        when(reportManager.deleteTemplate("7", loggedInInfo)).thenReturn("");
+        request.setParameter("action", "delete");
+        request.setParameter("templateid", "7");
+
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("message")).isEqualTo("Deleted Successfully");
+    }
+
+    @Test
     @DisplayName("should still let a _report reader open the editor without an operation")
     void shouldAllowReadOnlyVisit_whenNoOperation() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(false);
         request.setMethod("GET");
 
         assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);

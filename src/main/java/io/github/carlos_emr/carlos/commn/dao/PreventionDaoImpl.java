@@ -75,6 +75,20 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
      * @return results ordered by lastUpdateDate
      */
     @Override
+    public List<Prevention> findByUpdateDateAndId(Date after, int afterId, int limit) {
+        var query = entityManager.createQuery("""
+                select x from Prevention x
+                where x.lastUpdateDate > :after
+                  or (x.lastUpdateDate = :after and x.id > :afterId)
+                order by x.lastUpdateDate, x.id
+                """, Prevention.class);
+        query.setParameter("after", after);
+        query.setParameter("afterId", afterId);
+        setLimit(query, limit);
+        return query.getResultList();
+    }
+
+    @Override
     public List<Prevention> findByUpdateDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
         String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.lastUpdateDate>?1 order by x.lastUpdateDate";
 
