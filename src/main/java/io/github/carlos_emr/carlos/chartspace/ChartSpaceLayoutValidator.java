@@ -49,14 +49,15 @@ import java.util.regex.Pattern;
  * release (a box or widget type this server does not have) still opens. What is kept:</p>
  * <ul>
  *   <li>box ids of registered blocks and of the layout's own valid widgets, each once (the first of
- *       top, left, right wins), with at most {@link #TOP_MAX} on top and the rest moved to the start
+ *       top, left, right wins), with at most {@link #TOP_MAX} above the notes and the rest moved to the start
  *       of the right column, as the page does;</li>
  *   <li>per box: a known {@link ChartSpaceBoxMode}, rows from {@link #MIN_ROWS} to {@link #MAX_ROWS}
  *       or {@link #ROWS_NO_LIMIT},
  *       a {@code #rrggbb} heading colour, a text size from {@link #TEXT_SIZES} and a bold heading;
  *       anything else falls back to the default;</li>
  *   <li>at most {@link #MAX_WIDGETS} widgets with an id like {@code w12}, a registered type that
- *       accepts their settings, at most one of a one-per-layout type, and a plain-text title.</li>
+ *       accepts their settings, at most one of a one-per-layout type, and a plain-text title;</li>
+ *   <li>the page's sizes ({@link ChartSpacePageSizes}) within their ranges.</li>
  * </ul>
  * <p>A registered block or widget the layout does not place is added to the end of the right column
  * in "More boxes", so a block added in a later release is found, not lost.</p>
@@ -69,8 +70,8 @@ import java.util.regex.Pattern;
 @Component
 public class ChartSpaceLayoutValidator {
 
-    /** Boxes allowed in the row above the notes, as on the legacy eChart. */
-    public static final int TOP_MAX = 4;
+    /** Boxes allowed above the notes: the legacy eChart's four, and room for more once the area is made taller. */
+    public static final int TOP_MAX = 12;
     /** Longest layout document accepted, in characters. A full layout is a few kilobytes. */
     public static final int MAX_JSON_LENGTH = 32_768;
     /** Longest widget title, in characters. */
@@ -214,7 +215,32 @@ public class ChartSpaceLayoutValidator {
                 boxes.put(id, ChartSpaceBoxSettings.of(ChartSpaceBoxMode.TUCK));
             }
         }
-        return new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, preset, top, left, right, boxes, widgets);
+        return new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, preset, top, left, right, boxes, widgets,
+                sizes(root.get("sizes")));
+    }
+
+    /**
+     * The page's sizes: a value out of range is the preset's own, and a right column that would leave
+     * the notes less than {@link ChartSpacePageSizes#MIN_MAIN} percent is narrowed to leave it that.
+     */
+    static ChartSpacePageSizes sizes(JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return ChartSpacePageSizes.DEFAULT;
+        }
+        Integer left = whole(node.get("left"), ChartSpacePageSizes.MIN_WIDTH, ChartSpacePageSizes.MAX_WIDTH);
+        Integer right = whole(node.get("right"), ChartSpacePageSizes.MIN_WIDTH, ChartSpacePageSizes.MAX_WIDTH);
+        if (left != null && right != null && left + right > 100 - ChartSpacePageSizes.MIN_MAIN) {
+            // MAX_WIDTH leaves this at least MIN_WIDTH: 100 - 30 - 40 = 30.
+            right = 100 - ChartSpacePageSizes.MIN_MAIN - left;
+        }
+        return new ChartSpacePageSizes(left, right,
+                whole(node.get("topRows"), ChartSpacePageSizes.MIN_TOP_ROWS, ChartSpacePageSizes.MAX_TOP_ROWS),
+                whole(node.get("topColumns"), 1, ChartSpacePageSizes.MAX_TOP_COLUMNS));
+    }
+
+    private static Integer whole(JsonNode node, int min, int max) {
+        return node != null && node.isIntegralNumber() && node.canConvertToInt()
+                && node.intValue() >= min && node.intValue() <= max ? node.intValue() : null;
     }
 
     private static List<String> ids(JsonNode region, Set<String> known, Set<String> placed) {

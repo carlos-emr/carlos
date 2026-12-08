@@ -93,13 +93,15 @@ class ChartSpaceLayoutValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("should keep at most four boxes on top and move the rest to the start of the right column")
+        @DisplayName("should keep at most twelve boxes above the notes and move the rest to the start of the right column")
         void shouldCapTop_andMoveOverflowRight() {
-            ChartSpaceLayout layout = parse("{\"version\":2,\"top\":[\"labs\",\"forms\",\"eforms\",\"ticklers\","
-                    + "\"documents\",\"measurements\"],\"right\":[\"allergies\"]}");
+            List<String> ids = ChartSpaceTestBlocks.BUILT.stream().filter(id -> !id.equals("allergies")).limit(14).toList();
+            String top = String.join("\",\"", ids);
+            ChartSpaceLayout layout = parse("{\"version\":2,\"top\":[\"" + top + "\"],\"right\":[\"allergies\"]}");
 
-            assertThat(layout.top()).containsExactly("labs", "forms", "eforms", "ticklers");
-            assertThat(layout.right()).startsWith("documents", "measurements", "allergies");
+            assertThat(ChartSpaceLayoutValidator.TOP_MAX).isEqualTo(12);
+            assertThat(layout.top()).containsExactlyElementsOf(ids.subList(0, 12));
+            assertThat(layout.right()).startsWith(ids.get(12), ids.get(13), "allergies");
         }
 
         @Test
@@ -277,6 +279,51 @@ class ChartSpaceLayoutValidatorUnitTest {
 
             assertThat(layout.right()).contains("w3");
             assertThat(layout.box("w3").mode()).isEqualTo(ChartSpaceBoxMode.TUCK);
+        }
+    }
+
+    @Nested
+    @DisplayName("page sizes")
+    class Sizes {
+
+        @Test
+        @DisplayName("should keep column widths, the height above the notes and boxes side by side within range")
+        void shouldKeepSizes_whenInRange() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"sizes\":{\"left\":25,\"right\":30,\"topRows\":18,\"topColumns\":3}}");
+
+            assertThat(layout.sizes()).isEqualTo(new ChartSpacePageSizes(25, 30, 18, 3));
+        }
+
+        @Test
+        @DisplayName("should use the preset's size for a value out of range or not a whole number")
+        void shouldDropSizes_whenOutOfRange() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"sizes\":{\"left\":9,\"right\":41,\"topRows\":2.5,\"topColumns\":5}}");
+
+            assertThat(layout.sizes()).isEqualTo(ChartSpacePageSizes.DEFAULT);
+            assertThat(ChartSpaceLayoutValidator.toJson(layout)).contains("\"sizes\":{}");
+        }
+
+        @Test
+        @DisplayName("should keep a height of no rows above the notes, and refuse a negative one")
+        void shouldKeepZeroTopRows_butNotNegative() {
+            assertThat(parse("{\"version\":2,\"sizes\":{\"topRows\":0}}").sizes().topRows()).isZero();
+            assertThat(parse("{\"version\":2,\"sizes\":{\"topRows\":-1}}").sizes().topRows()).isNull();
+        }
+
+        @Test
+        @DisplayName("should narrow the right column so the notes keep thirty percent")
+        void shouldNarrowRight_whenColumnsLeaveNotesTooLittle() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"sizes\":{\"left\":40,\"right\":40}}");
+
+            assertThat(layout.sizes().left()).isEqualTo(40);
+            assertThat(layout.sizes().right()).isEqualTo(30);
+        }
+
+        @Test
+        @DisplayName("should use the preset's sizes for a layout stored before sizes existed")
+        void shouldUseDefaults_whenSizesMissing() {
+            assertThat(parse("{\"version\":2}").sizes()).isEqualTo(ChartSpacePageSizes.DEFAULT);
+            assertThat(parse("{\"version\":2,\"sizes\":[30]}").sizes()).isEqualTo(ChartSpacePageSizes.DEFAULT);
         }
     }
 

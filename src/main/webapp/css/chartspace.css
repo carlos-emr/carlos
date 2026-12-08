@@ -159,9 +159,12 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 }
 
 .cs-main { background: var(--cs-bg); border: 1px solid var(--cs-border); padding: var(--cs-gap); min-height: 12rem; }
-/* The history boxes sit two by two above the notes, as on the legacy page (at most four). */
-.cs-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--cs-gap); }
-@media (max-width: 639.98px) { .cs-top { grid-template-columns: minmax(0, 1fr); } }
+/* The boxes above the notes: two side by side as on the legacy page, or what the layout's sizes say
+   (--cs-top-cols, chartspace.js applySizes). With a height set (--cs-top-rows, in rows of text) the
+   area keeps at least that height and its lines of boxes share it (chartspace.js fitTop). */
+.cs-top { display: grid; grid-template-columns: repeat(var(--cs-top-cols, 2), minmax(0, 1fr)); column-gap: var(--cs-gap); align-content: start; }
+.cs-top[data-height="set"] { min-height: calc(var(--cs-top-rows) * var(--cs-row-h)); }
+@media (max-width: 639.98px) { .cs-top { grid-template-columns: minmax(0, 1fr); } .cs-top[data-height="set"] { min-height: 0; } }
 .cs-top > *, .cs-left > *, .cs-right > *, .cs-hidden-body > * { min-width: 0; }
 .cs-left, .cs-right, .cs-hidden-body { display: flex; flex-direction: column; }
 /* The encounter notes: the legacy notes and editor in a frame, sized by chartspace-notes.js. */
@@ -342,6 +345,22 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 /* The layout editor is a mode (chartspace-editor.js): outside it the gears and the layout buttons are
    not there at all, so reading the chart never moves or changes it. */
 .cs-page:not(.cs-editing) :is(.cs-gear, .cs-edit-only) { display: none !important; }
+/* Size handles (chartspace-editor.js), while editing only: one on the inner edge of each side column,
+   and one under the boxes above the notes. Each is a slider for the keyboard as well. */
+.cs-layout { position: relative; }
+.cs-size-handle { position: absolute; z-index: 30; background: transparent; border: 0; padding: 0; touch-action: none; }
+.cs-size-handle::after { content: ""; position: absolute; background: var(--cs-link); opacity: .35; border-radius: 2px; }
+.cs-size-handle:is(:hover, :focus-visible, .is-dragging)::after { opacity: .9; }
+.cs-size-handle:focus-visible { outline: 3px solid var(--cs-link); outline-offset: 1px; }
+.cs-size-col { top: 0; bottom: 0; width: max(var(--cs-gap), 8px); cursor: col-resize; }
+.cs-size-col::after { top: 0; bottom: 0; left: 50%; width: 3px; transform: translateX(-50%); }
+.cs-size-top { position: relative; display: block; width: 100%; height: 8px; margin: 0; cursor: row-resize; }
+.cs-size-top::after { left: 0; right: 0; top: 50%; height: 3px; transform: translateY(-50%); }
+.cs-size-label { position: absolute; z-index: 31; padding: 0 .25rem; background: var(--cs-link); color: #fff; font-size: .92em; border-radius: 2px; pointer-events: none; white-space: nowrap; }
+body.cs-resizing { user-select: none; }
+body.cs-resizing, body.cs-resizing * { cursor: inherit; }
+.cs-page:not(.cs-editing) :is(.cs-size-handle, .cs-size-label) { display: none !important; }
+@media (max-width: 639.98px) { .cs-size-handle, .cs-size-label { display: none !important; } }
 .cs-editing .cs-block-head[draggable="true"] { outline: 1px dashed rgba(255, 255, 255, .7); outline-offset: -3px; }
 #cs-layout-edit[aria-pressed="true"] { background: var(--cs-link); border-color: var(--cs-link); color: #fff; }
 .cs-gear {

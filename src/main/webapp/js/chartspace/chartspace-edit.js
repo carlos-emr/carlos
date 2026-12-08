@@ -34,12 +34,20 @@
   'use strict';
 
   var REGIONS = ['top', 'left', 'right'];
-  var TOP_MAX = 4;
+  var TOP_MAX = 12;
   var MODES = ['auto', 'always', 'tuck', 'off'];
   var TEXT_SIZES = ['sm', 'lg', 'xl'];
   var MIN_ROWS = 1;
   var MAX_ROWS = 30;
   var COLOR = /^#[0-9a-f]{6}$/i;
+
+  /** chartspace-layout.js, which checks sizes as the server does; under node it is required. */
+  function layoutApi() {
+    if (root.ChartSpace && root.ChartSpace.layout) {
+      return root.ChartSpace.layout;
+    }
+    return require('./chartspace-layout.js');
+  }
 
   function own(object, key) {
     return Object.prototype.hasOwnProperty.call(object, key);
@@ -135,6 +143,32 @@
     box[key] = clean;
     out.boxes[id] = box;
     return tidy(out, id);
+  }
+
+  /**
+   * Changes one of the page's sizes (chartspace-layout.js SIZES). A value out of range, or null,
+   * is the preset's own size again; the result is checked as the server checks it.
+   *
+   * @param {object} layout the layout
+   * @param {string} key    left, right, topRows or topColumns
+   * @param {*} value       a whole number, or null for the preset's
+   * @return {object} the new layout
+   */
+  function setSize(layout, key, value) {
+    var out = copy(layout);
+    var sizesOf = layoutApi().sizesOf;
+    var sizes = sizesOf(out.sizes);
+    var n = typeof value === 'number' ? value : parseInt(value, 10);
+    sizes[key] = isNaN(n) ? undefined : n;
+    out.sizes = sizesOf(sizes);
+    return out;
+  }
+
+  /** @return a layout with every size its preset's again */
+  function resetSizes(layout) {
+    var out = copy(layout);
+    out.sizes = {};
+    return out;
   }
 
   /** @return a layout where the box has its default settings again (its place is kept) */
@@ -274,6 +308,8 @@
     regionOf: regionOf,
     settingsOf: settingsOf,
     setSetting: setSetting,
+    setSize: setSize,
+    resetSizes: resetSizes,
     resetBox: resetBox,
     moveTo: moveTo,
     moveBy: moveBy,

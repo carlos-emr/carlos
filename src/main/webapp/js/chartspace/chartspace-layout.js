@@ -43,7 +43,17 @@
 (function (root) {
   'use strict';
 
-  var TOP_MAX = 4;
+  // The legacy eChart's four, and room for more once the area above the notes is made taller.
+  var TOP_MAX = 12;
+  // The page's sizes (ChartSpacePageSizes): column widths in percent of the page, the height above
+  // the notes in rows, and how many boxes sit side by side there. Out of range is the preset's own.
+  var SIZES = {
+    left: { min: 10, max: 40 },
+    right: { min: 10, max: 40 },
+    topRows: { min: 0, max: 60 },
+    topColumns: { min: 1, max: 4 }
+  };
+  var MIN_MAIN = 30;
   // The legacy eChart's regions: the row of boxes above the notes and the left
   // and right columns. The hidden panel holds tucked and empty blocks.
   var VISIBLE = ['top', 'left', 'right'];
@@ -189,8 +199,35 @@
     return typeof rows === 'number' && rows >= 1 ? rows : 0;
   }
 
+  /**
+   * The layout's page sizes, checked as the server checks them (ChartSpaceLayoutValidator.sizes):
+   * each a whole number in its range or left out, and a right column that would leave the notes
+   * less than MIN_MAIN percent narrowed to leave it that.
+   *
+   * @param {*} raw the layout's sizes
+   * @return {object} only the sizes that are set
+   */
+  function sizesOf(raw) {
+    var source = raw && typeof raw === 'object' ? raw : {};
+    var out = {};
+    Object.keys(SIZES).forEach(function (key) {
+      var value = source[key];
+      if (typeof value === 'number' && Math.floor(value) === value
+          && value >= SIZES[key].min && value <= SIZES[key].max) {
+        out[key] = value;
+      }
+    });
+    if (out.left && out.right && out.left + out.right > 100 - MIN_MAIN) {
+      out.right = 100 - MIN_MAIN - out.left;
+    }
+    return out;
+  }
+
   var api = {
     TOP_MAX: TOP_MAX,
+    SIZES: SIZES,
+    MIN_MAIN: MIN_MAIN,
+    sizesOf: sizesOf,
     ROWS_NO_LIMIT: ROWS_NO_LIMIT,
     rowLimit: rowLimit,
     normalizeLayout: normalizeLayout,
