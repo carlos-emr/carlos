@@ -13,7 +13,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.zip.InflaterInputStream;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 /**
  * Bounds what a PDF's streams may decode to, before PDFBox decodes any of them (#3630 review F2).
@@ -40,6 +44,11 @@ import java.util.zip.InflaterInputStream;
  * refused before any is built; StackOverflowError is caught and the document refused. Not covered: syntax that
  * PDFBox accepts and this scanner does not recognise as an object header. The check on the loaded document
  * ({@link ClinicalSummaryTextExtractor}) runs as well, for the streams PDFBox does decode later.
+ *
+ * <p>An image codec is not inflated here, but PDFBox sizes its buffer from what the stream declares, so each picture
+ * is held to {@link #MAX_IMAGE_PIXELS} (a fax image by its declared columns and rows, a JPEG by the size its decoder
+ * reads from the header), a size that cannot be read is refused, and so is a picture codec on an object or
+ * cross-reference stream.
  */
 final class PdfDecodedSizeCheck {
     /** Opens a stream's raw (still encoded) bytes. */
@@ -55,6 +64,11 @@ final class PdfDecodedSizeCheck {
     /** The scan may lex and inflate at most this many times the file's size, plus the floor, in all (#3630 review). */
     private static final long WORK_FACTOR = 64;
     private static final long WORK_FLOOR = 1L << 20;
+    /** No page picture in a chart is larger than this: at 600 dpi, letter is 34 million pixels and legal 43 million. */
+    static final long MAX_IMAGE_PIXELS = 45_000_000L;
+    /** The width PDFBox assumes for a fax image that states none. */
+    private static final long FAX_DEFAULT_COLUMNS = 1728;
+    private static final Pattern PLAIN_NUMBER = Pattern.compile("[+-]?(\\d++(\\.\\d*+)?|\\.\\d++)");
 
     private PdfDecodedSizeCheck() { }
 
@@ -95,8 +109,9 @@ final class PdfDecodedSizeCheck {
                 int length = end - start;
                 work += length;
                 if (work > workLimit) return false;
-                long decoded = decodedSize(filters, length, () -> new ByteArrayInputStream(pdf, dataStart, length), limit - total);
-                if (decoded < 0) return false;
+                RawSource raw = () -> new ByteArrayInputStream(pdf, dataStart, length);
+                long decoded = decodedSize(filters, length, raw, limit - total);
+                if (decoded < 0 || !imageSizeBounded(dictionary, filters, raw, limit - total)) return false;
                 total += decoded;
             }
         } catch (RuntimeException | StackOverflowError unreadable) {
@@ -137,6 +152,97 @@ final class PdfDecodedSizeCheck {
         } catch (IOException | RuntimeException | StackOverflowError corrupt) {
             return -1;
         }
+    }
+
+    /**
+     * Whether this stream's image codec, if it has one, declares a picture of bounded size. {@link #decodedSize}
+     * counts such a stream at its stored or inflated size only; call this after it has accepted the filter chain.
+     */
+    private static boolean imageSizeBounded(Map<String, Object> dictionary, List<String> filters, RawSource raw, long room) {
+        List<String> codecs = filters.stream()
+                .filter(filter -> !"FlateDecode".equals(filter) && !"Fl".equals(filter))
+                .toList();
+        if (codecs.isEmpty()) return true;
+        // Opening a document decodes its object and cross-reference streams; no real PDF stores one as a picture.
+        if (codecs.size() > 1 || isStructural(dictionary)) return false;
+        return switch (codecs.get(0)) {
+            case "CCITTFaxDecode", "CCF" -> faxWithinLimit(dictionary);
+            case "DCTDecode", "DCT" -> jpegWithinLimit(raw, filters.size() - 1, room);
+            // JPEG 2000 and JBIG2: pom.xml declares no reader for either, so nothing is allocated for them.
+            // Adding one needs a bound here.
+            default -> true;
+        };
+    }
+
+    private static boolean isStructural(Map<String, Object> dictionary) {
+        Object type = dictionary.get("Type");
+        return "ObjStm".equals(type) || "XRef".equals(type) || dictionary.containsKey("W")
+                || (dictionary.containsKey("N") && dictionary.containsKey("First"));
+    }
+
+    /**
+     * Takes the largest {@code /Columns} any spelling gives, since PDFBox reads {@code /DP} before
+     * {@code /DecodeParms}. Rows are chosen as PDFBox does: a positive {@code /Height} ({@code /H} only when there is no
+     * {@code /Height}) wins over {@code /Rows}, which is often wrong; otherwise {@code /Rows} counts.
+     */
+    private static boolean faxWithinLimit(Map<String, Object> dictionary) {
+        List<Object> parameters = new ArrayList<>();
+        for (String key : List.of("DecodeParms", "DP")) {
+            Object value = dictionary.get(key);
+            if (value instanceof List<?> list) parameters.addAll(list);
+            else if (value != null) parameters.add(value);
+        }
+        long columns = FAX_DEFAULT_COLUMNS;
+        long rows = 0;
+        for (Object item : parameters) {
+            if (item == NULL) continue;
+            if (!(item instanceof Map<?, ?> entry)) return false;
+            columns = Math.max(columns, declared(entry, "Columns"));
+            rows = Math.max(rows, declared(entry, "Rows"));
+        }
+        Object height = dictionary.get("Height");
+        long pictureRows = declared(dictionary, height == null || height == NULL ? "H" : "Height");
+        return columns * (pictureRows > 0 ? pictureRows : rows) <= MAX_IMAGE_PIXELS;
+    }
+
+    /** A declared dimension, 0 when absent. Anything but a direct number within the limit refuses the document. */
+    private static long declared(Map<?, ?> dictionary, String key) {
+        Object value = dictionary.get(key);
+        if (value == null || value == NULL) return 0;
+        // The limit holds either side of zero: a large negative integer wraps round to a positive one in PDFBox.
+        if (value instanceof Double number && Math.abs(number) <= MAX_IMAGE_PIXELS) return number.longValue();
+        throw new Malformed();
+    }
+
+    /**
+     * Asks the reader PDFBox will decode with for the size, which reads the header and allocates no picture. As PDFBox
+     * does, one line feed before the data is passed over. False when no size can be read.
+     */
+    private static boolean jpegWithinLimit(RawSource raw, int layers, long room) {
+        ImageReader reader = jpegReader();
+        if (reader == null) return false;
+        try (InputStream data = inflateLayers(raw.open(), layers, room);
+             var in = new MemoryCacheImageInputStream(data)) {
+            if (in.read() != '\n') in.seek(0);
+            reader.setInput(in);
+            long width = reader.getWidth(0);
+            long height = reader.getHeight(0);
+            return width > 0 && height > 0 && width * height <= MAX_IMAGE_PIXELS;
+        } catch (IOException unreadable) {
+            return false;
+        } finally {
+            reader.dispose();
+        }
+    }
+
+    /** The first JPEG reader that can read a raster, which is the one PDFBox takes; null when there is none. */
+    private static ImageReader jpegReader() {
+        var readers = ImageIO.getImageReadersByFormatName("JPEG");
+        while (readers.hasNext()) {
+            ImageReader reader = readers.next();
+            if (reader.canReadRaster()) return reader;
+        }
+        return null;
     }
 
     private static InputStream inflateLayers(InputStream raw, int layers, long room) {
@@ -195,6 +301,7 @@ final class PdfDecodedSizeCheck {
     }
 
     private static final Object OTHER = new Object();
+    private static final Object NULL = new Object();
 
     /** A small PDF lexer: just enough to find a stream dictionary's /Filter without being fooled by what is in strings. */
     private static final class Lexer {
@@ -317,7 +424,10 @@ final class PdfDecodedSizeCheck {
             p++;
         }
 
-        /** A number, an indirect reference (read as OTHER, which a /Filter rejects), or a keyword such as true. */
+        /**
+         * A number (a Double), {@code null}, or OTHER: an indirect reference, a keyword such as true, or a number
+         * written any unusual way. A /Filter rejects all three, and a picture's size rejects OTHER.
+         */
         private Object numberOrKeyword() {
             int begin = p;
             while (p < s.length() && isRegular(s.charAt(p))) p++;
@@ -338,7 +448,8 @@ final class PdfDecodedSizeCheck {
                 }
                 p = save;
             }
-            return OTHER;
+            if ("null".equals(token)) return NULL;
+            return PLAIN_NUMBER.matcher(token).matches() ? Double.valueOf(token) : OTHER;
         }
 
         private static int hex(char c) {

@@ -587,6 +587,10 @@ class Gateway:
             reasons.setdefault(finding["claim_id"], []).append(
                 f"asserts the date {finding['asserted']}, which its cited notes do not carry; remove that date, "
                 "or use only a date they carry: " + ", ".join(finding["allowed"]))
+        for finding in host_checks.dated_event_findings(output, sources):
+            reasons.setdefault(finding["claim_id"], []).append(
+                f"puts the date {finding['date']} before an event ({finding['verb']}) that its cited notes describe without a "
+                "date; that date is the note's, not the event's: write \"per the note of that date\" or leave the date out")
         for finding in host_checks.name_findings(output, sources, self.allowed.label_for(sources)):
             reasons.setdefault(finding["claim_id"], []).append(
                 "names a person or gives a patient identifier (" + ", ".join(finding["terms"])

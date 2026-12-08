@@ -117,13 +117,18 @@ class OpenRouterTest(unittest.TestCase):
             return agent.Gateway(dict(self.config, cache_seconds=0), transport=transport)
 
         reviewed = respond([{'source_id': 'note-2', 'status': 'reviewed_not_cited', 'reason': 'Repeats note-1.'}])
-        coverage = reviewed.run(dict(self.request, sources=sources))['output']['coverage']
+        # This test is about coverage bookkeeping; the overview add-back (which would cite note-2 for its own
+        # negatives) has its own tests, so it is switched off here.
+        with patch('overview_addback.add', lambda output, sources: (output, {})):
+            coverage = reviewed.run(dict(self.request, sources=sources))['output']['coverage']
         self.assertEqual({'note-1': 'cited', 'note-2': 'reviewed_not_cited'},
                          {entry['source_id']: entry['status'] for entry in coverage})
-        self.assertIn('recorded by the host', coverage[[e['source_id'] for e in coverage].index('note-1')]['reason'])
+        self.assertIn('cited by', coverage[[e['source_id'] for e in coverage].index('note-1')]['reason'])
+        self.assertNotIn('by the host', json.dumps(coverage))
         self.assertIn('Repeats note-1.', coverage[[e['source_id'] for e in coverage].index('note-2')]['reason'])
         # A note the model neither cited nor explained is recorded as such, not a reason to fail the draft.
-        silent = respond([]).run(dict(self.request, request_id=str(uuid4()), sources=sources))['output']['coverage']
+        with patch('overview_addback.add', lambda output, sources: (output, {})):
+            silent = respond([]).run(dict(self.request, request_id=str(uuid4()), sources=sources))['output']['coverage']
         self.assertEqual({'note-1': 'cited', 'note-2': 'reviewed_not_cited'},
                          {entry['source_id']: entry['status'] for entry in silent})
         self.assertIn('the model gave no reason', silent[[e['source_id'] for e in silent].index('note-2')]['reason'])

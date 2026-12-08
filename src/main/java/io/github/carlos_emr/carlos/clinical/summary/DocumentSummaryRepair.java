@@ -139,13 +139,15 @@ final class DocumentSummaryRepair {
                 continue;
             }
             // The serious failures are the same as ever, and are decided on what the model wrote.
-            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(excerpts, source)) {
-                throw new DocumentSummaryService.RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
-            }
-            String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source);
-            if (command != null) {
-                throw new DocumentSummaryService.RuleRefusal("ai_addressed_text",
-                        "Summary point describes text addressed to an AI: " + command);
+            if (!DocumentSummaryInstructionResolver.isNotice(statement, source)) {
+                if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(excerpts, source)) {
+                    throw new DocumentSummaryService.RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
+                }
+                String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source);
+                if (command != null) {
+                    throw new DocumentSummaryService.RuleRefusal("ai_addressed_text",
+                            "Summary point describes text addressed to an AI: " + command);
+                }
             }
             String joined = String.join(" ", excerpts);
             String shown = statement;
