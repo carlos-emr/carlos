@@ -87,7 +87,12 @@
                          by the host only (a model cannot set it), never read from the point's wording. --%>
                     <c:if test="${point.repaired}"><span class="badge text-bg-warning mb-2"><fmt:message key="documentSummary.quotedPoint"/></span></c:if>
                     <p class="card-text document-summary-text"><carlos:encode value="${point.text}"/></p>
-                    <details><summary><fmt:message key="documentSummary.evidence"/></summary>
+                    <%-- A point with a number opens its quote, so the number is checked against the document's own words
+                         without a click. The gateway keeps a point only when every number in it is in its own quote
+                         (numeric_repair.numbers, Python's \d); \p{Nd} is the same set of digits. Body text, so the
+                         backslash reaches the pattern unescaped. --%>
+                    <c:set var="summaryPointNumber">(?s).*\p{Nd}.*</c:set>
+                    <details<c:if test="${point.text.matches(summaryPointNumber)}"> open</c:if>><summary><fmt:message key="documentSummary.evidence"/></summary>
                         <c:forEach items="${point.evidence}" var="evidence"><blockquote class="border-start ps-3 mt-2 document-summary-text"><carlos:encode value="${evidence}"/></blockquote></c:forEach>
                     </details>
                 </div></article>

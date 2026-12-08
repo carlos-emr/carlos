@@ -107,14 +107,18 @@ class RunTest(unittest.TestCase):
         repaired, counts = citation_repair.repair(wrong_number, passages, {'1', '2', '3'})
         self.assertEqual(['2'], repaired['points'][0]['evidence_ids'])
 
-    def test_a_fabricated_point_under_a_wrong_citation_is_refused_end_to_end_even_with_a_blind_reviewer(self):
+    def test_a_fabricated_point_under_a_wrong_citation_never_reaches_the_summary_even_with_a_blind_reviewer(self):
         source = ('History\nAtrial fibrillation, rate controlled with bisoprolol.\n\nSocial\nLives alone on a quiet street.\n\n'
                   'Plan\nReview in clinic in six weeks.')
         draft_with_fabrication = {'points': [{'text': 'Takes warfarin for atrial fibrillation.', 'evidence_ids': ['2']}]}
-        with self.assertRaisesRegex(ValueError, 'lexical support|did not pass'):
-            distill.run(self.config, source, lambda payload: draft_with_fabrication
-                        if 'issues' not in payload['response_format']['json_schema']['schema']['properties']
-                        else {'issues': []}, protect=True)
+        output = distill.run(self.config, source, lambda payload: draft_with_fabrication
+                             if 'issues' not in payload['response_format']['json_schema']['schema']['properties']
+                             else {'issues': []}, protect=True)
+        # Both drafts cite the Social passage for it: after the second, the point is that passage's own words (agent 3,
+        # 4 Dec). Nothing the model wrote for it reaches the output.
+        texts = [p['text'] for p in output['points']]
+        self.assertFalse(any('warfarin' in t for t in texts + [output['overview']]))
+        self.assertIn('Social\nLives alone on a quiet street.', texts)
 
     def test_a_wrong_citation_no_passage_can_fix_still_refuses_as_before(self):
         wrong = {'points': [{'text': 'Prescribed amoxicillin.', 'evidence_ids': ['2']}]}

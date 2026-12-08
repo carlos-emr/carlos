@@ -194,12 +194,15 @@ def scripted_model(faulty_draft, faulty_text, reviewer):
 def arm(name):
     """Switch repairs off for one arm. The patched attributes are restored on exit."""
     saved = (citation_repair.repair, numeric_repair.repair, review_repair.repair, pertinent_negatives.add,
-             section_sentences.add, status_words.repair)
+             section_sentences.add, status_words.repair, distill.lexical_own_words)
     try:
         if name == 'no_repairs':
             status_words.repair = lambda draft, context: (draft, {})
         if name in ('no_citation_repair', 'no_repairs'):
             citation_repair.repair = lambda draft, passages, selectable: (draft, {})
+            # The second half of the citation repair: a point still cited to a passage sharing no word with it, after the
+            # second draft, is shown as that passage's own words (agent 3, 4 Dec). Off with the citation repair.
+            distill.lexical_own_words = lambda draft, context, protected: (draft, {}, set())
         if name in ('no_numeric_repair', 'no_repairs'):
             numeric_repair.repair = lambda draft, context, *a, **k: (draft, {})
         if name in ('no_review_repair', 'no_repairs'):
@@ -210,7 +213,7 @@ def arm(name):
         yield
     finally:
         (citation_repair.repair, numeric_repair.repair, review_repair.repair, pertinent_negatives.add,
-         section_sentences.add, status_words.repair) = saved
+         section_sentences.add, status_words.repair, distill.lexical_own_words) = saved
 
 
 def fault_present(output, original, faulty):
