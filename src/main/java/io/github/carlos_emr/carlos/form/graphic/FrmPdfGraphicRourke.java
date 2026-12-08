@@ -102,7 +102,6 @@ public class FrmPdfGraphicRourke extends FrmPdfGraphic {
         //use __finalEDB as place holder for start date
         str = prop.getProperty("__finalEDB");
         str = makeDateStr(str);
-        MiscUtils.getLogger().debug("Setting start date " + str);
         startDate = createCalendar(str);
     }
 
@@ -140,10 +139,9 @@ public class FrmPdfGraphicRourke extends FrmPdfGraphic {
         GregorianCalendar curDate;
         xDate = makeDateStr(xDate);
 
-        MiscUtils.getLogger().debug("xDate: " + xDate);
-        MiscUtils.getLogger().debug("yHeight = " + yHeight);
+        // Nothing here is logged: the start date is the patient's date of birth, and the dates,
+        // values and plot positions below are the patient's measurements or derived from them.
         if ((ycoord = toFloat(yHeight)) > -1) {
-            MiscUtils.getLogger().debug("ycoord = " + ycoord);
             //calc diff between start date and current date
             curDate = createCalendar(xDate);
 
@@ -154,8 +152,6 @@ public class FrmPdfGraphicRourke extends FrmPdfGraphic {
             //what fraction of each month do we have?
             sday = startDate.get(Calendar.DAY_OF_MONTH);
             eday = curDate.get(Calendar.DAY_OF_MONTH);
-
-            MiscUtils.getLogger().debug("sday, eday " + sday + ", " + eday);
 
             smonth += (sday / startDate.getActualMaximum(Calendar.DAY_OF_MONTH));
             emonth += (eday / curDate.getActualMaximum(Calendar.DAY_OF_MONTH));
@@ -185,13 +181,9 @@ public class FrmPdfGraphicRourke extends FrmPdfGraphic {
                 return;
             }
 
-            MiscUtils.getLogger().debug("emonth,  smonth " + emonth + ", " + smonth);
-
             //calc xcoord and ycoord
             xcoord = deltaX * (emonth - smonth);
             ycoord = deltaY * (ycoord - fStartY);
-
-            MiscUtils.getLogger().debug("Graphic x y: " + xcoord + ", " + ycoord);
 
             if (xyProp.containsKey(String.valueOf(xcoord))) {
                 StringBuilder yvalue = new StringBuilder(xyProp.getProperty(String.valueOf(xcoord)));
@@ -220,7 +212,8 @@ public class FrmPdfGraphicRourke extends FrmPdfGraphic {
             num = Float.parseFloat(str);
         } catch (NumberFormatException ex) {
             num = -1f;
-            MiscUtils.getLogger().debug("FrmPdfGraphicRourke class: error parsing float " + ex.getMessage());
+            // The exception message quotes the text it could not parse, which may be a measurement.
+            MiscUtils.getLogger().debug("FrmPdfGraphicRourke class: error parsing float");
         }
 
         return num;
