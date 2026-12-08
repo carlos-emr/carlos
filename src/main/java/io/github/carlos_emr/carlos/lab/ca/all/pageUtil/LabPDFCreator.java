@@ -869,13 +869,13 @@ public class LabPDFCreator extends PdfPageEventHelper {
 
 				// add obr comments
 				if (handler.getObservationHeader(j, 0).equals(header)) {
-					if (handler.getMsgType().equals("ExcellerisON")) { 
-						cell.setColspan(8);
-					} else {
-						cell.setColspan(7);
-					}
+					// Every comment row spans the whole results table. The span is fixed here and
+					// set again on every pass: reading it back from the shared cell shrank it by
+					// one column per comment, so later comments shared rows and drifted.
+					int commentSpan = handler.getMsgType().equals("ExcellerisON") ? 8 : 7;
 					// cell.setHorizontalAlignment(Element.ALIGN_LEFT);
 					for (int k = 0; k < handler.getOBRCommentCount(j); k++) {
+						cell.setColspan(commentSpan);
 						// the obrName should only be set if it has not been
 						// set already which will only have occured if the
 						// obx name is "" or if it is the same as the obr name
@@ -910,11 +910,10 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                 }
 
                             } else {
-                                int colSpan = cell.getColspan();
                                 cell.setColspan(1);
                                 cell.setPhrase(PdfFonts.phrase("", font));
                                 table.addCell(cell);
-                                cell.setColspan(colSpan - 1);
+                                cell.setColspan(commentSpan - 1);
                                 cell.setPhrase(PdfFonts.phrase(handler.getOBRComment(j, k)
                                         .replaceAll("<br\\s*/*>", "\n"), font));
                             }
