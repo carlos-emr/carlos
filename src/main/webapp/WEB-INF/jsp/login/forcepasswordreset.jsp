@@ -75,7 +75,21 @@
     pageContext.setAttribute("passwordMinLength", passwordMinLength);
     pageContext.setAttribute("passwordMinGroups", passwordMinGroups);
 %>
+<%-- Messages the script shows in alert() boxes. Each is captured here (var= writes nothing)
+     and encoded for the JavaScript string it is used in, never written raw into one: a
+     translation may contain a quote (French "Code d'accès est trop court"), which ended
+     the string and stopped the whole script from parsing: every check on the page, the live
+     checklist included, was then silently skipped in that language. --%>
 <fmt:message key="provider.providerchangepassword.errorNewPasswordSameAsOld" var="sameAsOldMessage"/>
+<fmt:message key="provider.providerchangepassword.msgOldPasswordError" var="oldPasswordErrorMessage"/>
+<fmt:message key="provider.providerchangepassword.msgPasswordConfirmError" var="passwordConfirmErrorMessage"/>
+<fmt:message key="password.policy.violation.msgPasswordLengthError" var="passwordLengthErrorMessage"/>
+<fmt:message key="password.policy.violation.msgSymbols" var="symbolsMessage"/>
+<fmt:message key="password.policy.violation.msgPasswordStrengthError" var="passwordStrengthErrorMessage"/>
+<fmt:message key="password.policy.violation.msgPasswordGroups" var="passwordGroupsMessage"/>
+<fmt:message key="password.policy.violation.msgPinLengthError" var="pinLengthErrorMessage"/>
+<fmt:message key="password.policy.violation.msgDigits" var="digitsMessage"/>
+<fmt:message key="password.policy.violation.msgPinGroups" var="pinGroupsMessage"/>
 
 <!DOCTYPE html>
 <%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale
@@ -98,7 +112,7 @@
             function checkPwdPolicy() {
 
                 if (document.forms[0].oldPassword.value == "") {
-                    alert('<fmt:message key="provider.providerchangepassword.msgOldPasswordError"/>');
+                    alert('${carlos:forJavaScript(oldPasswordErrorMessage)}');
                     setfocus('oldPassword');
                     return false;
                 }
@@ -117,7 +131,7 @@
                     return false;
                 }
                 if (pwd1 != pwd2) {
-                    alert('<fmt:message key="provider.providerchangepassword.msgPasswordConfirmError"/>');
+                    alert('${carlos:forJavaScript(passwordConfirmErrorMessage)}');
                     setfocus('confirmPassword');
                     return false;
                 }
@@ -158,13 +172,13 @@
                     return true;
                 }
                 if (pwd.length < passwordRules.minLength) {
-                    alert('<fmt:message key="password.policy.violation.msgPasswordLengthError"/> ' +
-                        passwordRules.minLength + ' <fmt:message key="password.policy.violation.msgSymbols"/>');
+                    alert('${carlos:forJavaScript(passwordLengthErrorMessage)} ' +
+                        passwordRules.minLength + ' ${carlos:forJavaScript(symbolsMessage)}');
                     return false;
                 }
                 if (countPasswordGroups(pwd) < passwordRules.minGroups) {
-                    alert('<fmt:message key="password.policy.violation.msgPasswordStrengthError"/> ' +
-                        passwordRules.minGroups + ' <fmt:message key="password.policy.violation.msgPasswordGroups"/>');
+                    alert('${carlos:forJavaScript(passwordStrengthErrorMessage)} ' +
+                        passwordRules.minGroups + ' ${carlos:forJavaScript(passwordGroupsMessage)}');
                     return false;
                 }
                 return true;
@@ -206,8 +220,8 @@
                 var password_group_digits = "<%=SafeEncode.forJavaScript(op.getProperty("password_group_digits"))%>";
 
                 if (pin.length < password_pin_min_length) {
-                    alert('<fmt:message key="password.policy.violation.msgPinLengthError"/> ' +
-                        password_pin_min_length + ' <fmt:message key="password.policy.violation.msgDigits"/>');
+                    alert('${carlos:forJavaScript(pinLengthErrorMessage)} ' +
+                        password_pin_min_length + ' ${carlos:forJavaScript(digitsMessage)}');
                     return false;
                 }
 
@@ -215,7 +229,7 @@
                     var s = pin.charAt(i);
 
                     if (password_group_digits.indexOf(s) == -1) {
-                        alert('<fmt:message key="password.policy.violation.msgPinGroups"/>');
+                        alert('${carlos:forJavaScript(pinGroupsMessage)}');
                         return false;
                     }
                 }
