@@ -2027,7 +2027,7 @@ function updateCPPNote() {
                 if (onAbandon) onAbandon();
                 return false;
             } else {
-                ajaxSaveNote(sig, nId, tmp, function (succeeded) {
+                var saveStarted = ajaxSaveNote(sig, nId, tmp, function (succeeded) {
                     if (!succeeded) {
                         if (onAbandon) onAbandon();
                         return; // Keep the text and controls available for recovery.
@@ -2035,6 +2035,10 @@ function updateCPPNote() {
                     finishChangeToView(id, true, tmp);
                     if (afterSave) afterSave();
                 });
+                // ajaxSaveNote refuses some saves before sending anything (a future observation date, a
+                // missing issue or encounter type, a lost lock) and then never calls back: the open note
+                // stays open, so whatever this switch took for the next note is given back here too.
+                if (saveStarted === false && onAbandon) onAbandon();
                 return false;
             }
         }

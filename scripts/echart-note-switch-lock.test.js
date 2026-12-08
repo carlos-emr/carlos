@@ -38,7 +38,7 @@ const UNSAVED = 'unsaved changes will be lost - save?';
 // The page with note 7 open for editing (unless `open` is false) and note 42 shown read-only.
 // `locks` stands in for the server: note id -> 'this window' or 'other'.
 function page({ open = true, typed = 'typed text for the visit', answers = {}, saveSucceeds = true,
-  locks = {} } = {}) {
+  saveRefused = false, locks = {} } = {}) {
   const prompts = [];
   const alerts = [];
   const posts = [];
@@ -76,7 +76,12 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
       return 'unlocked';
     },
     removeLock: (id) => { delete locks[/\d+/.exec(id)[0]]; },
-    ajaxSaveNote: (sig, nId, text, done) => pendingSaves.push(() => done(saveSucceeds)),
+    // A save refused before it is sent (a future observation date, say) returns false and never calls back.
+    ajaxSaveNote: (sig, nId, text, done) => {
+      if (saveRefused) return false;
+      pendingSaves.push(() => done(saveSucceeds));
+      return true;
+    },
     finishChangeToView: (id) => {
       delete locks[fields[id].parentNode.id.substr(1)];
       delete fields[id];
@@ -145,6 +150,32 @@ test('a failed save keeps the open note and gives back the lock the click took',
   assert.equal(p.locks['42'], undefined);
   assert.equal(p.locks['7'], 'this window');
   assert.ok(p.fields.caseNote_note7);
+});
+
+test('a save refused before it is sent keeps the open note and gives back the lock the click took', () => {
+  const p = page({ saveRefused: true });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+
+  assert.deepEqual(p.prompts, [UNSAVED]);
+  assert.deepEqual(p.opened, []);
+  assert.equal(p.locks['42'], undefined, 'nobody else is told note 42 is being edited');
+  assert.equal(p.locks['7'], 'this window', 'the open note keeps its own lock');
+  assert.ok(p.fields.caseNote_note7, 'the open note and its text stay open');
+});
+
+test('a save refused before it is sent moves no lock from the other window', () => {
+  const p = page({ locks: { 42: 'this window' }, saveRefused: true });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW, UNSAVED]);
+  assert.deepEqual(p.posts, [], 'no lock is released or moved');
+  assert.deepEqual(p.opened, []);
+  assert.equal(p.locks['7'], 'this window');
+  assert.equal(p.locks['42'], 'this window', 'the other window keeps its lock');
 });
 
 test('a note this provider has open in another window asks once, then is not asked about again', () => {

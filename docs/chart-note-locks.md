@@ -63,6 +63,11 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   `UPDATE`s that name the provider and session the row was read with, like `claimIdle`. A
   write of the whole row from a copy read earlier would take the note back from someone it was
   handed to in between.
+- **The row decides, not the session's copy of it.** The session keeps a copy of the patient's
+  lock to know which row to read. "Continue in this window" moves the lock in one request while
+  the chart opens the note in another, so the copy stored last can still name the window the lock
+  came from. A save checks the row: when the row names this session the save goes ahead and the
+  copy is replaced by the row; when it names another session the save is refused.
 - **New notes.** A note that has not been saved has no id, so each provider writing one holds a
   lock on note id 0 of the patient. Those rows are looked up per provider
   (`findNewNoteLocks`): the session's own row, else one another session of the same provider
