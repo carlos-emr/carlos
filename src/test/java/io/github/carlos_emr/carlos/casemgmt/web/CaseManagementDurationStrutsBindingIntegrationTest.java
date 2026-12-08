@@ -137,6 +137,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         lock.setDemographicNo(101);
         lock.setProviderNo("999998");
         lock.setSessionId(mockSession.getId());
+        lock.setLockAcquired(new java.util.Date());
         mockSession.setAttribute("casemgmtNoteLock101", lock);
         when(locks.find(10L)).thenReturn(lock);
         when(manager.saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),

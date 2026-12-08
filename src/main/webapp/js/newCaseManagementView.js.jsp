@@ -4283,6 +4283,59 @@ function autoSave() {
     }
 
 
+    // An open editor reports about once a minute that it is still there, so that its note lock
+    // is not taken for one a closed window left behind (NoteLockLease, issue #3423). The report
+    // has its own timer: it must not stop when autosave does. It asks the session heartbeat
+    // first, which answers an ended sign-in without an error, and reports only to a live one,
+    // where a lock that is no longer this editor's is answered without an error as well. So the
+    // report never fails in the ordinary course, and it shows nothing: an editor that lost its
+    // note is told by its next save or draft save, as before. autoRefresh keeps both requests
+    // from counting as the clinician's own activity, so an untouched chart is still signed out
+    // on time.
+    var NOTE_LOCK_RENEWAL_MS = 45000;
+    var noteLockRenewedAt = Date.now();
+
+    /** The note this window is editing, as its lock names it, or null when no editor is open. */
+    function heldNoteReference() {
+        var form = document.forms["caseManagementEntryForm"];
+        if (lostNoteLock || !$(caseNote) || !form || !form.noteId) return null;
+        return form.noteId.value < 0 ? 0 : form.noteId.value;
+    }
+
+    function renewNoteLock() {
+        if (heldNoteReference() === null || typeof fetch !== "function"
+                || Date.now() - noteLockRenewedAt < NOTE_LOCK_RENEWAL_MS) return;
+        noteLockRenewedAt = Date.now();
+        var signedIn;
+        try {
+            signedIn = fetch(ctx + "/status/SessionHeartbeat?autoRefresh=true",
+                    {credentials: "same-origin", redirect: "manual", cache: "no-store"});
+        } catch (unavailable) {
+            return;
+        }
+        signedIn
+            .then(function (response) {
+                return response.ok ? response.json() : null;
+            })
+            .then(function (state) {
+                // The editor may have closed or moved to another note while the answer was awaited.
+                var noteId = heldNoteReference();
+                if (!state || state.valid !== true || state.facilitySelectionPending === true
+                        || noteId === null) return;
+                CarlosAjax.request(chartActionUrl("/CaseManagementEntry?autoRefresh=true"), {
+                    method: 'post',
+                    postBody: "method=renewNoteLock&demographicNo=" + demographicNo + "&noteId=" + noteId
+                });
+            })
+            .catch(function () {
+                // No usable answer. The next report asks again.
+            });
+    }
+
+    // Checked more often than it is due: a browser slows a hidden window's timers to about one a
+    // minute, and the report must still go out on each of those.
+    var noteLockRenewalTimer = setInterval(renewNoteLock, 15000);
+
     function backup() {
         var editor = $(caseNote);
         if (!editor) return;

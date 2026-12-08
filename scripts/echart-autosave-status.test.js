@@ -60,6 +60,7 @@ function modern() {
   const editor = { value: 'Unsaved H&P + clinical text' };
   const requests = [];
   const timers = [];
+  const intervals = [];
   const diagnostics = [];
   const elements = { editor, autosaveTime: status, observationDate: { value: 'today' } };
   const context = {
@@ -72,6 +73,7 @@ function modern() {
     URL, window: { location: { href: 'https://clinic.example/CaseManagementEntry' } },
     console: { error: (...args) => diagnostics.push(args) }, clearTimeout() {},
     setTimeout: fn => { timers.push(fn); return timers.length; },
+    setInterval: (fn, delay) => { intervals.push({ fn, delay }); return intervals.length; },
     CarlosAjax: { request(url, options) {
       const request = { url, options, abort() { options.onFailure({ status: 0 }); options.onComplete(); } };
       requests.push(request); return request;
@@ -81,7 +83,7 @@ function modern() {
   vm.runInContext(renderLabels(modernSource.slice(modernSource.indexOf('var month=new Array(12);'),
     modernSource.indexOf('    var unsavedNoteMsg;', modernSource.indexOf('var month=new Array(12);')))), context);
   context.msgDraftSaved = 'Draft saved';
-  return { context, status, editor, requests, timers, elements, diagnostics };
+  return { context, status, editor, requests, timers, intervals, elements, diagnostics };
 }
 
 /** Execute the real CarlosAjax request path and dispatch native XHR callbacks. */
@@ -769,3 +771,199 @@ for (const outcome of ['clean', 'blocked', 'failed', 'saved', 'switched']) {
     assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
   });
 }
+
+// The open editor's keep-alive for its note lock (NoteLockLease, issue #3423).
+const renewals = h => h.requests.filter(request => String(request.options.postBody).startsWith('method=renewNoteLock'));
+/** Let the editor believe its last report was sent long enough ago for the next to be due. */
+const untilDue = h => { h.context.noteLockRenewedAt -= h.context.NOTE_LOCK_RENEWAL_MS; };
+/** One tick of the keep-alive's own timer. */
+const tick = h => h.intervals[0].fn();
+/** Let the promise callbacks the editor queued run. */
+const settled = () => new Promise(resolve => setImmediate(resolve));
+const signedIn = { ok: true, json: async () => ({ valid: true }) };
+
+/** The editor with a session heartbeat the test answers; each question is recorded. */
+function editorWithHeartbeat() {
+  const h = modern();
+  h.heartbeats = [];
+  h.context.ctx = '/carlos';
+  h.context.fetch = (url, options) => new Promise((resolve, reject) => h.heartbeats.push({ url, options, resolve, reject }));
+  return h;
+}
+/** A due report whose heartbeat question is answered as given. */
+async function report(h, answer = signedIn) {
+  untilDue(h); tick(h);
+  const asked = h.heartbeats.at(-1);
+  if (answer instanceof Error) asked.reject(answer); else asked.resolve(answer);
+  await settled();
+}
+
+test('the keep-alive runs on its own timer, checked more often than a report is due', () => {
+  const h = modern();
+  assert.equal(h.intervals.length, 1);
+  assert.equal(h.intervals[0].fn, h.context.renewNoteLock);
+  // A hidden window's timers run about once a minute; each of those ticks must find a report due.
+  assert.ok(h.context.NOTE_LOCK_RENEWAL_MS < 60000);
+  assert.ok(h.intervals[0].delay <= h.context.NOTE_LOCK_RENEWAL_MS / 2);
+});
+
+test('an open editor reports that it still holds its note, as a background request', async () => {
+  const h = editorWithHeartbeat();
+  tick(h);
+  assert.equal(h.heartbeats.length, 0, 'nothing is due right after the chart opens');
+
+  await report(h);
+  assert.equal(renewals(h).length, 1);
+  const sent = renewals(h)[0];
+  assert.equal(sent.options.method, 'post');
+  assert.equal(sent.options.postBody, 'method=renewNoteLock&demographicNo=101&noteId=0');
+  assert.equal(sent.url, '/CaseManagementEntry?chartContext=valid');
+
+  tick(h); tick(h);
+  assert.equal(h.heartbeats.length, 1, 'the next report waits until it is due');
+  await report(h);
+  assert.equal(renewals(h).length, 2);
+});
+
+// A report to an ended sign-in would be refused, so the editor asks first, the way a save does.
+test('the keep-alive asks the session heartbeat first, as a background request that follows no redirect', async () => {
+  const h = editorWithHeartbeat();
+  untilDue(h); tick(h);
+  assert.equal(h.heartbeats.length, 1);
+  assert.equal(h.heartbeats[0].url, '/carlos/status/SessionHeartbeat?autoRefresh=true');
+  assert.deepEqual({ ...h.heartbeats[0].options }, { credentials: 'same-origin', redirect: 'manual', cache: 'no-store' });
+  assert.equal(renewals(h).length, 0, 'nothing is reported before the heartbeat answers');
+  h.heartbeats[0].resolve(signedIn);
+  await settled();
+  assert.equal(renewals(h).length, 1);
+});
+
+for (const [name, answer] of [
+  ['an ended sign-in', { ok: true, json: async () => ({ valid: false }) }],
+  ['a sign-in still choosing its facility', { ok: true, json: async () => ({ valid: true, facilitySelectionPending: true }) }],
+  ['an answer that does not say the sign-in is valid', { ok: true, json: async () => ({}) }],
+  ['a redirect', { ok: false, type: 'opaqueredirect', status: 0, json: async () => ({ valid: true }) }],
+  ['a refusal', { ok: false, status: 403, json: async () => ({ valid: true }) }],
+  ['a server error', { ok: false, status: 500, json: async () => ({ valid: true }) }],
+  ['an answer that is not JSON', { ok: true, json: async () => { throw new SyntaxError('Unexpected token <'); } }],
+  ['an empty answer', { ok: true, json: async () => null }],
+  ['no answer', new TypeError('Failed to fetch')],
+]) {
+  test(`a heartbeat answered by ${name} sends no report, and the editor asks again when the next is due`, async () => {
+    const h = editorWithHeartbeat();
+    await report(h, answer);
+    assert.equal(h.requests.length, 0);
+    assert.equal(h.context.lostNoteLock, false);
+    assert.notEqual(h.status.attributes['data-autosave-state'], 'conflict');
+    assert.deepEqual(h.diagnostics, []);
+
+    await report(h);
+    assert.equal(renewals(h).length, 1);
+  });
+}
+
+test('the keep-alive does not depend on autosave: it is sent while the autosave timer is stopped', async () => {
+  const h = editorWithHeartbeat();
+  h.context.clearAutoSaveTimer();
+  assert.equal(h.timers.length, 0);
+  await report(h);
+  assert.equal(renewals(h).length, 1);
+  assert.equal(h.requests.length, 1, 'the report writes no draft');
+});
+
+test('the keep-alive names the saved note it holds and treats an unsaved note as note 0', async () => {
+  for (const [field, sent] of [['515', '515'], ['-1', '0'], ['0.731', '0.731']]) {
+    const h = editorWithHeartbeat();
+    h.context.document.forms.caseManagementEntryForm.noteId.value = field;
+    await report(h);
+    assert.equal(renewals(h)[0].options.postBody, `method=renewNoteLock&demographicNo=101&noteId=${sent}`);
+  }
+});
+
+// autoRefresh keeps the report from postponing the inactivity sign-out.
+test('the keep-alive is sent with the chart context and the background-request marker', async () => {
+  const h = editorWithHeartbeat(); const asked = [];
+  h.context.chartActionUrl = path => { asked.push(path); return path + '&chartContext=valid'; };
+  await report(h);
+  assert.deepEqual(asked, ['/CaseManagementEntry?autoRefresh=true']);
+  assert.equal(renewals(h)[0].url, '/CaseManagementEntry?autoRefresh=true&chartContext=valid');
+});
+
+// The answer is not shown. A lost lock is reported by the next save or draft save, which is refused.
+test('the keep-alive shows nothing, whatever its answer, and keeps reporting', async () => {
+  const h = editorWithHeartbeat();
+  await report(h);
+  const sent = renewals(h)[0];
+  assert.deepEqual(Object.keys(sent.options).sort(), ['method', 'postBody'], 'the report has no answer handlers');
+  assert.equal(h.context.lostNoteLock, false);
+  assert.equal(h.status.textContent, 'Draft saved previously');
+  assert.deepEqual(h.status.attributes, {});
+  assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
+
+  await report(h);
+  assert.equal(renewals(h).length, 2);
+});
+
+test('the keep-alive reports the note the editor holds when the heartbeat answers, not the one it held when it asked', async () => {
+  const h = editorWithHeartbeat();
+  h.context.document.forms.caseManagementEntryForm.noteId.value = '515';
+  untilDue(h); tick(h);
+  h.context.document.forms.caseManagementEntryForm.noteId.value = '600';
+  h.heartbeats[0].resolve(signedIn);
+  await settled();
+  assert.equal(renewals(h)[0].options.postBody, 'method=renewNoteLock&demographicNo=101&noteId=600');
+});
+
+test('no report follows a heartbeat answer that finds the editor closed or its note lost', async () => {
+  const closed = editorWithHeartbeat();
+  untilDue(closed); tick(closed);
+  delete closed.elements.editor;
+  closed.heartbeats[0].resolve(signedIn);
+  await settled();
+  assert.equal(closed.requests.length, 0);
+
+  const lost = editorWithHeartbeat();
+  untilDue(lost); tick(lost);
+  lost.context.lostNoteLock = true;
+  lost.heartbeats[0].resolve(signedIn);
+  await settled();
+  assert.equal(lost.requests.length, 0);
+});
+
+test('nothing is asked without an open editor, without its form, after the note was lost, or without fetch', () => {
+  const closed = editorWithHeartbeat();
+  delete closed.elements.editor;
+  untilDue(closed); tick(closed);
+
+  const formless = editorWithHeartbeat();
+  delete formless.context.document.forms.caseManagementEntryForm;
+  untilDue(formless); tick(formless);
+
+  const lost = editorWithHeartbeat();
+  lost.context.lostNoteLock = true;
+  untilDue(lost); tick(lost);
+
+  for (const h of [closed, formless, lost]) {
+    assert.equal(h.heartbeats.length, 0);
+    assert.equal(h.requests.length, 0);
+  }
+
+  const old = modern();
+  untilDue(old); tick(old);
+  assert.equal(old.requests.length, 0, 'a browser without fetch sends no report and raises no error');
+});
+
+test('a heartbeat that cannot be asked at all is passed over', () => {
+  const h = editorWithHeartbeat();
+  h.context.fetch = () => { throw new TypeError('fetch refused'); };
+  untilDue(h); tick(h);
+  assert.equal(h.requests.length, 0);
+  assert.deepEqual(h.diagnostics, []);
+});
+
+test('autosave itself sends no keep-alive', () => {
+  const h = editorWithHeartbeat();
+  untilDue(h); h.context.backup();
+  assert.equal(h.heartbeats.length, 0);
+  assert.equal(renewals(h).length, 0);
+});

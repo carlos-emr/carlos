@@ -12064,6 +12064,51 @@
       "notes": "Passes on 2026.08 (control): a second provider clicking Edit on a note another provider is editing gets the 'being edited by another user' alert, no editor and no lock row."
     },
     {
+      "name": "concurrency-chart-note-locked-on-open",
+      "script": "scripts/concurrency-chart-note-locked-on-open-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [],
+      "fixtures": "Owned FAKE- patient, one unsigned note seeded by SQL for a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; the notes, note locks and drafts the two charts leave are removed by cleanup and asserted gone. No shared login or demo row changed.",
+      "notes": "Pins #6992: a provider whose chart would open on a note another provider is editing is told once 'Another user is currently editing this note' and given a new note; that new note has its own lock, so it saves (HTTP 200) and its editor's keep-alive is answered 204. Before the fix the new note had no lock and every save of it was refused."
+    },
+    {
+      "name": "concurrency-chart-note-lock-lease",
+      "script": "scripts/concurrency-chart-note-lock-lease-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [],
+      "fixtures": "Owned FAKE- patient, two saved notes and one undated lock row seeded by SQL, a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; a lock's time is moved back by SQL to stand for a window that stopped reporting. Notes, note locks and drafts are removed by cleanup and asserted gone. No shared login or demo row changed.",
+      "notes": "Pins #3423: a live lock still answers 'being edited by another user'; a lock not renewed for longer than the lease, or with no time at all, is handed to the next provider without a prompt (same row, new holder); the window that comes back gets exactly one HTTP 409 marked lock-lost and the autosave conflict message; an open editor's keep-alive renews its lease (HTTP 204)."
+    },
+    {
+      "name": "concurrency-chart-note-abandoned-session",
+      "script": "scripts/concurrency-chart-note-abandoned-session-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 420,
+      "env": [],
+      "fixtures": "Owned FAKE- patient only; the note this run saves, the note lock and any draft are removed by cleanup and asserted gone. Two sessions of the shared test login; a lock's time is moved back by SQL to stand for a session abandoned with its editor open. No shared login or demo row changed.",
+      "notes": "Pins #3423's own steps: after a session is abandoned with the note editor open and its lease has run out, the same provider signs in again and opens the chart with no 'started to edit this note in another window' prompt, takes over the one lock row, and types and saves a note (HTTP 200, no 409, no lock-lost message). The live-window half (prompt, then takeover) stays with concurrency-chart-note-takeover."
+    },
+    {
       "name": "concurrency-security-record",
       "script": "scripts/concurrency-security-record-playwright-checks.js",
       "tiers": [

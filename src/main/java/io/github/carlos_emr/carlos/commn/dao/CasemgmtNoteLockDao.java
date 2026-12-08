@@ -33,10 +33,37 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 
+import java.util.Date;
 import java.util.List;
 
 public interface CasemgmtNoteLockDao extends AbstractDao<CasemgmtNoteLock> {
     CasemgmtNoteLock findByNoteDemo(Integer demographicNo, Long note_id);
+
+    /**
+     * The locks one provider holds on unsaved new notes of one patient, oldest first. A new note
+     * has no id yet, so every provider writing one locks note id 0; a lookup by patient and note
+     * id alone returns whichever provider's row the database reads first.
+     */
+    List<CasemgmtNoteLock> findNewNoteLocks(Integer demographicNo, String providerNo);
+
+    /**
+     * Hands a lock nobody has renewed since {@code idleSince} to a new editor, in one statement,
+     * so that a holder who renews or releases it at the same moment keeps or ends it instead.
+     * A lock dated after {@code notAfter} was not written by a renewal and is handed over too.
+     *
+     * @return 1 when the lock now belongs to the new editor, 0 when it was renewed, moved or
+     *         released first
+     */
+    int claimIdle(Long id, Date idleSince, Date notAfter, String providerNo, String ipAddress, String sessionId,
+                  Date now);
+
+    /**
+     * Records that the editor holding this lock is still open, only while the lock still belongs
+     * to that provider and session.
+     *
+     * @return 1 when the lock was renewed, 0 when it no longer belongs to that session
+     */
+    int renewForSession(Long id, String providerNo, String sessionId, Date now);
 
     void remove(String providerNo, Integer demographicNo, Long note_id);
 

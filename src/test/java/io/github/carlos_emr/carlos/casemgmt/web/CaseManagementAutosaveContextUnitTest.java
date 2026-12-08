@@ -43,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
@@ -94,6 +95,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         lock.setDemographicNo(101);
         lock.setProviderNo("999998");
         lock.setSessionId(request.getSession().getId());
+        lock.setLockAcquired(new java.util.Date());
         request.getSession().setAttribute("casemgmtNoteLock101", lock);
         when(locks.find(10L)).thenReturn(lock);
         when(manager.replaceTmpSaveWithOwnedLock(any(CasemgmtNoteLock.class), anyString(), any(), anyString()))
@@ -216,6 +218,44 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         assertThat(replacement.getNote()).isEqualTo("New editor text");
     }
 
+    /** A draft save proves the editor is open, so it keeps the lock from going idle (#3423). */
+    @Test
+    void shouldRenewTheLease_whenTheHolderSavesADraftAfterAQuietSpell() {
+        java.util.Date quiet = new java.util.Date(System.currentTimeMillis() - 120_000L);
+        submittedLock.setLockAcquired(quiet);
+        String session = request.getSession().getId();
+        when(locks.renewForSession(eq(10L), eq("999998"), eq(session), any(java.util.Date.class))).thenReturn(1);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(locks).renewForSession(eq(10L), eq("999998"), eq(session), any(java.util.Date.class));
+        assertThat(submittedLock.getLockAcquired()).isAfter(quiet);
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
+    }
+
+    @Test
+    void shouldNotWriteTheLeaseAgain_whenItWasRenewedMomentsAgo() {
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(locks, never()).renewForSession(any(), any(), any(), any());
+    }
+
+    /** Another editor took the idle lock between this request's read of it and its renewal. */
+    @Test
+    void shouldReportTheLockLost_whenTheRenewalFindsItTakenOver() {
+        submittedLock.setLockAcquired(new java.util.Date(System.currentTimeMillis() - 120_000L));
+        when(locks.renewForSession(any(), any(), any(), any())).thenReturn(0);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        assertThat(note.getNote()).isEqualTo("Previous persisted text");
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), any(), any(), any());
+    }
+
     @Test
     void shouldMarkConfirmedLockLoss_whenTheSelectedEditorsCachedLockNoLongerExists() {
         when(locks.find(10L)).thenReturn(null);
@@ -253,6 +293,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         otherLock.setDemographicNo(101);
         otherLock.setProviderNo("999998");
         otherLock.setSessionId(session.getId());
+        otherLock.setLockAcquired(new java.util.Date());
         session.setAttribute("casemgmtNoteLock101", otherLock);
         when(locks.find(11L)).thenReturn(selectedStillOwned ? null : otherLock);
         when(locks.findBySession(session.getId())).thenReturn(java.util.List.of(selectedStillOwned ? selected : otherLock));

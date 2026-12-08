@@ -870,7 +870,15 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
 <%
     boolean renderMoreNotesScript = request.getAttribute("moreNotes") == null;
     boolean hasNoteLock = casemgmtNoteLock != null;
-    boolean noteLocked = renderMoreNotesScript && hasNoteLock && casemgmtNoteLock.isLocked();
+    // The editor opened a new note because the note it was asked for is being edited by another
+    // provider. It leaves a marker for this list to say so once; the cached lock is this provider's
+    // own lock on the new note, so it no longer carries that fact (#6992).
+    boolean noteLocked = false;
+    if (renderMoreNotesScript) {
+        String noteLockedElsewhere = io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys.noteLockedElsewhere(demographicNo);
+        noteLocked = session.getAttribute(noteLockedElsewhere) != null;
+        session.removeAttribute(noteLockedElsewhere);
+    }
     boolean noteLockedBySameUser = false;
     String noteLockIpAddress = "";
     if (renderMoreNotesScript && hasNoteLock && !noteLocked) {

@@ -1,0 +1,104 @@
+# Chart note edit locks
+
+How CARLOS decides who may edit a chart note, and what happens to a lock whose editor has gone
+away (issues [#3423](https://github.com/carlos-emr/carlos/issues/3423) and
+[#6992](https://github.com/carlos-emr/carlos/issues/6992)).
+
+## What a clinician sees
+
+The prompts are the ones OSCAR 19 shows.
+
+| Situation | What happens |
+|-----------|--------------|
+| Another provider has the note open for editing | "This note is being edited by another user.  Try again later". The note does not open for editing. |
+| The chart would open on a note another provider is editing | "Another user is currently editing this note.  Please try again later.", once, and the chart opens on a new note instead. Text restored from an unsaved draft is carried into that new note. |
+| The same provider has the note open in another window or browser | "You have started to edit this note in another window. Do you wish to continue?" Continuing moves the note to this window. |
+| The other editor is gone (closed laptop, crashed browser, lost connection) | After the lease (five minutes by default) the note opens normally, with no prompt, for whoever asks next. |
+| A window whose note was moved or taken over saves, or saves a draft | The save is refused and the page says the note is being edited in another window. The text stays on screen, and the last draft stored before the takeover is kept. |
+| A new note | Never blocked by anyone else's new note. |
+
+CARLOS is stricter than OSCAR 19 in one place. OSCAR 19 let the displaced window save anyway, so
+the last save won and could overwrite the other editor's text. CARLOS refuses that save.
+
+## How a lock is kept
+
+A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser session). Its
+`lock_acquired` column is the time of the last sign of life from its editor. The rules live in
+`NoteLockLease`.
+
+- **Lease.** A lock that has had no sign of life for `casemgmt.note_lock_timeout_minutes`
+  (whole minutes, 2 to 1440, default 5) is idle. A row with no time at all is idle. So is a row
+  dated more than a lease ahead of the server's clock: no renewal wrote that time. It is what a
+  clock set back, or a row copied from a server in another time zone, leaves behind.
+- **Signs of life.** The open editor reports about once a minute
+  (`POST /CaseManagementEntry?autoRefresh=true`, `method=renewNoteLock`). Every save and draft
+  save counts too. The stored time is rewritten at most once every 30 seconds.
+- **The report is silent.** It first asks `/status/SessionHeartbeat`, which answers an ended
+  sign-in without an error, and reports only to a live one. The report is answered 204 when the
+  lease was renewed and 200 when this window no longer holds the lock (with
+  `X-Carlos-Note-Lock-Lost: true` when that is certain). Neither is an error, and neither
+  changes the page: a window that lost its note is told by its next save or draft save.
+- **The report is a background request.** Both requests carry `autoRefresh=true`, so they do
+  not count as the clinician's own activity and an untouched chart is still signed out on time.
+  When the session ends, its locks are removed.
+- **An idle lock is handed over, never swept.** Nothing deletes idle rows on a timer or at
+  startup. The next person to ask for that note takes the row in one conditional `UPDATE`
+  (`CasemgmtNoteLockDao.claimIdle`), which changes nothing if the holder renewed in the
+  meantime. A second application server on the same database therefore cannot lose live locks,
+  and an editor whose computer slept and woke with nobody else wanting the note carries on.
+- **The holder is not held to the lease.** A save is checked against the row's provider and
+  session only. A holder who was never displaced saves normally however long the editor sat.
+- **New notes.** A note that has not been saved has no id, so each provider writing one holds a
+  lock on note id 0 of the patient. Those rows are looked up per provider
+  (`findNewNoteLocks`): the session's own row, else one another session of the same provider
+  still renews (the "continue?" prompt), else an idle one, which is reused.
+
+## After a server stop
+
+A clean shutdown ends every session, and `OscarSessionListener` removes their locks. After an
+unclean stop the rows remain. They are not cleared at startup; they stop blocking when their
+lease runs out, at most five minutes after the last report by default. Until then a clinician
+who signs in again sees the OSCAR 19 prompts above.
+
+## Upgrading from OSCAR 19
+
+The import copies `casemgmt_note_lock` as it copies the draft table beside it. The copied rows
+have no editor behind them: they are older than any lease, or, when the old server kept another
+time zone, dated outside it. Either way they are idle from the first start and block nobody. No
+clean-up is needed.
+
+## Setting
+
+```properties
+# carlos.properties
+casemgmt.note_lock_timeout_minutes=5
+```
+
+A value that is not a whole number falls back to 5 with a warning in the log. A value outside
+2 to 1440 is brought to the nearest end. Two minutes is the floor because a browser slows a
+hidden window's timers to about one a minute; a shorter lease could run out under an editor
+that is still open.
+
+## Where to look
+
+| Piece | Location |
+|-------|----------|
+| Lease rules | `casemgmt/web/NoteLockLease.java` |
+| Lock endpoints (`isNoteEdited`, `updateNoteLock`, `renewNoteLock`) and the lock check on save | `casemgmt/web/CaseManagementEntry2Action.java` |
+| Queries | `commn/dao/CasemgmtNoteLockDao.java` |
+| Editor report | `renewNoteLock()` in `src/main/webapp/js/newCaseManagementView.js.jsp` |
+| Chart-open message | `WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp`, `ChartSessionKeys.noteLockedElsewhere` |
+
+Tests: `NoteLockLeaseUnitTest`, `CasemgmtNoteLockDaoIntegrationTest`,
+`CaseManagementCompactSaveTransactionIntegrationTest` (lease renewal cases),
+`CaseManagementAutosaveContextUnitTest`, and `scripts/echart-autosave-status.test.js`.
+
+Browser checks, against a running application and a disposable database:
+
+- `scripts/concurrency-chart-note-locked-on-open-playwright-checks.js`: the chart opens beside
+  a note another provider is editing, and the new note saves.
+- `scripts/concurrency-chart-note-lock-lease-playwright-checks.js`: a live lock blocks, an
+  expired one is handed over, the returning window's report takes nothing back and its draft
+  save is refused.
+- `scripts/concurrency-chart-note-abandoned-session-playwright-checks.js`: the steps of #3423,
+  one provider reopening a chart after abandoning a session.

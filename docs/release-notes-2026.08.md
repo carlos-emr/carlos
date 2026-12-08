@@ -202,6 +202,24 @@ The draft remains available, and autosave stops for that editor. Opening a diffe
 editor restores its own saving. Close still asks before discarding unsaved text,
 dates or issue changes, including after a lock is lost.
 
+A note lock left by an editor that is gone no longer blocks the note. Reopening a chart
+after closing a laptop, losing a connection or a browser crash used to ask "You have
+started to edit this note in another window" and then refuse every save with "note lock
+lost"; a colleague was told the note was being edited by another user until the old
+session expired. An open editor now tells the server about once a minute that it is still
+there. A lock with no such sign for five minutes is handed to the next person who opens
+the note, without a prompt. A note someone is really editing is protected as before, with
+the same two messages. `casemgmt.note_lock_timeout_minutes` sets the five minutes (2 to
+1440). Lock rows carried over from OSCAR 19 count as abandoned and block nobody.
+[Chart note edit locks](chart-note-locks.md) ·
+[#3423](https://github.com/carlos-emr/carlos/issues/3423)
+
+Opening a chart whose last unsigned note is being edited by another provider now gives a
+new note that can be saved. The chart said "Another user is currently editing this note"
+and opened a new note, but that note had no lock of its own, so every save and draft save
+of it was refused. The message is shown once, and text restored from an unsaved draft is
+carried into the new note ([#6992](https://github.com/carlos-emr/carlos/issues/6992)).
+
 ## New-appointment day-sheet acknowledgment
 
 Opening or printing the new-appointments day sheet is read-only. Appointment

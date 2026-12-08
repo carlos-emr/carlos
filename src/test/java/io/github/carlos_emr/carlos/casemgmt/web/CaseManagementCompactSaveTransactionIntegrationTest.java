@@ -257,6 +257,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         lock.setDemographicNo(1);
         lock.setProviderNo("999998");
         lock.setSessionId(request.getSession().getId());
+        lock.setLockAcquired(new java.util.Date());
         when(locks.find(10L)).thenReturn(lock);
         request.getSession().setAttribute("casemgmtNoteLock1", lock);
         form = new CaseManagementEntryFormBean();
@@ -1252,6 +1253,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         foreignPatientCache.setProviderNo("999998");
         foreignPatientCache.setNoteId(originalId);
         foreignPatientCache.setSessionId(request.getSession().getId());
+        foreignPatientCache.setLockAcquired(new java.util.Date());
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
         Object cached = switch (cache) {
             case "missing" -> null;
@@ -1799,7 +1801,111 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
     }
 
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> noteLockRenewalCases() {
+        return java.util.stream.Stream.of(false, true).flatMap(dispatch ->
+                java.util.stream.Stream.of("held", "held-new-note", "recent", "other-session", "other-provider", "released",
+                        "other-note-selected", "get", "chart-write", "note-read", "record", "malformed", "forged")
+                        .map(boundary -> org.junit.jupiter.params.provider.Arguments.of(dispatch, boundary)));
+    }
+
+    /**
+     * The editor's keep-alive (method=renewNoteLock) moves the lease time of a lock this session
+     * holds and changes nothing else: it never takes a lock, never touches another holder's row
+     * and never writes clinical data. A lock this session no longer holds is not an error for a
+     * report that only asks: it answers 200, marked as lost when the editor still shows that note.
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("noteLockRenewalCases")
+    void shouldRenewOnlyTheLeaseThisSessionHolds_whenTheEditorReportsItIsStillOpen(boolean dispatch, String boundary)
+            throws Exception {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
+        for (String module : List.of("_demographic", "_eChart", "_casemgmt.notes")) {
+            when(security.hasPrivilege(login, module, "r", "1")).thenReturn(true);
+        }
+        when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_demographic", "w", (String) null)).thenReturn(true);
+        target.setAdmissionManager(admissions);
+        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        beans.when(() -> SpringUtils.getBean(CasemgmtNoteLockDao.class)).thenReturn(storedLocks);
+        boolean newNote = "held-new-note".equals(boundary);
+        long selectedId = newNote ? 0L : originalId;
+        if (newNote) form.setCaseNote(new CaseManagementNote());
+        if ("other-note-selected".equals(boundary)) form.setCaseNote(anotherStoredNote());
+        Date renewedBefore = new Date(System.currentTimeMillis() - ("recent".equals(boundary) ? 5_000L : 120_000L));
+        CasemgmtNoteLock stored = storeLock(selectedId, "other-provider".equals(boundary) ? "999997" : "999998",
+                "other-session".equals(boundary) ? "another-window-session" : request.getSession().getId(), renewedBefore);
+        if ("released".equals(boundary) || "other-note-selected".equals(boundary)) {
+            tx().executeWithoutResult(status -> entityManager.createQuery("delete CasemgmtNoteLock l where l.id=:id")
+                    .setParameter("id", stored.getId()).executeUpdate());
+        }
+        request.getSession().setAttribute("casemgmtNoteLock1", stored);
+        if ("record".equals(boundary)) when(security.isAllowedAccessToPatientRecord(login, 1)).thenReturn(false);
+        if ("chart-write".equals(boundary)) when(security.hasPrivilege(login, "_eChart", "w", "1")).thenReturn(false);
+        if ("note-read".equals(boundary)) when(security.hasPrivilege(login, "_casemgmt.notes", "r", "1")).thenReturn(false);
+        if ("forged".equals(boundary)) request.setParameter(ChartProgramContext.PARAMETER, "forged.context");
+        if ("get".equals(boundary)) request.setMethod("GET");
+        request.setParameter("method", "renewNoteLock");
+        // An unsaved note's field holds "0" followed by a random number in the page.
+        request.setParameter("noteId", "malformed".equals(boundary) ? "12abc" : newNote ? "0.4711" : Long.toString(selectedId));
+        Snapshot clinicalBefore = snapshot();
+        List<List<String>> locksBefore = tx().execute(status -> raw("SELECT * FROM casemgmt_note_lock WHERE id IS NOT NULL ORDER BY id"));
+
+        Throwable failure = catchThrowable(() -> tx().executeWithoutResult(status -> {
+            try {
+                if (dispatch) action.execute();
+                else action.renewNoteLock();
+            } catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new IllegalStateException(e); }
+        }));
+
+        assertThat(snapshot()).isEqualTo(clinicalBefore);
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isSameAs(stored);
+        List<List<String>> locksAfter = tx().execute(status -> raw("SELECT * FROM casemgmt_note_lock WHERE id IS NOT NULL ORDER BY id"));
+        if ("forged".equals(boundary)) {
+            assertThat(failure).isInstanceOf(SecurityException.class);
+            assertThat(locksAfter).isEqualTo(locksBefore);
+            return;
+        }
+        assertThat(failure).isNull();
+        if ("held".equals(boundary) || newNote) {
+            assertThat(response.getStatus()).isEqualTo(204);
+            assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+            assertThat(locksAfter).hasSameSizeAs(locksBefore);
+            CasemgmtNoteLock renewed = tx().execute(status -> storedLocks.find(stored.getId()));
+            assertThat(renewed.getLockAcquired()).isAfter(new Date(renewedBefore.getTime() + 60_000L));
+            assertThat(renewed.getProviderNo()).isEqualTo("999998");
+            assertThat(renewed.getSessionId()).isEqualTo(request.getSession().getId());
+            assertThat(renewed.getNoteId()).isEqualTo(selectedId);
+            assertThat(renewed.getDemographicNo()).isEqualTo(1);
+            return;
+        }
+        // Every other answer leaves each lock row exactly as it was.
+        assertThat(locksAfter).isEqualTo(locksBefore);
+        switch (boundary) {
+            case "recent" -> assertThat(response.getStatus()).isEqualTo(204);
+            case "other-session", "other-provider", "released" -> {
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+            }
+            case "other-note-selected" -> {
+                // The editor has moved on to another note: a late report is not a lost lock.
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+            }
+            case "get" -> assertThat(response.getStatus()).isEqualTo(405);
+            case "malformed" -> assertThat(response.getStatus()).isEqualTo(400);
+            default -> assertThat(response.getStatus()).isEqualTo(403);
+        }
+        if (!"recent".equals(boundary)) assertThat(response.getHeader("X-Carlos-Note-Lock-Lost"))
+                .isEqualTo(List.of("other-session", "other-provider", "released").contains(boundary) ? "true" : null);
+    }
+
     private CasemgmtNoteLock storeLock(Long noteId, String provider, String sessionId) {
+        return storeLock(noteId, provider, sessionId, new Date());
+    }
+
+    private CasemgmtNoteLock storeLock(Long noteId, String provider, String sessionId, Date renewed) {
         return tx().execute(status -> {
             CasemgmtNoteLock owned = new CasemgmtNoteLock();
             owned.setDemographicNo(1);
@@ -1807,7 +1913,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             owned.setProviderNo(provider);
             owned.setSessionId(sessionId);
             owned.setIpAddress("127.0.0.1");
-            owned.setLockAcquired(new Date());
+            owned.setLockAcquired(renewed);
             storedLocks.persist(owned);
             entityManager.flush();
             ownedLockIds.add(owned.getId());

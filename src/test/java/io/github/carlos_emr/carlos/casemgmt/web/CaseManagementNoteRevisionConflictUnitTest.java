@@ -108,6 +108,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         lock.setDemographicNo(101);
         lock.setProviderNo("999998");
         lock.setSessionId(request.getSession().getId());
+        lock.setLockAcquired(new java.util.Date());
         request.getSession().setAttribute("casemgmtNoteLock101", lock);
         when(locks.find(10L)).thenReturn(lock);
         note = new CaseManagementNote();
@@ -1073,6 +1074,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         stored.setDemographicNo("patient".equals(mismatch) ? 202 : 101);
         stored.setProviderNo("provider".equals(mismatch) ? "999997" : "999998");
         stored.setSessionId("session".equals(mismatch) ? "another-session" : request.getSession().getId());
+        stored.setLockAcquired(new java.util.Date());
         when(locks.find(10L)).thenReturn(stored);
 
         assertThat(action.save()).isEqualTo("windowCloseError");
@@ -1095,6 +1097,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         other.setDemographicNo(101);
         other.setProviderNo("999998");
         other.setSessionId(request.getSession().getId());
+        other.setLockAcquired(new java.util.Date());
         request.getSession().setAttribute("casemgmtNoteLock101", other);
         when(locks.findBySession(request.getSession().getId())).thenReturn(List.of(other, lock));
         when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
