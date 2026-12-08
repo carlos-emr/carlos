@@ -103,7 +103,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         assertEquals(1, f.rowInserts); assertEquals(1, f.originalInserts);
     }
 
-    @Test void shouldReturnTheSameAidRow_onExactRetry_andRefuseChangedBytes() {
+    @Test void shouldReturnTheSameAidRowButRefuseChangedBytes_onRetry() {
         var b = f.original(B_ID, 11); f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         var c = f.aid(C_ID, 12, b);
         long first = f.service.stageAid(f.staff, c.copy(), c.snapshot());
@@ -133,7 +133,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         assertEquals(0, f.owners);
     }
 
-    @Test void shouldStageTheOriginalAndKeepItWhenItsAidIsRefused() {
+    @Test void shouldStageAndKeepTheOriginal_whenItsAidIsRefused() {
         var b = f.original(B_ID, 11);
         var tooLate = f.aid(C_ID, 12, b, RECIPIENT, SIGNER, RAW_MAPPING, f.deviceKeys, CREATED + 7200, b.snapshot().documentSha256());
         var result = f.service.stageWithAid(f.staff, b.copy(), b.snapshot(), tooLate.copy(), tooLate.snapshot());
@@ -143,7 +143,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         assertEquals("staged", f.rows.get(result.originalRowId()).state());
     }
 
-    @Test void shouldStageOriginalAlone_orWithItsAid_inSeparateOwners() {
+    @Test void shouldStageOriginalAloneOrWithItsAid_inSeparateOwners() {
         var b = f.original(B_ID, 11);
         var alone = f.service.stageWithAid(f.staff, b.copy(), b.snapshot(), null, null);
         assertEquals(PortalMyCarlosDeliveryOutboxService.AidResult.NOT_REQUESTED, alone.aid());
@@ -156,7 +156,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         assertEquals(2, f.rows.size());
     }
 
-    @Test void shouldFenceTheAid_butNotTheOriginal_whenTheOriginalIsFenced() {
+    @Test void shouldFenceTheAidButNotTheOriginal_whenTheOriginalIsFenced() {
         var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
@@ -243,7 +243,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
 
     // The clinician approval is asked at staging, at claim and right before the upload; never for an original.
 
-    @Test void shouldRefuseEveryAid_andKeepTheOriginal_whenNoReadingAidApprovalsAreWired() {
+    @Test void shouldRefuseEveryAidAndKeepTheOriginal_whenNoReadingAidApprovalsAreWired() {
         var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
         var closed = f.serviceWithNoApprovals();
         var result = closed.stageWithAid(f.staff, b.copy(), b.snapshot(), c.copy(), c.snapshot());
@@ -259,7 +259,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         assertEquals("fenced", f.rows.get(aidRow).state());
     }
 
-    @Test void shouldFenceTheAidAtClaim_butNotTheOriginal_whenTheApprovalWasWithdrawnAfterStaging() {
+    @Test void shouldFenceTheAidAtClaimButNotTheOriginal_whenTheApprovalWasWithdrawnAfterStaging() {
         var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
@@ -287,7 +287,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     // An approval check that throws is "not approved": the aid is fenced or refused, the original is untouched, and the log
     // names only the exception class.
 
-    @Test void shouldFenceTheAidAtClaim_andLogOnlyTheClass_whenTheApprovalCheckThrows() {
+    @Test void shouldFenceTheAidAtClaimAndLogOnlyTheClass_whenTheApprovalCheckThrows() {
         var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
         long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
         long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
@@ -320,7 +320,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         verifyNoInteractions(f.client);
     }
 
-    @Test void shouldRefuseTheAidAtStaging_andKeepTheOriginal_whenTheApprovalCheckThrows() {
+    @Test void shouldRefuseTheAidAtStagingAndKeepTheOriginal_whenTheApprovalCheckThrows() {
         var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
         var throwing = f.serviceWithApprovals((aid, original) -> { throw new IllegalStateException("FAKE-store-down"); });
         var result = throwing.stageWithAid(f.staff, b.copy(), b.snapshot(), c.copy(), c.snapshot());
@@ -367,7 +367,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
                 copy.uploadBody(), copy.ciphertextSha256(), copy.bodySha256());
     }
 
-    @Test void shouldRefuseSnapshotsWhoseKindAndPairingDisagree() {
+    @Test void shouldRefuseSnapshots_whenKindAndPairingDisagree() {
         var b = f.original(B_ID, 11); var c = f.aid(C_ID, 12, b);
         var s = c.snapshot();
         // A kind in the outer record without a named original, and a named original without the kind.

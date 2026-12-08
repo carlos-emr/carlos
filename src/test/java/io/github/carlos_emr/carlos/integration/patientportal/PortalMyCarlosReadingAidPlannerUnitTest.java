@@ -63,7 +63,7 @@ class PortalMyCarlosReadingAidPlannerUnitTest {
                 () -> planner.included(PATIENT, DOCUMENT, planner.plan(PATIENT, DOCUMENT, ORIGINAL, OFFER, true), true));
     }
 
-    @Test void shouldLeaveTheAidOut_andAuditTheOmission_whenStaffTicksItOut() {
+    @Test void shouldLeaveTheAidOutAndAuditTheOmission_whenStaffTicksItOut() {
         var plan = planner.plan(PATIENT, DOCUMENT, ORIGINAL, OFFER, true);
         assertEquals(Outcome.LEFT_OUT, plan.outcome());
         assertFalse(plan.includesAid());
@@ -96,7 +96,7 @@ class PortalMyCarlosReadingAidPlannerUnitTest {
         assertEquals(Outcome.APPROVAL_NO_LONGER_MATCHES, planner.plan(PATIENT, DOCUMENT + 1, ORIGINAL, OFFER, false).outcome());
     }
 
-    @Test void shouldRefuseABlankOfferAndNeverPrintItsIds() {
+    @Test void shouldRefuseABlankOffer_withoutPrintingItsIds() {
         assertThrows(IllegalArgumentException.class, () -> new Offer("", VERSION));
         assertThrows(IllegalArgumentException.class, () -> new Offer(OFFER.approvalId(), null));
         assertFalse(OFFER.toString().contains(OFFER.approvalId()));

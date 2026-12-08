@@ -98,7 +98,7 @@ class PortalMyCarlosReadingAidComposerUnitTest {
         assertTrue(new String(outer, StandardCharsets.US_ASCII).contains("\"kind\":\"reading-aid/1\""));
     }
 
-    @Test void shouldRefuseAManifestThatDoesNotMatchTheDeliveryOrTheJson() {
+    @Test void shouldRefuseAManifest_whenItDoesNotMatchTheDeliveryOrTheJson() {
         String wrongHash = manifest("other".getBytes(StandardCharsets.US_ASCII), AID_ID, RECIPIENT, device.kid(), "mycarlos-reading-aid-manifest", JSON.length);
         for (String bad : new String[] {
                 wrongHash,
@@ -122,7 +122,7 @@ class PortalMyCarlosReadingAidComposerUnitTest {
         }
     }
 
-    @Test void shouldRefuseAManifestTheActiveClinicKeyDidNotSign() {
+    @Test void shouldRefuseAManifest_whenTheActiveClinicKeyDidNotSignIt() {
         // Signed by another key, with the right kid claim.
         String foreign = signed(claims(JSON, AID_ID, RECIPIENT, device.kid(), "mycarlos-reading-aid-manifest", JSON.length), generate());
         assertThrows(IllegalArgumentException.class,
@@ -157,7 +157,7 @@ class PortalMyCarlosReadingAidComposerUnitTest {
                 () -> PortalMyCarlosDeliveryComposer.composeAid(AID_ID, RECIPIENT, device, JSON, good(), CREATED, EXPIRES, null));
     }
 
-    @Test void shouldRefuseAnAidOverTheContractsJsonLimitOrWithNoJson() {
+    @Test void shouldRefuseAnAid_whenOverTheContractsJsonLimitOrWithNoJson() {
         byte[] big = new byte[PortalMyCarlosDeliveryComposer.MAX_AID_JSON_BYTES + 1];
         java.util.Arrays.fill(big, (byte) 'x');
         assertThrows(IllegalArgumentException.class, () -> PortalMyCarlosDeliveryComposer.composeAid(AID_ID, RECIPIENT, device, big,
