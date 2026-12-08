@@ -549,10 +549,32 @@ public class BillingCorrectionService {
                 bill.getPaid().toPlainString(), payment.getPaymentDate(), '1');
     }
 
+    /**
+     * Records a payment or refund on the invoice, then brings the invoice's running-total
+     * extension rows up to date.
+     *
+     * <p>An invoice keeps one {@code billing_on_ext} row per key: {@code payment} holds the paid
+     * total (the header's {@code paid}), {@code refund} the refunds, {@code payMethod} the last
+     * method. Reprint, the payments window and payment deletion read and update them as single
+     * rows, as {@code BillingPaymentSaveService} writes them, so they are updated in place here.</p>
+     */
     private void createPaymentAndMergeHeader(BillingONCHeader1 bCh1, Locale locale, String payType,
             BigDecimal paidAmt, String payMethod, String providerNo) {
         bPaymentDao.createPayment(bCh1, locale, payType, paidAmt, payMethod, providerNo);
         bCh1Dao.merge(bCh1);
+
+        Date now = new Date();
+        billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_PAYMENT,
+                bCh1.getPaid().toPlainString(), now, '1');
+        if (BillingONPayment.REFUND.equals(payType)) {
+            BigDecimal refunds = billExtDao.getAccountVal(bCh1.getId(), BillingONExtDao.KEY_REFUND).add(paidAmt);
+            billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_REFUND,
+                    refunds.toPlainString(), now, '1');
+        }
+        if (payMethod != null && !payMethod.isBlank()) {
+            billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_PAY_METHOD,
+                    payMethod, now, '1');
+        }
     }
 
     /**

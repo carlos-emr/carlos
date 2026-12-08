@@ -214,8 +214,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     /**
      * Refund path ({@code payType="R"}). The {@code createPayment} contract
      * subtracts the amount from the bill's running {@code paid} total
-     * (R-type is the negative of P-type) and records the value in a
-     * {@code BillingONExt} row keyed {@code "refund"} on the new payment.
+     * (R-type is the negative of P-type); the service then adds it to the
+     * invoice's running {@code "refund"} {@code BillingONExt} row.
      */
     @Test
     @DisplayName("should persist refund payment and decrement bill paid total")
@@ -487,6 +487,86 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
 
         assertThat(bCh1Dao.findWithItems(persistedHeader.getId()).getBillingItems()).singleElement()
                 .satisfies(item -> assertThat(item.getFee()).isEqualTo("30.00"));
+    }
+
+    @Test
+    void shouldRecordTypeAmountAndCreatorOnThePaymentRow_whenAThirdPartyPaymentIsAdded() {
+        request.setParameter("billing_no", String.valueOf(persistedHeader.getId()));
+        request.setParameter("amtPaid", "25.00");
+        request.setParameter("payMethod", String.valueOf(persistedPaymentType.getId()));
+        request.setParameter("payType", "P");
+
+        service.addThirdPartyPayment(loggedInInfo, request);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(bPaymentDao.listPaymentsByBillingNo(persistedHeader.getId())).singleElement().satisfies(payment -> {
+            assertThat(payment.getPaymentTypeId()).isEqualTo(persistedPaymentType.getId());
+            assertThat(payment.getTotal_payment()).isEqualByComparingTo("25.00");
+            assertThat(payment.getTotal_refund()).isEqualByComparingTo("0.00");
+            assertThat(payment.getCreator()).isEqualTo("999998");
+        });
+        assertThat(billExtDao.getAccountVal(persistedHeader.getId(), BillingONExtDao.KEY_PAYMENT))
+                .isEqualByComparingTo("25.00");
+    }
+
+    @Test
+    void shouldRecordTheAmountAsARefund_whenAThirdPartyRefundIsAdded() {
+        request.setParameter("billing_no", String.valueOf(persistedHeader.getId()));
+        request.setParameter("amtPaid", "10.00");
+        request.setParameter("payMethod", String.valueOf(persistedPaymentType.getId()));
+        request.setParameter("payType", "R");
+
+        service.addThirdPartyPayment(loggedInInfo, request);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(bPaymentDao.listPaymentsByBillingNo(persistedHeader.getId())).singleElement().satisfies(payment -> {
+            assertThat(payment.getTotal_refund()).isEqualByComparingTo("10.00");
+            assertThat(payment.getTotal_payment()).isEqualByComparingTo("0.00");
+        });
+        assertThat(billExtDao.getAccountVal(persistedHeader.getId(), BillingONExtDao.KEY_REFUND))
+                .isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void shouldKeepOneRunningTotalExtensionRow_whenTwoPaymentsAreAdded() {
+        request.setParameter("billing_no", String.valueOf(persistedHeader.getId()));
+        request.setParameter("amtPaid", "15.00");
+        request.setParameter("payMethod", String.valueOf(persistedPaymentType.getId()));
+        request.setParameter("payType", "P");
+        service.addThirdPartyPayment(loggedInInfo, request);
+        request.setParameter("amtPaid", "20.00");
+        service.addThirdPartyPayment(loggedInInfo, request);
+        entityManager.flush();
+        entityManager.clear();
+
+        // A second "payment" row made every single-row lookup of the key fail.
+        assertThat(entityManager.createQuery(
+                        "SELECT COUNT(e) FROM BillingONExt e WHERE e.billingNo = :id AND e.keyVal = 'payment'", Long.class)
+                .setParameter("id", persistedHeader.getId())
+                .getSingleResult()).isEqualTo(1L);
+        assertThat(billExtDao.getAccountVal(persistedHeader.getId(), BillingONExtDao.KEY_PAYMENT))
+                .isEqualByComparingTo("35.00");
+    }
+
+    @Test
+    void shouldNotCollectAgain_whenAPrivateInvoiceIsReopenedAndSettledAgain() {
+        persistedHeader.setPayProgram("PAT");
+        prepareCorrection("PAT");
+        service.updateInvoice(loggedInInfo, request);
+        request.setParameter("status", "O");
+        service.updateInvoice(loggedInInfo, request);
+        request.setParameter("status", "S");
+        service.updateInvoice(loggedInInfo, request);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(bPaymentDao.listPaymentsByBillingNo(persistedHeader.getId())).singleElement().satisfies(payment -> {
+            assertThat(payment.getTotal_payment()).isEqualByComparingTo("50.00");
+            assertThat(payment.getPaymentTypeId()).isZero();
+        });
+        assertThat(bCh1Dao.find(persistedHeader.getId()).getPaid()).isEqualByComparingTo("50.00");
     }
 
     /**
