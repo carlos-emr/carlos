@@ -55,7 +55,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * provider and active-site scope: a patient whose most responsible provider (MRP) is
  * outside that scope is left out. A patient with no MRP belongs to no provider outside
  * the scope and stays in, as on the chart and the schedule; waiting lists hold such
- * patients until one is assigned.</p>
+ * patients until one is assigned. A patient number with no demographic row is left out.</p>
  *
  * @since 2026-12-06
  */
@@ -336,7 +336,11 @@ public class ReportCohortAccessResolver {
             if (allowedProviders.isPresent()) {
                 // Only an MRP outside the scope leaves a patient out: an unassigned patient (no MRP)
                 // belongs to no other provider, and site and team privacy never hid one from the
-                // chart or the schedule.
+                // chart or the schedule. A number with no demographic row is not known to be
+                // unassigned, so a scoped caller does not get it.
+                if (!mrpByDemographic.containsKey(id)) {
+                    continue;
+                }
                 String mrp = mrpByDemographic.get(id);
                 String assigned = mrp == null ? null : mrp.trim();
                 if (assigned != null && !assigned.isEmpty() && !allowedProviders.get().contains(assigned)) {
