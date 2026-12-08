@@ -23,7 +23,10 @@ const SOURCE = fs.readFileSync(PAGE, 'utf8');
 
 /** Every favourite checkbox tag of the page, with the JSP expressions inside it left in place. */
 function favouriteCheckboxes() {
-  const tag = /<input\b(?:[^<>]|<%[\s\S]*?%>|<carlos:encode[\s\S]*?\/>)*?\/?>/g;
+  // A JSP expression and an encode tag are each written so that they can be matched in one way
+  // only (up to the first "%>" or "/>", with no lazy wildcard): inside a repeated group a lazy
+  // wildcard lets a run of expressions be split in exponentially many ways.
+  const tag = /<input\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>|<carlos:encode(?:[^/]|\/+[^/>])*\/+>)*?\/?>/g;
   return [...SOURCE.matchAll(tag)].map((match) => match[0]).filter((html) => /\bname="service"/.test(html));
 }
 
@@ -61,7 +64,7 @@ test('shouldCallAddSvcCode_whenAFavouriteIsTickedInAnyGroup', () => {
   for (const [index, html] of boxes.entries()) {
     const list = `billlist${index + 1}`;
     assert.ok(html.includes(`${list}[i].getServiceCode()`), `checkbox ${index + 1} is not the ${list} one`);
-    assert.match(html, /\bonclick="(?:<%=\s*svcCall\s*%>|addSvcCode\('<carlos:encode\b(?:[^<>]|<%[\s\S]*?%>)*context="javaScriptAttribute"\/>'\))"/,
+    assert.match(html, /\bonclick="(?:<%=\s*svcCall\s*%>|addSvcCode\('<carlos:encode\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>)*context="javaScriptAttribute"\/>'\))"/,
       `the Group ${index + 1} favourite does not add its code to the bill when ticked`);
   }
 });
@@ -70,7 +73,7 @@ test('shouldEncodeTheCodeForAScriptAttribute_whenAGroupWritesItsHandlerInline', 
   // A handler written in the markup carries the code inside a quoted script string in an attribute.
   let inlineHandlers = 0;
   for (const html of favouriteCheckboxes()) {
-    const inline = /onclick="addSvcCode\('(<carlos:encode\b(?:[^<>]|<%[\s\S]*?%>)*\/>)'\)"/.exec(html);
+    const inline = /onclick="addSvcCode\('(<carlos:encode\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>)*\/>)'\)"/.exec(html);
     if (!inline) { continue; }
     inlineHandlers += 1;
     assert.match(inline[1], /context="javaScriptAttribute"/);

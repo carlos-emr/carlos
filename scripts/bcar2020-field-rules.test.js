@@ -116,7 +116,9 @@ test('shouldSendATickedBox_whenItsParentBoxIsUntickedThenTickedAgain', () => {
 test('shouldFillEveryControl_fromThePropertyOfItsOwnName', () => {
   // A control that shows another field's stored value shows the wrong data and, on the next save,
   // writes it under its own name. Compare each control's name with the property its value reads.
-  const control = /<(?:input|textarea)\b(?:[^<>]|<%[\s\S]*?%>|<carlos:encode[\s\S]*?\/>)*?\/?>/g;
+  // The JSP expression and the encode tag are matched without a lazy wildcard, so a run of them
+  // can be read in one way only (a lazy one inside a repeated group backtracks exponentially).
+  const control = /<(?:input|textarea)\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>|<carlos:encode(?:[^/]|\/+[^/>])*\/+>)*?\/?>/g;
   let checked = 0;
   const wrong = [];
   for (const { file, source } of PAGES) {
