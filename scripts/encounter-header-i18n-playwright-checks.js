@@ -45,8 +45,9 @@
  *   3. The chart offers exactly ONE calculators control -- the drop-down beside
  *      the notes' Filter button, which replaced the header link; the header link
  *      must not return beside it -- and clicking it lists the calculators.
- *   4. The note-template search legend and its input placeholder are in the
- *      configured bundle (new translations remain marked English placeholders until verified).
+ *   4. The Quick Open legend, its input placeholder and the shortcut overlay's
+ *      empty state are in the configured bundle (new translations remain marked
+ *      English placeholders until verified), and the input is named by its legend.
  *   5. A reload of the same chart renders the same header as its FIRST open, and
  *      the page's own lang attributes name the language the server negotiated
  *      (an alpha15 report described an English first open that an F5 corrected).
@@ -114,8 +115,9 @@ const LANGUAGES = [
     expectedLanguage: 'fr',
     javaLabels: FRENCH_LABELS,
     calculators: 'calculatrices',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
+    templateNoMatches: 'No matches',
   },
   {
     tag: 'en-CA',
@@ -126,9 +128,10 @@ const LANGUAGES = [
     javaLabels: ENGLISH_LABELS,
     // encounter.calculators.button  (JSP-rendered, the drop-down beside the notes' Filter button)
     calculators: 'calculators',
-    // encounter.templateSearch.legend / .namePlaceholder
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    // encounter.templateSearch.legend / .namePlaceholder / .noMatches (overlay empty state)
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
+    templateNoMatches: 'No matches',
   },
   {
     tag: 'fr-CA',
@@ -136,8 +139,9 @@ const LANGUAGES = [
     expectedLanguage: 'fr',
     javaLabels: FRENCH_LABELS,
     calculators: 'calculatrices',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
+    templateNoMatches: 'No matches',
   },
   {
     tag: 'de-AT',
@@ -145,8 +149,9 @@ const LANGUAGES = [
     expectedLanguage: 'en',
     javaLabels: ENGLISH_LABELS,
     calculators: 'calculators',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
+    templateNoMatches: 'No matches',
   },
   {
     tag: 'de-DE',
@@ -154,8 +159,9 @@ const LANGUAGES = [
     expectedLanguage: 'fr',
     javaLabels: FRENCH_LABELS,
     calculators: 'calculatrices',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
+    templateNoMatches: 'No matches',
   },
 ];
 
@@ -271,13 +277,6 @@ async function readHeader(chartPage, timeout) {
     ? (await calculators.first().innerText()).replace(/\s*\u25BE\s*$/, '').trim()
     : '';
   const placeholder = (await templateInput.getAttribute('placeholder') || '').trim();
-  assert(await chartPage.getByRole('textbox', { name: placeholder, exact: true }).count() === 1,
-    'The template-search input must have an accessible name');
-  assert(await templateInput.evaluate((input) => {
-    const save = document.getElementById('saveImg');
-    return save && input.tabIndex === 0 && save.tabIndex === 0
-      && Boolean(input.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING);
-  }), 'Template search must precede Save in natural keyboard order');
 
   // The legend is read through the input's own <fieldset> rather than by
   // position, so an added fieldset elsewhere on the chart cannot silently make
@@ -289,6 +288,16 @@ async function readHeader(chartPage, timeout) {
     const element = fieldset && fieldset.querySelector('legend');
     return element ? element.textContent.trim() : '';
   }, TEMPLATE_INPUT);
+
+  // Named by its legend, not by the placeholder: the placeholder is a hint list
+  // ("template, form, eForm...") and is no name for a screen reader to announce.
+  assert(legend && await chartPage.getByRole('textbox', { name: legend, exact: true }).count() === 1,
+    'The Quick Open input must take its accessible name from the legend');
+  assert(await templateInput.evaluate((input) => {
+    const save = document.getElementById('saveImg');
+    return save && input.tabIndex === 0 && save.tabIndex === 0
+      && Boolean(input.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }), 'Template search must precede Save in natural keyboard order');
 
   return {
     identityLabels, calculatorCount, calculatorText, placeholder, legend,
@@ -436,6 +445,15 @@ async function walkInLanguage(browser, config, language, options) {
     await overlayInput.waitFor({ state: 'visible', timeout });
     assert(await overlayInput.getAttribute('aria-label') === await overlayInput.getAttribute('placeholder'),
       'The dynamic template search must retain its localized accessible name');
+    // A query nothing matches shows the empty state, which is bundle text too. The
+    // query is typed into the overlay's own search box, never into the note.
+    await overlayInput.fill('zz-no-such-entry-' + Date.now());
+    const emptyState = chartPage.locator('#templateShortcutOverlay .templateShortcutEmpty');
+    await emptyState.waitFor({ state: 'visible', timeout });
+    const emptyText = (await emptyState.innerText()).trim();
+    assert(emptyText === language.templateNoMatches,
+      `The ${language.tag} shortcut overlay's empty state reads ${JSON.stringify(emptyText)}, not `
+      + `${JSON.stringify(language.templateNoMatches)}`);
     await overlayInput.press('Escape');
 
     // The one control must actually work, not merely be the only one present. The entries are
