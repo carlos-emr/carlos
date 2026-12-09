@@ -241,3 +241,20 @@ test('the box asks for the photo at its width in its own proportions, and scales
     page.done();
   }
 });
+
+test('the template editor shows where the photo would be, with no image and no bar', () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w1', { sample: true, canWrite: true, contextPath: '' });
+    const body = page.doc.createElement('div');
+    const vm = block.toViewModel({ status: 'EMPTY', items: [] });
+    assert.equal(vm.state, 'OK', 'shown, as a photo would be');
+    block.render(body, vm, { photo: { sample: "The patient's photo shows here." } });
+    assert.equal(byClass(body, 'cs-photo-sample')[0].textContent, "The patient's photo shows here.");
+    assert.equal(byClass(body, 'cs-photo-img').length, 0);
+    assert.equal(byClass(body, 'cs-photo-add').length, 0);
+    assert.equal(block.wantRows(body, 18), 0);
+  } finally {
+    page.done();
+  }
+});

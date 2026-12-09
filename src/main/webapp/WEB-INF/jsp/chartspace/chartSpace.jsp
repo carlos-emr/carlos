@@ -44,6 +44,11 @@
            layout (_pref w) and the clinic default (_admin w); the page then offers the layout
            controls and includes the CSRF bootstrap, since saving is an AJAX POST
            (encounter/chartspace/layout). Blocks themselves are read-only JSON GETs.
+  csTemplate (Boolean), csTemplateSample, csTemplateSamples, csTemplateFrom: the template editor
+           (ViewChartSpaceTemplate2Action): the same page for a made-up patient
+           (ChartSpaceSamplePatient), with no demographicNo. Its boxes are filled in the browser
+           (chartspace-samples.js), the notes area is a placeholder, the links to the patient's
+           pages are inert, and the editor is open from the start, with a sample patient chooser.
   @since 2026-10-09
 --%>
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
@@ -52,6 +57,10 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="chartspace.chartSpace.title" var="csTitle"/>
+<fmt:message key="chartspace.template.title" var="csTemplateTitle"/>
+<fmt:message key="chartspace.template.banner" var="csTemplateBanner"/>
+<fmt:message key="chartspace.template.sample" var="csTemplateSampleLabel"/>
+<fmt:message key="chartspace.template.notes" var="csTemplateNotes"/>
 <fmt:message key="chartspace.chartSpace.sectionTop" var="csSectionTop"/>
 <fmt:message key="chartspace.chartSpace.sectionLeft" var="csSectionLeft"/>
 <fmt:message key="chartspace.chartSpace.sectionRight" var="csSectionRight"/>
@@ -302,6 +311,7 @@
 <fmt:message key="global.copiedToClipboard" var="csHeader_copied"/>
 <fmt:message key="chartspace.photo.cameraStarting" var="csPhoto_cameraStarting"/>
 <fmt:message key="chartspace.photo.noCamera" var="csPhoto_noCamera"/>
+<fmt:message key="chartspace.photo.sample" var="csPhoto_sample"/>
 <fmt:message key="chartspace.chartSpace.oceanOff" var="csOceanOff"/>
 <fmt:message key="chartspace.edit.widgetTitle" var="csEdit_widgetTitle"/>
 <fmt:message key="chartspace.edit.widgetSearch" var="csEdit_widgetSearch"/>
@@ -319,12 +329,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><carlos:encode value="${csPatientName}"/>${empty csPatientAge ? '' : ' &middot; '}<carlos:encode value="${csPatientAge}"/> &middot; <carlos:encode value="${csTitle}"/></title>
+    <c:choose>
+        <c:when test="${csTemplate}"><title><carlos:encode value="${csTemplateTitle}"/> &middot; <carlos:encode value="${csTitle}"/></title></c:when>
+        <c:otherwise><title><carlos:encode value="${csPatientName}"/>${empty csPatientAge ? '' : ' &middot; '}<carlos:encode value="${csPatientAge}"/> &middot; <carlos:encode value="${csTitle}"/></title></c:otherwise>
+    </c:choose>
     <%@ include file="/WEB-INF/jspf/bootstrap-css.jspf" %>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/chartspace.css?v=${carlos:forUriComponent(csAssetVersion)}">
 </head>
-<body class="cs-page" data-preset="<carlos:encode value="${csLayoutPresetId}" context="htmlAttribute"/>">
+<body class="cs-page${csTemplate ? ' cs-template' : ''}" data-preset="<carlos:encode value="${csLayoutPresetId}" context="htmlAttribute"/>" data-sample="<carlos:encode value="${csTemplateSample}" context="htmlAttribute"/>">
 <%-- The patient bar (#4349): up to three rows of header items, as the layout places them
      (ChartSpaceHeaderItem). The items the page draws itself wait in #cs-header-parts, each marked
      with data-header-item; chartspace-header.js moves them into the rows and builds the patient
@@ -347,6 +360,19 @@
                 </c:forEach>
             </select>
         </span>
+        <c:if test="${csTemplate}">
+            <%-- The template editor's made-up patients (ChartSpaceSamplePatient): choosing one reloads
+                 the page with it (chartspace-editor.js). --%>
+            <span>
+                <label for="cs-template-sample" class="cs-template-label"><carlos:encode value="${csTemplateSampleLabel}"/></label>
+                <select id="cs-template-sample" class="form-select form-select-sm cs-layout-preset">
+                    <c:forEach var="csSample" items="${csTemplateSamples}">
+                        <fmt:message key="chartspace.template.sample.${csSample.id()}" var="csSampleName"/>
+                        <option value="<carlos:encode value="${csSample.id()}" context="htmlAttribute"/>"${csSample.id() == csTemplateSample ? ' selected' : ''}><carlos:encode value="${csSampleName}"/></option>
+                    </c:forEach>
+                </select>
+            </span>
+        </c:if>
         <button type="button" id="cs-layout-add-header" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_addToHeader}"/></button>
         <button type="button" id="cs-layout-sizes" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_sizes}"/></button>
         <button type="button" id="cs-layout-text" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_asText}"/></button>
@@ -357,6 +383,9 @@
             <button type="button" id="cs-layout-reset-clinic" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_resetClinic}"/></button>
         </c:if>
         <span id="cs-layout-status" class="cs-layout-status" role="status" aria-live="polite"></span>
+        <c:if test="${csTemplate}">
+            <p class="cs-template-banner"><carlos:encode value="${csTemplateBanner}"/></p>
+        </c:if>
         </div>
     </c:if>
     <div class="cs-header-row" data-row="0" data-empty="<carlos:encode value="${csEdit_headerEmptyRow}" context="htmlAttribute"/>"></div>
@@ -385,6 +414,15 @@
                title="<carlos:encode value="${csSearchLabel}" context="htmlAttribute"/>">
         <span id="cs-search-sum" class="cs-search-sum" role="status" aria-live="polite"></span>
     </span>
+    <c:choose>
+    <c:when test="${csTemplate}">
+    <%-- The template editor has no patient: the links show where they would be, and go nowhere. --%>
+    <span id="cs-legacy-link" class="btn btn-outline-primary btn-sm disabled cs-template-link" data-header-item="legacyChart" aria-disabled="true"><carlos:encode value="${csLinkLegacyEchart}"/></span>
+    <span class="btn btn-outline-secondary btn-sm disabled cs-template-link" data-header-item="masterRecord" aria-disabled="true"><carlos:encode value="${csHeader_masterRecord}"/></span>
+    <span class="btn btn-outline-secondary btn-sm disabled cs-template-link" data-header-item="appointmentHistory" aria-disabled="true"><carlos:encode value="${csHeader_appointmentHistory}"/></span>
+    <span class="btn btn-outline-secondary btn-sm disabled cs-template-link" data-header-item="calculators" aria-disabled="true"><carlos:encode value="${csHeader_calculators}"/></span>
+    </c:when>
+    <c:otherwise>
     <a id="cs-legacy-link" class="btn btn-outline-primary btn-sm" data-header-item="legacyChart"
        href="<carlos:encode value="${csLegacyChartUrl}" context="htmlAttribute"/>"><carlos:encode value="${csLinkLegacyEchart}"/></a>
     <%-- The legacy eChart header's links to the patient's pages; each page checks its own rights. --%>
@@ -394,6 +432,8 @@
        href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicApptHistory?demographic_no=${carlos:forUriComponent(demographicNo)}&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25"><carlos:encode value="${csHeader_appointmentHistory}"/></a>
     <a class="btn btn-outline-secondary btn-sm" data-header-item="calculators" target="_blank" rel="noopener"
        href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(demographicNo)}"><carlos:encode value="${csHeader_calculators}"/></a>
+    </c:otherwise>
+    </c:choose>
     </div>
 </header>
 
@@ -417,8 +457,17 @@
             <%-- Encounter notes that match the chart search (chartspace-note-hits.js), newest first. --%>
             <div id="cs-note-hits" class="cs-note-hits" role="region"
                  aria-label="<carlos:encode value="${csNotesHitsLabel}" context="htmlAttribute"/>" hidden></div>
+            <c:choose>
+                <c:when test="${csTemplate}">
+                    <%-- No patient, no notes: a placeholder as tall as the notes frame, which the page
+                         sizes the area above it against (chartspace.js topRoom). --%>
+                    <div id="cs-notes-frame" class="cs-notes-frame cs-notes-template"><p><carlos:encode value="${csTemplateNotes}"/></p></div>
+                </c:when>
+                <c:otherwise>
             <iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"
                     src="<carlos:encode value="${csNotesUrl}" context="htmlAttribute"/>"></iframe>
+                </c:otherwise>
+            </c:choose>
         </section>
     </main>
     <aside class="cs-side cs-side-right">
@@ -461,6 +510,10 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-header.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
+<c:if test="${csTemplate}">
+<%-- The template editor's boxes answer invented rows (chartspace-samples.js), never a request. --%>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
+</c:if>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-tip.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
@@ -488,6 +541,8 @@
         window.ChartSpace.init({
             contextPath: '${carlos:forJavaScript(pageContext.request.contextPath)}',
             demographicNo: '${carlos:forJavaScript(demographicNo)}',
+            // The template editor (ViewChartSpaceTemplate2Action): a made-up patient, editing from the start.
+<c:choose><c:when test="${csTemplate}">            template: { sample: '${carlos:forJavaScript(csTemplateSample)}', from: '${carlos:forJavaScript(csTemplateFrom)}' },</c:when><c:otherwise>            template: null,</c:otherwise></c:choose>
             // The provider's layout as JSON (ChartSpaceLayout), JavaScript-string encoded.
             layout: JSON.parse('${carlos:forJavaScript(csLayoutJson)}'),
             // Preferences > eChart: boxes with more rows than they show open on hover.
@@ -571,7 +626,8 @@
                     wrongType: '${carlos:forJavaScript(csPhoto_wrongType)}',
                     open: '${carlos:forJavaScript(csPhoto_open)}',
                     cameraStarting: '${carlos:forJavaScript(csPhoto_cameraStarting)}',
-                    noCamera: '${carlos:forJavaScript(csPhoto_noCamera)}'
+                    noCamera: '${carlos:forJavaScript(csPhoto_noCamera)}',
+                    sample: '${carlos:forJavaScript(csPhoto_sample)}'
                 },
                 announceLoaded: '${carlos:forJavaScript(csAnnounceLoaded)}',
                 announceEmpty: '${carlos:forJavaScript(csAnnounceEmpty)}',

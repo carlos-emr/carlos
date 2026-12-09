@@ -261,6 +261,8 @@
         // The patient's photos with the camera / upload bar (chartspace-photo.js); a filed photo
         // shows here and in Documents.
         blocks[id] = cs.photoBlock(id, {
+          // The template editor's made-up patient has no photo: the box shows where one would be.
+          sample: !!options.template,
           contextPath: options.contextPath,
           demographicNo: options.demographicNo,
           canWrite: !!(options.photo && options.photo.canWrite),
@@ -610,6 +612,15 @@
         reopen = root.sessionStorage.getItem(EDITOR_REOPEN_KEY) === '1';
       } catch (e) {
         reopen = false;
+      }
+      // The template editor opens editing at once: editing is what it is for.
+      if (options.template) {
+        load().then(function (editor) {
+          if (editor) {
+            editor.open();
+          }
+        });
+        return;
       }
       if (reopen) {
         load();
@@ -1062,7 +1073,10 @@
     applySizes();
     place();
 
-    if (cs.noteHits) {
+    // The template editor (options.template) has no patient: no notes to search, no notes frame.
+    var template = options.template && typeof options.template === 'object' ? options.template : null;
+
+    if (cs.noteHits && !template) {
       noteHits = cs.noteHits.attach({
         doc: doc,
         contextPath: options.contextPath,
@@ -1120,7 +1134,7 @@
       cs.tip.attach();
     }
     // The encounter notes frame (chartspace-notes.js).
-    if (cs.notes) {
+    if (cs.notes && !template) {
       cs.notes.attach({ contextPath: options.contextPath });
     }
 
