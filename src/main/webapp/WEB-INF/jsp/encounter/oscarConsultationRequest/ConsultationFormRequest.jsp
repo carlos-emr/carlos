@@ -347,7 +347,7 @@
 
             pageContext.setAttribute("unavailableHrmSelection", SpringUtils.getBean(
                 io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService.class)
-                .prepare(loggedInInfo, Integer.parseInt(requestId), request.getSession()));
+                .prepare(loggedInInfo, Integer.parseInt(requestId), storedHRMDocuments, request.getSession()));
 
             Collections.sort(attachedLabs);
             List<LabResultData> attachedLabsSortedByVersions = new ArrayList<>();

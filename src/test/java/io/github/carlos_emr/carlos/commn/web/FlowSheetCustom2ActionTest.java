@@ -44,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
@@ -307,6 +308,75 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
             assertThat(mockRequest.getAttribute("demographic")).isNull();
             verify(mockFlowSheetCustomizationDao).persist(any(FlowSheetCustomization.class));
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"hide,0,", "hide,0,clinic", "hide,'',"})
+    @DisplayName("clinic and provider scope should ask the general _demographic write question, not patient 0")
+    void shouldCheckDemographicWriteWithoutPatient_whenScopeIsNotPatient(String method, String demographic,
+            String scope) throws Exception {
+        allowPrivilege("_flowsheet", "w");
+        // Mirror the unified evaluator: the placeholder "0" is not a patient and is refused, while the
+        // general (null) check is granted. Before the fix the action passed "0" and was refused.
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("0")))
+                .thenReturn(false);
+        addRequestParameter("method", method);
+        addRequestParameter("flowsheet", "hyptension");
+        addRequestParameter("measurement", "DRPW");
+        addRequestParameter("demographic", demographic);
+        if (scope != null) {
+            addRequestParameter("scope", scope);
+        }
+
+        MeasurementTemplateFlowSheetConfig config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getFlowSheet("hyptension")).thenReturn(mock(MeasurementFlowSheet.class));
+        try (var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull());
+        verify(mockSecurityInfoManager, never())
+                .hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("0"));
+    }
+
+    @Test
+    @DisplayName("patient scope should be refused when _demographic write is denied for that patient")
+    void shouldRefusePatientCustomization_whenDemographicWriteDeniedForPatient() {
+        allowPrivilege("_flowsheet", "w");
+        // General _demographic write is granted, but not for this patient: the patient-scoped
+        // question must be the one asked, and its refusal must stop the save.
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("42")))
+                .thenReturn(false);
+        addRequestParameter("method", "hide");
+        addRequestParameter("flowsheet", "hyptension");
+        addRequestParameter("measurement", "DRPW");
+        addRequestParameter("demographic", "42");
+
+        assertThatThrownBy(() -> executeAction(new FlowSheetCustom2Action()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("(_demographic)");
+        verify(mockFlowSheetCustomizationService, never()).validateScopePermission(any(LoggedInInfo.class), any());
+        verify(mockFlowSheetCustomizationDao, never()).persist(any(FlowSheetCustomization.class));
+    }
+
+    @Test
+    @DisplayName("only a real patient id should scope the _demographic write check")
+    void shouldKeepOnlyRealPatientIds_forDemographicCheck() {
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull("42")).isEqualTo("42");
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull("0")).isNull();
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull(" ")).isNull();
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull(null)).isNull();
+        // A malformed id is not mapped away: the evaluator must still see (and refuse) it.
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull("abc")).isEqualTo("abc");
+        // A padded placeholder is treated as a patient scope by parseScopeContext, so it must not
+        // be mapped to the general check either.
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull(" 0 ")).isEqualTo(" 0 ");
     }
 
     @Test
