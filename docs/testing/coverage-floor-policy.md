@@ -1145,3 +1145,23 @@ chart print commits changed; the 7 it did not execute are still the left-hand
 summary checks in `getSummary`. The importer keeps the earlier floor and binds
 it to the new blob. This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/cff68fccec597cbe69d681d06f8996421c0214bc9a8d3276e9d1f705117a5f70.json)
+
+release/2026.08 moved to `cc9de630b4` while this pull request was open.
+`#7052` (Ontario payment history read from OSCAR 19 data in place, RA files
+copied under their stored name) changed 18 Java sources there without
+coverage records, so the freshness check failed on the release branch and on
+this pull request's merge with it. `9b7ac7fca53` merges release/2026.08 into
+this branch, and the 18 sources were measured there in a focused run of the 51
+test classes that name one of them or that `#7052` added or changed under
+billing: 656 cases, with no failures or errors and 3 skips (the MariaDB-only
+`BillingOnInvoiceBalanceMariaDbIntegrationTest`). The importer keeps the
+floors recorded before `#7052`, and three sources measured below them:
+`BillingOnPayments2Action` (lines 81.58% against 100%, branches 62.22%
+against 88.89%; the OSCAR 19 payment amounts on `viewPayment_ext` and the
+unlisted-payment row of the payment list did not run), `DocumentUploadServlet`
+(lines 91.49% against 92.21%) and `BillingONPaymentDaoImpl` (branches 83.33%
+against 87.5%). `BillingOnCorrectionRenderComposer` executed none of its 6
+changed lines, the multisite payment block, so its floor is zero without a
+review. The release coverage ratchet will report these four until tests reach
+those paths. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/b3041567a4d39fe694f2f0897a81f5369ed6af5843494ae3f0642a889ae8966e.json)

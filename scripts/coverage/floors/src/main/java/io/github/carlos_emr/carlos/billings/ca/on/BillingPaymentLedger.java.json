@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/BillingPaymentLedger.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.40229885057471,
+    "instructions": 96.579476861167,
+    "branches": 80.48780487804878,
+    "sourceBlob": "10a8a0d677db3a50108e72968d28809320725942"
+  },
+  "evidenceSha256": "b3041567a4d39fe694f2f0897a81f5369ed6af5843494ae3f0642a889ae8966e"
+}
