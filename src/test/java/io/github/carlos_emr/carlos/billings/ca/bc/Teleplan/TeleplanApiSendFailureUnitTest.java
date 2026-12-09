@@ -353,7 +353,7 @@ class TeleplanApiSendFailureUnitTest {
             assertThat(response.getResult()).isEqualTo("SUCCESS");
             assertThat(posts.get()).isEqualTo(1);
             ArgumentCaptor<TeleplanResponseLog> logged = ArgumentCaptor.forClass(TeleplanResponseLog.class);
-            verify(responseLog).persist(logged.capture());
+            verify(responseLog).persistInOwnTransaction(logged.capture());
             assertThat(logged.getValue().getResult()).isEqualTo("SUCCESS");
         } finally {
             if (previousDocumentDir == null) {
@@ -392,7 +392,7 @@ class TeleplanApiSendFailureUnitTest {
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             assertThat(upload ? api.putMSPFileForSend(claimFile(dir)) : api.logoff()).isNull();
-            verify(responseLog).persist(any(TeleplanResponseLog.class));
+            verify(responseLog).persistInOwnTransaction(any(TeleplanResponseLog.class));
         } finally {
             server.stop(0);
             restoreDocumentDir(previousDocumentDir);
@@ -406,7 +406,7 @@ class TeleplanApiSendFailureUnitTest {
     void shouldAnswerWithTheReply_whenItCannotBeLogged(boolean upload, @TempDir Path dir) throws Exception {
         HttpServer server = answering("#TID=001;Result=SUCCESS;Filename=;Msgs=;\n");
         TeleplanResponseLogDao responseLog = mock(TeleplanResponseLogDao.class);
-        doThrow(new IllegalStateException("synthetic log failure")).when(responseLog).persist(any());
+        doThrow(new IllegalStateException("synthetic log failure")).when(responseLog).persistInOwnTransaction(any());
         String previousDocumentDir = useDocumentDir(dir);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(TeleplanResponseLogDao.class)).thenReturn(responseLog);
@@ -497,7 +497,10 @@ class TeleplanApiSendFailureUnitTest {
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             TeleplanResponse response = api.putMSPFileForSend(claimFile(dir));
-            Thread.sleep(900);
+            // Wait well past the 300 ms deadline, on the same kind of delayed executor the
+            // cancellation is scheduled on, so a cancellation that was not withdrawn would have run.
+            CompletableFuture.runAsync(() -> { }, CompletableFuture.delayedExecutor(900, TimeUnit.MILLISECONDS))
+                    .join();
 
             assertThat(response.getResult()).isEqualTo("SUCCESS");
             assertThat(logs.messages()).noneMatch(message -> message.contains("was cancelled"));
@@ -527,7 +530,7 @@ class TeleplanApiSendFailureUnitTest {
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker");
         try {
             assertThatThrownBy(() -> new TeleplanService().getTeleplanAPIForSend("fake-user", "fake-pass"))
-                    .isExactlyInstanceOf(Exception.class)
+                    .isExactlyInstanceOf(TeleplanLogOnException.class)
                     .hasMessage("Teleplan did not answer the log on");
         } finally {
             if (previousUrl == null) {

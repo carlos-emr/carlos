@@ -9,7 +9,7 @@ creates clinical canaries through the UI, reopens them afterward, cleans its own
 graph, and independently compares all cells in eleven clinical tables and the
 document store. The beta5, beta6, beta8 and beta10 cells start on CLI versions
 1.3.0, 1.3.1, 1.3.5 and 1.3.7 respectively. Each checks that APT refuses the original CLI
-under the candidate's 1.3.9 minimum and resolves the reviewed 1.3.9 package
+under the candidate's 1.3.9 minimum and resolves the reviewed 1.4.0 package
 in a simulated transaction. The installed package state is compared before and after both simulations.
 
 The OSCAR 19 cell starts with a stock beta10 target and the published 1.3.7 CLI.
@@ -60,7 +60,7 @@ every entry, rather than trusting the package version or health endpoint.
     "target": {
       "emr": {"path": "/absolute/candidate-emr.deb", "sha256": "<sha256>"},
       "drugref": {"path": "/absolute/candidate-drugref.deb", "sha256": "<sha256>"},
-      "ctl": {"path": "/absolute/carlos-ctl_1.3.9_all.deb", "sha256": "<sha256>"}
+      "ctl": {"path": "/absolute/carlos-ctl_1.4.0_all.deb", "sha256": "<sha256>"}
     },
     "2026.08.0-beta6": {
       "emr": {"path": "/absolute/main-emr.deb", "sha256": "<sha256>"},

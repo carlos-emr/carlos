@@ -927,9 +927,15 @@ function bulkInboxFailureMessage(url, xhr) {
     if (reply && reply.accepted === true) {
         return "Some of the selected items may have been " + done + ". Refresh the inbox before trying again.";
     }
-    if (xhr && xhr.status === 403) {
+    // Only the action's own JSON answer says the account lacks access. A bare 403 comes from
+    // before the action: a stale CSRF token, or a filter or proxy in front of the application.
+    if (xhr && xhr.status === 403 && reply !== null) {
         return "The selected items were not " + done + ". Your account does not have access to one or more of them."
             + " Hospital reports need HRM write access.";
+    }
+    if (xhr && xhr.status === 403) {
+        return "The selected items were not " + done + ". The request was blocked."
+            + " Refresh the inbox before trying again.";
     }
     const refused = reply !== null || (xhr && xhr.status >= 400 && xhr.status < 500);
     if (!refused) {

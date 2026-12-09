@@ -231,7 +231,7 @@ public class FeeScheduleImportService {
         BillingService current = latest(billingServiceDao.findMostRecentByServiceCode(code));
         if (isPercentageCode(current)) {
             MiscUtils.getLogger().warn("Schedule of Benefits update left percentage code {} unchanged",
-                    LogSafe.sanitize(code));
+                    () -> LogSafe.sanitize(code));
             return false;
         }
         LocalDate today = LocalDate.now(clock);

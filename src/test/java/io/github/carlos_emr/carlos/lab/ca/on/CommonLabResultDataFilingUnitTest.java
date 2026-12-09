@@ -5,6 +5,10 @@ import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -17,6 +21,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -131,8 +136,8 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    // A hospital report is not filed through lab routing at all (issue #6990); its cases, the
-    // shared-number one included, are in CommonLabResultDataHospitalReportUnitTest.
+    // A hospital report is not filed through lab routing at all (issue #6990): its shared-number
+    // case is below, and its other cases are in CommonLabResultDataHospitalReportUnitTest.
     @org.junit.jupiter.params.provider.ValueSource(strings = {"HL7", "Spire", "ALPHA", "TRUENORTH"})
     void labWithSameNumericIdCannotDeactivateOrDeleteDocumentQueueLinks(String type) {
         ArrayList<String[]> selected = new ArrayList<>(); selected.add(new String[]{"42", type});
@@ -142,6 +147,28 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
         }
         assertThat(routing(42, type)).isEqualTo("F"); assertThat(routing(42, "DOC")).isEqualTo("N");
         assertThat(queue(1)).isEqualTo("A"); assertThat(queue(2)).isEqualTo("A");
+        verifyNoInteractions(queues, documents);
+    }
+
+    /**
+     * A hospital report numbered like a document with active queues: filing signs the report off
+     * through HRM routing (issue #6990) and leaves that document, its queues and every lab status
+     * row as they were.
+     */
+    @Test void shouldSignOffHospitalReportOnly_whenADocumentWithActiveQueuesSharesItsNumber() {
+        HRMDocumentDao reports = mock(HRMDocumentDao.class);
+        HrmProviderRoutingService hrmRouting = mock(HrmProviderRoutingService.class);
+        registerMock(HRMDocumentDao.class, reports);
+        registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
+        registerMock(HrmProviderRoutingService.class, hrmRouting);
+        when(reports.findForUpdate(42)).thenReturn(new HRMDocument());
+        ArrayList<String[]> selected = new ArrayList<>(); selected.add(new String[]{"42", "HRM"});
+
+        assertThat(CommonLabResultData.fileLabs(selected, info)).isTrue();
+
+        verify(hrmRouting).setSignedOff(eq(42), eq("991001"), eq(1), any(Date.class));
+        assertThat(queue(1)).isEqualTo("A"); assertThat(queue(2)).isEqualTo("A"); assertThat(queue(3)).isEqualTo("I");
+        assertThat(routing(42, "DOC")).isEqualTo("N"); assertThat(routing(42, "HRM")).isEqualTo("N");
         verifyNoInteractions(queues, documents);
     }
 

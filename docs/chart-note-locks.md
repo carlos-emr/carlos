@@ -14,7 +14,7 @@ The prompts are the ones OSCAR 19 shows.
 | The chart would open on a note another provider is editing | "Another user is currently editing this note.  Please try again later.", once, and the chart opens on a new note instead. Text restored from an unsaved draft is carried into that new note. Nothing else of the locked note is: its issues are not ticked, and saving the new note assigns none of them. |
 | The same, and the provider already has that new note open in another browser | The message above, then the "continue?" question of the next row. Continuing moves the new note to this browser. |
 | The same provider has the note open in another window or browser | "You have started to edit this note in another window. Do you wish to continue?" Continuing moves the note to this window. |
-| Edit on another note while the open note has unsaved text | One question, whether to save the open note. Saving it closes it and opens the other note; the "another window" question is not asked, because the lock it would find is the one this click took (#6916). Keeping the open note, or a save that fails, gives that lock back. |
+| Edit on another note while the open note has unsaved text | One question, whether to save the open note. Saving it closes it and opens the other note; the "another window" question is not asked, because the lock it would find is the one this click took (#6916). Keeping the open note, or a save that fails, gives that lock back; the open note keeps its own lock, so a CPP or issue change made next is still saved. |
 | The same, when the other note's lock was handed to another provider while the open note was being saved | The open note is saved and closed, then "This note is being edited by another user.  Try again later". The other note does not open for editing. If the lock was only released meanwhile, the note opens without a question. |
 | The other editor is gone (closed laptop, crashed browser, lost connection) | After the lease (five minutes by default) the note opens normally, with no prompt, for whoever asks next. |
 | A window whose note was moved or taken over saves, or saves a draft | The save is refused and the page says the note is being edited in another window. The text stays on screen, and the last draft stored before the takeover is kept. |
@@ -56,9 +56,11 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   `CaseManagementManager.saveWithOwnedNoteLock`: the lock row is read for update first, then
   the note is stored, then the row is pointed at the new revision
   (`CasemgmtNoteLockDao.pointAtRevision`), all in one transaction. A takeover of an idle lock
-  that arrives while the save is running waits for the commit; one that got in first ends the
-  save before it writes anything, and the editor is told as for any displaced window. Draft
-  saves use the same check (`replaceTmpSaveWithOwnedLock`).
+  that arrives while the save is running waits for the commit, and then changes nothing:
+  `claimIdle` also names the note the lock was read with, and the row now names the stored
+  revision, so the other editor looks again for the note they asked for. One that got in first
+  ends the save before it writes anything, and the editor is told as for any displaced window.
+  Draft saves use the same check (`replaceTmpSaveWithOwnedLock`).
 - **A lock row is never written whole.** Renewing, moving a note to another window of the same
   provider (`moveToSession`) and advancing to a saved revision are single conditional
   `UPDATE`s that name the provider and session the row was read with, like `claimIdle`. A
@@ -154,6 +156,13 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   server. Step 6 presses Save during a late release and expects the save to go only once the lock
   has been taken back. Step 7 holds the release for over a minute, lets it reach the server just
   before the save, and expects the refused save to be sent once more and stored.
+- **A release leaves the chart on the lock its editor still holds.** The server remembers one
+  lock per patient for the browser session, and CPP saves and issue deletions are checked against
+  it. An Edit given up while the open note has unsaved text releases the other note's lock, which
+  is the one remembered at that point. The server then remembers the newest lock that session
+  still holds on the patient for the same provider, usually the open note's, and forgets the
+  patient's lock only when none is left (`CaseManagementEntry2Action.releaseNoteLock`), so a CPP
+  save or issue deletion made next is not refused while the open note is still locked by its editor.
 - **New notes.** A note that has not been saved has no id, so each provider writing one holds a
   lock on note id 0 of the patient. Those rows are looked up per provider
   (`findNewNoteLocks`): the session's own row, else one another session of the same provider

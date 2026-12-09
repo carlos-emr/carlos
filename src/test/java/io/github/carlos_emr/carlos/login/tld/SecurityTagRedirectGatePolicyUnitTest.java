@@ -64,10 +64,11 @@ class SecurityTagRedirectGatePolicyUnitTest {
     @Test
     @DisplayName("should flag the inverted dashboard gate shape")
     void shouldFlagInvertedGate_forDashboardShape() {
-        String jsp = "<security:oscarSec roleName='${ sessionScope[userrole] }' rights=\"w\"\n"
-                + "   objectName=\"_dashboardDisplay\">\n"
-                + "    <c:redirect url=\"/securityError?type=_dashboardDisplay\"/>\n"
-                + "</security:oscarSec>";
+        String jsp = """
+                <security:oscarSec roleName='${ sessionScope[userrole] }' rights="w"
+                   objectName="_dashboardDisplay">
+                    <c:redirect url="/securityError?type=_dashboardDisplay"/>
+                </security:oscarSec>""";
         assertThat(violationsIn("x.jsp", jsp)).hasSize(1);
     }
 

@@ -5177,16 +5177,18 @@ function autoSave() {
         }
     }
 
-    function printInfo(img, item) {
+    // control: a print dialog section toggle (a button holding the printer icon, or an extension's
+    // icon), or its id.
+    function printInfo(control, item) {
         var selected = ctx + "/encounter/graphics/printerGreen.png";
         var unselected = ctx + "/encounter/graphics/printer.png";
-
+        var printControl = $(control);
 
         if ($F(item) == "true") {
-            $(img).src = unselected;
+            if (printControl) setPrintControlSelected(printControl, false, unselected);
             $(item).value = "false";
         } else {
-            $(img).src = selected;
+            if (printControl) setPrintControlSelected(printControl, true, selected);
             $(item).value = "true";
         }
 

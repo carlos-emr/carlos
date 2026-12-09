@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d1e898421c99da2b2ff4fd6ec5f28aff96739ac4",
+  "comparisonSha256": "1b743ba2dc07cb04d9d6436a199b455926e31f37620bba6c45259f04a4fe6abf",
+  "baselineCommit": "d2881e972a25e9dbd1cf65254eb4f6269e89f68c",
+  "baselineSourceTree": "d1e898421c99da2b2ff4fd6ec5f28aff96739ac4",
+  "baselineReportSha256": "e67cd6d0ef58b4764ce02902e32ae91d0adb315180ed9b1bd2f0d7036acec3ef",
+  "baselineLane": "Ubuntu 24.04.5, OpenJDK 25.0.5.1 (Temurin) and Maven 3.9.11 (offline, 4 forks), focused Maven run with a fresh JaCoCo execution (data file and test reports cleared first) on d2881e972a, the head of pull request #6436 (the sign-in screens) with main merged in at bf280da696: the 16 test classes that name LoginFilter, UserActivityFilter or PasswordPolicy, named on the command line (mvn -o test -Dtest=..., then mvn -o jacoco:report). The three sources are measured from that run's jacoco.xml with the checker's own measure() against the reviewed base. LoginFilter.java: 90 changed executable lines, PasswordPolicy.java: 20 and UserActivityFilter.java: 10; every changed line, instruction and branch is covered. No Chromium smoke lane; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 537,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.CanonicalContextDestinationUnitTest",
+    "io.github.carlos_emr.carlos.app.CarlosCsrfGuardFilterMultipartIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormJspMigrationRegressionTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmCustomedPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginJspMigrationRegressionTest",
+    "io.github.carlos_emr.carlos.sec.LoginFilterUnitTest",
+    "io.github.carlos_emr.carlos.sec.MalformedRequestParametersTomcatIntegrationTest",
+    "io.github.carlos_emr.carlos.status.action.SessionHeartbeat2ActionUnitTest",
+    "io.github.carlos_emr.carlos.utility.PasswordPolicyUnitTest",
+    "io.github.carlos_emr.carlos.utility.RequestBoundaryFilterOrderIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.UserActivityFilterUnitTest",
+    "io.github.carlos_emr.carlos.utility.WebXmlRequestBoundaryOrderUnitTest",
+    "io.github.carlos_emr.carlos.utility.WebXmlSecurityConfigUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthAuthorizeHardeningIntegrationTest"
+  ],
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineTestReportsSha256": "03c05df8788afd3730fef302a406d9a1afa489c1a3ad42283f73bfb54332980e",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/PasswordPolicy.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bb1afe6d8d75eccdd3aaa8f1ff01ebf1709546d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3a429701bd12f69b41cadc1ececcdaf1da676016"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/UserActivityFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "eaff2300272c49157fa2f54fed247768c40a8fe8"
+    }
+  },
+  "exclusions": {}
+}

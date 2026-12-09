@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanResponseDAO.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e1d982675e7d93898f4beab94a38e13c0e2d3a51"
+  },
+  "evidenceSha256": "85a2ebedf072a8f8fb3a8571ce56622656339ad23b02267d1686367e9bc33ed2"
+}

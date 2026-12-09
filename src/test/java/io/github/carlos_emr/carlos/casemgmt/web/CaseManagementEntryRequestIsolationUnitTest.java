@@ -806,7 +806,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(cached.getSessionId()).isEqualTo(session.getId());
             assertThat(cached.isLocked()).isFalse();
             verify(locks).persist(cached);
-            verify(locks, never()).claimIdle(any(), any(), any(), any(), any(), any(), any());
+            verify(locks, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
             assertThat(session.getAttribute(marker)).isEqualTo(Boolean.TRUE);
         } else {
             assertThat(cached.getNoteId()).isEqualTo(501L);
@@ -1110,7 +1110,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         }
         assertThat(entry.response.getStatus()).isEqualTo(409);
         verify(locks, never()).persist(any());
-        verify(locks, never()).claimIdle(any(), any(), any(), any(), any(), any(), any());
+        verify(locks, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
         verify(locks, never()).removeForSession(any(), any(), any(), any());
         assertThat(forms).isEmpty();
     }
@@ -1127,7 +1127,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         abandoned.setSessionId("a-session-whose-window-is-gone");
         abandoned.setLockAcquired(new java.util.Date(System.currentTimeMillis() - 3_600_000L));
         when(locks.findNewNoteLocks(101, "999998")).thenReturn(List.of(abandoned));
-        when(locks.claimIdle(eq(55L), any(), any(), eq("999998"), any(), eq(session.getId()), any())).thenReturn(1);
+        when(locks.claimIdle(eq(55L), any(), any(), any(), eq("999998"), any(), eq(session.getId()), any())).thenReturn(1);
         try (var props = mockStatic(CarlosProperties.class);
              var _ = mockConstruction(CaseManagementView2Action.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);

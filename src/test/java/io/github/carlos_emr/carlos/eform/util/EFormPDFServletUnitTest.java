@@ -267,6 +267,27 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should forbid the browser and any cache to store the patient's PDF")
+    void shouldForbidStoringPdf_whenStreamingPdf() throws Exception {
+        // max-age=0, which the servlet used to send in place of the response filter's default,
+        // lets a browser keep the PDF in its disk cache after the provider has signed out.
+        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/createpdf");
+        // PatientRecordAccess refuses a request with no signed-in provider, so the PDF is only
+        // reached, and its headers only set, from a session like the other streaming tests use.
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
+        request.setParameter("demographic_no", "123");
+        allowRead("123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        servlet.doPost(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeaders("Cache-Control")).containsExactly("no-store, no-cache, must-revalidate");
+        assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3, 4);
+    }
+
+    @Test
     @DisplayName("should refuse to generate a PDF for a demographic the caller may not read")
     void shouldRefuseGeneration_whenDemographicNotReadable() {
         // This servlet is mapped at /eform/createpdf independently of any action, so it is directly

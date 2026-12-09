@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanLogOnException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
@@ -67,6 +68,10 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("security")
 class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
+
+    /** What the Teleplan pages say when the log on to Teleplan fails before anything is asked of it. */
+    private static final String CANNOT_REACH_TELEPLAN =
+            "Failed to connect to Teleplan. Please try again or contact support.";
 
     private AutoCloseable mockitoCloseable;
     private MockedStatic<ServletActionContext> servletActionContextMock;
@@ -840,6 +845,116 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         }
 
         assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplan2Action.NO_PASSWORD_CHANGE_ANSWER);
+    }
+
+    /**
+     * A download whose log on Teleplan refuses or does not answer is reported on the Teleplan page instead of failing
+     * with an error page, and nothing is asked of Teleplan or stored.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"remit", "getSequenceNumber"})
+    @DisplayName("should say Teleplan cannot be reached when a download cannot log on")
+    void shouldSayTeleplanCannotBeReached_whenADownloadCannotLogOn(String method) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        String previousDataCenter = CarlosProperties.getInstance().getProperty("dataCenterId");
+        CarlosProperties.getInstance().setProperty("dataCenterId", "T0000");
+        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
+                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
+                     (teleplan, context) -> when(teleplan.getTeleplanAPI("fake-user", "fake-pass"))
+                             .thenThrow(new TeleplanLogOnException("synthetic log on refusal")));
+             MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
+            assertThat(postAs("999998", "999998", method)).isEqualTo(ActionSupport.SUCCESS);
+            verify(service.constructed().getFirst(), never()).getSequenceNumber(any(), anyString());
+            assertThat(sequenceDao.constructed()).isEmpty();
+        } finally {
+            if (previousDataCenter == null) CarlosProperties.getInstance().remove("dataCenterId");
+            else CarlosProperties.getInstance().setProperty("dataCenterId", previousDataCenter);
+        }
+
+        assertThat(request.getAttribute("error")).isEqualTo(CANNOT_REACH_TELEPLAN);
+        verifyNoInteractions(teleplanApi);
+    }
+
+    /** An eligibility check whose log on fails is reported on the eligibility page, with no result. */
+    @Test
+    @DisplayName("should say Teleplan cannot be reached when an eligibility check cannot log on")
+    void shouldSayTeleplanCannotBeReached_whenAnEligibilityCheckCannotLogOn() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("method", "checkElig");
+        request.addParameter("demographic", "42");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
+        when(demographicManager.getDemographic(loggedInInfo, "42")).thenReturn(new Demographic());
+
+        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
+                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             var _ = mockConstruction(TeleplanService.class,
+                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass"))
+                             .thenThrow(new TeleplanLogOnException("synthetic log on refusal")))) {
+            assertThat(new ManageTeleplan2Action().execute()).isEqualTo("checkElig");
+        }
+
+        assertThat(request.getAttribute("error")).isEqualTo(CANNOT_REACH_TELEPLAN);
+        assertThat(request.getAttribute("Result")).isNull();
+        verifyNoInteractions(teleplanApi);
+    }
+
+    /** A password change whose log on fails asks Teleplan for no change and keeps the stored password. */
+    @Test
+    @DisplayName("should keep the stored password when Teleplan cannot be reached for a password change")
+    void shouldKeepTheStoredPassword_whenTeleplanCannotBeReachedForAPasswordChange() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        request.addParameter("newpass", "fake-new-password");
+        request.addParameter("confpass", "fake-new-password");
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
+                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
+             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class,
+                     (client, context) -> when(client.login("fake-user", "fake-old-password"))
+                             .thenThrow(new IllegalStateException("synthetic connection failure")))) {
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            verify(api.constructed().getFirst(), never())
+                    .changePassword(anyString(), anyString(), anyString(), anyString());
+            verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
+        }
+
+        assertThat(request.getAttribute("error")).isEqualTo(CANNOT_REACH_TELEPLAN);
+    }
+
+    /** A password change whose two new passwords differ goes no further: Teleplan is not contacted. */
+    @Test
+    @DisplayName("should contact Teleplan for nothing when the new passwords differ")
+    void shouldContactTeleplanForNothing_whenTheNewPasswordsDiffer() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        request.addParameter("newpass", "fake-new-password");
+        request.addParameter("confpass", "fake-other-password");
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
+             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.ERROR);
+            assertThat(api.constructed()).isEmpty();
+            assertThat(userPassDao.constructed()).isEmpty();
+        }
+    }
+
+    /** A password change Teleplan refuses shows Teleplan's own reason and keeps the stored password. */
+    @Test
+    @DisplayName("should show Teleplan's reason when Teleplan refuses the password change")
+    void shouldShowTeleplansReason_whenTeleplanRefusesThePasswordChange() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        when(teleplanResponse.isSuccess()).thenReturn(false);
+        when(teleplanResponse.getMsgs()).thenReturn("Synthetic refusal: the new password was used before");
+        request.addParameter("newpass", "fake-new-password");
+        request.addParameter("confpass", "fake-new-password");
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
+                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
+             var _ = mockConstruction(TeleplanAPI.class,
+                     (client, context) -> when(client.changePassword(
+                             "fake-user", "fake-old-password", "fake-new-password", "fake-new-password"))
+                             .thenReturn(teleplanResponse))) {
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
+        }
+
+        assertThat(request.getAttribute("error")).isEqualTo("Synthetic refusal: the new password was used before");
     }
 
     @ParameterizedTest

@@ -244,7 +244,8 @@ class CaseManagementOwnedNoteLockSaveIntegrationTest {
             Future<Integer> takeover = threads.submit(() -> write(em -> {
                 takeoverSession.set(databaseSession(em));
                 takeoverStarted.countDown();
-                return locks.claimIdle(observed.getId(), cutoff, new Date(now.getTime() + 300_000L), "999997",
+                // The other provider read the idle lock on note 501 and asks for that note.
+                return locks.claimIdle(observed.getId(), 501L, cutoff, new Date(now.getTime() + 300_000L), "999997",
                         "192.0.2.8", "FAKE-other-provider", now);
             }));
 
@@ -268,17 +269,19 @@ class CaseManagementOwnedNoteLockSaveIntegrationTest {
             finishSave.countDown();
 
             assertThat(save.get(30, TimeUnit.SECONDS)).isEqualTo(601L);
-            assertThat(takeover.get(30, TimeUnit.SECONDS)).isEqualTo(1);
+            assertThat(takeover.get(30, TimeUnit.SECONDS))
+                    .as("the row now locks the stored revision, not the note the takeover asked for").isZero();
         } finally {
             finishSave.countDown();
             threads.shutdownNow();
         }
-        // The save committed whole, and only then did the other provider get the lock, on the
-        // revision that save stored.
+        // The save committed whole and pointed the lock at the revision it stored. The waiting
+        // takeover asked for note 501, so it leaves that row with its holder; the other provider's
+        // acquisition looks again for note 501 instead of being handed the lock on revision 601.
         assertThat(draftTexts()).containsExactly("Stored before the takeover");
         CasemgmtNoteLock after = storedLock(observed.getId());
-        assertThat(after.getProviderNo()).isEqualTo("999997");
-        assertThat(after.getSessionId()).isEqualTo("FAKE-other-provider");
+        assertThat(after.getProviderNo()).isEqualTo("999998");
+        assertThat(after.getSessionId()).isEqualTo("FAKE-editor");
         assertThat(after.getNoteId()).isEqualTo(601L);
     }
 

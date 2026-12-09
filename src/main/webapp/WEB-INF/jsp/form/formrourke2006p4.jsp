@@ -55,6 +55,12 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "d'un sain développement"),
+     which ended the string, so the footnote popups and the form script failed to parse in that
+     language. --%>
+<fmt:message key="encounter.formRourke2006.footnote2" var="rourkeFootnote2"/>
+<fmt:message key="encounter.formRourke2006.frmError" var="rourkeMeasurementError"/>
 <%
     String formClass = "Rourke2006";
     String formLink = "formrourke2006p4.jsp";
@@ -115,7 +121,7 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/carlosTextCounter.js"></script>
 
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     </head>
 
     <script type="text/javascript" language="Javascript">
@@ -135,7 +141,7 @@
 
         function showNotes() {
             var frm = document.getElementById("frmPopUp");
-            frm.action = "Rourke2006_Notes.pdf";
+            frm.action = "form/Rourke2006_Notes.pdf"; // resolved against the context-root <base>
             frm.submit();
         }
 
@@ -191,7 +197,7 @@
                 for (var elemIdx = 0; elemIdx < measurements[dateIdx].length; ++elemIdx) {
                     var elem = measurements[dateIdx][elemIdx];
                     if ($F(elem).length > 0 && (isNaN($F(elem)) || $F(date).length == 0)) {
-                        alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
+                        alert('${carlos:forJavaScript(rourkeMeasurementError)}');
                         return false;
                     }
                 }
@@ -651,7 +657,7 @@
                                                     onclick="onCheck(this,'p4_discipline18m')"
                                     <%= props.getProperty("p4_discipline18mNo", "") %>></td>
                             <td valign="top"><a href="javascript:showNotes()"
-                                                onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote2'/>')"
+                                                onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_4.formDiscipline'/>**</a></td>
                         </tr>
                         <tr>
@@ -674,7 +680,7 @@
                                                     name="p4_pFatigue18mNo" onclick="onCheck(this,'p4_pFatigue18m')"
                                     <%= props.getProperty("p4_pFatigue18mNo", "") %>></td>
                             <td valign="top"><a href="javascript:showNotes()"
-                                                onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote2'/>')"
+                                                onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_4.formParentFatigue'/>**</a></td>
                         </tr>
                         <tr>
@@ -685,7 +691,7 @@
                                                     name="p4_highRisk18mNo" onclick="onCheck(this,'p4_highRisk18m')"
                                     <%= props.getProperty("p4_highRisk18mNo", "") %>></td>
                             <td valign="top"><a href="javascript:showNotes()"
-                                                onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote2'/>')"
+                                                onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_4.formHighRisk'/>**</a></td>
                         </tr>
                         <tr>
@@ -732,7 +738,7 @@
                                                     onclick="onCheck(this,'p4_toiletLearning18m')"
                                     <%= props.getProperty("p4_toiletLearning18mNo", "") %>></td>
                             <td valign="top"><a href="javascript:showNotes()"
-                                                onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote2'/>')"
+                                                onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_4.formToiletLearning'/>**</a></td>
                         </tr>
                         <tr>
@@ -860,7 +866,7 @@
                                                     onclick="onCheck(this,'p4_discipline24m')"
                                     <%= props.getProperty("p4_discipline24mNo", "") %>></td>
                             <td valign="top"><a href="javascript:showNotes()"
-                                                onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote2'/>')"
+                                                onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_4.formDiscipline'/>**</a></td>
                             <td valign="top"><input type="radio" id="p4_highRisk24mOk"
                                                     name="p4_highRisk24mOk" onclick="onCheck(this,'p4_highRisk24m')"
@@ -869,7 +875,7 @@
                                                     name="p4_highRisk24mNo" onclick="onCheck(this,'p4_highRisk24m')"
                                     <%= props.getProperty("p4_highRisk24mNo", "") %>></td>
                             <td valign="top"><a href="javascript:showNotes()"
-                                                onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote2'/>')"
+                                                onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_4.formHighRisk'/>**</a></td>
                         </tr>
                         <tr>
@@ -880,7 +886,7 @@
                                                     name="p4_pFatigue24mNo" onclick="onCheck(this,'p4_pFatigue24m')"
                                     <%= props.getProperty("p4_pFatigue24mNo", "") %>></td>
                             <td valign="top"><a href="javascript:showNotes()"
-                                                onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote2'/>')"
+                                                onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_3.formParentFatigue'/>**</a></td>
                             <td valign="top"><input type="radio" id="p4_famConflictOk"
                                                     name="p4_famConflictOk" onclick="onCheck(this,'p4_famConflict')"
@@ -956,7 +962,7 @@
                                                     onclick="onCheck(this,'p4_toiletLearning24m')"
                                     <%= props.getProperty("p4_toiletLearning24mNo", "") %>></td>
                             <td colspan="4" valign="top"><a href="javascript:showNotes()"
-                                                            onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote2'/>')"
+                                                            onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                             onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_4.formToiletLearning'/>**</a></td>
                         </tr>
                         <tr>
@@ -985,7 +991,7 @@
                                                     name="p4_readingNo" onclick="onCheck(this,'p4_reading')"
                                     <%= props.getProperty("p4_readingNo", "") %>></td>
                             <td valign="top"><b><a href="javascript:showNotes()"
-                                                   onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote2'/>')"
+                                                   onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                    onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_3.formEncourageReading'/>**</a></b></td>
                         </tr>
                         <tr>
@@ -997,7 +1003,7 @@
                                     <%= props.getProperty("p4_dayCareNo", "") %>></td>
                             <td colspan="7" valign="top"><b><a
                                     href="javascript:showNotes()"
-                                    onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote2'/>')"
+                                    onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                     onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_4.formDayCare'/>**</a></b></td>
                         </tr>
                         <tr>

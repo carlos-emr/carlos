@@ -105,6 +105,8 @@ REQUIRED_CASES = {
     },
     "BillingOnInvoiceBalanceMariaDbIntegrationTest": {
         "shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents",
+        "shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain",
+        "shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow",
     },
     "LegacyBcTeleplanExportMariaDbIntegrationTest": {
         "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
@@ -468,7 +470,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "BillingOnFileAccessServiceIntegrationTest": 3,
                        "BillingOnOutputFilenamesIntegrationTest": 3,
                        "BillingOnSiteVisibilityIntegrationTest": 8,
-                       "BillingOnInvoiceBalanceMariaDbIntegrationTest": 1,
+                       "BillingOnInvoiceBalanceMariaDbIntegrationTest": 3,
                        "IncomingDocumentQueuePreferenceIntegrationTest": 9,
                        "ScheduleDateOverrideServiceIntegrationTest": 19,
                        "ConsultationListProjectionIntegrationTest": 17,

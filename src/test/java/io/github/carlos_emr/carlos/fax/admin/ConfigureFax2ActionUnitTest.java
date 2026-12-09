@@ -556,7 +556,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should start fax polling for a kept active account when the shown account is saved inactive")
-    void shouldStartPollingForTheKeptActiveAccount_whenTheShownAccountIsSavedInactive() throws Exception {
+    void shouldStartPollingForTheKeptActiveAccount_whenTheShownAccountIsSavedInactive() {
         setUpCommonMocks();
         grantConfigureWrite(true);
 

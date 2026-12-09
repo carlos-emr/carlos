@@ -287,6 +287,44 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
                 ArgumentMatchers.<String>any()), never());
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/images/favicon.ico", "/images/carlos-logo.png", "/share/css/login-shell.css",
+            "/css/Roboto.css", "/css/font/Roboto/Roboto-Regular.woff2"})
+    @DisplayName("should serve an inactive session the files the logout page is drawn with")
+    void shouldNotRedirect_forSignInFrameAssets(String path) throws Exception {
+        MockHttpSession session = authenticatedSession();
+        long stale = System.currentTimeMillis() - STALE;
+        session.setAttribute(UserActivityFilter.LAST_USER_ACTIVITY, stale);
+        MockHttpServletRequest request = request(path, session);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(chain.getRequest()).isSameAs(request);
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(session.getAttribute(UserActivityFilter.LAST_USER_ACTIVITY))
+                .as("fetching a frame file must not count as the user's activity").isEqualTo(stale);
+        logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(),
+                ArgumentMatchers.<String>any()), never());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/share/css/global.css", "/js/global.js", "/images/carlos-logo.png.bak"})
+    @DisplayName("should still redirect an inactive session's other static files")
+    void shouldRedirectToLogoutPage_whenInactiveSessionRequestsOtherStaticFile(String path) throws Exception {
+        MockHttpSession session = authenticatedSession();
+        session.setAttribute(UserActivityFilter.LAST_USER_ACTIVITY, System.currentTimeMillis() - STALE);
+        MockHttpServletRequest request = request(path, session);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(chain.getRequest()).isNull();
+        assertThat(response.getRedirectedUrl()).startsWith(CONTEXT + "/logoutPage?");
+    }
+
     @ParameterizedTest(name = "maxInactiveInterval={0}")
     @ValueSource(ints = {0, -1})
     @DisplayName("should never judge a non-expiring session inactive")

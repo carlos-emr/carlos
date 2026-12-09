@@ -90,8 +90,8 @@ class PendingDocsFragmentScriptsRegressionTest {
         assertThat(macroCheck)
                 .as("no document id may be written into the function by the server")
                 .doesNotContain("docId %>")
-                .doesNotContain("docId%>");
-        assertThat(macroCheck)
+                .doesNotContain("docId%>")
+                .as("the macro reads the clicked document's id from its form")
                 .contains("String(formid).replace(/^acknowledgeForm_/, '')")
                 .contains("docId: macroDocId");
         assertThat(fragment)

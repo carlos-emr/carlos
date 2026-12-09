@@ -524,7 +524,11 @@
         "GROUP_DISK_TEMPLATE_PROVIDER",
         "OHIP_DISK_DIR"
       ],
-      "fixtures": "The billing-on-group-disk-zero-total fixture (three providers in a unique billing group, run marker in every row) plus one bonus claim for its PAID provider, stored as the bonus save stores it (no patient name, health number, version code, date of birth or sex; status I) and carrying the PAID marker, so that fixture's cleanup removes it, its item, the disk rows and the claim file. Cleanup then asserts no claim with the run marker is left.",
+      "mutates": [
+        "provider",
+        "providersite"
+      ],
+      "fixtures": "The billing-on-group-disk-zero-total fixture (three providers in a unique billing group, run marker in every row) plus one bonus claim for its PAID provider, stored as the bonus save stores it (no patient name, health number, version code, date of birth or sex; status I) and carrying the PAID marker, so that fixture's cleanup removes it, its item, the disk rows and the claim file. Cleanup then asserts no claim with the run marker is left. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "Pins #6994 through Generate OHIP diskette and the R (regenerate) button: one owned provider files a patient claim and a bonus claim on the same service day. The downloaded file has the bonus claim's HEH record with health number, version code and date of birth blank, the patient claim's with the chart's, no out-of-province record, and both claims billed (B). After regeneration the claim records are byte for byte the same and the disk summary is unchanged. Before the fixes the bonus claim's blank date of birth failed the whole file, and once that was fixed regeneration wrote the patient's identity on the bonus claim."
     },
     {
@@ -5085,8 +5089,9 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Creates a throwaway login, locks it with wrong passwords (never the shared test account), unlocks it via Administration > Unlock Account, deletes every owned row including audit rows. Requires login_lock=true.",
-      "notes": "Fails on 2026.08: Unlock Account answers 500 whenever a login is tracked (SecurityDaoImpl.findByProviderSite duplicate provider_no alias)."
+      "fixtures": "Creates three throwaway logins and two owned sites (the administrator and one login share the first; the other two logins belong only to the second), locks the shared-site login with wrong passwords (never the shared test account), unlocks it via Administration > Unlock Account, and deletes every owned row including audit rows. Requires login_lock=true.",
+      "notes": "Runs in the multisite profile: Unlock Account scopes its list and its unlock to the administrator's sites only when multisites=on, login_lock=true and the login holds _site_access_privacy (UnLock2Action, SiteChoice.isSiteAccessRestricted). Outside that profile every account is listed, so the out-of-site step could never pass.",
+      "profile": "multisite"
     },
     {
       "name": "account-unlock-address-mode",
@@ -6748,6 +6753,21 @@
       "env": [],
       "notes": "Every Customize Measurements link opens its form by GET (no 405, no script error), the group-definition continuation renders without storing a group, and every write route of the page refuses GET and HEAD (#3335).",
       "fixtures": "Seeds one FAKEPW measurement type, one FAKEPW group (style row and member), one owned X<hex> LOINC mapping and one FAKEPW style-sheet row; cleanup deletes only those and anything a write could have created under the owned names, and asserts it."
+    },
+    {
+      "name": "forwarded-port-base-href",
+      "script": "scripts/forwarded-port-base-href-playwright-checks.js",
+      "tiers": [
+        "front-door"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "2026.08.0-beta10 report: behind a router port-forward (external port != the front door's 443) pages that built <base href> from getScheme/getServerName/getServerPort lost it to CSP base-uri 'self', so every Customize Measurements link 404ed at .../oscarMeasurements/encounter/oscarMeasurements/<route>. Signs in through an opaque loopback TCP relay on an ephemeral port, opens every Customize Measurements link from the admin frame and 11 formerly affected pages, and asserts 200, document.baseURI on the relay origin, no base-uri violation and an nginx-served response; the OAuth endpoints and lab upload URL shown in Administration must carry the relay origin too. JspBaseHrefPolicyUnitTest is the source-level guard.",
+      "fixtures": "None: read-only GETs of view pages through the relay with the demo login; no rows are written and there is nothing to clean up."
     },
     {
       "name": "provider-preferences-cpp-dx",
@@ -12128,7 +12148,10 @@
       ],
       "timeoutSec": 420,
       "env": [],
-      "fixtures": "Owned FAKE- patient, one unsigned note seeded by SQL for a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; the notes, note locks and drafts the two charts leave are removed by cleanup and asserted gone. No shared login or demo row changed.",
+      "mutates": [
+        "provider"
+      ],
+      "fixtures": "Owned FAKE- patient, one unsigned note seeded by SQL for a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; the notes, note locks and drafts the two charts leave are removed by cleanup and asserted gone. No shared login or demo row changed. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "Pins #6992: a provider whose chart would open on a note another provider is editing is told once 'Another user is currently editing this note' and given a new note; that new note has its own lock, so it saves (HTTP 200) and its editor's keep-alive is answered 204. Before the fix the new note had no lock and every save of it was refused."
     },
     {
@@ -12143,7 +12166,10 @@
       ],
       "timeoutSec": 420,
       "env": [],
-      "fixtures": "Owned FAKE- patient, one patient issue and one unsigned note carrying it, seeded by SQL for a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; the notes, issues, note locks and drafts the three charts leave are removed by cleanup and asserted gone. No shared login or demo row changed. Skips on a database with no issue outside the chart summary boxes.",
+      "mutates": [
+        "provider"
+      ],
+      "fixtures": "Owned FAKE- patient, one patient issue and one unsigned note carrying it, seeded by SQL for a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; the notes, issues, note locks and drafts the three charts leave are removed by cleanup and asserted gone. No shared login or demo row changed. Skips on a database with no issue outside the chart summary boxes. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "Pins #6992 for the new note a chart opens beside a note another provider is editing: it shows none of the locked note's issues ticked and is saved with none; the same provider's second browser gets the alert once and then the OSCAR 19 'You have started to edit this note in another window ... Do you wish to continue?' question, takes the new-note lock and saves (HTTP 200); the displaced first browser's draft save is refused (HTTP 409) with its text kept. Fails without either fix: the issue is ticked, or the question is never asked and the lock never moves."
     },
     {
@@ -12158,7 +12184,10 @@
       ],
       "timeoutSec": 420,
       "env": [],
-      "fixtures": "Owned FAKE- patient, two saved notes and one undated lock row seeded by SQL, a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; a lock's time is moved back by SQL to stand for a window that stopped reporting. Notes, note locks and drafts are removed by cleanup and asserted gone. No shared login or demo row changed.",
+      "mutates": [
+        "provider"
+      ],
+      "fixtures": "Owned FAKE- patient, two saved notes and one undated lock row seeded by SQL, a throwaway login (lib/throwaway-login-fixture.js) given the test provider's program memberships and default program; a lock's time is moved back by SQL to stand for a window that stopped reporting. Notes, note locks and drafts are removed by cleanup and asserted gone. No shared login or demo row changed. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "Pins #3423: a live lock still answers 'being edited by another user'; a lock not renewed for longer than the lease, or with no time at all, is handed to the next provider without a prompt (same row, new holder); the window that comes back gets exactly one HTTP 409 marked lock-lost and the autosave conflict message; an open editor's keep-alive renews its lease (HTTP 204)."
     },
     {
@@ -12188,7 +12217,10 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owned FAKE- patient; two throwaway inactive provider rows (a doctor and a nurse, last name = the run marker) assigned by SQL as MRP, enrolled-to, nurse, midwife and resident. Cleanup removes the provider rows and the patient's demographiccust, extension and archive rows and asserts they are gone. No shared provider or demo row changed.",
+      "mutates": [
+        "provider"
+      ],
+      "fixtures": "Owned FAKE- patient; two throwaway inactive provider rows (a doctor and a nurse, last name = the run marker) assigned by SQL as MRP, enrolled-to, nurse, midwife and resident. Cleanup removes the provider rows and the patient's demographiccust, extension and archive rows and asserts they are gone. No shared provider or demo row changed. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "Pins #7003: each care-team list of the master record shows the assigned inactive provider selected and marked (Inactive), once; saving the form with an unrelated change keeps all five assignments; choosing a rostered status and accepting the 'set Enrolled To to the MRP?' question selects the inactive MRP in Enrolled To, which did not offer them, and that save stores it."
     },
     {
@@ -12218,7 +12250,10 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Throwaway login (lib/throwaway-login-fixture.js); only its security.pin is changed, by SQL, and cleanup removes every row it owns. Skips where the PIN is not stored as typed (ENCRYPT_PIN on) or the address is not asked for a PIN.",
+      "mutates": [
+        "provider"
+      ],
+      "fixtures": "Throwaway login (lib/throwaway-login-fixture.js); only its security.pin is changed, by SQL, and cleanup removes every row it owns. Skips where the PIN is not stored as typed (ENCRYPT_PIN on) or the address is not asked for a PIN. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "Pins #6993: an account whose PIN is five or six digits long reaches the schedule with it; a six digit PIN one digit off, and the right PIN with a seventh digit after it, are refused; the four digit PIN still signs in. Makes two refused sign-ins. When the client address is not on login_local_ip they also count against that address (login_max_failed_times, 3 in the shipped properties)."
     },
     {
@@ -12293,7 +12328,10 @@
       "env": [
         "DOCUMENT_DIR"
       ],
-      "fixtures": "Owned FAKE- patient (its NULL HIN set to the empty HIN the demographic form stores); a throwaway provider login that is the recipient (lib/throwaway-login-fixture.js); three owned text HRM XML files in DOCUMENT_DIR, one rewritten without its ResultStatus element, with their HRMDocument, HRMDocumentToDemographic and HRMDocumentToProvider rows. Cleanup removes exactly those rows and files and the throwaway login and asserts them gone. Skips without DOCUMENT_DIR.",
+      "mutates": [
+        "provider"
+      ],
+      "fixtures": "Owned FAKE- patient (its NULL HIN set to the empty HIN the demographic form stores); a throwaway provider login that is the recipient (lib/throwaway-login-fixture.js); three owned text HRM XML files in DOCUMENT_DIR, one rewritten without its ResultStatus element, with their HRMDocument, HRMDocumentToDemographic and HRMDocumentToProvider rows. Cleanup removes exactly those rows and files and the throwaway login and asserts them gone. Skips without DOCUMENT_DIR. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "Pins #6990 and #7001: the Inbox lists three owned hospital reports including one with no result status; Forward posts the ticked report and the chosen provider, gives the recipient one unsigned HRMDocumentToProvider row, leaves the sender's row alone and writes no providerLabRouting row, and the recipient, signed in, finds exactly that report; File signs the ticked report off for the sender with a time, and it is still out of the list after a new search. Before the fixes both buttons answered success and did nothing, and the report without a status emptied the list."
     },
     {
@@ -13745,7 +13783,7 @@
         "CARLOS_LOG_JOURNAL_UNIT"
       ],
       "fixtures": "The workflow's owned synthetic patient, updated with a synthetic 10-digit HIN (drawn at random and checked unused, or PHI_FIXTURE_HIN), a FAKE- first name, address and e-mail; one er_clerk login (no sec objects) and one doctor login locked out of the patient (|o| on _demographic$N and _eChart$N); one throwaway demographic row inserted and deleted inside a control step. Cleanup removes the logins, the audit rows about the patient and the patient, and asserts them gone. The probes write nothing (a step compares the patient's rows before and after).",
-      "notes": "For each of ten route families (demographic, chart, Rx, lab, document, tickler, billing, eForm, messenger, administration) and the REST surface, sends 400, 403, 404 and 405 requests that carry the patient's HIN, FAKE- name and demographic_no in the path, query, form body and Referer (50 requests), and asserts no response body contains the HIN (plain, NNNN-NNN-NNN or NNNN NNN NNN), the FAKE- names, address or e-mail, or the demographic_no as a number of its own. 400: the family's own validation refusing a value, the HIN or name sent as the bad value; 403: a login with no sec objects, a doctor locked out of the patient, or, where the family's Struts package turns a refusal into a 500 (eForm and messenger; finding 199), a POST without a CSRF token; 404: an unmapped action name and a missing resource; 405: a GET to a mutator route. Every cell must be answered by the application (its X-Permitted-Cross-Domain-Policies header, errorpage.jsp or the securityError page): a front-door page is reported in a NOTE and never counted, and a cell the application did not answer fails the coverage step. REST has no 400 probe (the routes tried answer 404 or 500 to bad input) and says so in its coverage line. Controls: the full login's Master Record and REST answers do carry the HIN, name and demographic_no, and the REST 404 for a just-deleted demographic_no does repeat it, so the detector is shown to see both a page and an echo in an error body. On a Debian install (CARLOS_LOG_JOURNAL_UNIT set, as suite-env.sh does) it ends by running scripts/deb-server-log-phi-scan.sh --only-given over its own window for this run's HIN, names, address and e-mail; without the variable the body steps still run and, if they pass, the check ends as a SKIP saying the log was not read (never a pass about a log it could not see). The last step is the regression check for finding 204 (#4570): Struts' Dispatcher used to log every unmapped-action request, query string included, at WARN, so the ten NoSuch...Action probes put the HIN, the name and the demographic_no in the journal; log4j2.xml now drops that one message. The scan step before it proves the journal was read (it fails there if it could not run)."
+      "notes": "For each of ten route families (demographic, chart, Rx, lab, document, tickler, billing, eForm, messenger, administration) and the REST surface, sends 400, 403, 404 and 405 requests that carry the patient's HIN, FAKE- name and demographic_no in the path, query, form body and Referer (50 requests), and asserts no response body contains the HIN (plain, NNNN-NNN-NNN or NNNN NNN NNN), the FAKE- names, address or e-mail, or the demographic_no as a number of its own. 400: the family's own validation refusing a value, the HIN or name sent as the bad value; 403: a login with no sec objects, a doctor locked out of the patient, or, where the family's Struts package turns a refusal into a 500 (eForm and messenger; finding 199), a POST without a CSRF token; 404: an unmapped action name and a missing resource; 405: a GET to a mutator route. Every cell must be answered by the application (its X-Permitted-Cross-Domain-Policies header, errorpage.jsp or the securityError page): a front-door page is reported in a NOTE and never counted, and a cell the application did not answer fails the coverage step. REST has no 400 probe (the routes tried answer 404 or 500 to bad input) and says so in its coverage line. Its 405 probe carries the CSRF token in the CSRF-TOKEN header, where RestCsrfRequestFilter reads it: a form-encoded REST POST with the token only in its body is refused 403 before any resource is matched. Controls: the full login's Master Record and REST answers do carry the HIN, name and demographic_no, and the REST 404 for a just-deleted demographic_no does repeat it, so the detector is shown to see both a page and an echo in an error body. On a Debian install (CARLOS_LOG_JOURNAL_UNIT set, as suite-env.sh does) it ends by running scripts/deb-server-log-phi-scan.sh --only-given over its own window for this run's HIN, names, address and e-mail; without the variable the body steps still run and, if they pass, the check ends as a SKIP saying the log was not read (never a pass about a log it could not see). The last step is the regression check for finding 204 (#4570): Struts' Dispatcher used to log every unmapped-action request, query string included, at WARN, so the ten NoSuch...Action probes put the HIN, the name and the demographic_no in the journal; log4j2.xml now drops that one message. The scan step before it proves the journal was read (it fails there if it could not run)."
     },
     {
       "name": "waf-clinical-text-corpus",

@@ -477,22 +477,6 @@ public class BillingOnLookupService {
     }
 
     /**
-
-     * Updates appt status.
-
-     *
-
-     * @param apptNo String
-
-     * @param status String
-
-     * @param userNo String
-
-     * @return boolean
-
-     */
-
-    /**
      * Locks appointment {@code apptNo}'s row ({@code SELECT ... FOR UPDATE}) until the caller's
      * transaction ends, and loads its current version into that transaction.
      *
@@ -515,6 +499,14 @@ public class BillingOnLookupService {
         appointmentDao.findForUpdate(Integer.valueOf(apptNo));
     }
 
+    /**
+     * Updates appt status.
+     *
+     * @param apptNo String
+     * @param status String
+     * @param userNo String
+     * @return boolean
+     */
     @org.springframework.transaction.annotation.Transactional
     public boolean updateApptStatus(String apptNo, String status, String userNo) {
         // Method-level @Transactional overrides the class-level

@@ -104,7 +104,7 @@ ERROR hospitalReportManager.PrintHRMReport2Action (PrintHRMReport2Action.java:15
 ERROR actions.AddEForm2Action (AddEForm2Action.java:214) @DocumentManagerImpl.moveDocument :: java.lang.RuntimeException
 ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:196) @CaseManagementNoteDAOImpl.saveNote :: org.hibernate.exception.JDBCConnectionException java.sql.SQLTransientConnectionException
 # Added from the PR #7051 Ubuntu 26.04 Ontario packaged run (document-review-attestation).
-ERROR actions.AddEditDocument2Action (AddEditDocument2Action.java:796)
+ERROR actions.AddEditDocument2Action (AddEditDocument2Action.java:799)
 # Added from the PR #7019 Ubuntu 26.04 BC packaged run (billing-bc-teleplan-send-once, plain and with
 # TELEPLAN_SLOW_SEND_CHECK=1), 2026.09.0~snapshot33; no message text.
 ERROR Teleplan.TeleplanAPI (TeleplanAPI.java:270) @TeleplanAPI.processRequest :: org.apache.hc.core5.http.NoHttpResponseException
