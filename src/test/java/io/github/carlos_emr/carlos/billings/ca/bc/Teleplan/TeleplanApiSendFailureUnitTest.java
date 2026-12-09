@@ -50,7 +50,10 @@ import javax.net.ssl.SSLHandshakeException;
 import com.sun.net.httpserver.HttpServer;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanResponseLog;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.HttpHostConnectException;
@@ -64,14 +67,20 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 
 /**
  * A claim upload that never reached Teleplan is reported as such, so the Send page can say nothing was sent instead
  * of asking the user to check with MSP. Only failures before the request is written count: anything after it may
- * have reached Teleplan.
+ * have reached Teleplan. A redirect is never followed, for the upload or any other request, and leaves the outcome
+ * unknown; an ordinary answer is still read and logged.
  *
  * @since 2026-12-08
  */
@@ -253,6 +262,94 @@ class TeleplanApiSendFailureUnitTest {
             assertThat(posts.get()).isEqualTo(1);
             assertThat(moved.get()).isZero();
         } finally {
+            server.stop(0);
+        }
+    }
+
+    /**
+     * The other Teleplan requests (log on and off, logs, remittance, eligibility) go through the same client: a
+     * redirect is not followed for them either, and is answered like a reply without a result.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {302, 307})
+    @DisplayName("should not follow a redirect and answer null when Teleplan redirects any other request")
+    void shouldAnswerNullWithoutFollowing_whenTeleplanRedirectsAnotherRequest(int status) throws Exception {
+        AtomicInteger posts = new AtomicInteger();
+        AtomicInteger moved = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/TeleplanBroker", exchange -> {
+            posts.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().add("Location",
+                    "http://127.0.0.1:" + exchange.getLocalAddress().getPort() + "/moved");
+            exchange.sendResponseHeaders(status, -1);
+            exchange.close();
+        });
+        server.createContext("/moved", exchange -> {
+            moved.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            TeleplanAPI api = new TeleplanAPI();
+            api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
+
+            assertThat(api.logoff()).isNull();
+            assertThat(posts.get()).isEqualTo(1);
+            assertThat(moved.get()).isZero();
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    /**
+     * Not following redirects leaves Teleplan's ordinary answer alone, for the claim upload (an accepted claim file)
+     * and for any other request (a log off): each is posted once, and the answer is read and logged as before.
+     */
+    @ParameterizedTest(name = "claim upload: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should read and log Teleplan's ordinary answer to the claim upload and to any other request")
+    void shouldReadAndLogTheAnswer_whenTeleplanAnswersWithoutRedirect(boolean upload, @TempDir Path dir)
+            throws Exception {
+        Path documents = Files.createDirectories(dir.resolve("documents"));
+        AtomicInteger posts = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/TeleplanBroker", exchange -> {
+            posts.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            byte[] body = "#TID=001;Result=SUCCESS;Filename=;Msgs=;\n".getBytes(StandardCharsets.US_ASCII);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        TeleplanResponseLogDao responseLog = mock(TeleplanResponseLogDao.class);
+        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        server.start();
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(TeleplanResponseLogDao.class)).thenReturn(responseLog);
+            // The answer is copied to a file in DOCUMENT_DIR as it is read.
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documents.toString());
+            TeleplanAPI api = new TeleplanAPI();
+            api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
+
+            TeleplanResponse response = upload ? api.putMSPFileForSend(claimFile(dir)) : api.logoff();
+
+            assertThat(response).isNotNull();
+            assertThat(response.getTransactionNo()).isEqualTo("001");
+            assertThat(response.getResult()).isEqualTo("SUCCESS");
+            assertThat(posts.get()).isEqualTo(1);
+            ArgumentCaptor<TeleplanResponseLog> logged = ArgumentCaptor.forClass(TeleplanResponseLog.class);
+            verify(responseLog).persist(logged.capture());
+            assertThat(logged.getValue().getResult()).isEqualTo("SUCCESS");
+        } finally {
+            if (previousDocumentDir == null) {
+                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+            } else {
+                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previousDocumentDir);
+            }
             server.stop(0);
         }
     }

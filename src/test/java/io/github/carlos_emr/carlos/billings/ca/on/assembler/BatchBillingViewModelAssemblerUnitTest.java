@@ -130,6 +130,20 @@ class BatchBillingViewModelAssemblerUnitTest {
         assertThat(model.getRows()).noneMatch(BatchBillingViewModel.Row::isRefused);
     }
 
+    @Test
+    @DisplayName("a refused submit with a blank service date comes back dated today, as the form first shown is")
+    void shouldDateTheFormToday_whenTheRefusedSubmitHadABlankDate() {
+        request.setParameter("providers", "999998");
+        request.setParameter("service_code", "A007A");
+        request.setParameter("BillDate", " ");
+
+        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
+                new BatchBillingViewModelAssembler.Refusal("The batch could not be billed.",
+                        Set.of(FIRST), Set.of(), null));
+
+        assertThat(model.getDefaultBillDate()).matches("\\d{4}-\\d{1,2}-\\d{1,2}");
+    }
+
     private static BatchBilling row(int demographicNo) {
         BatchBilling row = new BatchBilling();
         row.setServiceCode("A007A");

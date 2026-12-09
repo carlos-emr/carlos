@@ -897,3 +897,35 @@ newer editor's cached lock replaces a stale copy while `CaseManagementEntry2Acti
 reads the row, has a unit test added after these runs
 (`CaseManagementNoteRevisionConflictUnitTest`). The kept floors still have
 to be met by the release-lane union, whose native lanes run the MariaDB reads.
+
+The CodeRabbit fixes in `bf7ab404` changed ten of the Java sources again, and
+gave `BatchBillingViewModelAssembler` and `BatchBillingViewModel` their first
+changes in this PR. They were measured at `01b9fa0c81`, whose Java sources are
+those of `acf749d9`, in a focused run, not the complete suite: the 25 test
+classes that name one of the ten ran 626 cases, with no failures or errors and
+5 skips (the MariaDB-only `CdsExportProblemRegistryReadMariaDbIntegrationTest`).
+The first run left code the fixes wrote unexecuted: `TeleplanAPI`'s redirect
+check, because no test answered its plain requests (log on, log off and the
+rest) at all, or its claim upload with an ordinary reply, and
+`BatchBillingViewModelAssembler`'s blank service date after a refusal.
+`285ef7f3` and `01b9fa0c81` add tests for them. Against the fixed comparison
+base the ten sources have 441 changed executable lines, and the run executed 418
+of them (94.78%). Every line and branch the fixes wrote was executed. Of the 23
+lines not executed, 21 were written by commits already on the release branch:
+`DxresearchDAOImpl`'s MariaDB-only CDS export reads and `findActiveCdmPatients`,
+eight debug log lines in `ManageTeleplan2Action`'s other Teleplan actions, and
+the `CdmPatientRow` record in `DxresearchDAO`. The other two are `TeleplanAPI`'s
+catch of a `TeleplanNotSentException` that its caller never asks for, which the
+compiler requires.
+
+The importer gave `BatchBillingViewModelAssembler` and `BatchBillingViewModel`
+their first floors, 100% on all three metrics, and bound the other eight to
+their new blobs. Every floor rose or held. `TeleplanAPI` now measures 91.67%
+lines, 97.17% instructions and 100% branches, and `DxresearchDAOImpl` 45.45%
+lines, above the seed's 41.67%. One floor exceeds this run and was kept:
+`DxresearchDAOImpl` instructions (35.80%, against 35.20% measured). `DxresearchDAO`
+keeps the seed's 0% line floor: its one executable line is the `CdmPatientRow`
+record, which only `CDMReminderHlp` builds, and no test reaches either. It stays
+among the 60 unreviewed zero floors, and no waiver was added. This measurement
+does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/717f48df104110e3427492d139338284bab60155dd8ba4903f4bb637a7610bb4.json)
