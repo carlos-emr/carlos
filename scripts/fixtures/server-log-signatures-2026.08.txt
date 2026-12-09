@@ -103,3 +103,5 @@ ERROR pageUtil.InsideLabUpload2Action (InsideLabUpload2Action.java:212) @PhsStar
 ERROR hospitalReportManager.PrintHRMReport2Action (PrintHRMReport2Action.java:153) @HRMPDFCreator.printPdf :: io.github.carlos_emr.carlos.utility.PDFGenerationException java.io.IOException
 ERROR actions.AddEForm2Action (AddEForm2Action.java:214) @DocumentManagerImpl.moveDocument :: java.lang.RuntimeException
 ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:196) @CaseManagementNoteDAOImpl.saveNote :: org.hibernate.exception.JDBCConnectionException java.sql.SQLTransientConnectionException
+# Added from the PR #7051 Ubuntu 26.04 Ontario packaged run (document-review-attestation).
+ERROR actions.AddEditDocument2Action (AddEditDocument2Action.java:796)

@@ -11,8 +11,9 @@
 // (age/sex bucket, rostered, outside the PCN catchment) plus a second owned patient inside the
 // catchment, owned billing headers on an owned appointment and owned encounter notes.
 // Fixtures carry the run marker and are deleted (and checked gone) in cleanup. Manage Visit
-// Report Providers rewrites the clinic-wide "visitreport" provider list, so the list is
-// snapshotted and restored and the check runs with EXCLUSIVE=1. CDS and MIS reports are not
+// Report Providers rewrites the clinic-wide "visitreport" provider list and Age-Sex regeneration
+// rebuilds the clinic-wide reportagesex cache, so both are snapshotted and restored and the check
+// runs with EXCLUSIVE=1. CDS and MIS reports are not
 // driven: this install has caisi=off, which hides both menu entries.
 const fs = require('node:fs');
 const h = require('./lib/playwright-harness');
@@ -64,6 +65,12 @@ async function workflow(s) {
     WHERE action='visitreport' ORDER BY id`;
   const originalReportProviders = sql.rows(reportProviders);
   const originalNulls = sql.rows(reportProviderNulls);
+  // Age-Sex regeneration rebuilds the clinic-wide reportagesex cache: it deletes every row dated
+  // today or earlier and inserts one row per patient. Removing only the owned patients' rows would
+  // leave the rest of that rebuild behind, so the table is snapshotted here and restored exactly.
+  const ageSexColumns = ['id', 'demographic_no', 'age', 'roster', 'sex', 'provider_no', 'reportdate', 'status', 'date_joined'];
+  const originalAgeSex = sql.rows(`SELECT ${ageSexColumns.join(',')},${ageSexColumns.map(column => `${column} IS NULL`).join(',')}
+    FROM reportagesex ORDER BY id`);
   let insidePatient;
   let appointment;
   const headers = [];
@@ -86,7 +93,15 @@ async function workflow(s) {
       'The visit-report provider list was not restored');
     sql.execute(`DELETE FROM mygroup WHERE mygroup_no=${q(group)} AND provider_no=${q(provider)}`);
     const owned = [patient, insidePatient].filter(Boolean);
-    sql.execute(`DELETE FROM reportagesex WHERE demographic_no IN (${owned.join(',')})`);
+    sql.execute('DELETE FROM reportagesex');
+    // Batches keep each statement far below the client's argument limit on a large clinic.
+    for (let start = 0; start < originalAgeSex.length; start += 500) {
+      const values = originalAgeSex.slice(start, start + 500).map(row => `(${ageSexColumns
+        .map((_, column) => (row[ageSexColumns.length + column] === '1' ? 'NULL' : q(row[column]))).join(',')})`);
+      sql.execute(`INSERT INTO reportagesex(${ageSexColumns.join(',')}) VALUES ${values.join(',')}`);
+    }
+    h.assert(sql.value('SELECT COUNT(*) FROM reportagesex') === String(originalAgeSex.length),
+      'The Age-Sex Report cache was not restored');
     if (insidePatient) {
       sql.execute(`DELETE FROM demographic WHERE demographic_no=${insidePatient} AND last_name=${q(`${marker}-IN`)}`);
     }
