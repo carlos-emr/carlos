@@ -210,6 +210,9 @@ async function workflow(s) {
     h.assert(!(await box.isChecked()), 'The owned group was already ticked');
     await box.check();
     const reloaded = admin.waitForURL(url => url.pathname.endsWith('/administration') && url.searchParams.get('show') === 'visitreport');
+    // If the save fails first (the popup never closes), this wait times out later on its own; observe it
+    // so that rejection cannot crash the process before the cleanup restores the fixtures.
+    reloaded.catch(() => {});
     await Promise.all([popup.waitForEvent('close'), popup.locator('form[name="form1"] input[type="submit"]').click()]);
     await reloaded;
     // The save rewrites the list, so ids change; compare the rows by content only.

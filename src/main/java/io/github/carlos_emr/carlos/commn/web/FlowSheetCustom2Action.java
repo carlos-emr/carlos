@@ -185,13 +185,32 @@ public class FlowSheetCustom2Action extends ActionSupport {
     private LoggedInInfo validateCustomizationPermissions(String scope, String demographicNo) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)) {
+        // Clinic and provider scope carry the placeholder "0" (or nothing), which is not a patient:
+        // the unified evaluator refuses a non-canonical patient id, so those scopes ask the general
+        // _demographic write question. A real patient id keeps the patient-specific check.
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w",
+                patientDemographicNoOrNull(demographicNo))) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
         flowSheetCustomizationService.validateScopePermission(loggedInInfo, scope);
 
         return loggedInInfo;
+    }
+
+    /**
+     * Maps the clinic/provider placeholder demographic ({@code null}, blank or {@code "0"}) to
+     * {@code null} so the privilege check is not scoped to a non-existent patient. Any other value
+     * is passed through unchanged, so a malformed id is still refused by the evaluator.
+     *
+     * @param demographicNo the request's demographic value
+     * @return the patient id to scope the check to, or {@code null} for a non-patient scope
+     */
+    static String patientDemographicNoOrNull(String demographicNo) {
+        if (demographicNo == null || demographicNo.isBlank() || "0".equals(demographicNo.trim())) {
+            return null;
+        }
+        return demographicNo;
     }
 
     /**

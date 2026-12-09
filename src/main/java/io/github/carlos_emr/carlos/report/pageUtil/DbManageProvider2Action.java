@@ -86,8 +86,13 @@ public class DbManageProvider2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "w", null)) {
-            throw new SecurityException("missing required security object: _admin.reporting");
+        // Changing which providers a report lists is reporting configuration: _admin.reporting write,
+        // or full _admin write. Under the unified evaluator a role-level "o" on _admin.reporting
+        // (the doctor role's default) wins at equal priority, so an administrator who is also a
+        // doctor was refused here unless _admin was accepted too, as every other reporting gate does.
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "w", null)) {
+            throw new SecurityException("missing required sec object (_admin.reporting)");
         }
 
         String action = request.getParameter("action");
