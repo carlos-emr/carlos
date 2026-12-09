@@ -299,12 +299,14 @@ class TeleplanApiSendFailureUnitTest {
     }
 
     /**
-     * Not following redirects leaves Teleplan's ordinary answer alone: an accepted claim file is posted once, and
-     * the answer is read and logged as before.
+     * Not following redirects leaves Teleplan's ordinary answer alone, for the claim upload (an accepted claim file)
+     * and for any other request (a log off): each is posted once, and the answer is read and logged as before.
      */
-    @Test
-    @DisplayName("should read and log Teleplan's answer when it accepts the claim file")
-    void shouldReadAndLogTheAnswer_whenTeleplanAcceptsTheClaimFile(@TempDir Path dir) throws Exception {
+    @ParameterizedTest(name = "claim upload: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should read and log Teleplan's ordinary answer to the claim upload and to any other request")
+    void shouldReadAndLogTheAnswer_whenTeleplanAnswersWithoutRedirect(boolean upload, @TempDir Path dir)
+            throws Exception {
         Path documents = Files.createDirectories(dir.resolve("documents"));
         AtomicInteger posts = new AtomicInteger();
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -327,7 +329,7 @@ class TeleplanApiSendFailureUnitTest {
             TeleplanAPI api = new TeleplanAPI();
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
-            TeleplanResponse response = api.putMSPFileForSend(claimFile(dir));
+            TeleplanResponse response = upload ? api.putMSPFileForSend(claimFile(dir)) : api.logoff();
 
             assertThat(response).isNotNull();
             assertThat(response.getTransactionNo()).isEqualTo("001");
