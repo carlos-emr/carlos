@@ -239,8 +239,12 @@
     // physician who bills privately is chosen (#6938). MSP is the bill type list's resting value and does not count as
     // a choice, so choosing such a physician for an MSP bill still makes it Private, as in OSCAR 19.
     boolean billTypeChosen = frmType != null && !frmType.isBlank() && !"MSP".equals(frmType);
+    // Private set here comes from the physician, not the user: the page does not carry it to the next physician's
+    // reload, so choosing a physician who bills MSP after one who bills privately makes the bill MSP again.
+    boolean billTypeFromPhysicianDefault = false;
     if (!billTypeChosen && "PRI".equals(configuredBillingForm) && "PRI".equals(bean.getBillForm())) {
         bean.setBillType("Pri");
+        billTypeFromPhysicianDefault = true;
     }
 
     // 1. global default billing visit location: carlos properties
@@ -1028,7 +1032,12 @@
             jQuery(document).on('change', '#xml_provider', function () {
                 // The reload redraws the bill type too: carry the one chosen (or handed over by a WCB
                 // form's "Save and Bill", #6938), or choosing the physician turned a WCB bill into MSP.
-                let url = '${pageContext.servletContext.contextPath}/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&billRegion=BC&xml_provider=' + encodeURIComponent(this.value) + '&billType=' + encodeURIComponent(jQuery('#xml_billtype').val() || '');
+                // A type the page set itself (Private from a physician's or the form's default) is not
+                // carried: the next physician's own default decides it, as before.
+                let billTypeSelect = document.getElementById('xml_billtype');
+                let carriedBillType = billTypeSelect && billTypeSelect.dataset.carry === 'true'
+                    ? '&billType=' + encodeURIComponent(billTypeSelect.value) : '';
+                let url = '${pageContext.servletContext.contextPath}/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&billRegion=BC&xml_provider=' + encodeURIComponent(this.value) + carriedBillType;
 
                 jQuery("#billingPatientInfoWrapper").load(url + " #billingPatientInfo", function () {
                     // re-bind all the javascript. The reloaded bill type is already the server's answer for this
@@ -1064,7 +1073,12 @@
                     // if the selected billing type is private, then change the billing type to private. Not after a
                     // physician reload: the server chose the bill type then, and kept one the page carried.
                     if (selectedValue === 'PRI' && origin !== 'physicianReload') {
-                        jQuery("#xml_billtype").val('Pri');
+                        let billTypeSelect = document.getElementById('xml_billtype');
+                        if (billTypeSelect && billTypeSelect.value !== 'Pri') {
+                            // Private because of the form, not chosen: the next physician's reload drops it.
+                            billTypeSelect.value = 'Pri';
+                            billTypeSelect.dataset.carry = 'false';
+                        }
                     }
                     getDxInformation();
                     bindDxJSONEvents();
@@ -1544,9 +1558,20 @@
                                         <div class="mb-3">
 
                                             <label for="xml_billtype"><fmt:message key="billing.billingtype"/></label>
+                                            <%
+                                                String formBillType = thisForm.getXml_billtype();
+                                                // data-carry: the physician reload sends this type back (see the
+                                                // #xml_provider handler). A type handed over, resumed or carried is
+                                                // kept; Private from the physician's default is not (a WCB hand-off
+                                                // shown over that default is), and MSP, the resting value, needs no
+                                                // carrying. Choosing a type sets it.
+                                                boolean carryBillType = formBillType != null && !formBillType.isBlank()
+                                                        && !"MSP".equals(formBillType)
+                                                        && !(billTypeFromPhysicianDefault && "Pri".equals(formBillType));
+                                            %>
                                             <select class="form-select" id="xml_billtype"
-                                                         name="xml_billtype" onchange="CheckType();gotoPrivate();">
-                                                <% String formBillType = thisForm.getXml_billtype(); %>
+                                                         name="xml_billtype" data-carry="<%= SafeEncode.forHtmlAttribute(String.valueOf(carryBillType)) %>"
+                                                         onchange="this.dataset.carry = 'true';CheckType();gotoPrivate();">
                                                 <option value="MSP" <%= "MSP".equals(formBillType) ? "selected" : "" %>>Bill MSP</option>
                                                 <option value="WCB" <%= "WCB".equals(formBillType) ? "selected" : "" %>>Bill WCB</option>
                                                 <option value="ICBC" <%= "ICBC".equals(formBillType) ? "selected" : "" %>>Bill ICBC</option>

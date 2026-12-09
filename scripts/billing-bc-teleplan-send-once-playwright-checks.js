@@ -18,10 +18,11 @@
  *    window never saw the warning, and the other batch's Send uploads the same file);
  *  - Send again asks first, and a dismissed question posts nothing;
  *  - while one window's Send again is uploading (the broker holds the reply), that upload is already
- *    recorded in the database, not ended; the other window's Send again of the other batch is refused at once
- *    without logging in, and the page it returns shows both batches' upload as under way with no Send at all
- *    (CodeRabbit on #7019: Send again is offered only once an upload has ended); the first then marks both
- *    batches sent;
+ *    recorded in the database for both batches, not ended; a page opened meanwhile shows the upload as under
+ *    way beside both batches, with no warning, Send or Send again (its outcome is not unknown yet); the other
+ *    window's Send again of the other batch is refused at once without logging in, and the page it returns shows
+ *    the same (CodeRabbit on #7019: Send again is offered only once an upload has ended); the first then marks
+ *    both batches sent;
  *  - the page then shows both batches Sent, with no warning and no upload record left.
  * Needs TELEPLAN_FAKE_BROKER_PORT: the broker listens on 127.0.0.1 at that port, and the server's
  * TELEPLAN_URL must be http://127.0.0.1:<port>/TeleplanBroker (SKIP without the variable; FAIL when the
@@ -54,10 +55,10 @@ const MESSAGE = {
   login: 'CARLOS could not log in to Teleplan, so nothing was sent.',
   unknown: 'CARLOS could not confirm that Teleplan received this batch',
   earlier: 'CARLOS could not confirm an earlier upload of this batch, so this Send sent nothing.',
-  busy: 'This Send did not start, so nothing was sent to Teleplan.',
+  busy: 'Another Send of this batch, or of a batch sharing its claim file, is still under way, so this one sent nothing.',
 };
 /** Beside a batch whose upload may still be on its way, in place of any Send. */
-const UNDER_WAY = 'Upload under way.';
+const UNDER_WAY = 'Being sent to Teleplan now.';
 
 /** The step labels; one place, so the script and the manifest agree. */
 const STEP = {
@@ -66,7 +67,7 @@ const STEP = {
   unknown: 'an upload with no reply leaves both batches of the claim file unsent, says to check with MSP, keeps the ended upload in the database and shows the warning with Send again beside each',
   stale: 'the other batch\'s Send from the window opened before that upload uploads nothing and says an earlier upload is unconfirmed',
   dismissed: 'Send again asks first, and a dismissed question posts nothing',
-  busy: 'while one window\'s Send again uploads, already recorded, the other batch\'s Send again is refused at once and shows the upload under way with no Send; the first marks both batches sent',
+  busy: 'while one window\'s Send again uploads, already recorded and shown as under way with no Send, the other batch\'s Send again is refused at once and shows the same; the first marks both batches sent',
   sent: 'the page then shows both batches Sent, with no warning and no upload record left',
 };
 
@@ -373,6 +374,25 @@ async function workflow(s) {
         && during[2].value.split('@')[0] === during[3].value.split('@')[0]
         && during[2].value.split('@')[0] !== during[0].value.split('@')[0],
     `The upload on its way is not recorded in the database for each batch: ${JSON.stringify(during)}`);
+
+    // A page opened meanwhile shows the upload under way beside both batches: its outcome is not unknown yet, so
+    // no warning to check with MSP, and no Send or Send again (before, the record on its way read as an unconfirmed
+    // upload and offered Send again).
+    const third = await s.context.newPage();
+    try {
+      await openPage(third);
+      for (const other of [false, true]) {
+        h.assert(await underWay(third, other).count() === 1
+            && (await underWay(third, other).innerText()).includes(UNDER_WAY),
+          'A page opened during the upload does not show it under way beside each batch of the claim file');
+        h.assert(await warning(third, other).count() === 0 && await sendAgainLink(third, other).count() === 0
+            && await sendLink(third, other).count() === 0,
+          'A page opened during the upload shows the unconfirmed-upload warning, Send or Send again');
+      }
+    } finally {
+      await third.close().catch(() => {});
+    }
+    h.assert(broker.logins === 3 && broker.uploads === 2, `Opening the page reached Teleplan (${counts()})`);
 
     // The first window's Send again of the other batch, meanwhile, is refused at once and does not log in; the
     // page it returns shows the upload under way beside both batches and offers no Send at all.

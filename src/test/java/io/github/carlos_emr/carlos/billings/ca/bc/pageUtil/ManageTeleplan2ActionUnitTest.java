@@ -433,25 +433,33 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * The send service throws when it cannot start (another Send of the batch holds its lock, the database is
-     * unavailable): nothing went to Teleplan. Thrown after the upload started, it comes from settling the upload (the
-     * commit that marks the batch sent), so Teleplan may hold the claims and the user must check before resending.
+     * The send service throws when it cannot start: another Send of the batch holds it ({@code busy}), or anything
+     * else, such as the database being unavailable ({@code broken}); either way nothing went to Teleplan, and only the
+     * first is a reason to wait for another Send. Thrown after the upload started ({@code settling}), it comes from
+     * settling the upload (the commit that marks the batch sent), so Teleplan may hold the claims and the user must
+     * check before resending.
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "false | This Send did not start, so nothing was sent to Teleplan. Another Send of this batch, or of a batch sharing its claim file, may still be under way: wait for it to finish, then open the Teleplan submission page again, where the batch shows as sent or with a warning beside it. If no other Send was running, or this keeps happening, ask your CARLOS administrator to check the server's connection to its database.",
-            "true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice."
+            "busy     | Another Send of this batch, or of a batch sharing its claim file, is still under way, so this one sent nothing. Wait for it to finish, then open the Teleplan submission page again: the batch will show as sent or, if CARLOS could not confirm that upload, with a warning beside it.",
+            "broken   | CARLOS could not start sending this batch, so nothing was sent to Teleplan. The batch is still shown as not sent and can be sent again. If this keeps happening, ask your CARLOS administrator to check the server log.",
+            "settling | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice."
     })
     @DisplayName("should tell the user whether anything may have been sent when the send fails")
-    void shouldSayWhetherAnythingWasSent_whenTheSendServiceThrows(boolean uploadStarted, String message,
+    void shouldSayWhetherAnythingWasSent_whenTheSendServiceThrows(String failure, String message,
             @TempDir Path homeDir) throws Exception {
+        boolean uploadStarted = "settling".equals(failure);
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
         when(sender.sendOnce(eq(7), any(), any())).thenAnswer(invocation -> {
-            if (uploadStarted) {
-                invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
-                throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
+            switch (failure) {
+                case "busy" -> throw new TeleplanBatchSendService.BatchBusyException(
+                        new jakarta.persistence.PessimisticLockException("synthetic lock held"));
+                case "broken" -> throw new jakarta.persistence.PersistenceException("synthetic: database unavailable");
+                default -> {
+                    invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
+                    throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
+                }
             }
-            throw new jakarta.persistence.LockTimeoutException("synthetic lock wait timeout");
         });
 
         assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");

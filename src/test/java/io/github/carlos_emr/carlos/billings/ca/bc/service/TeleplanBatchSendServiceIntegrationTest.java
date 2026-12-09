@@ -173,7 +173,9 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
                 } catch (TimeoutException waited) {
                     throw new AssertionError("the second Send waited for the first instead of being refused", waited);
                 } catch (ExecutionException refused) {
-                    assertThat(refused.getCause()).isInstanceOf(RuntimeException.class);
+                    // Refused as busy, so the page tells the user to wait for the other Send; any other failure
+                    // would tell them nothing was sent and the batch can be sent again.
+                    assertThat(refused.getCause()).isInstanceOf(TeleplanBatchSendService.BatchBusyException.class);
                 }
             } finally {
                 teleplanAnswers.countDown();

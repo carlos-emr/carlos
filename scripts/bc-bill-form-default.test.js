@@ -49,9 +49,27 @@ test('a bill type the page carries wins over a physician\'s PRI default; MSP doe
   assert.match(src, /boolean billTypeChosen = frmType != null && !frmType\.isBlank\(\) && !"MSP"\.equals\(frmType\);/);
   assert.ok(src.indexOf('String frmType = request.getParameter("billType");') < src.indexOf('boolean billTypeChosen'),
     'the carried bill type is read before the PRI default');
-  // The physician reload carries the bill type shown and tells the form change it came from the reload.
-  assert.match(src, /&billType=' \+ encodeURIComponent\(jQuery\('#xml_billtype'\)\.val\(\) \|\| ''\)/);
+  // The physician reload carries the bill type the page marks as carried and tells the form change it came from
+  // the reload.
+  assert.match(src, /let carriedBillType = billTypeSelect && billTypeSelect\.dataset\.carry === 'true'\s*\? '&billType=' \+ encodeURIComponent\(billTypeSelect\.value\) : '';/);
+  assert.match(src, /&xml_provider=' \+ encodeURIComponent\(this\.value\) \+ carriedBillType;/);
   assert.match(src, /jQuery\("#selectBillingForm"\)\.trigger\('change', \['physicianReload'\]\);/);
   assert.match(src, /on\('change', "#selectBillingForm", function \(event, origin\)/);
-  assert.match(src, /if \(selectedValue === 'PRI' && origin !== 'physicianReload'\) \{\s*jQuery\("#xml_billtype"\)\.val\('Pri'\);/);
+  assert.match(src, /if \(selectedValue === 'PRI' && origin !== 'physicianReload'\) \{/);
+});
+
+test('a Private type the page set itself is not carried to the next physician', () => {
+  // A new MSP bill turns Private when a physician whose default form is PRI is chosen. Carrying that Private to the
+  // next physician's reload made the server keep it as if the user had chosen it: choosing the right physician, one
+  // who bills MSP, then left the bill Private. Only a type the user chose, handed over or resumed is carried.
+  const src = fs.readFileSync(PAGE, 'utf8');
+  assert.match(src, /bean\.setBillType\("Pri"\);\s*billTypeFromPhysicianDefault = true;/);
+  assert.match(src, /boolean carryBillType = formBillType != null && !formBillType\.isBlank\(\)\s*&& !"MSP"\.equals\(formBillType\)\s*&& !\(billTypeFromPhysicianDefault && "Pri"\.equals\(formBillType\)\);/);
+  assert.ok(src.indexOf('thisForm.setXml_billtype(wcbBillSeed.getXml_billtype());') < src.indexOf('boolean carryBillType'),
+    'the carried flag is decided before the WCB hand-off sets the bill type');
+  // The bill type list renders the flag, and choosing a type marks it as chosen.
+  assert.match(src, /id="xml_billtype"\s*name="xml_billtype" data-carry="<%= SafeEncode\.forHtmlAttribute\(String\.valueOf\(carryBillType\)\) %>"\s*onchange="this\.dataset\.carry = 'true';CheckType\(\);gotoPrivate\(\);"/);
+  // Private set because the PRI form was chosen from the form list is not carried either; a Private the user chose
+  // first (the list's gotoPrivate opens the PRI form) stays carried.
+  assert.match(src, /if \(billTypeSelect && billTypeSelect\.value !== 'Pri'\) \{[^}]*billTypeSelect\.value = 'Pri';\s*billTypeSelect\.dataset\.carry = 'false';/);
 });

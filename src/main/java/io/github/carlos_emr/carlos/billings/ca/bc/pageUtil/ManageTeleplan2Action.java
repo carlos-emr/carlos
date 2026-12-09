@@ -461,7 +461,8 @@ public class ManageTeleplan2Action extends ActionSupport {
      *
      * <p>{@link TeleplanBatchSendService#sendOnce} holds the batch locked from its status check until it is marked
      * sent, and a second Send of the batch (a double click, another window) is refused at once rather than queued
-     * behind the first: it uploads nothing and the page asks the user to wait for the other Send's message. Logging
+     * behind the first ({@link TeleplanBatchSendService.BatchBusyException}): it uploads nothing and the page asks the
+     * user to wait for the other Send's message. Logging
      * in to Teleplan happens inside that lock, so a second Send cannot wait on the login while the first uploads and
      * then upload again. A Send after the first has finished is told the batch was already sent. Every outcome
      * returns to the submission page with a message, and a batch whose upload may have reached Teleplan without a
@@ -471,7 +472,9 @@ public class ManageTeleplan2Action extends ActionSupport {
      * upload may still be on its way. A Send holds every batch that names the same claim file, since the whole file
      * is uploaded. A batch whose claim file
      * cannot be read, or whose upload never reached Teleplan (the login failed, or Teleplan could not be reached), is
-     * not sent, and the page says so rather than asking the user to check with MSP.</p>
+     * not sent, and the page says so rather than asking the user to check with MSP. So is a Send that could not start
+     * for any reason but another Send of the batch (the database unavailable, say): the page says nothing was sent,
+     * not that another Send is under way.</p>
      */
     public String sendFile() {
         log.debug("sendFile Start");
@@ -516,19 +519,24 @@ public class ManageTeleplan2Action extends ActionSupport {
         try {
             sent = sender.sendOnce(batchId, parseAttempt(request.getParameter("reconciledAttempt")),
                     loginAndUpload(f, loginFailed, uploadStarted));
+        } catch (TeleplanBatchSendService.BatchBusyException e) {
+            // Another Send holds the batch or another batch naming its claim file (a double click, another window):
+            // nothing went to Teleplan, and the other Send's page says what happened to the file.
+            log.info("Teleplan send refused: another Send of the batch or its claim file holds it");
+            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
         } catch (RuntimeException e) {
-            // Thrown before the upload: the batch's lock could not be had (another Send of it still running, or the
-            // database unavailable) and nothing went to Teleplan. Thrown after it: settling the upload failed (the
-            // commit that marks the batch sent, say), so Teleplan may hold the claims while the batch still reads
-            // unsent. The upload's record was committed before it started and stays, so the page warns beside the
-            // batch and refuses a plain Send of it.
+            // Thrown before the upload: the send could not start (the database unavailable, say) and nothing went to
+            // Teleplan; no other Send is involved, so the page does not tell the user to wait for one. Thrown after
+            // it: settling the upload failed (the commit that marks the batch sent, say), so Teleplan may hold the
+            // claims while the batch still reads unsent. The upload's record was committed before it started and
+            // stays, so the page warns beside the batch and refuses a plain Send of it.
             log.warn("Teleplan send did not finish (upload started: {}): {}", uploadStarted.get(),
                     LogSafe.exceptionTrace(e));
             if (uploadStarted.get()) {
                 endUnsettledUploads(sender, batchId);
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
             }
-            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
+            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendFailedBeforeUpload");
         }
         if (log.isDebugEnabled()) {
             log.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));

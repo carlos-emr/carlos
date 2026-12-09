@@ -222,8 +222,12 @@ async function workflow(s) {
     const before = [queueRow(patient), queueRow(ids.other)];
     await generateFor(day, false);
     await batch.getByText('were already billed for this service code on this service date').waitFor({ timeout: 15000 });
-    h.assert((await batch.locator('body').innerText()).includes('Nothing in this batch was billed'),
+    const refusal = await batch.locator('body').innerText();
+    h.assert(refusal.includes('Nothing in this batch was billed'),
       'The refusal does not say that nothing in the batch was billed');
+    // Both ticked rows were billed before, and the refusal names both by their place, never by patient.
+    h.assert(refusal.includes('Selected rows already billed: 1, 2 (of 2 selected).'),
+      `The refusal does not name the rows to untick: ${refusal.slice(0, 300)}`);
     h.assert(claimCount() === '4', `Generating an already-billed day (${day}) created claims (${claimCount()} in all)`);
     h.assert(queueRow(patient) === before[0] && queueRow(ids.other) === before[1], 'The refused batch changed the queue rows');
   }

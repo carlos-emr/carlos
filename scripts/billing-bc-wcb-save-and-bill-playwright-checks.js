@@ -26,6 +26,8 @@
  *   3. Choosing a physician whose default billing form is PRI keeps Bill WCB; the private form opens.
  *   4. Continue (warnings ignored) reaches the review listing the WCB service code.
  *   5. On a new bill form left at Bill MSP, choosing that physician makes the bill Private.
+ *   6. Choosing the first physician again, who bills MSP, makes that bill MSP again: a Private type the
+ *      page set from a physician's default is not carried to the next physician.
  *
  * Fixtures: two owned billing physicians (bc.createBillingPhysician), the second with its own
  * default_billing_form property set to PRI. Cleanup deletes the patient's wcb rows and any BC billing
@@ -181,6 +183,14 @@ async function workflow(s) {
     const billType = await page.locator('#xml_billtype').inputValue();
     h.assert(billType === 'Pri', `Choosing a physician who bills privately left an MSP bill as ${billType}, not Private`);
     h.assert(await page.locator('#selectBillingForm').inputValue() === 'PRI', 'The physician\'s private billing form did not open');
+  });
+
+  await s.step('choosing a physician who bills MSP after one who bills privately makes the bill MSP again', async () => {
+    await bc.changeBillFormSelect(page, '#xml_provider', physician.providerNo, 2, 'choosing the physician who bills MSP');
+    h.assert(await page.locator('#selectBillingForm').inputValue() !== 'PRI',
+      'The physician\'s own billing form did not replace the private one');
+    const billType = await page.locator('#xml_billtype').inputValue();
+    h.assert(billType === 'MSP', `Choosing a physician who bills MSP left the bill as ${billType}, not Bill MSP`);
     await page.close();
   });
 }

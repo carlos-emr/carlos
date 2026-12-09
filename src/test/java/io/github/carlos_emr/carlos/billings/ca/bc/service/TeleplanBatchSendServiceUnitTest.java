@@ -13,6 +13,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.io.IOException;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
@@ -30,6 +32,9 @@ import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendServi
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.SendResult;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.PessimisticLockException;
 import org.hibernate.Timeouts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,7 +42,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -349,6 +357,54 @@ class TeleplanBatchSendServiceUnitTest {
     }
 
     @Test
+    @DisplayName("a batch another Send holds is refused as busy, before anything is recorded or uploaded")
+    void shouldRefuseAsBusy_whenAnotherSendHoldsTheBatch() {
+        when(entityManager.find(BillActivity.class, 7, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
+                .thenThrow(new PessimisticLockException("synthetic lock held"));
+
+        assertThatThrownBy(() -> service.sendOnce(7, null, replying("SUCCESS", null)))
+                .isInstanceOf(TeleplanBatchSendService.BatchBusyException.class)
+                .hasCauseInstanceOf(PessimisticLockException.class);
+        assertThat(uploads).hasValue(0);
+        assertThat(records.rows).isEmpty();
+    }
+
+    @Test
+    @DisplayName("any other failure to read the batch is thrown as it is, not as busy")
+    void shouldThrowTheFailureAsItIs_whenTheBatchCannotBeRead() {
+        PersistenceException unavailable = new PersistenceException("synthetic: database unavailable");
+        when(entityManager.find(BillActivity.class, 7, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
+                .thenThrow(unavailable);
+
+        assertThatThrownBy(() -> service.sendOnce(7, null, replying("SUCCESS", null))).isSameAs(unavailable);
+        assertThat(uploads).hasValue(0);
+        assertThat(records.rows).isEmpty();
+    }
+
+    static Stream<Arguments> lockFailures() {
+        SQLException nowait = new SQLException("synthetic lock wait timeout", "HY000", 1205);
+        return Stream.of(
+                Arguments.of(new PessimisticLockException("synthetic"), true),
+                Arguments.of(new LockTimeoutException("synthetic"), true),
+                Arguments.of(new PersistenceException(
+                        new org.hibernate.PessimisticLockException("synthetic", nowait, "select")), true),
+                Arguments.of(new org.hibernate.exception.LockTimeoutException("synthetic", nowait, "select"), true),
+                Arguments.of(new CannotAcquireLockException("synthetic"), true),
+                Arguments.of(new PersistenceException("synthetic", nowait), false),
+                Arguments.of(new IllegalStateException("synthetic"), false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("lockFailures")
+    @DisplayName("only a lock failure, however it is wrapped, counts as another Send holding the batch")
+    void shouldTellALockConflict_fromOtherFailures(RuntimeException failure, boolean conflict) {
+        assertThat(TeleplanBatchSendService.isLockConflict(failure)).isEqualTo(conflict);
+    }
+
+
+
+
+    @Test
     @DisplayName("the send runs in one transaction, so the lock is held until the batch is marked sent")
     void shouldRunInOneTransaction_forTheWholeSend() throws Exception {
         assertThat(TeleplanBatchSendService.class.getMethod("sendOnce", int.class, Long.class,
@@ -537,13 +593,14 @@ class TeleplanBatchSendServiceUnitTest {
         }
 
         @Test
-        @DisplayName("a batch naming the file held by another Send stops this Send before anything is recorded")
+        @DisplayName("a batch naming the file held by another Send is refused as busy before anything is recorded")
         void shouldUploadNothing_whenAnotherBatchNamingTheFileIsHeld() {
             when(entityManager.find(BillActivity.class, 9, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
-                    .thenThrow(new jakarta.persistence.PessimisticLockException("synthetic: held by another Send"));
+                    .thenThrow(new PessimisticLockException("synthetic: held by another Send"));
 
             assertThatThrownBy(() -> service.sendOnce(7, null, replying("SUCCESS", null)))
-                    .isInstanceOf(jakarta.persistence.PessimisticLockException.class);
+                    .isInstanceOf(TeleplanBatchSendService.BatchBusyException.class)
+                    .hasCauseInstanceOf(PessimisticLockException.class);
             assertThat(uploads).hasValue(0);
             assertThat(records.rows).isEmpty();
             assertThat(batch.getStatus()).isEqualTo("A");

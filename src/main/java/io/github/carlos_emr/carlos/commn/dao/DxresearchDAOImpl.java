@@ -64,6 +64,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @SuppressWarnings("unchecked")
 public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements DxresearchDAO {
 
+    /** Ids per DELETE in {@link #removeAllAssociationEntries()}, well within any statement parameter limit. */
+    private static final int ASSOCIATION_DELETE_CHUNK = 1000;
+
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportReceiptColumns() {
@@ -452,12 +455,25 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
         return diagnosis.getId();
     }
 
+    /**
+     * Deletes the registry entries an issue association added ({@code association = 1}).
+     *
+     * <p>The rows are found by a plain read and deleted by primary key, in chunks. {@code association} has no index,
+     * so a DELETE that filters on it scans the table and, on MariaDB's default REPEATABLE READ, locks every row of
+     * {@code dxresearch} until the caller's transaction ends: while the association rebuild ran, every diagnosis
+     * saved from a chart waited on it. Deleting by key locks only the rows deleted. The {@code association}
+     * condition is kept on the delete, so a row changed since the read is left alone.</p>
+     */
     public void removeAllAssociationEntries() {
         // association is a numeric flag: Hibernate 6+ refuses to compare it with the text '1'.
-        String hql = "DELETE from Dxresearch dx WHERE dx.association=1";
-        Query query = entityManager.createQuery(hql);
-
-        query.executeUpdate();
+        List<Integer> ids = entityManager.createQuery(
+                "select dx.dxresearchNo from Dxresearch dx where dx.association = 1", Integer.class).getResultList();
+        for (int from = 0; from < ids.size(); from += ASSOCIATION_DELETE_CHUNK) {
+            List<Integer> chunk = ids.subList(from, Math.min(ids.size(), from + ASSOCIATION_DELETE_CHUNK));
+            entityManager.createQuery("delete from Dxresearch dx where dx.dxresearchNo in (:ids) and dx.association = 1")
+                    .setParameter("ids", chunk)
+                    .executeUpdate();
+        }
     }
 
     @SuppressWarnings("unchecked")

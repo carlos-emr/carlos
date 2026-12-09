@@ -25,11 +25,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,14 +76,53 @@ public class BatchBillingSubmissionService {
 
     /**
      * A selected row was already billed on the submitted service date. Nothing in the batch is billed:
-     * the exception rolls the transaction back. The message names the row by its place in the
-     * submission only, never by patient or fee code.
+     * the exception rolls the transaction back. The message names the rows by their place in the
+     * submission only, never by patient or fee code; {@link #rowNumbers()} gives the same places for
+     * the page, so the user can untick those rows.
      */
     public static class AlreadyBilledException extends BillingValidationException {
         private static final long serialVersionUID = 1L;
 
+        private final List<Integer> rowNumbers;
+        private final int rowCount;
+
         public AlreadyBilledException(String message) {
             super(message);
+            this.rowNumbers = List.of();
+            this.rowCount = 0;
+        }
+
+        /**
+         * @param rowNumbers the refused rows' places in the submission, counted from 1, in order
+         * @param rowCount   how many rows the submission had
+         */
+        public AlreadyBilledException(List<Integer> rowNumbers, int rowCount) {
+            super(describe(rowNumbers, rowCount));
+            this.rowNumbers = List.copyOf(rowNumbers);
+            this.rowCount = rowCount;
+        }
+
+        /** The refused rows' places in the submission, counted from 1; empty when not known. */
+        public List<Integer> rowNumbers() {
+            return rowNumbers;
+        }
+
+        /** How many rows the submission had; 0 when not known. */
+        public int rowCount() {
+            return rowCount;
+        }
+
+        private static String describe(List<Integer> rowNumbers, int rowCount) {
+            StringBuilder rowList = new StringBuilder();
+            for (Integer rowNumber : rowNumbers) {
+                if (!rowList.isEmpty()) {
+                    rowList.append(", ");
+                }
+                rowList.append(rowNumber);
+            }
+            return rowNumbers.size() == 1
+                    ? "Batch billing row " + rowList + " of " + rowCount + " was already billed on this service date"
+                    : "Batch billing rows " + rowList + " of " + rowCount + " were already billed on this service date";
         }
     }
 
@@ -117,15 +159,23 @@ public class BatchBillingSubmissionService {
             return new SubmitResult(0, failures);
         }
         LocalDate serviceDay = toLocalDate(billingDate);
-        int submitted = 0;
+        // Every refused row is found before anything is billed, so the refusal names all of them, not only
+        // the first: the user unticks them and generates the batch once more. A batch entry selected twice is
+        // billed by its first appearance, so a later appearance is refused with the rows billed before.
+        List<Integer> alreadyBilled = new ArrayList<>();
+        Set<BatchBilling> selected = Collections.newSetFromMap(new IdentityHashMap<>());
         for (int index = 0; index < rows.size(); index++) {
             Row row = rows.get(index);
-            BatchBilling batchBilling = locked.get(row);
-            if (isSameServiceDay(batchBilling.getLastBilledDate(), serviceDay)
-                    || billingOnItemDao.hasActiveBillForServiceDate(row.demographicNo(), row.serviceCode(), serviceDay)) {
-                throw new AlreadyBilledException("Batch billing row " + (index + 1) + " of " + rows.size()
-                        + " was already billed on this service date");
+            if (!selected.add(locked.get(row)) || isAlreadyBilled(row, locked, serviceDay)) {
+                alreadyBilled.add(index + 1);
             }
+        }
+        if (!alreadyBilled.isEmpty()) {
+            throw new AlreadyBilledException(alreadyBilled, rows.size());
+        }
+        int submitted = 0;
+        for (Row row : rows) {
+            BatchBilling batchBilling = locked.get(row);
             String total = headerCreationService.createBill(row.providerNo(), row.demographicNo(),
                     row.serviceCode(), row.dxCode(), clinicView, billingDate, currentUser);
             batchBilling.setBillingAmount(total);
@@ -144,7 +194,7 @@ public class BatchBillingSubmissionService {
     /**
      * Locks every selected batch row, in patient-then-fee-code order, before anything else is read.
      * A row selected twice in one submission is locked once and maps to the same entity, so its second
-     * appearance is refused by the same-day check after the first is billed.
+     * appearance is refused before anything is billed.
      */
     private Map<Row, BatchBilling> lockSelectedRows(List<Row> rows) {
         List<Row> ordered = new ArrayList<>(rows);
@@ -162,6 +212,12 @@ public class BatchBillingSubmissionService {
             locked.put(row, batchBillingList.get(0));
         }
         return locked;
+    }
+
+    /** Whether {@code row} was already billed on {@code serviceDay}: by its batch entry, or by a claim. */
+    private boolean isAlreadyBilled(Row row, Map<Row, BatchBilling> locked, LocalDate serviceDay) {
+        return isSameServiceDay(locked.get(row).getLastBilledDate(), serviceDay)
+                || billingOnItemDao.hasActiveBillForServiceDate(row.demographicNo(), row.serviceCode(), serviceDay);
     }
 
     /**

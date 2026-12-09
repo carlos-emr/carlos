@@ -34,9 +34,12 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.PessimisticLockException;
 import org.apache.logging.log4j.Logger;
 import org.hibernate.Timeouts;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -172,6 +175,20 @@ public class TeleplanBatchSendService {
     }
 
     /**
+     * Thrown by {@link TeleplanBatchSendService#sendOnce} when another Send holds the batch, or another batch naming
+     * its claim file: nothing was uploaded, and the other Send's own page reports what happened to the file. Any other
+     * failure before the upload (the database unavailable, say) is thrown as it is, so the page does not blame a Send
+     * that is not there.
+     */
+    public static final class BatchBusyException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public BatchBusyException(Throwable cause) {
+            super("Another Send of this Teleplan batch or claim file holds it", cause);
+        }
+    }
+
+    /**
      * The result of one Send.
      *
      * @param outcome what happened
@@ -199,8 +216,9 @@ public class TeleplanBatchSendService {
      *
      * <p>The row locks are taken before any status is read and released when this transaction ends: the batch's
      * first, then the other batches naming its claim file, lowest id first. They are taken without waiting: a call
-     * while another Send holds any of them fails at once. A failure before {@code upload} is called (a batch held by
-     * another Send, the database unavailable) is thrown, and nothing was uploaded. A failure of the upload itself is
+     * while another Send holds any of them fails at once with {@link BatchBusyException}. Any other failure before
+     * {@code upload} is called (the database unavailable, say) is thrown as it is; in both cases nothing was
+     * uploaded. A failure of the upload itself is
      * never thrown: it is {@link Outcome#NOT_SENT} when the upload says nothing reached Teleplan
      * ({@link TeleplanNotSentException}), and {@link Outcome#OUTCOME_UNKNOWN} otherwise, because the request may have
      * reached Teleplan. An exception thrown once the upload started comes from settling it (removing its records,
@@ -219,6 +237,8 @@ public class TeleplanBatchSendService {
      *        again, or {@code null} for a plain Send
      * @param upload sends the claim file; called at most once, and only for an unsent batch
      * @return what happened; never {@code null}
+     * @throws BatchBusyException when another Send holds the batch or another batch naming its claim file; nothing was
+     *         uploaded
      */
     @Transactional
     public SendResult sendOnce(int batchId, Long reconciledAttempt, BatchUpload upload) {
@@ -320,8 +340,32 @@ public class TeleplanBatchSendService {
         records.markEnded(unmarked, Instant.now());
     }
 
+    /** The batch, locked without waiting; {@link BatchBusyException} when another transaction holds it. */
     private BillActivity lock(int batchId) {
-        return entityManager.find(BillActivity.class, batchId, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
+        try {
+            return entityManager.find(BillActivity.class, batchId, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
+        } catch (RuntimeException e) {
+            if (isLockConflict(e)) {
+                throw new BatchBusyException(e);
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Whether {@code e} says the row lock is held by another transaction. Hibernate reports a refused
+     * {@code for update nowait} as a pessimistic lock failure or a lock timeout, depending on the database and its
+     * error code; Spring's translation of either is accepted too, should this ever be called through it.
+     */
+    static boolean isLockConflict(Throwable e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof PessimisticLockException || cause instanceof LockTimeoutException
+                    || cause instanceof org.hibernate.PessimisticLockException
+                    || cause instanceof PessimisticLockingFailureException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

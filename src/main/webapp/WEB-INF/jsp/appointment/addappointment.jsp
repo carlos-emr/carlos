@@ -1426,7 +1426,7 @@ Ontario, Canada
                                     String postedType = StringUtils.trimToEmpty(request.getParameter("type"));
                                     boolean postedTypeListed = postedType.isEmpty();
                                     for (AppointmentType listed : types) {
-                                        postedTypeListed |= listed.getName().equalsIgnoreCase(postedType);
+                                        postedTypeListed |= postedType.equalsIgnoreCase(listed.getName());
                                     }
                                     if (!postedTypeListed) {
                                 %>
@@ -1440,7 +1440,7 @@ Ontario, Canada
                                             data-loc="<carlos:encode value='<%= types.get(j).getLocation() %>' context="htmlAttribute"/>"
                                             data-notes="<carlos:encode value='<%= types.get(j).getNotes() %>' context="htmlAttribute"/>"
                                             data-resources="<carlos:encode value='<%= types.get(j).getResources() %>' context="htmlAttribute"/>"
-                                            <% if (types.get(j).getName().equalsIgnoreCase(postedType)) { %>selected<% } %>>
+                                            <% if (postedType.equalsIgnoreCase(types.get(j).getName())) { %>selected<% } %>>
                                         <carlos:encode value='<%= types.get(j).getName() %>' context="html"/>
                                     </option>
                                 <% } %>

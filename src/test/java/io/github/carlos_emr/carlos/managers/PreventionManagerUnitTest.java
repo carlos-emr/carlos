@@ -760,62 +760,68 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
                 }
                 return List.of(itemsProp);
             });
-            ExecutorService otherRequest = Executors.newSingleThreadExecutor();
+            ExecutorService requests = Executors.newFixedThreadPool(2);
             try {
-                Future<Boolean> stalledRead = otherRequest.submit(() -> preventionManager.isPrevDisabled("Flu"));
+                Future<Boolean> stalledRead = requests.submit(() -> preventionManager.isPrevDisabled("Flu"));
                 assertThat(firstReadStarted.await(10, TimeUnit.SECONDS)).isTrue();
 
                 // When: a second request asks while the first is still reading
-                boolean answeredMeanwhile = preventionManager.isPrevDisabled("Flu");
+                Future<Boolean> askedMeanwhile = requests.submit(() -> preventionManager.isPrevDisabled("Flu"));
                 releaseFirstRead.countDown();
 
                 // Then: both see Flu's stop sign as hidden
-                assertThat(answeredMeanwhile).isTrue();
+                assertThat(askedMeanwhile.get(10, TimeUnit.SECONDS)).isTrue();
                 assertThat(stalledRead.get(10, TimeUnit.SECONDS)).isTrue();
             } finally {
                 releaseFirstRead.countDown();
-                otherRequest.shutdownNow();
+                requests.shutdownNow();
             }
         }
 
         @Test
-        @DisplayName("should keep the newer stop signs when an older read of the setting finishes after it (#6894)")
-        void shouldKeepNewerStopSigns_whenAnOlderReadFinishesLast() throws Exception {
-            // Given: the first read stalls with the setting as it was; a later read sees it changed
+        @DisplayName("should publish the setting read last when two day sheets read it at once (#6894)")
+        void shouldPublishTheSettingReadLast_whenTwoReadsOverlap() throws Exception {
+            // Given: the first read stalls inside the database call with the setting as it was
             Property before = new Property();
             before.setName("hide_prevention_stop_signs");
             before.setValue("[Flu]");
             Property after = new Property();
             after.setName("hide_prevention_stop_signs");
             after.setValue("[Td]");
-            CountDownLatch olderReadStarted = new CountDownLatch(1);
-            CountDownLatch releaseOlderRead = new CountDownLatch(1);
+            CountDownLatch firstReadStarted = new CountDownLatch(1);
+            CountDownLatch releaseFirstRead = new CountDownLatch(1);
             AtomicInteger reads = new AtomicInteger();
             when(mockPropertyDao.findByName("hide_prevention_stop_signs")).thenAnswer(invocation -> {
                 if (reads.incrementAndGet() == 1) {
-                    olderReadStarted.countDown();
-                    releaseOlderRead.await(10, TimeUnit.SECONDS);
+                    firstReadStarted.countDown();
+                    releaseFirstRead.await(10, TimeUnit.SECONDS);
                     return List.of(before);
                 }
                 return List.of(after);
             });
-            ExecutorService otherRequest = Executors.newSingleThreadExecutor();
+            ExecutorService requests = Executors.newFixedThreadPool(2);
             try {
-                Future<Boolean> olderRead = otherRequest.submit(() -> preventionManager.isDisabled());
-                assertThat(olderReadStarted.await(10, TimeUnit.SECONDS)).isTrue();
-                preventionManager.isDisabled();
-                assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
+                Future<Boolean> firstRead = requests.submit(() -> preventionManager.isDisabled());
+                assertThat(firstReadStarted.await(10, TimeUnit.SECONDS)).isTrue();
 
-                // When: the older read finishes last
-                releaseOlderRead.countDown();
-                olderRead.get(10, TimeUnit.SECONDS);
+                // When: a second day sheet reads the setting meanwhile
+                Future<Boolean> secondRead = requests.submit(() -> preventionManager.isDisabled());
 
-                // Then: the changed setting stays published
+                // Then: it does not query the database until the first read has published. Had it queried first
+                // (before a settings change) and published last, the older setting would have stayed published.
+                assertThatThrownBy(() -> secondRead.get(300, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+                assertThat(reads).hasValue(1);
+
+                releaseFirstRead.countDown();
+                firstRead.get(10, TimeUnit.SECONDS);
+                secondRead.get(10, TimeUnit.SECONDS);
+                assertThat(reads).hasValue(2);
                 assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
                 assertThat(preventionManager.isPrevDisabled("Flu")).isFalse();
             } finally {
-                releaseOlderRead.countDown();
-                otherRequest.shutdownNow();
+                releaseFirstRead.countDown();
+                requests.shutdownNow();
             }
         }
 
