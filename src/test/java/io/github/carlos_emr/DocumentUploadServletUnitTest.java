@@ -13,6 +13,8 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -194,6 +196,40 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
 
         assertThat(Files.readString(documentDir.resolve("PA1234.001"), StandardCharsets.UTF_8)).isEqualTo("remittance");
         assertThat(spool).doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should delete the spool and flag the import when the upload cannot be read")
+    void shouldDeleteTheSpoolAndFlagTheImport_whenTheUploadCannotBeRead(boolean readFailsWithIoException)
+            throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Path spool = Files.createFile(tempDir.resolve("spool.tmp"));
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", new byte[0]) {
+            @Override
+            public InputStream getInputStream() throws IOException {
+                if (readFailsWithIoException) {
+                    throw new IOException("synthetic read failure");
+                }
+                throw new IllegalStateException("synthetic read failure");
+            }
+        });
+
+        MockHttpServletResponse response;
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, invocation ->
+                "createSecureTempFile".equals(invocation.getMethod().getName())
+                        ? spool.toFile() : invocation.callRealMethod())) {
+            response = serviceWithDirectories(request, documentDir);
+        }
+
+        assertThat(spool).doesNotExist();
+        try (var stored = Files.list(documentDir)) {
+            assertThat(stored).isEmpty();
+        }
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEmpty();
+        assertThat(request.getAttribute("raImportFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
     }
 
     @Test
