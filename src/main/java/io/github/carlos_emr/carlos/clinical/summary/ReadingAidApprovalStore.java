@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.clinical.summary;
 import io.github.carlos_emr.carlos.commn.model.ReadingAidApproval;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Objects;
@@ -81,8 +80,21 @@ public class ReadingAidApprovalStore {
      * characters of a stored value a caller got right. A missing value is never the same as anything.
      */
     static boolean sameDigest(String stored, String presented) {
-        return stored != null && presented != null
-                && MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), presented.getBytes(StandardCharsets.UTF_8));
+        return stored != null && presented != null && MessageDigest.isEqual(codeUnits(stored), codeUnits(presented));
+    }
+
+    /**
+     * The UTF-16 code units of a string, two bytes each. Unlike {@code getBytes(UTF_8)}, which turns every unpaired surrogate
+     * into '?', this loses nothing, so two strings give the same bytes exactly when {@code equals} says they are equal.
+     */
+    private static byte[] codeUnits(String value) {
+        byte[] bytes = new byte[value.length() * 2];
+        for (int i = 0; i < value.length(); i++) {
+            char unit = value.charAt(i);
+            bytes[2 * i] = (byte) (unit >> 8);
+            bytes[2 * i + 1] = (byte) unit;
+        }
+        return bytes;
     }
 
     /** "apr-" and 24 random characters: opaque, not derived from the reviewer, the document or the time. */
