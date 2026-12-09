@@ -308,7 +308,16 @@ public class MrpRoutingService {
         return isRoutableProvider(mrp) ? mrp : null;
     }
 
-    boolean isRoutableProvider(String providerNo) {
+    /**
+     * Whether a report may be routed to this provider: a real provider number (not the unassigned
+     * {@code 0} or the unclaimed HRM queue) whose provider record is active. Uploaded labs use the
+     * same rule for the providers matched from the message (#7112), so a result is never routed only
+     * to a deactivated provider's inbox, which nobody opens.
+     *
+     * @param providerNo the candidate provider number, may be {@code null}
+     * @return {@code true} when the provider exists and is active
+     */
+    public boolean isRoutableProvider(String providerNo) {
         String candidate = StringUtils.trimToNull(providerNo);
         if (candidate == null || NO_PROVIDER.equals(candidate)
                 || HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO.equals(candidate)) {

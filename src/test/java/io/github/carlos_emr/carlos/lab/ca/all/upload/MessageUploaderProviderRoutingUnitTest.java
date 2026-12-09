@@ -79,6 +79,9 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(DemographicManager.class);
         routing = mock(ProviderLabRouting.class);
         mrpRouting = mock(MrpRoutingService.class);
+        // Matched providers are active unless a test says otherwise; FAKE-INACTIVE-* numbers are not.
+        when(mrpRouting.isRoutableProvider(anyString()))
+                .thenAnswer(call -> !((String) call.getArgument(0)).startsWith("FAKE-INACTIVE"));
     }
 
     private static Set<String> providers(String... providerNos) {
@@ -157,6 +160,37 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
         MessageUploader.routeToProviders("555", providers(), "101", routing, mrpRouting, null);
         verify(routing).route("555", "0", "HL7");
         verifyNoMoreInteractions(routing);
+    }
+
+    @Test
+    @DisplayName("should fall back to the MRP when every matched provider is inactive")
+    void shouldFallBackToMrp_whenEveryMatchedProviderIsInactive() throws Exception {
+        when(mrpRouting.routeUploadedFallbackToMrp("555", "999998")).thenReturn(true);
+
+        MessageUploader.routeToProviders("555", providers("FAKE-INACTIVE-1"), "101", routing, mrpRouting, "999998");
+
+        verify(routing, never()).route("555", "FAKE-INACTIVE-1", "HL7");
+        verify(mrpRouting).routeUploadedFallbackToMrp("555", "999998");
+        verifyNoMoreInteractions(routing);
+    }
+
+    @Test
+    @DisplayName("should route to the unassigned inbox when the only match is inactive and no MRP is routable")
+    void shouldRouteToUnassigned_whenOnlyMatchIsInactiveAndNoPatientMatched() throws Exception {
+        MessageUploader.routeToProviders("555", providers("FAKE-INACTIVE-1"), "0", routing, mrpRouting, null);
+
+        verify(routing).route("555", "0", "HL7");
+        verifyNoMoreInteractions(routing);
+    }
+
+    @Test
+    @DisplayName("should route only to the active providers when active and inactive providers matched")
+    void shouldRouteOnlyToActiveProviders_whenSomeMatchesAreInactive() throws Exception {
+        MessageUploader.routeToProviders("555", providers("FAKE-INACTIVE-1", "201"), "101", routing, mrpRouting, null);
+
+        verify(routing).route("555", "201", "HL7");
+        verifyNoMoreInteractions(routing);
+        verify(mrpRouting, never()).routeUploadedFallbackToMrp(anyString(), any());
     }
 
     private static Hl7TextInfo labelled(String label) {

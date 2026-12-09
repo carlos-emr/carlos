@@ -375,7 +375,9 @@ public final class MessageUploader {
     /**
      * Routes an uploaded HL7 lab to the providers matched from the message.
      *
-     * <p>When nothing in the message matched a provider, the lab goes to the matched patient's
+     * <p>Only active providers count as matched: a provider whose record is inactive never opens
+     * the inbox, so a result routed only to them was seen by nobody (#7112). When nothing in the
+     * message matched an active provider, the lab goes to the matched patient's
      * MRP ({@code altProviderNo}), or to the unassigned inbox ({@code 0}) when no patient matched
      * either. When providers did match and the clinic has Provider Linking Rules on, the lab goes
      * to the MRP as well, so the family physician sees a result a specialist or locum ordered.
@@ -392,14 +394,24 @@ public final class MessageUploader {
     static void routeToProviders(String labId, Set<String> providerNums, String altProviderNo,
                                  ProviderLabRouting routing, MrpRoutingService mrpRouting,
                                  String uploaderProviderNo) throws SQLException {
-        if (!providerNums.isEmpty()) {
-            for (String provider_no : providerNums) {
+        Set<String> activeProviders = new LinkedHashSet<>();
+        for (String providerNo : providerNums) {
+            if (mrpRouting.isRoutableProvider(providerNo)) {
+                activeProviders.add(providerNo);
+            }
+        }
+        if (activeProviders.size() < providerNums.size()) {
+            logger.info("Lab {} matched {} provider(s) who are not active; they are not routed",
+                    LogSafe.sanitize(labId), providerNums.size() - activeProviders.size());
+        }
+        if (!activeProviders.isEmpty()) {
+            for (String provider_no : activeProviders) {
                 routing.route(labId, provider_no, "HL7");
             }
             if (mrpRouting.shouldRouteUploadToMrp(altProviderNo)) {
                 String mrp = altProviderNo.trim();
                 // An MRP who ordered the test was routed above; this is not a linking-rule routing.
-                if (!providerNums.contains(mrp)) {
+                if (!activeProviders.contains(mrp)) {
                     mrpRouting.routeUploadedLabToMrp(labId, uploaderProviderNo);
                 }
             }
