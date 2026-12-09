@@ -4,6 +4,8 @@ package io.github.carlos_emr.carlos.clinical.summary;
 import io.github.carlos_emr.carlos.commn.model.ReadingAidApproval;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Objects;
 import org.springframework.stereotype.Repository;
@@ -38,7 +40,7 @@ public class ReadingAidApprovalStore {
         if (demographicNo <= 0 || documentNo <= 0) throw new IllegalArgumentException("Patient and document are required.");
         var existing = find(documentNo, approval.summaryVersion());
         if (existing != null) {
-            if (!existing.getSourceSha256().equals(approval.sourceSha256()) || existing.getDemographicNo() != demographicNo) {
+            if (!sameDigest(existing.getSourceSha256(), approval.sourceSha256()) || existing.getDemographicNo() != demographicNo) {
                 throw new IllegalStateException("A different original is already approved under this summary version.");
             }
             return existing;
@@ -68,10 +70,19 @@ public class ReadingAidApprovalStore {
             String summaryVersion) {
         var row = approvalId == null ? null : find(approvalId);
         if (row == null || row.getDemographicNo() != demographicNo || row.getDocumentNo() != documentNo
-                || !row.getSourceSha256().equals(originalSha256) || !row.getSummaryVersion().equals(summaryVersion)) {
+                || !sameDigest(row.getSourceSha256(), originalSha256) || !sameDigest(row.getSummaryVersion(), summaryVersion)) {
             throw new IllegalStateException("No clinician approval matches this original and summary version.");
         }
         return row;
+    }
+
+    /**
+     * Compares two digests or version identifiers in constant time, so how long a refusal takes does not say how many leading
+     * characters of a stored value a caller got right. A missing value is never the same as anything.
+     */
+    static boolean sameDigest(String stored, String presented) {
+        return stored != null && presented != null
+                && MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), presented.getBytes(StandardCharsets.UTF_8));
     }
 
     /** "apr-" and 24 random characters: opaque, not derived from the reviewer, the document or the time. */

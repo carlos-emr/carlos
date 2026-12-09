@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.clinical.summary;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -421,6 +422,8 @@ public final class DocumentSummaryReviewBinding {
         return "en";
     }
 
+    // FindSecBugs IMPROPER_UNICODE: NFC and Locale.ROOT lower-casing of a language value the clinician chose from a fixed list; not a security or authorization decision.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFC and Locale.ROOT lower-casing of a language value the clinician chose from a fixed list, matched against fixed tokens; not a security or authorization decision")
     private static boolean matches(String value, String tokens) {
         if (value == null) return false;
         // Tolerate the list's "^" mark for a preferred entry and surrounding space; nothing else.
