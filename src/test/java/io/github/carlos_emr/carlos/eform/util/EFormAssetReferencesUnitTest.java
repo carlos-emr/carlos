@@ -203,6 +203,44 @@ class EFormAssetReferencesUnitTest {
             assertThat(result).isSameAs(html);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "<script src=\"${oscar_image_path}jSignature.min.js#v2\"></script>",
+                "<script src=\"${oscar_image_path}scan%20(1).js\"></script>"})
+        @DisplayName("should match a marker twin written with a fragment or percent escapes")
+        void shouldKeepBareScriptTwin_whenMarkerCopyHasFragmentOrEscapes(String markerCopy) {
+            Predicate<String> present = Set.of("jSignature.min.js", "scan (1).js")::contains;
+            String bare = markerCopy.contains("scan") ? "scan (1).js" : "jSignature.min.js";
+            String html = markerCopy + "<script src=\"" + bare + "\"></script>";
+
+            String result = EFormAssetReferences.normalizeBareAssetReferences(html, present);
+
+            assertThat(result).isSameAs(html);
+        }
+
+        @Test
+        @DisplayName("should rewrite a bare script when the only route copy is on another origin")
+        void shouldRewriteBareScript_whenRouteCopyIsForeign() {
+            String html = "<script src=\"https://cdn.example/eform/displayImage?imagefile=jSignature.min.js\"></script>"
+                    + "<script src=\"//cdn.example/eform/displayImage?imagefile=jSignature.min.js\"></script>"
+                    + "<script src=\"jSignature.min.js\"></script>";
+
+            String result = EFormAssetReferences.normalizeBareAssetReferences(html, PRESENT);
+
+            assertThat(result).endsWith("<script src=\"${oscar_image_path}jSignature.min.js\"></script>");
+        }
+
+        @Test
+        @DisplayName("should rewrite an executable bare script when the marker copy is inert")
+        void shouldRewriteBareScript_whenMarkerCopyIsNotExecutable() {
+            String html = "<script type=\"text/template\" src=\"${oscar_image_path}jSignature.min.js\"></script>"
+                    + "<script src=\"jSignature.min.js\"></script>";
+
+            String result = EFormAssetReferences.normalizeBareAssetReferences(html, PRESENT);
+
+            assertThat(result).endsWith("<script src=\"${oscar_image_path}jSignature.min.js\"></script>");
+        }
+
         @Test
         @DisplayName("should still rewrite other bare references beside a marker twin")
         void shouldRewriteOtherBareReferences_besideMarkerTwin() {
@@ -398,6 +436,18 @@ class EFormAssetReferencesUnitTest {
             assertThat(result).isEqualTo("<img src=\"${oscar_image_path}NDDS_6month.png\">"
                     + "<link rel=\"stylesheet\" href='${oscar_image_path}NDDS_new.css'>"
                     + "<script>var p = \"$%7Boscar_image_path%7D\" + name;</script>");
+        }
+
+        @Test
+        @DisplayName("should fold only the literal marker on the viewer path")
+        void shouldFoldOnlyLiteralMarker_forViewerPath() {
+            // The viewer expands only the literal marker; the encoded spelling appears there solely in
+            // script string literals, which stay as authored.
+            String html = "<img src=\"${oscar_image_path}/a.png\"><script>s.replace(\"$%7Boscar_image_path%7D/\", \"\")</script>";
+
+            String result = EFormAssetReferences.foldLiteralMarkerLeadingSlash(html);
+
+            assertThat(result).isEqualTo("<img src=\"${oscar_image_path}a.png\"><script>s.replace(\"$%7Boscar_image_path%7D/\", \"\")</script>");
         }
 
         @Test

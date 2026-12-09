@@ -433,8 +433,9 @@ async function main({cancellation}={}) {
       failures.push(`async jSignature compatibility: ${error.message}`);
     }
 
+    // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- base is this script's own loopback fixture server bound to 127.0.0.1 on an ephemeral port and every path segment is a string literal
     await tab.goto(`${base}/replaced-clock`);
-    cancellation?.throwIfCancelled(); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- base is this script's own loopback fixture server bound to 127.0.0.1 on an ephemeral port and every path segment is a string literal
+    cancellation?.throwIfCancelled();
     const clock = await tab.evaluate('window.__clockResult');
     cancellation?.throwIfCancelled();
     try {

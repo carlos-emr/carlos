@@ -123,6 +123,13 @@ public final class EFormAssetReferences {
      */
     static final String IMAGE_PATH_MARKER = "${oscar_image_path}";
 
+    /** Classic-script {@code type} values: the browser executes these. */
+    private static final String EXECUTABLE_SCRIPT_TYPE = "(?i)(?:text|application)/(?:x-)?(?:java|ecma)script";
+
+    /** The literal {@code ${oscar_image_path}/}, followed by anything but a second slash. */
+    private static final Pattern LITERAL_MARKER_LEADING_SLASH = Pattern.compile(
+            "(\\$\\{oscar_image_path\\})/(?!/)", Pattern.CASE_INSENSITIVE);
+
     /** {@code ${oscar_image_path}/} or its URL-encoded spelling, followed by anything but a second slash. */
     private static final Pattern MARKER_LEADING_SLASH = Pattern.compile(
             "(\\$\\{oscar_image_path\\}|\\$%7Boscar_image_path%7D)/(?!/)", Pattern.CASE_INSENSITIVE);
@@ -202,7 +209,8 @@ public final class EFormAssetReferences {
             // The bare twin of a script the document already loads through the marker keeps its
             // authored src: see "Marker twins stay as authored" above. Rewriting it would execute
             // the file twice.
-            boolean markerTwin = "script".equals(tag) && markerLoadedScripts.contains(element.attr("src"));
+            boolean markerTwin = "script".equals(tag) && isExecutableScript(element)
+                    && markerLoadedScripts.contains(element.attr("src"));
             if (!markerTwin && (SRC_ELEMENTS.contains(tag)
                     || ("input".equals(tag) && Ascii.equalsIgnoreCase("image", element.attr("type"))))) {
                 collectAttribute(html, element, "src", insertions, resolved, assetExists);
@@ -212,7 +220,7 @@ public final class EFormAssetReferences {
             }
             if ("script".equals(tag) && !element.hasAttr("src")
                     && (element.attr("type").isBlank()
-                        || element.attr("type").matches("(?i)(?:text|application)/(?:x-)?(?:java|ecma)script"))) {
+                        || element.attr("type").matches(EXECUTABLE_SCRIPT_TYPE))) {
                 for (DataNode data : element.dataNodes()) {
                     Range range = data.sourceRange();
                     if (range.isTracked()) {
@@ -253,7 +261,9 @@ public final class EFormAssetReferences {
     private static Set<String> markerLoadedScriptNames(Elements elements) {
         Set<String> names = new HashSet<>();
         for (Element element : elements) {
-            if (!"script".equals(element.normalName())) {
+            // An inert copy (type="text/template", a JSON block, ...) loads nothing, so it cannot
+            // make an executable bare twin redundant.
+            if (!"script".equals(element.normalName()) || !isExecutableScript(element)) {
                 continue;
             }
             String src = element.attr("src").trim();
@@ -261,25 +271,50 @@ public final class EFormAssetReferences {
                     && src.length() > IMAGE_PATH_MARKER.length()) {
                 String name = src.substring(IMAGE_PATH_MARKER.length());
                 // OSCAR 19 joined "${oscar_image_path}/name" onto the image directory (#7050).
-                names.add(name.startsWith("/") ? name.substring(1) : name);
+                addAssetName(names, name.startsWith("/") ? name.substring(1) : name);
+                continue;
+            }
+            // Only this webapp's own routes: a root- or page-relative path, never another origin
+            // whose URL merely contains the same route text.
+            if (src.startsWith("//") || src.indexOf(':') >= 0) {
                 continue;
             }
             Matcher route = ASSET_ROUTE_SCRIPT.matcher(src);
             if (route.find()) {
-                try {
-                    // Keep '+' literal: setImagePath percent-encodes, it never form-encodes spaces.
-                    names.add(URLDecoder.decode(route.group(1).replace("+", "%2B"), StandardCharsets.UTF_8));
-                } catch (IllegalArgumentException malformed) {
-                    // A malformed escape names no file this class could match; ignore it.
-                }
+                addAssetName(names, route.group(1));
             }
         }
         return names;
     }
 
     /**
-     * Drops the slash in {@code ${oscar_image_path}/name} (and its URL-encoded spelling), which
-     * OSCAR 19 eForms such as the NDDS follow-ups write (#7050).
+     * Adds the file name a marker or route reference resolves to, in the form a bare twin spells
+     * it: without a fragment, and with percent escapes decoded ({@code setImagePath} percent-encodes
+     * URL-hostile characters; it never form-encodes, so {@code +} stays literal).
+     */
+    private static void addAssetName(Set<String> names, String reference) {
+        int fragment = reference.indexOf('#');
+        String name = fragment >= 0 ? reference.substring(0, fragment) : reference;
+        try {
+            name = URLDecoder.decode(name.replace("+", "%2B"), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException malformed) {
+            // A malformed escape is compared as written; no bare twin spells it that way.
+        }
+        if (!name.isEmpty()) {
+            names.add(name);
+        }
+    }
+
+    /** Whether a script element is executed as classic JavaScript (no type, or a JavaScript MIME type). */
+    private static boolean isExecutableScript(Element script) {
+        String type = script.attr("type").trim();
+        return type.isEmpty() || type.matches(EXECUTABLE_SCRIPT_TYPE);
+    }
+
+    /**
+     * Drops the slash in {@code ${oscar_image_path}/name} and in its URL-encoded spelling, which
+     * OSCAR 19 eForms such as the NDDS follow-ups write (#7050). For the PDF composer, which expands
+     * both spellings inside attributes.
      *
      * <p>OSCAR 19 joined the name onto the image directory, where the extra slash was harmless.
      * CARLOS expands the marker to {@code displayImage?imagefile=}, whose name check rightly refuses
@@ -291,10 +326,26 @@ public final class EFormAssetReferences {
      * @return the HTML with each marker-adjacent slash removed, or the same instance when none
      */
     public static String foldMarkerLeadingSlash(String html) {
+        return fold(html, MARKER_LEADING_SLASH);
+    }
+
+    /**
+     * The same fold for the literal {@code ${oscar_image_path}} spelling only, for the viewer:
+     * {@code EFormBase.setImagePath} expands only that spelling, and the URL-encoded one appears in
+     * the viewer solely inside script string literals, which must stay as authored.
+     *
+     * @param html stored eForm HTML before marker expansion; null is returned as-is
+     * @return the HTML with each literal-marker slash removed, or the same instance when none
+     */
+    public static String foldLiteralMarkerLeadingSlash(String html) {
+        return fold(html, LITERAL_MARKER_LEADING_SLASH);
+    }
+
+    private static String fold(String html, Pattern markerWithSlash) {
         if (html == null || html.isEmpty()) {
             return html;
         }
-        Matcher matcher = MARKER_LEADING_SLASH.matcher(html);
+        Matcher matcher = markerWithSlash.matcher(html);
         return matcher.find() ? matcher.replaceAll("$1") : html;
     }
 
