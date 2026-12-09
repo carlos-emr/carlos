@@ -105,10 +105,12 @@ public class BillingPaymentDeletionService {
                 billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
         BillingPaymentLedger.Entry removed = ledger.entry(paymentId);
         if (removed != null && removed.recordedByOscar19() && !ledger.amountsConfirmed()) {
-            // OSCAR 19 later overwrote such amounts with running totals, so the amount of this
-            // payment is not known and taking it off the invoice would leave the balance wrong.
-            throw new BillingValidationException("This payment was recorded in OSCAR 19 and its amount"
-                    + " cannot be confirmed, so it cannot be deleted. Record a refund for it instead.");
+            // A zero-total payment whose linked amount was later overwritten with running totals
+            // (by OSCAR 19, or by CARLOS before the ledger): its amount is not known, and taking
+            // it off the invoice would leave the balance wrong. The message names no system,
+            // since the row may be a CARLOS creation payment as well as an imported one.
+            throw new BillingValidationException("The amount of this payment cannot be confirmed from"
+                    + " its stored records, so it cannot be deleted. Record a refund for it instead.");
         }
 
         billingOnItemPaymentDao.deleteByPaymentId(paymentId);
@@ -122,7 +124,11 @@ public class BillingPaymentDeletionService {
         BigDecimal refundBefore = ledger.amountsConfirmed()
                 ? ledger.refunds()
                 : billingONExtDao.getAccountVal(billingNo, BillingONExtDao.KEY_REFUND);
-        BigDecimal refund = refundBefore.subtract(removedRefund).setScale(2, RoundingMode.HALF_UP);
+        // Never below zero: getAccountVal refuses a negative stored refund, so writing one would
+        // break every later refund read on the invoice. It can only go negative when the stored
+        // value already disagrees with the payment rows.
+        BigDecimal refund = refundBefore.subtract(removedRefund).max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
         ch1.setPaid(netPaid);
         billingClaimDao.merge(ch1);
 

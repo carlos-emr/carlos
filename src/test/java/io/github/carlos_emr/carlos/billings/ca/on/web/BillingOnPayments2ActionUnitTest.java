@@ -335,7 +335,7 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
-        doThrow(new BillingValidationException("This payment was recorded in OSCAR 19 and its amount cannot be confirmed"))
+        doThrow(new BillingValidationException("The amount of this payment cannot be confirmed from its stored records"))
                 .when(deletion).deletePayment(7);
         registerMock(BillingPaymentDeletionService.class, deletion);
         BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
@@ -350,7 +350,7 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo("success");
         BillingOnThirdPartyPaymentsViewModel model =
                 (BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel");
-        assertThat(model.getErrors()).singleElement().asString().contains("OSCAR 19");
+        assertThat(model.getErrors()).singleElement().asString().contains("cannot be confirmed");
     }
 
     private MockHttpServletResponse executeSavePayment(MockHttpServletRequest request) throws Exception {

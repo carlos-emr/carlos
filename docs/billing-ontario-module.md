@@ -499,7 +499,8 @@ them when changing the code around them.
     `netPaid()` falls back to the header's `paid`, and `paid()`/`refunds()` count
     what those payments add up to, so balances stay right. Deleting such a payment
     is then refused, since its amount is unknown; deleting another payment keeps
-    the invoice's own `refund` value less that payment's refund. The payment report
+    the invoice's own `refund` value less that payment's refund, never below zero
+    (`getAccountVal` refuses a negative value). The payment report
     lists payments by date, so it cannot show those amounts; it reads every invoice
     that needs the whole ledger in one query
     (`find3rdPartyPaymentsByBillingNosWithExtItems`).

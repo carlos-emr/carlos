@@ -175,7 +175,8 @@ class BillingPaymentDeletionServiceUnitTest {
 
         assertThatThrownBy(() -> service.deletePayment(101))
                 .isInstanceOf(BillingValidationException.class)
-                .hasMessageContaining("OSCAR 19");
+                .hasMessageContaining("cannot be confirmed")
+                .hasMessageNotContaining("OSCAR");
 
         verify(paymentDao, never()).remove(anyInt());
         verify(itemPaymentDao, never()).deleteByPaymentId(anyInt());
@@ -253,6 +254,30 @@ class BillingPaymentDeletionServiceUnitTest {
         assertThat(ch1.getPaid()).isEqualByComparingTo("100.00");
         verify(extDao).setExtItem(eq(42), eq(7),
                 eq(BillingONExtDao.KEY_PAYMENT), eq("100.00"), any(Date.class), eq('1'));
+        verify(extDao).setExtItem(eq(42), eq(7),
+                eq(BillingONExtDao.KEY_REFUND), eq("0.00"), any(Date.class), eq('1'));
+    }
+
+    @Test
+    void shouldNotWriteNegativeRefund_whenStoredRefundIsBelowDeletedPaymentsRefund() {
+        // Unconfirmed invoice (the linked 70.00 is a running total) whose stored refund (1.00)
+        // already disagrees with the payment being deleted (2.00 refunded).
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.setTotal_payment(new BigDecimal("10.00"));
+        payment.setTotal_refund(new BigDecimal("2.00"));
+        BillingONCHeader1 ch1 = payment.getBillingONCheader1();
+        ch1.setPaid(new BigDecimal("90.00"));
+        BillingONPayment legacy = new BillingONPayment();
+        legacy.setBillingNo(42);
+        oscar19Payment(legacy, 300, BillingONExtDao.KEY_PAYMENT, "70.00");
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(ch1);
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(legacy, payment));
+        when(extDao.getAccountVal(42, BillingONExtDao.KEY_REFUND)).thenReturn(new BigDecimal("1.00"));
+
+        service.deletePayment(101);
+
         verify(extDao).setExtItem(eq(42), eq(7),
                 eq(BillingONExtDao.KEY_REFUND), eq("0.00"), any(Date.class), eq('1'));
     }
