@@ -685,9 +685,9 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
                     return Optional.of(quiet);
                 }
             };
-            AppointmentReminderService atEvening = new AppointmentReminderService(reminders, appointments,
+            AppointmentReminderService atEvening = new AppointmentReminderService(reminders, appointments, patients,
                     () -> List.of(channel), TransactionOperations.withoutTransaction(),
-                    new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)),
+                    TransactionOperations.withoutTransaction(), new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)),
                     Clock.fixed(evening.atZone(ZONE).toInstant(), ZONE));
             Appointment appointment = appointment(morning, PATIENT, "t");
             AppointmentReminder reminder = requested();
@@ -731,9 +731,9 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
                     return Optional.of(quiet);
                 }
             };
-            AppointmentReminderService atEvening = new AppointmentReminderService(reminders, appointments,
+            AppointmentReminderService atEvening = new AppointmentReminderService(reminders, appointments, patients,
                     () -> List.of(channel), TransactionOperations.withoutTransaction(),
-                    new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)),
+                    TransactionOperations.withoutTransaction(), new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)),
                     Clock.fixed(evening.atZone(ZONE).toInstant(), ZONE));
             Appointment appointment = appointment(morning, PATIENT, "t");
             AppointmentReminder reminder = requested();
@@ -1599,7 +1599,8 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
                     return queueSays == null ? stored.getLastStatus() : queueSays;
                 }
             };
-            AppointmentReminderService atNow = new AppointmentReminderService(reminders, appointments, () -> List.of(sms),
+            AppointmentReminderService atNow = new AppointmentReminderService(reminders, appointments, patients,
+                    () -> List.of(sms), TransactionOperations.withoutTransaction(),
                     TransactionOperations.withoutTransaction(), new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)),
                     Clock.fixed(now.atZone(ZONE).toInstant(), ZONE));
             when(reminders.findByAppointment(APPOINTMENT, ReminderChannel.SMS)).thenReturn(Optional.of(reminder));
@@ -1775,8 +1776,9 @@ class AppointmentReminderServiceUnitTest extends CarlosUnitTestBase {
                     return Optional.ofNullable(channelWindow);
                 }
             };
-            return new AppointmentReminderService(reminders, appointments, () -> List.of(channel),
-                    TransactionOperations.withoutTransaction(), new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)),
+            return new AppointmentReminderService(reminders, appointments, patients, () -> List.of(channel),
+                    TransactionOperations.withoutTransaction(), TransactionOperations.withoutTransaction(),
+                    new ReminderWindow(Duration.ofHours(24), Duration.ofHours(2)),
                     Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
         }
 
