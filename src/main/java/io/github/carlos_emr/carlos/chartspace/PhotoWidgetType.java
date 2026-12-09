@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -41,17 +40,19 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
- * The "Photos" widget (#4349): the patient's photos, shown in the box, under a bar with a camera
+ * The "Photo" widget (#4349): one photo of the patient, shown in the box, under a bar with a camera
  * button, which takes a photo with the webcam, and a "+" button, which uploads one. Each new photo
- * is filed in the chart as a "photo" document ({@code ChartSpacePhoto2Action}), so it also shows in
- * the Documents box and the document manager; the widget then shows it first.
+ * is filed in the chart as a "photo" document ({@code ChartSpacePhoto2Action}) and replaces the one
+ * the box showed; the earlier ones stay in the chart, in the Documents box and the document manager.
  *
- * <p>The photos are the patient's active documents of the "photo" type stored as a JPEG, PNG or
- * WebP image, newest first, at most {@link #MAX_PHOTOS}. The page draws each from the legacy
- * document display ({@code documentManager/ManageDocument?method=display}), which checks the
- * provider's access to the document's patient and audits every view, as opening it from Documents
- * does. Seeing them needs {@code _edoc r} for the patient; the bar's buttons need {@code _edoc w},
- * which the page is told separately. No settings; at most one per layout.</p>
+ * <p>The photo shown is the newest of the patient's active "photo" documents that this widget filed
+ * (source {@link ChartSpacePhotoPersister#SOURCE}) and that is stored as a JPEG, PNG or WebP image;
+ * a photo filed elsewhere (a scanned photo in the document manager) is not taken for it. The page
+ * draws it from the legacy document display ({@code documentManager/ManageDocument?method=display}),
+ * which checks the provider's access to the document's patient and audits every view, as opening it
+ * from Documents does. Seeing it needs {@code _edoc r} for the patient; the bar's buttons need
+ * {@code _edoc w}, which the page is told separately. No settings; at most one per layout. The stored
+ * type id stays {@value #TYPE_ID}, as it was named when it showed several photos.</p>
  *
  * @since 2026-12-07
  */
@@ -60,8 +61,6 @@ public class PhotoWidgetType implements ChartSpaceWidgetType {
 
     /** The stored type id. */
     public static final String TYPE_ID = "photos";
-    /** The most photos the box shows; older ones stay in Documents. */
-    static final int MAX_PHOTOS = 12;
     /** What the widget shows: what the photo endpoint stores. */
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
 
@@ -93,7 +92,13 @@ public class PhotoWidgetType implements ChartSpaceWidgetType {
 
     @Override
     public String defaultTitle(Map<String, Object> settings) {
-        return "Photos";
+        return "Photo";
+    }
+
+    /** The widget's default names when it showed several photos, in the page's languages. */
+    @Override
+    public Set<String> formerDefaultTitles() {
+        return Set.of("Photos", "Fotos", "Zdj\u0119cia");
     }
 
     @Override
@@ -102,8 +107,9 @@ public class PhotoWidgetType implements ChartSpaceWidgetType {
     }
 
     /**
-     * The patient's photos, newest filed first: each row's title is the document's description,
-     * its date the document's date, and its path the document display that draws the image.
+     * The photo the widget shows: the newest it filed. Its title is the document's description, its
+     * date the document's date, and its path the document display that draws the image. No row when
+     * the widget has filed none.
      */
     @Override
     public RowBlockDto load(ChartSpaceBlockContext context, Map<String, Object> settings) {
@@ -112,25 +118,26 @@ public class PhotoWidgetType implements ChartSpaceWidgetType {
         if (!securityInfoManager.hasPrivilege(info, "_edoc", "r", String.valueOf(demographicNo))) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
-        List<EDoc> photos = new ArrayList<>();
-        for (EDoc document : activeDocuments.apply(info, demographicNo)) {
-            String type = document.getContentType();
-            if (ChartSpacePhotoPersister.DOCTYPE.equals(document.getType()) && type != null
-                    && IMAGE_TYPES.contains(type.toLowerCase(Locale.ROOT))) {
-                photos.add(document);
-            }
-        }
         // Document numbers grow as documents are filed, so the highest is the newest photo, even
         // between photos taken on the same day.
-        photos.sort(Comparator.comparingLong(PhotoWidgetType::number).reversed());
-        String providerNo = info.getLoggedInProviderNo();
-        List<RowBlockDto.Row> rows = new ArrayList<>();
-        for (EDoc photo : photos.subList(0, Math.min(MAX_PHOTOS, photos.size()))) {
-            rows.add(new RowBlockDto.Row(photo.getDescription(), "",
-                    RowBlockDto.isoDay(EctDisplayDocs2Action.observationDate(photo.getObservationDate())), "",
-                    DocumentBlockLoader.viewerPath(photo, providerNo), List.of()));
+        Optional<EDoc> newest = activeDocuments.apply(info, demographicNo).stream()
+                .filter(PhotoWidgetType::filedHere)
+                .max(Comparator.comparingLong(PhotoWidgetType::number));
+        if (newest.isEmpty()) {
+            return RowBlockDto.of(List.of());
         }
-        return RowBlockDto.of(rows);
+        EDoc photo = newest.get();
+        return RowBlockDto.of(List.of(new RowBlockDto.Row(photo.getDescription(), "",
+                RowBlockDto.isoDay(EctDisplayDocs2Action.observationDate(photo.getObservationDate())), "",
+                DocumentBlockLoader.viewerPath(photo, info.getLoggedInProviderNo()), List.of())));
+    }
+
+    /** Whether the widget filed the document: a "photo" image from ChartSpace. */
+    private static boolean filedHere(EDoc document) {
+        String type = document.getContentType();
+        return ChartSpacePhotoPersister.DOCTYPE.equals(document.getType())
+                && ChartSpacePhotoPersister.SOURCE.equals(document.getSource())
+                && type != null && IMAGE_TYPES.contains(type.toLowerCase(Locale.ROOT));
     }
 
     private static long number(EDoc document) {

@@ -21,16 +21,15 @@
  */
 
 /*
- * The Photos widget (#4349): the patient's photos in the box, under a bar with a camera button and
- * a "+" button. The newest photo is shown large, with the others (up to twelve in all, newest
- * first) as thumbnails below it; choosing a thumbnail shows it large, and the large one opens the
- * document. The photos come from the widget's block (PhotoWidgetType: the patient's "photo"
- * documents) and are drawn by the legacy document display, which checks access and audits each view.
+ * The Photo widget (#4349): one photo of the patient in the box, under a bar with a camera button
+ * and a "+" button; the photo opens its document. It is the newest photo the widget filed
+ * (PhotoWidgetType), drawn by the legacy document display, which checks access and audits each
+ * view. A new photo replaces it in the box; the earlier ones stay in the chart's documents.
  *
  * The camera opens the webcam in a dialog, takes a still and, once the user keeps it, files it in
  * the chart; "+" picks an image file and files that. Both POST multipart to
  * encounter/chartspace/photo, which stores a "photo" document (ChartSpacePhoto2Action); the widget
- * and the Documents box are then reloaded, so the new photo shows here first and in Documents.
+ * and the Documents box are then reloaded, so the new photo shows here and in Documents.
  *
  * Size: the box shares its column's height like any box (chartspace.js). It asks for the rows the
  * shown photo would like at the column's width (wantRows) and scales the photo, keeping its
@@ -76,7 +75,7 @@
   }
 
   /**
-   * The block's view model: its photos (title, date, path). A provider who may add photos gets the
+   * The block's view model: its photo (title, date, path), at most one. A provider who may add photos gets the
    * box even before the patient has any (state OK, no photos), so the bar is there to add the first;
    * one who may only look gets EMPTY, and the box is tucked away like any empty box.
    *
@@ -101,7 +100,7 @@
   }
 
   /**
-   * The block API for the layout's Photos widget.
+   * The block API for the layout's Photo widget.
    *
    * @param {string} id   the widget id (w1, w2...)
    * @param {object} opts contextPath, demographicNo, canWrite (decided by the server: _edoc w for the
@@ -114,7 +113,7 @@
     // The large photo now drawn, if any: what wantRows measures and fitTo scales.
     var shownImage = null;
 
-    /** The box's height other than the large photo's: the bar, the caption and the thumbnails. */
+    /** The box's height other than the photo's: the bar and the caption. */
     function othersPx(bodyEl) {
       if (!bodyEl || !bodyEl.getBoundingClientRect || !shownImage || !shownImage.getBoundingClientRect) {
         return 0;
@@ -254,7 +253,7 @@
         bodyEl.appendChild(bar);
       }
       if (viewModel.items.length) {
-        var shown = gallery(doc, viewModel.items, contextPath, t, resized);
+        var shown = single(doc, viewModel.items[0], contextPath, t, resized);
         shownImage = shown.image;
         bodyEl.appendChild(shown.holder);
       }
@@ -281,64 +280,30 @@
   }
 
   /**
-   * The photos: the first large (a link that opens the document in a new tab), the rest as
-   * thumbnail buttons that show their photo large. Thumbnails load only as they come into view.
+   * The photo: a link that opens the document in a new tab, and its caption.
    *
-   * @param {function()} onLoad called when the large photo has loaded, so the box is sized to it
-   * @return {{holder: Element, image: Element}} the photos, and the large photo's image
+   * @param {function()} onLoad called when the photo has loaded, so the box is sized to it
+   * @return {{holder: Element, image: Element}} the photo, and its image
    */
-  function gallery(doc, items, contextPath, t, onLoad) {
+  function single(doc, item, contextPath, t, onLoad) {
     var holder = element(doc, 'div', 'cs-photos');
     var link = element(doc, 'a', 'cs-photo-main');
     link.setAttribute('target', '_blank');
     link.setAttribute('rel', 'noopener');
-    var big = element(doc, 'img', 'cs-photo-img');
-    big.setAttribute('decoding', 'async');
+    link.setAttribute('href', contextPath + item.path);
+    link.setAttribute('title', (t.open || '') + ': ' + caption(item));
+    var image = element(doc, 'img', 'cs-photo-img');
+    image.setAttribute('decoding', 'async');
     // Its proportions are known once it has loaded: the box is sized again.
-    big.addEventListener('load', function () {
+    image.addEventListener('load', function () {
       onLoad();
     });
-    link.appendChild(big);
-    var label = element(doc, 'p', 'cs-photo-caption');
+    image.setAttribute('src', contextPath + item.path);
+    image.setAttribute('alt', caption(item));
+    link.appendChild(image);
     holder.appendChild(link);
-    holder.appendChild(label);
-    var thumbs = element(doc, 'div', 'cs-photo-thumbs');
-    var buttons = [];
-
-    function show(index) {
-      var item = items[index];
-      link.setAttribute('href', contextPath + item.path);
-      link.setAttribute('title', (t.open || '') + ': ' + caption(item));
-      big.setAttribute('src', contextPath + item.path);
-      big.setAttribute('alt', caption(item));
-      label.textContent = caption(item);
-      buttons.forEach(function (button, at) {
-        button.setAttribute('aria-pressed', at === index ? 'true' : 'false');
-      });
-    }
-
-    if (items.length > 1) {
-      items.forEach(function (item, index) {
-        var button = element(doc, 'button', 'cs-photo-thumb');
-        button.setAttribute('type', 'button');
-        button.setAttribute('title', caption(item));
-        button.setAttribute('aria-label', caption(item));
-        var img = element(doc, 'img');
-        img.setAttribute('src', contextPath + item.path);
-        img.setAttribute('alt', '');
-        img.setAttribute('loading', 'lazy');
-        img.setAttribute('decoding', 'async');
-        button.appendChild(img);
-        button.addEventListener('click', function () {
-          show(index);
-        });
-        buttons.push(button);
-        thumbs.appendChild(button);
-      });
-      holder.appendChild(thumbs);
-    }
-    show(0);
-    return { holder: holder, image: big };
+    holder.appendChild(element(doc, 'p', 'cs-photo-caption', caption(item)));
+    return { holder: holder, image: image };
   }
 
   /** The webcam dialog: live view, then the still with Save / Retake. */
