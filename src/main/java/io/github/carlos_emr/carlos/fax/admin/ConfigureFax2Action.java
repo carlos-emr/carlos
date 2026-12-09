@@ -239,6 +239,12 @@ public class ConfigureFax2Action extends ActionSupport {
                     }
                     edits.add(new AccountEdit(idx, stored, providerType, resolvedFaxUrl, normalizeFaxNumber(faxNumbers[idx])));
                 }
+                if (edits.isEmpty()) {
+                    // Only blank ids were posted: nothing would be saved, so do not report a save.
+                    throw new ConfigurationValidationException(
+                            "Form submission is incomplete — the fax account is missing. "
+                            + "Please reload the page and try again.");
+                }
                 // Validate the full form before mutating any managed account or resetting its retry state.
                 for (AccountEdit edit : edits) {
                     int idx = edit.index();
@@ -317,7 +323,10 @@ public class ConfigureFax2Action extends ActionSupport {
 
             // Auto-start scheduler if any active config exists and scheduler isn't running
             try {
-                boolean hasActive = faxConfigList.stream().anyMatch(FaxConfig::isActive);
+                // Accounts the form did not post are kept, so they count too: an active line
+                // must not stay unpolled because the account on the page was saved inactive.
+                boolean hasActive = java.util.stream.Stream.concat(faxConfigList.stream(), savedFaxConfigList.stream())
+                        .anyMatch(FaxConfig::isActive);
                 if (hasActive) {
                     faxManager.startFaxSchedulerIfNotRunning(loggedInInfo);
                 }

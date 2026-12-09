@@ -84,6 +84,9 @@ function fragment(docId) {
 </script>`;
 }
 
+const DOCUMENT_IDS = ['7', '8'];
+const FRAGMENTS = new Map(DOCUMENT_IDS.map(docId => [docId, fragment(docId)]));
+
 let browser;
 let server;
 let origin;
@@ -94,8 +97,10 @@ before(async () => {
       res.writeHead(200, {'Content-Type': 'text/html'});
       res.end(fixtureHtml());
     } else if (url.pathname === '/documentManager/ViewShowDocument') {
-      res.writeHead(200, {'Content-Type': 'text/html'});
-      res.end(fragment(url.searchParams.get('segmentID')));
+      // Only the two documents this check opens exist; nothing from the request is echoed.
+      const known = FRAGMENTS.get(url.searchParams.get('segmentID'));
+      res.writeHead(known ? 200 : 404, {'Content-Type': 'text/html'});
+      res.end(known || '');
     } else if (url.pathname === '/csrfguard') {
       res.writeHead(200, {'Content-Type': 'application/javascript'});
       res.end('var masterTokenValue = "FAKE-TOKEN";');
@@ -121,9 +126,9 @@ test('a queued document loaded on Pending Docs has its patient search and helper
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
   try {
-    await page.goto(origin + '/');
+    await page.goto(origin + '/'); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- this test owns the server bound to literal 127.0.0.1; the OS assigns its port and the path is fixed; no user input enters the destination
     // Two documents: the second proves the fragment's scripts can run again on the same page.
-    for (const docId of ['7', '8']) {
+    for (const docId of DOCUMENT_IDS) {
       await page.evaluate(id => showDocLab('docViews', id, '999998', '999998', 'N', 'FAKE, Patient', '1'), docId);
       await page.waitForSelector(`#autocompletedemo${docId}`);
       await page.waitForFunction(count => window.loadedDocuments === count, docId === '7' ? 1 : 2);
@@ -138,6 +143,57 @@ test('a queued document loaded on Pending Docs has its patient search and helper
         === 'FAKE-TOKEN', docId);
     }
     assert.deepEqual(errors, [], 'the document fragment raised a script error');
+  } finally {
+    await page.close();
+  }
+});
+
+const FRAGMENT_JSP = process.env.SHOW_DOCUMENT_JSP || path.join(WEBAPP, 'WEB-INF/jsp/documentManager/showDocument.jsp');
+
+/** The production runDocMacro() of showDocument.jsp, as the server would write it for one document. */
+function productionRunDocMacro(docId) {
+  const jsp = fs.readFileSync(FRAGMENT_JSP, 'utf8');
+  const start = jsp.indexOf('function runDocMacro(');
+  const end = jsp.indexOf('function runDocMacroInternal(', start);
+  assert.ok(start >= 0 && end > start, 'runDocMacro() is missing from showDocument.jsp');
+  const source = jsp.slice(start, end)
+    .replace(/<carlos:encode value='<%=\s*docId\s*%>'[^>]*\/>/g, docId)
+    .replace(/<carlos:encode value='<%=\s*request\.getContextPath\(\)\s*%>'[^>]*\/>/g, '');
+  assert.ok(!/<%|<carlos:/.test(source), 'Unrendered JSP expression in runDocMacro()');
+  return source;
+}
+
+// Each loaded document's fragment defines runDocMacro() again, so the one left on the page is the
+// last document's. A macro clicked on an earlier document must still check that document's
+// patient link, or it runs on one document with another document's patient.
+test('a macro on an earlier document checks that document, not the one loaded last', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(origin + '/'); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- this test owns the server bound to literal 127.0.0.1; the OS assigns its port and the path is fixed; no user input enters the destination
+    await page.evaluate(() => {
+      window.linkChecks = [];
+      window.macroRuns = [];
+      // The token helper is covered by the test above; here it must not use the fetch stub.
+      window.carlosEnsureCsrfParam = () => Promise.resolve();
+      window.fetch = (url, options) => {
+        const checked = new URLSearchParams(options.body).get('docId');
+        window.linkChecks.push(checked);
+        return Promise.resolve({json: () => Promise.resolve({isLinkedToDemographic: true, demoId: 'patient-of-' + checked})});
+      };
+      window.runDocMacroInternal = (name, formid, closeOnSuccess, demographicNo) =>
+        window.macroRuns.push({formid, demographicNo});
+    });
+    for (const docId of DOCUMENT_IDS) {
+      await page.addScriptTag({content: productionRunDocMacro(docId)});
+    }
+
+    await page.evaluate(() => runDocMacro('FAKE macro', 'acknowledgeForm_7', false));
+    await page.waitForFunction(() => window.macroRuns.length === 1);
+
+    assert.deepEqual(await page.evaluate(() => window.linkChecks), ['7'],
+      'the macro on document 7 checked the patient link of another document');
+    assert.deepEqual(await page.evaluate(() => window.macroRuns),
+      [{formid: 'acknowledgeForm_7', demographicNo: 'patient-of-7'}]);
   } finally {
     await page.close();
   }

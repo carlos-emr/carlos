@@ -528,6 +528,83 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    @DisplayName("should refuse a save whose only posted account id is blank instead of reporting a save")
+    void shouldRefuseSaveAndSaveNothing_whenThePostedAccountIdIsBlank() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(
+                storedSrfaxAccount(1, "123456", "4165550100"))));
+        when(faxConfigDao.getCountAll()).thenReturn(1);
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams(" ", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
+            verify(faxConfigDao, never()).remove(any(Object.class));
+            assertThat(response.getContentAsString()).contains("\"success\":false")
+                    .contains("the fax account is missing");
+        }
+    }
+
+    @Test
+    @DisplayName("should start fax polling for a kept active account when the shown account is saved inactive")
+    void shouldStartPollingForTheKeptActiveAccount_whenTheShownAccountIsSavedInactive() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+
+        FaxConfig shown = storedSrfaxAccount(1, "123456", "4165550100");
+        FaxConfig notShownButActive = storedSrfaxAccount(4, "654321", "4165550199");
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(shown, notShownButActive)));
+        when(faxConfigDao.getCountAll()).thenReturn(2);
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        request.setParameter("activeState", "false");
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            assertThat(shown.isActive()).isFalse();
+            verify(faxManager).startFaxSchedulerIfNotRunning(any());
+        }
+    }
+
+    @Test
+    @DisplayName("should leave fax polling alone when no stored account is active after the save")
+    void shouldNotStartPolling_whenNoAccountIsActiveAfterTheSave() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(
+                storedSrfaxAccount(1, "123456", "4165550100"))));
+        when(faxConfigDao.getCountAll()).thenReturn(1);
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        request.setParameter("activeState", "false");
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            assertThat(response.getContentAsString()).contains("\"success\":true");
+            verify(faxManager, never()).startFaxSchedulerIfNotRunning(any());
+        }
+    }
+
     private static FaxConfig storedSrfaxAccount(int id, String accountNumber, String faxNumber) {
         FaxConfig stored = new FaxConfig();
         stored.setId(id);

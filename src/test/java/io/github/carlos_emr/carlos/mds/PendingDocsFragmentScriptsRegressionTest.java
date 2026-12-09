@@ -72,4 +72,30 @@ class PendingDocsFragmentScriptsRegressionTest {
         assertThat(read(PENDING_DOCS))
                 .contains("src=\"${pageContext.servletContext.contextPath}" + script + "\"");
     }
+
+    /**
+     * Every loaded document's fragment defines {@code runDocMacro} again, so the function left on
+     * the page belongs to the document loaded last. It must take the document to check from the
+     * clicked document's form, or a macro runs on one document with another document's patient.
+     */
+    @Test
+    void shouldCheckTheClickedDocument_whenAMacroRunsWithSeveralDocumentsLoaded() throws IOException {
+        String fragment = read(DOCUMENT_FRAGMENT);
+        int start = fragment.indexOf("function runDocMacro(");
+        int end = fragment.indexOf("function runDocMacroInternal(", start);
+        assertThat(start).as("runDocMacro()").isNotNegative();
+        assertThat(end).as("the end of runDocMacro()").isGreaterThan(start);
+
+        String macroCheck = fragment.substring(start, end);
+        assertThat(macroCheck)
+                .as("no document id may be written into the function by the server")
+                .doesNotContain("docId %>")
+                .doesNotContain("docId%>");
+        assertThat(macroCheck)
+                .contains("String(formid).replace(/^acknowledgeForm_/, '')")
+                .contains("docId: macroDocId");
+        assertThat(fragment)
+                .as("the macro link names the clicked document's form")
+                .containsPattern("runDocMacro\\([^)]*'acknowledgeForm_<carlos:encode value='<%= docId %>'");
+    }
 }

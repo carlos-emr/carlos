@@ -72,5 +72,10 @@ class BillReceiptJspRegressionTest {
                 .contains("bi.getBillingNo()")
                 .as("the receipt's first bill is only the fallback for a line without its own")
                 .containsPattern("bi\\.getBillingNo\\(\\)\\s*!=\\s*null\\s*\\?\\s*bi\\.getBillingNo\\(\\)\\s*:\\s*bean\\.getBillingNo\\(\\)");
+
+        int linkEnd = page.indexOf('\n', link);
+        assertThat(page.substring(link, linkEnd))
+                .as("the link passes that value, not another bill number")
+                .contains("billNo=<carlos:encode value='${__enc_1}'");
     }
 }
