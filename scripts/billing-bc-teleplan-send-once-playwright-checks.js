@@ -72,6 +72,10 @@ const MESSAGE = {
 };
 /** Beside a batch whose upload may still be on its way, in place of any Send. */
 const UNDER_WAY = 'Being sent to Teleplan now.';
+// Statuses a gateway in front of CARLOS (the packaged nginx) answers with while CARLOS may still be working on the
+// request. Any other answer comes from CARLOS and shows the request has finished there.
+const GATEWAY_STATUSES = new Set([502, 503, 504]);
+const settledBy = response => !GATEWAY_STATUSES.has(response.status());
 
 /** The step labels; one place, so the script and the manifest agree. */
 const STEP = {
@@ -522,7 +526,8 @@ async function sendOnceChecks(s, onBrokerStarted) {
 
       broker.held.shift()();
       const response = await held;
-      answered = true;
+      // Only an answer from CARLOS shows the Send has finished; a gateway's (nginx's 502 to 504) does not.
+      answered = settledBy(response);
       h.assert(response.status() === 200, `The held Send again answered HTTP ${response.status()}`);
       await heldNavigated;
       await second.waitForLoadState('domcontentloaded');
@@ -538,7 +543,7 @@ async function sendOnceChecks(s, onBrokerStarted) {
         // upload records. Let that Send finish before cleanup deletes what it holds; if its answer never comes,
         // nothing confirms the server stopped, so the fixtures are kept for reconciliation.
         for (const release of broker.held.splice(0)) release();
-        if (!(await held.then(() => true, () => false))) uncertainWrites.retainFixtures(s.context);
+        if (!(await held.then(settledBy, () => false))) uncertainWrites.retainFixtures(s.context);
       }
     }
   });

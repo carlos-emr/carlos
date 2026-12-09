@@ -361,8 +361,11 @@ async function workflow(s) {
     h.assert(await chart.locator(`#n${latestB} textarea[name="caseNote_note"]`).count() === 0,
       'Note B opened for editing under another provider\'s lock');
     h.assert(await editor.count() === 0, `Expected no open note editor, found ${await editor.count()}`);
-    h.assert(locks() === `${latestB}:${otherProvider}`,
-      `The other provider should hold note B's lock and this provider none; locks: ${locks()}`);
+    // Closing note A sends the release of its lock without waiting for it, so that release can still be on its
+    // way when the notice shows: the rows are waited for, and a release that never comes still fails here.
+    await expectValue(sql, `SELECT COALESCE(GROUP_CONCAT(CONCAT(note_id, ':', provider_no) ORDER BY note_id), '')
+      FROM casemgmt_note_lock WHERE demographic_no=${patient}`, `${latestB}:${otherProvider}`,
+    'The other provider should hold note B\'s lock and this provider none');
   });
 
   await s.step('A release answered after an Edit stopped waiting for it: the editor that Edit opened waits to save, gets its lock back and saves', async () => {
@@ -410,7 +413,10 @@ async function workflow(s) {
     let retaken;
     let stored;
     try {
-      const cancelled = await editWithAnswer(latestB, false, async () => { await held; });
+      // Bounded, so a Cancel that sends no release fails here and still reaches the clean-up below.
+      const cancelled = await editWithAnswer(latestB, false, async () => {
+        await within(held, TIMEOUT, 'Cancel did not send the release of note B\'s lock');
+      });
       h.assert(cancelled.length === 1 && UNSAVED.test(cancelled[0].text),
         `Expected one save question, saw: ${JSON.stringify(cancelled.map(d => d.text))}`);
 
@@ -428,7 +434,10 @@ async function workflow(s) {
       waited = Date.now() - started;
       h.assert(dialogs.length === 2 && ANOTHER_WINDOW.test(dialogs[0].text) && UNSAVED.test(dialogs[1].text),
         `Expected the "another window" question, then the save question; saw: ${JSON.stringify(dialogs.map(d => d.text))}`);
-      h.assert(locks() === `${latestB}:${provider}`, `Note B's editor opened without its lock; locks: ${locks()}`);
+      // Note A's release, sent when it closed, may still be on its way: waited for, as in the step before.
+      await expectValue(sql, `SELECT COALESCE(GROUP_CONCAT(CONCAT(note_id, ':', provider_no) ORDER BY note_id), '')
+        FROM casemgmt_note_lock WHERE demographic_no=${patient}`, `${latestB}:${provider}`,
+      'Note B\'s editor opened without its lock, or note A kept its lock');
 
       // Typed and saved while the release is still on its way: the save waits, as the release may yet remove
       // the lock this editor uses. It shows as saving, and nothing is sent.
@@ -539,7 +548,9 @@ async function workflow(s) {
     let storedAgain;
     let unexpected = [];
     try {
-      const cancelled = await editWithAnswer(latestB, false, async () => { await releaseOnItsWay; });
+      const cancelled = await editWithAnswer(latestB, false, async () => {
+        await within(releaseOnItsWay, TIMEOUT, 'Cancel did not send the release of note B\'s lock');
+      });
       h.assert(cancelled.length === 1 && UNSAVED.test(cancelled[0].text),
         `Expected one save question, saw: ${JSON.stringify(cancelled.map(d => d.text))}`);
 
