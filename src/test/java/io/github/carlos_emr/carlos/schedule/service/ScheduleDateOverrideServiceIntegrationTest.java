@@ -28,6 +28,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
 import org.aopalliance.intercept.MethodInterceptor;
+import org.hibernate.Session;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -588,18 +589,19 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
     }
 
     /**
-     * Waits until H2 reports a session blocked by another one's lock, which proves the second
-     * request is queued behind the first rather than merely slow to start.
+     * Waits until the database reports a transaction blocked by another one's lock, which proves
+     * the second request is queued behind the first rather than merely slow to start.
      *
-     * <p>A fixed pause cannot prove that, and it spends part of H2's default lock timeout (two
+     * <p>A fixed pause cannot prove that, and on H2 it spends part of the default lock timeout (two
      * seconds): on a loaded machine the waiting request then timed out before the first one could
      * commit. Polling releases the first request as soon as the wait is seen.
      */
     private void awaitLockWait() throws InterruptedException {
+        String query = lockWaitQuery();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
             Number waiting = transaction().execute(status -> (Number) entityManager
-                    .createNativeQuery("select count(*) from information_schema.sessions where blocker_id is not null")
+                    .createNativeQuery(query)
                     .getSingleResult());
             if (waiting != null && waiting.longValue() > 0) {
                 return;
@@ -607,6 +609,19 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
             TimeUnit.MILLISECONDS.sleep(10);
         }
         throw new AssertionError("the second request never waited on the first one's lock");
+    }
+
+    /**
+     * H2 names the session a waiting one is blocked by. The native MariaDB lane (run as root, which
+     * holds the PROCESS privilege this table needs) lists a transaction waiting for a row lock, such
+     * as the provider row's {@code select ... for update}, as {@code LOCK WAIT}.
+     */
+    private String lockWaitQuery() {
+        String product = transaction().execute(status -> entityManager.unwrap(Session.class)
+                .doReturningWork(connection -> connection.getMetaData().getDatabaseProductName()));
+        return product != null && product.contains("H2")
+                ? "select count(*) from information_schema.sessions where blocker_id is not null"
+                : "select count(*) from information_schema.innodb_trx where trx_state = 'LOCK WAIT'";
     }
 
     private TransactionTemplate transaction() {
