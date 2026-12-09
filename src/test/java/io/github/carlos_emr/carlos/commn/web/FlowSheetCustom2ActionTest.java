@@ -352,6 +352,9 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull(null)).isNull();
         // A malformed id is not mapped away: the evaluator must still see (and refuse) it.
         assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull("abc")).isEqualTo("abc");
+        // A padded placeholder is treated as a patient scope by parseScopeContext, so it must not
+        // be mapped to the general check either.
+        assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull(" 0 ")).isEqualTo(" 0 ");
     }
 
     @Test
