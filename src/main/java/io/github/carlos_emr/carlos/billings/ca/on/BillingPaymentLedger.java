@@ -48,9 +48,10 @@ import java.util.List;
  * rows included, with running totals whenever its payments window or correction page saved, so
  * a linked amount is not always the amount of that payment. A linked amount is therefore used
  * only when the invoice's payments, read that way, add up to the header's {@code paid}. When they
- * do not, those payments are listed with no amount ({@link #amountsConfirmed()} is false) and
+ * do not, those payments are listed with no amount ({@link #amountsConfirmed()} is false),
  * {@link #netPaid()} falls back to the header's {@code paid}, which both OSCAR 19 and CARLOS kept
- * up to date.</p>
+ * up to date, and the invoice totals ({@link #paid()}, {@link #refunds()}) count what those
+ * payments add up to, taken from the header, so a balance worked out from them is still right.</p>
  *
  * <p>For an invoice CARLOS recorded, nothing changes: every row carries its totals, and
  * {@link #netPaid()} is the payments less the refunds, as before.</p>
@@ -83,11 +84,14 @@ public final class BillingPaymentLedger {
     private final List<Entry> entries;
     private final BigDecimal netPaid;
     private final boolean amountsConfirmed;
+    /** Net received that no listed entry carries: zero unless amounts are unconfirmed. */
+    private final BigDecimal unlisted;
 
     private BillingPaymentLedger(List<Entry> entries, BigDecimal netPaid, boolean amountsConfirmed) {
         this.entries = Collections.unmodifiableList(entries);
         this.netPaid = netPaid;
         this.amountsConfirmed = amountsConfirmed;
+        this.unlisted = amountsConfirmed ? ZERO : netPaid.subtract(net(entries));
     }
 
     /**
@@ -164,14 +168,21 @@ public final class BillingPaymentLedger {
         return netPaid;
     }
 
-    /** Total of the listed payment amounts. */
+    /**
+     * Total paid on the invoice. When {@link #amountsConfirmed()} is false this also counts what
+     * the unconfirmed OSCAR 19 payments add up to (the header's {@code paid} less the listed
+     * entries) when that is a payment, so it can exceed the sum of the entries.
+     */
     public BigDecimal paid() {
-        return entries.stream().map(Entry::paid).reduce(ZERO, BigDecimal::add);
+        return entries.stream().map(Entry::paid).reduce(ZERO, BigDecimal::add).add(unlisted.max(ZERO));
     }
 
-    /** Total of the listed refunds. */
+    /**
+     * Total refunded on the invoice. When {@link #amountsConfirmed()} is false this also counts
+     * what the unconfirmed OSCAR 19 payments add up to when that is a refund (a negative net).
+     */
     public BigDecimal refunds() {
-        return entries.stream().map(Entry::refund).reduce(ZERO, BigDecimal::add);
+        return entries.stream().map(Entry::refund).reduce(ZERO, BigDecimal::add).add(unlisted.min(ZERO).negate());
     }
 
     /** Total of the listed discounts. */
@@ -186,8 +197,8 @@ public final class BillingPaymentLedger {
 
     /**
      * False when the invoice holds OSCAR 19 payments whose amounts could not be confirmed: those
-     * entries then carry no amount, and the listed totals understate what was received, while
-     * {@link #netPaid()} still reports it.
+     * entries then carry no amount, while {@link #netPaid()}, {@link #paid()} and
+     * {@link #refunds()} still count what they add up to.
      */
     public boolean amountsConfirmed() {
         return amountsConfirmed;

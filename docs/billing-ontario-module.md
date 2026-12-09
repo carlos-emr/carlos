@@ -486,9 +486,12 @@ them when changing the code around them.
     A zero-total row with a linked `payment` or `refund` amount counts that amount
     when the invoice's payments, read that way, equal the header's `paid`.
     OSCAR 19 rewrote linked amounts with running totals on later saves, so when
-    they do not add up the ledger lists those payments with no amount and
-    `netPaid()` falls back to the header's `paid`. Deleting such a payment is then
-    refused, since its amount is unknown.
+    they do not add up the ledger lists those payments with no amount,
+    `netPaid()` falls back to the header's `paid`, and `paid()`/`refunds()` count
+    what those payments add up to, so balances stay right. Deleting such a payment
+    is then refused, since its amount is unknown; deleting another payment keeps
+    the invoice's own `refund` value less that payment's refund. The payment report
+    lists payments by date, so it cannot show those amounts.
   - The account-key reads (`getAccountVal`, `getClaimExtItem`) take the newest
     invoice-level row, or the newest linked row when there is none, and never fail
     on the repeated rows. The writes (`setExtItem`,

@@ -128,6 +128,23 @@ class BillingPaymentLedgerUnitTest {
         assertThat(ledger.entry(1).paid()).isEqualByComparingTo("0.00");
         assertThat(ledger.entry(1).recordedByOscar19()).isTrue();
         assertThat(ledger.entry(3).paid()).isEqualByComparingTo("30.00");
+        // The invoice totals still count the 70.00 the unconfirmed payments add up to.
+        assertThat(ledger.paid()).isEqualByComparingTo("100.00");
+        assertThat(ledger.refunds()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void shouldCountUnconfirmedNetAsRefund_whenOscar19RefundsExceedPayments() {
+        // Header paid 10.00, yet the CARLOS payment alone is 30.00: the unconfirmed OSCAR 19
+        // entries add up to a 20.00 refund, which the invoice totals keep.
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header("10.00"), List.of(
+                oscar19(1, BillingONExtDao.KEY_REFUND, "5.00"),
+                recorded(2, "30.00", "0.00")));
+
+        assertThat(ledger.amountsConfirmed()).isFalse();
+        assertThat(ledger.paid()).isEqualByComparingTo("30.00");
+        assertThat(ledger.refunds()).isEqualByComparingTo("20.00");
+        assertThat(ledger.netPaid()).isEqualByComparingTo("10.00");
     }
 
     @Test

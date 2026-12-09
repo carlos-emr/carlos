@@ -185,6 +185,39 @@ class BillingPaymentDeletionServiceUnitTest {
     }
 
     @Test
+    void shouldKeepOscar19Refunds_whenDeletingCarlosPaymentFromUnconfirmedInvoice() {
+        // OSCAR 19 overwrote its linked amount (70.00), so the payments (70 + 30 + 10 - 2 = 108)
+        // do not add up to the header's 90.00. The invoice's refund value (15.00) includes
+        // OSCAR 19 refunds the ledger cannot list; only this payment's 2.00 refund comes off it.
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.setTotal_payment(new BigDecimal("10.00"));
+        payment.setTotal_refund(new BigDecimal("2.00"));
+        BillingONCHeader1 ch1 = payment.getBillingONCheader1();
+        ch1.setPaid(new BigDecimal("90.00"));
+        BillingONPayment legacy = new BillingONPayment();
+        legacy.setBillingNo(42);
+        oscar19Payment(legacy, 300, BillingONExtDao.KEY_PAYMENT, "70.00");
+        BillingONPayment other = new BillingONPayment();
+        other.setId(500);
+        other.setBillingNo(42);
+        other.setTotal_payment(new BigDecimal("30.00"));
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(ch1);
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(legacy, other, payment));
+        when(extDao.getAccountVal(42, BillingONExtDao.KEY_REFUND)).thenReturn(new BigDecimal("15.00"));
+
+        service.deletePayment(101);
+
+        verify(paymentDao).remove(101);
+        assertThat(ch1.getPaid()).isEqualByComparingTo("82.00");
+        verify(extDao).setExtItem(eq(42), eq(7),
+                eq(BillingONExtDao.KEY_PAYMENT), eq("82.00"), any(Date.class), eq('1'));
+        verify(extDao).setExtItem(eq(42), eq(7),
+                eq(BillingONExtDao.KEY_REFUND), eq("13.00"), any(Date.class), eq('1'));
+    }
+
+    @Test
     void shouldRebalanceHeaderAndUpdateExtKeys_onHappyPath() {
         BillingONPayment payment = paymentWithHeader(42, 7);
         when(paymentDao.find(101)).thenReturn(payment);

@@ -217,6 +217,11 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
 
         service.updateInvoice(operator, request);
 
-        verify(payments).createPayment(eq(bill), any(), eq("P"), eq(new BigDecimal("30.00")), eq(""), eq("999998"));
+        // Exactly one payment, for the 30.00 still owing: a second call would collect twice.
+        ArgumentCaptor<BigDecimal> collected = ArgumentCaptor.forClass(BigDecimal.class);
+        verify(payments, times(1)).createPayment(any(BillingONCHeader1.class), any(), any(),
+                collected.capture(), any(), any());
+        assertThat(collected.getAllValues()).containsExactly(new BigDecimal("30.00"));
+        verify(payments, never()).persist(any(BillingONPayment.class));
     }
 }

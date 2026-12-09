@@ -117,7 +117,12 @@ public class BillingPaymentDeletionService {
         BigDecimal removedNet = removed == null ? BigDecimal.ZERO : removed.net();
         BigDecimal removedRefund = removed == null ? BigDecimal.ZERO : removed.refund();
         BigDecimal netPaid = ledger.netPaid().subtract(removedNet).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal refund = ledger.refunds().subtract(removedRefund).setScale(2, RoundingMode.HALF_UP);
+        // With unconfirmed OSCAR 19 amounts the ledger cannot say which refunds they hold, so the
+        // invoice's own refund value keeps them and only this payment's refund comes off it.
+        BigDecimal refundBefore = ledger.amountsConfirmed()
+                ? ledger.refunds()
+                : billingONExtDao.getAccountVal(billingNo, BillingONExtDao.KEY_REFUND);
+        BigDecimal refund = refundBefore.subtract(removedRefund).setScale(2, RoundingMode.HALF_UP);
         ch1.setPaid(netPaid);
         billingClaimDao.merge(ch1);
 
