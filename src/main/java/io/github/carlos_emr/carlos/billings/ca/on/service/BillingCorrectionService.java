@@ -554,12 +554,14 @@ public class BillingCorrectionService {
      * Records a payment or refund on the invoice, then brings the invoice's running-total
      * extension rows up to date.
      *
-     * <p>An invoice keeps one {@code billing_on_ext} row per key: {@code payment} holds the paid
-     * total (the header's {@code paid}), {@code refund} the refunds, {@code payMethod} the last
-     * method and {@code payDate} the date of the last payment or refund, which Billing History
-     * shows as the settle date. Reprint, the payments window and payment deletion read and
-     * update them as single rows, as {@code BillingPaymentSaveService} writes them, so they are
-     * updated in place here.</p>
+     * <p>The invoice's account values are its {@linkplain BillingONExtDao#ACCOUNT_KEYS account
+     * key} rows: {@code payment} holds the paid total (the header's {@code paid}),
+     * {@code refund} the refunds, {@code payMethod} the last method and {@code payDate} the date
+     * of the last payment or refund, which Billing History shows as the settle date.
+     * {@code setExtItem} updates the invoice-level row, adding one beside the rows linked to the
+     * creation payment the first time, as the payments window's
+     * {@code BillingThirdPartyService.updateKeyValue} does; reprint, the
+     * payments window, payment deletion and Billing History read that row back.</p>
      */
     private void createPaymentAndMergeHeader(BillingONCHeader1 bCh1, Locale locale, String payType,
             BigDecimal paidAmt, String payMethod, String providerNo) {

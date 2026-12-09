@@ -54,7 +54,11 @@ import java.util.List;
  * payments add up to, taken from the header, so a balance worked out from them is still right.</p>
  *
  * <p>For an invoice CARLOS recorded, nothing changes: every row carries its totals, and
- * {@link #netPaid()} is the payments less the refunds, as before.</p>
+ * {@link #netPaid()} is the payments less the refunds, as before. One exception: invoice
+ * creation links its ext rows to the creation payment, and before this ledger CARLOS rewrote
+ * those rows with running totals. An invoice created unpaid and paid before then has a
+ * zero-total creation payment whose linked {@code payment} holds the running total, so its
+ * payments read as unconfirmed; the invoice totals still come out right.</p>
  *
  * @since 2026-12-09
  */

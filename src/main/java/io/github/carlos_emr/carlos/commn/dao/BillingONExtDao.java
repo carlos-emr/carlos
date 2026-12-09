@@ -118,10 +118,14 @@ public interface BillingONExtDao extends AbstractDao<BillingONExt> {
     public void setExtItem(int billingNo, int demographicNo, String keyVal, String value, Date dateTime, char status);
 
     /**
-     * Keys that hold an invoice's running account values. CARLOS keeps one invoice-level row of
-     * each (a row with no {@code payment_id}); OSCAR 19 also linked rows of these keys to
-     * individual payments. Readers and writers of these keys prefer the invoice-level row and
-     * never rewrite a payment's own rows.
+     * Keys that hold an invoice's running account values. An invoice can hold several rows of
+     * each: invoice creation ({@code BillingOnClaimPersister#add3rdBillExt}) links its rows to
+     * the creation payment, OSCAR 19 linked a set to every payment, and the first later write
+     * adds an invoice-level row (no {@code payment_id}) beside them, which later writes update.
+     * Read these keys through {@link #getAccountVal} or {@link #getClaimExtItem}, which take the
+     * newest invoice-level row, else the newest linked row; never take the oldest row, or the
+     * sum of the rows, as the invoice's value. Writes change the invoice-level row and never
+     * rewrite a payment's own rows.
      */
     public static final List<String> ACCOUNT_KEYS = List.of(KEY_PAYMENT, KEY_REFUND, KEY_DISCOUNT,
             KEY_CREDIT, KEY_TOTAL, KEY_PAY_DATE, KEY_PAY_METHOD);

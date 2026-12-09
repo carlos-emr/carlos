@@ -468,13 +468,18 @@ them when changing the code around them.
   `BillingCorrectionService.lineTotalForChangedUnits` prices the line as stored
   total ÷ stored units × new units, rounded half-up to cents. An amount the
   user typed is taken as given.
-- **Payment totals live in one invoice-level `billing_on_ext` row per key.** The
+- **Payment totals live in the invoice-level `billing_on_ext` row of each key.** The
   account keys (`BillingONExtDao.ACCOUNT_KEYS`: `payment`, the header's paid
   amount, `refund`, `discount`, `credit`, `total`, `payDate`, `payMethod`) hold
-  running totals in a row with no `payment_id`. `BillingONPaymentDao.createPayment`
+  running totals. Invoice creation (`BillingOnClaimPersister.add3rdBillExt`) links
+  its rows to the creation payment; the first later write adds an invoice-level row
+  (no `payment_id`) beside them, and later writes update it, so an invoice can hold
+  a linked and an invoice-level row of one key. `BillingONPaymentDao.createPayment`
   writes the `billing_on_payment` row (creator, payment type, payment or refund)
   and adjusts the header's `paid`. `BillingCorrectionService.createPaymentAndMergeHeader`
-  then updates the totals with `setExtItem`. Never add ext rows for each payment.
+  then updates the totals with `setExtItem`. Never add ext rows for each payment,
+  and never take the oldest row of a key, or the sum of its rows, as the invoice's
+  value.
 - **OSCAR 19 payment history is read in place.** OSCAR 19's correction page
   recorded a payment as a zero-total `billing_on_payment` row with the amount on
   `billing_on_ext` rows linked by `payment_id` (one set per payment), and still
@@ -498,7 +503,16 @@ them when changing the code around them.
     `BillingThirdPartyService.updateKeyValue`) change invoice-level rows only, adding
     one when needed, and never rewrite a payment's linked rows. Active ext items
     are listed with invoice-level rows last, so a map built from them shows the
-    invoice's value.
+    invoice's value. Billing History's settle date
+    (`BillingOnClaimLoader.getBill`/`getBillWithSorting`) is the `payDate` row
+    `getClaimExtItem` returns.
+  - The eForm database fields `payment_total`, `refund_total` and `balance_owing`
+    (`apconfig.xml`) take the newest invoice-level row of each key when there is
+    one, and otherwise sum the active rows, as before for OSCAR 19 invoices.
+  - A CARLOS invoice created unpaid and paid before this rule has a zero-total
+    creation payment whose linked `payment` holds the running total. The ledger
+    lists its payments with no amount and keeps the invoice totals right; deleting
+    that creation payment is refused.
   - The third-party invoice and Edit Appointment show the header's `paid`, which
     CARLOS keeps equal to the `payment` row and which is current on OSCAR 19
     invoices too.

@@ -250,11 +250,9 @@ public class BillingOnClaimLoader {
                 ch1Obj = ch1Obj.withServiceNumber(b.serviceCount());
                 ch1Obj = ch1Obj.withBillingOnItemId(b.billingOnItemId());
 
-                List<BillingONExt> exts = extDao.findByBillingNoAndKey(Integer.parseInt(b.id()), "payDate");
-                for (BillingONExt e : exts) {
-                    if (e.getStatus() == '1') {
-                        ch1Obj = ch1Obj.withSettleDate(e.getValue());
-                    }
+                BillingONExt payDate = settleDateRow(Integer.parseInt(b.id()));
+                if (payDate != null && payDate.getStatus() == '1') {
+                    ch1Obj = ch1Obj.withSettleDate(payDate.getValue());
                 }
 
                 if ("PAT".equals(ch1Obj.payProgram())) {
@@ -307,8 +305,9 @@ public class BillingOnClaimLoader {
                 ch1Obj = ch1Obj.withPayProgram(h.getPayProgram());
                 ch1Obj = ch1Obj.withPaid(String.valueOf(h.getPaid().doubleValue()));
                 ch1Obj = ch1Obj.withClinic(h.getClinic());
-                for (BillingONExt b : extDao.findByBillingNoAndKey(h.getId(), "payDate")) {
-                    ch1Obj = ch1Obj.withSettleDate(b.getValue());
+                BillingONExt payDate = settleDateRow(h.getId());
+                if (payDate != null) {
+                    ch1Obj = ch1Obj.withSettleDate(payDate.getValue());
                 }
 
                 ch1Obj = ch1Obj.withFacilityNumber(clinicLocationDao.searchVisitLocation(h.getFaciltyNum()));
@@ -326,6 +325,19 @@ public class BillingOnClaimLoader {
 
         applySort(retval, sortName, sortOrder);
         return retval;
+    }
+
+    /**
+     * The {@code payDate} row Billing History shows as an invoice's settle date: the row the
+     * account-key reads use ({@link BillingONExtDao#getClaimExtItem}), the newest invoice-level row,
+     * or the newest linked row when there is none.
+     *
+     * <p>Never fold over every {@code payDate} row. Invoice creation links its rows to the creation
+     * payment, and a later payment's date goes on an invoice-level row beside it, so the oldest row
+     * holds the creation date.</p>
+     */
+    private BillingONExt settleDateRow(int billingNo) {
+        return extDao.getClaimExtItem(billingNo, null, BillingONExtDao.KEY_PAY_DATE);
     }
 
     private void applySort(List<BillingClaimHeaderDto> retval, String sortName, String sortOrder) {

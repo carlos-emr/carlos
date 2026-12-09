@@ -178,6 +178,24 @@ class BillingPaymentLedgerUnitTest {
     }
 
     @Test
+    void shouldKeepInvoiceTotals_whenCarlosCreationPaymentCarriesRunningTotal() {
+        // An invoice CARLOS created unpaid: the creation payment has zero totals and its linked
+        // payment row was updated in place with the running total (50.00) until this release, the
+        // same overwrite OSCAR 19 made, so the linked amount cannot be confirmed. The totals still
+        // come from the header and the recorded payment.
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header("50.00"), List.of(
+                oscar19(1, BillingONExtDao.KEY_PAYMENT, "50.00"),
+                recorded(2, "50.00", "0.00")));
+
+        assertThat(ledger.amountsConfirmed()).isFalse();
+        assertThat(ledger.netPaid()).isEqualByComparingTo("50.00");
+        assertThat(ledger.paid()).isEqualByComparingTo("50.00");
+        assertThat(ledger.refunds()).isEqualByComparingTo("0.00");
+        assertThat(ledger.entry(1).recordedByOscar19()).isTrue();
+        assertThat(ledger.entry(1).paid()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
     void shouldReturnEmptyLedger_forNoPayments() {
         BillingPaymentLedger ledger = BillingPaymentLedger.of(header("0.00"), null);
 
