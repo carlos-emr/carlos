@@ -740,6 +740,52 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(diagnosticCodes);
     }
 
+    /**
+     * The other side of the check above: a download Teleplan answers goes on to the reply, as before the check was
+     * added. Each reply here is an empty synthetic file in a temporary DOCUMENT_DIR, so the code, diagnostic and
+     * explanatory lists add nothing; the remittance names the reply's file.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "updateBillingCodes, codelist",
+            "updateteleplanICDCodesList, success",
+            "updateExplanatoryCodesList, success",
+            "remit, remit"})
+    @DisplayName("should go on to Teleplan's reply when a download is answered")
+    void shouldGoOnToTheReply_whenADownloadIsAnswered(String method, String result, @TempDir Path documents)
+            throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        var diagnosticCodes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
+        TeleplanResponse reply = mock(TeleplanResponse.class);
+        when(reply.getFile()).thenReturn(Files.createFile(documents.resolve("teleplan-synthetic-download")).toFile());
+        when(reply.getRealFilename()).thenReturn("teleplan-synthetic-download");
+        when(teleplanApi.getAsciiFile(anyString())).thenReturn(reply);
+        when(teleplanApi.getRemittance(true)).thenReturn(reply);
+        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        String previousErrorCodes = CarlosProperties.getInstance().getProperty("msp_error_codes");
+        // The explanatory codes are saved to DOCUMENT_DIR unless msp_error_codes names a file.
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documents.toString());
+        CarlosProperties.getInstance().remove("msp_error_codes");
+        try (MockedConstruction<TeleplanUserPassDAO> ignoredDao = mockConstruction(TeleplanUserPassDAO.class,
+                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             MockedConstruction<TeleplanService> ignoredService = mockConstruction(TeleplanService.class,
+                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
+            assertThat(postAs("999998", "999998", method)).isEqualTo(result);
+        } finally {
+            if (previousDocumentDir == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+            else CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previousDocumentDir);
+            if (previousErrorCodes != null) CarlosProperties.getInstance().setProperty("msp_error_codes", previousErrorCodes);
+        }
+
+        assertThat(request.getAttribute("error")).isNotEqualTo(ManageTeleplan2Action.NO_TELEPLAN_ANSWER);
+        if ("remit".equals(method)) {
+            assertThat(request.getAttribute("filename")).isEqualTo("teleplan-synthetic-download");
+        } else {
+            verify(reply).getFile();
+        }
+        verify(diagnosticCodes, never()).persist(any());
+    }
+
     /** An eligibility check whose reply carries no result is reported on the eligibility page. */
     @Test
     void shouldSayTeleplanDidNotAnswer_whenAnEligibilityCheckGetsNoReply() throws Exception {
