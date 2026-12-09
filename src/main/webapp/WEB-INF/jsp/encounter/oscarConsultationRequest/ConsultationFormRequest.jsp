@@ -1581,6 +1581,59 @@
 
         /////////////////////////////////////////////////////////////////////
         // Initialize consultation - called AFTER services are loaded
+        /**
+         * Which service and specialist a new consultation should open with, given what the
+         * opening link asked for. OSCAR's consultation page took serviceId, or service (the
+         * service's description) together with specialist, and installed eForms still send them:
+         * the Rourke Baby Record's "Community Resources" links are the known caller.
+         *
+         * Returns {service, specialist}; either may be null. A specialist is offered only when
+         * it is in the directory and, where a service was named too, offers that service: the
+         * link is a suggestion, and one that does not fit the directory is dropped, not guessed at.
+         */
+        function resolveLaunchReferral(launch, servicesData, specialistsData) {
+            var wantedId = String(launch.serviceId || '').trim();
+            var wantedName = String(launch.serviceName || '').trim().toLowerCase();
+            var wantedSpecialist = String(launch.specialistId || '').trim();
+            var service = null;
+            var specialist = null;
+            var i;
+            for (i = 0; i < servicesData.length && !service; i++) {
+                var candidate = servicesData[i];
+                if (wantedId !== '') {
+                    if (String(candidate.serviceId) === wantedId) service = candidate;
+                } else if (wantedName !== ''
+                        && String(candidate.serviceDesc || '').trim().toLowerCase() === wantedName) {
+                    service = candidate;
+                }
+            }
+            // A service was asked for and is not offered here: the specialist came with it.
+            var serviceMissing = !service && (wantedId !== '' || wantedName !== '');
+            for (i = 0; i < specialistsData.length && !specialist && wantedSpecialist !== '' && !serviceMissing; i++) {
+                var person = specialistsData[i];
+                if (String(person.specId) !== wantedSpecialist) continue;
+                if (service && (person.serviceIds || []).map(String).indexOf(String(service.serviceId)) === -1) break;
+                specialist = person;
+            }
+            return {service: service, specialist: specialist};
+        }
+
+        /** Applies resolveLaunchReferral to the form, unless the clinician has already chosen. */
+        function preselectLaunchReferral(launch) {
+            if (jQuery('#serviceInput').val() || jQuery('#specialistInput').val()) return;
+            var chosen = resolveLaunchReferral(launch, allServicesData, allSpecialistsData);
+            if (chosen.service) {
+                jQuery('#serviceInput').val(chosen.service.serviceDesc);
+                jQuery('#service').val(chosen.service.serviceId);
+                onServiceSelected(chosen.service.serviceId);
+            }
+            if (chosen.specialist) {
+                jQuery('#specialistInput').val(chosen.specialist.name);
+                jQuery('#specialist').val(chosen.specialist.specId);
+                onSpecialistSelected(chosen.specialist);
+            }
+        }
+
         function initializeConsultation(savedService, savedServiceName, savedSpecialist, savedSpecName, savedPhone, savedFax, savedAddress) {
             // Set service autocomplete input and hidden value
             if (savedService && savedService !== 'null' && savedService !== '-1') {
@@ -3643,6 +3696,16 @@ if (userAgent != null) {
                                             '<carlos:encode value='<%= consultUtil.specFax %>' context="javaScriptBlock"/>',
                                             '<carlos:encode value='<%= consultUtil.specAddr %>' context="javaScriptBlock"/>'
                                         );
+                                        <%-- A new consultation opened from a link that names its referral (see
+                                             resolveLaunchReferral). Never on a saved request or a redisplayed
+                                             POST, where "service" and "specialist" are the form's own fields. --%>
+                                        <% if (requestId == null && canWriteConsult && "GET".equals(request.getMethod())) { %>
+                                        preselectLaunchReferral({
+                                            serviceId: '<carlos:encode value='<%= request.getParameter("serviceId") %>' context="javaScriptBlock"/>',
+                                            serviceName: '<carlos:encode value='<%= request.getParameter("service") %>' context="javaScriptBlock"/>',
+                                            specialistId: '<carlos:encode value='<%= request.getParameter("specialist") %>' context="javaScriptBlock"/>'
+                                        });
+                                        <% } %>
                                     });
                                 });
                                 //-->
