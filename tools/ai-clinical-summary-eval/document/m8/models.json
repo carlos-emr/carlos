@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "comment": "The models run_eval.py knows. `freeze` is the FIXTURE-FREEZE-v2 file that names this model's identity (written once with freeze_v2.py write --model-identity, never by run_eval.py). A model is `current` (exactly one) or a `candidate`. Add a candidate by adding an entry; the identity is built from the model, the provider and the settings of the v1 freeze.",
+  "models": {
+    "current": {
+      "role": "current",
+      "model": "qwen/qwen3.5-35b-a3b",
+      "provider": "parasail",
+      "freeze": "FIXTURE-FREEZE-v2.json",
+      "note": "the model the v1 freeze names and the document summary runs on today"
+    },
+    "qwen3.5-9b": {
+      "role": "candidate",
+      "model": "qwen/qwen3.5-9b",
+      "provider": "parasail",
+      "freeze": "FIXTURE-FREEZE-v2-qwen3.5-9b.json",
+      "note": "the smaller model of the M4 candidate run (run_candidate.py usage line); the freeze file is written when this comparison is first wanted"
+    }
+  }
+}
