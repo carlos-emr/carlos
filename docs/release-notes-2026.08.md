@@ -338,7 +338,9 @@ corrected by the upgrade.
   The note opens only once the server confirms this window holds its lock: if another provider
   was handed the lock while the open note was being saved, the user is told the note is being
   edited by another user and no editor opens that could not save. After "continue in this
-  window", saving the note is no longer refused as if the lock had been lost.
+  window", saving the note is no longer refused as if the lock had been lost. A server that
+  does not answer that check gets "This note could not be opened for editing.  Try again.",
+  not the "another window" refusal.
   [#6916](https://github.com/carlos-emr/carlos/issues/6916)
 - A message linked to a patient opens from the chart's Messages panel for a provider who is
   not its sender or a recipient; it used to open as "not found".
@@ -459,6 +461,8 @@ corrected by the upgrade.
   service date the patient already has an active bill for with that fee code is still
   refused, even after a later date was billed, and nothing in that batch is billed. A late
   entry for an earlier visit is billed and no longer moves the row's last-billed date back.
+  The refused form marks the rows already billed and leaves them unticked; Select All no
+  longer ticks them again.
   [#6935](https://github.com/carlos-emr/carlos/issues/6935)
 - Ontario: a payment typed on the bill review page for a private invoice counts toward the
   invoice's paid total.

@@ -103,9 +103,14 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
       },
     },
     deferNoteSaveUntilIssues: () => false,
-    // As the page's fetchNote: a request of its own, ended when the note cannot be read.
+    // As the page's fetchNote: a request of its own, ended when the note cannot be read. The text goes with whether
+    // the chart is still the one the read was made for: the request is the latest, the clicked Edit link is still in
+    // the chart, and the editor open when the read started is still the one open.
     fetchNote: (nId, el, openEditor) => {
       const attempt = context.startEditRequest(nId);
+      const previousEditor = context.$(context.caseNote);
+      const current = () => attempt === context.noteEditRequest && el.isConnected
+        && context.$(context.caseNote) === previousEditor;
       fetches.push(nId);
       if (fetchFails.includes(fetches.length)) {
         context.endEditRequest(attempt);
@@ -113,7 +118,7 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
         return;
       }
       whileReading(fetches.length, nId);
-      openEditor(`stored text of note ${nId}`);
+      openEditor(`stored text of note ${nId}`, current);
     },
     NoteisLocked: (nId) => {
       lockChecks.push(nId);
@@ -131,6 +136,7 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
       const answered = context.noteLockReleaseSent(nId);
       const answer = () => {
         delete locks[nId];
+        context.noteLockReleaseAnswered(nId);
         answered();
       };
       if (deferRelease) pendingReleases.push(answer);
@@ -158,7 +164,16 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
   vm.runInContext(`${slice('    function editNote(', '        //get rid of minimize and print buttons')}
         opened(nId);
     }`, context);
-  const clickEdit = () => context.editNote({ target: { id: 'edit42' } });
+  // Note 42's Edit link. A chart drawn again (a filter) replaces it: `redraw` takes it out of the page.
+  const link = { id: 'edit42', isConnected: true };
+  const clickEdit = () => context.editNote({ target: link });
+  const redraw = () => { link.isConnected = false; };
+  // A release of `nId`'s lock sent before the click, which the click stopped waiting for after ten seconds
+  // (removeLock), reaches the server, removes this session's lock there and is answered.
+  const lateReleaseAnswered = (nId) => {
+    delete locks[nId];
+    context.noteLockReleaseAnswered(nId);
+  };
   const finishSave = () => pendingSaves.shift()();
   const answerNext = () => answerAjax(pendingAjax.shift());
   const answerRelease = () => pendingReleases.shift()();
@@ -166,7 +181,8 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
   // Note (null).
   const requestElsewhere = (target) => context.startEditRequest(target);
   return { context, prompts, alerts, posts, opened, lockChecks, locks, elsewhere, fields, clickEdit, finishSave,
-    answerNext, pendingAjax, released, requestElsewhere, fetches, answerRelease, pendingReleases };
+    answerNext, pendingAjax, released, requestElsewhere, fetches, answerRelease, pendingReleases, redraw,
+    lateReleaseAnswered };
 }
 
 test('switching away from unsaved text asks once, saves, and opens the note without "another window"', () => {
@@ -802,6 +818,102 @@ test('a request for another note while the lock is confirmed after the read open
   assert.deepEqual(p.released, ['42']);
 });
 
+test('a release of the note answered while its lock is confirmed has the lock confirmed again before the editor opens', () => {
+  // The server answered the confirmation (held), then had a release of the note this Edit had stopped waiting for,
+  // which removed the lock; that release's answer reached the page before the confirmation's. Opened on the first
+  // answer, the editor would hold no lock and its save would be refused although nobody else took the note.
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  const confirmation = p.pendingAjax.shift();
+  assert.match(confirmation.data, /method=renewNoteLock/);
+  p.lateReleaseAnswered('42');
+  confirmation.complete({ status: 204 });
+
+  assert.deepEqual(p.opened, [], 'nothing opens on the confirmation the release may have overtaken');
+  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42',
+    'method=renewNoteLock&demographicNo=123&noteId=42'], 'the lock is confirmed again');
+  p.answerNext(); // not held: the release removed it
+
+  assert.deepEqual(p.lockChecks, ['42', '42'], 'the note is asked about as a first click asks, and the free lock taken');
+  assert.deepEqual(p.prompts, [UNSAVED], 'no "another window" question: the lock was free');
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.locks['42'], 'this window', 'the editor holds the lock, so its save is accepted');
+  assert.deepEqual(p.alerts, []);
+});
+
+test('a confirmation with no release answered meanwhile opens the editor without asking again', () => {
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  p.answerNext();
+
+  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42'], 'asked once');
+  assert.deepEqual(p.opened, ['42']);
+});
+
+test('a chart drawn again while the lock is confirmed opens nothing and gives the lock back', () => {
+  // A filter draws the chart again without a newer request, and the note may be gone from it: there is nothing to
+  // open the editor in, and a lock left held would show the note as being edited until it went idle.
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  p.redraw();
+  p.answerNext(); // held
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, ['42'], 'the lock kept for the Edit is given back');
+  assert.equal(p.context.noteLockKeptForRequest, null);
+  assert.equal(p.context.noteEditTarget, null, 'the Edit is over');
+  assert.deepEqual(p.alerts, [], 'the chart the user is looking at has nothing to say about it');
+});
+
+test('a chart drawn again while the lock is confirmed leaves the lock to a newer Edit of the same note', () => {
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  p.redraw();
+  p.requestElsewhere('42'); // a newer Edit of note 42, from the chart drawn again
+  p.answerNext();
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, [], 'the newer Edit is using the lock');
+});
+
+test('a confirmation that gets no answer opens nothing, says to try again and gives the lock back', () => {
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  p.pendingAjax.shift().complete({ status: 0 });
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.prompts, [UNSAVED], 'not asked about as another window\'s');
+  assert.deepEqual(p.alerts, ['This note could not be opened for editing.  Try again.']);
+  assert.deepEqual(p.released, ['42'], 'the lock this Edit took is given back, so the next Edit finds it free');
+  assert.equal(p.context.noteEditTarget, null, 'the Edit is over');
+});
+
+test('a confirmation that gets no answer after a move here does not say the note is open in another window', () => {
+  // The move succeeded, so the lock is this session's: taken as lost, the note would be asked about again, found
+  // as this login's, and refused as open in another window, with the lock left held.
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit();
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW]);
+  p.answerNext(); // the move
+  p.pendingAjax.shift().complete({ status: 503 });
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.alerts, ['This note could not be opened for editing.  Try again.']);
+  assert.deepEqual(p.lockChecks, ['42'], 'not asked about a second time');
+  assert.deepEqual(p.released, ['42'], 'the lock moved here is given back');
+});
+
 test('an Edit waiting for a release does not go on once something newer is started in the chart', () => {
   // Edit on note 42 waits for the release of its lock; meanwhile the user starts New Note. Going on when the release
   // is answered would close the newer editor.
@@ -893,9 +1005,14 @@ function releasing({ server = {}, editorOn = null, deferAjax = false } = {}) {
     if (server[nId] === 'this window') delete server[nId];
     release.onComplete({ status: 200 });
   };
-  const giveUp = () => timers.forEach((timer) => { if (!timer.cleared && timer.ms === 10000) timer.fn(); });
-  // A minute passes: a note lock still settling stops holding saves.
-  const minuteLater = () => timers.forEach((timer) => { if (!timer.cleared && timer.ms === 60000) timer.fn(); });
+  // Runs the pending timers of `ms` that were set before the call, once each.
+  const pass = (ms) => timers.filter((timer) => !timer.cleared && timer.ms === ms).forEach((timer) => {
+    timer.cleared = true;
+    timer.fn();
+  });
+  const giveUp = () => pass(10000);
+  // A minute passes: a release still unanswered is no longer waited for, and the page checks the lock itself.
+  const minuteLater = () => pass(60000);
   return { context, server, timers, releases, posts, openEditorOn, answerRelease, giveUp, minuteLater,
     answerNext: () => answerAjax(pendingAjax.shift()),
     closeEditor: () => { context.caseNote = 'caseNote_note7'; } };
@@ -1145,6 +1262,120 @@ test('saves of a note wait for every late release of its lock', () => {
   r.answerRelease('42');
 
   assert.deepEqual(saves, ['sent']);
+});
+
+// A release still unanswered a minute after it went late may yet reach the server. The page checks the lock itself
+// then, and a save refused as a lost lock while such a release is late has the lock checked again and is sent once
+// more (retryNoteSaveAfterLockCheck), rather than stopping the editor saving although the lock is its own again.
+
+const RENEW_42 = 'method=renewNoteLock&demographicNo=123&noteId=42';
+const RETAKE_42 = 'method=isNoteEdited&demographicNo=123&noteId=42';
+
+test('a release unanswered for a minute: the page checks the lock itself and takes it back before the saves go', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  const saves = [];
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  r.context.whenNoteLockSettled('42', () => saves.push(r.server['42']));
+  delete r.server['42']; // the release reached the server; its answer has not come back
+  r.minuteLater();
+
+  assert.deepEqual(r.posts, [RENEW_42, RETAKE_42]);
+  assert.deepEqual(saves, ['this window'], 'the save goes on a lock this window holds again');
+  assert.equal(r.context.noteLockIsSettling('42'), false);
+  assert.equal(r.context.noteLockReleaseLate('42'), true, 'the release is still late until it is answered');
+  r.answerRelease('42');
+  assert.equal(r.context.noteLockReleaseLate('42'), false, 'answered and checked again: forgotten');
+  assert.deepEqual(saves, ['this window'], 'nothing is sent twice');
+});
+
+test('a save refused while a late release is still on its way has the lock checked again and is sent once more', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  const sent = [];
+  let gaveUp = 0;
+  const save = () => sent.push(r.server['42'] === 'this window' ? 'saved' : 'refused');
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  r.minuteLater(); // checked: still this window's, so saves go
+  const lateWhenSent = r.context.noteLockReleaseLate('42');
+  delete r.server['42']; // only now does the release reach the server
+  save();
+
+  assert.equal(r.context.noteLockRefusalMayBeLateRelease('42', lateWhenSent), true);
+  r.context.retryNoteSaveAfterLockCheck('42', save, () => { gaveUp += 1; });
+  assert.deepEqual(sent, ['refused', 'saved']);
+  assert.equal(gaveUp, 0);
+  assert.deepEqual(r.posts, [RENEW_42, RENEW_42, RETAKE_42]);
+});
+
+test('a refused save sent while a release was late goes again at once when that release has since been checked', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  let retried = 0;
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  r.minuteLater();
+  const lateWhenSent = r.context.noteLockReleaseLate('42');
+  r.answerRelease('42'); // the release removes the lock, is answered, and the lock is taken back
+
+  assert.equal(r.context.noteLockReleaseLate('42'), false);
+  assert.equal(r.context.noteLockRefusalMayBeLateRelease('42', lateWhenSent), true);
+  r.context.retryNoteSaveAfterLockCheck('42', () => { retried += 1; }, () => assert.fail('nothing to give up on'));
+  assert.equal(retried, 1);
+  assert.equal(r.context.noteLockRefusalMayBeLateRelease('42', false), false,
+    'a save sent after every release was checked: its refusal is the lock lost');
+});
+
+test('a refused save gives up after a minute when the lock check is not answered, and is not sent twice', () => {
+  const r = releasing({ server: { 42: 'this window' }, deferAjax: true });
+  let retried = 0;
+  let gaveUp = 0;
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  r.minuteLater();
+  r.answerNext(); // the check after the minute: held
+  r.context.retryNoteSaveAfterLockCheck('42', () => { retried += 1; }, () => { gaveUp += 1; });
+  assert.equal(r.context.noteLockIsSettling('42'), true, 'other saves wait for the check too');
+  r.minuteLater(); // the check is still unanswered
+
+  assert.equal(gaveUp, 1, 'the save is reported as refused');
+  assert.equal(retried, 0);
+  assert.equal(r.context.noteLockIsSettling('42'), false, 'the check counts as done: nothing waits longer');
+  r.answerNext(); // answered after all
+  assert.equal(retried, 0);
+});
+
+test('a lock check asked for while one runs is made again when it ends, and the saves wait for both', () => {
+  const r = releasing({ server: { 42: 'this window' }, deferAjax: true });
+  const saves = [];
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  r.context.whenNoteLockSettled('42', () => saves.push(r.server['42']));
+  r.minuteLater(); // the page checks the lock itself
+  r.answerNext(); // held
+  assert.deepEqual(saves, ['this window']);
+  r.context.whenNoteLockSettled('42', () => saves.push('second'));
+  assert.deepEqual(saves, ['this window', 'second'], 'not settling between checks');
+
+  r.context.retryNoteSaveAfterLockCheck('42', () => saves.push('retried'), () => assert.fail('no give up'));
+  r.answerRelease('42'); // the release is answered while that check runs: it may have removed the lock since
+  r.answerNext(); // the first check: not held
+  r.answerNext(); // taken again
+  assert.deepEqual(saves, ['this window', 'second'], 'the retry waits for the check the answer asked for');
+  r.answerNext(); // that check: held
+
+  assert.deepEqual(saves, ['this window', 'second', 'retried']);
+  assert.deepEqual(r.posts, [RENEW_42, RENEW_42, RETAKE_42, RENEW_42]);
+  assert.equal(r.context.noteLockReleaseLate('42'), false);
 });
 
 test('the editor\'s note is read from the element its editor is in', () => {

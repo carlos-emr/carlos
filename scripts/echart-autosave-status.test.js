@@ -82,6 +82,8 @@ function modern() {
   vm.createContext(context);
   // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
   vm.runInContext(modernSource.slice(modernSource.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), modernSource.indexOf("    // Whether this window's editor is open on note element")), context);
+  // Checking the lock again after a late release asks the server; here that check ends at once.
+  context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   vm.runInContext(renderLabels(modernSource.slice(modernSource.indexOf('var month=new Array(12);'),
     modernSource.indexOf('    var unsavedNoteMsg;', modernSource.indexOf('var month=new Array(12);')))), context);
   context.msgDraftSaved = 'Draft saved';
@@ -303,6 +305,33 @@ test('autosave skips its turn while a late release of the note\'s lock settles, 
   h.context.autoSave();
   assert.equal(h.requests.length, 1);
   assert.equal(new URLSearchParams(h.requests[0].options.postBody).get('note'), h.editor.value);
+});
+
+test('an autosave refused while a late release of the note\'s lock is on its way is sent again, not taken as lost', () => {
+  const h = modern();
+  h.editor.parentNode = { id: 'n42' };
+  let checks = 0;
+  h.context.retakeNoteLockAfterLateRelease = (nId, done) => { checks += 1; done(); };
+  const lockLost = { status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null };
+  h.context.noteLockSettling('42');
+  h.timers[0](); // a minute without an answer: the page checks the lock itself, and autosave goes on
+  assert.equal(checks, 1);
+
+  h.context.autoSave();
+  h.requests[0].options.onFailure(lockLost);
+  h.requests[0].options.onComplete();
+  assert.equal(h.context.lostNoteLock, false, 'the release may have removed the lock: it is checked again');
+  assert.equal(checks, 2);
+  assert.notEqual(h.status.attributes['data-autosave-state'], 'conflict');
+
+  h.context.backup();
+  assert.equal(h.requests.length, 2, 'the next turn sends the draft');
+  assert.equal(new URLSearchParams(h.requests[1].options.postBody).get('note'), h.editor.value);
+  h.requests[1].options.onFailure(lockLost);
+  h.requests[1].options.onComplete();
+  assert.equal(h.context.lostNoteLock, true, 'refused again after the check: the lock is lost');
+  assert.equal(h.status.attributes['data-autosave-state'], 'conflict');
+  assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
 });
 
 test('modern cleared text is submitted and saved is announced only after acknowledgment', () => {
