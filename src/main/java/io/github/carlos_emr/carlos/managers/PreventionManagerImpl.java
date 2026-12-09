@@ -34,8 +34,8 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.io.Serializable;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -78,26 +78,21 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     private final ArrayList<String> preventionTypeList = new ArrayList<String>();
 
     /**
-     * One read of the stop-sign setting: the order the read started in, and the unmodifiable set it found.
-     *
-     * @param started the read's place in {@link #stopSignReads}
-     * @param names the disabled prevention names, or {@code master} or {@code false}
+     * The stop-sign set last read from the database, whole and unmodifiable. This bean is shared by every
+     * request, so each read builds its set locally and publishes it at once: a concurrent day sheet never
+     * sees a set that is still being filled, or the field cleared mid-read (#6894).
      */
-    private record StopSignRead(long started, Set<String> names) implements Serializable { }
-
-    /** Numbers the stop-sign reads in the order they start. */
-    private final AtomicLong stopSignReads = new AtomicLong();
+    private final AtomicReference<Set<String>> listMatches = new AtomicReference<>();
 
     /**
-     * The stop-sign set last read from the database. This bean is shared by every request, so
-     * each read builds its set locally and publishes it whole and unmodifiable: a concurrent
-     * day sheet never sees a set that is still being filled, or the field cleared mid-read
-     * (#6894). Of two overlapping reads, the one that started later is kept, so a read that
-     * began before a settings change and finished after a later read cannot put back the old
-     * setting.
+     * Held while the setting is read and published, so the set published last is always the one read from
+     * the database last. Numbering the reads as they started was not enough: a read numbered later could
+     * query the database first, before a settings change, and then win over a read that saw the change.
+     * Only reads wait on this; answering from the published set never does. Each read's query runs in a
+     * transaction of its own (the callers hold none), so a read made later sees every change committed
+     * before it. A {@link ReentrantLock} is serializable, as this bean is.
      */
-    private final AtomicReference<StopSignRead> listMatches =
-            new AtomicReference<>();
+    private final ReentrantLock stopSignRead = new ReentrantLock();
 
     @Override
     @org.springframework.transaction.annotation.Transactional(
@@ -362,21 +357,25 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      */
     @Override
     public Set<String> getPreventionStopSigns() {
-        StopSignRead published = this.listMatches.get();
-        return published != null ? published.names() : readAndPublishStopSigns();
+        Set<String> published = this.listMatches.get();
+        return published != null ? published : readAndPublishStopSigns();
     }
 
     /**
-     * Reads the stop-sign setting and publishes it unless a read that started later has already been
-     * published.
+     * Reads the stop-sign setting and publishes it, one read at a time, so that a read never replaces the
+     * set of a read made after it.
      *
-     * @return the newest published stop signs
+     * @return the stop signs this call read, now published
      */
     private Set<String> readAndPublishStopSigns() {
-        long started = stopSignReads.incrementAndGet();
-        StopSignRead read = new StopSignRead(started, loadPreventionStopSigns());
-        return listMatches.accumulateAndGet(read,
-                (current, next) -> current == null || next.started() > current.started() ? next : current).names();
+        stopSignRead.lock();
+        try {
+            Set<String> read = loadPreventionStopSigns();
+            listMatches.set(read);
+            return read;
+        } finally {
+            stopSignRead.unlock();
+        }
     }
 
     /**
