@@ -13,31 +13,47 @@
  * <main class="form-panel"><div class="login-content">...</div></main>.
  * Load it through /WEB-INF/jspf/login-shell-head.jspf.
  *
- * This file is served before sign-in: LoginFilter exempts /share/css/. Colours come from the
- * CARLOS hexagon logo (images/carlos-logo.png).
+ * This file is served before sign-in: LoginFilter exempts /share/css/. It and the frame's other
+ * files are also served to a session past its inactivity limit (LoginFilter's
+ * SIGN_IN_FRAME_ASSETS), so the logout page that session is sent to is drawn styled. Colours
+ * come from the CARLOS hexagon logo (images/carlos-logo.png).
  */
 
+/* Roboto Medium, for the 500 weights below. css/Roboto.css declares only 400 and 700, and a
+   weight with no face of its own falls back to 400. Declared here, not there, so only the
+   sign-in pages change. The font files are public (LoginFilter exempts /css/font/Roboto). */
+@font-face {
+    font-family: "Roboto";
+    src: url("../../css/font/Roboto/Roboto-Medium.woff2") format("woff2"),
+    url("../../css/font/Roboto/Roboto-Medium.woff") format("woff"),
+    url("../../css/font/Roboto/Roboto-Medium.ttf") format("truetype");
+    font-weight: 500;
+    font-style: normal;
+}
+
+/* The frame's colours, under their own --carlos-login- prefix: share/css/global.css, which the
+   login page also loads, defines --carlos-border and --carlos-text on :root with other values. */
 :root {
-    --carlos-navy: #1b3b72;
-    --carlos-navy-dark: #132b55;
-    --carlos-page-bg: #f3f5f8;
-    --carlos-text: #333333;
-    --carlos-muted: #6b7280;
-    --carlos-border: #e3e7ee;
-    --carlos-error-text: #a94442;
-    --carlos-error-bg: #fdf2f2;
-    --carlos-error-border: #f5c2c0;
-    --carlos-warning-text: #7a4d00;
-    --carlos-warning-bg: #fff6e0;
-    --carlos-warning-border: #f2d38a;
+    --carlos-login-navy: #1b3b72;
+    --carlos-login-navy-dark: #132b55;
+    --carlos-login-page-bg: #f3f5f8;
+    --carlos-login-text: #333333;
+    --carlos-login-muted: #6b7280;
+    --carlos-login-border: #e3e7ee;
+    --carlos-login-error-text: #a94442;
+    --carlos-login-error-bg: #fdf2f2;
+    --carlos-login-error-border: #f5c2c0;
+    --carlos-login-warning-text: #7a4d00;
+    --carlos-login-warning-bg: #fff6e0;
+    --carlos-login-warning-border: #f2d38a;
 }
 
 body.login-page {
     margin: 0;
     font-family: 'Roboto', Helvetica, Arial, sans-serif;
     font-size: 16px;
-    color: var(--carlos-text);
-    background-color: var(--carlos-page-bg);
+    color: var(--carlos-login-text);
+    background-color: var(--carlos-login-page-bg);
 }
 
 /* Zero specificity (:where), so any rule that sizes an element differently still wins. The MFA
@@ -64,7 +80,7 @@ body.login-page {
     align-items: center;
     justify-content: center;
     padding: 48px 32px;
-    background-color: var(--carlos-navy);
+    background-color: var(--carlos-login-navy);
     color: #ffffff;
 }
 
@@ -131,7 +147,7 @@ body.login-page {
     max-width: 440px;
     padding: 32px 40px 36px;
     background-color: #ffffff;
-    border: 1px solid var(--carlos-border);
+    border: 1px solid var(--carlos-login-border);
     border-radius: 8px;
     box-shadow: 0 4px 16px rgba(17, 24, 39, .08);
 }
@@ -147,18 +163,27 @@ body.login-page {
     max-width: 640px;
 }
 
+/* The enrolment QR code (mfa_registration.jsp). Its column fills the card when the columns
+   stack, below Bootstrap's lg breakpoint; the cap keeps the code a comfortable size to scan
+   there instead of stretching it across the card. */
+.login-card-frame .mfa-qr-code {
+    max-width: 240px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
 .login-card-title {
     margin: 0 0 12px;
     font-size: 26px;
     font-weight: 500;
-    color: var(--carlos-navy);
+    color: var(--carlos-login-navy);
 }
 
 .login-card-text {
     margin: 0 0 20px;
     font-size: 14px;
     line-height: 1.5;
-    color: var(--carlos-muted);
+    color: var(--carlos-login-muted);
 }
 
 .login-field {
@@ -187,7 +212,7 @@ body.login-page {
 }
 
 .login-field input:focus {
-    border-color: var(--carlos-navy);
+    border-color: var(--carlos-login-navy);
     outline: 2px solid rgba(27, 59, 114, .25);
     outline-offset: 0;
 }
@@ -196,7 +221,7 @@ body.login-page {
     display: block;
     margin-top: 4px;
     font-size: 12px;
-    color: var(--carlos-muted);
+    color: var(--carlos-login-muted);
 }
 
 /* Live password-rule checklist (forced password reset). Each item starts with an empty circle
@@ -207,7 +232,7 @@ body.login-page {
     list-style: none;
     font-size: 13px;
     line-height: 1.4;
-    color: var(--carlos-muted);
+    color: var(--carlos-login-muted);
 }
 
 .password-rules li {
@@ -255,10 +280,12 @@ body.login-page {
     border: 0;
 }
 
+/* min-height, not height: the facility chooser puts each facility's name in one of these, and a
+   name that wraps must grow the button rather than be cut off. */
 .login-button {
     display: inline-block;
     width: 100%;
-    height: 40px;
+    min-height: 40px;
     padding: 8px 12px;
     font: inherit;
     font-size: 14px;
@@ -266,15 +293,15 @@ body.login-page {
     text-align: center;
     text-decoration: none;
     cursor: pointer;
-    background-color: var(--carlos-navy);
-    border: 1px solid var(--carlos-navy-dark);
+    background-color: var(--carlos-login-navy);
+    border: 1px solid var(--carlos-login-navy-dark);
     border-radius: 4px;
 }
 
 .login-button:hover,
 .login-button:focus {
     color: #ffffff;
-    background-color: var(--carlos-navy-dark);
+    background-color: var(--carlos-login-navy-dark);
 }
 
 /* Error box shared by the login page and the follow-on pages. */
@@ -283,14 +310,14 @@ body.login-page {
     padding: 10px 12px;
     font-size: 14px;
     line-height: 1.4;
-    color: var(--carlos-error-text);
-    background-color: var(--carlos-error-bg);
-    border: 1px solid var(--carlos-error-border);
+    color: var(--carlos-login-error-text);
+    background-color: var(--carlos-login-error-bg);
+    border: 1px solid var(--carlos-login-error-border);
     border-radius: 6px;
 }
 
 .login-link {
-    color: var(--carlos-navy);
+    color: var(--carlos-login-navy);
     font-weight: 500;
     text-decoration: underline;
 }

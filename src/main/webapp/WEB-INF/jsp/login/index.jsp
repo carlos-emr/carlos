@@ -222,7 +222,7 @@
                 margin: 0;
                 font-size: 26px;
                 font-weight: 500;
-                color: var(--carlos-navy);
+                color: var(--carlos-login-navy);
             }
 
             h1 {
@@ -312,18 +312,20 @@
 
             .caps-lock-warning {
                 display: block; /* <output> is inline by default */
-                margin: -4px 0 15px;
-                padding: 6px 10px;
                 font-size: 13px;
                 text-align: left;
-                color: var(--carlos-warning-text);
-                background-color: var(--carlos-warning-bg);
-                border: 1px solid var(--carlos-warning-border);
-                border-radius: 4px;
+                color: var(--carlos-login-warning-text);
             }
 
-            .caps-lock-warning:empty {
-                display: none;
+            /* The box is drawn only while the warning has text. The element stays rendered when
+               empty, with no height: a live region hidden with display: none leaves the
+               accessibility tree, and some screen readers then miss the text that appears in it. */
+            .caps-lock-warning:not(:empty) {
+                margin: -4px 0 15px;
+                padding: 6px 10px;
+                background-color: var(--carlos-login-warning-bg);
+                border: 1px solid var(--carlos-login-warning-border);
+                border-radius: 4px;
             }
 
             .card.border-danger > .card-header {
@@ -408,8 +410,8 @@
 
             .btn-primary {
                 color: #fff;
-                background-color: var(--carlos-navy);
-                border-color: var(--carlos-navy-dark);
+                background-color: var(--carlos-login-navy);
+                border-color: var(--carlos-login-navy-dark);
             }
 
             button, html input[type=button], input[type=reset], input[type=submit] {
@@ -441,20 +443,20 @@
 
             .btn-primary.focus, .btn-primary:focus {
                 color: #fff;
-                background-color: var(--carlos-navy-dark);
-                border-color: var(--carlos-navy-dark);
+                background-color: var(--carlos-login-navy-dark);
+                border-color: var(--carlos-login-navy-dark);
             }
 
             .btn-primary:hover {
                 color: #fff;
-                background-color: var(--carlos-navy-dark);
-                border-color: var(--carlos-navy-dark);
+                background-color: var(--carlos-login-navy-dark);
+                border-color: var(--carlos-login-navy-dark);
             }
 
             .btn-primary.active, .btn-primary:active {
                 color: #fff;
-                background-color: var(--carlos-navy-dark);
-                border-color: var(--carlos-navy-dark);
+                background-color: var(--carlos-login-navy-dark);
+                border-color: var(--carlos-login-navy-dark);
             }
 
             .btn-primary.active, .btn-primary:active {
@@ -471,8 +473,8 @@
             .btn-primary.active.focus, .btn-primary.active:focus, .btn-primary.active:hover,
             .btn-primary:active.focus, .btn-primary:active:focus, .btn-primary:active:hover {
                 color: #fff;
-                background-color: var(--carlos-navy-dark);
-                border-color: var(--carlos-navy-dark);
+                background-color: var(--carlos-login-navy-dark);
+                border-color: var(--carlos-login-navy-dark);
             }
 
             span#buildInfo {
@@ -595,7 +597,7 @@
             }
 
             .toggle-btn:focus-visible {
-              outline: 2px solid var(--carlos-navy);
+              outline: 2px solid var(--carlos-login-navy);
               outline-offset: 1px;
             }
 
@@ -728,7 +730,7 @@
                             </div>
 
                             <%-- Filled in by updateCapsLockWarning() while Caps Lock is on in the
-                                 password field; empty (and hidden by CSS) otherwise. The text is
+                                 password field; empty, and taking no space, otherwise. The text is
                                  copied in rather than shown/hidden so screen readers announce it:
                                  <output> is a polite live region (implicit role "status"). It has
                                  no name, so it is never submitted with the form. --%>
