@@ -101,6 +101,12 @@ that calls `claim.storageStarted()` first, so a rejected amount or a rolled-back
 token free for the corrected retry. The window reloads after every answer, which issues a new
 token for the next payment.
 
+`billing/CA/ON/Add3rdPartyPayment` records one payment or refund against an invoice and has no
+page that posts to it yet. It uses `BILLING_ON_THIRD_PARTY_PAYMENT`, bound to `billing_no`, and is
+the one guarded endpoint that refuses `ABSENT` (as `STALE`, HTTP 409): with no rendering to tie a
+post to, a retried request could not be told from a new payment. A page that posts there must
+issue the token. A repeat of a recorded rendering ends on the correction page without writing.
+
 ### When a token is freed for a retry
 
 The claim frees the token only when the attempt provably wrote nothing:

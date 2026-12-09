@@ -100,6 +100,12 @@ public final class FormSubmissionGuard {
          * payments window (Save, and Save &amp; settle), bound to the invoice number.
          */
         BILLING_ON_PAYMENT,
+        /**
+         * {@code billing/CA/ON/Add3rdPartyPayment}, bound to the invoice number. No page posts
+         * there yet; one that does must issue this token, because the endpoint refuses a post
+         * without one.
+         */
+        BILLING_ON_THIRD_PARTY_PAYMENT,
         /** {@code demographic/DemographicAddRecord} from the Add Demographic form. */
         DEMOGRAPHIC_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */

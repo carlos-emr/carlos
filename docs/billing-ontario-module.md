@@ -477,7 +477,11 @@ them when changing the code around them.
 - **The payments window records each payment once.** `BillingOnPayments2Action`
   issues a `BILLING_ON_PAYMENT` submission token bound to the invoice and claims
   it on save, so a repeated Save (or Save then Save & settle) of one rendering
-  writes nothing more and is answered `{"ret":0}`. See
+  writes nothing more and is answered `{"ret":0}`. The correction-page endpoint
+  `Add3rdPartyPayment`, which no page posts to yet, refuses a post without a
+  `BILLING_ON_THIRD_PARTY_PAYMENT` token. Settling an invoice from the correction
+  page records only the amount still outstanding, under the claim's row lock, so
+  a repeat finds nothing left to record. See
   [`form-submission-guard.md`](form-submission-guard.md).
 - **A fee schedule import changes fees, not code settings.** Updating a code
   carries its current row's percentage, SLI flag, GST flag and anaesthesia
