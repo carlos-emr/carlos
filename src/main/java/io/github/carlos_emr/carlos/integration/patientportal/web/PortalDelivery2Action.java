@@ -57,6 +57,9 @@ public final class PortalDelivery2Action extends PortalJsonAction {
             json.put("nextCursor", state.nextCursor());
             if (state.syncStatus() == null) json.putNull("syncStatus"); else
             json.put("syncStatus", state.syncStatus());
+            var sending = state.sending();
+            if (sending == null) json.putNull("sending"); else
+            json.putObject("sending").put("stopped", sending.stopped()).put("by", sending.by()).put("at", sending.getAtDate());
             var devices = json.putArray("devices");
             for (var device : state.devices()) devices.addObject().put("deviceKeyId", device.deviceKeyId())
                     .put("fingerprint", device.fingerprint()).put("acceptedAt", device.acceptedAt().toString());
@@ -64,6 +67,10 @@ public final class PortalDelivery2Action extends PortalJsonAction {
             for (var row : state.deliveries()) deliveries.addObject().put("deliveryId", row.deliveryId())
                     .put("deviceKeyId", row.deviceKeyId()).put("queuedAt", row.queuedAt().toString()).put("status", row.status());
             return write(response, 200, json);
+        } catch (PortalMyCarlosDeliveryApplicationService.SendingStopped refused) {
+            // The patient's own stop: a plain answer for staff, not the general "unavailable" one.
+            return write(response, 409, newPayload().put("ok", false).put("reason", "sending_stopped")
+                    .put("message", getText("mycarlos.delivery.sendingStoppedRefused")));
         } catch (PatientPortalException failure) { return portalFailure(response, failure); }
         catch (IllegalArgumentException failure) { return badRequest(response, getText("mycarlos.delivery.changed")); }
         catch (IllegalStateException | IOException failure) {
@@ -99,4 +106,6 @@ public final class PortalDelivery2Action extends PortalJsonAction {
     public List<PortalMyCarlosDeliveryApplicationService.Device> getDevices() { return state == null ? List.of() : state.devices(); }
     public List<PortalMyCarlosDeliveryApplicationService.Delivery> getDeliveries() { return state == null ? List.of() : state.deliveries(); }
     public String getNextCursor() { return state == null ? null : state.nextCursor(); }
+    /** The patient's last stop or resume of sending, or null if the patient never stopped it. */
+    public PortalMyCarlosDeliveryApplicationService.Sending getSending() { return state == null ? null : state.sending(); }
 }

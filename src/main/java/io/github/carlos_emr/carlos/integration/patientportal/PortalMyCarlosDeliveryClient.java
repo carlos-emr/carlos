@@ -18,6 +18,13 @@ final class PortalMyCarlosDeliveryClient {
     private static final Set<String> ENVELOPE = Set.of("sequence", "kind", "occurred_at", "recipient_id",
             "device_key_id", "delivery_id", "payload");
     private static final Set<String> COPY = Set.of("ciphertext_sha256", "size", "created_at", "expires_at");
+    /** The query that asks a portal for the binding-level kinds; see {@link #fetchEvents}. */
+    static final String BINDING_KINDS = "&kinds=v2";
+    /**
+     * The patient's own "stop sending" and its undo: about the patient's binding, never one device or one
+     * delivery, so both {@code device_key_id} and {@code delivery_id} are null.
+     */
+    static final Set<String> BINDING_EVENTS = Set.of("sending_stopped", "sending_resumed");
     private final PatientPortalService portal;
     private final PortalJobAssertionSigner job;
 
@@ -53,11 +60,28 @@ final class PortalMyCarlosDeliveryClient {
         return page(fetchEvents(after), after);
     }
 
-    /** Raw bounded bytes are retained before interpreting any event or checkpoint. */
+    /**
+     * Raw bounded bytes are retained before interpreting any event or checkpoint.
+     *
+     * <p>Every read asks for the binding-level kinds ({@code sending_stopped}, {@code sending_resumed}) with
+     * {@code kinds=v2}. The sync requires consecutive event numbers, so the portal must give a stop or resume no
+     * number for a clinic that has not read with that key: leaving a numbered event out of a page would be a
+     * gap. A portal from before these kinds refuses any query key it does not know with exactly 400
+     * {@code invalid_cursor}: only that answer is read once more without the key, for this read only. Any other
+     * refusal stays the caller's error.
+     */
     byte[] fetchEvents(long after) {
         if (after < 0) throw invalid();
-        String response = portal.exchangeJob(job, PortalJob.PERMISSION_DELIVERY_EVENTS_READ, "GET",
-                ROOT + "delivery-events?after=" + after + "&limit=25", new byte[0], 200);
+        String path = ROOT + "delivery-events?after=" + after + "&limit=25";
+        String response;
+        try {
+            response = portal.exchangeJob(job, PortalJob.PERMISSION_DELIVERY_EVENTS_READ, "GET",
+                    path + BINDING_KINDS, new byte[0], 200);
+        } catch (PatientPortalException refused) {
+            if (refused.statusCode() != 400 || !"invalid_cursor".equals(refused.detail())) throw refused;
+            response = portal.exchangeJob(job, PortalJob.PERMISSION_DELIVERY_EVENTS_READ, "GET",
+                    path, new byte[0], 200);
+        }
         return utf8(response);
     }
 
@@ -80,9 +104,11 @@ final class PortalMyCarlosDeliveryClient {
         Page { events = List.copyOf(events); }
         @Override public String toString() { return "DeliveryEventPage[REDACTED]"; }
     }
+    /** {@code deviceKid} is null only for {@link #BINDING_EVENTS}; {@code by} is set only for them. */
     record Event(int ordinal, long sequence, String kind, long occurredAt, String recipientId,
                  String deviceKid, String deliveryId, String ciphertextSha256, Long size,
-                 Long createdAt, Long expiresAt, String receipt, String requestAssertion, String vaultHeadLink) {
+                 Long createdAt, Long expiresAt, String receipt, String requestAssertion, String vaultHeadLink,
+                 String by) {
         @Override public String toString() { return "DeliveryEvent[REDACTED]"; }
     }
 
@@ -119,14 +145,20 @@ final class PortalMyCarlosDeliveryClient {
         String kind = text(node, "kind");
         String recipient = text(node, "recipient_id");
         recipient(recipient);
-        String kid = text(node, "device_key_id");
-        PortalMyCarlosDeviceApprovalCodec.exact32(kid);
+        boolean binding = BINDING_EVENTS.contains(kind);
+        String kid = null;
+        if (binding) {
+            if (!node.get("device_key_id").isNull()) throw invalid();
+        } else {
+            kid = text(node, "device_key_id");
+            PortalMyCarlosDeviceApprovalCodec.exact32(kid);
+        }
         boolean copy = Set.of("picked_up", "expired", "removed").contains(kind);
         String delivery = copy ? text(node, "delivery_id") : null;
         if (copy) uuid(delivery, true);
         else if (!node.get("delivery_id").isNull()) throw invalid();
         JsonNode payload = node.get("payload");
-        String cipher = null, receipt = null, assertion = null, anchor = null;
+        String cipher = null, receipt = null, assertion = null, anchor = null, by = null;
         Long size = null, created = null, expires = null;
         if (copy) {
             fields(payload, "picked_up".equals(kind) ? Set.of("ciphertext_sha256", "size", "created_at",
@@ -143,6 +175,11 @@ final class PortalMyCarlosDeliveryClient {
             }
         } else if ("device_removed".equals(kind)) {
             fields(payload, Set.of());
+        } else if (binding) {
+            // Who asked: the patient on the portal, or the patient's linked app. Nothing else is accepted.
+            fields(payload, Set.of("by"));
+            by = text(payload, "by");
+            if (!Set.of("patient", "device").contains(by)) throw invalid();
         } else if ("anchor".equals(kind)) {
             fields(payload, Set.of("vault_head_link", "request_assertion"));
             anchor = text(payload, "vault_head_link");
@@ -150,7 +187,7 @@ final class PortalMyCarlosDeliveryClient {
             assertion = compact(payload, "request_assertion");
         } else throw invalid();
         return new Event(ordinal, sequence, kind, occurred, recipient, kid, delivery, cipher,
-                size, created, expires, receipt, assertion, anchor);
+                size, created, expires, receipt, assertion, anchor, by);
     }
 
     static long cursor(String value) {

@@ -37,6 +37,46 @@ import org.junit.jupiter.api.io.TempDir;
 
 @Tag("unit")
 class PortalMyCarlosSenderApplicationUnitTest {
+    @Test void shouldReadTheFeedOnce_beforeASend() {
+        var sync = mock(PortalMyCarlosDeliverySyncService.class);
+        when(sync.poll()).thenReturn(PortalMyCarlosDeliverySyncService.Result.COLLECTED);
+        PortalMyCarlosDeliveryApplicationService.latestStop(sync);
+        verify(sync, times(1)).poll();
+    }
+
+    @Test void shouldLeaveTheStopToThePortal_whenTheFeedCannotBeReadBeforeASend() {
+        var sync = mock(PortalMyCarlosDeliverySyncService.class);
+        when(sync.poll()).thenThrow(PatientPortalException.ofTransportFailure("/FAKE/delivery-events", new java.io.IOException("FAKE")))
+                .thenThrow(new IllegalStateException("myCarlos delivery sync is disabled"));
+        assertDoesNotThrow(() -> PortalMyCarlosDeliveryApplicationService.latestStop(sync));
+        assertDoesNotThrow(() -> PortalMyCarlosDeliveryApplicationService.latestStop(sync));
+    }
+
+    @Test void shouldLeaveTheStopToThePortal_whenTheDatabaseRefusesTheCollection() {
+        var sync = mock(PortalMyCarlosDeliverySyncService.class);
+        when(sync.poll())
+                .thenThrow(new org.hibernate.exception.ConstraintViolationException("FAKE",
+                        new java.sql.SQLException("FAKE"), "FAKE_check"))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("FAKE"))
+                .thenThrow(new org.springframework.transaction.TransactionSystemException("FAKE"));
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertDoesNotThrow(() -> PortalMyCarlosDeliveryApplicationService.latestStop(sync));
+        }
+        verify(sync, times(3)).poll();
+    }
+
+    @Test void shouldNotHideASecurityRefusal_whenReadingTheFeedBeforeASend() {
+        var sync = mock(PortalMyCarlosDeliverySyncService.class);
+        when(sync.poll()).thenThrow(new SecurityException("FAKE refusal"));
+        assertThrows(SecurityException.class, () -> PortalMyCarlosDeliveryApplicationService.latestStop(sync));
+    }
+
+    @Test void shouldNotHideAnUnexpectedFailure_whenReadingTheFeedBeforeASend() {
+        var sync = mock(PortalMyCarlosDeliverySyncService.class);
+        when(sync.poll()).thenThrow(new IllegalArgumentException("FAKE programming error"));
+        assertThrows(IllegalArgumentException.class, () -> PortalMyCarlosDeliveryApplicationService.latestStop(sync));
+    }
+
     @TempDir Path temporary;
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DocumentAttachmentManager renderer = mock(DocumentAttachmentManager.class);

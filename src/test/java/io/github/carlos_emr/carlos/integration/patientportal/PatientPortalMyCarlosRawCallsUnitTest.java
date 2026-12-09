@@ -88,8 +88,26 @@ class PatientPortalMyCarlosRawCallsUnitTest {
     }
 
     @Test
+    void shouldAllowOnlyTheExactBindingKindsQuery_whenReadingDeliveryEvents() {
+        Exchange exchange = new Exchange(200, "{}");
+        var on = service(exchange, true);
+        var delivery = signer(PortalJob.DELIVERY_SYNC);
+        assertDoesNotThrow(() -> on.exchangeJob(delivery, PortalJob.PERMISSION_DELIVERY_EVENTS_READ, "GET",
+                EVENTS + "&kinds=v2", new byte[0], 200));
+        assertEquals(1, exchange.requests.size());
+        for (String path : List.of(EVENTS + "&kinds=v3", EVENTS + "&kinds=v2&kinds=v2", EVENTS + "&kinds=",
+                EVENTS + "&kinds=V2", "/internal/carlos/mycarlos/delivery-events?kinds=v2&after=0&limit=25",
+                EVENTS + "&kinds=v2&x=1")) {
+            assertThrows(PortalRequestPreparationException.class, () -> on.exchangeJob(delivery,
+                    PortalJob.PERMISSION_DELIVERY_EVENTS_READ, "GET", path, new byte[0], 200), path);
+        }
+        assertEquals(1, exchange.requests.size());
+    }
+
+    @Test
     void shouldKeepKnownMachineFailuresAndRedactRemoteText_whenPortalRefusesCall() {
-        for (String code : List.of("device_removed", "delivery_conflict", "cursor_too_old", "approval_conflict")) {
+        for (String code : List.of("device_removed", "sending_stopped", "delivery_conflict", "cursor_too_old",
+                "approval_conflict")) {
             var service = service(new Exchange(409, "{\"code\":\"" + code + "\"}"), true);
             var failure = assertThrows(PatientPortalException.class, () -> service.exchangeJob(
                     signer(PortalJob.DELIVERY_SYNC), PortalJob.PERMISSION_DELIVERY_EVENTS_READ, "GET", EVENTS,

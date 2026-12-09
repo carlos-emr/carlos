@@ -18,9 +18,11 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DocumentIdCalculator;
 import io.github.carlos_emr.carlos.utility.DocumentManifest;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFSigningConfig;
 import io.github.carlos_emr.carlos.utility.PDFSigningUtil;
 import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.PersistenceException;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
@@ -30,14 +32,18 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 
 /** Staff application path for one eDoc and one locally accepted device per synthetic milestone send. */
 @Service
 public final class PortalMyCarlosDeliveryApplicationService {
     public static final String OBJECT = "_mycarlos_delivery";
     public static final String ENABLED = "patient_portal.mycarlos.sender.enabled";
+    private static final Logger logger = MiscUtils.getLogger();
     private final PortalMyCarlosDeviceApprovalTransactions transactions;
     private final EntityManagerFactory factory;
     private final SecurityInfoManager security;
@@ -77,9 +83,31 @@ public final class PortalMyCarlosDeliveryApplicationService {
         public String getStatus() { return status; }
         @Override public String toString() { return "StaffDelivery[REDACTED]"; }
     }
-    public record State(String title, List<Device> devices, List<Delivery> deliveries, String nextCursor, String syncStatus, String serviceDate) {
+    /**
+     * The patient's last "stop sending" or its undo, as the portal reported it: {@code by} is {@code patient}
+     * (the portal) or {@code device} (the app). Null on a state when the patient never stopped sending.
+     */
+    public record Sending(boolean stopped, String by, Instant at) {
+        public boolean isStopped() { return stopped; }
+        public boolean isFromApp() { return "device".equals(by); }
+        public String getAtDate() { return at.atZone(ZoneId.systemDefault()).toLocalDate().toString(); }
+    }
+    /**
+     * A send refused because the patient asked the clinic to stop sending to myCarlos. Only the patient's resume
+     * lifts it; staff are told so rather than shown the general "unavailable" answer.
+     */
+    public static final class SendingStopped extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+        public SendingStopped() { super("the patient asked the clinic to stop sending to myCarlos"); }
+    }
+    public record State(String title, List<Device> devices, List<Delivery> deliveries, String nextCursor, String syncStatus,
+            String serviceDate, Sending sending) {
+        public State(String title, List<Device> devices, List<Delivery> deliveries, String nextCursor, String syncStatus,
+                String serviceDate) {
+            this(title, devices, deliveries, nextCursor, syncStatus, serviceDate, null);
+        }
         public State(String title, List<Device> devices, List<Delivery> deliveries, String nextCursor, String syncStatus) {
-            this(title, devices, deliveries, nextCursor, syncStatus, null);
+            this(title, devices, deliveries, nextCursor, syncStatus, null, null);
         }
         public State { devices = List.copyOf(devices);
             deliveries = List.copyOf(deliveries); }
@@ -158,16 +186,37 @@ public final class PortalMyCarlosDeliveryApplicationService {
                 .documentId("document", Integer.toString(documentId));
     }
 
+    /**
+     * The patient's last stop or resume, for the devices panel: no portal call and no document. Empty when the
+     * patient never stopped sending, has no binding, or this provider may not read the patient's deliveries.
+     */
+    public java.util.Optional<Sending> sending(LoggedInInfo info, int patient) {
+        if (patient <= 0 || info == null
+                || !security.hasPrivilege(info, "_demographic", SecurityInfoManager.READ, Integer.toString(patient))
+                || !security.isAllowedAccessToPatientRecord(info, patient)
+                || !security.hasPrivilege(info, OBJECT, SecurityInfoManager.READ, Integer.toString(patient)))
+            return java.util.Optional.empty();
+        Current cfg = current();
+        var outbox = new PortalMyCarlosDeliveryOutboxDao(factory);
+        var bindings = new PortalMyCarlosPatientBindingDao(factory);
+        return transactions.withApprovalState(() -> bindings.findByClinicPatientForUpdate(cfg.clinic, patient)
+                .flatMap(binding -> outbox.sendingChoice(cfg.clinic, binding.recipientId()))
+                .map(choice -> new Sending(choice.stopped(), choice.by(), Instant.ofEpochSecond(choice.at()))));
+    }
+
     /** Read paths perform no upload or portal collection. */
     public State read(LoggedInInfo info, int patient, int documentId, long before, PatientPortalService portal) {
         requireStaff(info, patient);
         var document = document(info, patient, documentId);
         var runtime = runtime(portal);
         String source = sourceId(documentId);
+        Sending[] sending = new Sending[1];
         List<Device> devices = transactions.withApprovalState(() -> {
             var binding = runtime.bindings().findByClinicPatientForUpdate(runtime.current().clinic, patient);
             if (binding.isEmpty()) return List.of();
             requireBinding(runtime.current(), binding.get(), patient);
+            sending[0] = runtime.outbox().sendingChoice(runtime.current().clinic, binding.get().recipientId())
+                    .map(choice -> new Sending(choice.stopped(), choice.by(), Instant.ofEpochSecond(choice.at()))).orElse(null);
             var rows = runtime.devices().historyForUpdate(binding.get().id(), 0, 51);
             if (rows.size() > 50) throw unavailable();
             return rows.stream().filter(row -> row.current() && !runtime.outbox().deviceFenced(runtime.current().clinic, row.kid()))
@@ -182,7 +231,7 @@ public final class PortalMyCarlosDeliveryApplicationService {
             deliveries.add(new Delivery(snapshot.deliveryId(), snapshot.device().kid(), Instant.ofEpochSecond(snapshot.createdAt()), state));
         }
         String next = references.size() > 20 ? Long.toString(references.get(19).id()) : null;
-        return new State(document.getDocdesc(), devices, deliveries, next, null, serviceDate(document));
+        return new State(document.getDocdesc(), devices, deliveries, next, null, serviceDate(document), sending[0]);
     }
 
     public State send(LoggedInInfo info, int patient, int documentId, String deliveryId, String deviceKid,
@@ -193,6 +242,11 @@ public final class PortalMyCarlosDeliveryApplicationService {
         var document = document(info, patient, documentId);
         var runtime = runtime(portal);
         String source = sourceId(documentId);
+        latestStop(runtime.sync());
+        boolean stopped = transactions.withApprovalState(() -> runtime.bindings()
+                .findByClinicPatientForUpdate(runtime.current().clinic, patient)
+                .map(binding -> runtime.outbox().sendingStopped(runtime.current().clinic, binding.recipientId())).orElse(false));
+        if (stopped) throw new SendingStopped();
         var existing = transactions.withApprovalState(() -> runtime.outbox().findForDelivery(runtime.current().clinic, deliveryId));
         long rowId;
         if (!existing.isEmpty()) {
@@ -248,6 +302,28 @@ public final class PortalMyCarlosDeliveryApplicationService {
     }
 
     /**
+     * Reads the portal's delivery feed once before a send, so a patient's "stop sending" made since the last
+     * collection is applied (and that patient's copies fenced) before anything is staged or uploaded. Best effort:
+     * the portal enforces the stop itself (409 {@code sending_stopped}), so a feed that is busy, quarantined or
+     * unreachable, or a collection the database refuses, leaves the send to that refusal rather than failing it
+     * here. That includes every {@link IllegalStateException} from {@code poll()}: a disabled or changed
+     * configuration, a lost writer lease, a binding that needs reconciliation, and also a sync service wired
+     * without its own transaction boundary, which is a programming error but leaves the portal's refusal in place
+     * all the same. Other failures (a security refusal, any other runtime error) still end the send.
+     */
+    static void latestStop(PortalMyCarlosDeliverySyncService sync) {
+        try { sync.poll(); }
+        catch (PatientPortalException | IllegalStateException unavailableFeed) {
+            logger.info("myCarlos delivery feed not read before a send; the portal still enforces a stop");
+        }
+        // The collection rolled back. Only the class is logged: a database message can carry row values.
+        catch (PersistenceException | DataAccessException | TransactionException failedCollection) {
+            logger.warn("myCarlos delivery feed not stored before a send ({}); the portal still enforces a stop",
+                    failedCollection.getClass().getSimpleName());
+        }
+    }
+
+    /**
      * A send is a disclosure of the patient's document outside CARLOS, so its audit entry is written BEFORE the
      * saved copy can leave: no upload attempt without a log entry. "how" is "new" for a copy staged by this request
      * and "retry" for a lost reply's saved copy.
@@ -284,7 +360,7 @@ public final class PortalMyCarlosDeliveryApplicationService {
         }
         String sync = runtime.sync().poll().name().toLowerCase(java.util.Locale.ROOT);
         var state = read(info, patient, documentId, 0, portal);
-        return new State(state.title(), state.devices(), state.deliveries(), state.nextCursor(), sync, state.serviceDate());
+        return new State(state.title(), state.devices(), state.deliveries(), state.nextCursor(), sync, state.serviceDate(), state.sending());
     }
 
     /** PDF null and delivery empty string are the explicit v1 representations of an unknown date. */

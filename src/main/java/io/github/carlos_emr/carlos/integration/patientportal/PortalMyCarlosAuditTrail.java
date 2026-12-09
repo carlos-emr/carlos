@@ -21,6 +21,8 @@ final class PortalMyCarlosAuditTrail {
     static final String DEVICE_REMOVED = "mycarlosDeviceRemoved";
     static final String DELIVERY_SEND = "mycarlosDeliverySend";
     static final String DELIVERY_RETRY = "mycarlosDeliveryRetry";
+    static final String SENDING_STOPPED = "mycarlosSendingStopped";
+    static final String SENDING_RESUMED = "mycarlosSendingResumed";
     static final String READINESS = "mycarlosReadiness";
     /** The provider recorded for an approval imported from the portal: no staff member acted in CARLOS. */
     static final String SYSTEM_PROVIDER = "-1";
@@ -41,6 +43,16 @@ final class PortalMyCarlosAuditTrail {
      */
     static void delivery(LoggedInInfo info, String content, int demographicNo, String deliveryId, String detail) {
         LogAction.addLogSynchronous(info, LogConst.EXPORT, content, deliveryId, Integer.toString(demographicNo), detail);
+    }
+
+    /**
+     * The patient's own "stop sending" or its undo, as CARLOS applied it from the portal's delivery feed. No staff
+     * member acted, so the provider is {@link #SYSTEM_PROVIDER}; the content id is the feed sequence and the detail
+     * says only where the patient asked ({@code by=patient} on the portal, {@code by=device} from the app).
+     */
+    static void sendingChoice(boolean stopped, long sequence, int demographicNo, String by) {
+        LogAction.addLog(SYSTEM_PROVIDER, LogConst.UPDATE, stopped ? SENDING_STOPPED : SENDING_RESUMED,
+                Long.toString(sequence), null, Integer.toString(demographicNo), "by=" + by);
     }
 
     /**

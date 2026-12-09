@@ -18,14 +18,25 @@
     document.querySelectorAll('#delivery-copy [data-status]').forEach(node => { statuses[node.dataset.status] = node.textContent; });
     let next = root.dataset.next || null;
     let busy = false;
+    // The patient asked the clinic to stop sending: nothing is sent or retried until the patient resumes.
+    let stopped = root.dataset.stopped === 'true';
     const alreadyQueued = () => Array.from(history.rows).some(row => row.dataset.delivery === root.dataset.delivery);
     const updateButtons = () => {
         chooser.disabled = busy || chooser.options.length === 0;
-        send.disabled = busy || !chooser.value || alreadyQueued();
+        send.disabled = busy || stopped || !chooser.value || alreadyQueued();
         check.disabled = busy;
         more.disabled = busy;
         more.hidden = !next;
-        history.querySelectorAll('[data-retry]').forEach(button => { button.disabled = busy; });
+        history.querySelectorAll('[data-retry]').forEach(button => { button.disabled = busy || stopped; });
+    };
+    const showSending = sending => {
+        const line = document.getElementById('delivery-sending');
+        stopped = !!(sending && sending.stopped);
+        line.hidden = !sending;
+        line.className = stopped ? 'delivery-warning' : '';
+        if (!sending) { line.textContent = ''; return; }
+        const template = sending.stopped ? (sending.by === 'device' ? copy.stoppedApp : copy.stoppedPortal) : copy.resumed;
+        line.textContent = template.split('{0}').join(sending.at);
     };
     // The page's opaque operation UUID survives reload/lost replies, preserving exact queue retries.
     const address = new URL(window.location.href);
@@ -104,11 +115,13 @@
             const response = await fetch(url, options);
             const result = await response.json();
             if (!response.ok || result.ok !== true) {
+                if (result.reason === 'sending_stopped') { stopped = true; }
                 const failure = new Error();
                 failure.userMessage = typeof result.message === 'string' ? result.message : copy.error;
                 throw failure;
             }
             reconcileDevices(result.devices);
+            showSending(result.sending);
             document.getElementById('delivery-service-date').textContent = result.serviceDate || copy.dateNotRecorded;
             if (!older) history.replaceChildren();
             append(result.deliveries);

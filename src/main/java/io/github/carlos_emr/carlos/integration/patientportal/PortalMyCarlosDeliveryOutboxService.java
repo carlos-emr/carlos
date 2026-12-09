@@ -132,6 +132,14 @@ final class PortalMyCarlosDeliveryOutboxService {
                 state = "fenced";
                 failure = "device_removed";
                 result = SendResult.FENCED;
+            } else if ("sending_stopped".equals(code)) {
+                // The portal refused because the patient asked it to stop sending. The refusal alone fences
+                // this copy; it does not record the stop itself, which only the feed's sending_stopped event
+                // does. So a refusal that crosses the patient's later resume in flight cannot leave the
+                // patient stopped in CARLOS after the portal has resumed; a later send just asks again.
+                state = "fenced";
+                failure = "sending_stopped";
+                result = SendResult.FENCED;
             } else if (remote.kind() == PatientPortalException.Kind.CONFLICT || remote.statusCode() == 400
                     || remote.statusCode() == 401 || remote.statusCode() == 403 || remote.statusCode() == 404 || remote.statusCode() == 413) {
                 state = "error";
@@ -206,6 +214,7 @@ final class PortalMyCarlosDeliveryOutboxService {
                 || !portal.myCarlosClinicId().equals(s.clinicId())
                 || !portal.myCarlosDeliveryTarget(s.demographicNo()).toASCIIString().equals(s.internalTarget())) throw unavailable();
         if (outbox.deviceFenced(s.clinicId(), s.device().kid())) throw unavailable();
+        if (outbox.sendingStopped(s.clinicId(), s.recipientId())) throw unavailable();
         var binding = bindings.findByClinicPatientForUpdate(s.clinicId(), s.demographicNo()).orElseThrow(() -> unavailable());
         var device = devices.findByKidForUpdate(s.device().kid()).orElseThrow(() -> unavailable());
         if (!binding.recipientId().equals(s.recipientId()) || !binding.publicBase().equals(s.publicBase())

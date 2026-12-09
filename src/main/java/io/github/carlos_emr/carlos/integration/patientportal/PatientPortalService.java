@@ -1182,7 +1182,7 @@ public class PatientPortalService implements Closeable {
             var object = PortalMyCarlosDeliveryCodec.object(body.getBytes(StandardCharsets.UTF_8), 4096);
             PortalMyCarlosDeliveryCodec.fields(object, Set.of("code"));
             String code = PortalMyCarlosDeliveryCodec.text(object, "code");
-            return Set.of("device_removed", "delivery_conflict", "cursor_too_old", "invalid_cursor",
+            return Set.of("device_removed", "sending_stopped", "delivery_conflict", "cursor_too_old", "invalid_cursor",
                     "invalid_delivery", "mailbox_quota_exceeded", "invalid_approval",
                     "approval_conflict", "approval_expired", "approval_unavailable", "approval_not_found").contains(code) ? code : null;
         } catch (IllegalArgumentException failure) {
@@ -1227,7 +1227,8 @@ public class PatientPortalService implements Closeable {
             case PortalJob.PERMISSION_DELIVERY_UPLOAD -> POST.equals(method) && path != null
                     && path.matches("/internal/carlos/patients/[1-9][0-9]{0,9}/mycarlos/deliveries");
             case PortalJob.PERMISSION_DELIVERY_EVENTS_READ -> GET.equals(method) && path != null
-                    && path.matches(root + "delivery-events\\?after=" + cursor + "&limit=(?:[1-9]|[1-4][0-9]|50)");
+                    // kinds=v2 asks for the binding-level kinds (PortalMyCarlosDeliveryClient.fetchEvents).
+                    && path.matches(root + "delivery-events\\?after=" + cursor + "&limit=(?:[1-9]|[1-4][0-9]|50)(?:&kinds=v2)?");
             case PortalJob.PERMISSION_DELIVERY_EVENTS_ACK -> POST.equals(method) && (root + "delivery-events/ack").equals(path);
             default -> false;
         };

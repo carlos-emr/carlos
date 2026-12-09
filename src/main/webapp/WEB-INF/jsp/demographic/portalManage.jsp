@@ -131,6 +131,10 @@
                             <c:forTokens var="label" delims="," items="none,first.body,first.confirm,first.action,device.fingerprint,later.hint,status.accepted,status.removed,status.expired,status.earlierExpired,status.unavailable,error.changed">
                                 <li data-key="${carlos:forHtmlAttribute(label)}"><fmt:message key="mycarlos.approval.${label}"/></li>
                             </c:forTokens>
+                            <%-- The patient's "stop sending"; the script puts the date in for {0}. --%>
+                            <li data-key="sending.stoppedPortal"><fmt:message key="mycarlos.delivery.sendingStopped.portal"><fmt:param value="{0}"/></fmt:message></li>
+                            <li data-key="sending.stoppedApp"><fmt:message key="mycarlos.delivery.sendingStopped.app"><fmt:param value="{0}"/></fmt:message></li>
+                            <li data-key="sending.resumed"><fmt:message key="mycarlos.delivery.sendingResumed"><fmt:param value="{0}"/></fmt:message></li>
                         </ul>
                     </div>
                 </section>

@@ -57,6 +57,17 @@ class PortalMyCarlosAuditTrailUnitTest {
     }
 
     @Test
+    void shouldWriteTheSystemProviderAndSource_whenThePatientStopsOrResumesSending() {
+        try (var logging = mockStatic(LogAction.class)) {
+            PortalMyCarlosAuditTrail.sendingChoice(true, 41, 6001, "device");
+            PortalMyCarlosAuditTrail.sendingChoice(false, 42, 6001, "patient");
+            logging.verify(() -> LogAction.addLog("-1", LogConst.UPDATE, "mycarlosSendingStopped", "41", null, "6001", "by=device"));
+            logging.verify(() -> LogAction.addLog("-1", LogConst.UPDATE, "mycarlosSendingResumed", "42", null, "6001", "by=patient"));
+            logging.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
     void shouldRecordTheSystemProvider_whenAnApprovalWasImportedFromThePortal() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 12, 6002, "accepted", null));
