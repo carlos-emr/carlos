@@ -53,6 +53,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * resolved here, so {@link #mayReadPatient} decides whether this user may have it for that
  * patient, before any key is read.</p>
  *
+ * <p>An {@code fdid} that names no saved form gets the same refusal as a patient this user may
+ * not read (see {@link #namesSavedForm}), so the page does not tell which saved-form ids exist.</p>
+ *
  * <p>Static utility, no state; not instantiable.</p>
  */
 public final class ApCacheLookupParameterResolver {
@@ -77,6 +80,22 @@ public final class ApCacheLookupParameterResolver {
         }
         EFormData saved = savedForm(request);
         return saved == null || saved.getFormId() == null ? null : saved.getFormId().toString();
+    }
+
+    /**
+     * Whether the request names a saved form by a numeric {@code fdid} and gives no numeric
+     * {@code fid} or {@code efmfid}, so that {@link #resolveFid} reads the form id from the saved
+     * row. When it then gives none (the row does not exist or has no form id), the page must refuse
+     * the lookup exactly as it refuses a patient this user may not read (403, "Access denied"),
+     * not as a malformed request. Answering a missing saved form differently from an existing one
+     * whose patient is refused would tell a user with general {@code _eform} read access which
+     * saved-form ids exist for patients whose charts they cannot open. A request naming no form at
+     * all, or an {@code fdid} that is not a number, names no saved form and is still malformed.
+     *
+     * @return whether a missing form id must be answered as a refused patient
+     */
+    public static boolean namesSavedForm(HttpServletRequest request) {
+        return firstNumeric(request, "fid", "efmfid") == null && firstNumeric(request, "fdid") != null;
     }
 
     /**

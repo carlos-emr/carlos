@@ -43,7 +43,13 @@
     // patient from the saved row a reopened form's fdid names; see the resolver.
     String fid = ApCacheLookupParameterResolver.resolveFid(request);
     if (fid == null) {
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid fid");
+        // An fdid naming no saved form gets the same refusal as a patient this user may not read
+        // (below), so the lookup does not tell which saved-form ids exist (see the resolver).
+        if (ApCacheLookupParameterResolver.namesSavedForm(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
+        } else {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid fid");
+        }
         return;
     }
     // The keys below read chart data for this patient: refuse the lookup, before anything is written,

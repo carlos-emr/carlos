@@ -174,6 +174,47 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         assertThat(ApCacheLookupParameterResolver.resolveFid(malformed)).isNull();
     }
 
+    /**
+     * The page refuses a missing form id as a refused patient (403) when the request names a saved
+     * form by a numeric fdid, so a saved form that does not exist cannot be told apart from one
+     * whose patient this user may not read.
+     */
+    @Test
+    @DisplayName("should treat a numeric fdid with no form id as naming a saved form")
+    void shouldNameASavedForm_whenOnlyANumericFdidIsGiven() {
+        MockHttpServletRequest missing = new MockHttpServletRequest();
+        missing.setParameter("fdid", "346");
+        MockHttpServletRequest tooLarge = new MockHttpServletRequest();
+        tooLarge.setParameter("fdid", "99999999999");
+        MockHttpServletRequest malformedFid = new MockHttpServletRequest();
+        malformedFid.setParameter("fid", "abc");
+        malformedFid.setParameter("fdid", "346");
+
+        assertThat(ApCacheLookupParameterResolver.namesSavedForm(missing)).isTrue();
+        assertThat(ApCacheLookupParameterResolver.namesSavedForm(tooLarge)).isTrue();
+        assertThat(ApCacheLookupParameterResolver.namesSavedForm(malformedFid)).isTrue();
+    }
+
+    /** A request naming no form, a non-numeric fdid, or a form id given directly names no saved form. */
+    @Test
+    @DisplayName("should not treat a request as naming a saved form when it gives a form id or no numeric fdid")
+    void shouldNameNoSavedForm_whenAFormIdOrNoNumericFdidIsGiven() {
+        MockHttpServletRequest none = new MockHttpServletRequest();
+        MockHttpServletRequest malformed = new MockHttpServletRequest();
+        malformed.setParameter("fdid", "345 or 1=1");
+        MockHttpServletRequest withFid = new MockHttpServletRequest();
+        withFid.setParameter("fid", "7");
+        withFid.setParameter("fdid", "346");
+        MockHttpServletRequest withEfmfid = new MockHttpServletRequest();
+        withEfmfid.setParameter("efmfid", "7");
+        withEfmfid.setParameter("fdid", "346");
+
+        assertThat(ApCacheLookupParameterResolver.namesSavedForm(none)).isFalse();
+        assertThat(ApCacheLookupParameterResolver.namesSavedForm(malformed)).isFalse();
+        assertThat(ApCacheLookupParameterResolver.namesSavedForm(withFid)).isFalse();
+        assertThat(ApCacheLookupParameterResolver.namesSavedForm(withEfmfid)).isFalse();
+    }
+
     @Test
     @DisplayName("should let a lookup with no patient run without a patient check")
     void shouldAllowLookup_whenNoPatientIsNamed() {
