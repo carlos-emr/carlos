@@ -77,9 +77,10 @@
 %>
 <%-- Messages the script shows in alert() boxes. Each is captured here (var= writes nothing)
      and encoded for the JavaScript string it is used in, never written raw into one: a
-     translation may contain a quote (French "Code d'accès est trop court"), which ended
-     the string and stopped the whole script from parsing: every check on the page, the live
-     checklist included, was then silently skipped in that language. --%>
+     translation containing a quote ended the string and stopped the whole script from
+     parsing, so every check on the page, the live checklist included, was silently skipped
+     in that language (French "Code d'accès est trop court", from a PIN check this page no
+     longer carries). --%>
 <fmt:message key="provider.providerchangepassword.errorNewPasswordSameAsOld" var="sameAsOldMessage"/>
 <fmt:message key="provider.providerchangepassword.msgOldPasswordError" var="oldPasswordErrorMessage"/>
 <fmt:message key="provider.providerchangepassword.msgPasswordConfirmError" var="passwordConfirmErrorMessage"/>
@@ -87,9 +88,6 @@
 <fmt:message key="password.policy.violation.msgSymbols" var="symbolsMessage"/>
 <fmt:message key="password.policy.violation.msgPasswordStrengthError" var="passwordStrengthErrorMessage"/>
 <fmt:message key="password.policy.violation.msgPasswordGroups" var="passwordGroupsMessage"/>
-<fmt:message key="password.policy.violation.msgPinLengthError" var="pinLengthErrorMessage"/>
-<fmt:message key="password.policy.violation.msgDigits" var="digitsMessage"/>
-<fmt:message key="password.policy.violation.msgPinGroups" var="pinGroupsMessage"/>
 
 <!DOCTYPE html>
 <%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale
@@ -213,29 +211,6 @@
                 form.confirmPassword.addEventListener('input', updatePasswordRules);
                 updatePasswordRules();
             });
-
-            function validatePin(pin) {
-
-                var password_pin_min_length = <%=op.getProperty("password_pin_min_length")%>;
-                var password_group_digits = "<%=SafeEncode.forJavaScript(op.getProperty("password_group_digits"))%>";
-
-                if (pin.length < password_pin_min_length) {
-                    alert('${carlos:forJavaScript(pinLengthErrorMessage)} ' +
-                        password_pin_min_length + ' ${carlos:forJavaScript(digitsMessage)}');
-                    return false;
-                }
-
-                for (var i = 0; i < pin.length; i++) {
-                    var s = pin.charAt(i);
-
-                    if (password_group_digits.indexOf(s) == -1) {
-                        alert('${carlos:forJavaScript(pinGroupsMessage)}');
-                        return false;
-                    }
-                }
-
-                return true;
-            }
         </script>
     </head>
 
