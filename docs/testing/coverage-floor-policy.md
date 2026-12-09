@@ -1240,3 +1240,20 @@ by the release-lane union. No waiver was added, and the 60 unreviewed zero
 floors are unchanged. This is a focused measurement, not the release-lane
 union, and it does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/183ccf1a44c9eaeb7974adae699271000b38df3f1cef30159826221ce045a437.json)
+
+`f59d636b0e` then changed `MessageUploader` and `MrpRoutingService` again
+(#7112): an uploaded lab is still routed to a matched provider whose own
+record is inactive when their HL7 forwarding rules lead, directly or through
+a chain, to an active provider. Both were measured at `d1e3f606f0`, the
+merge of release/2026.08 (`87cc584476`, #7142) after that commit, in a
+focused run of the 27 test classes that name either source: 362 cases, with
+no failures, errors or skips. Against the fixed comparison base the two
+sources have 75 changed executable lines, and the run executed all of them
+(97.17% of their instructions, 90.74% of their branches). Every line and
+branch `f59d636b0e` wrote was executed. The missed instructions and branches
+are all in `MessageUploader` lines 267 to 275, which other release pull
+requests wrote. `MrpRoutingService` measures 100% on all three metrics.
+`MessageUploader` keeps its earlier 100% instruction and branch floors
+(96.25% and 88.10% measured). The importer binds both records to the new
+blobs. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/f46f0271c1698110905b6fd9b24d4dc4e4302990cf0cf8f1b080b1ae74812e1d.json)
