@@ -2830,7 +2830,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                     && Objects.equals(casemgmtNoteLockSession.getNoteId(), selectedNote)
                     && Objects.equals(casemgmtNoteLockSession.getProviderNo(), providerNo)
                     && Objects.equals(casemgmtNoteLockSession.getSessionId(), session.getId())) {
-                removeCachedNoteLockIfCurrent(session, "casemgmtNoteLock" + demoNo, casemgmtNoteLockSession);
+                String cacheKey = "casemgmtNoteLock" + demoNo;
+                CasemgmtNoteLock stillHeld = newestHeldNoteLock(session.getId(), selectedPatient, providerNo);
+                if (stillHeld == null) {
+                    removeCachedNoteLockIfCurrent(session, cacheKey, casemgmtNoteLockSession);
+                } else {
+                    replaceCachedNoteLockIfCurrent(session, cacheKey, casemgmtNoteLockSession, stillHeld);
+                }
             }
 
         } catch (Exception e) {
@@ -2838,6 +2844,27 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
 
         return null;
+    }
+
+    /**
+     * The newest lock this session still holds on the patient's notes for this provider, or null.
+     * A release can remove the cached lock while an editor in this session is still open on
+     * another of the patient's notes: an Edit that took another note's free lock while the open
+     * note had unsaved text gives that lock back when the user keeps the open note
+     * (newCaseManagementView.js.jsp, abandonSwitch), and another program window's editor shares
+     * the patient's cache. CPP saves and issue deletes find the chart's lock only through that
+     * cache ({@link #heldNoteLock}), so the cache is pointed at the row that editor still holds
+     * rather than left empty. Each open editor renews its row about once a minute, which keeps it
+     * the newest.
+     */
+    private CasemgmtNoteLock newestHeldNoteLock(String sessionId, int patient, String provider) {
+        return casemgmtNoteLockDao.findBySession(sessionId).stream()
+                .filter(held -> Objects.equals(held.getDemographicNo(), patient)
+                        && Objects.equals(provider, held.getProviderNo()))
+                .max(Comparator.comparing(CasemgmtNoteLock::getLockAcquired,
+                                Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(CasemgmtNoteLock::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .orElse(null);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
