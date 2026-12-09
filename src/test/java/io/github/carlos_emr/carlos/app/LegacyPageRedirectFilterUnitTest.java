@@ -191,7 +191,7 @@ class LegacyPageRedirectFilterUnitTest {
         String ownMapping = null;
         Matcher mapping = Pattern.compile("<filter-mapping>(.*?)</filter-mapping>", Pattern.DOTALL).matcher(webXml);
         while (mapping.find()) {
-            Matcher name = Pattern.compile("<filter-name>\\s*(.*?)\\s*</filter-name>").matcher(mapping.group(1));
+            Matcher name = Pattern.compile("<filter-name>\\s*([^<\\s]+)\\s*</filter-name>").matcher(mapping.group(1));
             assertThat(name.find()).isTrue();
             order.add(name.group(1));
             if ("LegacyPageRedirectFilter".equals(name.group(1))) {
