@@ -829,4 +829,10 @@ if (process.env.APCACHE_NEGATIVE_FAULT_ARTIFACT_DIR) {
   h.runCheck({name:'eform-apcache-renderer',run:async()=>{
     await main();assert(!process.exitCode, 'APCache workflow or cleanup failed');
   }});
+} else if (process.env.RESULT_JSON) {
+  // The suite runner needs the structured result runCheck writes: strict packaged qualification fails a check
+  // that exits 0 without one. A standalone run reports by exit code only.
+  h.runCheck({name:'eform-apcache-renderer',run:async()=>{
+    await main();assert(!process.exitCode, 'APCache workflow or cleanup failed');
+  }});
 } else main();
