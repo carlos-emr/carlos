@@ -332,6 +332,7 @@ public final class PortalMyCarlosStaffApprovalService {
                 new Bytes(HexFormat.of().parseHex(expectedHash)), exactFingerprint, codeMatchedFor("code_and_staff"));
         var row = transactions.withApprovalState(() -> new PortalMyCarlosDeviceApprovalChallengeDao(factory)
                 .findByChallengeForUpdate(result.device().challengeId()).orElseThrow());
+        if (result.reenrolled()) auditStaffReenrolment(info, row);
         var client = client(portal);
         publish(row, "challenge", client);
         publish(row, "decision", client);
@@ -652,9 +653,11 @@ public final class PortalMyCarlosStaffApprovalService {
         try {
             var core = core(systemSource(patient, fence));
             if (code.matchedAt() != null && "code".equals(code.policy())) {
-                if (!core.acceptFromCode(patient, challenge.challengeId(), codeMatchedFor("code")).historical()) {
+                var decision = core.acceptFromCode(patient, challenge.challengeId(), codeMatchedFor("code"));
+                if (!decision.historical()) {
                     counts[4]++;
-                    auditCode("code.accepted", challenge);
+                    // A device accepted on the patient's existing binding replaces devices that are all gone.
+                    auditCode(decision.reenrolled() ? PortalMyCarlosReenrolmentLimit.AUDIT_REENROLLED : "code.accepted", challenge);
                 }
             } else if (code.refusedAt() != null) {
                 if (core.endCodeChallenge(patient, challenge.challengeId(), "code_attempts")) {
@@ -737,7 +740,7 @@ public final class PortalMyCarlosStaffApprovalService {
         if (saved == null) {
             String fallback = staffFallback(policy, () -> codeNotSentRecently(binding, patient),
                     () -> tooManyWrongCodes(binding, patient), () -> tooManyWrongCodesInClinic(binding, cap),
-                    () -> mail.reach(patient).fallback());
+                    () -> tooManyCodeReenrolments(binding, patient), () -> mail.reach(patient).fallback());
             if (fallback != null) {
                 // Fixed text and a fixed reason only: no address, patient or request.
                 LOGGER.info("myCarlos device approval goes to staff: {}", fallback);
@@ -745,6 +748,8 @@ public final class PortalMyCarlosStaffApprovalService {
                     auditCodeEvent("code.limited", Long.toString(request.sequence()), patient);
                 } else if (PortalMyCarlosCodeGuessLimit.CLINIC_REASON.equals(fallback)) {
                     auditCodeEvent("code.limited_clinic", Long.toString(request.sequence()), patient);
+                } else if (PortalMyCarlosReenrolmentLimit.REASON.equals(fallback)) {
+                    auditCodeEvent(PortalMyCarlosReenrolmentLimit.AUDIT_LIMITED, Long.toString(request.sequence()), patient);
                 }
                 return;
             }
@@ -859,8 +864,12 @@ public final class PortalMyCarlosStaffApprovalService {
                 codes.reissue(found.get(), next);
                 return next;
             }
+            // A re-enrolment (a challenge on the patient's existing binding) needs staff too unless the clinic allows
+            // code-only re-enrolment; the stored policy then decides who finishes it (#6502 review S1).
+            var stored = PortalMyCarlosReenrolmentLimit.codePolicy(policy, locked.bindingId() != null,
+                    PortalMyCarlosReenrolmentLimit.codeOnlyAllowed());
             var created = new PortalMyCarlosDeviceApprovalCode(locked.challengeId(), locked.clinicId(), locked.requestId(),
-                    policy.value(), new Bytes(key.id()), mac, 0, locked.issuedAt(), locked.expiresAt(), null, null, null, 0);
+                    stored.value(), new Bytes(key.id()), mac, 0, locked.issuedAt(), locked.expiresAt(), null, null, null, 0);
             codes.insert(created);
             return created;
         });
@@ -936,11 +945,35 @@ public final class PortalMyCarlosStaffApprovalService {
     static String staffFallback(PortalMyCarlosApprovalPolicy policy, java.util.function.BooleanSupplier codeNotSentRecently,
             java.util.function.BooleanSupplier tooManyWrongCodes, java.util.function.BooleanSupplier tooManyWrongCodesInClinic,
             java.util.function.Supplier<String> reachFallback) {
+        return staffFallback(policy, codeNotSentRecently, tooManyWrongCodes, tooManyWrongCodesInClinic, () -> false, reachFallback);
+    }
+
+    /**
+     * The same, with the re-enrolment limit: a patient who already replaced a device by emailed code lately
+     * (see {@link PortalMyCarlosReenrolmentLimit}) has the next one left for staff. The check comes after the
+     * guess limits and before the mail lookup, and holds only for a patient who has a binding.
+     */
+    static String staffFallback(PortalMyCarlosApprovalPolicy policy, java.util.function.BooleanSupplier codeNotSentRecently,
+            java.util.function.BooleanSupplier tooManyWrongCodes, java.util.function.BooleanSupplier tooManyWrongCodesInClinic,
+            java.util.function.BooleanSupplier tooManyCodeReenrolments, java.util.function.Supplier<String> reachFallback) {
         if (!policy.byCode()) return STAFF_ONLY;
         if (codeNotSentRecently.getAsBoolean()) return CODE_NOT_SENT_EARLIER;
         if (tooManyWrongCodes.getAsBoolean()) return PortalMyCarlosCodeGuessLimit.REASON;
         if (tooManyWrongCodesInClinic.getAsBoolean()) return PortalMyCarlosCodeGuessLimit.CLINIC_REASON;
+        if (tooManyCodeReenrolments.getAsBoolean()) return PortalMyCarlosReenrolmentLimit.REASON;
         return reachFallback.get();
+    }
+
+    /**
+     * Whether this patient already replaced a device by emailed code in the last
+     * {@link PortalMyCarlosReenrolmentLimit#WINDOW}, so the next request goes to staff. False for a patient
+     * who has no binding (a first device), which the count cannot match.
+     */
+    private boolean tooManyCodeReenrolments(PortalMyCarlosDeviceApprovalService.Current binding, int patient) {
+        var reenrolments = new PortalMyCarlosReenrolmentDao(factory);
+        Instant since = PortalMyCarlosReenrolmentLimit.windowStart(codeClock.instant());
+        return transactions.withApprovalState(() -> PortalMyCarlosReenrolmentLimit.reached(
+                reenrolments.codeReenrolmentsSince(binding.clinic, patient, since)));
     }
 
     /**
@@ -1075,6 +1108,22 @@ public final class PortalMyCarlosStaffApprovalService {
     /** One audit row as the system provider; the request id only, never a code or device key. */
     private static void auditCode(String event, PortalMyCarlosDeviceApprovalChallenge challenge) {
         auditCodeEvent(event, challenge.requestId().toString(), challenge.demographicNo());
+    }
+
+    /**
+     * One audit row for a device a staff member accepted in person on a patient's existing binding (a re-enrolment,
+     * #6475 item 7.4), as the code route's {@code code.reenrolled}: the approving provider, the request id and the
+     * patient number. Never a device key, fingerprint or name. Written after the acceptance committed.
+     */
+    private static void auditStaffReenrolment(LoggedInInfo info, PortalMyCarlosDeviceApprovalChallenge challenge) {
+        var row = new io.github.carlos_emr.carlos.commn.model.OscarLog();
+        row.setProviderNo(info.getLoggedInProviderNo());
+        row.setAction(PortalJob.DEVICE_APPROVAL_SYNC.logAction(PortalMyCarlosReenrolmentLimit.AUDIT_STAFF_REENROLLED));
+        row.setContent("staff: in-person device comparison");
+        row.setContentId(challenge.requestId().toString());
+        row.setDemographicId(challenge.demographicNo());
+        row.setData("");
+        io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(row);
     }
 
     /** The same row for an event with no challenge yet (a request left for staff): the portal's request sequence number only. */

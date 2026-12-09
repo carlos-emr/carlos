@@ -18,6 +18,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 final class PortalMyCarlosAuditTrail {
     static final String DEVICE_APPROVED = "mycarlosDeviceApproved";
+    /**
+     * A device accepted on a patient's existing binding after every earlier device was lost (a re-enrolment, by staff
+     * or by emailed code; lost-device design, section 2 item 5): its own entry, so the log report tells a replaced
+     * phone from a first one. Ben approved the separate entry on 4 Dec 2026.
+     */
+    static final String DEVICE_REENROLLED = "mycarlosDeviceReenrolled";
     static final String DEVICE_REMOVED = "mycarlosDeviceRemoved";
     static final String DELIVERY_SEND = "mycarlosDeliverySend";
     static final String DELIVERY_RETRY = "mycarlosDeliveryRetry";
@@ -30,8 +36,13 @@ final class PortalMyCarlosAuditTrail {
     /** A committed approval or removal, from the approval service's after-commit audit consumer. */
     static void deviceDecision(PortalMyCarlosDeviceApprovalService.Audit event) {
         boolean removed = "removed".equals(event.operation());
+        String content = switch (event.operation()) {
+            case "removed" -> DEVICE_REMOVED;
+            case "reenrolled" -> DEVICE_REENROLLED;
+            default -> DEVICE_APPROVED;
+        };
         LogAction.addLog(event.provider() == null ? SYSTEM_PROVIDER : event.provider(),
-                removed ? LogConst.DELETE : LogConst.ADD, removed ? DEVICE_REMOVED : DEVICE_APPROVED,
+                removed ? LogConst.DELETE : LogConst.ADD, content,
                 Long.toString(event.deviceId()), null, Integer.toString(event.demographicNo()), null);
     }
 
