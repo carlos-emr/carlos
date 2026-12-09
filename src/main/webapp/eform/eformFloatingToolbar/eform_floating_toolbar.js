@@ -1482,7 +1482,9 @@ function openToolbar() {
 /**
  * Many eforms will already have various buttons for printing, submitting, etc.
  * These buttons should not necessarily be removed because remotesave() and remoteprint() may rely on these buttons
- * To avoid user confusion as to which button to click, this function hides these buttons
+ * To avoid user confusion as to which button to click, this function hides these buttons.
+ * The one exception is a script-only SubmitButton the toolbar's Save cannot press: see
+ * isScriptOnlySubmitButton().
  */
 function hideElements() {
     const idsOfButtonsToHide = ["SubmitButton", "ResetButton", "PrintButton", "PrintSubmitButton",
@@ -1494,6 +1496,10 @@ function hideElements() {
             el = document.getElementsByName(idsOfButtonsToHide[i]);
         }
 
+        if (idsOfButtonsToHide[i] === "SubmitButton" && isScriptOnlySubmitButton(el)) {
+            continue;
+        }
+
         if (el && el.constructor === NodeList && el.length > 0) {
             for (let i = 0; i < el.length; i++) {
                 el[i].style.display = "none";
@@ -1502,6 +1508,32 @@ function hideElements() {
             el.style.display = "none";
         }
     }
+}
+
+/**
+ * True when the form's own SubmitButton is one the toolbar's Save cannot stand in for, so
+ * hideElements() must leave it for the clinician.
+ *
+ * <p>hideElements() hides the form's submit button because remoteSave() presses it, and
+ * remoteSave() finds that button by NAME only. A control that has the id but not the name is never
+ * pressed: Save falls through to a plain HTMLFormElement.submit(). For a native submit control
+ * that is the same request. For a script button (type="button") it is not, because the button's
+ * own handler is the only thing that runs the form's logic. The OSCAR 19 Rourke Baby Record's
+ * "Sign & Save" is such a button: its handler marks the record signed, sends the risk factors and
+ * family history to the chart and opens the next screening form. Hidden, none of that could be
+ * done from the page.</p>
+ *
+ * <p>The manager preview stays as it was: it has no patient to save into, so nothing that saves
+ * is offered there.</p>
+ */
+function isScriptOnlySubmitButton(el) {
+    if (!el || el.constructor === NodeList || isAdminPreview()) {
+        return false;
+    }
+    if (document.getElementsByName("SubmitButton").length > 0) {
+        return false;
+    }
+    return String(el.getAttribute("type") || "").toLowerCase() === "button";
 }
 
 /**
