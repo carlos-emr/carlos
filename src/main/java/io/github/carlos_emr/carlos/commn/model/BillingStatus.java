@@ -66,6 +66,10 @@ public final class BillingStatus {
     public static final String WCB = "W";
     /** Acknowledgement (legacy values seen in tests / DB). */
     public static final String ACKNOWLEDGED = "A";
+    /** Capitated: the "H | Capitated" bill type of the Billing Correction and status pages. */
+    public static final String CAPITATED = "H";
+    /** Bad debt: the "X | Bad Debt" bill type of the Billing Correction and status pages. */
+    public static final String BAD_DEBT = "X";
 
     /**
      * Whitelist of recognised status values. {@link BillingONCHeader1} and
@@ -73,10 +77,18 @@ public final class BillingStatus {
      * value not in the set throws {@link IllegalArgumentException} so drift
      * surfaces at the call site rather than as a downstream "unknown
      * status" rendering bug.
+     *
+     * <p>The set must hold every bill type the Billing Correction page
+     * ({@code billingONCorrection.jsp}) offers, and every code an OSCAR 19
+     * database carries. The strict setters run on the correction save, so a
+     * code that is offered or stored but missing here makes that claim
+     * impossible to save: {@link #CAPITATED} and {@link #BAD_DEBT} were
+     * (issue #6935, row C9). {@code BillingStatusCorrectionPageUnitTest}
+     * compares the page's options with this set.</p>
      */
     public static final Set<String> KNOWN = Set.of(
             OPEN, SETTLED, DELETED, BILLED, PATIENT_BILLED,
-            NOT_BILLED, INDEPENDENT, WCB, ACKNOWLEDGED);
+            NOT_BILLED, INDEPENDENT, WCB, ACKNOWLEDGED, CAPITATED, BAD_DEBT);
 
     /**
      * Whether a claim stored with {@code status} has already been submitted to the insurer
