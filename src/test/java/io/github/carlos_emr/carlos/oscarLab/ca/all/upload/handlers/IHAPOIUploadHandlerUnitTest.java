@@ -292,6 +292,33 @@ class IHAPOIUploadHandlerUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("should refuse a batch whose messages element holds no message")
+    void shouldRefuseTheFile_whenItsBatchHoldsNoMessageElements() throws Exception {
+        IHAPOIHandler handler = new IHAPOIHandler();
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
+                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
+            assertThat(upload(handler, "<messageSpec><messages>none</messages></messageSpec>", route)).isNull();
+            assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
+            route.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    @DisplayName("should reject the file when the router returns no audit for a message")
+    void shouldRejectTheFile_whenTheRouterReturnsNoAudit() throws Exception {
+        IHAPOIHandler handler = new IHAPOIHandler();
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
+                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
+            route.when(() -> MessageUploader.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7)))
+                    .thenReturn(null);
+
+            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES, route)).isNull();
+            assertThat(handler.getRejectionReason()).isEqualTo("IHAPOI message 1 could not be imported.");
+            route.verify(() -> MessageUploader.routeReport(isNull(), anyString(), anyString(), anyString(), anyInt()), times(1));
+        }
+    }
+
     private static void restoreDocumentDir(String previousDocumentDir) {
         if (previousDocumentDir == null) {
             CarlosProperties.getInstance().remove("DOCUMENT_DIR");
