@@ -62,6 +62,24 @@ class ChartUpdateSuffixQualifierPatternUnitTest {
         }
     }
 
+    /** The caller applies the pattern with a region inside the whole text, so prefix-like text sits mid-string. */
+    @Test
+    void shouldAnswerAsTheOriginalPatternDid_atEveryStartOffsetOfAWholeText() throws Exception {
+        Pattern shipped = shipped();
+        List<String> texts = List.of(
+                "Pneumonia. - ruled out on imaging. 2. resolved by May; 3) not confirmed. * if worse, call. • cancelled",
+                "Dose 12. 1. unless told otherwise, 10) when needed -  resolved -- if  1.2. cancelled",
+                "No prefix here: resolved, ruled out, if, unless, when. Only a prefix: - * • 1. 22) \t",
+                "ends on a prefix 1.", "ends on a bullet -", "1" + "0".repeat(300) + ". resolved " + "-" + " ".repeat(300) + "if");
+        for (String text : texts) {
+            for (int start = 0; start <= text.length(); start++) {
+                assertThat(shipped.matcher(text).region(start, text.length()).lookingAt())
+                        .as("region lookingAt at offset %d of %.30s", start, text)
+                        .isEqualTo(ORIGINAL.matcher(text).region(start, text.length()).lookingAt());
+            }
+        }
+    }
+
     @Test
     void shouldFinishInOnePass_whenTheTextIsAHostileRunOfDigitsOrBlanks() throws Exception {
         Pattern shipped = shipped();
