@@ -194,41 +194,47 @@ class ReadingAidArtifactUnitTest {
         assertThat(aidClaim).containsEntry("language", "fr").containsEntry("notice_version", "carlos-5537-fr-1").containsEntry("sha256", artifact.sha256());
     }
 
+    /**
+     * True when {@code of} refuses an approval carrying this language tag as invalid data. A draft can only be made in one
+     * of five notice languages, so the tag is stubbed on the approval to reach the shape check with any value.
+     */
+    private static boolean refusedAsInvalidLanguage(String tag) {
+        var approval = mock(DocumentSummaryReviewBinding.Approval.class);
+        when(approval.sourceSha256()).thenReturn(ReadingAidArtifact.sha256Hex(ORIGINAL));
+        when(approval.reviewerId()).thenReturn(null);
+        when(approval.language()).thenReturn(tag);
+        try {
+            ReadingAidArtifact.of(approval, ORIGINAL, "apr-FAKE0004-xx");
+            return false;
+        } catch (IllegalArgumentException refused) {
+            return "Reading-aid artifact data is invalid.".equals(refused.getMessage());
+        } catch (RuntimeException later) {
+            return false;   // got past the shape check and failed on something after it
+        }
+    }
+
     /** The language tag's shape is checked before anything else: each of these must be refused as invalid data. */
     @Test
     void shouldRefuseALanguageTagOfTheWrongShape_asInvalidData() {
         for (String tag : new String[]{"", "e", "english", "EN", "En", "en-", "-en", "en--CA", "en-C", "en-123456789", "en_CA",
-                "en-CA-", "en-CA--US", "en CA", "e1", "en-C!", "fr-éé", "en-CA\n"}) {
-            assertThatThrownBy(() -> ReadingAidArtifact.of(approval(summary(VECTORS.get("reading_aid")), tag), ORIGINAL, "apr-FAKE0004-xx"))
-                    .as("language '" + tag.replace("\n", "\\n") + "'").isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("Reading-aid artifact data is invalid.");
+                "en-CA-", "en-CA--US", "en CA", "e1", "en-C!", "fr-éé", "en-CA\n", null}) {
+            assertThat(refusedAsInvalidLanguage(tag)).as("language '" + tag + "'").isTrue();
         }
-        assertThatThrownBy(() -> ReadingAidArtifact.of(approval(summary(VECTORS.get("reading_aid")), null), ORIGINAL, "apr-FAKE0004-xx"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Reading-aid artifact data is invalid.");
     }
 
-    /** A well-formed tag passes the shape check, however many subtags it has; only the notice language then decides. */
+    /** A well-formed tag passes the shape check, however many subtags it has; the notice language then decides. */
     @Test
-    void shouldPassTheShapeCheckOfALongTag_andLeaveTheDecisionToTheNoticeLanguage() {
-        for (int subtags : new int[]{3, 200}) {
-            String tag = "en" + "-ab1".repeat(subtags);
-            try {
-                ReadingAidArtifact.of(approval(summary(VECTORS.get("reading_aid")), tag), ORIGINAL, "apr-FAKE0004-xx");
-            } catch (IllegalArgumentException expected) {
-                assertThat(expected.getMessage()).as(subtags + " subtags").isNotEqualTo("Reading-aid artifact data is invalid.");
-            }
+    void shouldPassTheShapeCheck_forAWellFormedTagOfAnyLength() {
+        for (String tag : new String[]{"en", "fr", "pt-BR", "en-CA", "en-x-ab", "zh-Hant-TW", "en-12", "eng", "en-abcdefgh",
+                "en" + "-ab1".repeat(3), "en" + "-ab1".repeat(200)}) {
+            assertThat(refusedAsInvalidLanguage(tag)).as("language '" + tag + "'").isFalse();
         }
     }
 
-    /** Neither a refusal nor a pass: a hostile tag of a million characters must not throw a StackOverflowError. */
+    /** A hostile tag of a million characters is answered like any other; it must not throw a StackOverflowError. */
     @Test
     void shouldNotOverflowTheStack_onAVeryLongLanguageTag() {
-        String tag = "en" + "-abcd".repeat(200_000);
-        try {
-            ReadingAidArtifact.of(approval(summary(VECTORS.get("reading_aid")), tag), ORIGINAL, "apr-FAKE0004-xx");
-        } catch (RuntimeException answered) {
-            // Any ordinary refusal is an answer; an Error (StackOverflowError) is not caught here and fails the test.
-        }
+        assertThat(refusedAsInvalidLanguage("en" + "-abcd".repeat(200_000))).isFalse();
     }
 
     @Test

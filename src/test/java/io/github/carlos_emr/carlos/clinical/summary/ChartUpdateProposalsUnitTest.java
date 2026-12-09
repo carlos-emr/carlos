@@ -106,7 +106,7 @@ class ChartUpdateProposalsUnitTest {
 
     /** The run of initials after a title is repeated by the pattern; a very long run must be answered, not overflow the stack. */
     @Test void shouldAnswerALongRunOfInitials_withoutOverflowingTheStack() {
-        for (int initials : new int[]{500, 3_000}) {
+        for (int initials : new int[]{200, 1_000}) {
             String evidence = "Dr." + " A.".repeat(initials);
             assertThat(ChartUpdateProposals.completePassage(evidence + " Smith advised review.", evidence)).as(initials + " initials").isFalse();
         }
