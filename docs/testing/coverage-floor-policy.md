@@ -1064,3 +1064,28 @@ all of them and every branch on them. Both floors stay at 100% lines,
 instructions and branches and are bound to the new blobs. This measurement does
 not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/931aacee507e370922c62ef02f3ffa7f7657886e17e230df95940deb6b8f694a.json)
+
+The packaged Ontario server-log audit found one unexplained `ERROR
+utils.JAXRSUtils` line. It came from every refused REST chart print
+(`GET /ws/rs/recordUX/{n}/print`). The print made its chart-context and
+selected-note read decisions inside its `StreamingOutput`. CXF logs any
+exception a stream throws while it writes as a failed write, then answers
+with the mapped 403. Two sources changed to refuse before the stream starts:
+- `CaseManagementPrint`: `f3e37e5cd86` added `requirePrintable`, which shares
+  `doPrint`'s read checks through three helpers. `f9c5deb1189` dropped an
+  unreachable null check on a note id: `fromLongString` never returns null.
+- `RecordUxService`: `print` calls `requirePrintable` before returning the
+  stream.
+
+Both were measured at `f9c5deb1189` in a focused run of the 19 test classes that
+name either source: 330 cases, with no failures, errors or skips. Against the
+fixed comparison base `CaseManagementPrint` has 65 changed executable lines, and
+the run executed all of them and every branch on them.
+
+`RecordUxService` has 34 changed executable lines. The run executed 27,
+including all 10 that these commits changed and both branches on them. The 7 it
+did not execute are the left-hand summary checks in `getSummary`. No test in
+this run calls that summary, and these commits did not change those lines. The
+importer keeps both sources' earlier 100% floors and binds them to the new
+blobs. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/0c56fcd5087506b47d74d04c998a28c365e4cf5a394c5f66be3a00b097fa1784.json)
