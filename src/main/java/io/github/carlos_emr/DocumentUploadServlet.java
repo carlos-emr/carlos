@@ -155,46 +155,11 @@ public class DocumentUploadServlet extends HttpServlet {
 
         String providedFilename = request.getParameter("filename");
         if (providedFilename != null) {
-            providedFilename = URLDecoder.decode(providedFilename, "UTF-8");
-
-            // Validate and sanitize the filename to prevent path traversal
-            String sanitizedFilename = FilenameUtils.getName(providedFilename);
-            if (sanitizedFilename == null || sanitizedFilename.isEmpty()) {
-                MiscUtils.getLogger().error("Invalid filename provided: {}", LogSafe.sanitize(providedFilename)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                return;
-            }
-
-            File documentDirectory = new File(foldername);
-            File inboxDir = new File(inboxFolder);
-            File archiveDir = new File(archiveFolder);
-
-            try {
-                // Use PathValidationUtils for secure path validation
-                File providedFile;
-                try {
-                    // First try inbox directory
-                    providedFile = PathValidationUtils.validatePath(sanitizedFilename, inboxDir);
-
-                    // If file doesn't exist in inbox, check archive
-                    if (!providedFile.exists()) {
-                        providedFile = PathValidationUtils.validatePath(sanitizedFilename, archiveDir);
-                    }
-                } catch (SecurityException e) {
-                    MiscUtils.getLogger().error("File does not reside in a valid path: {}", LogSafe.sanitize(providedFilename), e);
-                    return;
-                }
-
-                // Verify the file exists before copying
-                if (!providedFile.exists()) {
-                    MiscUtils.getLogger().error("File not found: {}", LogSafe.sanitize(sanitizedFilename)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                    return;
-                }
-
-                fileheader = storeWithoutOverwriting(providedFile.toPath(), sanitizedFilename, documentDirectory);
-
-            } catch (IOException e) {
-                MiscUtils.getLogger().error("Error processing file: {}", LogSafe.sanitize(sanitizedFilename), e);
-                return;
+            fileheader = storeNamedFile(URLDecoder.decode(providedFilename, "UTF-8"),
+                    foldername, inboxFolder, archiveFolder);
+            if (fileheader.isEmpty()) {
+                // The RA page then says the file was not imported, rather than a blank page.
+                request.setAttribute(IMPORT_FAILED_ATTRIBUTE, Boolean.TRUE);
             }
         } else {
 
@@ -245,6 +210,57 @@ public class DocumentUploadServlet extends HttpServlet {
         documentBean.setFilename(fileheader);
         RequestDispatcher dispatch = getServletContext().getRequestDispatcher(forwardTo);
         dispatch.forward(request, response);
+    }
+
+    /**
+     * Copies a file named from the Ministry inbox (or, failing that, the archive) into the
+     * document directory without overwriting a stored file.
+     *
+     * @return the name it was stored under, or an empty string when it could not be stored;
+     *         the reason is logged
+     */
+    // FindSecBugs PATH_TRAVERSAL_IN: the directories are configuration; the file name is validated for containment via PathValidationUtils before use
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The directories are configuration; the file name is validated for containment via PathValidationUtils before use")
+    private static String storeNamedFile(String providedFilename, String foldername,
+            String inboxFolder, String archiveFolder) {
+        // Validate and sanitize the filename to prevent path traversal
+        String sanitizedFilename = FilenameUtils.getName(providedFilename);
+        if (sanitizedFilename == null || sanitizedFilename.isEmpty()) {
+            MiscUtils.getLogger().error("Invalid filename provided: {}", LogSafe.sanitize(providedFilename)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            return "";
+        }
+
+        File documentDirectory = new File(foldername);
+        File inboxDir = new File(inboxFolder);
+        File archiveDir = new File(archiveFolder);
+
+        try {
+            // Use PathValidationUtils for secure path validation
+            File providedFile;
+            try {
+                // First try inbox directory
+                providedFile = PathValidationUtils.validatePath(sanitizedFilename, inboxDir);
+
+                // If file doesn't exist in inbox, check archive
+                if (!providedFile.exists()) {
+                    providedFile = PathValidationUtils.validatePath(sanitizedFilename, archiveDir);
+                }
+            } catch (SecurityException e) {
+                MiscUtils.getLogger().error("File does not reside in a valid path: {}", LogSafe.sanitize(providedFilename), e);
+                return "";
+            }
+
+            // Verify the file exists before copying
+            if (!providedFile.exists()) {
+                MiscUtils.getLogger().error("File not found: {}", LogSafe.sanitize(sanitizedFilename)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                return "";
+            }
+
+            return storeWithoutOverwriting(providedFile.toPath(), sanitizedFilename, documentDirectory);
+        } catch (IOException e) {
+            MiscUtils.getLogger().error("Error processing file: {}", LogSafe.sanitize(sanitizedFilename), e);
+            return "";
+        }
     }
 
     /**

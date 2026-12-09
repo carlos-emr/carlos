@@ -21,6 +21,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -213,6 +215,38 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
         request.addPart(new MockPart("file1", "PA1234.001", "newer remittance".getBytes(StandardCharsets.UTF_8)));
 
         MockHttpServletResponse response = serviceWithDirectories(request, missingDocumentDir);
+
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEmpty();
+        assertThat(request.getAttribute("raImportFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PA9999.001", "..", "subfolder/"})
+    @DisplayName("should show the RA page with the import flagged when a named Ministry file cannot be found")
+    void shouldFlagTheImportAndForward_whenTheNamedFileCannotBeFound(String filename) throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Files.createDirectories(tempDir.resolve("inbox"));
+        Files.createDirectories(tempDir.resolve("archive"));
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addParameter("filename", filename);
+
+        MockHttpServletResponse response = serviceWithDirectories(request, documentDir);
+
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEmpty();
+        assertThat(request.getAttribute("raImportFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
+    }
+
+    @Test
+    @DisplayName("should show the RA page with the import flagged when a named Ministry file cannot be stored")
+    void shouldFlagTheImportAndForward_whenTheNamedFileCannotBeStored() throws Exception {
+        Path inboxDir = Files.createDirectories(tempDir.resolve("inbox"));
+        Files.writeString(inboxDir.resolve("PA1234.001"), "newer remittance", StandardCharsets.UTF_8);
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addParameter("filename", "PA1234.001");
+
+        MockHttpServletResponse response = serviceWithDirectories(request, tempDir.resolve("no-such-directory"));
 
         assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEmpty();
         assertThat(request.getAttribute("raImportFailed")).isEqualTo(Boolean.TRUE);
