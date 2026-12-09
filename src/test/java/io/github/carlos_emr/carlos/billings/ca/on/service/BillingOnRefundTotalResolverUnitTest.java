@@ -65,7 +65,6 @@ class BillingOnRefundTotalResolverUnitTest {
 
     private static BillingONCHeader1 invoice(String paid) {
         BillingONCHeader1 invoice = new BillingONCHeader1();
-        invoice.setId(BILLING_NO);
         invoice.setPaid(new BigDecimal(paid));
         return invoice;
     }
