@@ -77,15 +77,15 @@ class TeleplanServiceUnitTest extends CarlosUnitTestBase {
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final TeleplanResponseLogDao responseLog = mock(TeleplanResponseLogDao.class);
     private HttpServer server;
-    private String previousUrl;
-    private String previousDocumentDir;
+    // Read when JUnit creates the test, before any @BeforeEach, so tearDown (which JUnit runs even when a setup
+    // method, this class's or CarlosUnitTestBase's, throws) puts back the values that were there, never nothing.
+    private final String previousUrl = CarlosProperties.getInstance().getProperty("TELEPLAN_URL");
+    private final String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
 
     @BeforeEach
     void setUp() throws IOException {
         // Each answer is logged through SpringUtils, mocked by CarlosUnitTestBase, which also closes the mock.
         registerMock(TeleplanResponseLogDao.class, responseLog);
-        previousUrl = CarlosProperties.getInstance().getProperty("TELEPLAN_URL");
-        previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         // Each answer is copied to a file in DOCUMENT_DIR as it is read.
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR",
                 Files.createDirectories(dir.resolve("documents")).toString());
