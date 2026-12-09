@@ -636,6 +636,40 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should end the request quietly when the refusal of an unusable layout name cannot be sent")
+    void shouldEndRequestQuietly_whenInvalidLayoutRefusalCannotBeSent() throws Exception {
+        MockHttpServletRequest request = graphRequest("oscar.form.graphic.FrmPdfGraphicRourke");
+        request.setParameter("__cfgGraphicFile", "FakeGrowthChartGraphic", "../");
+        MockHttpServletResponse response = new MockHttpServletResponse() {
+            @Override
+            public void sendError(int status, String errorMessage) throws IOException {
+                throw new IOException("FAKE: the client has gone");
+            }
+        };
+
+        // The failed sendError is logged, never thrown out of doPost().
+        postAsProvider(request, response);
+
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(response.getForwardedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("should not try to send a refusal for an unusable layout name once the response is committed")
+    void shouldLeaveCommittedResponse_whenLayoutNameHasNoUsableFileName() throws Exception {
+        MockHttpServletRequest request = graphRequest("oscar.form.graphic.FrmPdfGraphicRourke");
+        request.setParameter("__cfgGraphicFile", "FakeGrowthChartGraphic", "../");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        response.setCommitted(true);
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getErrorMessage()).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
     @DisplayName("should plot the named layouts and skip the slots a form posts empty")
     void shouldSkipBlankLayoutSlot_whenFormPostsUnusedSlotsEmpty() throws Exception {
         // The Rourke form always posts every layout slot and blanks the ones a graph does not use.
