@@ -129,6 +129,10 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     private static final String PENDING_MFA_TOKEN_ATTR = PendingMfaChallenges.TOKEN_ATTR;
     private static final String PENDING_MFA_ATTEMPTS_ATTR = PendingMfaChallenges.ATTEMPTS_ATTR;
     private static final String[] STR_AUTH = {"999998", "Test", "Provider", "", "doctor", "0"};
+    /** MockHttpServletRequest's default remote address; not a local address unless configured. */
+    private static final String LOOPBACK_ADDRESS = "127.0.0.1";
+    /** A documentation-range (TEST-NET-3) address for the sign-in lockout tests. */
+    private static final String WAN_ADDRESS = "203.0.113.9";
 
     private static String fixturePassword(String label) {
         return String.join("", "Unit", label, "2026", "!");
@@ -184,10 +188,23 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        clearSignInLockouts();
+    }
+
+    /**
+     * Wrong MFA codes count in the shared {@link LoginList}, which outlives a test: remove what
+     * these tests can put there, so one test's failures never lock another test out.
+     */
+    private static void clearSignInLockouts() {
+        LoginList lockList = LoginList.getLoginListInstance();
+        lockList.remove(LOOPBACK_ADDRESS);
+        lockList.remove(WAN_ADDRESS);
+        new LoginCheckLogin().unlock(USERNAME);
     }
 
     @AfterEach
     void tearDown() throws Exception {
+        clearSignInLockouts();
         if (request != null) {
             try {
                 if (request.getSession(false) != null) {
@@ -976,6 +993,10 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should clear pending MFA session when invalid code attempts are exhausted")
     void shouldClearPendingMfaSession_whenInvalidCodeAttemptsAreExhausted() throws Exception {
+        // A lockout-exempt (local) address: the sign-in lockout never applies there, so this pins
+        // the per-challenge limit, which is all that stops code guessing from such an address.
+        String originalLocalIp = CarlosProperties.getInstance().getProperty("login_local_ip");
+        CarlosProperties.getInstance().setProperty("login_local_ip", LOOPBACK_ADDRESS);
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
@@ -994,7 +1015,123 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertPendingMfaCleared();
             logActionMock.verify(() -> LogAction.addLog("999998", "login", "mfa_locked", "mfa",
                     request.getRemoteAddr()));
+            assertThat(LoginList.getLoginListInstance().get(LOOPBACK_ADDRESS)).isNull();
+        } finally {
+            restoreProperty("login_local_ip", originalLocalIp);
         }
+    }
+
+    @Test
+    @DisplayName("should lock out the address when wrong MFA codes reach the sign-in failure limit")
+    void shouldLockOutAddress_whenWrongMfaCodesReachSignInFailureLimit() throws Exception {
+        request.setRemoteAddr(WAN_ADDRESS);
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("654321")) {
+            // login_max_failed_times is 3: the same three failures that lock out wrong passwords.
+            for (int attempt = 0; attempt < 3; attempt++) {
+                Login2Action action = newAction(null, null, null);
+                submitMfaCode(action, "123456");
+
+                assertThat(action.execute()).isEqualTo("mfaHandler");
+            }
+        }
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME))
+                .as("three wrong codes lock the address as three wrong passwords do")
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("should refuse even a correct MFA code when the address is locked out")
+    void shouldRefuseCorrectMfaCode_whenAddressIsLockedOut() throws Exception {
+        request.setRemoteAddr(WAN_ADDRESS);
+        LoginCheckLogin passwordFailures = new LoginCheckLogin();
+        for (int failure = 0; failure < 3; failure++) {
+            passwordFailures.updateLoginList(WAN_ADDRESS, USERNAME);
+        }
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        try (MockedConstruction<TotpGenerator> totp = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("error");
+            assertThat(request.getAttribute("errormsg")).isEqualTo(
+                    Login2Action.message(request, "login.errorAccountLocked"));
+            assertThat(totp.constructed()).as("the code is never checked while locked out").isEmpty();
+            assertPendingMfaCleared();
+            assertThat(request.getSession(false).getAttribute("user")).isNull();
+            logActionMock.verify(() -> LogAction.addLog("999998", "login", "mfa_locked", "login_lockout",
+                    WAN_ADDRESS));
+        }
+    }
+
+    @Test
+    @DisplayName("should keep counting wrong MFA codes across a new password sign-in")
+    void shouldKeepCountingWrongMfaCodes_whenPasswordSignInStartsNewChallenge() throws Exception {
+        request.setRemoteAddr(WAN_ADDRESS);
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("654321")) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                Login2Action action = newAction(null, null, null);
+                submitMfaCode(action, "123456");
+                assertThat(action.execute()).isEqualTo("mfaHandler");
+            }
+            // A fresh password sign-in starts a new challenge with its own counter at 0.
+            PendingMfaChallenges.clearFromSession(request.getSession(false));
+            stagePendingMfa(security);
+            assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME)).isFalse();
+
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+            assertThat(action.execute()).isEqualTo("mfaHandler");
+        }
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME))
+                .as("the third wrong code locks, although it was the first of the new challenge")
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("should not count a correct MFA code toward the sign-in lockout")
+    void shouldNotCountCorrectMfaCode_towardSignInLockout() throws Exception {
+        request.setRemoteAddr(WAN_ADDRESS);
+        LoginCheckLogin passwordFailures = new LoginCheckLogin();
+        for (int failure = 0; failure < 2; failure++) {
+            passwordFailures.updateLoginList(WAN_ADDRESS, USERNAME);
+        }
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
+        }
+
+        LoginInfoBean entry = (LoginInfoBean) LoginList.getLoginListInstance().get(WAN_ADDRESS);
+        assertThat(entry).isNotNull();
+        assertThat(entry.getTimes()).as("still the two password failures").isEqualTo(2);
+        assertThat(entry.getPending()).as("the code check's slot is released").isZero();
+        assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME)).isFalse();
     }
 
     @Test
