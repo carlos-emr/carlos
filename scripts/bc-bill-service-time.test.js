@@ -56,7 +56,13 @@ function form() {
     fields[id].value = time;
     fire('change', id);
   };
-  return { fields, alerts, fire, pick };
+  // What the picker does on each click: it sets the value and calls onValueUpdate at once, but fires change only
+  // 300 ms after the last click, and not when it closes.
+  const pickerSets = (id, time) => {
+    fields[id].value = time;
+    context.copyShownServiceTime(fields[id]);
+  };
+  return { fields, alerts, fire, pick, pickerSets, context };
 }
 
 test('a start and end time picked with the mouse reach the posted fields', () => {
@@ -114,4 +120,36 @@ test('an end time before the start time still warns, once', () => {
 test('both time fields are bound on change, not only on blur', () => {
   assert.match(PAGE, /jQuery\(document\)\.on\('change', "#serviceStartTime"/);
   assert.match(PAGE, /jQuery\(document\)\.on\('change', "#serviceEndTime"/);
+});
+
+test('a time the picker sets is copied at once, before its delayed change event', () => {
+  const f = form();
+  f.fire('blur', 'serviceStartTime');
+
+  f.pickerSets('serviceStartTime', '14:05');
+  f.pickerSets('serviceEndTime', '15:10');
+
+  assert.deepEqual([f.fields.xml_starttime_hr.value, f.fields.xml_starttime_min.value,
+    f.fields.xml_endtime_hr.value, f.fields.xml_endtime_min.value], ['14', '05', '15', '10']);
+  assert.deepEqual(f.alerts, [], 'each click of the picker must not raise the start/end warning');
+});
+
+test('copying a shown time touches only that field\'s own hidden fields', () => {
+  const f = form();
+  f.pick('serviceEndTime', '10:15');
+
+  f.pickerSets('serviceStartTime', '');
+  assert.equal(f.context.copyShownServiceTime({ id: 'somethingElse', value: '09:00' }), '');
+  assert.equal(f.context.copyShownServiceTime(null), '');
+
+  assert.deepEqual([f.fields.xml_starttime_hr.value, f.fields.xml_starttime_min.value,
+    f.fields.xml_endtime_hr.value, f.fields.xml_endtime_min.value], ['', '', '10', '15']);
+});
+
+test('the picker copies on every value it sets, and the form copies both times before it is sent', () => {
+  assert.match(PAGE, /onValueUpdate: function \(selectedDates, dateStr, instance\) \{\s*copyShownServiceTime\(instance\.input\);/);
+  const submit = slice('                submitHandler: function (form) {', '                },');
+  const copies = [submit.indexOf('copyShownServiceTime(document.getElementById("serviceStartTime"))'),
+    submit.indexOf('copyShownServiceTime(document.getElementById("serviceEndTime"))')];
+  assert.ok(copies.every(at => at > 0 && at < submit.indexOf('form.submit()')), 'both times are copied before the form is sent');
 });
