@@ -4018,10 +4018,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         boolean printPreventions = request.getParameter("printPreventions") != null && request.getParameter("printPreventions").equalsIgnoreCase("true");
         boolean printAllergies = request.getParameter("printAllergies") != null && request.getParameter("printAllergies").equalsIgnoreCase("true");
 
-        // The laboratory boundary comes before anything that reads the patient's results, the CDS check
-        // included: its answer would otherwise tell a reader without it that imported results exist.
-        if (printLabs && !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, patient)) {
-            sendPrintError(HttpServletResponse.SC_FORBIDDEN, "missing required sec object (_lab)");
+        // Each printed section's own read boundary comes before anything that reads that section, the CDS
+        // check included: its answer would otherwise tell a reader without it that imported data exists.
+        String unreadableSection = CaseManagementPrint.unreadablePrintedSection(
+                object -> securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, patient),
+                printRx, printLabs, printPreventions, printAllergies);
+        if (unreadableSection != null) {
+            sendPrintError(HttpServletResponse.SC_FORBIDDEN, "missing required sec object (" + unreadableSection + ")");
             return NONE;
         }
 

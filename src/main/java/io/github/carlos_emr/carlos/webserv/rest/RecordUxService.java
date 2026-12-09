@@ -457,9 +457,11 @@ public class RecordUxService extends AbstractServiceImpl {
      *
      * <p>The caller must hold patient-scoped demographic, chart and note read privileges and access
      * to the requested patient's record. The PDF carries notes, CPP, medications, labs, preventions
-     * and allergies. These checks run before the print options are parsed. A print with labs also
-     * needs patient-scoped {@code _lab} read.</p>
-     * <p>Inaccessible selected notes, invalid chart contexts and labs the caller may not read are
+     * and allergies. These checks run before the print options are parsed. Each printed section also
+     * needs the patient-scoped read its chart panel needs ({@link CaseManagementPrint#unreadablePrintedSection}):
+     * medications {@code _rx}, labs {@code _lab}, preventions {@code _prevention} and allergies
+     * {@code _allergy}, checked before the CDS check below.</p>
+     * <p>Inaccessible selected notes, invalid chart contexts and sections the caller may not read are
      * refused with {@link ForbiddenException} before the stream is returned. CXF logs any exception
      * the stream throws while it writes as a failed write, so refusals must not wait for it. The
      * stream applies the note and chart context checks again when it is written; rendering failures
@@ -475,7 +477,8 @@ public class RecordUxService extends AbstractServiceImpl {
      * @return StreamingOutput whose write generates the PDF; rendering failures produce HTTP 500
      * @throws ForbiddenException before returning the stream if patient-scoped {@code _eChart},
      *         {@code _demographic} or {@code _casemgmt.notes} read, or patient-record access, is denied,
-     *         if the print has labs and {@code _lab} read is denied, or if the chart context is invalid
+     *         if a printed section's {@code _rx}, {@code _lab}, {@code _prevention} or {@code _allergy}
+     *         read is denied, or if the chart context is invalid
      *         or a selected note is not readable
      * @throws WebApplicationException HTTP 409 before returning the stream if a printed category
      *         holds imported CDS data the print cannot show, or HTTP 500 if the read boundary itself fails
@@ -540,11 +543,14 @@ public class RecordUxService extends AbstractServiceImpl {
 
 
         // Refuse here, not in write(): CXF logs a refusal thrown while the stream writes as a failed write.
-        // The laboratory boundary comes before anything that reads the patient's results, the CDS check
-        // included: its answer would otherwise tell a reader without it that imported results exist.
-        if (printLabs && !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ,
-                demographicNof)) {
-            throw new ForbiddenException("missing required sec object (_lab)");
+        // Each printed section's own read boundary comes before anything that reads that section, the CDS
+        // check included: its answer would otherwise tell a reader without it that imported data exists.
+        String unreadableSection = CaseManagementPrint.unreadablePrintedSection(
+                object -> securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ,
+                        demographicNof),
+                printRx, printLabs, printPreventions, printAllergies);
+        if (unreadableSection != null) {
+            throw new ForbiddenException("missing required sec object (" + unreadableSection + ")");
         }
         final CaseManagementPrint cmp = new CaseManagementPrint();
         try {

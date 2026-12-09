@@ -47,6 +47,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -399,7 +400,10 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     @MethodSource("printedCategories")
     void shouldAskTheCdsProjectionAboutEachPrintedCategory_whenThePrintIsRequested(String options, Set<String> categories) {
         grantPrintRead();
-        lenient().when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", DEMOGRAPHIC_NO)).thenReturn(true);
+        for (String object : List.of("_rx", "_lab", "_prevention", "_allergy")) {
+            lenient().when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, object, "r", DEMOGRAPHIC_NO))
+                    .thenReturn(true);
+        }
         try (var _ = mockConstruction(CaseManagementPrint.class)) {
             assertThat(service.print(DEMOGRAPHIC_NO, options, new MockHttpServletRequest())).isNotNull();
         }
@@ -433,19 +437,20 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
                                 "LaboratoryResults", "Immunizations", "AllergiesAndAdverseReactions")));
     }
 
-    @Test
-    void shouldRefuseLabsBeforeTheCdsCheckOrAStream_whenTheReaderMayNotReadLabs() {
+    @ParameterizedTest
+    @CsvSource({"rx,_rx", "labs,_lab", "preventions,_prevention", "allergies,_allergy"})
+    void shouldRefuseASectionBeforeTheCdsCheckOrAStream_whenTheReaderMayNotReadIt(String section, String object) {
         grantPrintRead();
         MockHttpServletRequest request = new MockHttpServletRequest();
+        String options = "{\"printType\":\"all\",\"selectedList\":[],\"" + section + "\":true}";
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
-            assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO,
-                    "{\"printType\":\"all\",\"selectedList\":[],\"labs\":true}", request))
+            assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO, options, request))
                     .isInstanceOf(ForbiddenException.class)
-                    .hasMessage("missing required sec object (_lab)");
+                    .hasMessage("missing required sec object (" + object + ")");
             assertThat(printers.constructed()).isEmpty();
         }
-        verify(mockSecurityInfoManager).hasPrivilege(loggedInInfo, "_lab", "r", DEMOGRAPHIC_NO);
-        // The CDS check would tell a reader without lab access whether imported results exist.
+        verify(mockSecurityInfoManager).hasPrivilege(loggedInInfo, object, "r", DEMOGRAPHIC_NO);
+        // The CDS check would tell a reader without the section's object whether imported data exists there.
         verifyNoInteractions(mockCdsProjection);
     }
 

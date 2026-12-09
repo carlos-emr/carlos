@@ -89,6 +89,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.function.Predicate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class CaseManagementPrint {
@@ -225,6 +226,27 @@ public class CaseManagementPrint {
         if (printPreventions) categories.add("Immunizations");
         if (printAllergies) categories.add("AllergiesAndAdverseReactions");
         return categories;
+    }
+
+    /**
+     * Names the first section a chart print with these options asks for that the reader may not read,
+     * for both chart prints (the encounter's and the REST one) to refuse before anything reads that
+     * section. The chart's own panels need the same objects: prescriptions {@code _rx}, labs
+     * {@code _lab}, preventions {@code _prevention}, allergies {@code _allergy}. The prints check them
+     * before the {@code CdsLegacyProjectionService} check too, whose answer would otherwise tell a
+     * reader without the object whether the patient's imported record holds data in that section.
+     *
+     * @param canRead answers whether the reader holds patient-scoped read on a security object
+     * @return the security object of the first refused section in print order, or {@code null} when
+     *         every asked-for section may be read
+     */
+    public static String unreadablePrintedSection(Predicate<String> canRead, boolean printRx, boolean printLabs,
+                                                  boolean printPreventions, boolean printAllergies) {
+        if (printRx && !canRead.test("_rx")) return "_rx";
+        if (printLabs && !canRead.test("_lab")) return "_lab";
+        if (printPreventions && !canRead.test("_prevention")) return "_prevention";
+        if (printAllergies && !canRead.test("_allergy")) return "_allergy";
+        return null;
     }
 
     /**

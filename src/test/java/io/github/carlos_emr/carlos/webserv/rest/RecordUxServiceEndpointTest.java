@@ -177,6 +177,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     @DisplayName("an imported CDS record the print cannot show answers 409 in plain text before the PDF stream starts")
     void shouldReturn409BeforeStreaming_whenAPrintedCategoryHoldsUnprintableCdsData() {
         grantPrintRead();
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), anyInt())).thenReturn(true);
         doThrow(new CdsLegacyProjectionException()).when(mockCdsProjection)
                 .requireSupported(123, java.util.Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory",
                         "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds",
@@ -193,6 +194,22 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
             verify(printers.constructed().getFirst()).requirePrintable(any(), eq(123), eq(false), eq(new String[]{"42"}), any());
             verifyNoMoreInteractions(printers.constructed().getFirst());
         }
+    }
+
+    @Test
+    @DisplayName("a printed section the reader may not read answers 403 before the CDS check or the PDF stream")
+    void shouldReturn403BeforeTheCdsCheckOrStreaming_whenAPrintedSectionIsRefused() {
+        grantPrintRead();
+        try (var printers = mockConstruction(CaseManagementPrint.class)) {
+            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                    .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"],\"allergies\":true}")
+                    .get();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(printers.constructed()).isEmpty();
+        }
+        verify(mockSecurityInfoManager).hasPrivilege(any(), eq("_allergy"), eq("r"), eq(123));
+        verifyNoInteractions(mockCdsProjection);
     }
 
     @Test
