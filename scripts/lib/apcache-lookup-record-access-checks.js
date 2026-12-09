@@ -123,14 +123,27 @@ async function checkApCacheLookupRecordAccess(s, { fixture }) {
       + `locked-out patient's: ${refusalDifference(absent.text, locked.text)}`);
   });
 
-  await s.step('an APCache lookup that names no patient is still served', async () => {
-    const reader = await signIn(s, login);
-    try {
-      const result = await probe(reader.context, h.appUrl(config.baseUrl,
-        `${LOOKUP}?${new URLSearchParams({ fid, key: 'today' })}`), { needles: ['name="today"'] });
-      h.assert(result.status === 200 && result.fromApp && result.found.length === 1,
-        `A lookup with no patient was not served (HTTP ${result.status})`);
-    } finally { await reader.context.close(); }
+  await s.step('an APCache lookup that names no patient is still served, with its keys resolved', async () => {
+    // APCache.js sends a page with no patient as demographic_no=null (encodeURIComponent(null)); that must run as
+    // an omitted patient does. It once passed the access check and then blanked every key, `today` included,
+    // and reported each as unresolved (CodeRabbit on #7019).
+    const field = 'name="today"';
+    const blank = 'name="today" value=""';
+    const failures = 'name="oscarAPCacheLookupFailures"';
+    for (const [how, params] of [
+      ['with no demographic_no', { fid, key: 'today' }],
+      ['with demographic_no=null, as APCache.js sends it', { fid, key: 'today', demographic_no: 'null' }],
+    ]) {
+      const reader = await signIn(s, login);
+      try {
+        const result = await probe(reader.context, h.appUrl(config.baseUrl, `${LOOKUP}?${new URLSearchParams(params)}`),
+          { needles: [field, blank, failures] });
+        h.assert(result.status === 200 && result.fromApp && result.found.includes(field),
+          `A lookup ${how} was not served (HTTP ${result.status})`);
+        h.assert(!result.found.includes(blank) && !result.found.includes(failures),
+          `A lookup ${how} left the today key blank or reported it unresolved`);
+      } finally { await reader.context.close(); }
+    }
   });
 }
 
