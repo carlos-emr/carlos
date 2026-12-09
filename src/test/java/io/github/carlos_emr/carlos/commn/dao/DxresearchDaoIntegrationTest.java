@@ -223,13 +223,18 @@ public class DxresearchDaoIntegrationTest extends CarlosTestBase {
             added.setAssociation((byte) 1);
             Dxresearch charted = createDxresearch(950, "AS2", "ICD9", 'A');
             charted.setAssociation((byte) 0);
+            // A second patient's generated entry: the delete is by key, one statement for every id read.
+            Dxresearch addedForAnother = createDxresearch(951, "AS3", "ICD9", 'A');
+            addedForAnother.setAssociation((byte) 1);
             dao.merge(added);
             dao.merge(charted);
+            dao.merge(addedForAnother);
 
             dao.removeAllAssociationEntries();
 
             List<Dxresearch> remaining = dao.findNonDeletedByDemographicNo(950);
             assertThat(remaining).extracting(Dxresearch::getDxresearchCode).containsExactly("AS2");
+            assertThat(dao.findNonDeletedByDemographicNo(951)).isEmpty();
         }
     }
 }
