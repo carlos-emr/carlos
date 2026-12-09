@@ -48,6 +48,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -595,6 +597,28 @@ class OhipClaimFileServiceUnitTest {
         assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
         assertThat(service.getHtmlCode())
                 .contains("<td colspan='9'><font color='red'>The billing no:12345679 has no service item");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   ", "null"})
+    void shouldGiveTheClaimAPlainRowWithoutLookingUpASite_whenItHasNoSite(String clinic) throws Exception {
+        // Legacy rows store no site as null, an empty string, or the text "null".
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 noSite = hcpHeader();
+        noSite.setClinic(clinic);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(noSite));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue()).contains("\nHEH1234567890AB1980010112345678HCPP");
+        assertThat(service.getHtmlCode()).contains("<td bgcolor='FFFFFF'>");
+        verify(siteDao, never()).getByLocation(any());
     }
 
     @Test
