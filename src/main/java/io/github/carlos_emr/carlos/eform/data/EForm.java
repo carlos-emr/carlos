@@ -654,8 +654,10 @@ public class EForm extends EFormBase {
      * jQuery alias above, rather than as a one-off template edit.</p>
      *
      * <p>The shim is CARLOS's own same-origin file, not a third-party script, and matching is exact
-     * (see {@link #LEGACY_PROTOTYPE_PATHS}). It is listed in {@code LoginFilter}'s exempt URLs so the
-     * session-less PDF renderer can load it too.</p>
+     * (see {@link #LEGACY_PROTOTYPE_PATHS}). The session-less PDF renderer reaches it through its
+     * per-render grant, which covers this rewritten {@code <script src>}
+     * ({@code EFormRendererRequestAuthorization.authorizeReferencedStaticResources}); it is not a
+     * global {@code LoginFilter} exemption.</p>
      *
      * @param html        form HTML, possibly {@code null} or blank
      * @param contextPath normalized servlet context path ({@code ""} for a root deployment)
