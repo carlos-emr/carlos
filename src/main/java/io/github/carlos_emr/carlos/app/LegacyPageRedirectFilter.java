@@ -55,6 +55,8 @@ public class LegacyPageRedirectFilter extends HttpFilter {
             "/eform/efmformadd_data"
     );
 
+    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL. Here it is the context path plus a route from the closed LEGACY_PAGES map, and the request contributes only URI-component-encoded query parameters (queryString). See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     @Override
     protected void doFilter(
             HttpServletRequest request,
