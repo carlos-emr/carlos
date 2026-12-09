@@ -387,6 +387,150 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should hold a draft to the gateway checks at activation while the gateway is on, and to the identity checks alone while it is off")
+    void shouldApplyGatewayChecksAtActivation_whenGatewayIsOn() {
+        byte[] key = new byte[32];
+        for (int i = 0; i < 32; i++) key[i] = (byte) (i + 7);
+        OneIdEnvelopeCipher cipher = new OneIdEnvelopeCipher(new OneIdKeyring(1, Map.of(1, key)));
+        OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
+                DEPLOY_ID,
+                Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
+                Set.of("https://provider.pst.ehealthontario.ca"),
+                Path.of("/tmp/oneid-keystores"),
+                null,
+                null,
+                "https://emr.example/carlos",
+                true);
+        OneIdProfileConfigDao cfgDao = mock(OneIdProfileConfigDao.class);
+        OneIdProfileRuntimeLoader realLoader = new OneIdProfileRuntimeLoader(
+                cfgDao, trustRoots, mock(OneIdFeatureAvailability.class), cipher, null);
+        OneIdSchemaReadinessVerifier schemaVerifier = mock(OneIdSchemaReadinessVerifier.class);
+        when(schemaVerifier.verify()).thenReturn(new OneIdSchemaReadinessVerifier.ReadinessReport(true, List.of()));
+        OneIdProfileConfigService configService = new OneIdProfileConfigService(
+                cfgDao, grantDao, cleanupQueueDao, mock(OneIdAccountLinkDao.class),
+                realLoader, new OneIdRegistrationProfileValidator(), schemaVerifier,
+                keystoreAccess, auditService, (p, a, c, cid, ip, d) -> { }, CLOCK);
+
+        OneIdRegistrationProfile active = OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST);
+        active.setClientId("carlos-pst-client");
+        active.setCallbackUri("https://emr.example/carlos/oneId/callback");
+        active.setPostLogoutRedirectUri("https://emr.example/carlos/oneId/logoutReturn");
+        active.setSigningKeystorePath("/tmp/oneid-keystores/sign.p12");
+        active.setActiveSigningKeyAlias("sign-2026");
+        active.setProvisionalFields(Set.of());
+        active.setGatewayClientId("gtwy-client-01");
+        active.setGatewayMtlsKeystorePath("/tmp/oneid-keystores/gateway-mtls.p12");
+        active.setGatewayMtlsKeyAlias("gtwy-mtls-2026");
+        active.setGatewaySubscribedProductVersions(Map.of("DHDR", "1.0.0.0"));
+
+        OneIdProfileConfig existing = new OneIdProfileConfig();
+        existing.setDeploymentIdFromString(DEPLOY_ID);
+        existing.setProfileStatus(OneIdProfileStatus.ACTIVE.name());
+        existing.setProfileGeneration(3L);
+        existing.setConfigVersion(9L);
+        existing.setGatewayEnabled(true);
+        existing.setActiveProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(active));
+        existing.setEncryptedSecretsJson(realLoader.encryptSecrets(DEPLOY_ID,
+                new OneIdProfileRuntimeLoader.ProfileSecrets("sign-pw", null, null, null, null, "mtls-pw", "gtwy-secret")));
+        when(cfgDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(existing));
+
+        // A draft that is a valid identity profile but names a gateway product no request could
+        // ever carry. Activated with the gateway on, it would close the gateway for everyone.
+        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseProfileJson(
+                OneIdProfileRuntimeLoader.serializeProfileJson(active));
+        draft.setGatewaySubscribedProductVersions(Map.of("DHDR 1.0.0.0", ""));
+        existing.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
+
+        OneIdProfileConfigService.ConfigActionOutcome refused =
+                configService.activateDraft(false, 1, "admin", "127.0.0.1");
+
+        assertThat(refused.success()).isFalse();
+        assertThat(refused.errors()).anyMatch(e -> e.contains("Gateway API product names"));
+        // Nothing was activated: the profile in force, its generation and the grants are untouched.
+        assertThat(existing.getActiveProfileJson()).isEqualTo(OneIdProfileRuntimeLoader.serializeProfileJson(active));
+        assertThat(existing.getProfileGeneration()).isEqualTo(3L);
+        verify(grantDao, never()).revokeAllNonRevokedByDeployment(any(), any());
+        verify(grantDao, never()).clearAccessTokensByDeployment(any(), any());
+
+        // The same draft activates while the gateway is off: identity activation does not look
+        // at gateway fields, as before. Switching the gateway on later applies the gateway checks.
+        existing.setGatewayEnabled(false);
+        OneIdProfileConfigService.ConfigActionOutcome identityOnly =
+                configService.activateDraft(false, 1, "admin", "127.0.0.1");
+        assertThat(identityOnly.success()).isTrue();
+        assertThat(configService.updateModeSwitches(false, true, true, 1, "admin", "127.0.0.1").success()).isFalse();
+
+        // With the gateway on, a draft that passes the gateway checks activates.
+        existing.setGatewayEnabled(true);
+        draft.setGatewaySubscribedProductVersions(Map.of("DHDR", "1.0.0.0", "DHIR", "2.0.0.1"));
+        draft.setApprovedResourceProfiles(List.of("http://fake.example/StructureDefinition/a"));
+        existing.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
+        OneIdProfileConfigService.ConfigActionOutcome activated =
+                configService.activateDraft(false, 1, "admin", "127.0.0.1");
+        assertThat(activated.success()).isTrue();
+        assertThat(OneIdProfileRuntimeLoader.parseProfileJson(existing.getActiveProfileJson())
+                .getApprovedResourceProfiles()).containsExactly("http://fake.example/StructureDefinition/a");
+    }
+
+    @Test
+    @DisplayName("should refuse activation with the gateway on when the draft's gateway secret is missing")
+    void shouldRefuseActivation_whenGatewayIsOnAndTheGatewaySecretIsMissing() {
+        byte[] key = new byte[32];
+        for (int i = 0; i < 32; i++) key[i] = (byte) (i + 9);
+        OneIdEnvelopeCipher cipher = new OneIdEnvelopeCipher(new OneIdKeyring(1, Map.of(1, key)));
+        OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
+                DEPLOY_ID,
+                Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
+                Set.of("https://provider.pst.ehealthontario.ca"),
+                Path.of("/tmp/oneid-keystores"),
+                null,
+                null,
+                "https://emr.example/carlos",
+                true);
+        OneIdProfileConfigDao cfgDao = mock(OneIdProfileConfigDao.class);
+        OneIdProfileRuntimeLoader realLoader = new OneIdProfileRuntimeLoader(
+                cfgDao, trustRoots, mock(OneIdFeatureAvailability.class), cipher, null);
+        OneIdSchemaReadinessVerifier schemaVerifier = mock(OneIdSchemaReadinessVerifier.class);
+        when(schemaVerifier.verify()).thenReturn(new OneIdSchemaReadinessVerifier.ReadinessReport(true, List.of()));
+        OneIdProfileConfigService configService = new OneIdProfileConfigService(
+                cfgDao, grantDao, cleanupQueueDao, mock(OneIdAccountLinkDao.class),
+                realLoader, new OneIdRegistrationProfileValidator(), schemaVerifier,
+                keystoreAccess, auditService, (p, a, c, cid, ip, d) -> { }, CLOCK);
+
+        OneIdRegistrationProfile draft = OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST);
+        draft.setClientId("carlos-pst-client");
+        draft.setCallbackUri("https://emr.example/carlos/oneId/callback");
+        draft.setPostLogoutRedirectUri("https://emr.example/carlos/oneId/logoutReturn");
+        draft.setSigningKeystorePath("/tmp/oneid-keystores/sign.p12");
+        draft.setActiveSigningKeyAlias("sign-2026");
+        draft.setProvisionalFields(Set.of());
+        draft.setGatewayClientId("gtwy-client-01");
+        draft.setGatewayMtlsKeystorePath("/tmp/oneid-keystores/gateway-mtls.p12");
+        draft.setGatewayMtlsKeyAlias("gtwy-mtls-2026");
+        draft.setGatewaySubscribedProductVersions(Map.of("DHDR", "1.0.0.0"));
+
+        OneIdProfileConfig existing = new OneIdProfileConfig();
+        existing.setDeploymentIdFromString(DEPLOY_ID);
+        existing.setProfileStatus(OneIdProfileStatus.ACTIVE.name());
+        existing.setProfileGeneration(1L);
+        existing.setConfigVersion(2L);
+        existing.setGatewayEnabled(true);
+        existing.setActiveProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
+        existing.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
+        // The secrets hold a signing password but no gateway client secret.
+        existing.setEncryptedSecretsJson(realLoader.encryptSecrets(DEPLOY_ID,
+                new OneIdProfileRuntimeLoader.ProfileSecrets("sign-pw", null, null, null, null, null, null)));
+        when(cfgDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(existing));
+
+        OneIdProfileConfigService.ConfigActionOutcome refused =
+                configService.activateDraft(false, 1, "admin", "127.0.0.1");
+
+        assertThat(refused.success()).isFalse();
+        assertThat(refused.errors()).anyMatch(e -> e.contains("gatewayClientSecret"));
+        verify(grantDao, never()).revokeAllNonRevokedByDeployment(any(), any());
+    }
+
+    @Test
     @DisplayName("should enforce optimistic locking, draft secret isolation, schema readiness on activate, and provisional-field refusal")
     void shouldEnforceConfigWorkflowRules_inOneIdProfileConfigService() {
         byte[] key = new byte[32];

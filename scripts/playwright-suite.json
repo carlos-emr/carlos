@@ -20511,6 +20511,24 @@
       "timeoutSec": 240,
       "env": [],
       "fixtures": "Read-only verification of Ontario ONE ID & ONE Access Gateway public boundaries, passive logoutReturn, default-off posture, and admin viewer surfaces; performs zero database mutations."
+    },
+    {
+      "name": "dhdr",
+      "script": "scripts/dhdr-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "CHROME_BIN",
+        "CHROME_PATH",
+        "CARLOS_SMOKE_CHROMIUM"
+      ],
+      "notes": "Issue #3983: the Ontario DHDR page (WEB-INF/jsp/dhdr/history.jsp, rendered from its source with the English bundle) and the shipped DHDR scripts in Chromium, served by three loopback servers (CARLOS, the PCOI viewlet, and an origin outside the page's frame policy that also stands in for ONE ID) with fixtures built from the Java reply records, under the Content-Security-Policy DhdrWebReplies sets. Asserts the views, grouping, filters, chips and sort markers; the consent prompt and its self-closing messages; the viewlet's sandbox, origin-checked messages, load attempts, a blocked origin and the packaged report-only header; the 15-second session check, Stay signed in and the time limits; the reports sent as a window leaves or the organisation changes; and the reconnect to ONE ID and back to dhdr/resume. Needs no Tomcat, database or provincial connection; the routes themselves are covered by the Java tests."
     }
   ]
 }

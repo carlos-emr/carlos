@@ -129,6 +129,44 @@
                         <input id="gatewayMtlsKeystorePath" name="gatewayMtlsKeystorePath" type="text" class="form-control"
                                value="<carlos:encode value='${oneIdDraft.gatewayMtlsKeystorePath}' context='htmlAttribute'/>"/>
                     </div>
+                    <%-- The gateway cannot be switched on without the four fields below: the key
+                         alias and passphrase for its mTLS keystore, its origin, and the scopes
+                         registered for it. A field left blank keeps its saved value. --%>
+                    <div class="col-md-6">
+                        <label class="form-label" for="gatewayMtlsKeyAlias"><fmt:message key="oneid.admin.settings.gatewayMtlsKeyAlias"/></label>
+                        <input id="gatewayMtlsKeyAlias" name="gatewayMtlsKeyAlias" type="text" class="form-control"
+                               value="<carlos:encode value='${oneIdDraft.gatewayMtlsKeyAlias}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="gatewayMtlsKeystorePassword"><fmt:message key="oneid.admin.settings.gatewayMtlsStoreUnlockLabel"/></label>
+                        <input id="gatewayMtlsKeystorePassword" name="gatewayMtlsKeystorePassword" type="password" class="form-control"
+                               placeholder="<carlos:encode value='${oneIdSecretSentinel}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="gatewayBaseOrigin"><fmt:message key="oneid.admin.settings.gatewayBaseOrigin"/></label>
+                        <input id="gatewayBaseOrigin" name="gatewayBaseOrigin" type="url" class="form-control"
+                               value="<carlos:encode value='${oneIdDraft.gatewayBaseOrigin}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label" for="registeredGatewayScopes"><fmt:message key="oneid.admin.settings.gatewayScopes"/></label>
+                        <input id="registeredGatewayScopes" name="registeredGatewayScopes" type="text" class="form-control"
+                               aria-describedby="registeredGatewayScopesHelp"
+                               value="<c:forEach var="gatewayScope" items="${oneIdDraft.approvedGatewayScopes}" varStatus="scopeStatus"><carlos:encode value='${gatewayScope}' context='htmlAttribute'/><c:if test="${not scopeStatus.last}"> </c:if></c:forEach>"/>
+                        <div id="registeredGatewayScopesHelp" class="form-text"><fmt:message key="oneid.admin.settings.gatewayScopesHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="approvedResourceProfiles"><fmt:message key="oneid.admin.settings.resourceProfiles"/></label>
+                        <%-- No white space may sit between the tag and its content: a textarea keeps it. --%>
+                        <textarea id="approvedResourceProfiles" name="approvedResourceProfiles" class="form-control font-monospace" rows="3"
+                                  spellcheck="false" aria-describedby="approvedResourceProfilesHelp"><c:forEach var="resourceProfile" items="${oneIdDraft.approvedResourceProfiles}" varStatus="profileStatus"><carlos:encode value="${resourceProfile}" context="html"/><c:if test="${not profileStatus.last}">&#10;</c:if></c:forEach></textarea>
+                        <div id="approvedResourceProfilesHelp" class="form-text"><fmt:message key="oneid.admin.settings.resourceProfilesHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="gatewaySubscribedProductVersions"><fmt:message key="oneid.admin.settings.subscribedProducts"/></label>
+                        <textarea id="gatewaySubscribedProductVersions" name="gatewaySubscribedProductVersions" class="form-control font-monospace" rows="3"
+                                  spellcheck="false" aria-describedby="gatewaySubscribedProductVersionsHelp"><c:forEach var="product" items="${oneIdDraft.gatewaySubscribedProductVersions}" varStatus="productStatus"><carlos:encode value="${product.key}" context="html"/>=<carlos:encode value="${product.value}" context="html"/><c:if test="${not productStatus.last}">&#10;</c:if></c:forEach></textarea>
+                        <div id="gatewaySubscribedProductVersionsHelp" class="form-text"><fmt:message key="oneid.admin.settings.subscribedProductsHelp"/></div>
+                    </div>
                 </div>
                 <c:if test="${not empty oneIdDraft.provisionalFields}">
                     <div class="alert alert-warning mt-3 mb-2 py-2 small" role="status">
@@ -155,8 +193,14 @@
 
     <c:if test="${oneIdCanWrite}">
         <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settings">
+            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settings" class="d-flex align-items-center gap-2">
                 <input type="hidden" name="operation" value="validate"/>
+                <div class="form-check mb-0">
+                    <input id="validateGateway" name="validateGateway" value="true" type="checkbox" class="form-check-input"/>
+                    <label class="form-check-label small" for="validateGateway">
+                        <fmt:message key="oneid.admin.settings.validateGateway"/>
+                    </label>
+                </div>
                 <button type="submit" class="btn btn-outline-primary btn-sm"><fmt:message key="oneid.admin.settings.validateButton"/></button>
             </form>
             <form method="post" action="${pageContext.request.contextPath}/admin/oneId/settings" class="d-flex align-items-center gap-2">
