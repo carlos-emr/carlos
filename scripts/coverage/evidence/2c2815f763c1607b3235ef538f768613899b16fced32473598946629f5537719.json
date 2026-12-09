@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c78457a918acb7e7135d75441915f46448e16290",
+  "comparisonSha256": "1287f259defd5e8646f0b57fee462a84dfacde9a499c7bcf35582660c6f6fcb1",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "f34bf32142075e787bdfb71f4322cbb8735c46ff",
+  "baselineSourceTree": "c78457a918acb7e7135d75441915f46448e16290",
+  "baselineReportSha256": "4255f8c54beaac4864ddbd1981883fa1a3c41b39b302312c58dc4ccffb408628",
+  "baselineLane": "Focused run, not a complete release lane: the one Java source that commit f34bf321420 changed, RecordUxService. Its REST chart print (GET /ws/rs/recordUX/{n}/print) now asks CdsLegacyProjectionService about the categories it prints, as the encounter's own chart print does, and refuses with 409 before the stream is returned when the imported CDS record holds data the print cannot show; getRecordMenu now logs at DEBUG without the demographic number. Measured on commit f34bf321420, run locally and not in CI. Production and test classes were compiled from f34bf321420 after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming the same 19 test classes as the previous CaseManagementPrint and RecordUxService run: the eleven CaseManagementPrint*Test classes, DefaultNoteServiceIntegrationTest, ChartPrintReadAccessUnitTest, MsgEncounterPdfComposerChartPrintUnitTest, MsgEncounterPdfComposerUnitTest, RecordUxServiceUnitTest, RecordUxServiceEndpointTest, RestAuthorizationMappingEndpointTest and RestPrivilegeGuardContractUnitTest (H2; OpenJDK 25 and Maven 3.9.11 on Ubuntu 24.04): 342 cases in the Surefire reports, no failures, errors or skips. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base RecordUxService has 51 changed executable lines; the run executed 44, including all 27 that commits f3e37e5cd86 and f34bf321420 changed and all 20 branches on them. The 7 it did not execute are getSummary's left-hand summary checks, which no test in this run calls and these commits did not change. Only this source is recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 342,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "a002215d832b8441ea076bd01f693f270576bdb84ec64f2b98ee52d223da0d59",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "f34bf32142075e787bdfb71f4322cbb8735c46ff",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java": {
+      "lines": 86.27450980392157,
+      "instructions": 70.0,
+      "branches": 45.23809523809524,
+      "sourceBlob": "c5c1ef1f66940bb100cc62ca8ecd0791f292ec92"
+    }
+  }
+}

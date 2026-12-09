@@ -1089,3 +1089,22 @@ this run calls that summary, and these commits did not change those lines. The
 importer keeps both sources' earlier 100% floors and binds them to the new
 blobs. This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/0c56fcd5087506b47d74d04c998a28c365e4cf5a394c5f66be3a00b097fa1784.json)
+
+The same REST chart print had two other gaps, which `f34bf321420` closed in
+`RecordUxService`:
+- The encounter's chart print and Messenger's chart PDF refuse a print when
+  the patient's imported CDS record holds data the legacy print cannot show.
+  The REST print did not check, so it streamed a PDF with that data missing.
+  It now asks `CdsLegacyProjectionService` about the categories it prints and
+  answers 409 before the stream starts.
+- `getRecordMenu` logged every call at ERROR with the raw demographic number.
+  It now logs at DEBUG with no identifier.
+
+It was measured at `f34bf321420` in the same focused run of 19 test classes:
+342 cases, with no failures, errors or skips. Against the fixed comparison base
+the source has 51 changed executable lines. The run executed 44, including all
+27 that `f3e37e5cd86` and `f34bf321420` changed and all 20 branches on them. The
+7 it did not execute are still the left-hand summary checks in `getSummary`.
+The importer keeps the earlier 100% floor and binds it to the new blob. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/2c2815f763c1607b3235ef538f768613899b16fced32473598946629f5537719.json)
