@@ -132,6 +132,7 @@ migration/
            V1.0.59.28__preserve_oscar19_text_capacity.sql
            V1.0.59.50.3__index_ohip_billing_file_owners.sql
            V1.0.83__oneid_identity_and_gateway_foundation.sql  # Ontario ONE ID & ONE Access Gateway foundation
+           V1.0.84__dhdr_integration.sql  # Ontario DHDR integration (#3983)
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -145,10 +146,10 @@ migration/
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
 `V1.0.3` onward is a forward delta. The highest version in use is `V1.0.90`
 (`common/V1.0.88` to `common/V1.0.90`, the AI summary's receipts, reading aid approvals and saved
-summaries, above `on/V1.0.83`). `V1.0.84` to `V1.0.87` are taken by open pull requests #5292, #5410
-and #6160, and `V1.0.91` and `V1.0.92` by open pull requests #6427 and #6430, so the next free number
-for ANY location — shared or province — is `V1.0.93`. These numbers are provisional: whichever of two
-migrations merges second renumbers above develop's highest at that moment.
+summaries, above `on/V1.0.84`). Open pull requests hold provisional numbers from `V1.0.85` to `V1.0.92`
+(#5292, #5410 and #6160, #6427 and #6430); when two migrations hold the same number, the one that merges
+second renumbers above develop's highest at that moment. The next free number for ANY location — shared
+or province — is `V1.0.93`.
 Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
 this line reached `V1.0.78`; they must be renumbered above the high-water mark when they merge.
 
@@ -183,7 +184,7 @@ renumbered or not merged. Apply the present migrations in version order;
 do not enable `outOfOrder` to fill gaps. The version line is global:
 the shared `common/` line is in EVERY database's path, and on an **already-migrated database**
 Flyway (no `outOfOrder`) never applies a new migration numbered below the highest it has already
-run — `V1.0.82` on BC and `V1.0.83` on Ontario before the AI summary's `common/V1.0.88` to
+run — `V1.0.82` on BC and `V1.0.84` on Ontario before the AI summary's `common/V1.0.88` to
 `V1.0.90`, and `V1.0.90` on both once a database has run them. A hypothetical new `bc/V1.0.11` would
 apply fine on a fresh install (version order places it before `common/V1.0.81`) but would silently
 never run on existing BC databases and would fail `flyway validate` there — so never number a new
