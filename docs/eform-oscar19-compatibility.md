@@ -9,7 +9,11 @@ Rourke Baby Record 2014 eForm (`release/rbr2014.zip`) as the worked example.
 ## Installing the Rourke form
 
 Either of these works on a fresh CARLOS; a clinic migrated from OSCAR 19 already has
-the form and its files.
+the form and its files. CARLOS does not install the form itself, and the Debian
+packages do not include `release/`: download the files named below from the CARLOS
+repository (or the release's source archive) at the version the server runs. The
+Import tab takes the zip as an upload from the administrator's browser; the SQL route
+needs the `.sql` file copied to the server first.
 
 - **Import tab.** Administration > Forms/eForms > Import, with `release/rbr2014.zip`.
   This registers the form (its April 2016 HTML) and puts its script, images, chart
