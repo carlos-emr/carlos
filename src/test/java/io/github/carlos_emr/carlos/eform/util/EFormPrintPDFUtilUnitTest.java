@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -124,6 +125,95 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(growthService);
         assertThat(graph.getProperty("__startDate")).isEqualTo("2028-01-01");
         assertThat(graph.stringPropertyNames()).noneMatch(name -> name.startsWith("weight_"));
+    }
+
+    @Test
+    @DisplayName("should refuse a graph type CARLOS does not draw before anything is loaded")
+    void shouldRefuseGraph_whenGraphTypeIsNotOneCarlosDraws() {
+        for (String graphType : new String[] {null, "", "WEIGHT_FOR_LENGTH"}) {
+            Properties request = graphRequest();
+            if (graphType == null) {
+                request.remove("__graphType");
+            } else {
+                request.setProperty("__graphType", graphType);
+            }
+
+            assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, request))
+                    .as("graph type %s", graphType)
+                    .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
+                        assertThat(refusal.getStatus()).isEqualTo(400);
+                        assertThat(refusal.getMessageKey()).isEqualTo("eform.growthChart.unknownType");
+                        assertThat(refusal.getAdviceKey()).isNull();
+                    });
+        }
+        verifyNoInteractions(demographicManager, growthDao);
+    }
+
+    @Test
+    @DisplayName("should draw the head circumference graph's data for a known patient")
+    void shouldCollectGraphData_whenGraphTypeIsHeadCircumference() {
+        when(growthDao.findHistory(PATIENT)).thenReturn(List.of());
+        Properties request = graphRequest();
+        request.setProperty("__graphType", "HEAD_CIRC");
+        request.setProperty("headcirc_2m", "39.5");
+
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, request);
+
+        assertThat(graph.getProperty("headcirc_2m")).isEqualTo("39.5");
+        assertThat(graph.getProperty("c_Age")).matches("-?\\d+");
+    }
+
+    @Test
+    @DisplayName("should say the patient is not on file instead of failing")
+    void shouldRefuseGraph_whenPatientIsNotOnFile() {
+        when(demographicManager.getDemographic(actor, Integer.valueOf(PATIENT))).thenReturn(null);
+
+        assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest()))
+                .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
+                    assertThat(refusal.getStatus()).isEqualTo(404);
+                    assertThat(refusal.getMessageKey()).isEqualTo("eform.growthChart.noPatient");
+                });
+        verifyNoInteractions(growthDao);
+    }
+
+    @Test
+    @DisplayName("should ask for a date of birth when the record has none or an incomplete one")
+    void shouldRefuseGraph_whenRecordHasNoCompleteBirthDate() {
+        Demographic noBirthDate = new Demographic();
+        Demographic blankBirthDate = new Demographic();
+        blankBirthDate.setYearOfBirth("2026");
+        blankBirthDate.setMonthOfBirth("");
+        blankBirthDate.setDateOfBirth("");
+
+        for (Demographic patient : List.of(noBirthDate, blankBirthDate)) {
+            when(demographicManager.getDemographic(actor, Integer.valueOf(PATIENT))).thenReturn(patient);
+
+            assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest()))
+                    .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
+                        assertThat(refusal.getStatus()).isEqualTo(409);
+                        assertThat(refusal.getMessageKey()).isEqualTo("eform.growthChart.noBirthDate");
+                        assertThat(refusal.getAdviceKey()).isEqualTo("eform.growthChart.noBirthDateAdvice");
+                    });
+        }
+        verifyNoInteractions(growthDao);
+    }
+
+    @Test
+    @DisplayName("should explain that there is no chart when the form could not choose boys or girls")
+    void shouldRefuseGraph_whenFormCouldNotChooseBoysOrGirlsChart() {
+        // rbr2014.js builds the name from getBoyGirl(), which returns nothing unless the patient's
+        // sex is M or F. Without this the PDF servlet asks an administrator to upload a file named
+        // "GrowthChartRourke2009undefineds0_24m.pdf".
+        Properties request = graphRequest();
+        request.setProperty("__template", "GrowthChartRourke2009undefineds0_24m");
+
+        assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, request))
+                .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
+                    assertThat(refusal.getStatus()).isEqualTo(409);
+                    assertThat(refusal.getMessageKey()).isEqualTo("eform.growthChart.noChartForSex");
+                    assertThat(refusal.getAdviceKey()).isEqualTo("eform.growthChart.nothingChanged");
+                });
+        verifyNoInteractions(demographicManager, growthDao);
     }
 
     private static Properties graphRequest() {

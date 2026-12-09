@@ -47,7 +47,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.eform.util.EFormPrintPDFUtil;
+import io.github.carlos_emr.carlos.eform.util.GrowthGraphUnavailableException;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -150,7 +152,17 @@ public final class PrintPDF2Action extends ActionSupport {
                 PatientRecordAccess.require(securityInfoManager, loggedInInfo, graphPatient,
                         "_form", SecurityInfoManager.READ);
 
-                props = EFormPrintPDFUtil.getFrmRourkeGraph(loggedInInfo, props);
+                try {
+                    props = EFormPrintPDFUtil.getFrmRourkeGraph(loggedInInfo, props);
+                } catch (GrowthGraphUnavailableException unavailable) {
+                    // A graph that cannot be drawn for a reason the clinician can act on (most
+                    // often a record with no date of birth) is explained on a page, in the window
+                    // the form opened for the chart, instead of the 500 it used to end in.
+                    EFormNotice.forward(request, response, unavailable.getStatus(),
+                            EFormPrintPDFUtil.NOTICE_TITLE_KEY, unavailable.getMessageKey(), null,
+                            unavailable.getAdviceKey());
+                    return NONE;
+                }
 
                 for (Enumeration<?> e = props.propertyNames(); e.hasMoreElements(); ) {
                     String name = (String) e.nextElement();

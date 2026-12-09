@@ -39,6 +39,8 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Properties;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -58,12 +60,65 @@ public final class EFormPrintPDFUtil {
 
     private static DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
 
+    /** Heading of the notice shown when a growth graph cannot be drawn. */
+    public static final String NOTICE_TITLE_KEY = "eform.growthChart.title";
+    static final String UNKNOWN_TYPE_KEY = "eform.growthChart.unknownType";
+    static final String NO_PATIENT_KEY = "eform.growthChart.noPatient";
+    static final String NO_BIRTH_DATE_KEY = "eform.growthChart.noBirthDate";
+    static final String NO_BIRTH_DATE_ADVICE_KEY = "eform.growthChart.noBirthDateAdvice";
+    static final String NO_CHART_FOR_SEX_KEY = "eform.growthChart.noChartForSex";
+    static final String NOTHING_CHANGED_KEY = "eform.growthChart.nothingChanged";
+
+    /**
+     * What the Rourke eForm's script asks for when the patient's recorded sex is neither M nor F:
+     * it builds the chart name as {@code "GrowthChartRourke2009" + getBoyGirl() + "s..."}, and
+     * {@code getBoyGirl()} returns nothing for any other value. No such file exists anywhere.
+     */
+    private static final String ROURKE_TEMPLATE_WITHOUT_SEX = "GrowthChartRourke2009undefined";
+
+    /**
+     * Collects what a growth graph plots for one patient: the measurements typed into the posted
+     * Rourke eForm, the patient's latest Growth 0-36 form, and their stored height and weight
+     * measurements, each slotted by the patient's age on the day it was taken.
+     *
+     * <p>Age is counted from the date of birth on the patient's record, so there is no graph
+     * without one. That, an unknown patient and a graph type CARLOS does not draw are reported as
+     * {@link GrowthGraphUnavailableException}, which the caller turns into a page the clinician can
+     * read; each used to be a {@code NullPointerException} and a 500.</p>
+     *
+     * @param loggedInInfo LoggedInInfo the caller, for the patient lookup
+     * @param full_props   Properties the posted form fields, with {@code demographic_no} (a whole
+     *                     number) and {@code __graphType} ({@code LENGTH} or {@code HEAD_CIRC})
+     * @return Properties the values to plot and print, never {@code null}
+     * @throws GrowthGraphUnavailableException if the graph type is not one CARLOS draws, the
+     *                                         form could not choose the boys' or the girls' chart,
+     *                                         the patient is not on file, or the record has no
+     *                                         complete date of birth
+     */
     public static Properties getFrmRourkeGraph(LoggedInInfo loggedInInfo, Properties full_props) {
         String graphType = full_props.getProperty("__graphType");
+        if (!LENGTH_GRAPH.equals(graphType) && !HEAD_CIRCUMFERENCE_GRAPH.equals(graphType)) {
+            throw new GrowthGraphUnavailableException(HttpServletResponse.SC_BAD_REQUEST, UNKNOWN_TYPE_KEY, null);
+        }
+        String template = full_props.getProperty("__template");
+        if (template != null && template.trim().startsWith(ROURKE_TEMPLATE_WITHOUT_SEX)) {
+            // Otherwise the PDF servlet would report "GrowthChartRourke2009undefineds0_24m.pdf" as
+            // a file for an administrator to upload. The WHO charts exist for boys and girls only.
+            throw new GrowthGraphUnavailableException(
+                    HttpServletResponse.SC_CONFLICT, NO_CHART_FOR_SEX_KEY, NOTHING_CHANGED_KEY);
+        }
         Integer demographicNo = Integer.valueOf(full_props.getProperty("demographic_no"));
 
         Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicNo);
-        Date dob = demographic.getBirthDay().getTime();
+        if (demographic == null) {
+            throw new GrowthGraphUnavailableException(HttpServletResponse.SC_NOT_FOUND, NO_PATIENT_KEY, null);
+        }
+        Date dob = birthDate(demographic);
+        if (dob == null) {
+            // 409: nothing is wrong with the request; the record it names cannot be charted yet.
+            throw new GrowthGraphUnavailableException(
+                    HttpServletResponse.SC_CONFLICT, NO_BIRTH_DATE_KEY, NO_BIRTH_DATE_ADVICE_KEY);
+        }
 
         String[] names = {"baby_name", "birthday", "birth_length", "birth_wt", "head_circ",
                 "visit_date_1w", "visit_date_2w", "visit_date_1m", "visit_date_2m", "visit_date_4m", "visit_date_6m",
@@ -82,15 +137,8 @@ public final class EFormPrintPDFUtil {
             }
         }
 
-        Calendar cal = Calendar.getInstance();
-        Date now = cal.getTime();
-        String ageStr;
-        if (dob != null) {
-            ageStr = String.valueOf((now.getTime() - dob.getTime()) / 1000L / 60L / 60L / 24L);
-        } else {
-            ageStr = "";
-        }
-        props.setProperty("c_Age", ageStr);
+        Date now = Calendar.getInstance().getTime();
+        props.setProperty("c_Age", String.valueOf((now.getTime() - dob.getTime()) / 1000L / 60L / 60L / 24L));
 
         //now we add measurements from formGrowth0_36 form
         addMeasurementsInFormGrowth0_36(loggedInInfo, props, demographicNo);
@@ -101,6 +149,19 @@ public final class EFormPrintPDFUtil {
         return props;
     }
 
+    /**
+     * The date of birth on a patient's record, or {@code null} when the record holds no complete
+     * one. Legacy and imported records can carry a blank or non-numeric year, month or day, which
+     * {@link Demographic#getBirthDay()} reports as a {@code NumberFormatException}.
+     */
+    private static Date birthDate(Demographic demographic) {
+        try {
+            Calendar birthDay = demographic.getBirthDay();
+            return birthDay == null ? null : birthDay.getTime();
+        } catch (NumberFormatException incomplete) {
+            return null;
+        }
+    }
 
     private static void addMeasurementsGroupHtWt(Properties props, Date dob, Integer demographicNo, String graphType) {
         //first set up cutoff for first page = 2 years of age
