@@ -29,9 +29,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins the possessive form of the qualifier pattern the passage-boundary code uses after a sentence end (SpotBugs REDOS
- * finding on the pull request): it must answer exactly as the original pattern did, and a hostile run of digits or blanks
- * must cost one pass, not one backtrack per character. The original text is copied here as the oracle.
+ * Pins the shipped form of the qualifier pattern the passage-boundary code uses after a sentence end (SpotBugs REDOS
+ * finding on the pull request): possessive repetitions, with the optional prefix written as a group whose last
+ * alternative is empty rather than as a quantified group (the first possessive form still drew the finding). It must
+ * answer exactly as the original pattern did, and a hostile run of digits or blanks must cost one pass, not one
+ * backtrack per character. The original text is copied here as the oracle.
  */
 @Tag("unit")
 class ChartUpdateSuffixQualifierPatternUnitTest {
