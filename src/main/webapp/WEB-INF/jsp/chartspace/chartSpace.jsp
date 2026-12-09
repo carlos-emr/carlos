@@ -205,7 +205,6 @@
 <fmt:message key="chartspace.edit.headerControls" var="csEdit_headerControls"/>
 <fmt:message key="chartspace.edit.headerAdded" var="csEdit_headerAdded"/>
 <fmt:message key="chartspace.edit.headerRemoved" var="csEdit_headerRemoved"/>
-<fmt:message key="chartspace.edit.confirmRemoveName" var="csEdit_confirmRemoveName"/>
 <fmt:message key="chartspace.edit.headerEmptyRow" var="csEdit_headerEmptyRow"/>
 <fmt:message key="chartspace.edit.headerMove" var="csEdit_headerMove"/>
 <fmt:message key="chartspace.edit.headerRemove" var="csEdit_headerRemove"/>
@@ -626,7 +625,6 @@
                     headerAdded: '${carlos:forJavaScript(csEdit_headerAdded)}',
                     headerRemoved: '${carlos:forJavaScript(csEdit_headerRemoved)}',
                     headerAddPicked: '${carlos:forJavaScript(csEdit_headerAddPicked)}',
-                    confirmRemoveName: '${carlos:forJavaScript(csEdit_confirmRemoveName)}',
                     colour: '${carlos:forJavaScript(csEdit_colour)}',
                     colourDefault: '${carlos:forJavaScript(csEdit_colourDefault)}',
                     bold: '${carlos:forJavaScript(csEdit_bold)}',

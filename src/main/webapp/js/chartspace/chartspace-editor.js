@@ -1195,8 +1195,9 @@
     // The patient bar's items (chartspace-header.js), while editing: drag an item by its grip to
     // another place in its row or another row (an empty row, shown while editing, starts a new
     // one); the grip's arrow keys move it one place, or to the row above or below; x takes it out.
-    // "Edit layout" has no x. Taking out the patient's name asks first: without it, whose chart is
-    // open is easy to mistake. "Add to header" lists what is not in the header yet.
+    // The required items (the patient's name and date of birth, "Edit layout") have no x: they move
+    // but stay, so whose chart is open is never mistaken. "Add to header" lists what is not in the
+    // header yet.
     var headerItems = root.ChartSpace.header;
     var headerBar = doc.getElementById('cs-header');
     var headerValues = options.headerValues && typeof options.headerValues === 'object' ? options.headerValues : {};
@@ -1340,9 +1341,6 @@
         var button = event.target.closest ? event.target.closest('.cs-hi-remove') : null;
         var at = editMode && button ? headerPlace(button) : null;
         if (!at) {
-          return;
-        }
-        if (at.id === 'name' && !root.confirm(t.confirmRemoveName || '')) {
           return;
         }
         var next = edit.removeHeaderItem(page.layout(), at);
