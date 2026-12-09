@@ -255,7 +255,7 @@
     <section aria-labelledby="full-source-title">
         <h2 id="full-source-title"><fmt:message key="chartUpdates.fullSource"/></h2>
         <p class="small source-highlight-help" hidden><fmt:message key="chartUpdates.sourceHighlight"/></p>
-        <div id="full-source" class="source-viewer" tabindex="0" aria-labelledby="full-source-title">
+        <div id="full-source" class="source-viewer" tabindex="0" aria-labelledby="full-source-title"><!-- NOSONAR Web:S6845 - a scrollable region must take keyboard focus so the whole source can be read without a mouse -->
             <div id="chart-update-source" class="source-text"><carlos:encode value="${chartUpdateSource}"/></div>
         </div>
     </section>
