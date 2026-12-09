@@ -13,6 +13,7 @@
  * with the billed amount. Then (review of PR #7019) a late entry for a visit a week earlier is billed and
  * leaves the later visit as each row's last billed date; generating either day again bills nothing: the form
  * comes back saying so, the service date kept and the refused rows marked and unticked, and no claim is added.
+ * Select All then leaves the refused rows unticked.
  * A batch with only one row already billed comes back with the other row still ticked, and generating it again
  * bills that row alone.
  * Fixtures: runWorkflow FAKE- patient + a second FAKE- patient, a FAKE- billable provider (with the
@@ -287,6 +288,17 @@ async function workflow(s) {
     await generateFor(midDay);
     await expectRefusalShown(midDay, [patient], [ids.other]);
     h.assert(claimCount() === '5', `The part-billed batch created claims (${claimCount()} in all)`);
+    // Select All ticks every row but the refused one (ticked again, the next Generate would be refused once more);
+    // a second click unticks them all, and a third brings back the same selection.
+    const selectAll = batch.locator('input[type="checkbox"][onclick="selectAll();"]');
+    await selectAll.click();
+    h.assert(!(await box(patient).isChecked()) && await box(ids.other).isChecked(),
+      'Select All ticked the row the refusal was about, or left the other row unticked');
+    await selectAll.click();
+    h.assert(!(await box(patient).isChecked()) && !(await box(ids.other).isChecked()), 'Select All again did not untick every row');
+    await selectAll.click();
+    h.assert(!(await box(patient).isChecked()) && await box(ids.other).isChecked(),
+      'Select All a third time did not bring back the rows that can be billed');
     // Generate again, as the message says: the row still ticked is billed, the marked one is not billed twice.
     await frameNavigation(admin, batch, () => batch.locator('input[type="button"].btn-primary').click());
     await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no IN (${patients()})`, '6',

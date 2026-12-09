@@ -65,13 +65,16 @@
 
         var selected = false;
 
+        // Ticks every row, or unticks every row. A row the last Generate refused (marked data-refused) is not ticked
+        // by it: ticked again, it would make the next Generate refuse the whole batch once more and bill nothing.
+        // It can still be ticked by hand.
         function selectAll() {
             var checkboxes = document.getElementsByName("bill");
 
             for (var idx = 0; idx < checkboxes.length; ++idx) {
                 if (selected) {
                     checkboxes[idx].checked = false;
-                } else {
+                } else if (!checkboxes[idx].hasAttribute("data-refused")) {
                     checkboxes[idx].checked = true;
                 }
             }
@@ -212,7 +215,7 @@
             <tr class="${__row.refused ? 'table-warning' : ''}">
                 <td><input type="checkbox"
                            name="bill"
-                           value="${carlos:forHtmlAttribute(__row.checkboxValue)}"${__row.checked ? ' checked' : ''}>
+                           value="${carlos:forHtmlAttribute(__row.checkboxValue)}"${__row.checked ? ' checked' : ''}${__row.refused ? ' data-refused="true"' : ''}>
                     <c:if test="${__row.refused and not empty batchModel.refusedRowLabelKey}">
                     <span class="badge text-bg-warning batch-billing-refused"><fmt:message key="${batchModel.refusedRowLabelKey}"/></span>
                     </c:if>
