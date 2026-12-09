@@ -2,11 +2,19 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 // Print through the installed chart dialog and inspect the downloaded PDF.
 // SQL fixtures are synthetic, owned by this run, and removed even on failure.
+// The last step signs in a throwaway login whose role holds the seeded doctor role's rights except _lab:
+// its print dialog offers no Labs option, and both chart prints refuse it labs with 403 while still
+// printing the rest of the chart.
 const fs = require('node:fs');
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 const print = require('./lib/gap-clinical-print');
 const x = require('./lib/export-content-helpers');
+const { authzReadFixture } = require('./lib/authz-read-fixture');
+const { probe, forbiddenByApp, signIn } = require('./lib/authz-read-probe');
+const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
+const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
+const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const q = h.sqlString;
 
 function message(marker, accession, stamp, token) {
@@ -23,6 +31,9 @@ async function workflow(s) {
   const { sql, patient, provider, marker } = s;
   const scratch = print.scratchDir();
   const owned = [];
+  const fixture = authzReadFixture({ sql, marker, provider, testUser: s.config.testUser });
+  // Registered first so it runs last: notes the restricted login's chart may file go with the patient's notes below.
+  s.cleanup(() => fixture.cleanup());
   s.cleanup(() => fs.rmSync(scratch, { recursive: true, force: true }));
   s.cleanup(() => {
     const notes = `SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient}`;
@@ -121,6 +132,88 @@ async function workflow(s) {
     const { text } = await print.pressPrint(chart, scratch);
     assertLabs(text, []);
     h.assert(Object.values(noteTokens).every(token => !text.includes(token)), 'Empty range printed an owned note');
+  });
+  await s.step('a login without lab read sees no Labs print option, and both chart prints refuse it labs (403) but print the rest', async () => {
+    // The doctor role less _lab: a clinic that takes lab access away from a role. Rights are copied as the seed
+    // stores them (one letter); anything else would not be a seeded doctor right.
+    const doctorRights = fixture.rolePrivileges('doctor');
+    h.assert(doctorRights.includes('_lab:x'), 'The seeded doctor role no longer holds _lab');
+    const rights = Object.fromEntries(doctorRights
+      .map(entry => [entry.slice(0, entry.lastIndexOf(':')), entry.slice(entry.lastIndexOf(':') + 1)])
+      .filter(([object, right]) => object !== '_lab' && /^_[A-Za-z0-9_.]{1,60}$/.test(object) && /^[ruwdxo]$/.test(right)));
+    h.assert(['_demographic', '_eChart', '_casemgmt.notes', '_search'].every(object => object in rights),
+      'The doctor role without _lab no longer reads charts');
+    const login = fixture.addLogin(fixture.addRole(rights));
+    // The chart files and reads notes under the provider's program; a provider in none cannot open it.
+    fixture.joinTestLoginPrograms(login);
+    const reader = await signIn(s, login);
+    reader.context.on('page', page => h.wireStrictPage(page, 'chart-print-lab-range-no-lab', s.recorder));
+    const { masterPage } = await openMasterRecord(reader.context, reader.page, s.recorder,
+      { searchTerm: marker, preferredDemographicNo: patient, timeout: 30000 });
+    h.assert(new URL(masterPage.url()).searchParams.get('demographic_no') === patient,
+      'The login without lab read opened a patient other than the owned fixture');
+    const noLabChart = await openChart(reader.context, masterPage, s.recorder, 30000);
+    await waitForNavbars(noLabChart, 30000);
+
+    await print.openPrintDialog(noLabChart);
+    h.assert(await noLabChart.locator('#imgPrintLabs').count() === 0,
+      'The print dialog offers Labs to a login without lab read');
+    h.assert(await noLabChart.locator('#imgPrintRx').isVisible(), 'The print dialog lost its other sections');
+
+    // A dialog rendered before the right was removed, or a crafted form, still posts printLabs=true.
+    const endpoint = new URL(await noLabChart.locator('#caseManagementEntryForm').evaluate(form => form.action));
+    const before = new Set(reader.context.pages());
+    const mark = failureMark(s.recorder);
+    const refusal = reader.context.waitForEvent('response', {
+      predicate: response => new URL(response.url()).pathname === endpoint.pathname
+        && response.request().method() === 'POST'
+        && new URLSearchParams(response.request().postData() || '').get('method') === 'print',
+      timeout: 40000,
+    });
+    await noLabChart.locator('#printopAll').check();
+    await noLabChart.evaluate(() => { document.getElementById('printLabs').value = 'true'; });
+    await noLabChart.locator('#printOp').click();
+    const refused = await refusal;
+    const body = await refused.body();
+    h.assert(refused.status() === 403 && Object.hasOwn(refused.headers(), h.APPLICATION_HEADER),
+      `The encounter print with labs answered HTTP ${refused.status()} to a login without lab read`);
+    h.assert(body.subarray(0, 5).toString('latin1') !== '%PDF-'
+      && Object.values(tokens).every(token => !body.includes(token)), 'The refused print carried the lab reports');
+    // The print posts to a new tab; close the refusal page it opened. The tab's first response can arrive
+    // before the strict recorder is wired to it, so the refusal is consumed only when it was recorded;
+    // anything else recorded since the mark still fails the step.
+    for (const page of reader.context.pages()) if (!before.has(page)) await page.close();
+    if (s.recorder.badResponses.length > mark.responses) {
+      consumeExpectedFailure(s.recorder, mark, { status: 403, method: 'POST', path: /\/CaseManagementEntry$/ });
+    }
+
+    // The same login still prints the chart without labs from the dialog.
+    await noLabChart.evaluate(() => { document.getElementById('printLabs').value = 'false'; });
+    await print.openPrintDialog(noLabChart);
+    await noLabChart.locator('#printopAll').check();
+    const { text } = await print.pressPrint(noLabChart, scratch);
+    assertLabs(text, []);
+
+    const rest = labs => h.appUrl(s.config.baseUrl, `/ws/rs/recordUX/${patient}/print?${new URLSearchParams({
+      printOps: JSON.stringify({ printType: 'all', selectedList: [], cpp: false, rx: false, labs,
+        preventions: false, allergies: false }),
+    })}`);
+    // Compare whitespace-free text, as assertLabs does: pdftotext can break a token across lines. The text is
+    // the synthetic fixture's own (FAKE patient, marker tokens).
+    const restPrint = async (context, labs) => {
+      const result = await probe(context, rest(labs), { keepText: true });
+      const content = x.squash(result.text || '');
+      return { ...result, labs: Object.keys(tokens).filter(key => content.includes(tokens[key])) };
+    };
+    const noLabLabs = await restPrint(reader.context, true);
+    h.assert(forbiddenByApp(noLabLabs) && !noLabLabs.pdf && noLabLabs.labs.length === 0,
+      `The REST chart print with labs answered HTTP ${noLabLabs.status} to a login without lab read`);
+    const noLabNotes = await restPrint(reader.context, false);
+    h.assert(noLabNotes.status === 200 && noLabNotes.pdf && noLabNotes.labs.length === 0,
+      `The REST chart print without labs answered HTTP ${noLabNotes.status} to a login that reads the chart`);
+    const fullLabs = await restPrint(s.context, true);
+    h.assert(fullLabs.status === 200 && fullLabs.pdf && fullLabs.labs.includes('NEWER'),
+      `The REST chart print with labs did not give the full login its labs (HTTP ${fullLabs.status}, labs printed: ${fullLabs.labs.join(', ') || 'none'})`);
   });
 }
 

@@ -2176,9 +2176,9 @@
       "provinces": [
         "all"
       ],
-      "timeoutSec": 180,
+      "timeoutSec": 300,
       "env": [],
-      "notes": "Verify printed lab date boundaries and accession-version selection in downloaded chart PDFs."
+      "notes": "Verify printed lab date boundaries and accession-version selection in downloaded chart PDFs, and that a login whose role is the doctor role without _lab gets no Labs print option and a 403 from both chart prints when it asks for labs."
     },
     {
       "name": "lab-requisition-links",
