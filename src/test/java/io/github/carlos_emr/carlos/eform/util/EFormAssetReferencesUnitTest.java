@@ -173,6 +173,52 @@ class EFormAssetReferencesUnitTest {
     @DisplayName("references left exactly as authored")
     class LeftAlone {
 
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "<script src=\"${oscar_image_path}jSignature.min.js\"></script><script src=\"jSignature.min.js\"></script>",
+                "<script src='jSignature.min.js'></script><script src='${oscar_image_path}jSignature.min.js'></script>"})
+        @DisplayName("should keep a bare script twin as authored when the marker already loads it")
+        void shouldKeepBareScriptTwin_whenMarkerAlreadyLoadsScript(String html) {
+            // The published-package convention: a marker copy for OSCAR and a bare copy for the
+            // package folder. Rewriting the bare one would run the script twice (Datejs then
+            // recurses through its own Date.prototype.toString alias).
+            String result = EFormAssetReferences.normalizeBareAssetReferences(html, PRESENT);
+
+            assertThat(result).isSameAs(html);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "<script src=\"/carlos/EFormImageViewForPdfGenerationServlet?imagefile=jSignature.min.js\"></script>",
+                "<script src=\"/carlos/eform/displayImage?imagefile=jSignature.min.js\"></script>",
+                "<script src=\"${oscar_image_path}/jSignature.min.js\"></script>"})
+        @DisplayName("should recognise the marker twin once expanded onto an asset route or written with a slash")
+        void shouldKeepBareScriptTwin_whenMarkerCopyIsExpandedOrSlashed(String markerCopy) {
+            // The PDF composer expands attribute markers onto its servlet before this runs, and
+            // OSCAR 19 forms write "${oscar_image_path}/name" (#7050).
+            String html = markerCopy + "<script src=\"jSignature.min.js\"></script>";
+
+            String result = EFormAssetReferences.normalizeBareAssetReferences(html, PRESENT);
+
+            assertThat(result).isSameAs(html);
+        }
+
+        @Test
+        @DisplayName("should still rewrite other bare references beside a marker twin")
+        void shouldRewriteOtherBareReferences_besideMarkerTwin() {
+            String html = "<script src=\"${oscar_image_path}jSignature.min.js\"></script>"
+                    + "<script src=\"jSignature.min.js\"></script>"
+                    + "<script src=\"onBodyLoad_Oct2018.js\"></script>"
+                    + "<img src=\"${oscar_image_path}logo.png\"><img src=\"logo.png\">";
+
+            String result = EFormAssetReferences.normalizeBareAssetReferences(html, PRESENT);
+
+            assertThat(result).isEqualTo("<script src=\"${oscar_image_path}jSignature.min.js\"></script>"
+                    + "<script src=\"jSignature.min.js\"></script>"
+                    + "<script src=\"${oscar_image_path}onBodyLoad_Oct2018.js\"></script>"
+                    + "<img src=\"${oscar_image_path}logo.png\"><img src=\"${oscar_image_path}logo.png\">");
+        }
+
         @Test
         @DisplayName("should not rewrite a bare name the asset route cannot serve")
         void shouldNotRewriteBareName_whenAssetIsAbsent() {
@@ -333,6 +379,42 @@ class EFormAssetReferencesUnitTest {
             EFormAssetReferences.normalizeBareAssetReferences(html, counting);
 
             assertThat(lookups).hasValue(2);
+        }
+    }
+
+    @Nested
+    @DisplayName("leading slash after the marker (#7050)")
+    class MarkerLeadingSlash {
+
+        @Test
+        @DisplayName("should fold one slash after the marker into the marker")
+        void shouldFoldSlash_afterMarker() {
+            String html = "<img src=\"${oscar_image_path}/NDDS_6month.png\">"
+                    + "<link rel=\"stylesheet\" href='${oscar_image_path}/NDDS_new.css'>"
+                    + "<script>var p = \"$%7Boscar_image_path%7D/\" + name;</script>";
+
+            String result = EFormAssetReferences.foldMarkerLeadingSlash(html);
+
+            assertThat(result).isEqualTo("<img src=\"${oscar_image_path}NDDS_6month.png\">"
+                    + "<link rel=\"stylesheet\" href='${oscar_image_path}NDDS_new.css'>"
+                    + "<script>var p = \"$%7Boscar_image_path%7D\" + name;</script>");
+        }
+
+        @Test
+        @DisplayName("should not fold a double slash, which could form a protocol-relative URL")
+        void shouldNotFold_forDoubleSlash() {
+            String html = "<img src=\"${oscar_image_path}//evil.example/x.png\">";
+
+            assertThat(EFormAssetReferences.foldMarkerLeadingSlash(html)).isSameAs(html);
+        }
+
+        @Test
+        @DisplayName("should return the same instance when no marker is followed by a slash")
+        void shouldReturnSameInstance_whenNothingToFold() {
+            String html = "<img src=\"${oscar_image_path}logo.png\"><a href=\"/x\">x</a>";
+
+            assertThat(EFormAssetReferences.foldMarkerLeadingSlash(html)).isSameAs(html);
+            assertThat(EFormAssetReferences.foldMarkerLeadingSlash(null)).isNull();
         }
     }
 }
