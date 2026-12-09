@@ -544,7 +544,7 @@ def build_cases(phrases, corpus, repo=ROOT):
                                   SMUGGLING_SHAPES[1][1], extra=selection,
                                   expect="inbound", signatures=("921110",)))
 
-    # Exclusions 1148-1182, and the fields added to 1100, 1114, 1115, 1124-1135 and 1142, from the
+    # Exclusions 1148-1183, and the fields added to 1100, 1114, 1115, 1124-1135 and 1142, from the
     # 2026.08.0 second-pass sweep. Each named field takes the shared corpus and every shape that
     # refused it before; the same text in an unnamed argument, on a look-alike route or on GET is
     # still refused, and so is script markup in the named field.
@@ -624,9 +624,41 @@ def build_cases(phrases, corpus, repo=ROOT):
     # The page route the template list is shown on takes no description.
     cases.append(request_case("second-pass-admin-DisplayDocumentDescriptionTemplate-description", 6910,
                               "/carlos/admin/DisplayDocumentDescriptionTemplate", "description", RFI, **inbound))
-    # The Save-only template rule: the name is inspected on Edit and Delete.
-    cases.append(request_case("second-pass-admin-ProviderTemplate-name-edit", 6910, "/carlos/admin/ProviderTemplate",
-                              "name", RFI, extra=(("dboperation", "Edit"),), **inbound))
+    # Rules 1142 and 1183, the template round trip: a name the Save accepts, such as "head CT", is
+    # posted again by Edit (its own form) and by Delete (the Save form, body included), so the
+    # template can be opened and deleted again. Edit posts no body and keeps ARGS:value inspected;
+    # any other operation, or none, keeps the name inspected.
+    tpl_route = "/carlos/admin/ProviderTemplate"
+    tpl_name = dict(SECOND_PASS_SHAPES)["head-value"]
+    cases.append(request_case("provider-template-roundtrip-save", 6910, tpl_route, "value", corpus,
+                              extra=(("dboperation", " Save "), ("name", tpl_name))))
+    cases.append(request_case("provider-template-roundtrip-edit", 6910, tpl_route, "name", tpl_name,
+                              extra=(("dboperation", "Edit"),)))
+    cases.append(request_case("provider-template-roundtrip-delete", 6910, tpl_route, "value", corpus,
+                              extra=(("dboperation", "Delete"), ("name", tpl_name))))
+    for op in ("Edit", "Delete"):
+        for variant, value in (("shapes", shape_text), *SECOND_PASS_SHAPES):
+            cases.append(request_case(f"provider-template-name-{op.lower()}-{variant}", 6910, tpl_route, "name",
+                                      value, extra=(("dboperation", op),)))
+        cases.append(request_case(f"provider-template-name-{op.lower()}-xss-still-inspected", 6910, tpl_route,
+                                  "name", XSS, extra=(("dboperation", op),),
+                                  expect="inbound", signatures=("941100", "941110")))
+    for variant, value in (("shapes", shape_text), *SECOND_PASS_SHAPES):
+        cases.append(request_case(f"provider-template-value-delete-{variant}", 6910, tpl_route, "value", value,
+                                  extra=(("dboperation", "Delete"), ("name", tpl_name))))
+    cases.append(request_case("provider-template-value-delete-xss-still-inspected", 6910, tpl_route, "value", XSS,
+                              extra=(("dboperation", "Delete"),), expect="inbound", signatures=("941100", "941110")))
+    cases.append(request_case("provider-template-value-edit-still-inspected", 6910, tpl_route, "value", RFI,
+                              extra=(("dboperation", "Edit"),), **inbound))
+    for label, extras in (
+        ("other-operation", (("dboperation", "Rename"),)),
+        ("no-operation", ()),
+        ("dup-edit-delete", (("dboperation", "Edit"), ("dboperation", "Delete"))),
+        ("cross-case-dup", (("dboperation", "Rename"), ("DBOPERATION", "Edit"))),
+        ("multiline-smuggle", (("dboperation", "Rename\nEdit"),)),
+    ):
+        cases.append(request_case(f"provider-template-name-{label}", 6910, tpl_route, "name", RFI,
+                                  extra=extras, **inbound))
 
     # Exclusion 1075: the eForm script-error report (toolbar window.onerror, lab-stub and RTL
     # reports) posts formId plus the browser's error message. Only ARGS:error on POST to this one
