@@ -27,6 +27,8 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -43,6 +45,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -54,6 +59,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.BadRequestException;
@@ -99,6 +106,9 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     @Mock
     private SecurityInfoManager mockSecurityInfoManager;
 
+    @Mock
+    private CdsLegacyProjectionService mockCdsProjection;
+
     private LoggedInInfo loggedInInfo;
     private RecordUxService service;
 
@@ -116,7 +126,18 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         };
 
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
+        injectDependency(service, "cdsLegacyProjectionService", mockCdsProjection);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
+    }
+
+    @Test
+    void shouldLogTheRecordMenuWithoutThePatientOrAnError_whenItIsRequested() {
+        try (var logs = LogCapture.forLogger(RecordUxService.class)) {
+            assertThat(service.getRecordMenu(DEMOGRAPHIC_NO)).isEmpty();
+
+            assertThat(logs.messages()).containsExactly("Getting record menu");
+            assertThat(logs.events()).allSatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.DEBUG));
+        }
     }
 
     @Test
@@ -340,6 +361,78 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
                     anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
                     any(), any(), any(), any());
         }
+    }
+
+    @Test
+    void shouldRefuseWithConflictBeforeReturningAStream_whenAPrintedCategoryHoldsUnprintableCdsData() {
+        grantPrintRead();
+        CdsLegacyProjectionException unsupported = new CdsLegacyProjectionException();
+        doThrow(unsupported).when(mockCdsProjection).requireSupported(DEMOGRAPHIC_NO, Set.of("ClinicalNotes"));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        try (var logs = LogCapture.forLogger(RecordUxService.class);
+             var printers = mockConstruction(CaseManagementPrint.class)) {
+            assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO,
+                    "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", request))
+                    .isInstanceOf(WebApplicationException.class)
+                    .satisfies(thrown -> {
+                        var response = ((WebApplicationException) thrown).getResponse();
+                        assertThat(response.getStatus()).isEqualTo(409);
+                        assertThat(response.getMediaType()).hasToString("text/plain");
+                        assertThat(response.getEntity()).isEqualTo(unsupported.getMessage());
+                        assertThat(response.getHeaderString("Cache-Control")).isEqualTo("no-store");
+                        assertThat(thrown.getCause()).isSameAs(unsupported);
+                    });
+
+            // The read boundary ran first; the PDF was never generated and the refusal is not logged as a failure.
+            CaseManagementPrint printer = printers.constructed().getFirst();
+            verify(printer).requirePrintable(loggedInInfo, DEMOGRAPHIC_NO, false, new String[]{"501"}, request);
+            verifyNoMoreInteractions(printer);
+            assertThat(logs.messages()).isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("printedCategories")
+    void shouldAskTheCdsProjectionAboutEachPrintedCategory_whenThePrintIsRequested(String options, Set<String> categories) {
+        grantPrintRead();
+        try (var _ = mockConstruction(CaseManagementPrint.class)) {
+            assertThat(service.print(DEMOGRAPHIC_NO, options, new MockHttpServletRequest())).isNotNull();
+        }
+        verify(mockCdsProjection).requireSupported(DEMOGRAPHIC_NO, categories);
+        verifyNoMoreInteractions(mockCdsProjection);
+    }
+
+    static Stream<Arguments> printedCategories() {
+        return Stream.of(
+                Arguments.of("{\"printType\":\"all\",\"selectedList\":[]}", Set.of("ClinicalNotes")),
+                Arguments.of("{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", Set.of("ClinicalNotes")),
+                Arguments.of("{\"printType\":\"selected\",\"selectedList\":[],\"cpp\":true}",
+                        Set.of("PersonalHistory", "FamilyHistory", "PastHealth", "ProblemList", "RiskFactors",
+                                "AlertsAndSpecialNeeds")),
+                Arguments.of("{\"printType\":\"selected\",\"selectedList\":[],\"rx\":true}",
+                        Set.of("MedicationsAndTreatments")),
+                Arguments.of("{\"printType\":\"selected\",\"selectedList\":[],\"labs\":true}",
+                        Set.of("LaboratoryResults")),
+                Arguments.of("{\"printType\":\"selected\",\"selectedList\":[],\"preventions\":true}",
+                        Set.of("Immunizations")),
+                Arguments.of("{\"printType\":\"selected\",\"selectedList\":[],\"allergies\":true}",
+                        Set.of("AllergiesAndAdverseReactions")),
+                Arguments.of("{\"printType\":\"all\",\"selectedList\":[],\"cpp\":true,\"rx\":true,"
+                                + "\"labs\":true,\"preventions\":true,\"allergies\":true}",
+                        Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory", "PastHealth", "ProblemList",
+                                "RiskFactors", "AlertsAndSpecialNeeds", "MedicationsAndTreatments",
+                                "LaboratoryResults", "Immunizations", "AllergiesAndAdverseReactions")));
+    }
+
+    @Test
+    void shouldNotAskTheCdsProjection_whenThePrintShowsNoCategory() {
+        grantPrintRead();
+        try (var _ = mockConstruction(CaseManagementPrint.class)) {
+            // An empty category set would ask the service about the whole chart.
+            assertThat(service.print(DEMOGRAPHIC_NO, "{\"printType\":\"selected\",\"selectedList\":[]}",
+                    new MockHttpServletRequest())).isNotNull();
+        }
+        verifyNoInteractions(mockCdsProjection);
     }
 
     /** Exercises the returned lazy stream itself, including the real REST exception mapping. */

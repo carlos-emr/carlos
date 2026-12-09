@@ -36,6 +36,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -52,12 +53,15 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartPrintDateRange;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
+import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManager;
@@ -100,6 +104,9 @@ public class RecordUxService extends AbstractServiceImpl {
     @Autowired
     private PreferenceManager preferenceManager;
 
+    @Autowired
+    private CdsLegacyProjectionService cdsLegacyProjectionService;
+
     /**
      * $scope.recordtabs2 = [
      * {id : 0, name : 'Master', url : 'partials/master.html'},
@@ -124,7 +131,7 @@ public class RecordUxService extends AbstractServiceImpl {
     @Produces("application/json")
     public List<MenuItemTo1> getRecordMenu(@PathParam("demographicNo") Integer demographicNo) {
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.requireChart(getLoggedInInfo(), securityInfoManager, demographicNo);
-        logger.error("getRecordMenu getting called for demo " + demographicNo);
+        logger.debug("Getting record menu");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
 
         int idCounter = 0;
@@ -450,6 +457,9 @@ public class RecordUxService extends AbstractServiceImpl {
      * {@link ForbiddenException} before the stream is returned. CXF logs any exception the stream
      * throws while it writes as a failed write, so refusals must not wait for it. The stream
      * applies the same checks again when it is written; rendering failures there remain HTTP 500.</p>
+     * <p>As the encounter's own chart print does, the print is refused with HTTP 409 before the
+     * stream is returned when the patient's imported CDS record holds data the legacy print cannot
+     * show in a printed category, rather than printing without it.</p>
      *
      * @param demographicNo patient identifier
      * @param jsonString JSON print options including printType, selectedList and section flags
@@ -458,8 +468,8 @@ public class RecordUxService extends AbstractServiceImpl {
      * @throws ForbiddenException before returning the stream if patient-scoped {@code _eChart},
      *         {@code _demographic} or {@code _casemgmt.notes} read, or patient-record access, is denied,
      *         or if the chart context is invalid or a selected note is not readable
-     * @throws WebApplicationException HTTP 500 before returning the stream if the read boundary
-     *         itself fails
+     * @throws WebApplicationException HTTP 409 before returning the stream if a printed category
+     *         holds imported CDS data the print cannot show, or HTTP 500 if the read boundary itself fails
      * @throws BadRequestException before returning the stream if the patient identifier is not positive,
      *         or dates mode has missing, invalid or reversed bounds
      */
@@ -524,6 +534,8 @@ public class RecordUxService extends AbstractServiceImpl {
         final CaseManagementPrint cmp = new CaseManagementPrint();
         try {
             cmp.requirePrintable(loggedInInfo, demographicNof, printAllNotes, noteIds, requestf);
+            requireCdsPrintable(demographicNof, printedCdsCategories(printAllNotes, noteIds, printCPP, printRx,
+                    printLabs, printPreventions, printAllergies));
         } catch (RuntimeException e) {
             throw printFailure(e);
         }
@@ -543,12 +555,51 @@ public class RecordUxService extends AbstractServiceImpl {
     }
 
     /**
-     * Maps a chart print failure to its response: a read-boundary refusal is HTTP 403, anything else
-     * is logged by type alone (never its message, which may carry chart details) and is HTTP 500.
+     * Names the CDS record categories a chart print shows, as the encounter's own print
+     * ({@code CaseManagementEntry2Action.print}) names them.
+     */
+    static Set<String> printedCdsCategories(boolean printAllNotes, String[] noteIds, boolean printCPP,
+                                            boolean printRx, boolean printLabs, boolean printPreventions,
+                                            boolean printAllergies) {
+        Set<String> categories = new java.util.HashSet<>();
+        if (printAllNotes || noteIds.length > 0) categories.add("ClinicalNotes");
+        if (printCPP) categories.addAll(Set.of("PersonalHistory", "FamilyHistory", "PastHealth", "ProblemList",
+                "RiskFactors", "AlertsAndSpecialNeeds"));
+        if (printRx) categories.add("MedicationsAndTreatments");
+        if (printLabs) categories.add("LaboratoryResults");
+        if (printPreventions) categories.add("Immunizations");
+        if (printAllergies) categories.add("AllergiesAndAdverseReactions");
+        return categories;
+    }
+
+    /**
+     * Refuses, as the encounter's own print does, when the patient's imported CDS record holds data
+     * the legacy print cannot show in one of the printed categories; the PDF would otherwise leave it
+     * out without a word. A print that shows no category asks nothing, because the service reads an
+     * empty category set as the whole chart.
+     *
+     * @throws CdsLegacyProjectionException if a printed category cannot show the imported record
+     */
+    private void requireCdsPrintable(Integer demographicNo, Set<String> categories) {
+        if (!categories.isEmpty()) {
+            cdsLegacyProjectionService.requireSupported(demographicNo, categories);
+        }
+    }
+
+    /**
+     * Maps a chart print failure to its response: a read-boundary refusal is HTTP 403, an imported
+     * CDS record the print cannot show is HTTP 409 with the service's plain-text explanation (as the
+     * encounter's own print answers), and anything else is logged by type alone (never its message,
+     * which may carry chart details) and is HTTP 500.
      */
     private static WebApplicationException printFailure(Exception failure) {
         if (failure instanceof CaseManagementPrint.NoteAccessDeniedException deniedNote) {
             return new ForbiddenException("Chart print access denied", deniedNote);
+        }
+        if (failure instanceof CdsLegacyProjectionException unsupported) {
+            return new WebApplicationException(unsupported, Response.status(Response.Status.CONFLICT)
+                    .type(MediaType.TEXT_PLAIN_TYPE).entity(unsupported.getMessage())
+                    .header("Cache-Control", "no-store").build());
         }
         logger.error("Chart print failed ({})", failure.getClass().getSimpleName());
         return new WebApplicationException("Unable to generate the chart print", failure, 500);
