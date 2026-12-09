@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.6470588235294,
+    "instructions": 96.82675814751286,
+    "branches": 90.67796610169492,
+    "sourceBlob": "5c53cc7f6191601fb73d1b6af1529afb078730db"
+  },
+  "evidenceSha256": "74dd1d16cff43e7baf91882a3ed467c5a3aa561d5368ca02b853f669a22cac00"
+}

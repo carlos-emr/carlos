@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/Client.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d8de3528e50f7a75088a13b0a94bc382119c23dd"
+  },
+  "evidenceSha256": "74dd1d16cff43e7baf91882a3ed467c5a3aa561d5368ca02b853f669a22cac00"
+}

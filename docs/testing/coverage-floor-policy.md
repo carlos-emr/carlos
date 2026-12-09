@@ -1182,3 +1182,32 @@ not execute are still the left-hand summary checks in `getSummary`. The
 importer keeps the earlier floors and binds them to the new blobs. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/40055b45de7683708d48ef6bcc4d94bea1a9bf942c89cd6a507ec7781a04ec04.json)
+
+PR `#6177` (the `measurement.write` OAuth scope and the measurement API live
+tests), retargeted onto release/2026.08, changes 15 Java sources, so the
+freshness check refused their records. `b12b23cb343` makes
+`MeasurementManager.getPropertyValue` return null for an unknown key instead
+of throwing, and adds the tests that reach the changed lines. To make the
+remaining lines reachable or remove dead branches, it also:
+
+- replaces the signature verifier's overflow-guarded skew arithmetic with a
+  comparison against the window's ends;
+- makes the DST-gap, BC and null-path refusals package-private;
+- simplifies the DAO's ASCII keyword match.
+
+The 15 sources were measured at `b12b23cb343` in a focused run of the 124 test
+classes that name one of them: 2863 cases in the Surefire reports, with no
+failures or errors. 24 were skipped, in the three MariaDB-only measurement and
+CDS export classes.
+
+The run executed every changed line of 14 sources and 249 of
+`MeasurementService`'s 255. `MeasurementService` has no earlier floor; the 6
+lines it did not execute are request-body and patient-id refusals and one
+rethrow. Branch coverage is 100% for 12 sources. The other three are:
+
+- `DrugLookUpManager` at its earlier 93.18% floor;
+- `OscarRequestTokenService` at 90%, which raises its 62.5% floor;
+- `MeasurementService` at 90.68%.
+
+This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/74dd1d16cff43e7baf91882a3ed467c5a3aa561d5368ca02b853f669a22cac00.json)

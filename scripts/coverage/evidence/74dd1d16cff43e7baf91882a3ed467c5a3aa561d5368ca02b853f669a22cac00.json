@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ba8d431922889edde134497e7d7f8deb9486020c",
+  "comparisonSha256": "02e73eb4d948ee21c3bad666bc862fadaf64655e395f7856fb12e55453caca5b",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "b12b23cb343eb2cf898688f8c7c292d79c27c855",
+  "baselineSourceTree": "ba8d431922889edde134497e7d7f8deb9486020c",
+  "baselineReportSha256": "696ebc1923bba0175790ad5ce4a2283fd9e823db34a72872260fc6994ab69678",
+  "baselineLane": "Focused run, not a complete release lane: the 15 Java sources that PR #6177 (measurement.write OAuth scope and measurement API live tests, retargeted onto release/2026.08) changes relative to release/2026.08: MeasurementDao, MeasurementDaoImpl, OscarOAuthDataProvider, OscarRequestTokenService, DrugLookUpManager, MeasurementManager, MeasurementManagerImpl, AccessTokenResource, Client, OAuthScopes, OAuth1SignatureVerifierImplementation, OAuthInterceptor, MeasurementService, RxLookupService and GeneralExceptionMapper. Measured on commit b12b23cb343, run locally and not in CI. Production and test classes were compiled from b12b23cb343 into an emptied target directory (release 25). Then: mvn -B -o test org.jacoco:jacoco-maven-plugin:report (JaCoCo Maven plugin 0.8.16, the pom's pin) with -Dtest naming the 124 test classes whose source names one of the 15 classes (H2; OpenJDK 25.0.5.1 and Maven 3.9.11 on Ubuntu 24.04): 2863 cases in the Surefire reports (2867 in Maven's summary), no failures or errors, 24 skipped (the MariaDB-only MeasurementPatientMatchMariaDbIntegrationTest, CdsExportMeasurementReadMariaDbIntegrationTest and CdsExportMeasurementWindowMariaDbIntegrationTest, which need a provisioned MariaDB). Against the fixed comparison base the run executed every changed executable line of 14 of the sources and 249 of MeasurementService's 255, which has no earlier floor; the 6 it did not execute are a null and a malformed request body, a non-positive patient id, the rethrow of an IllegalArgumentException other than a missing patient, and an empty blood-pressure part. Branch coverage is 100% for 12 of the 15; DrugLookUpManager measures 93.18%, its earlier floor (the component-name and unit branches release/2026.08 also left unexecuted), OscarRequestTokenService 90% against its 62.5% floor (one branch of the oauth_callback presence check), and MeasurementService 90.68%. Only these 15 sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 2863,
+    "skipped": 24,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestCountsScope": "Surefire reports of the 124 selected test classes in the focused run",
+  "baselineTestReportsSha256": "93e585eb92fce178b8c67d856d38dbf1869560f81af7d69adb12ff4bd57020e2",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineMavenTestSummary": {
+    "tests": 2867,
+    "skipped": 24,
+    "failures": 0,
+    "errors": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9565114f04c666670c2d76ee510c97b42774f9d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "99b8fadc0f38efae2662a6e66a15b6df20eab165"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/OscarOAuthDataProvider.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "19cdf1d22950e69425656f4fee922a7e345da62a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/OscarRequestTokenService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "87a04af51269ec183c28b3ed5d13666e75e3d295"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUpManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.18181818181819,
+      "sourceBlob": "fac195ed34910c5ba3327353239c09df6a00d7a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0dcc43e46f5fa4ed2684d2e09b598f86ca449476"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9c8f97c9c432fa298a1f38e97e1c218ba317462b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AccessTokenResource.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c0c2a2d4ce594268b21b43a9edf81375c6a0cd1b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/Client.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d8de3528e50f7a75088a13b0a94bc382119c23dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthScopes.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f908b282bf4a25c5de5fe15502508c37889989a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuth1SignatureVerifierImplementation.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7118a47b2e92f89df9f8dab498b2d80763388957"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bbaa533f815a694b99204f9e2bffe0a95e6b6c31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 97.6470588235294,
+      "instructions": 96.82675814751286,
+      "branches": 90.67796610169492,
+      "sourceBlob": "5c53cc7f6191601fb73d1b6af1529afb078730db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxLookupService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b0c2167567ad291e3b5c9ba301911c74bd93b614"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/GeneralExceptionMapper.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3f717fbc01777ac04f0b2a975bde85fda56be52c"
+    }
+  }
+}

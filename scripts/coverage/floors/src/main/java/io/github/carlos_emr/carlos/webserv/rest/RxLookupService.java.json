@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxLookupService.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
     "lines": 100.0,
-    "sourceBlob": "8920e653a45f48fc22b841e5790930ade1ced95d"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b0c2167567ad291e3b5c9ba301911c74bd93b614"
   },
-  "evidenceSha256": "6590e467985513e4caa62296c94724ea3f44fb6408b9f7009a5dd93d1a0b92a0"
+  "evidenceSha256": "74dd1d16cff43e7baf91882a3ed467c5a3aa561d5368ca02b853f669a22cac00"
 }
