@@ -345,6 +345,14 @@ corrected by the upgrade.
 - A message linked to a patient opens from the chart's Messages panel for a provider who is
   not its sender or a recipient; it used to open as "not found".
   [#6934](https://github.com/carlos-emr/carlos/issues/6934)
+- Printing labs from the chart now needs lab read permission (`_lab`). A user without it no
+  longer sees the Labs print option, and a print that asks for labs is refused ("missing
+  required sec object (_lab)") instead of printing the reports. The chart print offered over
+  REST (`/ws/rs/recordUX/{id}/print`) follows the same rule and, like the encounter's print,
+  refuses a print that the patient's imported CDS record cannot fill. A print that includes
+  notes now also checks the imported history entries, which print among the notes when the
+  history sections are not printed. A refused REST chart print is answered before the PDF
+  starts and is no longer logged as a failed write.
 - The Measurements popup fills the observation date with the clinic's day. From the late
   afternoon (16:00 in British Columbia, 19:00 in Ontario) it used to fill in tomorrow's date.
   [#6946](https://github.com/carlos-emr/carlos/issues/6946)
@@ -494,9 +502,10 @@ corrected by the upgrade.
   login, a connection that never reached Teleplan, and a claim file the server cannot read
   (in those cases nothing is sent). Going back to an earlier release: an earlier release does
   not read these upload records. It shows a batch with the warning as an ordinary unsent batch
-  with Send, and sends it again if asked. Before going back, note every batch that shows the
-  warning, and do not send any of them from the earlier release until MSP has confirmed that
-  its claims did not arrive. The records stay in the database (the `property` table, names
+  with Send, and sends it again if asked; it does the same with a batch shown as under way.
+  Before going back, note every batch that shows the warning or is shown as under way, and every
+  batch with a `teleplan.unconfirmedSend.` record in the `property` table, and do not send any
+  of them from the earlier release until MSP has confirmed that its claims did not arrive. The records stay in the database (the `property` table, names
   starting `teleplan.unconfirmedSend.`) and take effect again after upgrading.
   [#7011](https://github.com/carlos-emr/carlos/issues/7011)
 - British Columbia: a service time picked with the mouse reaches the bill.

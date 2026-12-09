@@ -19,7 +19,8 @@ The finite core entry points covered are:
 | --- | --- |
 | Existing demographic CDS/profile export | 409 plain-text refusal before archive creation |
 | Full EChart PDF | 409 plain-text refusal before PDF/output stream creation |
-| Selected encounter PDF | 409 for requested clinical categories before PDF rendering |
+| Selected encounter PDF | 409 for requested clinical categories (the history categories whenever notes print) before PDF rendering; printing labs needs patient-scoped `_lab` read first (403) |
+| REST chart print (`/ws/rs/recordUX/{id}/print`) | Same categories and `_lab` rule as the selected encounter PDF; 403 or 409 before the PDF stream starts |
 | REST prevention/immunization, including precision endpoints | 409 before native transfer conversion |
 | REST HL7 laboratory list | 409 before native transfer conversion |
 | REST allergy and medication list consumers | 409 at the category authorization boundary |
