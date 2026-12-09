@@ -200,8 +200,9 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(UnbillOutcome.DELETED);
         when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(appointment);
         doThrow(new IllegalStateException("Synthetic appointment write failure")).when(mockAppointmentDao).merge(appointment);
+        BillingDeleteWithoutNo2Action action = newAction();
 
-        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
 
         // The claims and the appointment commit together: a claim is never left unbilled while
         // its appointment still shows as billed.

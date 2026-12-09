@@ -93,7 +93,7 @@ class BillingONCHeader1DaoImplUnitTest {
     void shouldLockNothing_whenFindingTheClaimsOfNoAppointmentForUpdate() {
         assertThat(dao.findForUpdateByAppointmentNo(null)).isEmpty();
         verify(entityManager, never())
-                .createNativeQuery(eq(FIND_BY_APPOINTMENT_FOR_UPDATE_SQL), eq(BillingONCHeader1.class));
+                .createNativeQuery(FIND_BY_APPOINTMENT_FOR_UPDATE_SQL, BillingONCHeader1.class);
     }
 
     private static final String FIND_BY_APPOINTMENT_FOR_UPDATE_SQL =

@@ -74,7 +74,7 @@ public class BillingDeleteWithoutNo2Action extends ActionSupport {
     private final AppointmentArchiveDao appointmentArchiveDao;
     private final OscarAppointmentDao appointmentDao;
     private final BillingCorrectionRecordService correctionPrep;
-    private final PlatformTransactionManager transactionManager;
+    private final transient PlatformTransactionManager transactionManager;
 
     public BillingDeleteWithoutNo2Action(SecurityInfoManager securityInfoManager,
                                          BillingDao billingDao,
@@ -124,8 +124,8 @@ public class BillingDeleteWithoutNo2Action extends ActionSupport {
 
     /** Runs inside the unbill's transaction: lock the appointment, unbill its claims, reopen it. */
     private String unbill(HttpServletRequest request, int apptNo, String curUserNo) {
-        // First, before any claim is read: see the class comment. Null when the appointment is gone;
-        // its claims are still unbilled, as before.
+        // Locked first, before any claim is read (see the class comment). The appointment is null
+        // when it is gone, and its claims are still unbilled as before.
         Appointment appt = appointmentDao.findForUpdate(apptNo);
 
         // Legacy `billing` table rows for the appointment. Every row is checked, not only the

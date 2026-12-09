@@ -208,7 +208,8 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new BillingValidationException("3rd party payment rejected: amount is missing"))
                 .thenReturn("success");
 
-        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(BillingValidationException.class);
+        AddThirdPartyPayment2Action first = newAction();
+        assertThatThrownBy(first::execute).isInstanceOf(BillingValidationException.class);
         resend();
         String retry = newAction().execute();
 

@@ -331,7 +331,8 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         }
 
         MeasurementTemplateFlowSheetConfig config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet("hyptension")).thenReturn(mock(MeasurementFlowSheet.class));
+        MeasurementFlowSheet flowSheet = mock(MeasurementFlowSheet.class);
+        when(config.getFlowSheet("hyptension")).thenReturn(flowSheet);
         try (var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
 
@@ -357,8 +358,9 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         addRequestParameter("flowsheet", "hyptension");
         addRequestParameter("measurement", "DRPW");
         addRequestParameter("demographic", "42");
+        FlowSheetCustom2Action action = new FlowSheetCustom2Action();
 
-        assertThatThrownBy(() -> executeAction(new FlowSheetCustom2Action()))
+        assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("(_demographic)");
         verify(mockFlowSheetCustomizationService, never()).validateScopePermission(any(LoggedInInfo.class), any());

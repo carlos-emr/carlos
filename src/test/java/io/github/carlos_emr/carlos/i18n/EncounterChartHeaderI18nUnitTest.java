@@ -190,11 +190,9 @@ class EncounterChartHeaderI18nUnitTest {
         assertThat(chartNotes)
                 .contains("<fmt:message key=\"encounter.templateSearch.legend\" var=\"templateSearchLegend\"/>")
                 .contains("<img alt=\"${carlos:forHtmlAttribute(templateSearchLegend)}\"")
-                .doesNotContain("alt=\"${carlos:forHtmlAttribute(templateNamePlaceholder)}\"");
-
-        // A fixed size clipped the English hint at 16 and would clip a longer translation;
-        // the width follows whichever placeholder the browser's language resolves to.
-        assertThat(chartNotes)
+                .doesNotContain("alt=\"${carlos:forHtmlAttribute(templateNamePlaceholder)}\"")
+                // A fixed size clipped the English hint at 16 and would clip a longer translation;
+                // the width follows whichever placeholder the browser's language resolves to.
                 .contains("<%@ taglib uri=\"jakarta.tags.functions\" prefix=\"fn\" %>")
                 .contains("size=\"${fn:length(templateNamePlaceholder) gt 14 ? "
                         + "fn:length(templateNamePlaceholder) + 2 : 16}\"")

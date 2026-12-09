@@ -87,6 +87,8 @@ import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class ManageTeleplan2Action extends ActionSupport {
+    /** Request attribute holding the message the Teleplan page shows when an action fails. */
+    private static final String ERROR_MESSAGE = "error";
     private static final String SET_USER_NAME = "setUserName";
     private static final String GET_SEQUENCE_NUMBER = "getSequenceNumber";
     private static final String SET_SEQUENCE_NUMBER = "setSequenceNumber";
@@ -225,7 +227,7 @@ public class ManageTeleplan2Action extends ActionSupport {
 
         TeleplanResponse tr = tAPI.getAsciiFile("3");
         if (tr == null) {
-            request.setAttribute("error", NO_TELEPLAN_ANSWER);
+            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
             return SUCCESS;
         }
 
@@ -250,7 +252,7 @@ public class ManageTeleplan2Action extends ActionSupport {
         TeleplanAPI tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
         TeleplanResponse tr = tAPI.getAsciiFile("2");
         if (tr == null) {
-            request.setAttribute("error", NO_TELEPLAN_ANSWER);
+            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
             return SUCCESS;
         }
 
@@ -327,7 +329,7 @@ public class ManageTeleplan2Action extends ActionSupport {
 
         TeleplanResponse tr = tAPI.getAsciiFile("1");
         if (tr == null) {
-            request.setAttribute("error", NO_TELEPLAN_ANSWER);
+            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
             return SUCCESS;
         }
 
@@ -396,7 +398,7 @@ public class ManageTeleplan2Action extends ActionSupport {
             errorStr.append(error.getValue());
             errorStr.append("\n<br/>");
         }
-        request.setAttribute("error", errorStr);
+        request.setAttribute(ERROR_MESSAGE, errorStr);
         //---------------------------------------------------------------------------
 
         log.info("Msp error codes {}", errorCodes.size());
@@ -441,14 +443,14 @@ public class ManageTeleplan2Action extends ActionSupport {
             tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
         } catch (Exception e) {
             log.debug("Failed to connect to Teleplan API in getSequenceNumber: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute("error", "Failed to connect to Teleplan. Please try again or contact support.");
+            request.setAttribute(ERROR_MESSAGE, "Failed to connect to Teleplan. Please try again or contact support.");
             return SUCCESS;
         }
 
 
         OptionalInt sequenceNumber = tService.getSequenceNumber(tAPI, datacenter);
         if (sequenceNumber.isEmpty()) {
-            request.setAttribute("error", NO_SEQUENCE_ANSWER);
+            request.setAttribute(ERROR_MESSAGE, NO_SEQUENCE_ANSWER);
             return SUCCESS;
         }
 
@@ -482,12 +484,12 @@ public class ManageTeleplan2Action extends ActionSupport {
             sequenceNumber = Integer.parseInt(sequence);
         } catch (Exception _) {
             // A refused number stores nothing; the page shows "error" so the user knows why (issue #5066).
-            request.setAttribute("error", LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.sequenceNotNumber"));
+            request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.sequenceNotNumber"));
             return SUCCESS;
         }
 
         if (sequenceNumber < 0 || sequenceNumber > 9999999) {
-            request.setAttribute("error", LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.sequenceOutOfRange"));
+            request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.sequenceOutOfRange"));
             return SUCCESS;
         }
 
@@ -644,7 +646,7 @@ public class ManageTeleplan2Action extends ActionSupport {
             case REFUSED_BY_TELEPLAN:
                 if (sent.teleplanMessages() != null && !sent.teleplanMessages().isBlank()) {
                     // Teleplan's own reason, as before; the page encodes it.
-                    request.setAttribute("error", sent.teleplanMessages());
+                    request.setAttribute(ERROR_MESSAGE, sent.teleplanMessages());
                     GenerateTeleplanFile2Action.publishPageScopes(request, securityInfoManager, loggedInInfo);
                     return "submission";
                 }
@@ -693,7 +695,7 @@ public class ManageTeleplan2Action extends ActionSupport {
     /** Returns to the submission page with {@code messageKey}'s text as its error, or none when it is null. */
     private String sendFinished(LoggedInInfo loggedInInfo, String messageKey) {
         if (messageKey != null) {
-            request.setAttribute("error", LocaleUtils.getMessage(request, messageKey));
+            request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, messageKey));
         }
         GenerateTeleplanFile2Action.publishPageScopes(request, securityInfoManager, loggedInInfo);
         return "submission";
@@ -728,13 +730,13 @@ public class ManageTeleplan2Action extends ActionSupport {
             tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
         } catch (Exception e) {
             log.debug("Failed to connect to Teleplan API in remit: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute("error", "Failed to connect to Teleplan. Please try again or contact support.");
+            request.setAttribute(ERROR_MESSAGE, "Failed to connect to Teleplan. Please try again or contact support.");
             return SUCCESS;
         }
 
         TeleplanResponse tr = tAPI.getRemittance(true);
         if (tr == null) {
-            request.setAttribute("error", NO_TELEPLAN_ANSWER);
+            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
             return SUCCESS;
         }
         log.debug("{}", LogSafe.sanitize(tr.toString()));
@@ -758,7 +760,7 @@ public class ManageTeleplan2Action extends ActionSupport {
         //TODO: validate username - make sure url is not null
 
         if (!newpass.equals(confpass)) {
-            return "error";
+            return ERROR;
         }
         //CHECK TELEPLAN
 
@@ -775,18 +777,18 @@ public class ManageTeleplan2Action extends ActionSupport {
 
         } catch (Exception e) {
             log.debug("Failed to connect to Teleplan API in changePass: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute("error", "Failed to connect to Teleplan. Please try again or contact support.");
+            request.setAttribute(ERROR_MESSAGE, "Failed to connect to Teleplan. Please try again or contact support.");
             return SUCCESS;
         }
 
         TeleplanResponse tr = tAPI.changePassword(userpass[0], userpass[1], newpass, confpass);
         if (tr == null) {
-            request.setAttribute("error", NO_PASSWORD_CHANGE_ANSWER);
+            request.setAttribute(ERROR_MESSAGE, NO_PASSWORD_CHANGE_ANSWER);
             return SUCCESS;
         }
         log.debug("change password {}", LogSafe.sanitize(tr.getResult()));
         if (!tr.isSuccess()) {
-            request.setAttribute("error", tr.getMsgs());
+            request.setAttribute(ERROR_MESSAGE, tr.getMsgs());
         } else {
             dao.saveUpdatePasssword(newpass);
         }
@@ -814,7 +816,7 @@ public class ManageTeleplan2Action extends ActionSupport {
             tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
         } catch (Exception e) {
             log.debug("Failed to connect to Teleplan API in checkElig: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute("error", "Failed to connect to Teleplan. Please try again or contact support.");
+            request.setAttribute(ERROR_MESSAGE, "Failed to connect to Teleplan. Please try again or contact support.");
             return "checkElig";
         }
 
@@ -831,7 +833,7 @@ public class ManageTeleplan2Action extends ActionSupport {
 
         TeleplanResponse tr = tAPI.checkElig(phn, dateofbirthyyyy, dateofbirthmm, dateofbirthdd, dateofserviceyyyy, dateofservicemm, dateofservicedd, patientvisitcharge, lasteyeexam, patientrestriction);
         if (tr == null) {
-            request.setAttribute("error", NO_TELEPLAN_ANSWER);
+            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
             return "checkElig";
         }
         log.debug("{}", LogSafe.sanitize(tr.getResult()));

@@ -497,7 +497,10 @@ class TeleplanApiSendFailureUnitTest {
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             TeleplanResponse response = api.putMSPFileForSend(claimFile(dir));
-            Thread.sleep(900);
+            // Wait well past the 300 ms deadline, on the same kind of delayed executor the
+            // cancellation is scheduled on, so a cancellation that was not withdrawn would have run.
+            CompletableFuture.runAsync(() -> { }, CompletableFuture.delayedExecutor(900, TimeUnit.MILLISECONDS))
+                    .join();
 
             assertThat(response.getResult()).isEqualTo("SUCCESS");
             assertThat(logs.messages()).noneMatch(message -> message.contains("was cancelled"));
@@ -527,7 +530,7 @@ class TeleplanApiSendFailureUnitTest {
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker");
         try {
             assertThatThrownBy(() -> new TeleplanService().getTeleplanAPIForSend("fake-user", "fake-pass"))
-                    .isExactlyInstanceOf(Exception.class)
+                    .isExactlyInstanceOf(TeleplanLogOnException.class)
                     .hasMessage("Teleplan did not answer the log on");
         } finally {
             if (previousUrl == null) {

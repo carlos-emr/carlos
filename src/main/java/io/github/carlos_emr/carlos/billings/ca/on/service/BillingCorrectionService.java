@@ -757,7 +757,7 @@ public class BillingCorrectionService {
             stored = new BigDecimal(storedFee.trim());
             posted = new BigDecimal(postedFee.trim());
             oldUnits = new BigDecimal(storedUnits.trim());
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return postedFee;
         }
         if (posted.compareTo(stored) != 0 || oldUnits.signum() <= 0) {

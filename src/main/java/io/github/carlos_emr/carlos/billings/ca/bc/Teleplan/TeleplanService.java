@@ -75,7 +75,8 @@ public class TeleplanService {
         return loggedIn(new TeleplanAPI(TeleplanAPI.SEND_EXCHANGE_DEADLINE), username, password);
     }
 
-    private static TeleplanAPI loggedIn(TeleplanAPI tAPI, String username, String password) throws Exception {
+    private static TeleplanAPI loggedIn(TeleplanAPI tAPI, String username, String password)
+            throws TeleplanLogOnException {
         TeleplanResponse tr = tAPI.login(username, password);
 
         if (tr != null && "SUCCESS".equals(tr.getResult())) {
@@ -85,7 +86,7 @@ public class TeleplanService {
 
         // No reply with a result (the request failed, was cancelled at its deadline or was redirected; TeleplanAPI
         // answers a reply without a result as none): not logged on.
-        throw new Exception(tr == null ? "Teleplan did not answer the log on" : tr.getMsgs());
+        throw new TeleplanLogOnException(tr == null ? "Teleplan did not answer the log on" : tr.getMsgs());
     }
 
 

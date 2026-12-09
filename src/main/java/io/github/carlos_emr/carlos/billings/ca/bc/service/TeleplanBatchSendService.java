@@ -247,7 +247,7 @@ public class TeleplanBatchSendService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SendResult sendOnce(int batchId, Long reconciledAttempt, BatchUpload upload) {
-        return sendOnce(batchId, reconciledAttempt, upload, attempt -> { });
+        return send(batchId, reconciledAttempt, upload, attempt -> { });
     }
 
     /**
@@ -261,6 +261,11 @@ public class TeleplanBatchSendService {
     // an accepted upload read as one of unknown outcome and a refused login as a Send that failed to start.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SendResult sendOnce(int batchId, Long reconciledAttempt, BatchUpload upload, LongConsumer recorded) {
+        return send(batchId, reconciledAttempt, upload, recorded);
+    }
+
+    /** Both {@code sendOnce} overloads, inside the transaction the caller's call opened. */
+    private SendResult send(int batchId, Long reconciledAttempt, BatchUpload upload, LongConsumer recorded) {
         // NO_WAIT: a Send queued behind one whose upload ends with an unknown outcome would find the batch unsent and
         // upload it again (for update nowait, accepted by MariaDB and MySQL 8).
         BillActivity batch = lock(batchId);

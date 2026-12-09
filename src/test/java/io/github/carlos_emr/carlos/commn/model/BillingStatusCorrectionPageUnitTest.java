@@ -47,7 +47,7 @@ class BillingStatusCorrectionPageUnitTest {
 
         // Guards the parse itself: an empty or tiny set would make the next assertion vacuous.
         assertThat(offered).contains(BillingStatus.OPEN, BillingStatus.SETTLED, "H", "X");
-        assertThat(BillingStatus.KNOWN).containsAll(offered);
+        assertThat(offered).isSubsetOf(BillingStatus.KNOWN);
     }
 
     @ParameterizedTest

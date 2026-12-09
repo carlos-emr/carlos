@@ -67,7 +67,7 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager;
     private final BillingOnCorrectionViewModelAssembler assembler;
     private final BillingCorrectionService service;
-    private final PlatformTransactionManager transactionManager;
+    private final transient PlatformTransactionManager transactionManager;
 
     public AddThirdPartyPayment2Action(SecurityInfoManager securityInfoManager,
                               BillingOnCorrectionViewModelAssembler assembler,
@@ -111,7 +111,9 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
                 FormSubmissionGuard.Scope.BILLING_ON_THIRD_PARTY_PAYMENT, invoiceNo,
                 FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
-            case PROCEED -> { }
+            case PROCEED -> {
+                // First submission of this rendering: record the payment below.
+            }
             case ALREADY_SAVED -> {
                 // This rendering's payment is recorded: end on the same page, writing nothing.
                 request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));

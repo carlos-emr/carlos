@@ -426,7 +426,7 @@ public class DocumentUploadServlet extends HttpServlet {
         try {
             Files.copy(source, target);
             return true;
-        } catch (FileAlreadyExistsException taken) {
+        } catch (FileAlreadyExistsException _) {
             return Files.isRegularFile(target) && Files.mismatch(source, target) == -1L;
         }
     }

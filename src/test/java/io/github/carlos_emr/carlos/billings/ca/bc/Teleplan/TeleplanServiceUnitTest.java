@@ -126,7 +126,7 @@ class TeleplanServiceUnitTest extends CarlosUnitTestBase {
         brokerAnswers(200, "#TID=002;Result=FAILURE;Filename=;Msgs=Synthetic log on refusal;\n");
 
         assertThatThrownBy(() -> logOn(forSend))
-                .isExactlyInstanceOf(Exception.class)
+                .isExactlyInstanceOf(TeleplanLogOnException.class)
                 .hasMessage("Synthetic log on refusal");
         assertThat(requests).hasSize(1);
     }
@@ -142,7 +142,7 @@ class TeleplanServiceUnitTest extends CarlosUnitTestBase {
         brokerAnswers(302, null);
 
         assertThatThrownBy(() -> logOn(forSend))
-                .isExactlyInstanceOf(Exception.class)
+                .isExactlyInstanceOf(TeleplanLogOnException.class)
                 .hasMessage("Teleplan did not answer the log on");
         assertThat(requests).hasSize(1);
     }
