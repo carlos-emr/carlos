@@ -26,7 +26,9 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingOnItemPaymentDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +38,7 @@ import org.mockito.InOrder;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -107,13 +110,184 @@ class BillingPaymentDeletionServiceUnitTest {
         return p;
     }
 
+    /**
+     * The invoice's payments as the ledger reads them: the one being deleted (no amounts) and
+     * one other row holding the remaining payment and refund totals.
+     */
+    private void stubOtherPayments(BillingONPayment deleted, String paid, String refund) {
+        BillingONPayment other = new BillingONPayment();
+        other.setId(500);
+        other.setBillingNo(deleted.getBillingNo());
+        other.setTotal_payment(new BigDecimal(paid));
+        other.setTotal_refund(new BigDecimal(refund));
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(deleted.getBillingNo()))
+                .thenReturn(List.of(deleted, other));
+    }
+
+    /** A payment row as OSCAR 19's correction page left it: zero totals, amount on a linked ext row. */
+    private static BillingONPayment oscar19Payment(BillingONPayment row, int id, String key, String amount) {
+        row.setId(id);
+        BillingONExt linked = new BillingONExt();
+        linked.setId(id * 10);
+        linked.setBillingNo(row.getBillingNo());
+        linked.setPaymentId(id);
+        linked.setKeyVal(key);
+        linked.setValue(amount);
+        row.getBillingONExtItems().add(linked);
+        return row;
+    }
+
+    @Test
+    void shouldSubtractLinkedAmount_whenDeletingConfirmedOscar19Payment() {
+        BillingONPayment payment = oscar19Payment(paymentWithHeader(42, 7), 101, BillingONExtDao.KEY_PAYMENT, "25.00");
+        BillingONCHeader1 ch1 = payment.getBillingONCheader1();
+        ch1.setPaid(new BigDecimal("65.00"));
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(ch1);
+        BillingONPayment other = new BillingONPayment();
+        other.setId(500);
+        other.setBillingNo(42);
+        other.setTotal_payment(new BigDecimal("40.00"));
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(payment, other));
+
+        service.deletePayment(101);
+
+        assertThat(ch1.getPaid()).isEqualByComparingTo("40.00");
+        verify(paymentDao).remove(101);
+        verify(extDao).setExtItem(eq(42), eq(7), eq(BillingONExtDao.KEY_PAYMENT), eq("40.00"),
+                any(Date.class), eq('1'));
+    }
+
+    @Test
+    void shouldRefuseDeletion_whenOscar19PaymentAmountCannotBeConfirmed() {
+        // The header says 90.00 was received; the linked amounts add up to 65.00, so OSCAR 19
+        // overwrote them and this payment's amount is not known.
+        BillingONPayment payment = oscar19Payment(paymentWithHeader(42, 7), 101, BillingONExtDao.KEY_PAYMENT, "25.00");
+        BillingONCHeader1 ch1 = payment.getBillingONCheader1();
+        ch1.setPaid(new BigDecimal("90.00"));
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(ch1);
+        BillingONPayment other = new BillingONPayment();
+        other.setId(500);
+        other.setBillingNo(42);
+        other.setTotal_payment(new BigDecimal("40.00"));
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(payment, other));
+
+        assertThatThrownBy(() -> service.deletePayment(101))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("cannot be confirmed")
+                .hasMessageNotContaining("OSCAR");
+
+        verify(paymentDao, never()).remove(anyInt());
+        verify(itemPaymentDao, never()).deleteByPaymentId(anyInt());
+        verify(headerDao, never()).merge(any());
+        verify(extDao, never()).setExtItem(anyInt(), anyInt(), any(), any(), any(), anyChar());
+        assertThat(ch1.getPaid()).isEqualByComparingTo("90.00");
+    }
+
+    @Test
+    void shouldKeepOscar19Refunds_whenDeletingCarlosPaymentFromUnconfirmedInvoice() {
+        // OSCAR 19 overwrote its linked amount (70.00), so the payments (70 + 30 + 10 - 2 = 108)
+        // do not add up to the header's 90.00. The invoice's refund value (15.00) includes
+        // OSCAR 19 refunds the ledger cannot list; only this payment's 2.00 refund comes off it.
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.setTotal_payment(new BigDecimal("10.00"));
+        payment.setTotal_refund(new BigDecimal("2.00"));
+        BillingONCHeader1 ch1 = payment.getBillingONCheader1();
+        ch1.setPaid(new BigDecimal("90.00"));
+        BillingONPayment legacy = new BillingONPayment();
+        legacy.setBillingNo(42);
+        oscar19Payment(legacy, 300, BillingONExtDao.KEY_PAYMENT, "70.00");
+        BillingONPayment other = new BillingONPayment();
+        other.setId(500);
+        other.setBillingNo(42);
+        other.setTotal_payment(new BigDecimal("30.00"));
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(ch1);
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(legacy, other, payment));
+        when(extDao.getAccountVal(42, BillingONExtDao.KEY_REFUND)).thenReturn(new BigDecimal("15.00"));
+
+        service.deletePayment(101);
+
+        verify(paymentDao).remove(101);
+        assertThat(ch1.getPaid()).isEqualByComparingTo("82.00");
+        verify(extDao).setExtItem(eq(42), eq(7),
+                eq(BillingONExtDao.KEY_PAYMENT), eq("82.00"), any(Date.class), eq('1'));
+        verify(extDao).setExtItem(eq(42), eq(7),
+                eq(BillingONExtDao.KEY_REFUND), eq("13.00"), any(Date.class), eq('1'));
+    }
+
+    @Test
+    void shouldWriteInvoiceRefund_whenCreationRowsHoldRunningTotalsMatchingHeader() {
+        // Invoice created unpaid, then paid 100.00 and refunded 50.00. The creation payment's
+        // linked rows were rewritten with the running totals (payment 50.00, refund 50.00), which
+        // add up to the header. Deleting the refund leaves 100.00 received and no refund, not the
+        // 50.00 refund that reading those rows as amounts would write.
+        BillingONPayment refundRow = paymentWithHeader(42, 7);
+        refundRow.setId(103);
+        refundRow.setTotal_refund(new BigDecimal("50.00"));
+        BillingONCHeader1 ch1 = refundRow.getBillingONCheader1();
+        ch1.setPaid(new BigDecimal("50.00"));
+        BillingONPayment creation = new BillingONPayment();
+        creation.setBillingNo(42);
+        oscar19Payment(creation, 101, BillingONExtDao.KEY_PAYMENT, "50.00");
+        BillingONExt linkedRefund = new BillingONExt();
+        linkedRefund.setId(1011);
+        linkedRefund.setBillingNo(42);
+        linkedRefund.setPaymentId(101);
+        linkedRefund.setKeyVal(BillingONExtDao.KEY_REFUND);
+        linkedRefund.setValue("50.00");
+        creation.getBillingONExtItems().add(linkedRefund);
+        BillingONPayment paid = new BillingONPayment();
+        paid.setId(102);
+        paid.setBillingNo(42);
+        paid.setTotal_payment(new BigDecimal("100.00"));
+        when(paymentDao.find(103)).thenReturn(refundRow);
+        when(headerDao.findForUpdate(42)).thenReturn(ch1);
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42))
+                .thenReturn(List.of(creation, paid, refundRow));
+        when(extDao.getAccountVal(42, BillingONExtDao.KEY_REFUND)).thenReturn(new BigDecimal("50.00"));
+
+        service.deletePayment(103);
+
+        assertThat(ch1.getPaid()).isEqualByComparingTo("100.00");
+        verify(extDao).setExtItem(eq(42), eq(7),
+                eq(BillingONExtDao.KEY_PAYMENT), eq("100.00"), any(Date.class), eq('1'));
+        verify(extDao).setExtItem(eq(42), eq(7),
+                eq(BillingONExtDao.KEY_REFUND), eq("0.00"), any(Date.class), eq('1'));
+    }
+
+    @Test
+    void shouldNotWriteNegativeRefund_whenStoredRefundIsBelowDeletedPaymentsRefund() {
+        // Unconfirmed invoice (the linked 70.00 is a running total) whose stored refund (1.00)
+        // already disagrees with the payment being deleted (2.00 refunded).
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.setTotal_payment(new BigDecimal("10.00"));
+        payment.setTotal_refund(new BigDecimal("2.00"));
+        BillingONCHeader1 ch1 = payment.getBillingONCheader1();
+        ch1.setPaid(new BigDecimal("90.00"));
+        BillingONPayment legacy = new BillingONPayment();
+        legacy.setBillingNo(42);
+        oscar19Payment(legacy, 300, BillingONExtDao.KEY_PAYMENT, "70.00");
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(ch1);
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(legacy, payment));
+        when(extDao.getAccountVal(42, BillingONExtDao.KEY_REFUND)).thenReturn(new BigDecimal("1.00"));
+
+        service.deletePayment(101);
+
+        verify(extDao).setExtItem(eq(42), eq(7),
+                eq(BillingONExtDao.KEY_REFUND), eq("0.00"), any(Date.class), eq('1'));
+    }
+
     @Test
     void shouldRebalanceHeaderAndUpdateExtKeys_onHappyPath() {
         BillingONPayment payment = paymentWithHeader(42, 7);
         when(paymentDao.find(101)).thenReturn(payment);
         when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
-        when(paymentDao.getPaymentsSumByBillingNo(42)).thenReturn(new BigDecimal("80.00"));
-        when(paymentDao.getPaymentsRefundByBillingNo(42)).thenReturn(new BigDecimal("10.00"));
+        stubOtherPayments(payment, "80.00", "10.00");
 
         service.deletePayment(101);
 
@@ -161,8 +335,7 @@ class BillingPaymentDeletionServiceUnitTest {
         BillingONPayment payment = paymentWithHeader(42, 7);
         when(paymentDao.find(101)).thenReturn(payment);
         when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
-        when(paymentDao.getPaymentsSumByBillingNo(42)).thenReturn(new BigDecimal("80.00"));
-        when(paymentDao.getPaymentsRefundByBillingNo(42)).thenReturn(new BigDecimal("0.00"));
+        stubOtherPayments(payment, "80.00", "0.00");
         doThrow(new RuntimeException("simulated DAO failure")).when(headerDao).merge(any());
 
         assertThatThrownBy(() -> service.deletePayment(101))
@@ -184,8 +357,7 @@ class BillingPaymentDeletionServiceUnitTest {
         BillingONPayment payment = paymentWithHeader(42, 7);
         when(paymentDao.find(1)).thenReturn(payment);
         when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
-        when(paymentDao.getPaymentsSumByBillingNo(42)).thenReturn(new BigDecimal("12345.67"));
-        when(paymentDao.getPaymentsRefundByBillingNo(42)).thenReturn(BigDecimal.ZERO);
+        stubOtherPayments(payment, "12345.67", "0.00");
 
         service.deletePayment(1);
 
@@ -199,8 +371,7 @@ class BillingPaymentDeletionServiceUnitTest {
         BillingONPayment payment = paymentWithHeader(42, 7);
         when(paymentDao.find(1)).thenReturn(payment);
         when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
-        when(paymentDao.getPaymentsSumByBillingNo(42)).thenReturn(BigDecimal.ZERO);
-        when(paymentDao.getPaymentsRefundByBillingNo(42)).thenReturn(BigDecimal.ZERO);
+        stubOtherPayments(payment, "0.00", "0.00");
 
         service.deletePayment(1);
 

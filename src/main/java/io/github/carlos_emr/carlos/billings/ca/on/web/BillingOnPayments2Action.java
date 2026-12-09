@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentDeletionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentSaveService;
@@ -202,6 +203,10 @@ public class BillingOnPayments2Action extends ActionSupport {
     }
 
     public String listPayments() throws java.io.IOException {
+        return listPayments(java.util.Collections.emptyList());
+    }
+
+    private String listPayments(List<String> errors) throws java.io.IOException {
         requireBillingWritePrivilege();
 
         // billingNo is required for the legitimate flow (caller passes it from
@@ -222,11 +227,6 @@ public class BillingOnPayments2Action extends ActionSupport {
             return NONE;
         }
 
-        List<BillingONPayment> paymentLists = billingONPaymentDao.find3rdPartyPaymentsByBillingNo(billingNo);
-        if (paymentLists == null) {
-            paymentLists = new ArrayList<BillingONPayment>();
-        }
-
         BillingONCHeader1 cheader = billingClaimDAO.find(billingNo);
         if (cheader == null) {
             // Concurrent delete or otherwise-missing claim — surface a 404
@@ -238,19 +238,12 @@ public class BillingOnPayments2Action extends ActionSupport {
         }
         BigDecimal total = cheader.getTotal() == null ? BigDecimal.ZERO : cheader.getTotal();
 
-        BigDecimal payments = BigDecimal.ZERO;
-        BigDecimal refunds = BigDecimal.ZERO;
-        BigDecimal discounts = BigDecimal.ZERO;
-        BigDecimal credits = BigDecimal.ZERO;
+        // The ledger counts payments OSCAR 19's correction page recorded with zero totals.
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(cheader,
+                billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
+        List<BillingPaymentLedger.Entry> paymentLists = ledger.entries();
 
-        for (BillingONPayment pmt : paymentLists) {
-            payments = payments.add(pmt.getTotal_payment());
-            discounts = discounts.add(pmt.getTotal_discount());
-            refunds = refunds.add(pmt.getTotal_refund());
-            credits = credits.add(pmt.getTotal_credit());
-        }
-
-        BigDecimal balance = total.subtract(payments).subtract(discounts).add(credits);
+        BigDecimal balance = total.subtract(ledger.paid()).subtract(ledger.discounts()).add(ledger.credits());
         request.setAttribute("balance", balance);
 
         List<BillingONItem> items = billingONItemDao.getActiveBillingItemByCh1Id(billingNo);
@@ -285,7 +278,8 @@ public class BillingOnPayments2Action extends ActionSupport {
         request.setAttribute("paymentTypeList", paymentTypes);
 
         request.setAttribute("paymentsViewModel",
-                buildPaymentsViewModel(billingNo, itemDataList, paymentLists, total, balance, java.util.Collections.emptyList()));
+                buildPaymentsViewModel(billingNo, itemDataList, paymentLists, unlistedPaid(ledger),
+                        total, balance, errors));
         request.setAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.BILLING_ON_PAYMENT, String.valueOf(billingNo)));
 
@@ -312,7 +306,28 @@ public class BillingOnPayments2Action extends ActionSupport {
     public BillingOnThirdPartyPaymentsViewModel buildPaymentsViewModel(
             Integer billingNo,
             List<BillingClaimItemDto> itemDataList,
-            List<BillingONPayment> paymentLists,
+            List<BillingPaymentLedger.Entry> paymentLists,
+            BigDecimal total,
+            BigDecimal balance,
+            List<String> errors) {
+        return buildPaymentsViewModel(billingNo, itemDataList, paymentLists, BigDecimal.ZERO,
+                total, balance, errors);
+    }
+
+    /**
+     * {@link #buildPaymentsViewModel(Integer, List, List, BigDecimal, BigDecimal, List)} for an
+     * invoice whose ledger could not confirm some OSCAR 19 amounts.
+     *
+     * @param unlistedPaid what the payments listed with no amount add up to, as the page
+     *                     balance counts it ({@link #unlistedPaid}); zero when every amount is
+     *                     listed. The running balance takes it off at the last of those
+     *                     payments, so the last row agrees with the page balance.
+     */
+    public BillingOnThirdPartyPaymentsViewModel buildPaymentsViewModel(
+            Integer billingNo,
+            List<BillingClaimItemDto> itemDataList,
+            List<BillingPaymentLedger.Entry> paymentLists,
+            BigDecimal unlistedPaid,
             BigDecimal total,
             BigDecimal balance,
             List<String> errors) {
@@ -358,13 +373,32 @@ public class BillingOnPayments2Action extends ActionSupport {
         BigDecimal sumOfCredit = BigDecimal.ZERO;
         BigDecimal headerTotal = total;
         if (paymentLists != null && !paymentLists.isEmpty() && headerTotal == null) {
-            headerTotal = paymentLists.get(0).getBillingONCheader1().getTotal();
+            headerTotal = paymentLists.get(0).payment().getBillingONCheader1().getTotal();
+        }
+        // An OSCAR 19 payment carries its linked amount when the ledger confirmed it, and none
+        // otherwise (a confirmed linked amount is never zero).
+        boolean amountsUnconfirmed = paymentLists != null && paymentLists.stream()
+                .anyMatch(e -> e.recordedByOscar19() && e.paid().signum() == 0 && e.refund().signum() == 0);
+        int lastUnlisted = -1;
+        if (amountsUnconfirmed && unlistedPaid != null && unlistedPaid.signum() != 0) {
+            for (int i = 0; i < paymentLists.size(); i++) {
+                if (paymentLists.get(i).recordedByOscar19()) {
+                    lastUnlisted = i;
+                }
+            }
         }
         if (paymentLists != null) {
-            for (BillingONPayment pmt : paymentLists) {
-                sumOfPay = sumOfPay.add(pmt.getTotal_payment());
-                sumOfDiscount = sumOfDiscount.add(pmt.getTotal_discount());
-                sumOfCredit = sumOfCredit.add(pmt.getTotal_credit());
+            for (int i = 0; i < paymentLists.size(); i++) {
+                BillingPaymentLedger.Entry entry = paymentLists.get(i);
+                BillingONPayment pmt = entry.payment();
+                sumOfPay = sumOfPay.add(entry.paid());
+                if (i == lastUnlisted) {
+                    // The unconfirmed payments are all in by now; which of them carries what is
+                    // not known, so the rows before this one leave them out.
+                    sumOfPay = sumOfPay.add(unlistedPaid);
+                }
+                sumOfDiscount = sumOfDiscount.add(entry.discount());
+                sumOfCredit = sumOfCredit.add(entry.credit());
                 BigDecimal rowBalance = headerTotal == null
                         ? BigDecimal.ZERO
                         : headerTotal.subtract(sumOfPay).subtract(sumOfDiscount).add(sumOfCredit);
@@ -381,12 +415,12 @@ public class BillingOnPayments2Action extends ActionSupport {
 
                 paymentRows.add(new BillingOnThirdPartyPaymentsViewModel.PaymentRow(
                         String.valueOf(pmt.getId()),
-                        String.valueOf(pmt.getTotal_payment()),
+                        String.valueOf(entry.paid()),
                         paymentTypeName,
                         pmt.getPaymentDateFormatted(),
-                        String.valueOf(pmt.getTotal_discount()),
-                        String.valueOf(pmt.getTotal_credit()),
-                        String.valueOf(pmt.getTotal_refund()),
+                        String.valueOf(entry.discount()),
+                        String.valueOf(entry.credit()),
+                        String.valueOf(entry.refund()),
                         rowBalSign + currency.format(rowBalance.abs())));
             }
         }
@@ -407,7 +441,39 @@ public class BillingOnPayments2Action extends ActionSupport {
                 .totalDisplay(totalDisplay)
                 .balanceDisplay(balanceDisplay)
                 .errors(errors == null ? java.util.Collections.emptyList() : errors)
+                .amountsUnconfirmed(amountsUnconfirmed)
                 .build();
+    }
+
+    /**
+     * What the payments listed with no amount add up to, as the page balance counts them:
+     * {@link BillingPaymentLedger#paid()} less the listed payments. Zero when the ledger
+     * confirmed every amount.
+     */
+    static BigDecimal unlistedPaid(BillingPaymentLedger ledger) {
+        BigDecimal listed = ledger.entries().stream()
+                .map(BillingPaymentLedger.Entry::paid)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return ledger.paid().subtract(listed);
+    }
+
+    /**
+     * The amounts the payment page shows. A payment OSCAR 19's correction page recorded has zero
+     * totals and its amount on a linked ext row, so the invoice's ledger supplies them.
+     */
+    private void setPaymentAmounts(BillingONPayment billPayment) {
+        BillingPaymentLedger.Entry entry = null;
+        Integer billingNo = billPayment.getBillingNo();
+        BillingONCHeader1 header = billingNo == null ? null : billingClaimDAO.find(billingNo);
+        if (header != null) {
+            entry = BillingPaymentLedger.of(header,
+                    billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo))
+                    .entry(billPayment.getId());
+        }
+        request.setAttribute("paymentAmountPaid", entry == null ? billPayment.getTotal_payment() : entry.paid());
+        request.setAttribute("paymentAmountDiscount", entry == null ? billPayment.getTotal_discount() : entry.discount());
+        request.setAttribute("paymentAmountCredit", entry == null ? billPayment.getTotal_credit() : entry.credit());
+        request.setAttribute("paymentAmountRefund", entry == null ? billPayment.getTotal_refund() : entry.refund());
     }
 
     record ParsedAmount(BigDecimal value, boolean unreadable) { }
@@ -669,6 +735,12 @@ public class BillingOnPayments2Action extends ActionSupport {
             logger.warn("deletePayment: invalid id parameter: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")), nfe);
             return "failure";
+        } catch (io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException refused) {
+            // A payment the service will not delete (an OSCAR 19 payment whose amount is not
+            // known): list the payments again with the reason, which names no patient data.
+            logger.warn("deletePayment: refused for paymentId {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")));
+            return listPayments(List.of(refused.getMessage()));
         } catch (io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentDeletionService.PaymentNotFoundException notFound) {
             // Distinct outcome — operator hit "delete" on a row that's
             // already gone (concurrent edit, or stale page). Render the
@@ -771,6 +843,7 @@ public class BillingOnPayments2Action extends ActionSupport {
             return "failure";
         }
         request.setAttribute("billPayment", billPayment);
+        setPaymentAmounts(billPayment);
         // Pre-resolve the human-readable payment-type name so the JSP body
         // (billingON3rdViewPayment.jsp) does not need to call
         // BillingPaymentTypeDao via SpringUtils.getBean inline.
