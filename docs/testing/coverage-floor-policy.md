@@ -1215,3 +1215,15 @@ skips. Lines (97.87%) and instructions (98.09%) are above the floors kept
 for it, and branches meet theirs. This measurement does not qualify the
 release coverage.
 [Measured evidence](../../scripts/coverage/evidence/1aa81c69397a7515465b8c57d94507a88560fea6470f9302e3c10955655985fd.json)
+
+`96b99b5607d` lets nurses see the E-Chart's history sections. Its one Java
+change is in `CaseManagementView2Action.listNotes`: a login that may not read
+a requested section now gets an empty 200 page, as in OSCAR 19, instead of a
+403. The 403 made the E-Chart print a load error in that box. The source was
+measured at `5761e1f8d1c` in a focused run of the 14 test classes that
+reference it: 474 cases, with no failures, errors or skips. The run executed
+every changed line, including the empty answer from both refusals: one for a
+requested issue code and one for a stored issue code. Lines, instructions and
+branches stay at 100%. `4195dc1f34f`, which followed, changes only a test.
+This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/49c278e9962e338605028bce8da456d1ceede0f80153701fc3bdd1c2b4300345.json)

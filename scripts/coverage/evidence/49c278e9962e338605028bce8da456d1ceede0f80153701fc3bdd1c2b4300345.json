@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a6437d6b441535fa54b39c55d51614c73cb0cc47",
+  "comparisonSha256": "c1dcbdf7aa0c0b173a22d5508bf01c0ebc2f272932b5030dc820e3f04edd6334",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "5761e1f8d1c160dfd80af70bcde86b18fe18164c",
+  "baselineSourceTree": "a6437d6b441535fa54b39c55d51614c73cb0cc47",
+  "baselineReportSha256": "742c09ca976c6bdee9aa8e81f95610b116921cd8792a8f0ed0355aac31f974be",
+  "baselineLane": "Focused run, not a complete release lane: the one Java source that commit 96b99b5607d changed, CaseManagementView2Action, whose listNotes now answers a chart history section the login may not read with an empty 200 page (OSCAR 19's answer) instead of a 403, so the E-Chart no longer prints a load error in that box. Measured on merge commit 5761e1f8d1c, run locally and not in CI. Production and test classes were compiled from 5761e1f8d1c after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming the 14 test classes that reference CaseManagementView2Action (OpenJDK 25 and Maven 3.9.11 on Ubuntu 24.04): 474 cases in the Surefire reports, no failures, errors or skips. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). The run executed the new empty-page answer from both refusals in listNotes: a requested issue code the login may not read, and a stored issue code whose spelling differs from the request. Only this source is recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 474,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "9911c99cd3b3bdc8c9e5c858a29310f42189dad06cf99f1ce62ce044f3611579",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "5761e1f8d1c160dfd80af70bcde86b18fe18164c",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "09512ab6f5b43954f8db2321672550560cb2c1df"
+    }
+  }
+}
