@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingOnTransactionDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingOnTransaction;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -307,6 +308,51 @@ class BillingCorrectionRecordServiceUnitTest {
         verifyNoInteractions(correctionPersister, billOnItemDao);
     }
 
+    // ---- unbillAppointmentClaims: the schedule's "-B" link -------------
+
+    private static BillingONCHeader1 headerWithIdAndStatus(int id, String status) throws Exception {
+        BillingONCHeader1 header = headerWithStatus(status);
+        java.lang.reflect.Field field = BillingONCHeader1.class.getDeclaredField("id");
+        field.setAccessible(true);
+        field.set(header, id);
+        return header;
+    }
+
+    @Test
+    void shouldLogWhichClaimBlockedTheUnbill_whenAnAppointmentClaimIsSettled() throws Exception {
+        when(cheader1Dao.findForUpdateByAppointmentNo(7)).thenReturn(
+                List.of(headerWithIdAndStatus(41, "O"), headerWithIdAndStatus(42, "S")));
+
+        BillingCorrectionRecordService.UnbillOutcome outcome;
+        List<String> messages;
+        try (LogCapture capture = LogCapture.forLogger(BillingCorrectionRecordService.class)) {
+            outcome = service.unbillAppointmentClaims(7, "999998");
+            messages = capture.messages();
+        }
+
+        assertThat(outcome).isEqualTo(BillingCorrectionRecordService.UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
+        assertThat(messages).anySatisfy(message -> assertThat(message)
+                .contains("Refused to unbill the claims of appointment 7")
+                .contains("claim 42 has stored status S"));
+        verifyNoInteractions(correctionPersister, billOnItemDao);
+    }
+
+    @Test
+    void shouldThrowSoTheEarlierDeletionsRollBack_whenALockedAppointmentClaimCannotBeUnbilled() throws Exception {
+        when(cheader1Dao.findForUpdateByAppointmentNo(7)).thenReturn(
+                List.of(headerWithIdAndStatus(41, "O"), headerWithIdAndStatus(42, "O")));
+        when(correctionPersister.updateBillingStatus("41", "D", "999998")).thenReturn(true);
+        when(correctionPersister.updateBillingStatus("42", "D", "999998")).thenReturn(false);
+        when(billOnItemDao.getBillingItemByCh1Id(anyInt())).thenReturn(Collections.emptyList());
+
+        // Claim 41 was already marked deleted; the exception makes the caller's transaction
+        // roll that back, so the appointment is not reopened with one of its claims live.
+        assertThatThrownBy(() -> service.unbillAppointmentClaims(7, "999998"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Could not unbill a claim of the appointment");
+        verify(correctionPersister).updateBillingStatus("41", "D", "999998");
+    }
+
     @Test
     void shouldReportNotFound_whenPersisterCannotUpdateTheClaim() {
         when(cheader1Dao.findForUpdate(42)).thenReturn(headerWithStatus("O"));
@@ -341,6 +387,28 @@ class BillingCorrectionRecordServiceUnitTest {
         assertThat(updated).isTrue();
         verify(correctionPersister).updateBillingClaimHeader(any(BillingClaimHeaderDto.class));
         verify(billOnTransDao).persist(any(BillingOnTransaction.class));
+    }
+
+    @Test
+    void shouldUpdateTheHeader_whenOnlyTheSiteChanges() {
+        BillingClaimHeaderDto header = baseHeader();
+        BillingProviderDto provider = new BillingProviderDto();
+        provider.setOhipNo("OHIP2");
+        provider.setRmaNo("RMA2");
+        when(lookupService.getProviderObj("111")).thenReturn(provider);
+        when(correctionPersister.updateBillingClaimHeader(any(BillingClaimHeaderDto.class))).thenReturn(true);
+        when(billOnTransDao.getUpdateCheader1TransTemplate(
+                any(BillingClaimHeaderDto.class), org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn(new BillingOnTransaction());
+
+        MockHttpServletRequest request = baseHeaderRequest();
+        request.setParameter("site", "SITE2");
+
+        assertThat(service.updateBillingClaimHeader(header, request)).isTrue();
+
+        ArgumentCaptor<BillingClaimHeaderDto> captor = ArgumentCaptor.forClass(BillingClaimHeaderDto.class);
+        verify(correctionPersister).updateBillingClaimHeader(captor.capture());
+        assertThat(captor.getValue().getClinic()).isEqualTo("SITE2");
     }
 
     @Test

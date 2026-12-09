@@ -554,6 +554,75 @@ class OhipClaimFileServiceUnitTest {
         verify(cheaderDao, never()).find(12345679);
     }
 
+    @Test
+    void shouldLeaveClaimOutAndShowWhyInThePreview_whenARealFileHoldsAClaimWithNoItemToSend() throws Exception {
+        // The same rule on the real (non-simulation) run, whose preview prints each claim's
+        // problem in its own row instead of a summary at the end.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        stubClaimWithoutItemsBesideClaim12345678(loggedInInfo);
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"O"}, false, "P", false);
+
+        assertThat(service.getValue())
+                .doesNotContain("12345679")
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEE0001000000001");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='11'><font color='red'>The billing no:12345679 has no service item");
+    }
+
+    @Test
+    void shouldLeaveClaimOutOfTheSiteFile_whenItHasNoItemToSend() throws Exception {
+        // The site-grouped file follows the same rule as the per-provider file.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        stubClaimWithoutItemsBesideClaim12345678(loggedInInfo);
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue())
+                .doesNotContain("12345679")
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEE0001000000001");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getOhipRecord()).isEqualTo("1");
+        assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='9'><font color='red'>The billing no:12345679 has no service item");
+    }
+
+    /** Claim 12345679, every item of it deleted or settled, listed before claim 12345678 and its one item. */
+    private void stubClaimWithoutItemsBesideClaim12345678(LoggedInInfo loggedInInfo) throws Exception {
+        BillingONCHeader1 withoutItems = hcpHeader();
+        setEntityId(withoutItems, 12345679);
+        BillingONCHeader1 withItem = hcpHeader();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(withoutItems, withItem));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679, 12345678)))
+                .thenReturn(List.of(hcpItem()));
+    }
+
+    /** A batch header whose fields all have the lengths the batch header record needs. */
+    private static io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto completeBatchHeader() {
+        var batch = new io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto();
+        batch.setId("42");
+        batch.setTranscId("HE");
+        batch.setRecId("B");
+        batch.setSpecId("V03");
+        batch.setMohOffice("P");
+        batch.setBatchId("202604300001");
+        batch.setGroupNum("0000");
+        batch.setProviderRegNum("123456");
+        batch.setSpecialty("00");
+        return batch;
+    }
+
 
     @Test
     void shouldWriteIndependentClaimWithoutPatientFields_whenFileAlsoHoldsAPatientClaim() throws Exception {

@@ -497,6 +497,29 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         assertThat(header.getStatus()).isEqualTo("P");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Save & Print Invoice", "Settle & Print Invoice", "Save", "Save & Add Another Bill"})
+    void shouldRecordTheTypedPaymentOnTheHeader_whenALegacySaveButtonIsPosted(String submit) {
+        // Posts that name the save in "submit" and send no billingAction still count.
+        MockHttpServletRequest request = standardBillingRequest("PAT", submit);
+        request.setParameter("total_payment", "40.00");
+        request.setParameter("totalItem", "1");
+        request.setParameter("xserviceCode_0", "_OMA_A007");
+        request.setParameter("percCodeSubtotal_0", "100.00");
+        request.setParameter("xserviceUnit_0", "1");
+
+        BillingClaimHeaderDto header = (BillingClaimHeaderDto) service.getBillingClaimObj(request).get(0);
+
+        assertThat(header.getPaid()).isEqualTo("40.00");
+    }
+
+    @Test
+    void shouldLockTheAppointmentThroughTheLookupService_whenAskedToLockIt() {
+        service.lockAppointment("77");
+
+        verify(mockLookupService).lockAppointment("77");
+    }
+
     @Test
     void shouldBuildBonClaim_withoutPatientIdentityFields() {
         MockHttpServletRequest request = standardBillingRequest("BON", "Save");
