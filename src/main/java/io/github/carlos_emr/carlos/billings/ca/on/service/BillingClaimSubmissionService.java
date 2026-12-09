@@ -26,8 +26,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import java.util.Map;
 import java.util.ArrayList;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -67,14 +67,11 @@ public class BillingClaimSubmissionService {
     private static final String DISCOUNT_PARAMETER = "discount";
     private static final String TOTAL_PAYMENT_PARAMETER = "total_payment";
     /**
-     * Review-page actions that save the upfront payment typed on the review page
-     * as the invoice's paid total. OSCAR 19 keyed this on the clicked button's
-     * label ({@code submit=Save}, ...); the review page now names the action in
-     * {@code billingAction}, and its buttons post no {@code submit} (the only
-     * {@code submit} that arrives is the bill page's echoed "Next"). Settle &amp; Print
-     * derives the paid total from the items instead ({@code settlePrivateInvoice}).
+     * Review-page saves ({@code billingAction}) whose header records the payment typed on the
+     * page, the amount its payment row records. Settle & Print derives its own paid amount from
+     * the items ({@code settlePrivateInvoice}).
      */
-    private static final Set<String> UPFRONT_PAYMENT_ACTIONS = Set.of("SAVE", "SAVE_ADD_ANOTHER", "SAVE_PRINT");
+    private static final Set<String> PAYMENT_RECORDING_ACTIONS = Set.of("SAVE", "SAVE_ADD_ANOTHER", "SAVE_PRINT");
     private static final String TOTAL_DISCOUNT_PARAMETER = "total_discount";
     private static final String TOTAL_PARAMETER = "total";
 
@@ -317,6 +314,18 @@ public class BillingClaimSubmissionService {
         return lookupService.updateApptStatus(apptNo, status, userNo);
     }
 
+    /**
+     * Locks appointment {@code apptNo}'s row for the caller's transaction, before a claim for it
+     * is saved; see {@link BillingOnLookupService#lockAppointment(String)}.
+     *
+     * @param apptNo the appointment number
+     */
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockAppointment(String apptNo) {
+        lookupService.lockAppointment(apptNo);
+    }
+
     // get appt status
     public String getApptStatus(String apptNo) {
         return lookupService.getApptStatus(apptNo);
@@ -442,14 +451,20 @@ public class BillingClaimSubmissionService {
         claim1Header = claim1Header.withUpdateDateTime(UtilDateUtilities.getToday("yyyy-MM-dd HH:mm:ss"));
         claim1Header = claim1Header.withTotal(val.getParameter(TOTAL_PARAMETER));
         String submit = getDefaultSpace(val.getParameter("submit"));
+        // Set.of(...).contains(null) throws, and billingAction is absent outside the review page.
+        String billingAction = getDefaultSpace(val.getParameter("billingAction"));
         String paid = "";
         if (submit.equalsIgnoreCase("Settle")) {
             paid = val.getParameter(TOTAL_PARAMETER);
-        } else if (UPFRONT_PAYMENT_ACTIONS.contains(getDefaultSpace(val.getParameter("billingAction")))
+        } else if (PAYMENT_RECORDING_ACTIONS.contains(billingAction)
                 || submit.equalsIgnoreCase("Save & Print Invoice")
                 || submit.equalsIgnoreCase("Settle & Print Invoice")
                 || submit.equalsIgnoreCase("Save")
                 || submit.equalsIgnoreCase("Save & Add Another Bill")) {
+            // The review page names the save in billingAction. Its "submit" parameter is page 1's
+            // "Next" button echoed back, so the button labels alone never matched from the page,
+            // and a private bill saved with a payment stored paid 0.00 on its header while its
+            // payment row held the amount (issue #7028).
             paid = val.getParameter(TOTAL_PAYMENT_PARAMETER);
         }
         claim1Header = claim1Header.withPaid(paid);

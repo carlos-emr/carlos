@@ -30,6 +30,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -51,6 +52,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingOnItemPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -63,6 +65,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyP
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 /**
@@ -73,6 +77,13 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * {@code BillingMoney} and rejects
  * the request as a JSON {@code {"ret":1,"reason":...}} body if any value
  * is malformed. Requires {@code _billing w}.
+ *
+ * <p>A save is accepted once per rendering of the payments window (issue #4225):
+ * {@code listPayments} issues a {@link FormSubmissionGuard.Scope#BILLING_ON_PAYMENT}
+ * token bound to the invoice, and {@code savePayment} claims it, so a double click, a
+ * repeat after a lost response, or Save followed by Save &amp; settle on the same page
+ * records the payment once. A repeat of a saved rendering is answered {@code {"ret":0}}
+ * without writing; the window reloads after every answer, which issues a fresh token.</p>
  *
  * <p>Split candidate per the one-method-per-action convention; carved out
  * later because the JSP serializes a variable-width "items" list and the
@@ -95,8 +106,8 @@ public class BillingOnPayments2Action extends ActionSupport {
     private BillingOnTransactionDao billingOnTransactionDao;
     private BillingPaymentSaveService billingPaymentSaveService;
     private BillingPaymentDeletionService billingPaymentDeletionService;
+    private PlatformTransactionManager transactionManager;
 
-    
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     public BillingOnPayments2Action() {
@@ -110,7 +121,8 @@ public class BillingOnPayments2Action extends ActionSupport {
                 SpringUtils.getBean(BillingOnItemPaymentDao.class),
                 SpringUtils.getBean(BillingOnTransactionDao.class),
                 SpringUtils.getBean(BillingPaymentSaveService.class),
-                SpringUtils.getBean(BillingPaymentDeletionService.class));
+                SpringUtils.getBean(BillingPaymentDeletionService.class),
+                SpringUtils.getBean(PlatformTransactionManager.class));
     }
 
     BillingOnPayments2Action(SecurityInfoManager securityInfoManager,
@@ -122,7 +134,8 @@ public class BillingOnPayments2Action extends ActionSupport {
                              BillingOnItemPaymentDao billingOnItemPaymentDao,
                              BillingOnTransactionDao billingOnTransactionDao,
                              BillingPaymentSaveService billingPaymentSaveService,
-                             BillingPaymentDeletionService billingPaymentDeletionService) {
+                             BillingPaymentDeletionService billingPaymentDeletionService,
+                             PlatformTransactionManager transactionManager) {
         this.securityInfoManager = securityInfoManager;
         this.billingONItemDao = billingONItemDao;
         this.billingONPaymentDao = billingONPaymentDao;
@@ -133,6 +146,7 @@ public class BillingOnPayments2Action extends ActionSupport {
         this.billingOnTransactionDao = billingOnTransactionDao;
         this.billingPaymentSaveService = billingPaymentSaveService;
         this.billingPaymentDeletionService = billingPaymentDeletionService;
+        this.transactionManager = transactionManager;
     }
 
     public String execute() throws Exception {
@@ -272,6 +286,8 @@ public class BillingOnPayments2Action extends ActionSupport {
 
         request.setAttribute("paymentsViewModel",
                 buildPaymentsViewModel(billingNo, itemDataList, paymentLists, total, balance, java.util.Collections.emptyList()));
+        request.setAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.BILLING_ON_PAYMENT, String.valueOf(billingNo)));
 
         return SUCCESS;
     }
@@ -443,6 +459,37 @@ public class BillingOnPayments2Action extends ActionSupport {
         } catch (NumberFormatException e) {
             return writeRejectionJson("Missing or non-numeric 'billingNo' parameter; payment not saved");
         }
+
+        // One save per rendering of the window. A page rendered before the token existed
+        // presents none (ABSENT) and keeps the unguarded behaviour.
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.BILLING_ON_PAYMENT,
+                String.valueOf(billNo), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case PROCEED, ABSENT -> { }
+            case ALREADY_SAVED -> {
+                // The first submission of this rendering saved: end as it did, writing nothing.
+                ObjectNode repeat = objectMapper.createObjectNode();
+                repeat.put("ret", 0);
+                return writeJsonResponse(repeat, "savePayment repeat JSON response");
+            }
+            default -> {
+                return writeRejectionJson(ResourceBundle.getBundle("oscarResources", request.getLocale())
+                        .getString(FormSubmissionGuard.messageKey(attempt.verdict())));
+            }
+        }
+        // A rejection below writes nothing and frees the token, so the corrected form can be sent again.
+        try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+            return recordPayment(claim, paymentdate, itemSize, billNo);
+        }
+    }
+
+    /**
+     * Validates the posted lines and records them (or only the status change) for invoice
+     * {@code billNo}, telling {@code claim} (null for a submission without a token) when storage
+     * starts and what was saved.
+     */
+    private String recordPayment(FormSubmissionGuard.Claim claim, Date paymentdate, int itemSize, int billNo) {
         String curProviderNo = (String) request.getSession().getAttribute("user");
         String paymentTypeId = request.getParameter("paymentType");
         int paymentTypeIdInt;
@@ -541,7 +588,8 @@ public class BillingOnPayments2Action extends ActionSupport {
             // the status change. Delegate to the transactional service so the
             // parent invoice row is locked before the header aggregate changes.
             if (statusChanges) {
-                billingPaymentSaveService.updateStatusOnly(billNo, status);
+                inTransaction(claim, () -> billingPaymentSaveService.updateStatusOnly(billNo, status));
+                if (claim != null) claim.saved(String.valueOf(billNo));
                 ret.put("ret", 0);
             } else {
                 ret.put("ret", 1);
@@ -561,14 +609,28 @@ public class BillingOnPayments2Action extends ActionSupport {
                 statusChanges ? status : null,
                 lines);
         try {
-            billingPaymentSaveService.saveThirdPartyPayment(cmd);
+            inTransaction(claim, () -> billingPaymentSaveService.saveThirdPartyPayment(cmd));
         } catch (io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException e) {
+            // The transaction rolled back, so the claim frees the token for a corrected retry.
             logger.warn("savePayment rejected: {}", e.getMessage());
             return writeRejectionJson(e.getMessage());
         }
+        if (claim != null) claim.saved(String.valueOf(billNo));
 
         ret.put("ret", 0);
         return writeJsonResponse(ret, "savePayment success JSON response");
+    }
+
+    /**
+     * Runs {@code write} in a transaction the claim can observe: the claim learns whether it
+     * committed (a repeat is then answered without writing) or rolled back (the token is freed).
+     * The payment services join this transaction.
+     */
+    private void inTransaction(FormSubmissionGuard.Claim claim, Runnable write) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            if (claim != null) claim.storageStarted();
+            write.run();
+        });
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.

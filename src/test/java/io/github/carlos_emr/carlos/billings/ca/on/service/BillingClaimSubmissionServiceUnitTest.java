@@ -174,23 +174,6 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         assertThat(submission.items()).extracting(BillingClaimItemDto::getPaid).containsExactly("0.00", "0.00");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"SAVE", "SAVE_ADD_ANOTHER", "SAVE_PRINT"})
-    void shouldRecordUpfrontPaymentAsPaid_whenReviewActionSaves(String billingAction) {
-        // The review page posts billingAction; the only "submit" that arrives is the
-        // bill page's echoed Next button, which names no save action (#6935).
-        MockHttpServletRequest request = standardBillingRequest("PAT", "Next");
-        request.setParameter("billingAction", billingAction);
-        request.setParameter("total_payment", "25.00");
-        request.setParameter("totalItem", "0");
-
-        ArrayList claim = service.getBillingClaimObj(request);
-
-        BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
-        assertThat(header.getPaid()).isEqualTo("25.00");
-        assertThat(header.getStatus()).isEqualTo("P");
-    }
-
     @Test
     void shouldLeavePaidBlank_whenNoSaveActionIsPosted() {
         MockHttpServletRequest request = standardBillingRequest("PAT", "Next");
@@ -504,6 +487,48 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         assertThat(header.getStatus()).isEqualTo("S");
         assertThat(items).singleElement()
                 .satisfies(item -> assertThat(item.getStatus()).isEqualTo("P"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SAVE", "SAVE_ADD_ANOTHER", "SAVE_PRINT"})
+    void shouldRecordTheTypedPaymentOnTheHeader_whenTheReviewPageSavesAPrivateBill(String billingAction) {
+        // As the review page posts it: page 1's "Next" button echoed back as submit, the save
+        // itself in billingAction, and the payment typed on the review page in total_payment.
+        MockHttpServletRequest request = standardBillingRequest("PAT", "Next");
+        request.setParameter("billingAction", billingAction);
+        request.setParameter("total_payment", "40.00");
+        request.setParameter("totalItem", "1");
+        request.setParameter("xserviceCode_0", "_OMA_A007");
+        request.setParameter("percCodeSubtotal_0", "100.00");
+        request.setParameter("xserviceUnit_0", "1");
+
+        BillingClaimHeaderDto header = (BillingClaimHeaderDto) service.getBillingClaimObj(request).get(0);
+
+        assertThat(header.getPaid()).isEqualTo("40.00");
+        assertThat(header.getStatus()).isEqualTo("P");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Save & Print Invoice", "Settle & Print Invoice", "Save", "Save & Add Another Bill"})
+    void shouldRecordTheTypedPaymentOnTheHeader_whenALegacySaveButtonIsPosted(String submit) {
+        // Posts that name the save in "submit" and send no billingAction still count.
+        MockHttpServletRequest request = standardBillingRequest("PAT", submit);
+        request.setParameter("total_payment", "40.00");
+        request.setParameter("totalItem", "1");
+        request.setParameter("xserviceCode_0", "_OMA_A007");
+        request.setParameter("percCodeSubtotal_0", "100.00");
+        request.setParameter("xserviceUnit_0", "1");
+
+        BillingClaimHeaderDto header = (BillingClaimHeaderDto) service.getBillingClaimObj(request).get(0);
+
+        assertThat(header.getPaid()).isEqualTo("40.00");
+    }
+
+    @Test
+    void shouldLockTheAppointmentThroughTheLookupService_whenAskedToLockIt() {
+        service.lockAppointment("77");
+
+        verify(mockLookupService).lockAppointment("77");
     }
 
     @Test
