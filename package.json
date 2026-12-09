@@ -454,6 +454,7 @@
     "test:admin-lookup-lists-playwright": "node scripts/admin-lookup-lists-playwright-checks.js",
     "test:reference-data-cache-playwright": "node scripts/reference-data-cache-playwright-checks.js",
     "test:facility-disable-browser": "node --test scripts/facility-disable-browser-checks.js",
+    "test:pending-docs-fragment-scripts-browser": "node --test scripts/pending-docs-fragment-scripts-browser-checks.js",
     "test:admin-facility-messages-playwright": "node scripts/admin-facility-messages-playwright-checks.js",
     "test:admin-update-demographic-provider-playwright": "node scripts/admin-update-demographic-provider-playwright-checks.js",
     "test:dx-registry-quicklist-playwright": "node scripts/dx-registry-quicklist-playwright-checks.js",
