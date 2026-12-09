@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.clinical.summary;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -313,6 +314,8 @@ public final class DocumentSummaryService {
         return null;
     }
 
+    // FindSecBugs IMPROPER_UNICODE: NFKC and Locale.ROOT lower-casing of generated text and its source before comparing their words; not a security or authorization decision.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFKC and Locale.ROOT lower-casing applied the same way to the generated text and its source before their words are compared; the clinician reviews the output, and it is not a security or authorization decision")
     private static Set<String> allWords(String value) {
         var result = new HashSet<String>();
         var matcher = WORD.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT));
@@ -332,6 +335,8 @@ public final class DocumentSummaryService {
         return words(left).stream().anyMatch(words::contains);
     }
 
+    // FindSecBugs IMPROPER_UNICODE: NFKC and Locale.ROOT lower-casing of generated text and its source before comparing their words; not a security or authorization decision.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFKC and Locale.ROOT lower-casing applied the same way to the generated text and its source before their words are compared; the clinician reviews the output, and it is not a security or authorization decision")
     private static Set<String> words(String value) {
         var result = new HashSet<String>();
         var matcher = WORD.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT));
@@ -342,6 +347,8 @@ public final class DocumentSummaryService {
         return result;
     }
 
+    // FindSecBugs IMPROPER_UNICODE: NFKC and Locale.ROOT lower-casing of generated text and its source before comparing them; not a security or authorization decision.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFKC and Locale.ROOT lower-casing applied the same way to the generated text and its source before they are compared; the clinician reviews the output, and it is not a security or authorization decision")
     private static String normalize(String value) {
         return Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT)
                 .replaceAll("[^\\p{L}\\p{N}]+", " ").strip();

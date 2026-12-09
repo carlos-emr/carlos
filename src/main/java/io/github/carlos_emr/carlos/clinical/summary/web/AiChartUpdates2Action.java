@@ -31,10 +31,14 @@ import io.github.carlos_emr.carlos.clinical.summary.ReviewedChartUpdateService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RequestNegotiation;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -43,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.web.util.WebUtils;
 
 /** Explicit generation and per-item approval. The session owns all proposal identity and evidence. */
 public final class AiChartUpdates2Action extends ActionSupport {
@@ -94,7 +99,9 @@ public final class AiChartUpdates2Action extends ActionSupport {
         if (session == null) throw new SecurityException("missing required sec object (_edoc)");
         // The document list checks this same authorized read boundary before navigating.
         // It receives no source/chart text and never generates proposals or changes review state.
-        if (view && "application/json".equals(request.getHeader("Accept"))) {
+        // The Accept header only picks the representation (this JSON answer or the page); both are reached through the same
+        // context.load() authorization below, so a forged header can change the format of what the caller may read, never what.
+        if (view && RequestNegotiation.acceptsJson(request)) {
             Map<String, Object> availability = new LinkedHashMap<>();
             try {
                 context.load(user, document);
@@ -104,10 +111,7 @@ public final class AiChartUpdates2Action extends ActionSupport {
                 availability.put("message", unavailable.getMessage());
                 availability.put("originalAvailable", !(unavailable instanceof ChartUpdateContext.OriginalDocumentMissingException));
             }
-            response.setContentType("application/json");
-            response.setCharacterEncoding("UTF-8");
-            response.setHeader("X-Content-Type-Options", "nosniff");
-            response.getWriter().write(new ObjectMapper().writeValueAsString(availability));
+            writeAvailability(response, availability);
             return NONE;
         }
         try {
@@ -121,7 +125,7 @@ public final class AiChartUpdates2Action extends ActionSupport {
                 if (!snapshot.fingerprint().equals(after.fingerprint())) {
                     throw new IllegalStateException("The source or chart changed during generation. Generate proposals again.");
                 }
-                synchronized (session) {
+                synchronized (sessionLock(session)) {
                     session.setAttribute(ChartUpdateReview.SESSION_KEY,
                             new ChartUpdateReview(user.getLoggedInProviderNo(), after, proposals, engine.displayName(),
                                     providers.getActiveProviders().stream().anyMatch(provider ->
@@ -129,8 +133,8 @@ public final class AiChartUpdates2Action extends ActionSupport {
                                             ? user.getLoggedInProviderNo() : ""));
                 }
             }
-            synchronized (session) {
-                ChartUpdateReview review = (ChartUpdateReview) session.getAttribute(ChartUpdateReview.SESSION_KEY);
+            synchronized (sessionLock(session)) {
+                ChartUpdateReview review = ChartUpdateReview.current(session.getAttribute(ChartUpdateReview.SESSION_KEY));
                 // The suggestion just saved or dismissed: the review reopens after it.
                 String reviewed = "";
                 if (!view && !"generate".equals(operation)) {
@@ -175,9 +179,9 @@ public final class AiChartUpdates2Action extends ActionSupport {
             // The refused suggestion stays on screen. Only compared with the rendered keys, never trusted.
             request.setAttribute("chartUpdateCurrent", request.getParameter("proposalKey"));
             try {
-                synchronized (session) {
+                synchronized (sessionLock(session)) {
                     render(request, user, context.load(user, document),
-                            (ChartUpdateReview) session.getAttribute(ChartUpdateReview.SESSION_KEY));
+                            ChartUpdateReview.current(session.getAttribute(ChartUpdateReview.SESSION_KEY)));
                 }
             } catch (IllegalStateException unavailable) {
                 request.setAttribute("chartUpdateError", unavailable.getMessage());
@@ -255,6 +259,26 @@ public final class AiChartUpdates2Action extends ActionSupport {
                     single(request, prefix + "dueDate"), single(request, prefix + "assignee"), destination));
         }
         drafts.forEach(review::remember);
+    }
+
+    /**
+     * The lock for one user's session: Spring's session mutex, the one object every request of the session shares. The
+     * container may hand out different wrapper objects for the same session, so locking the session object itself does not
+     * exclude another request.
+     */
+    private static Object sessionLock(HttpSession session) {
+        return WebUtils.getSessionMutex(session);
+    }
+
+    // The value written is a map of booleans and the exception messages ChartUpdateContext raises, which are fixed sentences
+    // (no document, chart or request text), serialized by Jackson into a JSON string. The response is application/json with
+    // nosniff, so a browser never parses it as HTML.
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "JSON from Jackson over booleans and fixed sentences; served as application/json with nosniff, never as HTML")
+    private static void writeAvailability(HttpServletResponse response, Map<String, Object> availability) throws IOException {
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.getWriter().write(new ObjectMapper().writeValueAsString(availability));
     }
 
     private static String single(HttpServletRequest request, String name) {

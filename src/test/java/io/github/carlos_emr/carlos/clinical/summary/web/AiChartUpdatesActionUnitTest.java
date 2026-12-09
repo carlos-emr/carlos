@@ -114,6 +114,50 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(generator, writer);
     }
 
+    /** The Accept header only chooses the representation; the same authorization runs for either one. */
+    @Test void shouldAnswerAsJson_whenTheAcceptHeaderListsJsonAmongOtherTypes() throws Exception {
+        request.setMethod("GET");
+        request.addHeader("Accept", "text/html;q=0.8, application/json;q=0.9, */*;q=0.1");
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(response.getContentAsString()).isEqualTo("{\"available\":true}");
+        verify(context, times(1)).load(user, 42);
+    }
+
+    @Test void shouldRenderThePage_whenTheAcceptHeaderDoesNotAskForJson() throws Exception {
+        request.setMethod("GET");
+        request.addHeader("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8");
+        assertThat(action.execute()).isEqualTo("success");
+        assertThat(request.getAttribute("chartUpdateSource")).isEqualTo(snapshot.source());
+    }
+
+    /**
+     * A container that stores sessions serializes every attribute. The review holds chart and document text, so what it writes
+     * is an empty marker; read back, the marker is "no current review" and the action asks for the proposals again instead of
+     * failing on a cast.
+     */
+    @Test void shouldWriteNoChartText_andReadARestoredSessionAsNoReview() throws Exception {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var out = new java.io.ObjectOutputStream(bytes)) {
+            out.writeObject(review);
+        }
+        String written = new String(bytes.toByteArray(), java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertThat(written).doesNotContain("Review symptoms.", "Synthetic patient", review.getToken(), "101");
+        Object restored;
+        try (var in = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()))) {
+            restored = in.readObject();
+        }
+        assertThat(restored).isNotInstanceOf(ChartUpdateReview.class);
+        assertThat(ChartUpdateReview.current(restored)).isNull();
+        assertThat(ChartUpdateReview.current(null)).isNull();
+        assertThat(ChartUpdateReview.current(review)).isSameAs(review);
+
+        request.getSession().setAttribute(ChartUpdateReview.SESSION_KEY, restored);
+        request.setMethod("POST");
+        assertThat(action.dismiss()).isEqualTo("success");
+        assertThat(request.getAttribute("chartUpdateError")).isEqualTo("Generate proposals before reviewing an update.");
+        verifyNoInteractions(writer, generator);
+    }
+
     @Test void shouldHideOriginal_whenTheSourceFileIsMissing() throws Exception {
         request.setMethod("GET");
         request.addHeader("Accept", "application/json");

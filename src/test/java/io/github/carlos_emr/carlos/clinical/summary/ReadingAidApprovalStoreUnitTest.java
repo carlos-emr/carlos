@@ -123,6 +123,32 @@ class ReadingAidApprovalStoreUnitTest {
         }
     }
 
+    /**
+     * The constant-time comparison answers exactly as {@code equals} did for every shape of near miss (first, middle and last
+     * character, a prefix, an extension, a missing value), so the SpotBugs UNSAFE_HASH_EQUALS finding is closed without a
+     * change in what a send accepts. Timing itself is not asserted: a wall-clock assertion would be flaky, and
+     * {@code MessageDigest.isEqual} is the JDK's documented constant-time comparison.
+     */
+    @Test
+    void shouldAcceptADigestOnlyWhenEveryCharacterAndTheLengthMatch_forEveryShapeOfNearMiss() {
+        String digest = "0123456789abcdef".repeat(4);
+        assertThat(ReadingAidApprovalStore.sameDigest(digest, digest)).isTrue();
+        assertThat(ReadingAidApprovalStore.sameDigest(digest, new String(digest.toCharArray()))).isTrue();
+        assertThat(ReadingAidApprovalStore.sameDigest("1" + digest.substring(1), digest)).isFalse();
+        assertThat(ReadingAidApprovalStore.sameDigest(digest.substring(0, 31) + "x" + digest.substring(32), digest)).isFalse();
+        assertThat(ReadingAidApprovalStore.sameDigest(digest.substring(0, 63) + "0", digest)).isFalse();
+        assertThat(ReadingAidApprovalStore.sameDigest(digest.substring(0, 63), digest)).isFalse();
+        assertThat(ReadingAidApprovalStore.sameDigest(digest + "0", digest)).isFalse();
+        assertThat(ReadingAidApprovalStore.sameDigest("", digest)).isFalse();
+        assertThat(ReadingAidApprovalStore.sameDigest(null, digest)).isFalse();
+        assertThat(ReadingAidApprovalStore.sameDigest(digest, null)).isFalse();
+        assertThat(ReadingAidApprovalStore.sameDigest(null, null)).isFalse();
+        String precomposed = new String(new char[] {'v', (char) 0xE9, '-', '1'});
+        String decomposed = new String(new char[] {'v', 'e', (char) 0x301, '-', '1'});
+        assertThat(ReadingAidApprovalStore.sameDigest(precomposed, precomposed)).isTrue();
+        assertThat(ReadingAidApprovalStore.sameDigest(precomposed, decomposed)).isFalse();
+    }
+
     @Test
     void theEntityColumnsAreExactlyTheMigrationsColumns() throws Exception {
         String sql = Files.readString(Path.of("database", "mysql", "migration", "common", "V1.0.89__reading_aid_approval.sql"));

@@ -178,8 +178,11 @@ public final class ChartUpdateProposals {
         private static final java.util.regex.Pattern END_ABBREVIATION = java.util.regex.Pattern.compile("\\b(?:Dr|Mr|Mrs|Ms|Prof|St)\\.(?:\\s+[A-Z]\\.)*+$");
         private static final java.util.regex.Pattern ABBREVIATION = java.util.regex.Pattern.compile("\\b(?:Dr|Mr|Mrs|Ms|Prof|St|[A-Z]|[0-9]+)\\.$");
         private static final java.util.regex.Pattern PREFIX_QUALIFIER = java.util.regex.Pattern.compile("(?i)\\b(?:no|not|denies|without|if|unless|pending)\\b");
+        // Applied with lookingAt() at one position, never find(). Every repetition is possessive: what follows each (a
+        // dash or a full stop or bracket, then a letter) can never start with the character being repeated, so giving
+        // characters back could not make a match and a long run of digits or blanks costs one pass, not a backtrack per character.
         private static final java.util.regex.Pattern SUFFIX_QUALIFIER = java.util.regex.Pattern.compile(
-                "(?i)(?:[-*•][ \\t]*|[0-9]+[.)][ \\t]+)?(?:ruled out|not confirmed|resolved|cancelled|if\\b|unless\\b|when\\b)");
+                "(?i)(?:[-*•][ \\t]*+|[0-9]++[.)][ \\t]++)?+(?:ruled out|not confirmed|resolved|cancelled|if\\b|unless\\b|when\\b)");
         private final String source;
         private final int[] lineStart, clauseStart, previousText, nextText;
 

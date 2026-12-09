@@ -50,7 +50,9 @@
         /\b(?:up|down|more|less|fewer|greater|better|low|off|held|add|added|adding|mieux|pire|hausse|baisse)\b/,
         /\b(?:left|right|bilateral|bilat|l|r|lt|rt|lhs|rhs|unilateral|ipsilateral|contralateral|gauche|droite?)\b/,
         /\b(?:patient|pt|partner|spouse|husband|wife|boyfriend|girlfriend|friend|carer|caregiver|colleague|stranger|neighbou?r|nurse|staff|doctor|physician|child|children|son|daughter|mother|father|brother|sister|parents?|aunt|uncle|cousin|grand\w*)\b/,
-        /[^\p{L}0-9\s!-~≤≥±‘’“”]|[#~^]|\+(?!\d)|(?<![\p{L}\d])-(?!\d)|-(?![\p{L}\d])|[<>≤≥](?!=?\s*[+-]?\d)/u,
+        // Any character that is not a letter, a space, ASCII punctuation or a digit (!-~ already contains 0-9) nor one of the
+        // plain symbols and quotes listed: a stray mark that means the two texts are not the same.
+        /[^\p{L}\s!-~≤≥±‘’“”]|[#~^]|\+(?!\d)|(?<![\p{L}\d])-(?!\d)|-(?![\p{L}\d])|[<>≤≥](?!=?\s*[+-]?\d)/u,
     ];
     const timeUnit = /^(?:day|week|month|year)$/;
     const isNumber = word => /^[+-]?\d/.test(word);

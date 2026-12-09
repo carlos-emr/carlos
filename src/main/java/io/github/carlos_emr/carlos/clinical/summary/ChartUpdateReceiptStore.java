@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.clinical.summary;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.model.ChartUpdateReceipt;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
@@ -78,6 +79,8 @@ public class ChartUpdateReceiptStore {
         for (String table : tables) requireInnoDb(table);
         if (history && legacyChart) requireInnoDb("eChart");
     }
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of the engine name the database reports; a configuration check, not a security or authorization decision.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of the storage engine name information_schema returns; a configuration check, not a security or authorization decision")
     private void requireInnoDb(String table) {
         var engines = entityManager.createNativeQuery("SELECT ENGINE FROM information_schema.TABLES "
                 + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :tableName", String.class)
