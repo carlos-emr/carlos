@@ -246,8 +246,14 @@
                     String ip = request.getRemoteAddr();
                     LogAction.addLog(curUser_no, LogConst.ADD, "adminAddUser", proId, ip);
 
+                    // File the bill centre under the number the provider was saved with, never the
+                    // posted one: with AUTO_GENERATE_PROVIDER_NO the form posts the placeholder "-new-"
+                    // and the number is assigned above, so the posted value keyed the row to "-new-"
+                    // and the next auto-numbered add failed on that primary key after the provider
+                    // had been saved. The number is new (providerExists was false), so a bill-centre
+                    // row already under it is an orphan of a deleted provider: replace it, do not fail.
                     ProviderBillCenter billCenter = new ProviderBillCenter();
-                    billCenter.addBillCenter(request.getParameter("provider_no"), request.getParameter("billcenter"));
+                    billCenter.updateBillCenter(p.getProviderNo(), request.getParameter("billcenter"));
 
         %>
         <h1><fmt:message key="admin.provideraddrecord.msgAdditionSuccess"/>

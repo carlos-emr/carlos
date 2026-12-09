@@ -135,6 +135,10 @@ Ontario, Canada
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (Polish: kliknij przycisk "szukaj"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="Appointment.msgFillNameField" var="fillNameFieldMessage"/>
 <fmt:message key="Appointment.textTooLong" var="appointmentTextTooLong"/>
 <fmt:message key="Appointment.textInvalidUnicode" var="appointmentTextInvalidUnicode"/>
 <fmt:message key="Appointment.formName" var="appointmentTextName"/>
@@ -369,7 +373,7 @@ Ontario, Canada
                 obj.blur();
                 document.ADDAPPT.keyword.focus();
                 document.ADDAPPT.keyword.select();
-                showJSAlert("<fmt:message key="Appointment.msgFillNameField"/>");
+                showJSAlert("${carlos:forJavaScript(fillNameFieldMessage)}");
             }
 
             function checkTypeNum(typeIn) {
