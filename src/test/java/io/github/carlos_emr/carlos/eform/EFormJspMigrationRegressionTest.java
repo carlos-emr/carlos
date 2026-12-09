@@ -565,6 +565,42 @@ class EFormJspMigrationRegressionTest {
         }
     }
 
+    @Test
+    @DisplayName("eForm host pages should load the jQuery compatibility script directly after jQuery")
+    void shouldLoadJqueryCompatDirectlyAfterJquery_onEformHostPages() throws IOException {
+        // jquery-compat.js restores the jQuery 1.x APIs legacy eForm scripts call, and does
+        // nothing at all when it runs before jQuery is defined. addHeadJavascript PREPENDS, so on
+        // the new-form page, where it was registered after jQuery, it was emitted before it: a
+        // silent no-op. The saved-form page did not load it at all.
+        for (Path hostPage : List.of(
+                Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"),
+                Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"))) {
+            List<String> emitted = headScriptsInDocumentOrder(Files.readString(hostPage, StandardCharsets.UTF_8));
+
+            int jquery = emitted.indexOf("/library/jquery/jquery-3.7.1.min.js");
+            assertThat(jquery).as("%s must load jQuery", hostPage).isNotNegative();
+            assertThat(emitted.indexOf("/library/jquery/jquery-compat.js"))
+                    .as("%s: the compatibility script must be the script right after jQuery, ahead of"
+                            + " every plugin; emitted order is %s", hostPage, emitted)
+                    .isEqualTo(jquery + 1);
+        }
+    }
+
+    /**
+     * The context-relative head scripts a renderer registers, in the order the browser loads them:
+     * {@code EForm.addHeadJavascript} inserts each one ahead of those already added, so document
+     * order is the reverse of the JSP's call order.
+     */
+    private static List<String> headScriptsInDocumentOrder(String jsp) {
+        List<String> scripts = new ArrayList<>();
+        java.util.regex.Matcher call = java.util.regex.Pattern.compile(
+                "\\.addHeadJavascript\\(\\s*request\\.getContextPath\\(\\)\\s*\\+\\s*\"([^\"]+)\"").matcher(jsp);
+        while (call.find()) {
+            scripts.add(0, call.group(1));
+        }
+        return scripts;
+    }
+
     /** Every {@code <action>} of struts-eform.xml by route name, as Struts itself reads the file. */
     private static Map<String, Element> strutsEFormActions() throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();

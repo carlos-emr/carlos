@@ -169,8 +169,11 @@
      */
     thisEForm.addHeadJavascript(request.getContextPath()+"/js/jquery.are-you-sure.js");
     thisEForm.addHeadJavascript(request.getContextPath()+"/library/jquery/jquery-ui-1.14.2.min.js");
-    thisEForm.addHeadJavascript(request.getContextPath()+"/library/jquery/jquery-3.7.1.min.js");
+    // The jQuery 1.x APIs OSCAR-era eForm scripts still call ($.browser, .live(), jqXHR.success()).
+    // "First is last": registered BEFORE jQuery so that it is emitted directly AFTER it. Registered
+    // after jQuery, as it used to be, it ran first, found no jQuery and restored nothing.
     thisEForm.addHeadJavascript(request.getContextPath()+"/library/jquery/jquery-compat.js");
+    thisEForm.addHeadJavascript(request.getContextPath()+"/library/jquery/jquery-3.7.1.min.js");
     // editControl2.js's sanitize gate; see the matching note in efmshowform_data.jsp. Required on
     // the add page too, because a template-seeded letter takes the same load path.
     thisEForm.addHeadJavascript(request.getContextPath()+"/library/dompurify/purify.min.js");
