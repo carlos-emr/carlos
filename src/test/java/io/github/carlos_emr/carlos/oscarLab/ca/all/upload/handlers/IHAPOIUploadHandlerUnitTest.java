@@ -63,6 +63,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -262,6 +263,34 @@ class IHAPOIUploadHandlerUnitTest {
             assertThat(upload(handler, "<messageSpec><messages><message msgId=", route)).isNull();
             assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
             route.verify(() -> MessageUploader.routeReport(any(), anyString(), anyString(), anyString(), anyInt()), never());
+        }
+    }
+
+    static Stream<Arguments> filesRepeatingAMessageId() {
+        return Stream.of(
+                Arguments.of("<messageSpec><messages>"
+                        + "<message msgId=\"FAKE-A\">MSH|first</message>"
+                        + "<message msgId=\"FAKE-B\">MSH|second</message>"
+                        + "<message msgId=\"FAKE-A\">MSH|third</message>"
+                        + "</messages></messageSpec>", 3),
+                // Messages with no id share the empty one.
+                Arguments.of("<messageSpec><messages>"
+                        + "<message>MSH|first</message>"
+                        + "<message>MSH|second</message>"
+                        + "</messages></messageSpec>", 2));
+    }
+
+    @ParameterizedTest
+    @MethodSource("filesRepeatingAMessageId")
+    @DisplayName("should reject a file in which a message repeats an earlier message's id, storing nothing")
+    void shouldRejectTheFile_whenAMessageRepeatsAnEarlierMessageId(String content, int position) throws Exception {
+        IHAPOIHandler handler = new IHAPOIHandler();
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
+                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
+            assertThat(upload(handler, content, route)).isNull();
+            assertThat(handler.getRejectionReason()).isEqualTo(
+                    "IHAPOI message " + position + " repeats the message id of an earlier message in the file.");
+            route.verifyNoInteractions();
         }
     }
 

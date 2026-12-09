@@ -90,7 +90,8 @@ public class IHAPOIHandler implements MessageHandler {
      * was recorded and a re-send of the corrected file was refused as already uploaded, while the
      * failed message was never stored (#7113). Any failed message now rejects the whole file, so a
      * corrected re-send imports it in full; {@link #getRejectionReason()} names the message by its
-     * position in the file.</p>
+     * position in the file. So does a file in which a message repeats an earlier message's id (or two
+     * messages carry none): only one body per id could be routed, so the other would be lost.</p>
      *
      * @return {@code "success:<msgId>"} for each message, comma separated, when every message was
      *         stored; {@code null} when the file could not be read or any message failed
@@ -106,6 +107,10 @@ public class IHAPOIHandler implements MessageHandler {
             try (FileInputStream is = new FileInputStream(file)) {
                 hl7BodyMap = parse(is);
             }
+        } catch (DuplicateMessageIdException e) {
+            rejectionReason = "IHAPOI message " + e.position + " repeats the message id of an earlier message in the file.";
+            logger.error("IHAPOI file rejected: message {} repeats an earlier message id", e.position);
+            return null;
         } catch (ExceptionInInitializerError | Exception e) {
             logger.error("Could not read IHAPOI file: {}", LogSafe.exceptionTrace(e));
             return null;
@@ -215,7 +220,11 @@ public class IHAPOIHandler implements MessageHandler {
 
                 if (messagesNode.item(i) instanceof Element) {
                     Element messageNode = (Element) messagesNode.item(i);
-                    hl7BodyMap.put(getMessageId(messageNode), messageNode.getTextContent());
+                    // Keyed by id: a second body under one id would replace the first, which would
+                    // then be neither stored nor reported, so the file is refused instead.
+                    if (hl7BodyMap.putIfAbsent(getMessageId(messageNode), messageNode.getTextContent()) != null) {
+                        throw new DuplicateMessageIdException(hl7BodyMap.size() + 1);
+                    }
                 }
             }
         }
@@ -291,4 +300,16 @@ public class IHAPOIHandler implements MessageHandler {
         return file;
     }
 
+    /** A message whose id an earlier message of the same file already carries. */
+    static final class DuplicateMessageIdException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        /** The message's place in the file, counting from 1. */
+        final int position;
+
+        DuplicateMessageIdException(int position) {
+            super("IHAPOI message " + position + " repeats an earlier message id");
+            this.position = position;
+        }
+    }
 }
