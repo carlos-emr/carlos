@@ -233,6 +233,11 @@
         <action name="admin/ViewConfigureFax" class="io.github.carlos_emr.carlos.admin.gate.ViewConfigureFax2Action">
             <result name="success">/WEB-INF/jsp/admin/configureFax.jsp</result>
         </action>
+        <!-- The clinic's myCarlos signing key and key inventory: GET views (_admin read); POST
+             method=addFirstKey adds the first key (_admin write) and redirects back itself. -->
+        <action name="admin/mycarlosClinicKey" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalMyCarlosClinicKey2Action">
+            <result name="success">/WEB-INF/jsp/admin/mycarlosClinicKey.jsp</result>
+        </action>
         <action name="admin/ViewEformReportTool" class="io.github.carlos_emr.carlos.admin.gate.ViewEformReportTool2Action">
             <result name="success">/WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp</result>
         </action>

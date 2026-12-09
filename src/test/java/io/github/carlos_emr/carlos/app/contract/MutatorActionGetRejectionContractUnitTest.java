@@ -872,6 +872,9 @@ class MutatorActionGetRejectionContractUnitTest {
             Set.of(
                     // Read is GET; refresh/approval mutation intent is POST-only. Focused unit covers both GET and HEAD.
                     "io.github.carlos_emr.carlos.integration.patientportal.web.PortalDeviceApproval2Action",
+                    // The page is GET; method=addFirstKey is POST-only. PortalMyCarlosClinicKey2ActionUnitTest
+                    // drives GET and HEAD with that intent and checks the service is never fetched.
+                    "io.github.carlos_emr.carlos.integration.patientportal.web.PortalMyCarlosClinicKey2Action",
                     // Read and page are GET; send and refresh are POST-only. PortalDelivery2ActionUnitTest
                     // shouldRejectMutationGetHeadAndUnknownPost_beforeBeanOrPatientWork drives GET, HEAD and POST.
                     "io.github.carlos_emr.carlos.integration.patientportal.web.PortalDelivery2Action",
