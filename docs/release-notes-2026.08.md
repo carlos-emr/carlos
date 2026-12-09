@@ -304,6 +304,235 @@ from working.
   influenza date, and a checkbox that was disabled and enabled again can be ticked and
   stays ticked after saving. [#7004](https://github.com/carlos-emr/carlos/issues/7004)
 
+## Fixes from the second pre-release review
+
+A second pass over the pre-release findings looked for problems a clinic moving from OSCAR 19
+would meet in daily use. Records already changed by one of these defects before the upgrade,
+such as preferences that were turned off or contact links marked as decision maker, are not
+corrected by the upgrade.
+
+### Packaged web firewall
+
+- Clinical text is no longer refused as a smuggled request. A chart note, tickler,
+  consultation, message, prescription or encounter form with a line such as "Plan: get CBC",
+  "day 3 post op", "Order head CT" or "copy sent" was answered 403, and the clinician lost
+  what they typed. The request-smuggling rule (CRS 921110) no longer reads the raw body of a
+  POST on the routes that carry clinical text; it still checks every field.
+  [#6910](https://github.com/carlos-emr/carlos/issues/6910)
+- Reply, Reply All, Forward and Delete on a message no longer post the message body back, so
+  a message with a pasted link or a line like "day 3 post op" can be answered and deleted.
+- Ordinary words that CRS also knows as shell commands ("Call", "Start", "Date", "Type",
+  "Print" and others) are accepted in named text fields on 35 more pages, and in fields that
+  15 existing firewall rules did not name: the ScratchPad, document add and edit, the Rx PDF and fax, paste to chart,
+  lab labels, consultation fax, contacts, the waiting list, Ontario and BC billing notes, WCB,
+  episodes, the eForm subject, and the preference and administration pages. Script markup in
+  those fields is still refused.
+
+### Chart and notes
+
+- Edit on another note while the open note has unsaved text asks once, saves the open note
+  and opens the one clicked, as in OSCAR 19. It used to ask a second time whether to continue
+  "in another window", then fail with a script error, and the note never opened. When the
+  clicked note really is open in another of the provider's windows, its lock moves to this
+  window only after the open note has been saved or closed, so that save keeps its own lock.
+  The note opens only once the server confirms this window holds its lock: if another provider
+  was handed the lock while the open note was being saved, the user is told the note is being
+  edited by another user and no editor opens that could not save. After "continue in this
+  window", saving the note is no longer refused as if the lock had been lost. A server that
+  does not answer that check gets "This note could not be opened for editing.  Try again.",
+  not the "another window" refusal, and so does one that has not answered within twenty seconds.
+  [#6916](https://github.com/carlos-emr/carlos/issues/6916)
+- A message linked to a patient opens from the chart's Messages panel for a provider who is
+  not its sender or a recipient; it used to open as "not found".
+  [#6934](https://github.com/carlos-emr/carlos/issues/6934)
+- Each section of the chart's print now needs the permission its chart panel needs:
+  Medications `_rx`, Labs `_lab`, Preventions `_prevention` and Allergies `_allergy`. A user
+  without one no longer sees that print option. A print that asks for the section anyway is
+  refused, for example "missing required sec object (_rx)", and prints nothing. Notes and the
+  other sections print as before. Before, such a print included medications and allergies the
+  user's chart does not show them, and a print with preventions failed part way. With the
+  seeded roles, a role that opens charts without these permissions, such as the nurse role,
+  no longer has those three options or Labs; check custom roles before upgrading. The chart print offered over
+  REST (`/ws/rs/recordUX/{id}/print`) follows the same rule and, like the encounter's print,
+  refuses a print that the patient's imported CDS record cannot fill. A print that includes
+  notes now also checks the imported history entries, which print among the notes when the
+  history sections are not printed. A refused REST chart print is answered before the PDF
+  starts and is no longer logged as a failed write.
+- The Measurements popup fills the observation date with the clinic's day. From the late
+  afternoon (16:00 in British Columbia, 19:00 in Ontario) it used to fill in tomorrow's date.
+  [#6946](https://github.com/carlos-emr/carlos/issues/6946)
+
+### Patient record, appointments and schedule
+
+- Create new patient from an appointment search keeps the booking: after Add Record the
+  user goes back to the booking for the new patient, and the form starts with the name that
+  was searched. [#6918](https://github.com/carlos-emr/carlos/issues/6918)
+- The appointment type is kept. An appointment whose type is no longer in the list opens with
+  that type selected instead of a blank one that the next save stored, and choosing the blank
+  entry no longer writes "undefined" into the notes, resources and location.
+  [#6921](https://github.com/carlos-emr/carlos/issues/6921)
+- A patient's appointment history lists the newest visit first, as in OSCAR 19.
+- The day sheet's W-, W+, 2W, 4W, 3M, 6M, M- and M+ buttons jump from the date the day sheet
+  shows. After the month view's Go they jumped from 30 November 1899.
+  [#6945](https://github.com/carlos-emr/carlos/issues/6945)
+- Editing a tickler assigned to a provider who has since been made inactive keeps that
+  assignee; the next save used to reassign the tickler to the first active provider. Edit
+  Tickler opens when the tickler's creator or assignee has no provider record; it used to show
+  an error page. A printed tickler list shows its rows; it used to print blank.
+
+### Inbox, laboratory and hospital reports
+
+- A MEDITECH report with two exams shows and prints each exam's text once, under its own
+  heading. The text used to be missing when the first exam had no result lines.
+  [#6925](https://github.com/carlos-emr/carlos/issues/6925)
+- A lab PDF with more than one comment on an order prints every comment on its own full-width
+  row.
+- An Excelleris Ontario report with several versions opens when a test has a blank order
+  status; it used to show an error.
+- An Interior Health report from a department the parser does not list is filed as LAB
+  instead of failing its whole upload file.
+- A Dynacare upload rechecks the abnormal status of the labs it stored, not the clinic's
+  oldest labs, and an old lab that no longer parses no longer fails the upload.
+- Normal and Abnormal filter one patient's inbox, as they do the provider's inbox.
+  [#6926](https://github.com/carlos-emr/carlos/issues/6926)
+- A deleted document no longer makes every inbox page say "Results are incomplete", and a
+  page of deleted documents no longer stops the list before the documents after it.
+  [#6927](https://github.com/carlos-emr/carlos/issues/6927)
+- A hospital report opened from the chart shows its earlier versions, and an earlier version
+  of a report linked to more than one patient opens for the patient whose chart it came from.
+  [#6928](https://github.com/carlos-emr/carlos/issues/6928)
+- The lab value and graph pages match a legacy BC lab result to its own order. They could
+  leave a patient's results out and show another patient's result in their place. The lab
+  value history opens for those BC results; it used to show an error.
+  [#6912](https://github.com/carlos-emr/carlos/issues/6912)
+- A patient's lab list shows the newest lab first, and a lab with no readable date is listed
+  instead of failing the whole list.
+
+### Preventions and reports
+
+- The Pap, mammogram and FOBT screening reports no longer fail for the whole list when a
+  patient's last test falls on the report's cutoff day; that test counts as due.
+- The day sheet's prevention stop signs follow the clinic's setting when several schedules
+  load at once. A hidden stop sign could show, or the day sheet could fail.
+  [#6894](https://github.com/carlos-emr/carlos/issues/6894)
+- The disease registry's Automatch runs again; it failed before adding anything. Rebuilding
+  the registry entries from the issue associations is one change: a failure part way through
+  leaves the registry as it was instead of with those entries removed. A chart saved just as
+  Automatch finishes can, rarely, be left without the registry entry its issue gives;
+  the chart note itself is saved, and running Automatch again adds the entry.
+  [#6930](https://github.com/carlos-emr/carlos/issues/6930)
+- A clinic setting stored twice under one name, such as the hidden prevention items, no
+  longer empties the prevention sidebar and fails the Preventions page. Removing a
+  measurement group's decision support removes every stored copy of its setting.
+  [#6738](https://github.com/carlos-emr/carlos/issues/6738)
+- The Security Log Report's "Admin" choice, its default, lists every audit entry again.
+  [#6940](https://github.com/carlos-emr/carlos/issues/6940)
+
+### Prescriptions and allergies
+
+- ReRx of two saved drugs of the same brand with different directions shows a card for each,
+  and Save works. [#6915](https://github.com/carlos-emr/carlos/issues/6915)
+- The allergy list shows an allergy whose severity is empty or not a number as Unknown; the
+  page used to fail.
+- Allergy search shows the drug classes beside each brand again, so an allergy can be
+  recorded against the whole class.
+
+### Consultations, documents, contacts and fax
+
+- A patient's address with an apostrophe, ampersand or quote prints as written on the
+  consultation letter and fax, not as `Queen&#39;s Quay`.
+  [#6946](https://github.com/carlos-emr/carlos/issues/6946)
+- A saved consultation request shows its own specialist's phone, fax and address. It could
+  show another specialist's and fax that number.
+  [#6933](https://github.com/carlos-emr/carlos/issues/6933)
+- The chart note filed with an uploaded document names and links that document. When two
+  uploads landed together, each patient's note could open the other patient's document.
+  [#6927](https://github.com/carlos-emr/carlos/issues/6927)
+- Editing a professional contact linked to a patient no longer marks it as the patient's
+  substitute decision maker and emergency contact.
+  [#6919](https://github.com/carlos-emr/carlos/issues/6919)
+- A fax the fax service took but did not answer in time is no longer sent again every
+  minute. It is marked as an error asking the user to check whether it arrived before using
+  Resend. [#6934](https://github.com/carlos-emr/carlos/issues/6934)
+- The document uploader's Remove button and the BC bill form's search buttons show their
+  icons again.
+
+### eForms
+
+- The insert buttons (medications, allergies, referral doctor and others) work on a saved
+  form reopened from the chart. They used to answer "Please contact an administrator".
+  [#6922](https://github.com/carlos-emr/carlos/issues/6922)
+- The Rich Text Letter's Preventions list leaves out refused and ineligible vaccines, which
+  read as given.
+- The CSRF token is no longer stored as one of the form's values.
+  [#6909](https://github.com/carlos-emr/carlos/issues/6909)
+- An eForm's database lookup answers only for a patient the user may open, as the chart
+  does; it used to answer for any patient with eForm access alone.
+
+### Billing
+
+- Ontario: batch billing bills a standing row again on each new service date, as in OSCAR 19.
+  After the first run every row was refused and the whole batch rolled back. A submit for a
+  service date the patient already has an active bill for with that fee code is still
+  refused, even after a later date was billed, and nothing in that batch is billed. A late
+  entry for an earlier visit is billed and no longer moves the row's last-billed date back.
+  The refused form marks the rows already billed and leaves them unticked; Select All no
+  longer ticks them again.
+  [#6935](https://github.com/carlos-emr/carlos/issues/6935)
+- Ontario: a payment typed on the bill review page for a private invoice counts toward the
+  invoice's paid total.
+- Ontario: opening an RA's Summary for all providers no longer sets the RA's stored totals
+  to zero.
+- Ontario: the diagnostic-code search opens on the code or words typed on the bill.
+  [#6944](https://github.com/carlos-emr/carlos/issues/6944)
+- Ontario: double-clicking a service code from row 10 of the code lists onward copies the
+  code itself, not a code with a digit of the row number in front.
+- British Columbia: Send no longer uploads a Teleplan batch twice by accident. A batch marked
+  sent is never sent again, and a second Send of a batch that is being sent (a double click,
+  another window) is refused at once and uploads nothing. When CARLOS cannot confirm that
+  Teleplan received an upload, the batch stays unsent and the submission page shows a warning
+  beside it: check with MSP whether the claims arrived before sending it again, because a
+  resend after an upload that did arrive submits the claims twice. Until then the batch can be
+  sent again only from that warning's Send again, after confirming the check, and a Send from
+  a window opened before the upload sends nothing. CARLOS records each upload in the database
+  before sending it and keeps the record until the upload is settled, so the warning survives a
+  restart of CARLOS during the upload and a failure to mark an accepted batch sent. An upload
+  still on its way shows as under way, with no Send at all, in other windows; Send again appears
+  once it has ended, at once when CARLOS knows the outcome is unknown and otherwise fifteen
+  minutes after it started. A Send's Teleplan login and upload are each stopped after two
+  minutes, so an upload can no longer be under way when Send again appears. A group export's claim file, which several providers' batches name,
+  is sent once: a Send of any of those batches holds them all, finds the file sent when one of
+  them is, and marks them all sent. Every outcome tells the user what
+  happened, including a failed Teleplan
+  login, a connection that never reached Teleplan, and a claim file the server cannot read
+  (in those cases nothing is sent). Going back to an earlier release: an earlier release does
+  not read these upload records. It shows a batch with the warning as an ordinary unsent batch
+  with Send, and sends it again if asked; it does the same with a batch shown as under way.
+  Before going back, stop CARLOS, so that no Send can start after the list below is taken. Then
+  list every batch with a `teleplan.unconfirmedSend.` record in the `property` table
+  (`SELECT name, value FROM property WHERE name LIKE 'teleplan.unconfirmedSend.%'`; the name
+  ends with the batch's `billactivity` id). Every Send records its upload there before the upload
+  starts, so the list holds every batch shown with the warning or as under way, including one
+  whose upload stopping CARLOS cut short. Do not send any of them from the earlier release until
+  MSP has confirmed that its claims did not arrive. The records stay in the database and take
+  effect again after upgrading.
+  [#7011](https://github.com/carlos-emr/carlos/issues/7011)
+- British Columbia: a service time picked with the mouse reaches the bill.
+  [#6937](https://github.com/carlos-emr/carlos/issues/6937)
+- British Columbia: Save and Bill on a WCB form opens a WCB bill with the form's service codes
+  and diagnosis, and changing the billing physician keeps it a WCB bill, also when that
+  physician bills privately by default.
+  [#6938](https://github.com/carlos-emr/carlos/issues/6938)
+
+### Preferences
+
+- Switching the schedule's group, site or provider no longer turns preferences off (Rx date
+  of birth, the lab acknowledge comment, single-line CPP, the maximised encounter window,
+  weekend view, the immunization warnings) or clears the appointment-screen form and eForm
+  shortcuts and the Rx QR code. Only the full Preferences page saves those, including a
+  Preferences page that was open during the upgrade.
+  [#6911](https://github.com/carlos-emr/carlos/issues/6911)
+
 ## New-appointment day-sheet acknowledgment
 
 Opening or printing the new-appointments day sheet is read-only. Appointment

@@ -105,3 +105,7 @@ ERROR actions.AddEForm2Action (AddEForm2Action.java:214) @DocumentManagerImpl.mo
 ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:196) @CaseManagementNoteDAOImpl.saveNote :: org.hibernate.exception.JDBCConnectionException java.sql.SQLTransientConnectionException
 # Added from the PR #7051 Ubuntu 26.04 Ontario packaged run (document-review-attestation).
 ERROR actions.AddEditDocument2Action (AddEditDocument2Action.java:796)
+# Added from the PR #7019 Ubuntu 26.04 BC packaged run (billing-bc-teleplan-send-once, plain and with
+# TELEPLAN_SLOW_SEND_CHECK=1), 2026.09.0~snapshot33; no message text.
+ERROR Teleplan.TeleplanAPI (TeleplanAPI.java:270) @TeleplanAPI.processRequest :: org.apache.hc.core5.http.NoHttpResponseException
+ERROR Teleplan.TeleplanAPI (TeleplanAPI.java:270) @TeleplanAPI.processRequest :: java.net.SocketException

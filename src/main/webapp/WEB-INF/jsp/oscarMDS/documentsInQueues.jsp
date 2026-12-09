@@ -144,6 +144,14 @@
     <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
 <script type="text/javascript"
             src="${pageContext.servletContext.contextPath}/share/javascript/oscarMDSIndex.js"></script>
+    <%-- showDocument.jsp's inline script calls setupDocDescriptionTypeahead(), carlosEnsureCsrfParam()
+         and fetchCsrfToken(). showDocLab() below runs a loaded document's inline scripts but, like
+         Prototype's Ajax.Updater before it, does not load the scripts the fragment names by src, so
+         this page loads them itself (issue #6914, BUG-D20-02). --%>
+    <script type="text/javascript"
+            src="${pageContext.servletContext.contextPath}/js/documentDescriptionTypeahead.js"></script>
+    <script type="text/javascript"
+            src="${pageContext.servletContext.contextPath}/share/javascript/csrfTokenFetch.js"></script>
 
 
     <script type="text/javascript">
@@ -977,7 +985,13 @@
             var ajaxOptions = {
                 method: 'get',
                 parameters: data,
-                // Note: evalScripts is intentionally omitted to prevent execution of any scripts
+                // The document fragment (showDocument.jsp, same origin, server-rendered and
+                // encoded) wires up its own controls in inline scripts: the patient and provider
+                // searches, the description suggestions, the PDF preview and the macros. Without
+                // evalScripts none of them run, and a queued document cannot be linked to a
+                // patient or flagged to a provider from this page (issue #6914, BUG-D20-02). The
+                // main inbox runs the same scripts (appendHtmlWithScripts in oscarMDSIndex.js).
+                evalScripts: true,
                 onSuccess: function (transport) {
                     focusFirstDocLab();
                 }

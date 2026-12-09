@@ -57,6 +57,7 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.model.BillActivity" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -73,7 +74,11 @@
 
 
     String[] yearArray = new String[5];
-    String thisyear = (request.getParameter("year") == null || request.getParameter("year").compareTo("") == 0) ? String.valueOf(curYear) : request.getParameter("year");
+    // The year the Activity List shows: a Show Archive link's, or the one a Send from that year's list posts back, so
+    // the batch and its Send again stay on the page that reports the Send. Anything but a four-digit year shows this
+    // year's list, as no year does.
+    String requestedYear = request.getParameter("year");
+    String thisyear = requestedYear != null && requestedYear.matches("\\d{4}") ? requestedYear : String.valueOf(curYear);
 
     pageContext.setAttribute("thisYear", thisyear);
 
@@ -151,6 +156,29 @@
     pageContext.setAttribute("downloadableHtml", downloadableHtml);
     pageContext.setAttribute("sendableMsp", sendableMsp);
 
+    // An upload whose outcome CARLOS could not confirm is shown beside its batch, with Send again for that upload
+    // only (issue #7011). TeleplanBatchSendService refuses any other Send of the batch until it is sent, so a window
+    // that never showed this warning cannot upload the claims a second time. An upload that may still be on its way
+    // is shown as under way, with no Send at all: Send again is offered only once it has ended.
+    Map<Integer, String> unconfirmedAttempt = new HashMap<Integer, String>();
+    Map<Integer, String> uploadUnderWay = new HashMap<Integer, String>();
+    Map<Integer, String> unconfirmedAt = new HashMap<Integer, String>();
+    java.time.format.DateTimeFormatter unconfirmedTime = java.time.format.DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneId.systemDefault());
+    for (Map.Entry<Integer, TeleplanBatchSendService.UnconfirmedSend> unconfirmed
+            : SpringUtils.getBean(TeleplanBatchSendService.class).unconfirmedSends().entrySet()) {
+        String started = unconfirmedTime.format(unconfirmed.getValue().at());
+        if (unconfirmed.getValue().ended()) {
+            unconfirmedAttempt.put(unconfirmed.getKey(), String.valueOf(unconfirmed.getValue().attempt()));
+        } else {
+            uploadUnderWay.put(unconfirmed.getKey(), started);
+        }
+        unconfirmedAt.put(unconfirmed.getKey(), started);
+    }
+    pageContext.setAttribute("unconfirmedAttempt", unconfirmedAttempt);
+    pageContext.setAttribute("uploadUnderWay", uploadUnderWay);
+    pageContext.setAttribute("unconfirmedAt", unconfirmedAt);
+
 %>
 <html>
 <head>
@@ -159,6 +187,10 @@
     <title>Billing Report</title>
     <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
     <link href="<%=request.getContextPath() %>/css/fontawesome-all.min.css" rel="stylesheet">
+    <style>
+        /* Send and Send again are buttons (they post, they go nowhere) that read as the links OSCAR 19 showed. */
+        .teleplan-send-button { font: inherit; vertical-align: baseline; }
+    </style>
     <script language="JavaScript">
         var checkSubmitFlg = false;
 
@@ -202,11 +234,35 @@
         //-->
     </script>
     <script>
-        function sendTeleplanFile(id) {
+        // One click sends one upload (issue #7011). The server refuses a batch already sent, and refuses at once a
+        // second Send of a batch another Send is still uploading; this only stops a double click from asking twice
+        // and shows that the upload is on its way, which can take a while.
+        var teleplanSendStarted = false;
+
+        // Send again (reconciledAttempt set) is offered only beside an upload CARLOS could not confirm; it names that
+        // upload, and the user first confirms that MSP did not receive it.
+        function sendTeleplanFile(id, link, reconciledAttempt) {
+            if (teleplanSendStarted) {
+                return;
+            }
+            var question = link ? link.getAttribute('data-confirm') : null;
+            if (question && !window.confirm(question)) {
+                return;
+            }
+            teleplanSendStarted = true;
+            if (link) {
+                link.setAttribute('data-send-label', link.textContent);
+                link.textContent = 'Sending\u2026';
+                link.setAttribute('aria-disabled', 'true');
+            }
             var form = document.createElement('form');
             form.method = 'post';
             form.action = '<%= request.getContextPath() %>/billing/CA/BC/ManageTeleplan';
-            var fields = {id: id, method: 'sendFile'};
+            // The list's year, so the page that reports the Send shows the same list, the batch and its Send again on it.
+            var fields = {id: id, method: 'sendFile', year: '${carlos:forJavaScript(thisYear)}'};
+            if (reconciledAttempt) {
+                fields.reconciledAttempt = reconciledAttempt;
+            }
             for (var key in fields) {
                 var input = document.createElement('input');
                 input.type = 'hidden';
@@ -216,9 +272,27 @@
             }
             document.body.appendChild(form);
             // carlosSubmitForm attaches the CSRF token, which CSRFGuard cannot inject
-            // into a runtime-built form in time (#4130).
-            carlosSubmitForm(form);
+            // into a runtime-built form in time (#4130). If no token can be had nothing was sent, so Send works again.
+            carlosSubmitForm(form).catch(resetTeleplanSend);
         }
+
+        function resetTeleplanSend() {
+            teleplanSendStarted = false;
+            var links = document.querySelectorAll('[data-send-label]');
+            for (var i = 0; i < links.length; i++) {
+                links[i].textContent = links[i].getAttribute('data-send-label');
+                links[i].removeAttribute('data-send-label');
+                links[i].removeAttribute('aria-disabled');
+            }
+        }
+
+        // Back from the result page can show this page from the browser's cache with the click still recorded. A
+        // reload could post a Send again, so the link is restored instead; the server refuses a batch already sent.
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                resetTeleplanSend();
+            }
+        });
     </script>
 </head>
 
@@ -309,10 +383,29 @@
             <td>${carlos:forHtml(billAct.updatedatetime)}&nbsp;</td>
             <td>${carlos:forHtml(billAct.claimrecord)}&nbsp;</td>
             <td><c:choose>
+                <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)
+                        && not empty unconfirmedAttempt[billAct.id]}">
+                    <fmt:message key="billing.bc.manageTeleplan.sendAgainConfirm" var="sendAgainConfirm"/>
+                    <span class="text-danger teleplan-unconfirmed"><fmt:message
+                            key="billing.bc.manageTeleplan.unconfirmedUpload"/>
+                        (<carlos:encode value="${unconfirmedAt[billAct.id]}"/>)</span><br>
+                    <button type="button" class="teleplan-send-again btn btn-link p-0 teleplan-send-button"
+                       data-confirm="<carlos:encode value='${sendAgainConfirm}' context='htmlAttribute'/>"
+                       onclick="sendTeleplanFile('${billAct.id}', this, '<carlos:encode value='${unconfirmedAttempt[billAct.id]}' context='javaScriptAttribute'/>');">
+                        <fmt:message key="billing.bc.manageTeleplan.sendAgain"/>
+                    </button>
+                </c:when>
+                <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)
+                        && not empty uploadUnderWay[billAct.id]}">
+                    <span class="teleplan-in-progress"><fmt:message
+                            key="billing.bc.manageTeleplan.uploadInProgress"/>
+                        (<carlos:encode value="${uploadUnderWay[billAct.id]}"/>)</span>
+                </c:when>
                 <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)}">
-                    <a href="javascript:void(0);" onclick="sendTeleplanFile('${billAct.id}');">
+                    <button type="button" class="btn btn-link p-0 teleplan-send-button"
+                            onclick="sendTeleplanFile('${billAct.id}', this);">
                         Send
-                    </a>
+                    </button>
                 </c:when>
                 <c:when test="${billAct.status == 'A'}">
                     <span title="Claim file outside your billing scope">&mdash;</span>

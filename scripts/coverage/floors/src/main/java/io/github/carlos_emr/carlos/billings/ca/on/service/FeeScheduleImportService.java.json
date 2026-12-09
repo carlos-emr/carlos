@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/FeeScheduleImportService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.625,
+    "instructions": 84.07643312101911,
+    "branches": 77.77777777777777,
+    "sourceBlob": "8452d22f417f63e2b188e44b0a66d4fb5a8b568d"
+  },
+  "evidenceSha256": "a12dba53fd0759d0c1c2f5da682683e2f1ed40e4e1637671899ed4fb0e251e70"
+}

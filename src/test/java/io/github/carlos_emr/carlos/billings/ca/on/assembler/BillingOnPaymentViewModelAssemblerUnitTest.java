@@ -319,6 +319,85 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThat(vm.getThirdPartyBilledTotal()).isEqualTo("0.00");
     }
 
+    private static BillingONCHeader1 thirdPartyInvoice(int id, String paid) {
+        BillingONCHeader1 header = mock(BillingONCHeader1.class);
+        when(header.getId()).thenReturn(id);
+        when(header.getBillingDate()).thenReturn(new Date());
+        when(header.getDemographicNo()).thenReturn(456);
+        when(header.getPayProgram()).thenReturn("PAT");
+        when(header.getStatus()).thenReturn(BillingONCHeader1.OPEN);
+        when(header.getPaid()).thenReturn(new BigDecimal(paid));
+        return header;
+    }
+
+    /** A zero-total payment row; with {@code linkedPayment} it is one OSCAR 19's correction page recorded. */
+    private static BillingONPayment zeroTotalPayment(int id, int billingNo, String linkedPayment) {
+        BillingONPayment payment = new BillingONPayment();
+        payment.setId(id);
+        payment.setBillingNo(billingNo);
+        payment.setPaymentDate(new Date());
+        if (linkedPayment != null) {
+            io.github.carlos_emr.carlos.commn.model.BillingONExt linked =
+                    new io.github.carlos_emr.carlos.commn.model.BillingONExt();
+            linked.setId(id * 10);
+            linked.setBillingNo(billingNo);
+            linked.setPaymentId(id);
+            linked.setKeyVal("payment");
+            linked.setValue(linkedPayment);
+            payment.getBillingONExtItems().add(linked);
+        }
+        return payment;
+    }
+
+    @Test
+    void shouldReadFullLedgersInOneQuery_whenSeveralInvoicesHaveZeroTotalPayments() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("providerList", "");
+        // Built before the stubbing below: Mockito refuses a mock stubbed inside thenReturn.
+        List<BillingONCHeader1> invoices = List.of(thirdPartyInvoice(123, "25.00"), thirdPartyInvoice(124, "40.00"));
+        when(bCh1Dao.get3rdPartyInvoiceByDate(any(), any(), any())).thenReturn(invoices);
+        // The window query returns the rows without their ext items, so both look like nothing.
+        when(bPaymentDao.find3rdPartyPayRecordsByBills(any(), any(), any()))
+                .thenReturn(List.of(zeroTotalPayment(1, 123, null), zeroTotalPayment(2, 124, null)));
+        when(bPaymentDao.find3rdPartyPaymentsByBillingNosWithExtItems(any()))
+                .thenReturn(List.of(zeroTotalPayment(1, 123, "25.00"), zeroTotalPayment(2, 124, "40.00")));
+        when(bCh1Dao.findActiveItemsByInvoiceNos(any())).thenReturn(Collections.emptyList());
+        when(bItemPaymentDao.findByBillingNos(any())).thenReturn(Collections.emptyList());
+        when(demographicDao.getDemographics(any())).thenReturn(Collections.emptyList());
+
+        BillingOnPaymentViewModel vm = assembler.assemble(req, loggedInInfo, false, false);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Integer>> ids = ArgumentCaptor.forClass(List.class);
+        verify(bPaymentDao).find3rdPartyPaymentsByBillingNosWithExtItems(ids.capture());
+        assertThat(ids.getValue()).containsExactly(123, 124);
+        verify(bPaymentDao, never()).find3rdPartyPaymentsByBillingNoWithExtItems(any());
+        assertThat(vm.getThirdPartyRows()).hasSize(2);
+        assertThat(vm.getThirdPartyPaidTotal()).isEqualTo("65.00");
+    }
+
+    @Test
+    void shouldNotReadFullLedgers_whenEveryPaymentInWindowHasTotals() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("providerList", "");
+        BillingONCHeader1 invoice = thirdPartyInvoice(123, "10.00");
+        when(bCh1Dao.get3rdPartyInvoiceByDate(any(), any(), any())).thenReturn(List.of(invoice));
+        BillingONPayment payment = new BillingONPayment();
+        payment.setId(1);
+        payment.setBillingNo(123);
+        payment.setTotal_payment(new BigDecimal("10.00"));
+        payment.setPaymentDate(new Date());
+        when(bPaymentDao.find3rdPartyPayRecordsByBills(any(), any(), any())).thenReturn(List.of(payment));
+        when(bCh1Dao.findActiveItemsByInvoiceNos(any())).thenReturn(Collections.emptyList());
+        when(bItemPaymentDao.findByBillingNos(any())).thenReturn(Collections.emptyList());
+        when(demographicDao.getDemographics(any())).thenReturn(Collections.emptyList());
+
+        BillingOnPaymentViewModel vm = assembler.assemble(req, loggedInInfo, false, false);
+
+        verify(bPaymentDao, never()).find3rdPartyPaymentsByBillingNosWithExtItems(any());
+        assertThat(vm.getThirdPartyPaidTotal()).isEqualTo("10.00");
+    }
+
     @Test
     void shouldTreatBlankRaPaidAmountAsZero_whenRenderingRaReport() {
         MockHttpServletRequest req = new MockHttpServletRequest();

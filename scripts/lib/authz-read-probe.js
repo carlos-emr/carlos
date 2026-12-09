@@ -27,8 +27,12 @@ const {authenticatedProbe,authenticationStateProbe}=require('./authenticated-pro
 
 const APPLICATION_HEADER = 'x-permitted-cross-domain-policies';
 
-/** One request through a login's browser context; never follows redirects. */
-async function probeWithTransport(context, url, { method = 'GET', allowPost = false, needles = [], baseUrl = h.validateBaseUrl(process.env.BASE_URL || 'http://127.0.0.1:8080/carlos') } = {}, transport) {
+/**
+ * One request through a login's browser context; never follows redirects. With `keepText`, the answer also carries
+ * `text`, its readable text (markup, scripts and styles removed), for a check that compares two refusals; never pass it
+ * for an answer that may carry patient data, since a failure message could print it.
+ */
+async function probeWithTransport(context, url, { method = 'GET', allowPost = false, needles = [], keepText = false, baseUrl = h.validateBaseUrl(process.env.BASE_URL || 'http://127.0.0.1:8080/carlos') } = {}, transport) {
   try {
     const response = await transport({context,config:{baseUrl}},url,
       {method,allowPost,timeout:40000,allowSecurityErrorRedirect:true});
@@ -55,6 +59,7 @@ async function probeWithTransport(context, url, { method = 'GET', allowPost = fa
       // diagnostic response fingerprint only; not used for authentication or integrity decisions.
       // nosemgrep: javascript.node-stdlib.cryptography.crypto-weak-algorithm.crypto-weak-algorithm
       hash: crypto.createHash('sha1').update(body).digest('hex').slice(0, 10),
+      ...(keepText ? { text: plain } : {}),
     };
   } catch (error) {
     // Playwright call logs can embed several patient-bearing request URLs.

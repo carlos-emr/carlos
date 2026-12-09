@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 
@@ -476,10 +477,8 @@ public class BillingCorrectionService {
         if (was3rdPartyPayProgram && nowMohPayProgram) {
             // Status changed 3rd-party → MOH AND there are 3rd-party payments
             // already received → refund the difference.
-            List<BillingONPayment> paymentRecords = bPaymentDao.find3rdPartyPayRecordsByBill(bCh1);
-            BigDecimal payments = BillingONPaymentDao.calculatePaymentTotal(paymentRecords);
-            BigDecimal refunds = BillingONPaymentDao.calculateRefundTotal(paymentRecords);
-            BigDecimal reversedFunds = payments.subtract(refunds);
+            // Payments less refunds, counting OSCAR 19 correction-page payments (see BillingPaymentLedger).
+            BigDecimal reversedFunds = paymentLedger(bCh1).netPaid();
             int doReverse = reversedFunds.compareTo(new BigDecimal("0.00"));
 
             if (doReverse < 0) {
@@ -498,11 +497,8 @@ public class BillingCorrectionService {
         } else if (statusChangedToSettled && !nowMohPayProgram) {
             // Invoice just settled for a 3rd-party invoice → any outstanding
             // amount is now paid in full.
-            List<BillingONPayment> paymentRecords = bPaymentDao.find3rdPartyPayRecordsByBill(bCh1);
-            BigDecimal totalOwing = bCh1.getTotal();
-            BigDecimal totalPaid = BillingONPaymentDao.calculatePaymentTotal(paymentRecords);
-            BigDecimal totalRefund = BillingONPaymentDao.calculateRefundTotal(paymentRecords);
-            BigDecimal amtOutstanding = totalOwing.subtract(totalPaid).add(totalRefund);
+            // Payments less refunds, counting OSCAR 19 correction-page payments (see BillingPaymentLedger).
+            BigDecimal amtOutstanding = bCh1.getTotal().subtract(paymentLedger(bCh1).netPaid());
             int doSettlePayment = amtOutstanding.compareTo(new BigDecimal("0.00"));
 
             if (doSettlePayment < 0) {
@@ -521,6 +517,11 @@ public class BillingCorrectionService {
         }
 
         return true;
+    }
+
+    /** The invoice's payments, read as {@link BillingPaymentLedger} reads them. */
+    private BillingPaymentLedger paymentLedger(BillingONCHeader1 bCh1) {
+        return BillingPaymentLedger.of(bCh1, bPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(bCh1.getId()));
     }
 
     private void recordMinistrySettlement(BillingONCHeader1 bill, String providerNo) {
@@ -553,15 +554,21 @@ public class BillingCorrectionService {
      * Records a payment or refund on the invoice, then brings the invoice's running-total
      * extension rows up to date.
      *
-     * <p>An invoice keeps one {@code billing_on_ext} row per key: {@code payment} holds the paid
-     * total (the header's {@code paid}), {@code refund} the refunds, {@code payMethod} the last
-     * method and {@code payDate} the date of the last payment or refund, which Billing History
-     * shows as the settle date. Reprint, the payments window and payment deletion read and
-     * update them as single rows, as {@code BillingPaymentSaveService} writes them, so they are
-     * updated in place here.</p>
+     * <p>The invoice's account values are its {@linkplain BillingONExtDao#ACCOUNT_KEYS account
+     * key} rows: {@code payment} holds the paid total (the header's {@code paid}),
+     * {@code refund} the refunds, {@code payMethod} the last method and {@code payDate} the date
+     * of the last payment or refund, which Billing History shows as the settle date.
+     * {@code setExtItem} updates the invoice-level row, adding one beside the rows linked to the
+     * creation payment the first time, as the payments window's
+     * {@code BillingThirdPartyService.updateKeyValue} does; reprint, the
+     * payments window, payment deletion and Billing History read that row back.</p>
      */
     private void createPaymentAndMergeHeader(BillingONCHeader1 bCh1, Locale locale, String payType,
             BigDecimal paidAmt, String payMethod, String providerNo) {
+        // Read before createPayment moves the header's paid (see BillingOnRefundTotalResolver).
+        BigDecimal refundsBefore = BillingONPayment.REFUND.equals(payType)
+                ? BillingOnRefundTotalResolver.resolve(bCh1.getId(), bCh1, billExtDao, bPaymentDao)
+                : null;
         bPaymentDao.createPayment(bCh1, locale, payType, paidAmt, payMethod, providerNo);
         bCh1Dao.merge(bCh1);
 
@@ -570,8 +577,8 @@ public class BillingCorrectionService {
                 bCh1.getPaid().toPlainString(), now, '1');
         billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_PAY_DATE,
                 DateUtils.formatDateTime(now, locale), now, '1');
-        if (BillingONPayment.REFUND.equals(payType)) {
-            BigDecimal refunds = billExtDao.getAccountVal(bCh1.getId(), BillingONExtDao.KEY_REFUND).add(paidAmt);
+        if (refundsBefore != null) {
+            BigDecimal refunds = refundsBefore.add(paidAmt);
             billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_REFUND,
                     refunds.toPlainString(), now, '1');
         }

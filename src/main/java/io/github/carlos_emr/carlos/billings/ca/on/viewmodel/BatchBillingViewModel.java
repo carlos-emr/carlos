@@ -59,6 +59,8 @@ public final class BatchBillingViewModel {
     private final boolean rowsAvailable;
     private final boolean filterApplied;
     private final List<Row> rows;
+    private final String refusalMessage;
+    private final String refusedRowLabelKey;
 
     private BatchBillingViewModel(Builder b) {
         this.userNo = BillingViewStrings.nullToEmpty(b.userNo);
@@ -78,6 +80,8 @@ public final class BatchBillingViewModel {
         this.filterApplied = b.filterApplied;
         this.rows = b.rows == null ? Collections.<Row>emptyList()
                 : List.copyOf(b.rows);
+        this.refusalMessage = BillingViewStrings.nullToEmpty(b.refusalMessage);
+        this.refusedRowLabelKey = BillingViewStrings.nullToEmpty(b.refusedRowLabelKey);
     }
 
     public static Builder builder() { return new Builder(); }
@@ -102,6 +106,15 @@ public final class BatchBillingViewModel {
      */
     public boolean isFilterApplied() { return filterApplied; }
     public List<Row> getRows() { return rows; }
+
+    /**
+     * Why the submitted batch was refused, nothing in it billed, when the form is shown again after a refusal; empty
+     * otherwise. The text names rows by count only, never by patient or fee code.
+     */
+    public String getRefusalMessage() { return refusalMessage; }
+
+    /** The message key of the label beside each refused row ({@link Row#isRefused()}); empty when none are. */
+    public String getRefusedRowLabelKey() { return refusedRowLabelKey; }
 
     /** Provider dropdown option. */
     public static final class ProviderOption {
@@ -143,9 +156,24 @@ public final class BatchBillingViewModel {
         private final String billingAmount;
         private final String diagnosticCode;
         private final String lastBilledDate;
+        private final boolean selected;
+        private final boolean refused;
 
         public Row(String checkboxValue, String demoName, String providerName, String serviceCode,
                    String billingAmount, String diagnosticCode, String lastBilledDate) {
+            this(checkboxValue, demoName, providerName, serviceCode, billingAmount, diagnosticCode, lastBilledDate,
+                    false, false);
+        }
+
+        /**
+         * @param selected whether the row was ticked in a batch that was refused; the form shows it ticked again
+         *                 unless it was itself refused
+         * @param refused  whether the row is one the refusal was about; the form marks it and leaves it unticked,
+         *                 so a second submit bills the other rows
+         */
+        public Row(String checkboxValue, String demoName, String providerName, String serviceCode,
+                   String billingAmount, String diagnosticCode, String lastBilledDate, boolean selected,
+                   boolean refused) {
             this.checkboxValue = BillingViewStrings.nullToEmpty(checkboxValue);
             this.demoName = BillingViewStrings.nullToEmpty(demoName);
             this.providerName = BillingViewStrings.nullToEmpty(providerName);
@@ -153,6 +181,8 @@ public final class BatchBillingViewModel {
             this.billingAmount = BillingViewStrings.nullToEmpty(billingAmount);
             this.diagnosticCode = BillingViewStrings.nullToEmpty(diagnosticCode);
             this.lastBilledDate = BillingViewStrings.nullToEmpty(lastBilledDate);
+            this.selected = selected;
+            this.refused = refused;
         }
 
         public String getCheckboxValue() { return checkboxValue; }
@@ -162,6 +192,10 @@ public final class BatchBillingViewModel {
         public String getBillingAmount() { return billingAmount; }
         public String getDiagnosticCode() { return diagnosticCode; }
         public String getLastBilledDate() { return lastBilledDate; }
+        /** Whether the form shows the row ticked: one ticked in a refused batch that was not itself refused. */
+        public boolean isChecked() { return selected && !refused; }
+        /** Whether the row is one a refused batch was refused for. */
+        public boolean isRefused() { return refused; }
     }
 
     public static final class Builder {
@@ -178,6 +212,8 @@ public final class BatchBillingViewModel {
         private boolean rowsAvailable;
         private boolean filterApplied;
         private List<Row> rows;
+        private String refusalMessage;
+        private String refusedRowLabelKey;
 
         public Builder userNo(String v) { this.userNo = v; return this; }
         public Builder nowDate(String v) { this.nowDate = v; return this; }
@@ -192,6 +228,8 @@ public final class BatchBillingViewModel {
         public Builder rowsAvailable(boolean v) { this.rowsAvailable = v; return this; }
         public Builder filterApplied(boolean v) { this.filterApplied = v; return this; }
         public Builder rows(List<Row> v) { this.rows = v; return this; }
+        public Builder refusalMessage(String v) { this.refusalMessage = v; return this; }
+        public Builder refusedRowLabelKey(String v) { this.refusedRowLabelKey = v; return this; }
 
         public BatchBillingViewModel build() { return new BatchBillingViewModel(this); }
     }

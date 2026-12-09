@@ -44,6 +44,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -99,8 +102,8 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should preserve encoded address lines when patient exists")
-    void shouldPreserveEncodedAddressLines_whenPatientExists() {
+    @DisplayName("should keep the address lines as plain text when the patient exists")
+    void shouldKeepPlainAddressLines_whenPatientExists() {
         Demographic demographic = new Demographic();
         demographic.setFirstName("John");
         demographic.setLastName("Doe");
@@ -123,15 +126,54 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         DemographicExt demographicExt = new DemographicExt();
         demographicExt.setValue("416-555-6666");
 
-        when(mockDemographicManager.getDemographic(eq(mockLoggedInInfo), eq(123))).thenReturn(demographic);
+        when(mockDemographicManager.getDemographic(mockLoggedInInfo, 123)).thenReturn(demographic);
         when(mockDemographicManager.getDemographicExt(eq(mockLoggedInInfo), eq(123), eq(DemographicProperty.demo_cell)))
                 .thenReturn(demographicExt);
 
         boolean patientFound = consultationFormRequestUtil.estPatient(mockLoggedInInfo, "123");
 
         assertThat(patientFound).isTrue();
+        // Encoded where it is shown (ConsultationFormRequest.jsp), never here (#6946).
         assertThat(consultationFormRequestUtil.getPatientAddress())
-                .isEqualTo("12 &lt;Main&gt;\nToronto,ON\nA1A 1A1");
+                .isEqualTo("12 <Main>\nToronto,ON\nA1A 1A1");
+    }
+
+    @Test
+    @DisplayName("should print an address with an apostrophe and ampersand unchanged on the consultation letter")
+    void shouldPrintAddressUnchanged_onConsultationLetter() throws Exception {
+        Demographic demographic = new Demographic();
+        demographic.setFirstName("Pat");
+        demographic.setLastName("Synthetic");
+        demographic.setAddress("O'Brien & Co");
+        demographic.setCity("St. John's");
+        demographic.setProvince("NL");
+        demographic.setPostal("A1C 5M2");
+        demographic.setSex("F");
+        when(mockDemographicManager.getDemographic(mockLoggedInInfo, 123)).thenReturn(demographic);
+
+        assertThat(consultationFormRequestUtil.estPatient(mockLoggedInInfo, "123")).isTrue();
+
+        // The letter the print and fax paths build (ConsultationPDFCreator) from this address.
+        var letter = new ConsultationLetterDto(
+                java.util.Locale.ENGLISH,
+                new ConsultationLetterDto.Letterhead("Synthetic Clinic", "", "", "", "Synthetic Clinic",
+                        "1 Test Street", "Testville", "ON", "A1A 1A1", "555-0100", "555-0101"),
+                new ConsultationLetterDto.Request("0", "2026-01-15", "1", "Synthetic Service", "", true, false),
+                new ConsultationLetterDto.Specialist("Specialist, Sam MD", "555-0400", "555-0401", "7 Consult Way"),
+                new ConsultationLetterDto.Patient("SYNTHETIC, PAT", consultationFormRequestUtil.patientAddress,
+                        "555-0300", "", "", "", "2001-02-03", "F", "ON", "0000000000", "AB", "", "", "", "", ""),
+                new ConsultationLetterDto.Clinical("Synthetic reason", "", "", "", "", "", ""),
+                new ConsultationLetterDto.Footer(false, "", "", false, "", ""),
+                new ConsultationLetterDto.Images(false, null, false, null, null));
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        new ConsultationPDFCreator(letter, output).printLetter();
+        String text;
+        try (var document = org.apache.pdfbox.Loader.loadPDF(output.toByteArray())) {
+            text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+        }
+
+        assertThat(text).contains("O'Brien & Co\nSt. John's,NL\nA1C 5M2")
+                .doesNotContain("&#39;", "&amp;");
     }
 
     @Test
@@ -156,7 +198,7 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should classify joined fax rows without loading jobs individually")
     void shouldClassifyFaxHistory_fromJoinedRows() {
-        var logDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao.class);
+        var logDao = mock(io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao.class, logDao);
         var specialist = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist();
         specialist.setFaxNumber("(555) 123-4567");
@@ -172,7 +214,7 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         org.assertj.core.api.Assertions.assertThat(util.getSpecialistFaxLog().getSent()).isEqualTo(main.sent());
         org.assertj.core.api.Assertions.assertThat(util.getCopyToFaxLog()).hasSize(1);
         org.assertj.core.api.Assertions.assertThat(util.getCopyToFaxLog().iterator().next().getFax()).isEqualTo(copy.destination());
-        org.mockito.Mockito.verify(logDao).findConsultationFaxRows(42);
+        verify(logDao).findConsultationFaxRows(42);
         org.mockito.Mockito.verifyNoInteractions(mockFaxJobDao);
     }
 
@@ -204,7 +246,7 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
 
     /** Runs the chart's request load with the health care team on, as its Print does. */
     private EctConsultationFormRequestUtil load(boolean demographicRead) {
-        var security = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         org.mockito.Mockito.lenient()
                 .when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(), eq("_demographic"), eq("r"),
                         org.mockito.ArgumentMatchers.<String>isNull()))
@@ -225,7 +267,7 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
 
     private io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao directoryWithAnUnrelatedSpecialist40() {
         // A directory specialist that happens to share the team contact's id 40.
-        var directory = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
+        var directory = mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
         var unrelated = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist();
         unrelated.setSalutation("Dr.");
         unrelated.setFirstName("Other");
@@ -261,7 +303,7 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         assertThat(consultant.getFaxNumber()).isEqualTo("555-0501");
         assertThat(consultant.getStreetAddress()).isEqualTo("8 Care Rd, Testville, ON");
         assertThat(consultant.getId()).isNull();
-        org.mockito.Mockito.verify(directory, org.mockito.Mockito.never()).find(40);
+        verify(directory, never()).find(40);
     }
 
     @Test
@@ -302,6 +344,54 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         assertThat(load(true).getProfessionalSpecialist()).isNull();
         request(null, link(io.github.carlos_emr.carlos.commn.model.DemographicContact.TYPE_CONTACT, "professional", "forty"));
         assertThat(load(true).getProfessionalSpecialist()).isNull();
+    }
+
+    /** A directory where specialist 77, the request's own id, is an unrelated specialist. */
+    private io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao directoryWithAnUnrelatedSpecialist77() {
+        var directory = mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
+        var unrelated = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist();
+        unrelated.setLastName("UNRELATED");
+        unrelated.setPhoneNumber("555-0900");
+        unrelated.setFaxNumber("555-0999");
+        unrelated.setStreetAddress("99 Elsewhere St");
+        org.mockito.Mockito.lenient().when(directory.find((Object) 77)).thenReturn(unrelated);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class, directory);
+        return directory;
+    }
+
+    @Test
+    @DisplayName("should show the request's own specialist's phone, fax and address, not those of the specialist sharing the request's id")
+    void shouldShowTheRequestsOwnSpecialist_whenAnotherSpecialistSharesTheRequestId() {
+        var directory = directoryWithAnUnrelatedSpecialist77();
+        var specialist = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist();
+        org.springframework.test.util.ReflectionTestUtils.setField(specialist, "id", 5);
+        specialist.setLastName("SPECIALIST");
+        specialist.setPhoneNumber("555-0400");
+        specialist.setFaxNumber("555-0401");
+        specialist.setStreetAddress("7 Consult Way");
+        when(directory.find((Object) 5)).thenReturn(specialist);
+        request(specialist, null);
+
+        var util = load(true);
+
+        assertThat(util.specPhone).isEqualTo("555-0400");
+        assertThat(util.specFax).isEqualTo("555-0401");
+        assertThat(util.specAddr).isEqualTo("7 Consult Way");
+        verify(directory, never()).find((Object) 77);
+    }
+
+    @Test
+    @DisplayName("should leave the consultant's phone, fax and address empty when the request's specialist is gone")
+    void shouldLeaveConsultantContactEmpty_whenTheRequestsSpecialistIsGone() {
+        var directory = directoryWithAnUnrelatedSpecialist77();
+        request(null, null);
+
+        var util = load(true);
+
+        assertThat(util.specPhone).isNull();
+        assertThat(util.specFax).isNull();
+        assertThat(util.specAddr).isNull();
+        verify(directory, never()).find((Object) 77);
     }
 
     @Test

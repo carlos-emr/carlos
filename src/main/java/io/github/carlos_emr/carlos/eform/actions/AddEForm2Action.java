@@ -169,7 +169,8 @@ public class AddEForm2Action extends ActionSupport {
             return NONE;
         }
 
-        // Read once and passed on: the save below needs the same logged-in user the check was made for.
+        // Read the signed-in user once: the privilege check and every save step below act for
+        // the same user, and a request without one is refused here rather than failing midway.
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
             throw new SecurityException("missing required sec object (_eform)");
@@ -316,8 +317,11 @@ public class AddEForm2Action extends ActionSupport {
         String curField = "";
         while (paramNamesE.hasMoreElements()) {
             curField = paramNamesE.nextElement();
+            // CSRFGuard adds its session token to the posted form. It is not a field of the eForm,
+            // and every save stored it as a value row in the patient's record (#6909).
             if (curField.equalsIgnoreCase(PARENT_AJAX_ID)
-                    || curField.equals(EFormSubmissionGuard.PARAMETER)) {
+                    || curField.equals(EFormSubmissionGuard.PARAMETER)
+                    || curField.equals("CSRF-TOKEN")) {
                 continue;
             }
 

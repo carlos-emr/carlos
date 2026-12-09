@@ -378,6 +378,80 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
     }
 
     /**
+     * The Inbox's Normal/Abnormal choice in every query shape. The two shapes that list one
+     * patient's labs ignored it, so filtering a patient's inbox to Abnormal still listed every lab
+     * (#6926). A lab without a result status counts as normal, as in the other shapes.
+     */
+    @Nested
+    @DisplayName("Normal/Abnormal choice in every Inbox query shape")
+    @Tag("filter")
+    class NormalAbnormalChoice {
+
+        private static final String PROVIDER = "778802";
+
+        private int routeLab(int labNo, String resultStatus, Integer demographicNo) {
+            Hl7TextInfo info = createHl7TextInfo("ABN-" + labNo, "Abnormal", "Fixture", "");
+            info.setLabNumber(labNo);
+            info.setResultStatus(resultStatus);
+            hibernateTemplate.flush();
+            ProviderLabRoutingModel routing = new ProviderLabRoutingModel();
+            routing.setLabNo(labNo);
+            routing.setLabType("HL7");
+            routing.setProviderNo(PROVIDER);
+            routing.setStatus("N");
+            routing.setTimestamp(new Timestamp(System.currentTimeMillis()));
+            entityManager.persist(routing);
+            if (demographicNo != null) {
+                entityManager.persist(new PatientLabRouting(labNo, "HL7", demographicNo));
+            }
+            entityManager.flush();
+            return labNo;
+        }
+
+        private Integer createPatient() {
+            Demographic demo = new Demographic();
+            demo.setPrefName("");
+            demo.setFirstName("Abnormal");
+            demo.setLastName("Patient");
+            demo.setSex("F");
+            demo.setProviderNo(PROVIDER);
+            demo.setPatientStatus("AC");
+            demo.setPatientStatusDate(new Date());
+            demo.setDateJoined(new Date());
+            hibernateTemplate.save(demo);
+            hibernateTemplate.flush();
+            return demo.getDemographicNo();
+        }
+
+        @ParameterizedTest(name = "{0}, mixLabsAndDocs={1}")
+        @CsvSource({"provider,true", "provider,false", "patient,true", "patient,false",
+                "nameSearch,true", "nameSearch,false", "unmatched,true", "unmatched,false"})
+        @DisplayName("should list only abnormal labs for Abnormal and only the others for Normal")
+        void shouldApplyNormalAbnormalChoice_inEveryInboxQueryShape(String shape, boolean mixLabsAndDocs) {
+            Integer patient = "patient".equals(shape) ? createPatient() : null;
+            int abnormal = routeLab(9837001, "A", patient);
+            int normal = routeLab(9837002, "N", patient);
+            int noStatus = routeLab(9837003, null, patient);
+            String demographicNo = "patient".equals(shape) ? String.valueOf(patient) : "unmatched".equals(shape) ? "0" : null;
+            String lastName = "nameSearch".equals(shape) ? "Fixture" : "";
+            boolean nameSearch = !lastName.isEmpty();
+
+            List<Object[]> all = hl7TextInfoDao.findLabAndDocsViaMagic(PROVIDER, demographicNo, "", lastName, "",
+                    "N", false, 0, 100, mixLabsAndDocs, null, true, nameSearch, null, null, null);
+            List<Object[]> abnormalOnly = hl7TextInfoDao.findLabAndDocsViaMagic(PROVIDER, demographicNo, "", lastName, "",
+                    "N", false, 0, 100, mixLabsAndDocs, Boolean.TRUE, true, nameSearch, null, null, null);
+            List<Object[]> normalOnly = hl7TextInfoDao.findLabAndDocsViaMagic(PROVIDER, demographicNo, "", lastName, "",
+                    "N", false, 0, 100, mixLabsAndDocs, Boolean.FALSE, true, nameSearch, null, null, null);
+
+            assertThat(all).extracting(row -> ((Number) row[1]).intValue())
+                    .containsExactlyInAnyOrder(abnormal, normal, noStatus);
+            assertThat(abnormalOnly).extracting(row -> ((Number) row[1]).intValue()).containsExactly(abnormal);
+            assertThat(normalOnly).extracting(row -> ((Number) row[1]).intValue())
+                    .containsExactlyInAnyOrder(normal, noStatus);
+        }
+    }
+
+    /**
      * A lab routed to two providers (a lab forwarding rule adds the second routing row) has one
      * routing row per provider. Only the provider filter narrowed that to one row per lab, so an
      * Any provider search listed the lab once per provider in every query shape but the mixed
