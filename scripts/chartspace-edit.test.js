@@ -130,6 +130,15 @@ test('setSize sets one page size, checks it as the server does, and null puts ba
   assert.deepEqual(edit.resetSizes(edit.setSize(sized, 'topColumns', 3)).sizes, {});
 });
 
+test('setColumn switches a side column off and on; resetSizes keeps the columns as they are', () => {
+  const off = edit.setColumn(Object.assign({}, BASE, { sizes: { left: 25 } }), 'right', false);
+  assert.deepEqual(off.sizes, { left: 25, rightColumn: false });
+  assert.deepEqual(edit.setColumn(off, 'right', true).sizes, { left: 25 });
+  assert.deepEqual(edit.setColumn(off, 'middle', false).sizes, off.sizes, 'only the side columns');
+  assert.deepEqual(edit.resetSizes(off).sizes, { rightColumn: false });
+  assert.deepEqual(edit.setSize(off, 'topRows', 6).sizes, { left: 25, topRows: 6, rightColumn: false });
+});
+
 const HEAD = Object.assign({}, BASE, { header: [['name', 'dob', 'editLayout', 'spacer', 'search'], ['hin', 'city']] });
 
 test('moveHeaderItem moves within a row, to another row, and to a new row, without changing its input', () => {

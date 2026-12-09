@@ -36,10 +36,15 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  *                   {@link #MAX_TOP_ROWS}; {@code null} lets each box show its own rows, as before
  * @param topColumns how many boxes sit side by side above the notes, 1 to {@link #MAX_TOP_COLUMNS};
  *                   {@code null} for two, as on the legacy eChart
+ * @param leftColumn  {@code false} when the left column is switched off: it is never shown and takes
+ *                    no width, and its boxes are in "More boxes" until it is switched on again (they
+ *                    keep their places); {@code null} when it is on, the only other value stored
+ * @param rightColumn the same for the right column
  * @since 2026-12-08
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record ChartSpacePageSizes(Integer left, Integer right, Integer topRows, Integer topColumns) {
+public record ChartSpacePageSizes(Integer left, Integer right, Integer topRows, Integer topColumns,
+                                  Boolean leftColumn, Boolean rightColumn) {
 
     /** The narrowest a side column may be, in percent of the page. */
     public static final int MIN_WIDTH = 10;
@@ -58,7 +63,12 @@ public record ChartSpacePageSizes(Integer left, Integer right, Integer topRows, 
     public static final int MAX_TOP_COLUMNS = 4;
 
     /** Every size the preset's own. */
-    public static final ChartSpacePageSizes DEFAULT = new ChartSpacePageSizes(null, null, null, null);
+    public static final ChartSpacePageSizes DEFAULT = new ChartSpacePageSizes(null, null, null, null, null, null);
+
+    /** Sizes without the columns switched on or off, as a layout stored before they could be. */
+    public ChartSpacePageSizes(Integer left, Integer right, Integer topRows, Integer topColumns) {
+        this(left, right, topRows, topColumns, null, null);
+    }
 
     /** @return whether nothing differs from {@link #DEFAULT} */
     @JsonIgnore

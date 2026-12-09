@@ -192,6 +192,9 @@
 <fmt:message key="chartspace.edit.topColumns" var="csEdit_topColumns"/>
 <fmt:message key="chartspace.edit.topColumnsHelp" var="csEdit_topColumnsHelp"/>
 <fmt:message key="chartspace.edit.resetSizes" var="csEdit_resetSizes"/>
+<fmt:message key="chartspace.edit.columnsShown" var="csEdit_columnsShown"/>
+<fmt:message key="chartspace.edit.columnsHelp" var="csEdit_columnsHelp"/>
+<fmt:message key="chartspace.edit.columnOff" var="csEdit_columnOff"/>
 <fmt:message key="chartspace.edit.handleLeft" var="csEdit_handleLeft"/>
 <fmt:message key="chartspace.edit.handleRight" var="csEdit_handleRight"/>
 <fmt:message key="chartspace.edit.handleTop" var="csEdit_handleTop"/>
@@ -611,6 +614,9 @@
                     topColumns: '${carlos:forJavaScript(csEdit_topColumns)}',
                     topColumnsHelp: '${carlos:forJavaScript(csEdit_topColumnsHelp)}',
                     resetSizes: '${carlos:forJavaScript(csEdit_resetSizes)}',
+                    columnsShown: '${carlos:forJavaScript(csEdit_columnsShown)}',
+                    columnsHelp: '${carlos:forJavaScript(csEdit_columnsHelp)}',
+                    columnOff: '${carlos:forJavaScript(csEdit_columnOff)}',
                     handleLeft: '${carlos:forJavaScript(csEdit_handleLeft)}',
                     handleRight: '${carlos:forJavaScript(csEdit_handleRight)}',
                     handleTop: '${carlos:forJavaScript(csEdit_handleTop)}',

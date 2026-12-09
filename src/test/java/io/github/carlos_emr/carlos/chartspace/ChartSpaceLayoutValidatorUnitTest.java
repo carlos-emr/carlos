@@ -295,6 +295,15 @@ class ChartSpaceLayoutValidatorUnitTest {
         }
 
         @Test
+        @DisplayName("should keep a side column switched off only by false, and store nothing for on")
+        void shouldKeepColumnOff_onlyWhenFalse() {
+            assertThat(parse("{\"version\":2,\"sizes\":{\"leftColumn\":false,\"rightColumn\":true}}").sizes())
+                    .isEqualTo(new ChartSpacePageSizes(null, null, null, null, false, null));
+            assertThat(parse("{\"version\":2,\"sizes\":{\"leftColumn\":\"false\",\"rightColumn\":0}}").sizes().isDefault())
+                    .as("only a JSON false switches a column off").isTrue();
+        }
+
+        @Test
         @DisplayName("should use the preset's size for a value out of range or not a whole number")
         void shouldDropSizes_whenOutOfRange() {
             ChartSpaceLayout layout = parse("{\"version\":2,\"sizes\":{\"left\":9,\"right\":41,\"topRows\":2.5,\"topColumns\":5}}");

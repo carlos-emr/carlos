@@ -584,3 +584,39 @@ test('a block a batch answers with an error, or a batch that fails, shows its er
   });
   assert.equal(card.getAttribute('data-state'), 'ERROR');
 });
+
+/** The page's columns as chartSpace.jsp has them: More boxes at the end of the right column. */
+function withColumns(editing) {
+  return (doc) => {
+    doc.body.className = 'cs-page' + (editing ? ' cs-editing' : '');
+    const grid = make(doc, doc.body, 'div', { id: 'cs-layout' });
+    const left = make(doc, grid, 'aside', {});
+    const main = make(doc, grid, 'main', {});
+    const right = make(doc, grid, 'aside', {});
+    left.appendChild(doc.getElementById('cs-left'));
+    main.appendChild(doc.getElementById('cs-top'));
+    right.appendChild(doc.getElementById('cs-right'));
+    right.appendChild(doc.getElementById('cs-drawer'));
+  };
+}
+
+test('a side column shows when it has boxes or the layout is edited, and never when switched off', async () => {
+  const placed = { version: 2, right: ['allergies'] };
+  const reading = await startShell(OK_JSON, undefined, { layout: placed, canEdit: true }, undefined, withColumns(false));
+  assert.equal(reading.$('cs-layout').getAttribute('data-empty-left'), 'true', 'an empty column gives its width away');
+  assert.equal(reading.$('cs-layout').getAttribute('data-empty-right'), 'false');
+  const editing = await startShell(OK_JSON, undefined, { layout: placed, canEdit: true }, undefined, withColumns(true));
+  assert.equal(editing.$('cs-layout').getAttribute('data-empty-left'), 'false', 'while editing, a place to drop a box');
+
+  const rightOff = { version: 2, right: ['allergies'], sizes: { rightColumn: false } };
+  const off = await startShell(OK_JSON, undefined, { layout: rightOff, canEdit: true }, undefined, withColumns(true));
+  assert.equal(off.$('cs-layout').getAttribute('data-empty-right'), 'true', 'off, even while editing');
+  assert.equal(off.$('cs-drawer').hidden, false, 'its box waits in More boxes');
+  assert.equal(off.$('cs-drawer').parentNode, off.$('cs-left').parentNode, 'More boxes moves to the left column');
+  assert.equal(off.$('cs-layout').getAttribute('data-empty-left'), 'false');
+
+  const bothOff = { version: 2, right: ['allergies'], sizes: { leftColumn: false, rightColumn: false } };
+  const none = await startShell(OK_JSON, undefined, { layout: bothOff, canEdit: true }, undefined, withColumns(false));
+  assert.equal(none.$('cs-drawer').parentNode, none.$('cs-top').parentNode, 'above the notes when both are off');
+  assert.equal(none.$('cs-top').nextSibling, none.$('cs-drawer'));
+});

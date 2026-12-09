@@ -54,6 +54,8 @@
     topColumns: { min: 1, max: 4 }
   };
   var MIN_MAIN = 30;
+  // The side columns a layout may switch off (ChartSpacePageSizes leftColumn/rightColumn).
+  var COLUMNS = { left: 'leftColumn', right: 'rightColumn' };
   // The legacy eChart's regions: the row of boxes above the notes and the left
   // and right columns. The hidden panel holds tucked and empty blocks.
   var VISIBLE = ['top', 'left', 'right'];
@@ -77,14 +79,17 @@
    * hidden and an off block in off, not in its region; modes holds every placed
    * block's mode, and order every region's blocks in layout order whatever their
    * mode (where a search brings a tucked block back to). An older layout's
-   * "hidden" list counts as tucked. Never mutates its input.
+   * "hidden" list counts as tucked. A box in a side column that is switched
+   * off (closed) is in hidden, as if tucked, unless it is off; it keeps its
+   * place in order for when the column is switched on again. Never mutates its
+   * input.
    */
   function normalizeLayout(raw, knownIds) {
     var known = asArray(knownIds);
     var source = raw && typeof raw === 'object' ? raw : {};
     var seen = Object.create(null);
     var placed = { top: [], left: [], right: [] };
-    var out = { top: [], left: [], right: [], hidden: [], off: [], modes: {}, order: null };
+    var out = { top: [], left: [], right: [], hidden: [], off: [], modes: {}, order: null, closed: closedOf(source.sizes) };
 
     VISIBLE.forEach(function (region) {
       asArray(source[region]).forEach(function (id) {
@@ -104,7 +109,7 @@
       placed[region].forEach(function (id) {
         var mode = modeOf(source, id);
         out.modes[id] = mode;
-        if (mode === 'tuck') {
+        if (mode === 'tuck' || (mode !== 'off' && out.closed[region])) {
           out.hidden.push(id);
         } else if (mode === 'off') {
           out.off.push(id);
@@ -163,6 +168,9 @@
         return Object.prototype.hasOwnProperty.call(matches, id) && matches[id] > 0;
       };
       VISIBLE.forEach(function (region) {
+        if (src.closed && src.closed[region]) {
+          return; // a switched-off column is never shown; its matches stay in More boxes
+        }
         out[region] = asArray(src.order[region]).filter(function (id) {
           return out[region].indexOf(id) !== -1 || found(id);
         });
@@ -200,9 +208,21 @@
   }
 
   /**
+   * The side columns a layout switches off.
+   *
+   * @param {*} sizes the layout's sizes
+   * @return {{left: boolean, right: boolean}} true for a column that is off
+   */
+  function closedOf(sizes) {
+    var source = sizes && typeof sizes === 'object' ? sizes : {};
+    return { left: source[COLUMNS.left] === false, right: source[COLUMNS.right] === false };
+  }
+
+  /**
    * The layout's page sizes, checked as the server checks them (ChartSpaceLayoutValidator.sizes):
    * each a whole number in its range or left out, and a right column that would leave the notes
-   * less than MIN_MAIN percent narrowed to leave it that.
+   * less than MIN_MAIN percent narrowed to leave it that. A side column switched off is kept as
+   * false; on is the default and not stored.
    *
    * @param {*} raw the layout's sizes
    * @return {object} only the sizes that are set
@@ -220,6 +240,11 @@
     if (out.left && out.right && out.left + out.right > 100 - MIN_MAIN) {
       out.right = 100 - MIN_MAIN - out.left;
     }
+    Object.keys(COLUMNS).forEach(function (side) {
+      if (source[COLUMNS[side]] === false) {
+        out[COLUMNS[side]] = false;
+      }
+    });
     return out;
   }
 
@@ -227,7 +252,9 @@
     TOP_MAX: TOP_MAX,
     SIZES: SIZES,
     MIN_MAIN: MIN_MAIN,
+    COLUMNS: COLUMNS,
     sizesOf: sizesOf,
+    closedOf: closedOf,
     ROWS_NO_LIMIT: ROWS_NO_LIMIT,
     rowLimit: rowLimit,
     normalizeLayout: normalizeLayout,

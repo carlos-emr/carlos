@@ -334,6 +334,7 @@ public class ChartSpaceLayoutValidator {
     /**
      * The page's sizes: a value out of range is the preset's own, and a right column that would leave
      * the notes less than {@link ChartSpacePageSizes#MIN_MAIN} percent is narrowed to leave it that.
+     * A side column is switched off only by {@code false}; anything else leaves it on.
      */
     static ChartSpacePageSizes sizes(JsonNode node) {
         if (node == null || !node.isObject()) {
@@ -347,7 +348,13 @@ public class ChartSpaceLayoutValidator {
         }
         return new ChartSpacePageSizes(left, right,
                 whole(node.get("topRows"), ChartSpacePageSizes.MIN_TOP_ROWS, ChartSpacePageSizes.MAX_TOP_ROWS),
-                whole(node.get("topColumns"), 1, ChartSpacePageSizes.MAX_TOP_COLUMNS));
+                whole(node.get("topColumns"), 1, ChartSpacePageSizes.MAX_TOP_COLUMNS),
+                off(node.get("leftColumn")), off(node.get("rightColumn")));
+    }
+
+    /** {@code false} for a column switched off, else {@code null} (on, the default, is not stored). */
+    private static Boolean off(JsonNode node) {
+        return node != null && node.isBoolean() && !node.booleanValue() ? Boolean.FALSE : null;
     }
 
     private static Integer whole(JsonNode node, int min, int max) {

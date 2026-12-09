@@ -172,10 +172,43 @@
     return out;
   }
 
-  /** @return a layout with every size its preset's again */
+  /**
+   * Switches a side column on or off. A column switched off is never shown and takes no width; its
+   * boxes are in "More boxes" and keep their places for when it is switched on again.
+   *
+   * @param {object} layout the layout
+   * @param {string} side   left or right
+   * @param {boolean} on    whether the column is shown
+   * @return {object} the new layout
+   */
+  function setColumn(layout, side, on) {
+    var out = copy(layout);
+    var api = layoutApi();
+    var key = api.COLUMNS[side];
+    if (!key) {
+      return out;
+    }
+    var sizes = api.sizesOf(out.sizes);
+    if (on) {
+      delete sizes[key];
+    } else {
+      sizes[key] = false;
+    }
+    out.sizes = api.sizesOf(sizes);
+    return out;
+  }
+
+  /** @return a layout with every size its preset's again; the columns stay switched on or off */
   function resetSizes(layout) {
     var out = copy(layout);
+    var api = layoutApi();
+    var kept = api.sizesOf(out.sizes);
     out.sizes = {};
+    Object.keys(api.COLUMNS).forEach(function (side) {
+      if (kept[api.COLUMNS[side]] === false) {
+        out.sizes[api.COLUMNS[side]] = false;
+      }
+    });
     return out;
   }
 
@@ -418,6 +451,7 @@
     addHeaderItem: addHeaderItem,
     headerChoices: headerChoices,
     resetSizes: resetSizes,
+    setColumn: setColumn,
     resetBox: resetBox,
     moveTo: moveTo,
     moveBy: moveBy,

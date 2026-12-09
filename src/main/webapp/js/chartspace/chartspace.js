@@ -915,6 +915,24 @@
       }
     }
 
+    /**
+     * Puts "More boxes" at the end of a side column (left or right), or above the notes (null) when
+     * both are switched off. It is only moved when its place changes.
+     */
+    function placeDrawer(side) {
+      if (!drawer || !drawer.parentNode || !regions.top) {
+        return;
+      }
+      if (side && regions[side]) {
+        var column = regions[side].parentNode;
+        if (column.lastChild !== drawer) {
+          column.appendChild(drawer);
+        }
+      } else if (regions.top.nextSibling !== drawer) {
+        regions.top.parentNode.insertBefore(drawer, regions.top.nextSibling);
+      }
+    }
+
     function place() {
       var parts = cs.layout.partition(layout, statuses, query ? matched : null);
       var focusWasInPanel = panel.contains(doc.activeElement);
@@ -935,11 +953,21 @@
       });
       updateToggle(parts);
       updateChips(parts);
-      // A side column with nothing shown gives its width to the main area. The right column also
-      // holds "More boxes", so it stays while that has anything in it.
+      // A side column switched off (layout.closed) is never shown. One with nothing shown gives
+      // its width to the main area, except while the layout is edited: then it stays, empty, as a
+      // place to drop a box. "More boxes" is at the end of the right column, or of the left one
+      // when the right is off, or above the notes when both are; the right column stays while it
+      // holds "More boxes" with anything in it.
       if (layoutEl) {
-        layoutEl.setAttribute('data-empty-left', parts.left.length ? 'false' : 'true');
-        layoutEl.setAttribute('data-empty-right', parts.right.length || parts.hidden.length ? 'false' : 'true');
+        var editing = options.canEdit && /(^|\s)cs-editing(\s|$)/.test(doc.body.className || '');
+        var drawerSide = !layout.closed.right ? 'right' : (!layout.closed.left ? 'left' : null);
+        placeDrawer(drawerSide);
+        var shows = function (side) {
+          return !layout.closed[side] && (editing || parts[side].length > 0
+              || (side === drawerSide && parts.hidden.length > 0));
+        };
+        layoutEl.setAttribute('data-empty-left', shows('left') ? 'false' : 'true');
+        layoutEl.setAttribute('data-empty-right', shows('right') ? 'false' : 'true');
       }
       if (focusWasInPanel && !panel.contains(doc.activeElement)) {
         toggle.focus();
