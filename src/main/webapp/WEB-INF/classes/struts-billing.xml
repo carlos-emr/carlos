@@ -74,6 +74,7 @@
         <action name="billing/CA/BC/SaveBilling" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBilling2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingSaved.jsp</result>
             <result name="anotherBill">/WEB-INF/jsp/billing/CA/BC/billingBC.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
         </action>
 
         <action name="billing/CA/BC/billingView" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingView2Action">

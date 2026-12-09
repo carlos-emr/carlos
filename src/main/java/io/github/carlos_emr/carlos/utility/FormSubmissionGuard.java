@@ -111,6 +111,11 @@ public final class FormSubmissionGuard {
          * to the staged correction's key.
          */
         BILLING_BC_CORRECTION,
+        /**
+         * {@code billing/CA/BC/SaveBilling} from the BC bill review page ({@code billingCreated.jsp}),
+         * bound to the bill's {@code BcBillStaging} key.
+         */
+        BILLING_BC_SAVE,
         /** {@code demographic/DemographicAddRecord} from the Add Demographic form. */
         DEMOGRAPHIC_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */

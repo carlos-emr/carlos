@@ -118,6 +118,20 @@ invoice: the entry page records a digest of the invoice header and its detail ro
 (`BillingCorrectionSubmitService.rowState`), and the submit locks the invoice row and refuses the
 correction if the digest has changed. `update_date` holds only a day, so it cannot show this.
 
+BC Save Bill (`billing/CA/BC/SaveBilling`, issue #7115) uses `BILLING_BC_SAVE`, bound to the
+bill's `BcBillStaging` key. The review page (`billingCreated.jsp`) issues the token. A repeat of a
+saved review ends where the first save ended, without writing: the saved page, the bill form for
+"Another Bill", or a receipt for the invoices the first save stored. `ABSENT` still proceeds,
+so a review rendered before the guard can be saved. But a final save (anything but "Another
+Bill") now removes the bill from `BcBillStaging`. Pressing Back and saving the bill form again, or
+re-posting without a token, is refused as an expired bill (HTTP 400) and bills nothing. The
+appointment status, every line's invoice header and claim line, their archive rows and the notes
+are written in one `TransactionTemplate` that calls `claim.storageStarted()` first.
+`BillingmasterDAO.save(Billing)` and `save(Billingmaster)` are `MANDATORY`, so they join that
+transaction instead of committing alone. A failure on a later line rolls back the earlier lines
+and leaves the token free, so the corrected review can be submitted again without billing a
+line twice.
+
 ### When a token is freed for a retry
 
 The claim frees the token only when the attempt provably wrote nothing:

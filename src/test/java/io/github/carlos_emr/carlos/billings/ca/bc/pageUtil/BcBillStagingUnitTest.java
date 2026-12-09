@@ -86,36 +86,32 @@ class BcBillStagingUnitTest {
     }
 
     @Test
-    void shouldDropASavedBillFirst_whenRoomIsNeeded() {
+    void shouldCloseOnlyTheSavedBill_whenItIsFinished() {
         String waiting = open(bill("100"));
-        String saved = null;
-        for (int i = 1; i < BcBillStaging.MAX_ENTRIES; i++) {
-            saved = open(bill(Integer.toString(100 + i)));
-        }
-        release(saved);
+        String saved = open(bill("101"));
 
-        open(bill("999"));
+        finish(saved);
 
-        // The saved bill goes before a bill still waiting in another window.
         assertThat(resume(saved)).isNull();
         assertThat(resume(waiting).getPatientNo()).isEqualTo("100");
     }
 
     @Test
-    void shouldStillFindASavedBill_whenTheSameReviewIsSubmittedAgain() {
+    void shouldFindNoBill_whenASavedBillIsNamedAgain() {
         String saved = open(bill("101"));
 
-        release(saved);
+        finish(saved);
 
-        assertThat(resume(saved).getPatientNo()).isEqualTo("101");
+        // Issue #7115: Back to the bill form and Continue, or an old review, must not bill it again.
+        assertThat(resume(saved)).isNull();
     }
 
     @Test
-    void shouldChangeNothing_whenReleasingARequestThatNamesNoBill() {
+    void shouldChangeNothing_whenFinishingARequestThatNamesNoBill() {
         String key = open(bill("101"));
         Object before = session.getAttribute(session.getAttributeNames().nextElement());
 
-        BcBillStaging.release(request());
+        BcBillStaging.finish(request());
 
         assertThat(session.getAttribute(session.getAttributeNames().nextElement())).isSameAs(before);
         assertThat(resume(key)).isNotNull();
@@ -155,11 +151,11 @@ class BcBillStagingUnitTest {
         return BcBillStaging.open(request(), bill);
     }
 
-    private void release(String key) {
+    private void finish(String key) {
         MockHttpServletRequest save = request();
         save.setParameter(BcBillStaging.KEY_PARAMETER, key);
         assertThat(BcBillStaging.resume(save)).isNotNull();
-        BcBillStaging.release(save);
+        BcBillStaging.finish(save);
     }
 
     private BillingSessionBean resume(String key) {

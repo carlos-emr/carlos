@@ -33,10 +33,15 @@ import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.model.Billing;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -45,6 +50,7 @@ import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Integration tests for {@link BillingmasterDAO}.
@@ -67,8 +73,13 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
     @Qualifier("dataSource")
     private DataSource dataSource;
 
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     private Integer fixtureBillingId;
     private Integer fixtureMasterId;
+    private final List<Integer> committedBillingIds = new ArrayList<>();
+    private final List<Integer> committedMasterIds = new ArrayList<>();
 
     /**
      * Test-only adapter for MySQL TO_DAYS ordering. The query compares day ordinals,
@@ -101,14 +112,106 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
 
     @AfterEach
     void removeDateDialectAdapterAndCommittedFixtures() throws Exception {
-        // This DAO uses REQUIRES_NEW, so explicitly remove only this test's committed rows.
-        try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
-            if (fixtureMasterId != null) statement.executeUpdate("DELETE FROM billingmaster WHERE billingmaster_no=" + fixtureMasterId);
-            if (fixtureBillingId != null) statement.executeUpdate("DELETE FROM billing WHERE billing_no=" + fixtureBillingId);
+        // Most of this DAO's reads and updates run in their own (REQUIRES_NEW) transaction, so the
+        // fixtures they read are committed (see committed()) and removed here, row by row.
+        try (var connection = dataSource.getConnection()) {
+            deleteRows(connection, "DELETE FROM billingmaster WHERE billingmaster_no=?", committedMasterIds);
+            deleteRows(connection, "DELETE FROM billing WHERE billing_no=?", committedBillingIds);
             if ("H2".equals(connection.getMetaData().getDatabaseProductName())) {
-                statement.execute("DROP ALIAS IF EXISTS TO_DAYS");
+                try (var statement = connection.createStatement()) {
+                    statement.execute("DROP ALIAS IF EXISTS TO_DAYS");
+                }
             }
         }
+    }
+
+    private static void deleteRows(java.sql.Connection connection, String sql, List<Integer> ids) throws Exception {
+        try (var statement = connection.prepareStatement(sql)) {
+            for (Integer id : ids) {
+                statement.setInt(1, id);
+                statement.executeUpdate();
+            }
+        }
+    }
+
+    /**
+     * Saves fixtures in a transaction of their own that commits before the test goes on, as the
+     * DAO's own-transaction reads need. The saves themselves never commit alone (issue #7115).
+     */
+    private void committed(Billing... billings) {
+        committed(billings, new Billingmaster[0]);
+    }
+
+    private void committed(Billingmaster... masters) {
+        committed(new Billing[0], masters);
+    }
+
+    private void committed(Billing[] billings, Billingmaster[] masters) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        transaction.executeWithoutResult(status -> {
+            for (Billing billing : billings) {
+                dao.save(billing);
+            }
+            for (Billingmaster master : masters) {
+                dao.save(master);
+            }
+        });
+        for (Billing billing : billings) {
+            committedBillingIds.add(billing.getId());
+        }
+        for (Billingmaster master : masters) {
+            committedMasterIds.add(master.getBillingmasterNo());
+        }
+    }
+
+    private int rowCount(String sql, int id) throws Exception {
+        try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, id);
+            try (var rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("should refuse to save an invoice header or claim line outside a transaction")
+    void shouldRefuseToSave_whenNoTransactionIsActive() {
+        TransactionTemplate outside = new TransactionTemplate(transactionManager);
+        outside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+
+        // Issue #7115: a save that committed alone left half a bill behind when a later line failed.
+        assertThatThrownBy(() -> outside.executeWithoutResult(status -> dao.save(new Billing())))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> outside.executeWithoutResult(status -> dao.save(new Billingmaster())))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("should store neither the header nor the claim line when the caller's transaction rolls back")
+    void shouldStoreNothing_whenTheCallersTransactionRollsBack() throws Exception {
+        Billing billing = new Billing();
+        billing.setProviderNo("9164056");
+        Billingmaster master = new Billingmaster();
+        master.setBillingstatus("O");
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        transaction.executeWithoutResult(status -> {
+            dao.save(billing);
+            master.setBillingNo(billing.getId());
+            dao.save(master);
+            status.setRollbackOnly();
+        });
+
+        assertThat(billing.getId()).isNotNull();
+        assertThat(master.getBillingmasterNo()).isNotNull();
+        assertThat(rowCount("SELECT COUNT(*) FROM billing WHERE billing_no=?", billing.getId())).isZero();
+        assertThat(rowCount("SELECT COUNT(*) FROM billingmaster WHERE billingmaster_no=?",
+                master.getBillingmasterNo())).isZero();
     }
 
     @Test
@@ -118,7 +221,7 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         Billingmaster master = new Billingmaster();
         EntityDataGenerator.generateTestDataForModelClass(master);
         master.setBillingNo(99999);
-        dao.save(master);
+        committed(master);
 
         int count = dao.updateBillingUnitForBillingNumber("NIHRENASEIBE", 99999);
         assertThat(count).isEqualTo(1);
@@ -131,7 +234,7 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         Billingmaster b = new Billingmaster();
         b.setBillingUnit("AS");
         b.setBillingNo(999);
-        dao.save(b);
+        committed(b);
 
         int i = dao.updateBillingUnitForBillingNumber("BU", 999);
         assertThat(i).isEqualTo(1);
@@ -144,7 +247,7 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         Billingmaster b = new Billingmaster();
         b.setBillingUnit("AS");
         b.setBillingNo(999);
-        dao.save(b);
+        committed(b);
 
         int i = dao.markListAsBilled(Arrays.asList(String.valueOf(b.getBillingmasterNo())));
         assertThat(i).isEqualTo(1);
@@ -201,13 +304,13 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
     void shouldFilterPersistedBilling_whenProviderStatusAndDateRangeChange() {
         Billing billing = new Billing();
         billing.setProviderNo("9164055");
-        dao.save(billing);
+        committed(billing);
         fixtureBillingId = billing.getId();
         Billingmaster master = new Billingmaster();
         master.setBillingNo(billing.getId());
         master.setBillingstatus("R6");
         master.setServiceDate("20260304");
-        dao.save(master);
+        committed(master);
         fixtureMasterId = master.getBillingmasterNo();
 
         List<Object[]> results = dao.getBillingMasterByVariousFields("R6", "9164055", "2026-03-03", "2026-03-05");
@@ -255,7 +358,6 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         b1.setBillingCode("TESTCODE");
         b1.setBillingstatus("P");
         b1.setBillingNo(1001);
-        dao.save(b1);
 
         Billingmaster b2 = new Billingmaster();
         EntityDataGenerator.generateTestDataForModelClass(b2);
@@ -263,9 +365,7 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         b2.setBillingCode("TESTCODE");
         b2.setBillingstatus("A");
         b2.setBillingNo(1002);
-        dao.save(b2);
-
-        hibernateTemplate.flush();
+        committed(b1, b2);
 
         // statuses is a NOT IN filter, so "A" excluded means b1 (status P) should be returned
         List<Billingmaster> results = dao.findByDemoNoCodeAndStatuses(200, "TESTCODE", Arrays.asList("A"));

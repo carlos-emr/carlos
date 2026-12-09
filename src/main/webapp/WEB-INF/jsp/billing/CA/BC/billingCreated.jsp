@@ -63,6 +63,7 @@
 <%@ page import="java.util.ArrayList" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBForm" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
@@ -318,6 +319,10 @@
     <form class="d-flex flex-wrap align-items-center gap-2" action="${pageContext.request.contextPath}/billing/CA/BC/SaveBilling" method="post">
         <%-- The bill under review (BcBillStaging): the save bills exactly this one (issue #4673). --%>
         <input type="hidden" name="billKey" value="<carlos:encode value='<%= (String) request.getAttribute("billKey") %>' context="htmlAttribute"/>">
+        <%-- One save per rendering of this review (issue #7115): a double click, a reload of the saved
+             page or Back and Save again answers from the first save instead of billing again.
+             FormSubmissionGuard.PARAMETER, bound to this bill's key. --%>
+        <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BILLING_BC_SAVE, (String) request.getAttribute("billKey")) %>' context="htmlAttribute"/>">
 
         <div id="page-header">
             <table id="oscarBillingHeader">

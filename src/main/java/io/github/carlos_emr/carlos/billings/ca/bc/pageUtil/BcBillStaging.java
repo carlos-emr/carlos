@@ -48,9 +48,9 @@ import org.springframework.web.util.WebUtils;
  * <p>The steps hand the bill to their JSP as the request attribute {@value #BEAN_ATTRIBUTE},
  * the name the pages have always looked up, together with the key as {@value #KEY_ATTRIBUTE}.
  * The session holds at most {@value #MAX_ENTRIES} bills; opening another drops the one that has
- * gone longest unused. Every step that finds a bill counts as use, and a saved bill
- * ({@link #release}) is the first to go, so the bills dropped are the ones finished with or left
- * idle longest. A window whose bill was dropped is told its billing session expired. As in
+ * gone longest unused. Every step that finds a bill counts as use, and a saved bill is closed
+ * ({@link #finish}), so the bills dropped are the ones left idle longest. A window whose bill was
+ * dropped or saved is told its billing session expired. As in
  * {@code EmailAttachmentStaging}, the map in the session is replaced, never changed in place, and
  * every change happens under the session mutex.</p>
  *
@@ -149,12 +149,13 @@ public final class BcBillStaging {
     }
 
     /**
-     * Marks the bill this request carries as saved. It stays open, so a repeated submit of the
-     * same review still finds it, but it becomes the first to be dropped when another bill needs
-     * room, ahead of bills still open in other windows. Does nothing when the request carries no
-     * open bill's key.
+     * Closes the bill this request carries, once it is saved and finished with (issue #7115). A
+     * repeat of the same review is answered by its {@code FormSubmissionGuard} token; anything else
+     * that names the bill afterwards (Back to the bill form and Continue, a review rendered before the
+     * save) finds no bill and is told the billing session expired, instead of billing it again. Does
+     * nothing when the request carries no open bill's key.
      */
-    public static void release(HttpServletRequest request) {
+    public static void finish(HttpServletRequest request) {
         Object key = request.getAttribute(KEY_ATTRIBUTE);
         HttpSession session = request.getSession(false);
         if (session == null || !(key instanceof String k) || !isKey(k)) {
@@ -166,9 +167,8 @@ public final class BcBillStaging {
             if (held == null) {
                 return;
             }
-            LinkedHashMap<String, BillingSessionBean> next = new LinkedHashMap<>();
-            next.put(held, current.get(held));
-            current.forEach(next::putIfAbsent);
+            LinkedHashMap<String, BillingSessionBean> next = new LinkedHashMap<>(current);
+            next.remove(held);
             session.setAttribute(ATTRIBUTE, Collections.unmodifiableMap(next));
         }
     }

@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -61,8 +62,10 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
@@ -71,9 +74,29 @@ import java.util.ResourceBundle;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+/**
+ * Saves the BC bill under review ({@code billingCreated.jsp}): one invoice header and one claim
+ * line per service line, with their archive rows and notes, and the linked appointment's status.
+ *
+ * <p>Each rendering of the review is saved once (issue #7115). Its {@link FormSubmissionGuard} token
+ * ({@link FormSubmissionGuard.Scope#BILLING_BC_SAVE}, bound to the bill's {@link BcBillStaging} key)
+ * is claimed before anything is read or written; a double click, a reload of the saved page or a
+ * resent request ends as the first save did and bills nothing again. Everything the save writes
+ * commits in one transaction, so a failure part-way leaves nothing stored and the review can be
+ * submitted again. A finished bill is closed ({@link BcBillStaging#finish}), so Back to its form and
+ * Save cannot bill it again either; "Another Bill" keeps it open for the next bill.</p>
+ */
 public class BillingSaveBilling2Action extends ActionSupport {
+    /** Recorded for a repeat of a save that ended on the saved page. */
+    static final String SAVED_RESULT = "saved";
+    /** Recorded for a repeat of a save that went on to the next bill of the same patient. */
+    static final String ANOTHER_BILL_RESULT = "anotherBill";
+    /** Recorded, with the saved invoice numbers, for a repeat of a save that opened the receipt. */
+    static final String RECEIPT_RESULT_PREFIX = "receipt:";
     /** The private bill review's receipt button (billingCreated.jsp). */
     static final String RECEIPT_SUBMIT = "Save and Print Receipt";
     /** The button's value before #4439; the packaged WAF refuses it, but a direct Tomcat request may still send it. */
@@ -121,6 +144,35 @@ public class BillingSaveBilling2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
+        // One save per rendered review (issue #7115), claimed before the bill is read or validated.
+        // A repeat of a saved review ends as the first save did and writes nothing. A post without a
+        // token (a review rendered before the guard) keeps the previous behaviour; the bill it names
+        // is closed once saved, so it cannot be billed twice that way either.
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.BILLING_BC_SAVE,
+                request.getParameter(BcBillStaging.KEY_PARAMETER), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case PROCEED, ABSENT -> { }
+            case ALREADY_SAVED -> {
+                return answerSavedRepeat(request, response, attempt.result());
+            }
+            default -> {
+                return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+            }
+        }
+        try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+            return saveBill(request, response, loggedInInfo, claim);
+        }
+    }
+
+    /**
+     * Validates and saves the bill the request names, then routes to the page the pressed button
+     * asks for. Returns before writing anything when the bill or a value is unusable.
+     *
+     * @param claim the review's claim, or null for a post that carried no token
+     */
+    private String saveBill(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo,
+                            FormSubmissionGuard.Claim claim) throws IOException {
         BillingSessionBean bean = billingSessionBean(request);
         if (bean == null) {
             rejectExpiredBillingSession(request, response);
@@ -142,12 +194,6 @@ public class BillingSaveBilling2Action extends ActionSupport {
         bean.setCreator(loggedInInfo.getLoggedInProviderNo());
 
         MiscUtils.getLogger().debug("BC billing appointment link present={}", bean.getApptNo() != null);
-
-        Date curDate = new Date();
-        String billingid = "";
-        ArrayList<String> billingIds = new ArrayList<String>();
-        String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
-        String billingMasterId = "";
 
         ArrayList<BillingBillingManager.BillingItem> billItem = bean.getBillItem();
 
@@ -171,13 +217,69 @@ public class BillingSaveBilling2Action extends ActionSupport {
             rejectMalformedBillingValue(request, response, malformedBillingValue);
             return NONE;
         }
-        updateAppointmentStatus(bean, appointmentNo);
 
+        // The appointment, every line's header and claim, their archive rows and the notes commit
+        // together (issue #7115): BillingmasterDAO.save joins this transaction, so a failure part-way
+        // leaves nothing stored and the review can be submitted again without billing a line twice.
+        Integer claimWcbId = wcbId;
+        List<String> billingIds = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+                .execute(status -> {
+                    if (claim != null) {
+                        claim.storageStarted();
+                    }
+                    updateAppointmentStatus(bean, appointmentNo);
+                    return writeLines(bean, billItem, appointmentNo, paymentMethod, claimWcbId, priceOverrides);
+                });
+
+        if (bean.getBillingType().equals("WCB")) {
+            // Legacy WCB billing still records the WCB id on each Billingmaster row above. Keep
+            // this branch as the existing operational marker until WCB linkage is redesigned as a
+            // dedicated model/migration rather than an inline billing-save concern.
+            MiscUtils.getLogger().debug("BC billing save includes WCB linkage");
+        }
+
+        boolean anotherBill = "Another Bill".equals(submit);
+        // The button posts a machine value. Retain both former display-label values: "& Print" in a request value is CRS rule 932115's Windows
+        // "print" command, so the packaged front door answered every Save & Print Receipt with 403 (#4439). The old
+        // value is still accepted from a review page rendered before the change.
+        boolean receipt = !anotherBill && ("saveAndPrintReceipt".equals(submit)
+                || RECEIPT_SUBMIT.equals(submit) || LEGACY_RECEIPT_SUBMIT.equals(submit));
+        if (claim != null) {
+            // Committed: a repeat of this review now ends where this request does.
+            claim.saved(anotherBill ? ANOTHER_BILL_RESULT
+                    : receipt ? RECEIPT_RESULT_PREFIX + String.join(",", billingIds) : SAVED_RESULT);
+        }
+
+        if (anotherBill) {
+            // The same bill stays open for the next one; store its updated state again.
+            BcBillStaging.save(request, bean);
+            return "anotherBill";
+        }
+        // Saved and finished with: nothing can bill this bill again.
+        BcBillStaging.finish(request);
+        if (receipt) {
+            String redirectUrl = receiptRedirectUrl(request.getContextPath(), billingIds);
+            sendReceiptRedirect(response, redirectUrl);
+            return NONE;
+        }
+
+        return SUCCESS;
+    }
+
+    /**
+     * Writes one invoice header and one claim line per service line, with each line's archive row
+     * and notes, inside the caller's transaction.
+     *
+     * @return the new invoice numbers, in line order
+     */
+    private List<String> writeLines(BillingSessionBean bean, List<BillingBillingManager.BillingItem> billItem,
+                                    int appointmentNo, int paymentMethod, Integer wcbId,
+                                    Map<String, Double> priceOverrides) {
+        Date curDate = new Date();
+        String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
         char billingAccountStatus = getBillingAccountStatus(bean);
-
         char paymentMode = (bean.getEncounter().equals("E") && !bean.getBillingType().equals("ICBC") && !bean.getBillingType().equals("Pri") && !bean.getBillingType().equals("WCB")) ? 'E' : '0';
-
-        String billedAmount;
+        List<String> billingIds = new ArrayList<>();
 
         for (BillingBillingManager.BillingItem bItem : billItem) {
 
@@ -191,23 +293,19 @@ public class BillingSaveBilling2Action extends ActionSupport {
             }
 
             billingmasterDAO.save(billing);
-            billingid = "" + billing.getId();
+            String billingid = "" + billing.getId();
 
             billingIds.add(billingid);
-            if (paymentMode == 'E') {
-                billedAmount = "0.00";
-            } else {
-                billedAmount = bItem.getDispLineTotal();
-            }
+            String billedAmount = paymentMode == 'E' ? "0.00" : bItem.getDispLineTotal();
 
             Billingmaster billingmaster = saveBill(billingid, "" + billingAccountStatus, dataCenterId,
-                    billedAmount, "" + paymentMode, bean, bItem, appointmentNo, paymentMethod); //billItem.get(i));
+                    billedAmount, "" + paymentMode, bean, bItem, appointmentNo, paymentMethod);
 
             if (bean.getBillingType().equals("WCB")) {
                 billingmaster.setWcbId(wcbId);
             }
             billingmasterDAO.save(billingmaster);
-            billingMasterId = "" + billingmaster.getBillingmasterNo();
+            String billingMasterId = "" + billingmaster.getBillingmasterNo();
             this.createBillArchive(billingMasterId);
 
             //Changed March 8th to be included side this loop,  before only one billing would get this information.
@@ -222,33 +320,28 @@ public class BillingSaveBilling2Action extends ActionSupport {
                 n.addNote(billingMasterId, bean.getCreator(), bean.getMessageNotes());
             }
         }
+        return billingIds;
+    }
 
-        if (bean.getBillingType().equals("WCB")) {
-            // Legacy WCB billing still records the WCB id on each Billingmaster row above. Keep
-            // this branch as the existing operational marker until WCB linkage is redesigned as a
-            // dedicated model/migration rather than an inline billing-save concern.
-            MiscUtils.getLogger().debug("BC billing save includes WCB linkage");
-        }
-
-
-        if ("Another Bill".equals(submit)) {
-            // The same bill stays open for the next one; store its updated state again.
-            BcBillStaging.save(request, bean);
-            return "anotherBill";
-        }
-        // Saved and finished with: a repeated submit still finds the bill, but it is the first to
-        // go when room is needed, before bills still open in other windows.
-        BcBillStaging.release(request);
-        // The button posts a machine value. Retain both former display-label values: "& Print" in a request value is CRS rule 932115's Windows
-        // "print" command, so the packaged front door answered every Save & Print Receipt with 403 (#4439). The old
-        // value is still accepted from a review page rendered before the change.
-        if ("saveAndPrintReceipt".equals(submit)
-                || RECEIPT_SUBMIT.equals(submit) || LEGACY_RECEIPT_SUBMIT.equals(submit)) {
-            String redirectUrl = receiptRedirectUrl(request.getContextPath(), billingIds);
-            sendReceiptRedirect(response, redirectUrl);
+    /**
+     * Ends a repeat of a saved review where its first save ended, without writing: the saved page,
+     * the bill form for the next bill, or the receipt of the invoices that save stored.
+     */
+    private String answerSavedRepeat(HttpServletRequest request, HttpServletResponse response, String result)
+            throws IOException {
+        if (result.startsWith(RECEIPT_RESULT_PREFIX)) {
+            List<String> savedIds = Arrays.asList(result.substring(RECEIPT_RESULT_PREFIX.length()).split(","));
+            sendReceiptRedirect(response, receiptRedirectUrl(request.getContextPath(), savedIds));
             return NONE;
         }
-
+        if (ANOTHER_BILL_RESULT.equals(result)) {
+            // The bill was kept open for the next one; show its form again.
+            if (billingSessionBean(request) == null) {
+                rejectExpiredBillingSession(request, response);
+                return NONE;
+            }
+            return "anotherBill";
+        }
         return SUCCESS;
     }
 
