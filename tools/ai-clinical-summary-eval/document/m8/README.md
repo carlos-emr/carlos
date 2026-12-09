@@ -13,6 +13,34 @@ tested on development data and on synthetic records. Clinical validity: not esta
 | `review_sheet.py generate` / `check` | The clinician's CSV (and a cover page): every flagged point, a seeded fifth of the others, at least one per document, every point left out, every point shown as the document's own words, every added negative. Rows are content-bound (`review_id`); `check` refuses an edited, stale, duplicate or unknown row, a duplicate column and a verdict not allowed for the kind of row, treats a blank as pending, and fails the candidate on one `wrong` or `unsupported` (any of two reviewers). |
 | `determinism_check.py` | Two identical requests per development note to the local Ollama model, compared by sha256. Only a model already on the host (it reads `/api/tags` first); no code path pulls, creates or deletes. Prints identical or not, lengths and times, never an answer. |
 
+## One command: `run_eval.py` (test the current model, compare another model with it)
+
+```
+run_eval.py current --baseline-tools B --out-dir DIR                       # prints the plan
+run_eval.py current --baseline-tools B --out-dir DIR --yes-send            # sends the frozen development notes
+run_eval.py compare --candidate qwen3.5-9b --baseline-tools B --out-dir DIR --yes-send
+```
+
+- **What it runs.** The frozen DEVELOPMENT notes (committed FAKE documents) through the frozen BASELINE pipeline, three runs per
+  model, each by `holdout_runner.py`, so every rule above still holds (freeze check, document hashes, stop after three failures
+  in a row, the cost line, the derived record file name). Only the model changes in a comparison.
+- **Models** are listed in `models.json`: exactly one `current`, any number of `candidate` entries. To test a new model add an
+  entry, then write its freeze once: `freeze_v2.py write --candidate-tools tools/ai-clinical-summary-draft --baseline-tools B
+  --pr NUMBER=<40-hex head> --model-identity ID --out FIXTURE-FREEZE-v2-NAME.json` (the wrapper prints this exact command with the
+  identity filled in when the file is missing, and never writes a freeze itself).
+- **`B`** is `tools/ai-clinical-summary-draft` of a checkout of the v1 source commit (`FIXTURE-FREEZE.json`, `source_commit`),
+  NOT of this branch: the PDF corpus change edited `openrouter_agent.py`, so this branch's draft tools are no longer the code v1 froze
+  and `freeze_v2.py` refuses them as the baseline.
+- **Output** goes outside the repository (`--out-dir`; the wrapper refuses a folder inside it): the record files, then
+  `current-report/` or `compare-NAME-report/` with `report.md` (one page) and `report.json`. A run whose record file is already
+  complete is not sent again. `compare` applies `tolerance.py`'s rules 4a, 5 and 6 to the two models' runs (each side was checked
+  against its own freeze); rules that need a clinician's sheet or confirmed facts stay PENDING.
+- **What it does not do.** It never sends anything without `--yes-send`, never touches the held-back split (no flag exists; that stays
+  the ledgered `holdout_runner.py` route), and never compares a candidate PIPELINE: that is `freeze_v2.py`, `holdout_runner.py` and
+  `tolerance.py` with a freeze that names the candidate's code. Every report ends with "clinical validity: not established".
+- **Not yet run against a real model.** The 15 tests in `tests/test_run_eval.py` use a fake runner. The first real `--yes-send` is the
+  supervisor's to start (it spends model money).
+
 ## What the run is bound to (review of #6450, taken over from agent 1 by agent 4)
 
 Agent 2's independent review found that the freeze, the runs and the verdicts were not bound to each other. Now:
