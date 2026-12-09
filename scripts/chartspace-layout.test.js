@@ -208,7 +208,9 @@ test('JSP offers the presets in the layout editor only, the current one selected
   const wrapper = jsp.lastIndexOf('<div id="cs-edit-bar" class="cs-edit-bar cs-edit-only">', at);
   assert.ok(wrapper > -1 && at - wrapper < 900, 'inside the edit-only bar');
   assert.ok(jsp.includes("${csPreset.id() == csLayoutPresetId ? ' selected' : ''}"), 'current preset selected');
-  assert.ok(jsp.indexOf('<c:if test="${csCanEditLayout}">') < wrapper, 'only for providers who can edit');
+  assert.ok(jsp.lastIndexOf('<c:if test="${csTemplate}">', wrapper) > -1
+    && jsp.lastIndexOf('<c:if test="${csTemplate}">', wrapper) > jsp.lastIndexOf('</c:if>', wrapper),
+    'only in the template editor: a chart opens that editor rather than editing in place');
 });
 
 test('JSP renders the hidden toggle disabled in static HTML', () => {
@@ -234,7 +236,7 @@ test('JSP declares the core taglib only for the layout controls, and no redundan
   // Ocean toolbar's loader behind csOceanScript.
   // The template editor (csTemplate) adds its sample chooser, its banner and its samples script.
   const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
-  assert.deepEqual(tests, ['csCanEditLayout', 'csTemplate', 'csCanSaveClinicLayout', 'csTemplate', 'not empty csPatientAge',
+  assert.deepEqual(tests, ['csTemplate', 'csTemplate', 'csCanSaveClinicLayout', 'csTemplate', 'not empty csPatientAge',
     'csCanEditLayout', 'csTemplate', 'csOceanScript']);
   // The c:forEach lists the presets, and the template editor's sample patients, in the layout editor.
   assert.equal(jsp.split('<c:forEach').length - 1, 2, 'two c:forEach');
