@@ -12,7 +12,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import java.util.regex.Pattern;
+
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -27,11 +30,22 @@ import org.apache.struts2.ServletActionContext;
  * JSP at its {@code /WEB-INF/jsp/} location. Created as part of the BC
  * billing migration to gate direct-access paths behind Struts2 actions.
  *
+ * <p>Hands the page the state of the invoice the correction started from (issue #7114), as
+ * {@value #ROW_STATE_ATTRIBUTE}: the state the entry page posted, or, from a page that posted none,
+ * the state now. The page stages it with the correction, and the submit refuses the correction if
+ * the invoice no longer has it. Accepts only POST, which is how the entry page sends it.</p>
+ *
  * @since 2026-04-13
  */
 public final class ViewBillingCorrectionValid2Action extends ActionSupport {
 
+    /** Form field and request attribute carrying the invoice's state from the entry page. */
+    public static final String ROW_STATE_ATTRIBUTE = "correctionRowState";
+
+    private static final Pattern ROW_STATE = Pattern.compile("[0-9a-f]{64}");
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private BillingCorrectionSubmitService submitService = SpringUtils.getBean(BillingCorrectionSubmitService.class);
 
     /**
      * Enforces the gate contract (privilege and POST-only where applicable) and
@@ -45,12 +59,32 @@ public final class ViewBillingCorrectionValid2Action extends ActionSupport {
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            HttpServletResponse response = ServletActionContext.getResponse();
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
+        String rowState = request.getParameter(ROW_STATE_ATTRIBUTE);
+        if (rowState == null || !ROW_STATE.matcher(rowState).matches()) {
+            rowState = currentRowState(request.getParameter("xml_billing_no"));
+        }
+        request.setAttribute(ROW_STATE_ATTRIBUTE, rowState);
         return SUCCESS;
+    }
+
+    /** The invoice's state now, or null when the number names no invoice (the submit then refuses). */
+    private String currentRowState(String billingNo) {
+        try {
+            return billingNo == null ? null : submitService.rowState(Integer.parseInt(billingNo.trim()));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

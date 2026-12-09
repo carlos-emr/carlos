@@ -310,6 +310,16 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCode2Action",
                         "_billing",
                         "w"),
+                // BC billing correction (#7114): the submit applies a staged correction to its
+                // invoice, and the validation step stages one; both refuse anything but POST first.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmit2Action",
+                        "_billing",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValid2Action",
+                        "_billing",
+                        "w"),
                 // BC private code delete: refuses anything but POST before its privilege check.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCode2Action",

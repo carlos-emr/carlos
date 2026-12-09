@@ -106,6 +106,11 @@ public final class FormSubmissionGuard {
          * without one.
          */
         BILLING_ON_THIRD_PARTY_PAYMENT,
+        /**
+         * {@code billing/CA/BC/BillingCorrectionSubmit} from the BC correction review page, bound
+         * to the staged correction's key.
+         */
+        BILLING_BC_CORRECTION,
         /** {@code demographic/DemographicAddRecord} from the Add Demographic form. */
         DEMOGRAPHIC_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */

@@ -27,11 +27,16 @@ import org.apache.struts2.ServletActionContext;
  * JSP at its {@code /WEB-INF/jsp/} location. Created as part of the BC
  * billing migration to gate direct-access paths behind Struts2 actions.
  *
+ * <p>When the page shows an invoice, it is also handed the invoice's state as
+ * {@link ViewBillingCorrectionValid2Action#ROW_STATE_ATTRIBUTE} (issue #7114), which its form posts
+ * with the correction, so a correction is refused if the invoice changes while it is being made.</p>
+ *
  * @since 2026-04-13
  */
 public final class ViewBillingCorrection2Action extends ActionSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private BillingCorrectionSubmitService submitService = SpringUtils.getBean(BillingCorrectionSubmitService.class);
 
     /**
      * Enforces the gate contract (privilege and POST-only where applicable) and
@@ -51,6 +56,11 @@ public final class ViewBillingCorrection2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
+        String billingNo = request.getParameter("billing_no");
+        if (billingNo != null && billingNo.trim().matches("[0-9]{1,9}")) {
+            request.setAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE,
+                    submitService.rowState(Integer.parseInt(billingNo.trim())));
+        }
         return SUCCESS;
     }
 }

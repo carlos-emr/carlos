@@ -107,6 +107,17 @@ the one guarded endpoint that refuses `ABSENT` (as `STALE`, HTTP 409): with no r
 post to, a retried request could not be told from a new payment. A page that posts there must
 issue the token. A repeat of a recorded rendering ends on the correction page without writing.
 
+The BC billing correction (`billing/CA/BC/BillingCorrectionSubmit`, issue #7114) uses
+`BILLING_BC_CORRECTION`, bound to the correction's `BcCorrectionStaging` key. The validation step
+stages each correction under its own key instead of the login-wide session, so a second window's
+correction can no longer replace the first's before it is submitted. The review gate issues the
+token, and the review page posts it with the key. Like `Add3rdPartyPayment`, the submit refuses
+`ABSENT` as `STALE`: every review page carries a token. A repeat of a submitted review ends on the
+success page without writing. Because a correction is an edit, the submit also checks the stored
+invoice: the entry page records a digest of the invoice header and its detail rows
+(`BillingCorrectionSubmitService.rowState`), and the submit locks the invoice row and refuses the
+correction if the digest has changed. `update_date` holds only a day, so it cannot show this.
+
 ### When a token is freed for a retry
 
 The claim frees the token only when the attempt provably wrote nothing:

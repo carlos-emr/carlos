@@ -263,6 +263,7 @@
                 class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmit2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp</result>
             <result name="error">/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
         </action>
 
         <action name="billing/CA/BC/DeletePrivateCode"
@@ -299,6 +300,7 @@
 
         <action name="billing/CA/BC/ViewBillingCorrectionReview" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionReview2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingCorrectionReview.jsp</result>
+            <result name="error">/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp</result>
         </action>
 
         <action name="billing/CA/BC/ViewBillingCorrectionValid" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValid2Action">
