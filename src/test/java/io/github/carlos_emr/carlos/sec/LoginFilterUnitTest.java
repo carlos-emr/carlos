@@ -828,6 +828,36 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @ValueSource(strings = {"/logoutPage", "/logout", "/index", "/loginfailed"})
+        @DisplayName("should let a session past the limit reach the sign-out and sign-in pages, without restarting its timer")
+        void shouldNotRedirect_whenSessionPastLimitRequestsTimeoutRedirectExemptPage(String path)
+                throws ServletException, IOException {
+            // The redirect for an idle session lands on /logoutPage, which signs it out with
+            // POST /logout and then shows the sign-in page. The session is still over the limit at
+            // each step, so redirecting any of them would send it round in a loop.
+            MockHttpServletRequest request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + path);
+            Date lastRequestDate = new Date(System.currentTimeMillis() - 7_200_000);
+            request.getSession(false).setAttribute("last_request_time", lastRequestDate);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+
+                assertThat(response.getRedirectedUrl()).isNull();
+                assertThat(chain.getRequest()).isSameAs(request);
+                assertThat(request.getSession(false).getAttribute("last_request_time"))
+                        .as("the sign-out and sign-in pages must not revive the idle session")
+                        .isSameAs(lastRequestDate);
+            }
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {
                 "/library/bootstrap/5.3.8/css/bootstrap.min.css",
                 "/library/jquery/jquery-ui-1.14.2.min.js",
