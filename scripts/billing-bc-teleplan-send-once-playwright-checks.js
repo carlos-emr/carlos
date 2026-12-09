@@ -250,14 +250,27 @@ async function workflow(s) {
     h.assert(match, `Send again does not post an upload number: ${JSON.stringify(onclick)}`);
     return match[1];
   };
+  /**
+   * Resolves when `page` has a new document. The POST's response arrives before the page it returns replaces the
+   * one that sent it, and waitForLoadState answers at once for the old page, which is already loaded; reading the
+   * body then reads the page from before the Send (seen on the installed server, behind its proxy).
+   */
+  const nextDocument = page => {
+    const navigated = page.waitForEvent('framenavigated',
+      { predicate: frame => frame === page.mainFrame(), timeout: TIMEOUT });
+    navigated.catch(() => {});
+    return navigated;
+  };
   /** Press a Send link and wait for the page the POST returns. */
   const send = async (page, link, label) => {
+    const navigated = nextDocument(page);
     const [response] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(SEND_ROUTE),
         { timeout: TIMEOUT }),
       link.click(),
     ]);
     h.assert(response.status() === 200, `${label} answered HTTP ${response.status()}`);
+    await navigated;
     await page.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(page, label);
     return (await page.locator('body').innerText());
@@ -358,6 +371,7 @@ async function workflow(s) {
     const held = second.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(SEND_ROUTE),
       { timeout: TIMEOUT });
     held.catch(() => {});
+    const heldNavigated = nextDocument(second);
     await h.withExpectedDialogs(second, async () => {
       // The broker holds this upload's reply until the step releases it, so the click must not wait for the
       // navigation it starts.
@@ -414,6 +428,7 @@ async function workflow(s) {
     broker.held.shift()();
     const response = await held;
     h.assert(response.status() === 200, `The held Send again answered HTTP ${response.status()}`);
+    await heldNavigated;
     await second.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(second, 'The held Send again');
     h.assert(status() === 'S|dated', `The batches are ${status()} after Teleplan accepted the file, not sent with a date`);
