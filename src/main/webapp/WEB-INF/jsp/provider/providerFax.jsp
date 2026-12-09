@@ -101,7 +101,8 @@
 			</span>
                 <br/>
 
-                <input type="text" name="faxNumber" value="<carlos:encode value='<%= faxNum %>' context="htmlAttribute"/>" size="40"/>
+                <label for="faxNumber"><fmt:message key="provider.editRxFax.msgProviderFaxNumber"/></label>
+                <input type="text" id="faxNumber" name="faxNumber" value="<carlos:encode value='<%= faxNum %>' context="htmlAttribute"/>" size="40"/>
                 <br>
 
                 <input type="submit" onclick="return validate();"

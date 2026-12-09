@@ -208,7 +208,7 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         });
 
         assertThat(billing.getId()).isNotNull();
-        assertThat(master.getBillingmasterNo()).isNotNull();
+        assertThat(master.getBillingmasterNo()).isPositive();
         assertThat(rowCount("SELECT COUNT(*) FROM billing WHERE billing_no=?", billing.getId())).isZero();
         assertThat(rowCount("SELECT COUNT(*) FROM billingmaster WHERE billingmaster_no=?",
                 master.getBillingmasterNo())).isZero();

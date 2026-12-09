@@ -491,9 +491,9 @@
                                         <div class="FieldData">
                                             <!--center--> <% for (int i = 0; i < statusArray.size(); i++) {
                                             ReportStatus report = (ReportStatus) statusArray.get(i); %>
-                                            <%= SafeEncode.forHtmlContent(report.getProviderName()) %> : <font
-                                                color="red"><%= SafeEncode.forHtmlContent(report.getStatus()) %>
-                                        </font>
+                                            <%= SafeEncode.forHtmlContent(report.getProviderName()) %> : <span
+                                                style="color:red"><%= SafeEncode.forHtmlContent(report.getStatus()) %>
+                                        </span>
                                             <% if (report.getStatus().equals("Acknowledged")) { %> <%= SafeEncode.forHtmlContent(report.getTimestamp()) %>
                                             ,
                                             <%= SafeEncode.forHtmlContent((report.getComment().equals("") ? "no comment" : "comment : " + report.getComment())) %>
