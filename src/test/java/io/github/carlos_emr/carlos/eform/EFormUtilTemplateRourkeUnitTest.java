@@ -72,8 +72,11 @@ class EFormUtilTemplateRourkeUnitTest extends CarlosUnitTestBase {
             """;
 
     private static final String SUBMITTER = "111";
-    private static final String PATIENT = "7";
-    private static final String FORM_DATA_ID = "5";
+    // Held as numbers and passed as the strings the template code takes, so no assertion parses them.
+    private static final int PATIENT_NO = 7;
+    private static final String PATIENT = Integer.toString(PATIENT_NO);
+    private static final long FORM_DATA_NO = 5L;
+    private static final String FORM_DATA_ID = Long.toString(FORM_DATA_NO);
     private static final long FAMILY_HISTORY_ISSUE = 71L;
     private static final long RISK_FACTORS_ISSUE = 72L;
 
@@ -169,7 +172,7 @@ class EFormUtilTemplateRourkeUnitTest extends CarlosUnitTestBase {
         verify(noteLinks, times(2)).save(links.capture());
         assertThat(links.getAllValues()).allSatisfy(link -> {
             assertThat(link.getTableName()).isEqualTo(CaseManagementNoteLink.EFORMDATA);
-            assertThat(link.getTableId()).isEqualTo(Long.valueOf(FORM_DATA_ID));
+            assertThat(link.getTableId()).isEqualTo(FORM_DATA_NO);
             assertThat(link.getNoteId()).isEqualTo(900L);
         });
     }
@@ -210,7 +213,7 @@ class EFormUtilTemplateRourkeUnitTest extends CarlosUnitTestBase {
         assertThat(tickler.getTaskAssignedTo()).isEqualTo("222");
         assertThat(tickler.getMessage())
                 .isEqualTo("Complete \"Nipissing District Development Screen\" form for FAKE-Baby, Test");
-        assertThat(tickler.getDemographicNo()).isEqualTo(Integer.valueOf(PATIENT));
+        assertThat(tickler.getDemographicNo()).isEqualTo(PATIENT_NO);
         assertThat(tickler.getCreator()).isEqualTo(SUBMITTER);
         assertThat(tickler.getProgramId()).isEqualTo(10016);
     }
