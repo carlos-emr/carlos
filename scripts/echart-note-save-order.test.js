@@ -24,6 +24,8 @@ function harness() {
     $: id => fields[id], alert: message => alerts.push(message),
   };
   vm.createContext(context); vm.runInContext(chartHelper + source.slice(start, end), context);
+  // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(source.slice(source.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), source.indexOf("    // Whether this window's editor is open on note element")), context);
   context.updateIssueError = 'issue refresh failed';
   context.issueSidebarRefreshError = 'sidebar refresh failed; saving remains available';
   return { context, updates, panels, alerts, fields };

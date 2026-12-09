@@ -860,6 +860,8 @@ function releasing({ server = {}, editorOn = null, deferAjax = false } = {}) {
         server[nId] = 'this window';
         request.success({ isNoteEdited: 'unlocked' });
       }
+      // jQuery calls complete after success, as it does after an error.
+      if (request.complete) request.complete({ status: 200 });
     }
   };
   const context = {
@@ -892,7 +894,9 @@ function releasing({ server = {}, editorOn = null, deferAjax = false } = {}) {
     release.onComplete({ status: 200 });
   };
   const giveUp = () => timers.forEach((timer) => { if (!timer.cleared && timer.ms === 10000) timer.fn(); });
-  return { context, server, timers, releases, posts, openEditorOn, answerRelease, giveUp,
+  // A minute passes: a note lock still settling stops holding saves.
+  const minuteLater = () => timers.forEach((timer) => { if (!timer.cleared && timer.ms === 60000) timer.fn(); });
+  return { context, server, timers, releases, posts, openEditorOn, answerRelease, giveUp, minuteLater,
     answerNext: () => answerAjax(pendingAjax.shift()),
     closeEditor: () => { context.caseNote = 'caseNote_note7'; } };
 }
@@ -999,4 +1003,154 @@ test('a late release of a new note\'s lock asks nothing', () => {
   r.answerRelease('0');
 
   assert.deepEqual(r.posts, []);
+});
+
+// While a late release of a note's lock settles, saves of the note wait (whenNoteLockSettled). A save sent in that gap
+// could reach the server after the release removed the lock and before the page took it back, be refused as a lost
+// lock, and stop the editor saving although the lock is its own again.
+
+test('a save of the note made while its release is late waits, and goes once the lock is taken back', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  const saves = [];
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  assert.equal(r.context.noteLockIsSettling('42'), true, 'the note\'s lock is settling');
+  r.context.whenNoteLockSettled('42', () => saves.push(r.server['42']));
+  assert.deepEqual(saves, [], 'the save waits while the release may still remove the lock');
+
+  r.answerRelease('42'); // the release removes the lock; the page takes it again
+
+  assert.deepEqual(saves, ['this window'], 'the save goes once the lock is this window\'s again');
+  assert.equal(r.context.noteLockIsSettling('42'), false);
+  assert.equal(r.timers.find((timer) => timer.ms === 60000).cleared, true, 'the one-minute limit is cancelled');
+});
+
+test('the save waits through the lock check and the retake, not only for the release', () => {
+  const r = releasing({ server: { 42: 'this window' }, deferAjax: true });
+  const saves = [];
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  r.context.whenNoteLockSettled('42', () => saves.push(r.server['42']));
+  r.answerRelease('42');
+  assert.deepEqual(saves, [], 'not while the lock is checked');
+  r.answerNext(); // the check: not held
+  assert.deepEqual(saves, [], 'not while the lock is taken again');
+  r.answerNext(); // taken again
+
+  assert.deepEqual(saves, ['this window']);
+});
+
+test('a late release that left the editor its lock lets the waiting save go at once', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  const saves = [];
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  r.context.whenNoteLockSettled('42', () => saves.push('sent'));
+  const release = r.releases.shift();
+  delete r.server['42']; // the release reached the server first
+  r.server['42'] = 'this window'; // then the Edit took the lock
+  release.onComplete({ status: 200 });
+
+  assert.deepEqual(saves, ['sent']);
+  assert.deepEqual(r.posts, ['method=renewNoteLock&demographicNo=123&noteId=42']);
+});
+
+test('when another user took the lock meanwhile, the waiting save goes and the server refuses it as before', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  const saves = [];
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  r.context.whenNoteLockSettled('42', () => saves.push(r.server['42']));
+  const release = r.releases.shift();
+  r.server['42'] = 'other';
+  release.onComplete({ status: 200 });
+
+  assert.deepEqual(saves, ['other'], 'the save is sent, and its refusal says the lock was lost');
+});
+
+test('a release that is never answered holds the note\'s saves for one minute at most', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  const saves = [];
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  r.context.whenNoteLockSettled('42', () => saves.push('sent'));
+  r.minuteLater();
+
+  assert.deepEqual(saves, ['sent']);
+  assert.equal(r.context.noteLockIsSettling('42'), false);
+  r.answerRelease('42'); // answered after all: the lock is still taken again, and the save is not sent twice
+  assert.equal(r.server['42'], 'this window');
+  assert.deepEqual(saves, ['sent']);
+});
+
+test('saves of other notes, and saves after a release answered in time, are not held', () => {
+  const r = releasing({ server: { 42: 'this window', 43: 'this window' } });
+  const saves = [];
+
+  r.context.removeLock('n43');
+  r.answerRelease('43'); // answered within ten seconds
+  r.context.whenNoteLockSettled('43', () => saves.push('43'));
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.context.whenNoteLockSettled('7', () => saves.push('7'));
+  r.context.whenNoteLockSettled(null, () => saves.push('no editor'));
+
+  assert.deepEqual(saves, ['43', '7', 'no editor']);
+  assert.equal(r.context.noteLockIsSettling('43'), false);
+});
+
+test('a new note\'s late release holds no save', () => {
+  const r = releasing({ server: { 0: 'this window' } });
+
+  r.context.removeLock('n01');
+  r.giveUp();
+
+  assert.equal(r.context.noteLockIsSettling('0'), false);
+  assert.equal(r.timers.some((timer) => timer.ms === 60000), false);
+});
+
+test('with no editor open on the note, its late release settles as soon as it is answered', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  const saves = [];
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.context.whenNoteLockSettled('42', () => saves.push('sent'));
+  r.answerRelease('42');
+
+  assert.deepEqual(saves, ['sent']);
+  assert.deepEqual(r.posts, []);
+});
+
+test('saves of a note wait for every late release of its lock', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  const saves = [];
+
+  r.context.removeLock('n42');
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.context.whenNoteLockSettled('42', () => saves.push('sent'));
+  r.answerRelease('42');
+  assert.deepEqual(saves, [], 'one release is still on its way');
+  r.answerRelease('42');
+
+  assert.deepEqual(saves, ['sent']);
+});
+
+test('the editor\'s note is read from the element its editor is in', () => {
+  const r = releasing();
+  r.openEditorOn('42');
+  assert.equal(r.context.editorNoteId(), '42');
+  r.context.caseNote = 'missing';
+  assert.equal(r.context.editorNoteId(), null);
 });

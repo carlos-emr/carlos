@@ -123,6 +123,56 @@
         return true;
     }
 
+    // Notes whose lock may still be taken from this window by a release answered late, by note id. A note's lock
+    // settles from the moment an Edit stops waiting for a release of it (removeLock) until that release is
+    // answered and the lock checked again (retakeNoteLockAfterLateRelease), or for a minute at most. Meanwhile the
+    // release can reach the server after the Edit's editor took the lock, and remove it until the page takes it
+    // back. A save sent in that gap would be refused as a lost lock, and the editor would stop saving although the
+    // lock is its own again. So saves of the note wait until it has settled (whenNoteLockSettled), and autosave
+    // skips its turn.
+    var NOTE_LOCK_SETTLING_MAX_MS = 60000;
+    var noteLocksSettling = {};
+
+    // Records that note `nId`'s lock is settling. Returns the function to call once it has; that runs the saves
+    // waiting for it when no other late release of the note is left. A minute later it runs by itself.
+    function noteLockSettling(nId) {
+        var settling = noteLocksSettling[nId] || (noteLocksSettling[nId] = {unsettled: 0, waiting: []});
+        settling.unsettled++;
+        var done = false;
+        var limit;
+        function settled() {
+            if (done) return;
+            done = true;
+            clearTimeout(limit);
+            if (--settling.unsettled > 0) return;
+            delete noteLocksSettling[nId];
+            settling.waiting.forEach(function (send) { send(); });
+        }
+        limit = setTimeout(settled, NOTE_LOCK_SETTLING_MAX_MS);
+        return settled;
+    }
+
+    // Whether note `nId`'s lock is settling (noteLockSettling).
+    function noteLockIsSettling(nId) {
+        return nId != null && Object.prototype.hasOwnProperty.call(noteLocksSettling, String(nId));
+    }
+
+    // Runs `send`, a save of note `nId`, at once, or once the note's lock has settled (noteLockSettling).
+    function whenNoteLockSettled(nId, send) {
+        if (!noteLockIsSettling(nId)) {
+            send();
+            return;
+        }
+        noteLocksSettling[String(nId)].waiting.push(send);
+    }
+
+    // The id of the note this window's editor is open on, as its element names it ("n" + id), or null.
+    function editorNoteId() {
+        var editor = $(caseNote);
+        var holder = editor ? editor.parentNode : null;
+        return holder && /^n/.test(holder.id) ? holder.id.substr(1) : null;
+    }
+
     // Whether this window's editor is open on note element `txt` ("n" + note id), and so is using its lock.
     function editorOpenOn(txt) {
         return $(caseNote) != null && $(caseNote).parentNode.id === txt;
@@ -2051,10 +2101,14 @@ function updateCPPNote() {
         params = "method=releaseNoteLock&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&noteId=" + nId + "&force=true";
 
         // An Edit of this note waits for the answer (editNote); one that never comes holds it up for ten seconds.
+        // From then until the answer, and the lock is checked again, the note's lock is settling: saves of the
+        // note wait (noteLockSettling). A new note's lock is never taken again, so it does not settle.
         var answered = noteLockReleaseSent(String(nId));
         var waitedFor = true;
+        var settled = function () {};
         var givenUp = setTimeout(function () {
             waitedFor = false;
+            if (String(nId) !== "0") settled = noteLockSettling(String(nId));
             answered();
         }, 10000);
         CarlosAjax.request(
@@ -2065,7 +2119,7 @@ function updateCPPNote() {
                 onComplete: function () {
                     clearTimeout(givenUp);
                     answered();
-                    if (!waitedFor) retakeNoteLockAfterLateRelease(String(nId));
+                    if (!waitedFor) retakeNoteLockAfterLateRelease(String(nId), settled);
                 }
             }
         );
@@ -2076,12 +2130,19 @@ function updateCPPNote() {
      * (removeLock). That Edit may have taken the lock and opened its editor before the release reached the server,
      * and the release then took the lock from it. When an editor here is open on the note and the server no longer
      * has the lock as this window's, the lock is taken again if it is free. If someone else has it by then, the
-     * editor's next save or draft save says the lock was lost, as for any lock lost while editing.
+     * editor's next save or draft save says the lock was lost, as for any lock lost while editing. {@code settled}
+     * is called once this is done, whatever the answers, so that the saves waiting for the note's lock go ahead.
      */
-    function retakeNoteLockAfterLateRelease(nId) {
-        if (nId.charAt(0) === "0" || !editorOpenOn("n" + nId)) return;
+    function retakeNoteLockAfterLateRelease(nId, settled) {
+        if (nId.charAt(0) === "0" || !editorOpenOn("n" + nId)) {
+            settled();
+            return;
+        }
         confirmNoteLockHeld(nId, function (held) {
-            if (held || !editorOpenOn("n" + nId)) return;
+            if (held || !editorOpenOn("n" + nId)) {
+                settled();
+                return;
+            }
             jQuery.ajax({
                 type: "POST",
                 url: chartActionUrl("/CaseManagementEntry"),
@@ -2093,6 +2154,9 @@ function updateCPPNote() {
                     if (answer && answer.isNoteEdited === "unlocked" && !editorOpenOn("n" + nId)) {
                         removeLock("n" + nId);
                     }
+                },
+                complete: function () {
+                    settled();
                 }
             });
         });
@@ -2765,9 +2829,10 @@ function updateCPPNote() {
                     editNote(e, text, lockHeld, afterFailedMove);
                     return;
                 }
-                // The lock was confirmed before this read. Another window of this login can move it away while the
-                // note is read ("continue in this window" there), so it is confirmed again now, just before the
-                // editor opens. A newer request deals with the lock kept for this one (startEditRequest).
+                // This window took the lock, or moved it here, before this read. Another window of this login can
+                // move it away while the note is read ("continue in this window" there), and a move's answer does
+                // not always say whether it found the lock, so whether it is this window's is confirmed now, just
+                // before the editor opens. A newer request deals with the lock kept for this one (startEditRequest).
                 var readRequest = noteEditRequest;
                 confirmNoteLockHeld(nId, function (held) {
                     if (readRequest !== noteEditRequest) return;
@@ -3384,44 +3449,47 @@ function updateCPPNote() {
         clearAutoSaveTimer();
         var restoreControls = beginNoteSwitchSave(true);
         var saveConfirmed = false;
-        CarlosAjax.request(
-            url,
-            {
-                method: 'post',
-                postBody: params,
-                onSuccess: function (request) {
-                    // A login page or empty HTTP 200 is not a saved note. Validate the
-                    // server acknowledgement before replacing any recoverable editor fields.
-                    var responseDocument = new DOMParser().parseFromString(request.responseText, "text/html");
-                    var issues = responseDocument.getElementById("noteIssues");
-                    var savedId = issues ? issues.getAttribute("data-saved-note-id") : null;
-                    if (!savedId || !/^[1-9][0-9]*$/.test(savedId)) return;
-                    $(div).update(request.responseText);
-                    saveConfirmed = String(updatedNoteId) === savedId;
-                },
-                onComplete: function (request) {
-                    restoreControls();
-                    var succeeded = request.status >= 200 && request.status < 300 && saveConfirmed;
-                    if (!succeeded) {
-                        if (!lostNoteLock) setTimer();
-                        if (request.status >= 200 && request.status < 300) alert(savingNoteError);
-                    }
-                    if (complete) complete(succeeded);
-                },
-                onFailure: function (request) {
-                    if (request.status == 409 && request.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
-                        lostNoteLock = true;
-                        alert(noteLockLostError);
-                    } else if (request.status == 400) {
-                        alert(invalidObservationDateError);
-                    } else if (request.status == 403) {
-                        alert(sessionExpiredError);
-                    } else {
-                        alert(savingNoteError + " " + request.status);
+        // Sent once a late release of the note's lock has settled; the controls show the save until then.
+        whenNoteLockSettled(noteId, function () {
+            CarlosAjax.request(
+                url,
+                {
+                    method: 'post',
+                    postBody: params,
+                    onSuccess: function (request) {
+                        // A login page or empty HTTP 200 is not a saved note. Validate the
+                        // server acknowledgement before replacing any recoverable editor fields.
+                        var responseDocument = new DOMParser().parseFromString(request.responseText, "text/html");
+                        var issues = responseDocument.getElementById("noteIssues");
+                        var savedId = issues ? issues.getAttribute("data-saved-note-id") : null;
+                        if (!savedId || !/^[1-9][0-9]*$/.test(savedId)) return;
+                        $(div).update(request.responseText);
+                        saveConfirmed = String(updatedNoteId) === savedId;
+                    },
+                    onComplete: function (request) {
+                        restoreControls();
+                        var succeeded = request.status >= 200 && request.status < 300 && saveConfirmed;
+                        if (!succeeded) {
+                            if (!lostNoteLock) setTimer();
+                            if (request.status >= 200 && request.status < 300) alert(savingNoteError);
+                        }
+                        if (complete) complete(succeeded);
+                    },
+                    onFailure: function (request) {
+                        if (request.status == 409 && request.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
+                            lostNoteLock = true;
+                            alert(noteLockLostError);
+                        } else if (request.status == 400) {
+                            alert(invalidObservationDateError);
+                        } else if (request.status == 403) {
+                            alert(sessionExpiredError);
+                        } else {
+                            alert(savingNoteError + " " + request.status);
+                        }
                     }
                 }
-            }
-        );
+            );
+        });
 
         return true;
     }
@@ -3513,46 +3581,49 @@ function updateCPPNote() {
         var restoreControls = beginNoteSwitchSave(true);
         var noteLockConflict = false;
 
-        CarlosAjax.request(
-            url,
-            {
-                method: 'post',
-                postBody: params,
-                evalScripts: true,
-                onSuccess: function (request) {
-                    if (!saveAnsweredByAction(request, url)) {
-                        // Not saved: keep the editor and its text in place.
-                        alertSessionEndedNotSaved();
-                        setTimer();
-                        return;
+        // Sent once a late release of the note's lock has settled; the controls show the save until then.
+        whenNoteLockSettled(editorNoteId(), function () {
+            CarlosAjax.request(
+                url,
+                {
+                    method: 'post',
+                    postBody: params,
+                    evalScripts: true,
+                    onSuccess: function (request) {
+                        if (!saveAnsweredByAction(request, url)) {
+                            // Not saved: keep the editor and its text in place.
+                            alertSessionEndedNotSaved();
+                            setTimer();
+                            return;
+                        }
+                        destroyNoteIssueAutocomplete();
+                        $("notCPP").update(request.responseText);
+                        var qc = $("quickChart");
+                        if (fullChart == "true") {
+                            if (qc) { qc.textContent = quickChartMsg; qc.onclick = function () { return viewFullChart(false); } }
+                        } else {
+                            if (qc) { qc.textContent = fullChartMsg; qc.onclick = function () { return viewFullChart(true); } }
+                        }
+                    },
+                    onFailure: function (request) {
+                        // Keep the draft on any refusal. Stop autosave only when the action confirms loss of the lock.
+                        if (request.status == 409 && request.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
+                            noteLockConflict = true;
+                            lostNoteLock = true;
+                            alert(noteLockLostError);
+                        } else {
+                            if (request.status == 401) alertSessionEndedNotSaved();
+                            else alert(request.status == 400 ? invalidObservationDateError : savingNoteError + " " + request.status);
+                            setTimer();
+                        }
+                    },
+                    onComplete: function () {
+                        restoreControls();
+                        if (noteLockConflict) showAutosaveStatus("conflict", draftSaveConflictMessage);
                     }
-                    destroyNoteIssueAutocomplete();
-                    $("notCPP").update(request.responseText);
-                    var qc = $("quickChart");
-                    if (fullChart == "true") {
-                        if (qc) { qc.textContent = quickChartMsg; qc.onclick = function () { return viewFullChart(false); } }
-                    } else {
-                        if (qc) { qc.textContent = fullChartMsg; qc.onclick = function () { return viewFullChart(true); } }
-                    }
-                },
-                onFailure: function (request) {
-                    // Keep the draft on any refusal. Stop autosave only when the action confirms loss of the lock.
-                    if (request.status == 409 && request.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
-                        noteLockConflict = true;
-                        lostNoteLock = true;
-                        alert(noteLockLostError);
-                    } else {
-                        if (request.status == 401) alertSessionEndedNotSaved();
-                        else alert(request.status == 400 ? invalidObservationDateError : savingNoteError + " " + request.status);
-                        setTimer();
-                    }
-                },
-                onComplete: function () {
-                    restoreControls();
-                    if (noteLockConflict) showAutosaveStatus("conflict", draftSaveConflictMessage);
                 }
-            }
-        );
+            );
+        });
         return false;
     }
     function savePage(method, chain, click) {
@@ -3623,29 +3694,32 @@ function updateCPPNote() {
         clearAutoSaveTimer();
         var restoreControls = beginNoteSwitchSave(true);
         noteSignPreflightPending = true;
-        whenStillSignedIn(function () {
-            // A disabled control is left out of a form submission: restore them first. A key
-            // press during the check (Ctrl+B) may have changed Sign, Verify or Bill; submit the
-            // choices made when Sign & Save was chosen.
-            restoreControls();
-            if (releaseHeldNoteInsertions() > 0 || document.getElementById(caseNote) !== click.editor || click.editor.value !== click.text) {
-                // Text arrived during the check and is in the note now. The user has not seen
-                // it, so nothing is signed: they review the note and choose Sign & Save again.
+        // The check, and the submission, wait until a late release of the note's lock has settled.
+        whenNoteLockSettled(editorNoteId(), function () {
+            whenStillSignedIn(function () {
+                // A disabled control is left out of a form submission: restore them first. A key
+                // press during the check (Ctrl+B) may have changed Sign, Verify or Bill; submit the
+                // choices made when Sign & Save was chosen.
+                restoreControls();
+                if (releaseHeldNoteInsertions() > 0 || document.getElementById(caseNote) !== click.editor || click.editor.value !== click.text) {
+                    // Text arrived during the check and is in the note now. The user has not seen
+                    // it, so nothing is signed: they review the note and choose Sign & Save again.
+                    resetNoteSignIntent(form);
+                    setTimer();
+                    alert(noteChangedDuringSignMessage);
+                    return;
+                }
+                applyNoteSignIntent(form, click.intent);
+                submitNotePage(method, chain);
+            }, function (reason) {
+                restoreControls();
+                releaseHeldNoteInsertions();
+                // A later plain Save must not sign, verify or bill the note.
                 resetNoteSignIntent(form);
                 setTimer();
-                alert(noteChangedDuringSignMessage);
-                return;
-            }
-            applyNoteSignIntent(form, click.intent);
-            submitNotePage(method, chain);
-        }, function (reason) {
-            restoreControls();
-            releaseHeldNoteInsertions();
-            // A later plain Save must not sign, verify or bill the note.
-            resetNoteSignIntent(form);
-            setTimer();
-            if (reason === FACILITY_SELECTION_PENDING) alertFacilitySelectionPendingNotSaved();
-            else alertSessionEndedNotSaved();
+                if (reason === FACILITY_SELECTION_PENDING) alertFacilitySelectionPendingNotSaved();
+                else alertSessionEndedNotSaved();
+            });
         });
         return false;
     }
@@ -4544,7 +4618,9 @@ function autosaveAcknowledged(response, requestUrl) {
 }
 
 function autoSave() {
-    if (autoSaveOperation || lostNoteLock) return;
+    // While a late release of the note's lock settles, a draft save could be refused as a lost lock: wait for the
+    // next turn. The draft stays unsaved, so that turn sends it.
+    if (autoSaveOperation || lostNoteLock || noteLockIsSettling(editorNoteId())) return;
     sanitizeElementByPattern(document.getElementById(caseNote), CONTROL_CHAR_PATTERN_2);
     var url = chartActionUrl("/CaseManagementEntry");
     var programId = case_program_id;

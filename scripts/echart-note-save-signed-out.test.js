@@ -91,6 +91,8 @@ function harness(heartbeat = valid) {
   };
   vm.createContext(context);
   vm.runInContext(chartActionUrlSource(source), context);
+  // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(source.slice(source.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), source.indexOf("    // Whether this window's editor is open on note element")), context);
   vm.runInContext(slice('    var ajaxRequest;', '    function submitIssue('), context);
   vm.runInContext(slice('function showAutosaveStatus(', 'function autosaveAcknowledged('), context);
   vm.runInContext(slice('    // Text a template or a measurement window adds', '    var insertTemplateError;'), context);
@@ -610,4 +612,64 @@ test('clinical note Save holds chart Close and prompts on browser navigation unt
   assert.equal(navigationBlocked(), true);
   h.requests[0].options.onComplete();
   assert.equal(navigationBlocked(), false);
+});
+
+// A late release of the note's lock may still remove the lock this editor uses until it has settled
+// (noteLockSettling in newCaseManagementView.js.jsp). Each save waits for that, with its controls held, so that it
+// is not refused as a lost lock while the lock is this window's.
+
+test('Save made while a late release of the note\'s lock settles is sent once, after the lock has settled', () => {
+  const h = harness();
+  h.editor.parentNode = { id: 'n42' };
+  const lockSettled = h.context.noteLockSettling('42');
+  assert.equal(h.context.saveNoteAjax('save', 'list'), false);
+  assert.equal(h.requests.length, 0, 'nothing is sent while the release may still remove the lock');
+  assert.equal(h.editor.disabled, true, 'the controls show the save meanwhile');
+  h.context.saveNoteAjax('save', 'list'); // a second click waits for the first
+  lockSettled();
+  assert.equal(h.requests.length, 1, 'the save is sent once');
+  h.requests[0].options.onFailure({ status: 500 });
+  h.requests[0].options.onComplete({ status: 500 });
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.context.lostNoteLock, false);
+});
+
+test('Sign & Save made while a late release of the note\'s lock settles checks the sign-in and submits after', async () => {
+  const h = harness();
+  h.editor.parentNode = { id: 'n42' };
+  const lockSettled = h.context.noteLockSettling('42');
+  assert.equal(signAndSave(h), false);
+  await settled();
+  assert.equal(h.fetches.length, 0, 'the sign-in check waits too');
+  assert.deepEqual(h.submits(), []);
+  assert.equal(h.editor.disabled, true);
+  lockSettled();
+  await settled();
+  assert.equal(h.fetches.length, 1);
+  assert.deepEqual(h.submits().map(fields => [fields.caseNote_note, fields.sign]), [[TYPED, 'on']]);
+});
+
+test('the save that runs on a note switch waits for a late release of the note\'s lock to settle', () => {
+  const h = harness();
+  vm.runInContext(slice('    function ajaxSaveNote(', '    function saveNoteAjax('), h.context);
+  Object.assign(h.fields, { observationDate: { value: '' }, encTypeSelect42: { value: '' } });
+  Object.assign(h.context, { URLSearchParams, providerNo: '999998' });
+  h.editor.parentNode = { id: 'n42' };
+  const lockSettled = h.context.noteLockSettling('42');
+  const outcomes = [];
+  assert.equal(h.context.ajaxSaveNote('sig42', '42', TYPED, succeeded => outcomes.push(succeeded)), true);
+  assert.equal(h.requests.length, 0, 'nothing is sent while the release may still remove the lock');
+  lockSettled();
+  assert.equal(h.requests.length, 1);
+  assert.match(h.requests[0].options.postBody, /^nId=42&/);
+  h.requests[0].options.onComplete({ status: 500 });
+  assert.deepEqual(outcomes, [false]);
+});
+
+test('a save of a note whose lock is not settling is sent at once', () => {
+  const h = harness();
+  h.editor.parentNode = { id: 'n42' };
+  h.context.noteLockSettling('43');
+  h.context.saveNoteAjax('save', 'list');
+  assert.equal(h.requests.length, 1);
 });

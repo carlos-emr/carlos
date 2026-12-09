@@ -41,8 +41,9 @@
  *      than the ten seconds an Edit of that note waits for it: the Edit goes on after the wait and,
  *      the server still having the lock as this login's, asks the "another window" question, then
  *      the save question; it saves the open note and opens the note on that lock.
- *      When the release then arrives and removes that lock, the page takes it again
- *      (isNoteEdited), the lock is this provider's alone, and the editor's save is accepted.
+ *      A Save pressed while that release is still on its way waits. When the release then arrives
+ *      and removes the lock, the page takes it again (isNoteEdited), and only then sends the save,
+ *      which is accepted.
  *
  * Fixtures: the owned synthetic patient from lib/workflow-session.js, and one planted note lock
  * standing for the provider's other window (removed with the patient's locks). Its notes and their
@@ -53,7 +54,8 @@
  * page throws a TypeError. Without the later fix step 4 fails: the open note's save answers 409.
  * Without the lease check step 5 fails: the clicked note opens for editing under another
  * provider's lock. Without the lock taken again after a late release, step 6 fails: no lock
- * remains and the save is refused (409).
+ * remains and the save is refused (409). Without the save waiting for that, it fails too: the
+ * save is sent while the release is held.
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
@@ -341,7 +343,7 @@ async function workflow(s) {
       `The other provider should hold note B's lock and this provider none; locks: ${locks()}`);
   });
 
-  await s.step('A release answered after an Edit stopped waiting for it: the editor that Edit opened gets its lock back and saves', async () => {
+  await s.step('A release answered after an Edit stopped waiting for it: the editor that Edit opened waits to save, gets its lock back and saves', async () => {
     const latestA = latestHolding(addedA);
     const latestB = latestHolding(textC);
     const textE = `${tag} switch note A third addendum: FAKE text kept on Cancel.`;
@@ -376,9 +378,17 @@ async function workflow(s) {
     };
     const entryRoute = /\/CaseManagementEntry(\?|$)/;
     await chart.route(entryRoute, hold);
+    // The CaseManagementEntry methods sent from when note B's editor has opened, in order.
+    const sent = [];
+    const onRequest = request => {
+      if (request.method() === 'POST' && entryRoute.test(request.url())) {
+        sent.push(new URLSearchParams(request.postData() || '').get('method'));
+      }
+    };
     let waited;
     let saved;
     let retaken;
+    let stored;
     try {
       const cancelled = await editWithAnswer(latestB, false, async () => { await held; });
       h.assert(cancelled.length === 1 && UNSAVED.test(cancelled[0].text),
@@ -400,16 +410,30 @@ async function workflow(s) {
         `Expected the "another window" question, then the save question; saw: ${JSON.stringify(dialogs.map(d => d.text))}`);
       h.assert(locks() === `${latestB}:${provider}`, `Note B's editor opened without its lock; locks: ${locks()}`);
 
-      // The release now reaches the server and removes the lock; the page takes it again for the open editor.
+      // Typed and saved while the release is still on its way: the save waits, as the release may yet remove
+      // the lock this editor uses. It shows as saving, and nothing is sent.
+      const openB = chart.locator(`#n${latestB} textarea[name="caseNote_note"]`);
+      await openB.click();
+      await openB.fill(`${(await openB.inputValue()).trimEnd()}\n${textF}`);
+      chart.on('request', onRequest);
+      await chart.locator('#saveImg').first().click();
+      await chart.waitForTimeout(2000);
+      h.assert(!sent.includes('save'), `Note B's save was sent while the late release could still remove its lock: ${sent}`);
+
+      // The release now reaches the server and removes the lock; the page takes it again for the open editor,
+      // and only then sends the save.
       const releasing = chart.waitForResponse(r => isEntry('releaseNoteLock')(r)
         && new URLSearchParams(r.request().postData() || '').get('noteId') === String(latestB), { timeout: TIMEOUT });
       releasing.catch(() => {});
       const retaking = nextEntry('isNoteEdited');
+      const storing = nextEntry('save');
       letGo();
       await releasing;
       retaken = await retaking;
+      stored = await storing;
     } finally {
       letGo();
+      chart.off('request', onRequest);
       await chart.unroute(entryRoute, hold);
     }
     h.assert(waited >= 9000, `The Edit did not wait for the release (${waited} ms)`);
@@ -417,16 +441,9 @@ async function workflow(s) {
     await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
       AND LOCATE(${q(textE)}, note) > 0`, '1', 'Note A was not stored with the text typed in it');
     h.assert(retaken.status() === 200, `Taking the lock again answered HTTP ${retaken.status()}`);
-    await expectValue(sql, `SELECT COALESCE(GROUP_CONCAT(CONCAT(note_id, ':', provider_no) ORDER BY note_id), '')
-      FROM casemgmt_note_lock WHERE demographic_no=${patient}`, `${latestB}:${provider}`,
-    'Note B\'s editor did not get its lock back after the late release');
-
-    // The editor's save is accepted.
-    const openB = chart.locator(`#n${latestB} textarea[name="caseNote_note"]`);
-    await openB.click();
-    await openB.fill(`${(await openB.inputValue()).trimEnd()}\n${textF}`);
-    const [stored] = await Promise.all([chart.waitForResponse(isEntry('save'), { timeout: TIMEOUT }),
-      chart.locator('#saveImg').first().click()]);
+    h.assert(sent.indexOf('isNoteEdited') >= 0 && sent.indexOf('isNoteEdited') < sent.indexOf('save'),
+      `Note B's save was not sent after its lock was taken again: ${sent}`);
+    // Accepted only on a lock this session holds.
     h.assert(stored.status() === 200, `Saving note B answered HTTP ${stored.status()}: it lost its lock`);
     await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
       AND LOCATE(${q(textF)}, note) > 0`, '1', 'Note B was not stored with the text typed after the late release');
