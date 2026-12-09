@@ -3701,9 +3701,9 @@ if (userAgent != null) {
                                              POST, where "service" and "specialist" are the form's own fields. --%>
                                         <% if (requestId == null && canWriteConsult && "GET".equals(request.getMethod())) { %>
                                         preselectLaunchReferral({
-                                            serviceId: '<carlos:encode value='<%= request.getParameter("serviceId") %>' context="javaScriptBlock"/>',
-                                            serviceName: '<carlos:encode value='<%= request.getParameter("service") %>' context="javaScriptBlock"/>',
-                                            specialistId: '<carlos:encode value='<%= request.getParameter("specialist") %>' context="javaScriptBlock"/>'
+                                            serviceId: '<carlos:encode value='<%= request.getParameter("serviceId") %>' context="javaScriptBlock"/>',<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+                                            serviceName: '<carlos:encode value='<%= request.getParameter("service") %>' context="javaScriptBlock"/>',<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+                                            specialistId: '<carlos:encode value='<%= request.getParameter("specialist") %>' context="javaScriptBlock"/>'<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
                                         });
                                         <% } %>
                                     });
