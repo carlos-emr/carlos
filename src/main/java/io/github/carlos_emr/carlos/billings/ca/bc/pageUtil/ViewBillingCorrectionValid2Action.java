@@ -19,7 +19,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -44,8 +43,23 @@ public final class ViewBillingCorrectionValid2Action extends ActionSupport {
 
     private static final Pattern ROW_STATE = Pattern.compile("[0-9a-f]{64}");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private BillingCorrectionSubmitService submitService = SpringUtils.getBean(BillingCorrectionSubmitService.class);
+    /** At most the ten digits of {@link Integer#MAX_VALUE}, the largest invoice number. */
+    private static final Pattern INVOICE_NUMBER = Pattern.compile("[0-9]{1,10}");
+
+    private final SecurityInfoManager securityInfoManager;
+    private final BillingCorrectionSubmitService submitService;
+
+    /**
+     * Built by Struts' Spring object factory, which wires this constructor.
+     *
+     * @param securityInfoManager the privilege check
+     * @param submitService reads the invoice's state when the entry page posted none
+     */
+    public ViewBillingCorrectionValid2Action(SecurityInfoManager securityInfoManager,
+                                             BillingCorrectionSubmitService submitService) {
+        this.securityInfoManager = securityInfoManager;
+        this.submitService = submitService;
+    }
 
     /**
      * Enforces the gate contract (privilege and POST-only where applicable) and
@@ -81,10 +95,23 @@ public final class ViewBillingCorrectionValid2Action extends ActionSupport {
 
     /** The invoice's state now, or null when the number names no invoice (the submit then refuses). */
     private String currentRowState(String billingNo) {
-        try {
-            return billingNo == null ? null : submitService.rowState(Integer.parseInt(billingNo.trim()));
-        } catch (NumberFormatException e) {
+        Integer invoice = invoiceNumber(billingNo);
+        return invoice == null ? null : submitService.rowState(invoice);
+    }
+
+    /**
+     * Reads an invoice number as the correction pages send it.
+     *
+     * @param text the posted number
+     * @return the number, or null when the text is not one (blank, not digits, or past
+     *         {@link Integer#MAX_VALUE})
+     */
+    static Integer invoiceNumber(String text) {
+        String trimmed = text == null ? "" : text.trim();
+        if (!INVOICE_NUMBER.matcher(trimmed).matches()) {
             return null;
         }
+        long number = Long.parseLong(trimmed);
+        return number > Integer.MAX_VALUE ? null : (int) number;
     }
 }

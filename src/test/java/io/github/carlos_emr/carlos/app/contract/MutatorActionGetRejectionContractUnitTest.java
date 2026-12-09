@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.admin.web.SecurityUpdate2Action;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmitService;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValid2Action;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -2103,6 +2105,12 @@ class MutatorActionGetRejectionContractUnitTest {
                 arguments[index] = autoMocks.computeIfAbsent(types[index], Mockito::mock);
             }
             return constructors[0].newInstance(arguments);
+        }
+        if (actionClass.equals(ViewBillingCorrectionValid2Action.class)) {
+            return new ViewBillingCorrectionValid2Action(
+                    securityInfoManager,
+                    (BillingCorrectionSubmitService) autoMocks.computeIfAbsent(
+                            BillingCorrectionSubmitService.class, Mockito::mock));
         }
         if (actionClass.equals(DelEForm2Action.class)) {
             return new DelEForm2Action(securityInfoManager);

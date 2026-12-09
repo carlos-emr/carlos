@@ -21,7 +21,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import java.util.Date;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import io.github.carlos_emr.BillingBean;
 import io.github.carlos_emr.BillingDataBean;
@@ -37,6 +40,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -147,6 +153,35 @@ class BillingCorrectionSubmitServiceUnitTest {
         assertThat(before).matches("[0-9a-f]{64}");
     }
 
+    static Stream<Arguments> inPlaceDetailEdits() {
+        return Stream.of(
+                Arguments.of("service code", (Consumer<BillingDetail>) d -> d.setServiceCode("FAKE02")),
+                Arguments.of("description", (Consumer<BillingDetail>) d -> d.setServiceDesc("Other synthetic service")),
+                Arguments.of("amount", (Consumer<BillingDetail>) d -> d.setBillingAmount("3600")),
+                Arguments.of("diagnostic code", (Consumer<BillingDetail>) d -> d.setDiagnosticCode("001")),
+                Arguments.of("service date", (Consumer<BillingDetail>) d -> d.setAppointmentDate(new Date(86_400_000L))),
+                Arguments.of("units", (Consumer<BillingDetail>) d -> d.setBillingUnit("2")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("inPlaceDetailEdits")
+    void shouldRefuseAndWriteNothing_whenADetailRowWasEditedInPlace(String field, Consumer<BillingDetail> edit) {
+        BillingDetail stored = fullDetail();
+        String startedFrom = BillingCorrectionSubmitService.rowState(invoice, List.of(stored));
+        // Same row, same id and status: only the field changed after the correction was started.
+        BillingDetail edited = fullDetail();
+        edit.accept(edited);
+        when(billingDetailDao.findAllIncludingDeletedByBillingNo(BILLING_NO)).thenReturn(List.of(edited));
+
+        assertThat(BillingCorrectionSubmitService.rowState(invoice, List.of(edited))).isNotEqualTo(startedFrom);
+        assertThatThrownBy(() -> service.submit("999998", correction(), lines(), startedFrom, null))
+                .isInstanceOf(BillingCorrectionSubmitService.StaleCorrectionException.class);
+        verify(recycleBinDao, never()).persist(any(RecycleBin.class));
+        verify(billingDetailDao, never()).merge(any(BillingDetail.class));
+        verify(billingDetailDao, never()).persist(any(BillingDetail.class));
+        verify(billingDao, never()).merge(any(Billing.class));
+    }
+
     @Test
     void shouldHaveNoRowState_whenTheInvoiceDoesNotExist() {
         assertThat(service.rowState(BILLING_NO + 1)).isNull();
@@ -156,6 +191,18 @@ class BillingCorrectionSubmitServiceUnitTest {
         BillingDetail detail = new BillingDetail();
         detail.setId(id);
         detail.setStatus(status);
+        return detail;
+    }
+
+    private static BillingDetail fullDetail() {
+        BillingDetail detail = detail(1, "O");
+        detail.setBillingNo(BILLING_NO);
+        detail.setServiceCode("FAKE01");
+        detail.setServiceDesc("Synthetic service");
+        detail.setBillingAmount("3500");
+        detail.setDiagnosticCode("000");
+        detail.setAppointmentDate(new Date(0L));
+        detail.setBillingUnit("1");
         return detail;
     }
 

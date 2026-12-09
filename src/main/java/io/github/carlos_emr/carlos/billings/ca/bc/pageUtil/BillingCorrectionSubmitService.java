@@ -92,7 +92,8 @@ public class BillingCorrectionSubmitService {
      * The state of a stored invoice, for telling whether it changed between the start of a
      * correction and its submit.
      *
-     * <p>A digest of the header fields a correction writes and of every detail row's id and status.
+     * <p>A digest of the header fields a correction writes and of every detail row: its id, status
+     * and every field a correction replaces, so an edit made to a row in place is seen too.
      * {@code update_date} alone cannot tell: it holds a day, so two corrections on one day leave it
      * unchanged. Every submit marks the existing detail rows deleted and inserts new ones, so the
      * detail rows change with every correction, even one that repeats the stored values.</p>
@@ -191,8 +192,11 @@ public class BillingCorrectionSubmitService {
         }
         details.stream().sorted(Comparator.comparing(BillingDetail::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .forEach(detail -> {
-                    appendField(state, detail.getId());
-                    appendField(state, detail.getStatus());
+                    for (Object field : new Object[] {detail.getId(), detail.getStatus(), detail.getServiceCode(),
+                            detail.getServiceDesc(), detail.getBillingAmount(), detail.getDiagnosticCode(),
+                            detail.getAppointmentDate(), detail.getBillingUnit()}) {
+                        appendField(state, field);
+                    }
                 });
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")

@@ -16,7 +16,6 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -35,8 +34,20 @@ import org.apache.struts2.ServletActionContext;
  */
 public final class ViewBillingCorrection2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private BillingCorrectionSubmitService submitService = SpringUtils.getBean(BillingCorrectionSubmitService.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final BillingCorrectionSubmitService submitService;
+
+    /**
+     * Built by Struts' Spring object factory, which wires this constructor.
+     *
+     * @param securityInfoManager the privilege check
+     * @param submitService reads the state of the invoice the page shows
+     */
+    public ViewBillingCorrection2Action(SecurityInfoManager securityInfoManager,
+                                        BillingCorrectionSubmitService submitService) {
+        this.securityInfoManager = securityInfoManager;
+        this.submitService = submitService;
+    }
 
     /**
      * Enforces the gate contract (privilege and POST-only where applicable) and
@@ -56,10 +67,11 @@ public final class ViewBillingCorrection2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
-        String billingNo = request.getParameter("billing_no");
-        if (billingNo != null && billingNo.trim().matches("[0-9]{1,9}")) {
-            request.setAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE,
-                    submitService.rowState(Integer.parseInt(billingNo.trim())));
+        // Every invoice number, however many digits it has: an invoice whose state the entry page
+        // did not record would be checked only from the validation step on.
+        Integer billingNo = ViewBillingCorrectionValid2Action.invoiceNumber(request.getParameter("billing_no"));
+        if (billingNo != null) {
+            request.setAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, submitService.rowState(billingNo));
         }
         return SUCCESS;
     }

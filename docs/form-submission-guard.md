@@ -115,7 +115,8 @@ token, and the review page posts it with the key. Like `Add3rdPartyPayment`, the
 `ABSENT` as `STALE`: every review page carries a token. A repeat of a submitted review ends on the
 success page without writing. Because a correction is an edit, the submit also checks the stored
 invoice: the entry page records a digest of the invoice header and its detail rows
-(`BillingCorrectionSubmitService.rowState`), and the submit locks the invoice row and refuses the
+(`BillingCorrectionSubmitService.rowState`, covering every field of each detail row, so an edit
+made to a row in place counts too), and the submit locks the invoice row and refuses the
 correction if the digest has changed. `update_date` holds only a day, so it cannot show this.
 
 BC Save Bill (`billing/CA/BC/SaveBilling`, issue #7115) uses `BILLING_BC_SAVE`, bound to the

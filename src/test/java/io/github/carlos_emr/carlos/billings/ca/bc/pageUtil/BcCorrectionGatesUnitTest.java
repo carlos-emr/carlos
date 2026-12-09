@@ -89,7 +89,6 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         registerMock(SecurityInfoManager.class, securityInfoManager);
-        registerMock(BillingCorrectionSubmitService.class, submitService);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -109,15 +108,34 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setParameter("billing_no", "4242");
         when(submitService.rowState(4242)).thenReturn(STATE);
 
-        assertThat(new ViewBillingCorrection2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+    }
+
+    @Test
+    void shouldHandTheEntryPageTheInvoiceState_whenTheInvoiceNumberHasTenDigits() throws Exception {
+        request.setParameter("billing_no", " 2147483647 ");
+        when(submitService.rowState(Integer.MAX_VALUE)).thenReturn(STATE);
+
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
+                .isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+    }
+
+    @Test
+    void shouldReadNoInvoice_whenTheNumberIsPastTheLargestInvoiceNumber() throws Exception {
+        request.setParameter("billing_no", "2147483648");
+
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
+                .isEqualTo(ActionSupport.SUCCESS);
+        verify(submitService, never()).rowState(anyInt());
     }
 
     @Test
     void shouldReadNoInvoice_whenTheEntryPageOnlySearches() throws Exception {
         request.setParameter("billing_no", "");
 
-        assertThat(new ViewBillingCorrection2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(submitService, never()).rowState(anyInt());
     }
 
@@ -125,7 +143,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheValidation_whenNotPosted() throws Exception {
         request.setMethod("GET");
 
-        assertThat(new ViewBillingCorrectionValid2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(submitService);
     }
@@ -136,7 +154,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_billing_no", "4242");
         request.setParameter(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, STATE);
 
-        assertThat(new ViewBillingCorrectionValid2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
         verify(submitService, never()).rowState(anyInt());
     }
@@ -146,7 +164,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "FAKE-NUMBER");
 
-        assertThat(new ViewBillingCorrectionValid2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
 
         // No state: the submit refuses the correction as stale instead of applying it unchecked.
         assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isNull();
@@ -160,7 +178,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setParameter(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, "<not a state>");
         when(submitService.rowState(4242)).thenReturn(STATE);
 
-        assertThat(new ViewBillingCorrectionValid2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
     }
 
