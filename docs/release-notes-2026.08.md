@@ -404,7 +404,9 @@ corrected by the upgrade.
   [#6894](https://github.com/carlos-emr/carlos/issues/6894)
 - The disease registry's Automatch runs again; it failed before adding anything. Rebuilding
   the registry entries from the issue associations is one change: a failure part way through
-  leaves the registry as it was instead of with those entries removed.
+  leaves the registry as it was instead of with those entries removed. A chart saved just as
+  Automatch finishes can, rarely, be left without the registry entry its issue gives;
+  the chart note itself is saved, and running Automatch again adds the entry.
   [#6930](https://github.com/carlos-emr/carlos/issues/6930)
 - A clinic setting stored twice under one name, such as the hidden prevention items, no
   longer empties the prevention sidebar and fails the Preventions page. Removing a
@@ -484,13 +486,18 @@ corrected by the upgrade.
   restart of CARLOS during the upload and a failure to mark an accepted batch sent. An upload
   still on its way shows as under way, with no Send at all, in other windows; Send again appears
   once it has ended, at once when CARLOS knows the outcome is unknown and otherwise fifteen
-  minutes after it started. A Send's Teleplan login and upload are each stopped after five
+  minutes after it started. A Send's Teleplan login and upload are each stopped after two
   minutes, so an upload can no longer be under way when Send again appears. A group export's claim file, which several providers' batches name,
   is sent once: a Send of any of those batches holds them all, finds the file sent when one of
   them is, and marks them all sent. Every outcome tells the user what
   happened, including a failed Teleplan
   login, a connection that never reached Teleplan, and a claim file the server cannot read
-  (in those cases nothing is sent).
+  (in those cases nothing is sent). Going back to an earlier release: an earlier release does
+  not read these upload records. It shows a batch with the warning as an ordinary unsent batch
+  with Send, and sends it again if asked. Before going back, note every batch that shows the
+  warning, and do not send any of them from the earlier release until MSP has confirmed that
+  its claims did not arrive. The records stay in the database (the `property` table, names
+  starting `teleplan.unconfirmedSend.`) and take effect again after upgrading.
   [#7011](https://github.com/carlos-emr/carlos/issues/7011)
 - British Columbia: a service time picked with the mouse reaches the bill.
   [#6937](https://github.com/carlos-emr/carlos/issues/6937)

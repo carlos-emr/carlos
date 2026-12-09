@@ -87,8 +87,10 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   "another window" question about this window's own lock: "This note could not be opened for
   editing.  Try again." is shown, as when the first question about the lock gets no answer, and the
   lock is given back so the next Edit finds it free.
-  A lock can still be lost after the editor opens (another window's "continue?", or a lease that
-  runs out); the editor's next save or draft save then says so, as in OSCAR 19.
+  A lock can still be lost after the editor opens (another window's "continue?", a lease that
+  runs out, or a late release sent by another window of the same login, which this page does not
+  see and the server cannot tell from this window's); the editor's next save or draft save then
+  says so, as in OSCAR 19, and nothing is overwritten.
 - **An Edit waits for a release of its note's lock, for ten seconds at most.** Closing a note, or
   giving up an Edit, sends a release of its lock without waiting for it. An Edit of that same note
   from the same window waits for the answer before it asks for the lock: asked first, the server
