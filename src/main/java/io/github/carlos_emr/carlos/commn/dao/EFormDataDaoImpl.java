@@ -671,4 +671,13 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
         return entityManager.find(EFormData.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 
+    @Override
+    public List<EFormData> findCurrentByDemographicIdAndFormIdForUpdate(Integer demographicNo, Integer fid) {
+        // Ordered by id, so concurrent callers lock the rows in the same order.
+        return entityManager.createQuery("select e from EFormData e where e.demographicId = :demographicNo"
+                        + " and e.formId = :fid and e.current = true order by e.id", EFormData.class)
+                .setParameter("demographicNo", demographicNo).setParameter("fid", fid)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    }
+
 }

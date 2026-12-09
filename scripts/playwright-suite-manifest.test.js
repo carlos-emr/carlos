@@ -912,3 +912,37 @@ test('native-only O19 and BC PathNet checks retain explicit qualification lanes'
     assert(matrix.workstreams.some(w=>w.requiredChecks.includes(id)),`${id} must remain required`);
   }
 });
+
+test('shouldFailStrictRelease_whenOauthClinicalApiSelectorNarrowsTheRun', () => {
+  const oauth = checks.find((check) => check.name === 'oauth-clinical-api');
+  assert.deepEqual(oauth.strictReleaseSelector, { name: 'OAUTH_CLINICAL_API_ONLY', full: 'all' });
+  assert.ok(!(oauth.envSet && 'OAUTH_CLINICAL_API_ONLY' in oauth.envSet),
+    'the manifest must not force the selector; a strict run validates the caller\'s value');
+  const spawned = [];
+  const narrowed = runOne(oauth, { strictRelease: true, env: { OAUTH_CLINICAL_API_ONLY: 'measurements' } },
+    (...args) => { spawned.push(args); return { status: 0 }; });
+  assert.equal(narrowed.outcome, 'FAIL');
+  assert.match(narrowed.detail, /OAUTH_CLINICAL_API_ONLY=measurements runs only part/);
+  assert.equal(spawned.length, 0, 'a narrowed strict run must not start the check');
+  assert.equal(exitCodeFor([narrowed], { strictRelease: true }), EXIT_FAIL);
+});
+
+test('shouldRunFullOauthClinicalApi_whenSelectorIsAllOrUnsetInStrictRelease', () => {
+  const oauth = checks.find((check) => check.name === 'oauth-clinical-api');
+  for (const env of [{}, { OAUTH_CLINICAL_API_ONLY: '' }, { OAUTH_CLINICAL_API_ONLY: 'all' }]) {
+    const seen = [];
+    const result = runOne(oauth, { strictRelease: true, env },
+      child({ status: EXIT_PASS, seen, record: { name: oauth.name, outcome: 'PASS' } }));
+    assert.equal(seen.length, 1, `the check must run for ${JSON.stringify(env)}`);
+    assert.equal(result.outcome, 'PASS', `full coverage must pass for ${JSON.stringify(env)}`);
+  }
+});
+
+test('shouldAllowFocusedOauthClinicalApiRun_whenNotStrictRelease', () => {
+  const oauth = checks.find((check) => check.name === 'oauth-clinical-api');
+  const seen = [];
+  const result = runOne(oauth, { env: { OAUTH_CLINICAL_API_ONLY: 'measurements' } },
+    child({ status: EXIT_PASS, seen, record: { name: oauth.name, outcome: 'PASS' } }));
+  assert.equal(seen.length, 1);
+  assert.equal(result.outcome, 'PASS');
+});

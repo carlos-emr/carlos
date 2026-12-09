@@ -1036,6 +1036,31 @@ def build_cases(phrases, corpus, repo=ROOT):
                             ("key", lab_upload_body(lab_boundary, quiet, value))):
             cases.append(Case(f"lab-upload-{field}-{family}-still-inspected", 6976, "POST", lab_upload, body,
                               expect="inbound", signatures=signatures, headers=lab_headers))
+    # Exclusions 1070 and 1076: REST eForm template JSON (POST/PUT /ws/(rs|services)/eform/(<id>/)?json)
+    # and saved eForm instance revision (PUT /ws/(rs|services)/eform/instance/<fdid>) carry HTML in
+    # ARGS:json.formHtml. Only json.formHtml on those exact routes/methods is exempt; other JSON fields
+    # (formName, subject) and other methods (POST /instance) stay fully inspected.
+    eform_html = '<!doctype html><html><body><form action="../eform/addEForm"><input name="a" value="1"></form></body></html>'
+    json_headers = (("Content-Type", "application/json"),)
+    for prefix in ("rs", "services"):
+        cases.append(Case(f"eform-json-create-{prefix}", 6337, "POST", f"/carlos/ws/{prefix}/eform/json",
+                          json.dumps({"formName": "Template", "formHtml": eform_html}),
+                          headers=json_headers))
+        cases.append(Case(f"eform-json-update-{prefix}", 6337, "PUT", f"/carlos/ws/{prefix}/eform/7/json",
+                          json.dumps({"formName": "Template", "formHtml": eform_html}),
+                          headers=json_headers))
+        cases.append(Case(f"eform-instance-revise-{prefix}", 6337, "PUT", f"/carlos/ws/{prefix}/eform/instance/5",
+                          json.dumps({"subject": "Revised", "formHtml": eform_html, "values": {"a": "ok"}}),
+                          headers=json_headers))
+    cases.append(Case("eform-json-formname-xss-inspected", 6337, "POST", "/carlos/ws/services/eform/json",
+                      json.dumps({"formName": XSS, "formHtml": eform_html}),
+                      expect="inbound", signatures=("941100", "941110"), headers=json_headers))
+    cases.append(Case("eform-instance-revise-subject-xss-inspected", 6337, "PUT", "/carlos/ws/services/eform/instance/5",
+                      json.dumps({"subject": XSS, "formHtml": eform_html, "values": {"a": "ok"}}),
+                      expect="inbound", signatures=("941100", "941110"), headers=json_headers))
+    cases.append(Case("eform-instance-create-formhtml-still-inspected", 6337, "POST", "/carlos/ws/services/eform/instance",
+                      json.dumps({"fid": 7, "demographicNo": 1, "formHtml": eform_html, "values": {"a": "ok"}}),
+                      expect="inbound", signatures=("941100", "941140"), headers=json_headers))
 
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("duplicate case names")

@@ -413,6 +413,96 @@ public class EForm extends EFormBase {
         }
     }
 
+    /**
+     * Writes values into the controls named exactly as given, typed the way a caller that validated
+     * them against the parsed document typed them, such as the REST API: the first element of each
+     * name, by its tag and its {@code type} attribute as written. {@link #setValues} chooses its
+     * fields and folds the case of their types itself. Each value is written as {@link #setValues}
+     * writes it (the first control of the name, or every radio of it); a name with no input,
+     * textarea or select is skipped.
+     *
+     * @param names field names, matched case-sensitively
+     * @param values the value of each name, in the same order
+     * @param submittedValues every submitted value by field name, for {@code <select multiple>}
+     */
+    public void setValuesByControlName(List<String> names, List<String> values, Map<String, List<String>> submittedValues) {
+        if (names.size() != values.size()) return;
+        this.submittedSelectValues = submittedValues == null ? Map.of() : submittedValues;
+        try {
+            for (int i = 0; i < names.size(); i++) {
+                Element control = firstControlNamed(getDocument(), names.get(i));
+                if (control == null) continue;
+                String type = switch (control.normalName()) {
+                    case "textarea", "select" -> control.normalName();
+                    // A missing type is a text input, as getFieldType reads it; a present one is verbatim.
+                    case INPUT_TAG -> control.hasAttr("type") ? control.attr("type") : "text";
+                    default -> null;
+                };
+                if (type != null) {
+                    writeSubmittedValue(control, names.get(i), type, values.get(i));
+                }
+            }
+        } finally {
+            this.submittedSelectValues = Map.of();
+        }
+        // Flush the edited DOM to formHtml now, as uncheckCheckboxes does: the later string-level
+        // steps (setAction, setNowDateTime) read the field directly.
+        getFormHtml();
+    }
+
+    /**
+     * Unchecks every checkbox with this name. For callers that send an explicit clear, such as
+     * the REST API: {@link #setValues} checks a box for any submitted value, because a browser
+     * leaves an unchecked box out of its submission and so never needs to clear one.
+     *
+     * @param fieldName the checkbox name
+     */
+    public void uncheckCheckboxes(String fieldName) {
+        Document document = getDocument();
+        if (document == null) return;
+        for (Element box : checkboxesNamed(document, fieldName)) {
+            box.removeAttr("checked");
+        }
+        // Flush the edited DOM to formHtml now: the later string-level steps (setAction,
+        // setNowDateTime) read the field directly and would otherwise be overwritten by it.
+        getFormHtml();
+    }
+
+    /**
+     * Checks exactly the checkbox of this name whose submitted value is {@code value} (its
+     * {@code value} attribute, or {@code "on"} without one, as a browser submits it) and unchecks the
+     * other boxes of that name. For the REST API, which carries a stored value into a revision:
+     * {@link #setValues} checks only the first box of a name, which is wrong for any other box of a
+     * group. A value that names no box leaves every box of the name unchecked.
+     *
+     * @param fieldName the checkbox name
+     * @param value the value of the box to check
+     */
+    public void checkCheckboxWithValue(String fieldName, String value) {
+        Document document = getDocument();
+        if (document == null) return;
+        for (Element box : checkboxesNamed(document, fieldName)) {
+            String submitted = box.hasAttr(VALUE_ATTRIBUTE) ? box.attr(VALUE_ATTRIBUTE) : "on";
+            if (submitted.equals(value)) {
+                box.attr("checked", "checked");
+            } else {
+                box.removeAttr("checked");
+            }
+        }
+        getFormHtml();
+    }
+
+    /**
+     * The checkboxes named exactly {@code fieldName}. Not a {@code [name="..."]} selector: jsoup
+     * compares attribute values ignoring case and surrounding space, so it would also take boxes of a
+     * differently cased name, which a browser submits as a different field.
+     */
+    private static List<Element> checkboxesNamed(Document document, String fieldName) {
+        return document.select("input[type=checkbox][name]").stream()
+                .filter(box -> box.attr("name").equals(fieldName))
+                .toList();
+    }
+
     // ------------------Saving the Form (inserting fdid$value= statements)---------------------
     public void setOpenerValues(ArrayList<String> names, ArrayList<String> values) {
         StringBuilder html = new StringBuilder(this.formHtml);
@@ -1186,6 +1276,21 @@ public class EForm extends EFormBase {
             default:
                 // Do nothing for unknown types
         }
+    }
+
+    /**
+     * The first element named exactly {@code fieldName}. jsoup's {@code [name="..."]} selector
+     * compares attribute values ignoring case and surrounding whitespace, which would overwrite a
+     * differently cased control on templates that carry both (e.g. {@code Note} and {@code note}).
+     */
+    private static Element firstControlNamed(Document document, String fieldName) {
+        if (document == null || fieldName == null) return null;
+        for (Element candidate : document.select("[name]")) {
+            if (candidate.attr("name").equals(fieldName)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     /**
