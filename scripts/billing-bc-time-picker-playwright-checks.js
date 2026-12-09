@@ -87,7 +87,9 @@ async function workflow(s) {
     await h.assertNotErrorPage(form, 'BC bill form');
     await bc.changeBillFormSelect(form, '#xml_provider', physician.providerNo, 2, 'choosing the billing physician');
     if (await form.locator('#xml_billtype').inputValue() !== 'MSP') {
-      await bc.changeBillFormSelect(form, '#xml_billtype', 'MSP', 1, 'choosing the MSP bill type');
+      // Choosing MSP only shows and hides sections (CheckType); only Private reloads the form (gotoPrivate).
+      await form.locator('#xml_billtype').selectOption('MSP');
+      h.assert(await form.locator('#xml_billtype').inputValue() === 'MSP', 'The bill type did not change to MSP');
     }
     await form.locator('form[action$="/billing/CA/BC/CreateBilling"] input[name="xml_other1"]').fill(codes.fee);
     await form.locator('#xml_other1_unit').fill('1');

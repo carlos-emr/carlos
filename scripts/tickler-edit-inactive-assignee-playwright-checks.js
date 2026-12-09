@@ -83,6 +83,19 @@ function seedTicklerFor(s, assignee, { creator = s.provider, label = 'inactive a
   return { id, message };
 }
 
+/**
+ * Shows Active ticklers. ticklerMain.jsp restores the provider's saved status view, even on a patient's list, so a
+ * saved Completed or Deleted view would hide the Active fixtures. The change is not saved.
+ */
+async function showActive(list) {
+  const view = list.locator('#ticklerview');
+  if (await view.inputValue() === 'A') return;
+  await Promise.all([
+    list.waitForResponse(r => new URL(r.url()).pathname.endsWith('/tickler/ListTicklers'), { timeout: 20000 }),
+    view.selectOption('A'),
+  ]);
+}
+
 async function workflow(s) {
   const { sql, marker } = s;
   const assignee = seedInactiveProvider(s);
@@ -92,6 +105,7 @@ async function workflow(s) {
 
   await s.step('Edit Tickler shows the inactive assignee selected and marked inactive', async () => {
     list = await openPatientTicklerList(s.context, s.master, s.recorder, 'tickler-list');
+    await showActive(list);
     edit = await openTicklerEdit(s.context, s.recorder, list, tickler.message, 'tickler-edit');
     const select = edit.locator('#assignedToProviders');
     h.assert(await select.inputValue() === assignee,
@@ -116,6 +130,7 @@ async function workflow(s) {
     // The patient's tickler list is still open from the first step; show it again with the new tickler.
     await list.reload();
     await h.assertNotErrorPage(list, 'tickler list with a missing provider');
+    await showActive(list);
     edit = await openTicklerEdit(s.context, s.recorder, list, orphan.message, 'tickler-edit-missing');
     await h.assertNotErrorPage(edit, 'Edit Tickler for a missing provider');
     const select = edit.locator('#assignedToProviders');
