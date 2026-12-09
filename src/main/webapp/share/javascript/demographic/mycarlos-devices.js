@@ -35,6 +35,41 @@
         if (!response.ok || payload.ok !== true) throw new Error('approval request unconfirmed');
         return payload;
     }
+    // Removing a device: staff say how they checked the request came from the patient, and confirm it. The same form
+    // asks the portal again when an earlier removal is not yet confirmed there.
+    function removalForm(device, again) {
+        const form = element('form');
+        form.className = 'mycarlos-device-removal-form';
+        form.method = 'post';
+        form.action = panel.dataset.endpoint;
+        if (!again) form.append(element('p', text('remove.body')));
+        const label = element('label', text('remove.identity'));
+        const select = element('select');
+        select.required = true;
+        select.append(element('option', ''));
+        select.firstChild.value = '';
+        ['in_person', 'chart_phone_callback'].forEach(check => {
+            const option = element('option', text('remove.identity.' + check));
+            option.value = check;
+            select.append(option);
+        });
+        label.append(select);
+        const confirmation = element('label');
+        const confirmed = element('input');
+        confirmed.type = 'checkbox';
+        confirmed.required = true;
+        confirmation.append(confirmed, document.createTextNode(text('remove.confirm')));
+        const submit = element('button', text(again ? 'remove.retry' : 'remove.action'));
+        submit.type = 'submit';
+        submit.className = 'portal-button';
+        form.append(label, confirmation, submit);
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            if (!form.reportValidity()) return;
+            run('remove', {deviceKeyId: device.deviceKeyId, identityCheck: select.value, confirmed: String(confirmed.checked)});
+        });
+        return form;
+    }
     function render(state) {
         if (!Array.isArray(state.pending) || !Array.isArray(state.devices)) throw new Error('invalid approval state');
         list.replaceChildren();
@@ -43,6 +78,11 @@
             const entry = element('div');
             entry.append(element('strong', text(device.removedAt ? 'status.removed' : 'status.accepted')));
             entry.append(element('pre', device.fingerprint));
+            const unconfirmed = device.removedAt && device.removalConfirmed !== true;
+            if (unconfirmed) entry.append(element('p', text('status.removalUnconfirmed')));
+            if ((!device.removedAt || unconfirmed) && panel.dataset.write === 'true') {
+                entry.append(removalForm(device, unconfirmed));
+            }
             list.append(entry);
         });
         // A request staff can still approve comes first, with its form; expired ones follow it.

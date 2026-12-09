@@ -35,6 +35,8 @@ final class PortalMyCarlosDeliverySyncService {
     private final Clock clock;
     private final PropertyDao properties;
     private final SkipAudit audit;
+    /** Audit of an accepted device the portal reports removed; written only after the collection that applied it commits. */
+    private final java.util.function.Consumer<PortalMyCarlosDeviceApprovalService.Audit> removalAudit;
     private static final String COLLECTOR_BINDING = "mycarlos.delivery.collector.binding.v1";
     /**
      * How old an event about something CARLOS has no record of must be before it is passed over:
@@ -68,6 +70,17 @@ final class PortalMyCarlosDeliverySyncService {
             PortalMyCarlosPatientBindingDao bindings, PortalMyCarlosDeliveryClient client,
             PortalMyCarlosDeliveryCipher cipher, Supplier<Current> configuration, Clock clock, PropertyDao properties,
             SkipAudit audit) {
+        this(transactions, events, outbox, sender, devices, bindings, client, cipher, configuration, clock, properties, audit,
+                PortalMyCarlosAuditTrail::deviceDecision);
+    }
+
+    PortalMyCarlosDeliverySyncService(PortalMyCarlosDeviceApprovalTransactions transactions,
+            PortalMyCarlosDeliveryEventDao events, PortalMyCarlosDeliveryOutboxDao outbox,
+            PortalMyCarlosDeliveryOutboxService sender, PortalMyCarlosAcceptedDeviceDao devices,
+            PortalMyCarlosPatientBindingDao bindings, PortalMyCarlosDeliveryClient client,
+            PortalMyCarlosDeliveryCipher cipher, Supplier<Current> configuration, Clock clock, PropertyDao properties,
+            SkipAudit audit, java.util.function.Consumer<PortalMyCarlosDeviceApprovalService.Audit> removalAudit) {
+        this.removalAudit = Objects.requireNonNull(removalAudit);
         this.transactions = Objects.requireNonNull(transactions);
         this.events = Objects.requireNonNull(events);
         this.outbox = Objects.requireNonNull(outbox);
@@ -84,7 +97,8 @@ final class PortalMyCarlosDeliverySyncService {
 
     enum Result { BUSY, COLLECTED, RECOVERED_ACK, QUARANTINED }
     private record Writer(String clinic, String token, long through, long acknowledged, String configHash) {}
-    private record Collected(long through, boolean quarantined, List<Skip> skipped) {}
+    private record Collected(long through, boolean quarantined, List<Skip> skipped,
+            List<PortalMyCarlosDeviceApprovalService.Audit> removed) {}
     private record Skip(long sequence, String kind) {}
     private record Prepared(Runnable apply, boolean proofVerified, boolean skipped) {
         Prepared(Runnable apply, boolean proofVerified) { this(apply, proofVerified, false); }
@@ -137,11 +151,12 @@ final class PortalMyCarlosDeliverySyncService {
             long through = writer.through();
             String failure = null;
             List<Skip> skipped = new ArrayList<>();
+            List<PortalMyCarlosDeviceApprovalService.Audit> removed = new ArrayList<>();
             for (var event : page.events()) {
                 if (through == Long.MAX_VALUE || event.sequence() != through + 1) { failure = "event_gap";
                     break; }
                 Prepared prepared;
-                try { prepared = prepare(writer.clinic(), event); }
+                try { prepared = prepare(writer.clinic(), event, removed); }
                 catch (Untrusted invalid) { failure = invalid.code;
                     break; }
                 prepared.apply().run();
@@ -152,9 +167,10 @@ final class PortalMyCarlosDeliverySyncService {
             }
             if (failure != null) events.quarantinePage(pageId, failure);
             events.commitThrough(writer.clinic(), writer.token(), writer.through(), through);
-            return new Collected(through, failure != null, List.copyOf(skipped));
+            return new Collected(through, failure != null, List.copyOf(skipped), List.copyOf(removed));
         });
         collected.skipped().forEach(skip -> audit.skipped(writer.clinic(), skip.sequence(), skip.kind()));
+        collected.removed().forEach(removalAudit);
         // Only the durable prefix may leave CARLOS as an acknowledgment. A quarantined suffix
         // keeps the feed visibly paused until reconciled and can never become Picked up by status.
         if (collected.through() > writer.through() || !collected.quarantined()) acknowledge(writer, collected.through());
@@ -174,7 +190,8 @@ final class PortalMyCarlosDeliverySyncService {
         });
     }
 
-    private Prepared prepare(String clinic, PortalMyCarlosDeliveryClient.Event event) {
+    private Prepared prepare(String clinic, PortalMyCarlosDeliveryClient.Event event,
+            List<PortalMyCarlosDeviceApprovalService.Audit> removed) {
         // Nothing to verify, and holding it would hold every later event of the clinic. Nothing is
         // applied either, a removal included: a device CARLOS never accepted has no copies to stop,
         // and an acceptance always goes through CARLOS with the device's own signed request, so this
@@ -193,7 +210,10 @@ final class PortalMyCarlosDeliverySyncService {
                 } catch (IllegalArgumentException failure) { throw new Untrusted("invalid_proof"); }
                 return new Prepared(() -> {}, true);
             }
-            return new Prepared(() -> outbox.fenceDevice(clinic, event.deviceKid()), false);
+            return new Prepared(() -> {
+                outbox.fenceDevice(clinic, event.deviceKid());
+                removedInPortal(clinic, event, device, binding).ifPresent(removed::add);
+            }, false);
         }
         var row = outbox.find(clinic, event.deliveryId(), event.deviceKid()).orElseThrow(() -> new Untrusted("unknown_binding"));
         PortalMyCarlosDeliverySnapshot s;
@@ -211,6 +231,27 @@ final class PortalMyCarlosDeliverySyncService {
         } catch (IllegalArgumentException | IllegalStateException failure) { throw new Untrusted("invalid_proof"); }
         if ("picked_up".equals(event.kind())) return new Prepared(() -> sender.keepReceipt(row, event.receipt()), true);
         return new Prepared(() -> outbox.terminal(row, event.kind()), false);
+    }
+
+    /**
+     * Records on the accepted device that the portal removed it (the patient, or staff working in the portal), so staff
+     * can approve the patient's next phone as a first device. A device CARLOS already removed is left as it is: the
+     * portal reports CARLOS's own staff removals back on this feed too.
+     *
+     * <p>The event carries no proof, and needs none for this: a removal only takes trust away. It stops what the fence
+     * already stops, and the next device still needs staff to check the patient and the full fingerprint. The removal
+     * id is derived from the clinic and the event's place in the feed, so a replayed page can never add a second one.
+     */
+    private java.util.Optional<PortalMyCarlosDeviceApprovalService.Audit> removedInPortal(String clinic,
+            PortalMyCarlosDeliveryClient.Event event, PortalMyCarlosAcceptedDevice device, PortalMyCarlosPatientBinding binding) {
+        if (!device.current()) return java.util.Optional.empty();
+        // occurred_at is the portal's clock: never before the acceptance CARLOS recorded, never after now.
+        long at = Math.max(device.acceptedAt().getEpochSecond(), Math.min(event.occurredAt(), now()));
+        UUID removal = UUID.nameUUIDFromBytes(("mycarlos-portal-removal\0" + clinic + "\0" + event.sequence())
+                .getBytes(StandardCharsets.UTF_8));
+        devices.markRemoved(device, device.removed(removal, null, java.time.Instant.ofEpochSecond(at)));
+        return java.util.Optional.of(new PortalMyCarlosDeviceApprovalService.Audit(clinic, binding.id(), device.id(),
+                binding.demographicNo(), "removed", null, "source=portal"));
     }
 
     /**

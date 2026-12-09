@@ -57,6 +57,16 @@ class PortalMyCarlosAuditTrailUnitTest {
     }
 
     @Test
+    void shouldRecordHowStaffCheckedThePatient_whenStaffRemoveADevice() {
+        try (var logging = mockStatic(LogAction.class)) {
+            PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "removed", "999998", "identity=in_person"));
+            logging.verify(() -> LogAction.addLog("999998", LogConst.DELETE, "mycarlosDeviceRemoved", "11", null, "6001",
+                    "identity=in_person"));
+            logging.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
     void shouldRecordTheSystemProvider_whenAnApprovalWasImportedFromThePortal() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 12, 6002, "accepted", null));

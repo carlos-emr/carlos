@@ -25,7 +25,9 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
         String operation = request.getParameter("method");
         boolean read = operation == null || "read".equals(operation);
         if (!(read ? "GET" : "POST").equals(request.getMethod())) return methodNotAllowed(response);
-        if (!read && !"refresh".equals(operation) && !"approveFirst".equals(operation)) return badRequest(response, getText("mycarlos.approval.error.changed"));
+        if (!read && !"refresh".equals(operation) && !"approveFirst".equals(operation) && !"remove".equals(operation)) {
+            return badRequest(response, getText("mycarlos.approval.error.changed"));
+        }
         int patient = positiveInt(request.getParameter("demographicNo"));
         if (patient <= 0) return badRequest(response, getText("mycarlos.approval.error.changed"));
         var info = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -38,7 +40,12 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
             PortalMyCarlosStaffApprovalService.State state;
             if (read) state = service.read(info, patient);
             else if ("refresh".equals(operation)) state = service.refresh(info, patient, portalService());
-            else {
+            else if ("remove".equals(operation)) {
+                // Staff confirm, on the page, that they checked the request came from the patient, and say how.
+                if (!"true".equals(request.getParameter("confirmed"))) throw new SecurityException("patient identity check required");
+                state = service.remove(info, patient, request.getParameter("deviceKeyId"),
+                        request.getParameter("identityCheck"), portalService());
+            } else {
                 if (!"true".equals(request.getParameter("confirmed"))) throw new SecurityException("device confirmation required");
                 state = service.approveFirst(info, patient, request.getParameter("challengeId"),
                         request.getParameter("challengeSha256"), request.getParameter("fingerprint"), portalService());
@@ -56,6 +63,7 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
                         .put("acceptedAt", row.acceptedAt().toString());
                 if (row.removedAt() == null) device.putNull("removedAt");
                 else device.put("removedAt", row.removedAt().toString());
+                device.put("removalConfirmed", row.removalConfirmed());
             }
             return write(response, 200, json);
         } catch (PatientPortalException failure) { return portalFailure(response, failure); }

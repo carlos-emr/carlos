@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -40,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Current;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Bytes;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -47,6 +49,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -137,6 +140,17 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         when(devices.findByKidForUpdate(anyString())).thenReturn(Optional.empty());
         when(outbox.find(eq(CLINIC), anyString(), anyString())).thenReturn(Optional.empty());
         when(outbox.findForDelivery(eq(CLINIC), anyString())).thenReturn(List.of());
+    }
+
+    private PortalMyCarlosDeliverySyncService collector(java.util.function.Consumer<PortalMyCarlosDeviceApprovalService.Audit> removals) {
+        var settings = PatientPortalSettings.fromProperties(Map.of(PatientPortalSettings.BASE_URL_KEY, "https://portal.example.test",
+                PatientPortalSettings.CLINIC_ID_KEY, CLINIC, PatientPortalSettings.SERVICE_TOKEN_KEY, "FAKE-service-token-only-00000001",
+                PatientPortalSettings.STAFF_ASSERTION_KEY, PortalTestKeys.PRIVATE_KEY, PatientPortalSettings.STAFF_ASSERTION_KEY_ID, "FAKE-staff",
+                PatientPortalSettings.CERTIFICATE_PINS_KEY, PortalTestKeys.UNUSED_TLS_PIN));
+        Current current = Current.fromValidated(settings, "https://portal.example.test", true, true);
+        return new PortalMyCarlosDeliverySyncService(transactions, events, outbox, sender, devices, bindings, client, cipher,
+                () -> current, Clock.fixed(Instant.ofEpochSecond(NOW), ZoneOffset.UTC), properties,
+                (clinic, sequence, kind) -> audited.add(clinic + ":" + sequence + ":" + kind), removals);
     }
 
     private PortalMyCarlosDeliverySyncService collector() {
@@ -243,6 +257,60 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         assertEquals(List.of("unknown_binding"), quarantined);
         assertTrue(audited.isEmpty());
         verify(outbox, never()).fenceDevice(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("should record on a current accepted device that Portal removed it, and audit that after the commit")
+    void shouldRecordThePortalRemoval_whenTheAcceptedDeviceIsStillCurrentInCarlos() throws Exception {
+        var key = PortalMyCarlosDeliveryProducerUnitTest.fixture().at("/keys/device");
+        var device = mock(PortalMyCarlosAcceptedDevice.class);
+        var removedDevice = mock(PortalMyCarlosAcceptedDevice.class);
+        when(device.kid()).thenReturn(key.get("device_key_id").textValue());
+        when(device.x25519()).thenReturn(new Bytes(PortalMyCarlosDeviceApprovalCodec.exact32(key.get("x25519_public_key").textValue())));
+        when(device.ed25519()).thenReturn(new Bytes(PortalMyCarlosDeviceApprovalCodec.exact32(key.get("ed25519_public_key").textValue())));
+        when(device.current()).thenReturn(true);
+        when(device.id()).thenReturn(11L);
+        when(device.acceptedAt()).thenReturn(Instant.ofEpochSecond(NOW - 172800));
+        when(device.removed(any(), isNull(), any())).thenReturn(removedDevice);
+        var binding = mock(PortalMyCarlosPatientBinding.class);
+        when(binding.id()).thenReturn(7L);
+        when(binding.demographicNo()).thenReturn(6001);
+        when(bindings.findByClinicRecipientForUpdate(CLINIC, KNOWN_RECIPIENT)).thenReturn(Optional.of(binding));
+        when(device.bindingId()).thenReturn(7L);
+        when(devices.findByKidForUpdate(KID)).thenReturn(Optional.of(device));
+        List<PortalMyCarlosDeviceApprovalService.Audit> removals = new ArrayList<>();
+        portalSends(deviceRemoved(1, NOW - 86400, KNOWN_RECIPIENT));
+
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector(removals::add).poll());
+
+        verify(outbox).fenceDevice(CLINIC, KID);
+        var removal = UUID.nameUUIDFromBytes(("mycarlos-portal-removal\0" + CLINIC + "\0" + 1).getBytes(StandardCharsets.UTF_8));
+        verify(device).removed(removal, null, Instant.ofEpochSecond(NOW - 86400));
+        verify(devices).markRemoved(device, removedDevice);
+        assertEquals(List.of(new PortalMyCarlosDeviceApprovalService.Audit(CLINIC, 7L, 11L, 6001, "removed", null, "source=portal")),
+                removals);
+        assertTrue(audited.isEmpty());
+    }
+
+    @Test
+    @DisplayName("should not record a portal removal twice, nor over a staff removal CARLOS already made")
+    void shouldLeaveTheRecordAlone_whenCarlosAlreadyRemovedTheDevice() throws Exception {
+        var key = PortalMyCarlosDeliveryProducerUnitTest.fixture().at("/keys/device");
+        var device = mock(PortalMyCarlosAcceptedDevice.class);
+        when(device.kid()).thenReturn(key.get("device_key_id").textValue());
+        when(device.x25519()).thenReturn(new Bytes(PortalMyCarlosDeviceApprovalCodec.exact32(key.get("x25519_public_key").textValue())));
+        when(device.ed25519()).thenReturn(new Bytes(PortalMyCarlosDeviceApprovalCodec.exact32(key.get("ed25519_public_key").textValue())));
+        when(device.current()).thenReturn(false);
+        when(devices.findByKidForUpdate(KID)).thenReturn(Optional.of(device));
+        List<PortalMyCarlosDeviceApprovalService.Audit> removals = new ArrayList<>();
+        portalSends(deviceRemoved(1, NOW - 86400, KNOWN_RECIPIENT));
+
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector(removals::add).poll());
+
+        verify(outbox).fenceDevice(CLINIC, KID);
+        verify(device, never()).removed(any(), any(), any());
+        verify(devices, never()).markRemoved(any(), any());
+        assertTrue(removals.isEmpty());
     }
 
     @Test

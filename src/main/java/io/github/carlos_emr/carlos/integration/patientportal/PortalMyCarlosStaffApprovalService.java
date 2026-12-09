@@ -60,7 +60,12 @@ public final class PortalMyCarlosStaffApprovalService {
 
     public record Pending(String challengeId, String challengeSha256, String fingerprint, Instant expiresAt,
             boolean firstDevice, boolean expired) {}
-    public record Device(String deviceKeyId, String fingerprint, Instant acceptedAt, Instant removedAt) {}
+    /**
+     * One device of the patient. {@code removalConfirmed} is true once the portal has confirmed a staff removal (or the
+     * device was removed in the portal itself); a removed device without it is removed in CARLOS (nothing more is sent
+     * to it) but the portal has not yet said so, and staff can ask again. Always false for a device that is not removed.
+     */
+    public record Device(String deviceKeyId, String fingerprint, Instant acceptedAt, Instant removedAt, boolean removalConfirmed) {}
     public record State(List<Pending> pending, List<Device> devices, List<String> refusedRequests) {
         public State { pending = List.copyOf(pending);
             devices = List.copyOf(devices);
@@ -151,7 +156,69 @@ public final class PortalMyCarlosStaffApprovalService {
                 row.expiresAt(), "staff_first".equals(row.kind()), !Instant.now().isBefore(row.expiresAt()))).toList();
         var history = service.readCurrentAndRetainedHistory(info, patient, 0, 50);
         if (history.more()) throw new IllegalStateException("approval history requires pagination");
-        return new State(pending, history.devices().stream().map(row -> new Device(row.kid(), fingerprint(row.kid()), row.acceptedAt(), row.removedAt())).toList(), List.of());
+        var removals = new PortalMyCarlosDeviceApprovalOutboxDao(factory);
+        var devices = transactions.withApprovalState(() -> history.devices().stream().map(row -> new Device(row.kid(),
+                fingerprint(row.kid()), row.acceptedAt(), row.removedAt(), !row.current() && removals
+                        .findMessageForUpdate(row.challengeId(), "removal").map(saved -> saved.publishedAt() != null).orElse(true))).toList());
+        return new State(pending, devices, List.of());
+    }
+
+    /**
+     * Staff remove one of the patient's devices: a lost or replaced phone, or one the patient asks the clinic to stop
+     * sending to. Staff must first check that the request came from the patient ({@code identityCheck}, one of
+     * {@link PortalMyCarlosDeviceApprovalService#IDENTITY_CHECKS}). The removal is committed in CARLOS first (delivery to
+     * the device stops, and once no device is current staff can approve a new first device), then sent to the portal,
+     * signed as this staff member. A portal that does not answer leaves the removal unconfirmed; asking again repeats
+     * only the portal call.
+     */
+    public State remove(LoggedInInfo info, int patient, String deviceKeyId, String identityCheck, PatientPortalService portal) {
+        requireStaff(info, patient, SecurityInfoManager.WRITE);
+        var staff = new PortalStaffContextResolver(security).resolveForPatient(info,
+                java.util.Set.of(PortalStaffContextResolver.OBJECT_MYCARLOS_DEVICE), patient);
+        var binding = current();
+        java.util.function.Supplier<PortalMyCarlosDeviceApprovalService.Current> transactionalSource = () -> {
+            var latest = current();
+            if (!latest.enabled || !binding.hash().equals(latest.hash())) throw new IllegalStateException("approval configuration changed");
+            return binding;
+        };
+        var removed = core(noImport(), transactionalSource).removeFromStaff(info, patient, deviceKeyId, identityCheck);
+        try {
+            publishRemoval(removed, patient, portal, staff);
+        } catch (PublicationPending | PatientPortalException unconfirmed) {
+            // Removed in CARLOS; the page shows it as not yet confirmed by the portal, with a way to ask again.
+        }
+        return read(info, patient);
+    }
+
+    /** Claim the saved removal's lease, then call the portal with no database transaction held. */
+    private void publishRemoval(PortalMyCarlosAcceptedDevice device, int patient, PatientPortalService portal,
+            PatientPortalStaffContext staff) {
+        var dao = new PortalMyCarlosDeviceApprovalOutboxDao(factory);
+        var claim = transactions.withApprovalState(() -> {
+            var row = dao.findMessageForUpdate(device.challengeId(), "removal")
+                    .orElseThrow(() -> new IllegalStateException("approval removal not saved"));
+            if (row.publishedAt() != null) return null;
+            var cfg = current();
+            if (!cfg.hash().equals(row.configHash()) || !cfg.clinic.equals(row.clinicId())) throw new IllegalStateException("approval configuration changed");
+            String expected = URI.create(cfg.internalOrigin).resolve(PortalMyCarlosDeviceApprovalService.removalPath(patient, device.kid())).toASCIIString();
+            if (!expected.equals(row.targetUri()) || !expected.equals(portal.myCarlosDeviceRemovalTarget(patient, device.kid()).toASCIIString())) {
+                throw new IllegalStateException("approval target changed");
+            }
+            Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+            if (row.nextAttemptAt().isAfter(now) || row.leaseExpiresAt() != null && row.leaseExpiresAt().isAfter(now)) throw new PublicationPending();
+            var leased = state(row, row.failures(), now, nonce(), now.plusSeconds(60), null);
+            dao.updateLeaseState(row, leased);
+            return leased;
+        });
+        if (claim == null) return;
+        try {
+            if (!current().hash().equals(claim.configHash())) throw new IllegalStateException("approval configuration changed");
+            portal.removeMyCarlosDevice(patient, device.kid(), staff);
+        } catch (RuntimeException failure) {
+            finish(dao, claim, false);
+            throw failure;
+        }
+        finish(dao, claim, true);
     }
 
     /** Explicit staff operation. Clinic-wide routing is filtered before local challenge creation. */

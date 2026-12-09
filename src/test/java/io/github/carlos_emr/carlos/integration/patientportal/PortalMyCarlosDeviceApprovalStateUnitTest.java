@@ -165,12 +165,12 @@ class PortalMyCarlosDeviceApprovalStateUnitTest {
         var row = f.install(f.first, false);
         var first = f.acceptFirst(row);
         clearInvocations(f.properties, f.coordination);
-        var removed = f.service.removeFromStaff(f.session, 1, row.candidateKid());
+        var removed = f.service.removeFromStaff(f.session, 1, row.candidateKid(), "in_person");
         assertFalse(removed.current());
         assertEquals(first.device().acceptance(), removed.acceptance());
         assertEquals(1, removed.version());
         assertEquals(row.candidateX(), removed.x25519());
-        assertEquals(removed, f.service.removeFromStaff(f.session, 1, row.candidateKid()));
+        assertEquals(removed, f.service.removeFromStaff(f.session, 1, row.candidateKid(), "in_person"));
         verifyNoInteractions(f.properties);
         verify(f.coordination, times(2)).lockRoutingReport(PortalMyCarlosDeviceApprovalTransactions.COORDINATION_KEY);
         verify(f.coordination, never()).lockRoutingReport(PortalMyCarlosKeyInventoryService.COORDINATION_KEY);

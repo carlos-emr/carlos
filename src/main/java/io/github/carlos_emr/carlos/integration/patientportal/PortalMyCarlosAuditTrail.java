@@ -27,12 +27,16 @@ final class PortalMyCarlosAuditTrail {
 
     private PortalMyCarlosAuditTrail() {}
 
-    /** A committed approval or removal, from the approval service's after-commit audit consumer. */
+    /**
+     * A committed approval or removal, from the approval service's after-commit audit consumer. A staff removal's data is
+     * how staff checked the request came from the patient ({@code identity=in_person} or
+     * {@code identity=chart_phone_callback}), a fixed word.
+     */
     static void deviceDecision(PortalMyCarlosDeviceApprovalService.Audit event) {
         boolean removed = "removed".equals(event.operation());
         LogAction.addLog(event.provider() == null ? SYSTEM_PROVIDER : event.provider(),
                 removed ? LogConst.DELETE : LogConst.ADD, removed ? DEVICE_REMOVED : DEVICE_APPROVED,
-                Long.toString(event.deviceId()), null, Integer.toString(event.demographicNo()), null);
+                Long.toString(event.deviceId()), null, Integer.toString(event.demographicNo()), event.detail());
     }
 
     /**

@@ -145,6 +145,12 @@ public class PatientPortalService implements Closeable {
             "/internal/carlos/contact-reviews/%d/decision";
 
     private static final String CLINIC_KEYS_PATH = "/internal/carlos/mycarlos/clinic-keys";
+    /** A patient's myCarlos devices; one device's removal appends {@code /{device_key_id}/remove}. */
+    private static final String MYCARLOS_DEVICES_PATH = "/internal/carlos/patients/%d/mycarlos/devices";
+    private static final String MYCARLOS_DEVICE_REMOVE_TEMPLATE =
+            "/internal/carlos/patients/{id}/mycarlos/devices/{device_key_id}/remove";
+    /** A device key id is 43 base64url characters (32 bytes), so it can never change the path's shape. */
+    private static final java.util.regex.Pattern MYCARLOS_KEY_ID = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final String PUT = "PUT";
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -756,6 +762,55 @@ public class PatientPortalService implements Closeable {
     public record PatientPortalContactReviewDecision(long id, String status, String decision) {}
 
     /**
+     * What the portal says about a device after a removal: removed, by staff (this call) or earlier by the patient.
+     *
+     * @param removedBy {@code staff} or {@code patient}
+     */
+    public record PatientPortalMyCarlosDeviceRemoval(String deviceKeyId, String removedBy) {
+        @Override public String toString() { return "MyCarlosDeviceRemoval[REDACTED]"; }
+    }
+
+    /**
+     * Removes one of the patient's myCarlos devices in the portal, signed as the staff member who removed it in CARLOS.
+     * The portal stops accepting the device at once and tells the clinic's delivery feed. Removing a device that is
+     * already removed (by staff or by the patient) changes nothing and is reported the same way.
+     *
+     * @param staff the authenticated provider, holding {@code portal.mycarlos.device.manage}
+     * @throws PortalRequestPreparationException if {@code deviceKeyId} is not a device key id
+     */
+    public PatientPortalMyCarlosDeviceRemoval removeMyCarlosDevice(
+            int demographicNo, String deviceKeyId, PatientPortalStaffContext staff) {
+        String path = myCarlosDeviceRemovalPath(demographicNo, deviceKeyId);
+        Parsed parsed = sendPath(POST, path, MYCARLOS_DEVICE_REMOVE_TEMPLATE, null, staffCaller(staff));
+        try {
+            if (parsed.statusCode() != OK) throw new PortalContractException(UNEXPECTED_SUCCESS_STATUS);
+            JsonNode node = parsed.payload();
+            String removedBy = PortalJson.nullableText(node, "removed_by");
+            if (!deviceKeyId.equals(PortalJson.requiredText(node, "device_key_id"))
+                    || !"removed".equals(PortalJson.requiredText(node, "status"))
+                    || PortalJson.nullableText(node, "removed_at") == null
+                    || !("staff".equals(removedBy) || "patient".equals(removedBy))) {
+                throw new PortalContractException("portal did not confirm the selected device was removed");
+            }
+            return new PatientPortalMyCarlosDeviceRemoval(deviceKeyId, removedBy);
+        } catch (PortalContractException exception) {
+            throw PatientPortalException.ofMalformedResponse(parsed.statusCode(), MYCARLOS_DEVICE_REMOVE_TEMPLATE, exception);
+        }
+    }
+
+    /** The exact endpoint {@link #removeMyCarlosDevice} sends to, so a saved removal can be bound to it. */
+    URI myCarlosDeviceRemovalTarget(int demographicNo, String deviceKeyId) {
+        return resolve(myCarlosDeviceRemovalPath(demographicNo, deviceKeyId));
+    }
+
+    private static String myCarlosDeviceRemovalPath(int demographicNo, String deviceKeyId) {
+        if (demographicNo <= 0 || deviceKeyId == null || !MYCARLOS_KEY_ID.matcher(deviceKeyId).matches()) {
+            throw new PortalRequestPreparationException("a patient and one of their device key ids are required");
+        }
+        return String.format(Locale.ROOT, MYCARLOS_DEVICES_PATH, demographicNo) + "/" + deviceKeyId + "/remove";
+    }
+
+    /**
      * Sends a request and maps the success body, translating a contract violation into the
      * package's own exception type.
      *
@@ -963,7 +1018,14 @@ public class PatientPortalService implements Closeable {
             Caller caller,
             Object... args) {
         String path = String.format(Locale.ROOT, pathFormat, args);
-        String template = templateOf(pathFormat);
+        return sendPath(method, path, templateOf(pathFormat), jsonBody, caller);
+    }
+
+    /**
+     * Sends to an already built path. {@code template} names the endpoint in failures, with every identifier in it
+     * replaced by a placeholder: it may reach a browser-visible message, the path may not.
+     */
+    private Parsed sendPath(String method, String path, String template, String jsonBody, Caller caller) {
         PatientPortalHttpResponse response;
         try {
             response = exchange.send(buildRequest(method, path, jsonBody, caller));

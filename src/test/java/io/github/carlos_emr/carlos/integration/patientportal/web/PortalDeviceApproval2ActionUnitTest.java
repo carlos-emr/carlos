@@ -30,6 +30,25 @@ class PortalDeviceApproval2ActionUnitTest {
             }
         }
     }
+    @Test void shouldRefuseARemovalSentAsGetOrHead_beforeAnySecurityCheck() throws Exception {
+        for (String method : new String[]{"GET", "HEAD"}) {
+            var security = mock(SecurityInfoManager.class);
+            var request = new MockHttpServletRequest(method, "/demographic/portalDeviceApproval");
+            request.setParameter("method", "remove");
+            request.setParameter("demographicNo", "6001");
+            request.setParameter("deviceKeyId", "A".repeat(43));
+            request.setParameter("identityCheck", "in_person");
+            request.setParameter("confirmed", "true");
+            var response = new MockHttpServletResponse();
+            try (var context = mockStatic(ServletActionContext.class)) {
+                context.when(ServletActionContext::getRequest).thenReturn(request);
+                context.when(ServletActionContext::getResponse).thenReturn(response);
+                assertEquals("none", new PortalDeviceApproval2Action(security).execute());
+                assertEquals(405, response.getStatus());
+                verifyNoInteractions(security);
+            }
+        }
+    }
     @Test void shouldRefusePatientWithoutAccess_whenReadingApprovalState() throws Exception {
         var security = mock(SecurityInfoManager.class);
         var request = new MockHttpServletRequest("GET", "/demographic/portalDeviceApproval");
