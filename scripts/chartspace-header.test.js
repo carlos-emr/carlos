@@ -22,12 +22,20 @@ test('the page knows the same header items, of the same kinds, as ChartSpaceHead
   assert.deepEqual(header.DEFAULT_ROWS, [ids.map((c) => byConstant[c])]);
 });
 
-test('normalize keeps known items once (a spacer once per row), at most three rows, and always Edit layout', () => {
-  assert.deepEqual(header.normalize([['name', 'bogus', 'name', 'spacer', 'spacer', 'search'], ['hin', 'editLayout']]),
-    [['name', 'spacer', 'search'], ['hin', 'editLayout']]);
-  assert.deepEqual(header.normalize([['name'], ['city']]), [['name', 'editLayout'], ['city']], 'Edit layout put back');
-  assert.deepEqual(header.normalize([['spacer'], [], ['age'], ['city'], ['hin']]), [['age', 'editLayout'], ['city'], ['hin']],
-    'empty and spacer-only rows dropped, then at most three');
+test('normalize keeps known items once (a spacer once per row), at most three rows, and always the required items', () => {
+  assert.deepEqual(header.normalize([['name', 'bogus', 'name', 'dob', 'spacer', 'spacer', 'search'], ['hin', 'editLayout']]),
+    [['name', 'dob', 'spacer', 'search'], ['hin', 'editLayout']]);
+  assert.deepEqual(header.normalize([['name'], ['city']]), [['name', 'dob', 'editLayout'], ['city']],
+    'date of birth and Edit layout put back');
+  assert.deepEqual(header.normalize([['search'], ['name', 'age', 'city']]), [['search', 'editLayout'], ['name', 'age', 'dob', 'city']],
+    'the date of birth after the name and age, wherever they are');
+  assert.deepEqual(header.normalize([['spacer'], [], ['age'], ['city'], ['hin']]),
+    [['name', 'age', 'dob', 'editLayout'], ['city'], ['hin']], 'empty and spacer-only rows dropped, then at most three');
+  assert.deepEqual(header.REQUIRED, ['name', 'dob', 'editLayout']);
+  const java = fs.readFileSync(JAVA, 'utf8');
+  const required = /REQUIRED = List\.of\(([^)]*)\)/.exec(java)[1].split(',').map((c) => c.trim());
+  const byConstant = Object.fromEntries(Array.from(java.matchAll(/^\s+([A-Z_]+)\("(\w+)"/gm), (m) => [m[1], m[2]]));
+  assert.deepEqual(header.REQUIRED, required.map((c) => byConstant[c]), 'the same as ChartSpaceHeaderItem.REQUIRED');
   assert.deepEqual(header.normalize(null), header.DEFAULT_ROWS);
   assert.deepEqual(header.normalize([[7, null]]), header.DEFAULT_ROWS);
   assert.notEqual(header.normalize(null), header.DEFAULT_ROWS, 'a fresh copy');
@@ -105,20 +113,22 @@ test('apply again moves items back, keeps those left out, and a detail without a
   assert.equal(p.rows[0].children[0].getAttribute('data-header-item'), 'hin');
 });
 
-test('each placed item is wrapped with its place, a grip to move it, and an x to take it out (Edit layout has none)', () => {
+test('each placed item is wrapped with its place, a grip to move it, and an x to take it out (not the required items)', () => {
   const p = page();
   header.apply({ doc: p.doc, rows: [['name', 'spacer', 'editLayout'], ['search']], values: {},
     i18n: { labels: Object.assign({ spacer: 'Space', editLayout: 'Edit layout', search: 'Search chart' }, LABELS),
       move: 'Move {0}', remove: 'Take {0} out' } });
   const [name, spacer, editLayout] = p.rows[0].children;
+  const search = p.rows[1].children[0];
   assert.equal(name.className, 'cs-hi');
   assert.deepEqual([name.getAttribute('data-row'), name.getAttribute('data-index')], ['0', '0']);
   assert.deepEqual([p.rows[1].children[0].getAttribute('data-row'), p.rows[1].children[0].getAttribute('data-index')], ['1', '0']);
   const grip = byClass(name, 'cs-hi-grip')[0];
   assert.equal(grip.getAttribute('draggable'), 'true');
   assert.equal(grip.getAttribute('aria-label'), 'Move Patient name');
-  assert.equal(byClass(name, 'cs-hi-remove')[0].getAttribute('aria-label'), 'Take Patient name out');
+  assert.equal(byClass(name, 'cs-hi-remove').length, 0, 'the name cannot be taken out');
   assert.equal(byClass(editLayout, 'cs-hi-remove').length, 0, 'Edit layout cannot be taken out');
+  assert.equal(byClass(search, 'cs-hi-remove')[0].getAttribute('aria-label'), 'Take Search chart out');
   assert.equal(spacer.textContent.includes('Space'), true, 'a space is named, for the editor');
   // Placing again unwraps everything first: nothing is wrapped twice, the parts keep what is left out.
   header.apply({ doc: p.doc, rows: [['editLayout']], values: {}, i18n: { labels: LABELS } });

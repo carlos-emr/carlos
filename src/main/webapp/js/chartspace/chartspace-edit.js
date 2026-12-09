@@ -226,14 +226,15 @@
   }
 
   /**
-   * Takes a header item out. "Edit layout" is never taken out: the layout could not be edited again.
+   * Takes a header item out. A required item (chartspace-header.js REQUIRED: the patient's name and
+   * date of birth, and "Edit layout") is never taken out.
    *
-   * @return {?object} the new layout, or null for "Edit layout" or a place with no item
+   * @return {?object} the new layout, or null for a required item or a place with no item
    */
   function removeHeaderItem(layout, at) {
     var rows = headerOf(layout);
     var id = itemAt(rows, at);
-    if (id === undefined || id === 'editLayout') {
+    if (id === undefined || headerApi().isRequired(id)) {
       return null;
     }
     rows[at.row].splice(at.index, 1);

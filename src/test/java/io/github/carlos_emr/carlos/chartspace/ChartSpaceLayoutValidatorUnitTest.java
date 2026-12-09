@@ -332,35 +332,47 @@ class ChartSpaceLayoutValidatorUnitTest {
     class Header {
 
         @Test
-        @DisplayName("should give a layout without a header the default one, with Edit layout")
+        @DisplayName("should give a layout without a header the default one, with every required item")
         void shouldUseDefaultHeader_whenMissing() {
             assertThat(parse("{\"version\":2}").header()).isEqualTo(ChartSpaceHeaderItem.DEFAULT_ROWS);
-            assertThat(ChartSpaceHeaderItem.DEFAULT_ROWS.get(0)).contains("editLayout");
+            assertThat(ChartSpaceHeaderItem.DEFAULT_ROWS.get(0)).contains("name", "dob", "editLayout");
         }
 
         @Test
         @DisplayName("should keep known items once, a spacer once per row, and at most three rows")
         void shouldCleanHeaderRows() {
             ChartSpaceLayout layout = parse("{\"version\":2,\"header\":[[\"name\",\"bogus\",\"name\",\"spacer\",\"spacer\","
-                    + "\"search\",7],[\"spacer\"],[\"hin\",\"editLayout\",\"spacer\"],[\"city\"],[\"email\"]]}");
+                    + "\"search\",7],[\"spacer\"],[\"hin\",\"editLayout\",\"dob\",\"spacer\"],[\"city\"],[\"email\"]]}");
 
             assertThat(layout.header()).containsExactly(List.of("name", "spacer", "search"),
-                    List.of("hin", "editLayout", "spacer"), List.of("city"));
+                    List.of("hin", "editLayout", "dob", "spacer"), List.of("city"));
         }
 
         @Test
-        @DisplayName("should put Edit layout back at the end of the first row of a stored layout without it")
-        void shouldRestoreEditLayout_whenStoredWithout() {
+        @DisplayName("should put the required items back where a stored layout is without them")
+        void shouldRestoreRequiredItems_whenStoredWithout() {
             assertThat(parse("{\"version\":2,\"header\":[[\"name\"],[\"city\"]]}").header())
-                    .containsExactly(List.of("name", "editLayout"), List.of("city"));
+                    .containsExactly(List.of("name", "dob", "editLayout"), List.of("city"));
+            assertThat(parse("{\"version\":2,\"header\":[[\"search\"],[\"name\",\"age\",\"city\"]]}").header())
+                    .as("the date of birth after the name and age, wherever they are")
+                    .containsExactly(List.of("search", "editLayout"), List.of("name", "age", "dob", "city"));
+            assertThat(parse("{\"version\":2,\"header\":[[\"city\",\"editLayout\"]]}").header())
+                    .as("the name at the start of the first row")
+                    .containsExactly(List.of("name", "dob", "city", "editLayout"));
         }
 
         @Test
-        @DisplayName("should refuse to save a header without Edit layout, and accept one that moved it")
-        void shouldRefuseSave_whenEditLayoutRemoved() {
-            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":[[\"name\",\"search\"]]}")).isEmpty();
-            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":[[\"name\"],[\"city\",\"editLayout\"]]}"))
-                    .get().extracting(ChartSpaceLayout::header).isEqualTo(List.of(List.of("name"), List.of("city", "editLayout")));
+        @DisplayName("should refuse to save a header without a required item, and accept one that moved them")
+        void shouldRefuseSave_whenRequiredItemRemoved() {
+            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":[[\"name\",\"dob\",\"search\"]]}"))
+                    .as("without Edit layout").isEmpty();
+            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":[[\"dob\",\"editLayout\"]]}"))
+                    .as("without the name").isEmpty();
+            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":[[\"name\",\"editLayout\"]]}"))
+                    .as("without the date of birth").isEmpty();
+            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":[[\"name\"],[\"city\",\"dob\",\"editLayout\"]]}"))
+                    .get().extracting(ChartSpaceLayout::header)
+                    .isEqualTo(List.of(List.of("name"), List.of("city", "dob", "editLayout")));
             assertThat(validator.parseSubmitted("{\"version\":2}")).as("an older page: the default header").isPresent();
             assertThat(validator.parseSubmitted("{\"version\":2,\"header\":\"x\"}")).isEmpty();
         }

@@ -39,6 +39,8 @@
 
   var MAX_ROWS = 3;
   var EDIT_LAYOUT = 'editLayout';
+  // In every header (ChartSpaceHeaderItem.REQUIRED): movable, never removed.
+  var REQUIRED = ['name', 'dob', EDIT_LAYOUT];
   var SPACER = 'spacer';
   // Every item and what it is (ChartSpaceHeaderItem; scripts/chartspace-header.test.js keeps the
   // two lists the same).
@@ -52,7 +54,7 @@
     masterRecord: 'link', appointmentHistory: 'link', calculators: 'link',
     spacer: 'spacer'
   };
-  var DEFAULT_ROWS = [['name', 'age', 'layoutName', 'editLayout', 'spacer', 'search', 'legacyChart']];
+  var DEFAULT_ROWS = [['name', 'age', 'dob', 'layoutName', 'editLayout', 'spacer', 'search', 'legacyChart']];
   // Details shown without a label: the name and age speak for themselves.
   var UNLABELLED = ['name', 'age'];
   var COPIED_MS = 1500;
@@ -70,8 +72,9 @@
   /**
    * The header rows, checked as ChartSpaceLayoutValidator.header checks them: at most three rows of
    * known item ids, each item once (the spacer once per row), rows with nothing but a spacer
-   * dropped; none left is the default. "Edit layout" is put back at the end of the first row when
-   * it is missing.
+   * dropped; none left is the default. A missing required item is put back as the server puts it
+   * back: the name at the start of the first row, the date of birth after the name (and the age,
+   * when it follows the name), "Edit layout" at the end of the first row.
    *
    * @param {*} raw the layout's header
    * @return {string[][]} fresh rows
@@ -109,10 +112,27 @@
     if (!rows.length) {
       return copyRows(DEFAULT_ROWS);
     }
+    if (!placed.name) {
+      rows[0].unshift('name');
+    }
+    if (!placed.dob) {
+      for (var r = 0; r < rows.length; r++) {
+        var at = rows[r].indexOf('name');
+        if (at !== -1) {
+          rows[r].splice(rows[r][at + 1] === 'age' ? at + 2 : at + 1, 0, 'dob');
+          break;
+        }
+      }
+    }
     if (!placed[EDIT_LAYOUT]) {
       rows[0].push(EDIT_LAYOUT);
     }
     return rows;
+  }
+
+  /** Whether every header must hold the item: it may be moved, never taken out. */
+  function isRequired(id) {
+    return REQUIRED.indexOf(id) !== -1;
   }
 
   var WRAPPER = 'cs-hi';
@@ -125,7 +145,7 @@
 
   /**
    * An item in its place, for the layout editor: a grip to drag it (or move it with the arrow
-   * keys), the item, and a button to take it out, which "Edit layout" does not have. The grip and
+   * keys), the item, and a button to take it out, which the required items do not have. The grip and
    * the button show only while the layout is edited, and the wrapper takes no room of its own
    * otherwise (chartspace.css); chartspace-editor.js handles them. data-row and data-index are
    * the item's place in the layout's header.
@@ -146,7 +166,7 @@
     grip.textContent = '\u2817';
     wrapper.appendChild(grip);
     wrapper.appendChild(node);
-    if (id !== EDIT_LAYOUT) {
+    if (!isRequired(id)) {
       var remove = doc.createElement('button');
       remove.className = 'cs-hi-remove';
       remove.setAttribute('type', 'button');
@@ -348,6 +368,8 @@
     MAX_ROWS: MAX_ROWS,
     ITEMS: ITEMS,
     DEFAULT_ROWS: DEFAULT_ROWS,
+    REQUIRED: REQUIRED,
+    isRequired: isRequired,
     normalize: normalize,
     safeHref: safeHref,
     apply: apply

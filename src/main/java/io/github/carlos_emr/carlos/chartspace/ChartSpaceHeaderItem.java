@@ -31,9 +31,11 @@ import java.util.Optional;
  * them in up to {@link #MAX_ROWS} rows ({@link ChartSpaceLayout#header()}); each item appears at most
  * once, except {@link #SPACER}, which may appear once in each row.
  *
- * <p>{@link #EDIT_LAYOUT} is in every layout: without it a provider could not get back into the
- * layout editor. It may be moved, never removed; a submitted layout without it is refused, and a
- * stored one has it put back ({@link ChartSpaceLayoutValidator}).</p>
+ * <p>The {@link #REQUIRED} items are in every layout: {@link #EDIT_LAYOUT}, without which a provider
+ * could not get back into the layout editor, and the patient's {@link #NAME} and
+ * {@link #DATE_OF_BIRTH}, which together tell whose chart is open. They may be moved, never removed;
+ * a submitted layout without one is refused, and a stored one has it put back
+ * ({@link ChartSpaceLayoutValidator}).</p>
  *
  * @since 2026-12-08
  */
@@ -93,9 +95,12 @@ public enum ChartSpaceHeaderItem {
     /** The most header rows a layout may have. */
     public static final int MAX_ROWS = 3;
 
-    /** The header every preset starts with: the patient bar ChartSpace has always shown. */
-    public static final List<List<String>> DEFAULT_ROWS = List.of(List.of(NAME.id, AGE.id, LAYOUT_NAME.id,
-            EDIT_LAYOUT.id, SPACER.id, SEARCH.id, LEGACY_CHART.id));
+    /** The items every header holds, in the order they are put back where missing. */
+    public static final List<ChartSpaceHeaderItem> REQUIRED = List.of(NAME, DATE_OF_BIRTH, EDIT_LAYOUT);
+
+    /** The header every preset starts with: the patient bar ChartSpace has always shown, and the date of birth. */
+    public static final List<List<String>> DEFAULT_ROWS = List.of(List.of(NAME.id, AGE.id, DATE_OF_BIRTH.id,
+            LAYOUT_NAME.id, EDIT_LAYOUT.id, SPACER.id, SEARCH.id, LEGACY_CHART.id));
 
     private final String id;
     private final Kind kind;
@@ -113,6 +118,11 @@ public enum ChartSpaceHeaderItem {
     /** @return what the item is */
     public Kind kind() {
         return kind;
+    }
+
+    /** @return whether every header must hold this item */
+    public boolean required() {
+        return REQUIRED.contains(this);
     }
 
     /** @return the bundle key of the item's name, as the editor lists it and as a value's label */
