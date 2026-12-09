@@ -218,6 +218,21 @@ class EFormAssetReferencesUnitTest {
             assertThat(result).isSameAs(html);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "<script src=\"${oscar_image_path}\"></script>",
+                "<script src=\"${oscar_image_path}jSignature%zz.min.js\"></script>"})
+        @DisplayName("should rewrite a bare script when the marker copy names no file or a malformed escape")
+        void shouldRewriteBareScript_whenMarkerCopyNamesNoMatchingFile(String markerCopy) {
+            // A marker with nothing after it names no file, and a malformed escape is compared as
+            // written, so neither is the bare script's twin.
+            String html = markerCopy + "<script src=\"jSignature.min.js\"></script>";
+
+            String result = EFormAssetReferences.normalizeBareAssetReferences(html, PRESENT);
+
+            assertThat(result).isEqualTo(markerCopy + "<script src=\"${oscar_image_path}jSignature.min.js\"></script>");
+        }
+
         @Test
         @DisplayName("should rewrite a bare script when the only route copy is on another origin")
         void shouldRewriteBareScript_whenRouteCopyIsForeign() {
