@@ -1033,3 +1033,18 @@ held, and none is kept above this run:
 
 This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/ab52b1815a9efdbb9d2a0c30ee13805f24ed7124cc9ce7c53a826beeada16231.json)
+
+CodeRabbit's review of `a97f8ba258` found that an APCache lookup for a form
+opened without a patient (`demographic_no=null`, as `APCache.js` sends it)
+blanked every key. `fc895ebb344` changed one recorded source for it,
+`ApCacheLookupParameterResolver`. It was measured at `fc895ebb344` in a focused run
+of the two test classes that name it, `ApCacheLookupParameterResolverUnitTest`
+and `ApCacheLookupPatientContextIntegrationTest`: 26 cases, with no failures,
+errors or skips. The lookup JSP that calls it does not run in these tests.
+
+Against the fixed comparison base the source has 28 changed executable lines.
+The run executed all of them and every branch on them, including the two
+branches for a saved form row with no form id or no patient that the previous
+run missed. Its floor rises to 100% lines, instructions and branches. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/4a531bd2d89997ea2cedea5b6b1cf394b961ef7455672182d0c677d2f11d6fa7.json)
