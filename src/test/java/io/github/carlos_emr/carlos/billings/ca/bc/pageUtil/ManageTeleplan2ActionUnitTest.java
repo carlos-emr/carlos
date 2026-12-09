@@ -515,6 +515,33 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
     }
 
+    /**
+     * A claim file that is present but that CARLOS may not read is refused the same way as a missing one. The file
+     * is a stub: a root-run test cannot make a real file unreadable, because root reads every file.
+     */
+    @Test
+    void shouldSendNothingAndSaySo_whenTheBatchsClaimFileCannotBeRead(@TempDir Path homeDir) throws Exception {
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
+        File unreadable = org.mockito.Mockito.mock(File.class);
+        when(unreadable.isFile()).thenReturn(true);
+        when(unreadable.canRead()).thenReturn(false);
+
+        try (MockedStatic<io.github.carlos_emr.carlos.utility.PathValidationUtils> paths = mockStatic(
+                io.github.carlos_emr.carlos.utility.PathValidationUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            paths.when(() -> io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(
+                    eq("H1201231_120000_001"), any(File.class))).thenReturn(unreadable);
+
+            assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
+        }
+
+        assertThat(request.getAttribute("error")).isEqualTo("The claim file for this batch could not be read on the "
+                + "server, so nothing was sent to Teleplan. Ask your CARLOS administrator to check the file before "
+                + "sending the batch again.");
+        verify(unreadable).canRead();
+        verifyNoInteractions(sender);
+        verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
+    }
+
     /** A missing or malformed batch id used to end on an error page; now nothing is sent and the page says so. */
     @ParameterizedTest
     @NullSource

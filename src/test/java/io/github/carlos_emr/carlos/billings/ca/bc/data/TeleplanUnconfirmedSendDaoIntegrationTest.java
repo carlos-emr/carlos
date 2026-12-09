@@ -137,6 +137,29 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
         }
     }
 
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should leave a record it cannot read as it is when asked to mark it ended")
+    void shouldLeaveUnreadableRecordUnchanged_whenMarkedEnded() {
+        TeleplanUnconfirmedSendDao records =
+                applicationContext.getAutowireCapableBeanFactory().createBean(TeleplanUnconfirmedSendDao.class);
+        var tx = new TransactionTemplate(transactions);
+        int id = tx.execute(status -> persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + (BATCH + 4),
+                "synthetic-hand-edit"));
+        try (LogCapture capture = LogCapture.forLogger(TeleplanUnconfirmedSendDao.class)) {
+            records.markEnded(List.of(id), Instant.parse("2026-12-09T10:16:00Z"));
+
+            // markEnded commits on its own; another transaction reads the value it left, unchanged.
+            String value = tx.execute(status -> entityManager.find(Property.class, id).getValue());
+            assertThat(value).isEqualTo("synthetic-hand-edit");
+            assertThat(capture.messages()).contains(
+                    "Ignoring an unreadable Teleplan upload record (property row " + id + ")");
+            assertThat(capture.messages()).noneMatch(message -> message.contains("synthetic-hand-edit"));
+        } finally {
+            tx.executeWithoutResult(status -> records.delete(List.of(id)));
+        }
+    }
+
     private int persist(String name, String value) {
         Property property = new Property(name);
         property.setValue(value);
