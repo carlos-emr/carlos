@@ -23,6 +23,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimReportFilter;
@@ -619,26 +620,14 @@ public class BillingOnClaimLoader {
                 itObj = itObj.withDx(dx);
                 itObj = itObj.withServiceDate(strServiceDate);
 
-                List<BillingONPayment> payment = payDao.find3rdPartyPaymentsByBillingNo(h.getId());
-                // Use the BigDecimal-returning DAO variants (not the *Web variants
-                // which return locale-formatted currency strings like "$0.00").
-                // BillingClaimItemDto's compact ctor calls
-                // BillingMoney.parseNonNegativeAmount, which rejects the "$" prefix.
-                BigDecimal paid_total = payDao.getPaymentsSumByBillingNo(h.getId());
-                if (paid_total == null) {
-                    paid_total = BigDecimal.ZERO;
-                }
-                itObj = itObj.withPaid(paid_total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
-                BigDecimal refund_total = payDao.getPaymentsRefundByBillingNo(h.getId());
-                if (refund_total == null) {
-                    refund_total = BigDecimal.ZERO;
-                }
-                itObj = itObj.withRefund(refund_total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
-                BigDecimal discount_total = payDao.getPaymentsDiscountByBillingNo(h.getId());
-                if (discount_total == null) {
-                    discount_total = BigDecimal.ZERO;
-                }
-                itObj = itObj.withDiscount(discount_total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+                // Plain decimals: BillingClaimItemDto's compact ctor calls
+                // BillingMoney.parseNonNegativeAmount, which rejects a "$" prefix. The ledger
+                // counts payments OSCAR 19's correction page recorded with zero totals.
+                BillingPaymentLedger ledger = BillingPaymentLedger.of(h,
+                        payDao.find3rdPartyPaymentsByBillingNoWithExtItems(h.getId()));
+                itObj = itObj.withPaid(ledger.paid().toPlainString());
+                itObj = itObj.withRefund(ledger.refunds().toPlainString());
+                itObj = itObj.withDiscount(ledger.discounts().toPlainString());
 
                 retval.add(itObj);
             }

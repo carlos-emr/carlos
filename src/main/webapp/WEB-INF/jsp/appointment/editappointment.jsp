@@ -77,7 +77,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.on.validator.BillingPaymentHistoryValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicCustDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.EncounterFormDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
@@ -1555,21 +1554,15 @@
                 for (int i = 0; i < cheader1s.size(); i++) {
                     String payProgram = cheader1s.get(i).getPayProgram();
                     if (payProgram != null && payProgram.matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
-                        // The header's paid amount is the net of payments and refunds that the payment
-                        // services keep. An invoice still holding OSCAR 19's per-payment account rows
-                        // (one the import could not convert) cannot be read as single rows: list it
-                        // for review instead of failing the whole page.
-                        boolean unconverted = BillingPaymentHistoryValidator.holdsUnconvertedPaymentHistory(billingOnExtDao, cheader1s.get(i).getId());
-                        BigDecimal balance = null;
-                        if (!unconverted) {
-                            BigDecimal payment = cheader1s.get(i).getPaid() == null ? BigDecimal.ZERO : cheader1s.get(i).getPaid();
-                            BigDecimal discount = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_DISCOUNT);
-                            BigDecimal credit = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_CREDIT);
-                            BigDecimal total = cheader1s.get(i).getTotal();
-                            balance = total.subtract(payment).subtract(discount).add(credit);
-                        }
+                        // The header's paid (payments less refunds) is current on OSCAR 19 invoices too,
+                        // whose correction-page payments never updated the invoice's payment row.
+                        BigDecimal payment = cheader1s.get(i).getPaid() == null ? BigDecimal.ZERO : cheader1s.get(i).getPaid();
+                        BigDecimal discount = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_DISCOUNT);
+                        BigDecimal credit = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_CREDIT);
+                        BigDecimal total = cheader1s.get(i).getTotal();
+                        BigDecimal balance = total.subtract(payment).subtract(discount).add(credit);
 
-                        if (unconverted || balance.compareTo(BigDecimal.ZERO) != 0) { %>
+                        if (balance.compareTo(BigDecimal.ZERO) != 0) { %>
             <tr>
                 <td style="text-align: center; color:red;"><a href="javascript:void(0)"
                                                               onclick="popupPage(600,800, '<%=request.getContextPath() %>/billing/CA/ON/BillingONCorrection?billing_no=<%=cheader1s.get(i).getId()%>')">Inv
@@ -1579,7 +1572,7 @@
                 </td>
                 <td style="text-align: center; color:red;">$<%=cheader1s.get(i).getTotal() %>
                 </td>
-                <td style="text-align: center; color:red;"><%= unconverted ? "Review invoice" : "$" + balance %>
+                <td style="text-align: center; color:red;">$<%=balance %>
                 </td>
             </tr>
             <%

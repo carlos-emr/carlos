@@ -54,7 +54,7 @@ import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingPaymentHistoryValidator;
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 
@@ -209,8 +209,6 @@ public class BillingCorrectionService {
                     + LogSafe.sanitizeForDisplay(payType) + "] must be P (payment) or R (refund)");
         }
 
-        // After the request is validated, before anything is written.
-        BillingPaymentHistoryValidator.requireCarlosPaymentHistory(billExtDao, bCh1.getId());
         createPaymentAndMergeHeader(bCh1, request.getLocale(), payType, paidAmt, payMethod, providerNo);
         return "success";
     }
@@ -477,14 +475,10 @@ public class BillingCorrectionService {
         }
 
         if (was3rdPartyPayProgram && nowMohPayProgram) {
-            // The amounts below are summed from payment rows: OSCAR 19 history would count as nothing.
-            BillingPaymentHistoryValidator.requireCarlosPaymentHistory(billExtDao, bCh1.getId());
             // Status changed 3rd-party → MOH AND there are 3rd-party payments
             // already received → refund the difference.
-            List<BillingONPayment> paymentRecords = bPaymentDao.find3rdPartyPayRecordsByBill(bCh1);
-            BigDecimal payments = BillingONPaymentDao.calculatePaymentTotal(paymentRecords);
-            BigDecimal refunds = BillingONPaymentDao.calculateRefundTotal(paymentRecords);
-            BigDecimal reversedFunds = payments.subtract(refunds);
+            // Payments less refunds, counting OSCAR 19 correction-page payments (see BillingPaymentLedger).
+            BigDecimal reversedFunds = paymentLedger(bCh1).netPaid();
             int doReverse = reversedFunds.compareTo(new BigDecimal("0.00"));
 
             if (doReverse < 0) {
@@ -501,14 +495,10 @@ public class BillingCorrectionService {
                 createPaymentAndMergeHeader(bCh1, locale, BillingONPayment.REFUND, reversedFunds, "", providerNo);
             }
         } else if (statusChangedToSettled && !nowMohPayProgram) {
-            BillingPaymentHistoryValidator.requireCarlosPaymentHistory(billExtDao, bCh1.getId());
             // Invoice just settled for a 3rd-party invoice → any outstanding
             // amount is now paid in full.
-            List<BillingONPayment> paymentRecords = bPaymentDao.find3rdPartyPayRecordsByBill(bCh1);
-            BigDecimal totalOwing = bCh1.getTotal();
-            BigDecimal totalPaid = BillingONPaymentDao.calculatePaymentTotal(paymentRecords);
-            BigDecimal totalRefund = BillingONPaymentDao.calculateRefundTotal(paymentRecords);
-            BigDecimal amtOutstanding = totalOwing.subtract(totalPaid).add(totalRefund);
+            // Payments less refunds, counting OSCAR 19 correction-page payments (see BillingPaymentLedger).
+            BigDecimal amtOutstanding = bCh1.getTotal().subtract(paymentLedger(bCh1).netPaid());
             int doSettlePayment = amtOutstanding.compareTo(new BigDecimal("0.00"));
 
             if (doSettlePayment < 0) {
@@ -529,6 +519,11 @@ public class BillingCorrectionService {
         return true;
     }
 
+    /** The invoice's payments, read as {@link BillingPaymentLedger} reads them. */
+    private BillingPaymentLedger paymentLedger(BillingONCHeader1 bCh1) {
+        return BillingPaymentLedger.of(bCh1, bPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(bCh1.getId()));
+    }
+
     private void recordMinistrySettlement(BillingONCHeader1 bill, String providerNo) {
         if (bill.getTotal() == null || bill.getPaid() == null) {
             throw new BillingValidationException("Bill could not be settled: missing invoice balance; refresh and retry.");
@@ -540,7 +535,6 @@ public class BillingCorrectionService {
         if (outstanding.signum() == 0) {
             return;
         }
-        BillingPaymentHistoryValidator.requireCarlosPaymentHistory(billExtDao, bill.getId());
         BillingONPayment payment = new BillingONPayment();
         payment.setBillingNo(bill.getId());
         payment.setBillingOnCheader1(bill);

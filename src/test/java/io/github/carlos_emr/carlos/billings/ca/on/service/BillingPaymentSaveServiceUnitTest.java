@@ -124,23 +124,6 @@ class BillingPaymentSaveServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefusePayment_whenInvoiceHoldsUnconvertedOscar19Payments() {
-        BillingONCHeader1 ch1 = headerWithPaidAndDemo(new BigDecimal("25.00"), 7);
-        when(bCh1Dao.findForUpdate(101)).thenReturn(ch1);
-        when(bExtDao.findAmountsOnZeroTotalPayments(101)).thenReturn(List.of("25.00"));
-        BillingPaymentSaveService.Command cmd = sampleCommand(101, List.of());
-
-        assertThatThrownBy(() -> svc.saveThirdPartyPayment(cmd))
-                .isInstanceOf(BillingValidationException.class)
-                .hasMessageContaining("OSCAR 19");
-
-        assertThat(ch1.getPaid()).isEqualByComparingTo("25.00");
-        verify(bCh1Dao, never()).merge(any());
-        verify(bPaymentDao, never()).persist(any());
-        verify(thirdPartyService, never()).keyExists(anyString(), anyString());
-    }
-
-    @Test
     void shouldLockAndMergeHeader_whenStatusOnlyUpdateRequested() {
         BillingONCHeader1 ch1 = headerWithPaidAndDemo(BigDecimal.ZERO, 7);
         ch1.setStatus("O");

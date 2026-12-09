@@ -468,24 +468,37 @@ them when changing the code around them.
   `BillingCorrectionService.lineTotalForChangedUnits` prices the line as stored
   total ÷ stored units × new units, rounded half-up to cents. An amount the
   user typed is taken as given.
-- **Payment totals live in one `billing_on_ext` row per key.** The keys
-  `payment` (the header's paid amount), `refund` and `payMethod` hold running
-  totals, and the single-row lookups (`getAccountVal`, `getClaimExtItem`,
-  `setExtItem`) fail on duplicates. `BillingONPaymentDao.createPayment` writes
-  the `billing_on_payment` row (creator, payment type, payment or refund) and
-  adjusts the header's `paid`. `BillingCorrectionService.createPaymentAndMergeHeader`
+- **Payment totals live in one invoice-level `billing_on_ext` row per key.** The
+  account keys (`BillingONExtDao.ACCOUNT_KEYS`: `payment`, the header's paid
+  amount, `refund`, `discount`, `credit`, `total`, `payDate`, `payMethod`) hold
+  running totals in a row with no `payment_id`. `BillingONPaymentDao.createPayment`
+  writes the `billing_on_payment` row (creator, payment type, payment or refund)
+  and adjusts the header's `paid`. `BillingCorrectionService.createPaymentAndMergeHeader`
   then updates the totals with `setExtItem`. Never add ext rows for each payment.
-- **An invoice with unconverted OSCAR 19 payments is not written to.** OSCAR 19's
-  correction page recorded a payment as a zero-total `billing_on_payment` row with
-  the amount on linked `billing_on_ext` rows, one set per payment. The OSCAR 19
-  import converts these; an invoice whose payments do not add up to its header's
-  paid amount is left as it was and reported privately (see
-  [`o19-import-deb.md`](o19-import-deb.md)). Settling, reversing, recording and
-  deleting a payment call `BillingPaymentHistoryValidator.requireCarlosPaymentHistory`
-  after locking the invoice: it refuses when an account key is held in more than
-  one row or a zero-total payment row carries a linked amount, since the settle
-  arithmetic would count those payments as nothing and collect them again. Edit
-  Appointment lists such an invoice as "Review invoice" instead of a balance.
+- **OSCAR 19 payment history is read in place.** OSCAR 19's correction page
+  recorded a payment as a zero-total `billing_on_payment` row with the amount on
+  `billing_on_ext` rows linked by `payment_id` (one set per payment), and still
+  added it to the header's `paid`; imported invoices keep that shape. So:
+  - Anything that sums an invoice's payments reads `BillingPaymentLedger`, built
+    from `find3rdPartyPaymentsByBillingNoWithExtItems`: settling, the
+    third-party-to-Ministry reversal, payment deletion, the payments list and
+    payment page, Billing History, the correction page and the payment report.
+    A zero-total row with a linked `payment` or `refund` amount counts that amount
+    when the invoice's payments, read that way, equal the header's `paid`.
+    OSCAR 19 rewrote linked amounts with running totals on later saves, so when
+    they do not add up the ledger lists those payments with no amount and
+    `netPaid()` falls back to the header's `paid`. Deleting such a payment is then
+    refused, since its amount is unknown.
+  - The account-key reads (`getAccountVal`, `getClaimExtItem`) take the newest
+    invoice-level row, or the newest linked row when there is none, and never fail
+    on the repeated rows. The writes (`setExtItem`,
+    `BillingThirdPartyService.updateKeyValue`) change invoice-level rows only, adding
+    one when needed, and never rewrite a payment's linked rows. Active ext items
+    are listed with invoice-level rows last, so a map built from them shows the
+    invoice's value.
+  - The third-party invoice and Edit Appointment show the header's `paid`, which
+    CARLOS keeps equal to the `payment` row and which is current on OSCAR 19
+    invoices too.
 - **A private bill saved from the review page records its typed payment.**
   The payment is recorded when `billingAction` is `SAVE`, `SAVE_ADD_ANOTHER` or
   `SAVE_PRINT`, or when the post carries a legacy submit label

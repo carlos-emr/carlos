@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnPaymentViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingOnItemPaymentDao;
@@ -504,9 +505,10 @@ public class BillingOnPaymentViewModelAssembler {
 
         String rowColor = "myWhite";
         for (BillingONCHeader1 bCh1 : ptList) {
-            List<BillingONPayment> bPayList = paymentsByBillingNo.getOrDefault(bCh1.getId(), List.of());
-            BigDecimal totalPaid = BillingONPaymentDao.calculatePaymentTotal(bPayList);
-            BigDecimal totalRefunded = BillingONPaymentDao.calculateRefundTotal(bPayList);
+            List<BillingPaymentLedger.Entry> bPayList =
+                    paymentsInWindow(bCh1, paymentsByBillingNo.getOrDefault(bCh1.getId(), List.of()));
+            BigDecimal totalPaid = bPayList.stream().map(BillingPaymentLedger.Entry::paid).reduce(ZERO, BigDecimal::add);
+            BigDecimal totalRefunded = bPayList.stream().map(BillingPaymentLedger.Entry::refund).reduce(ZERO, BigDecimal::add);
 
             // Skip bills with no payment activity in the date window — same
             // gate the legacy JSP applied before incrementing num3rdItems.
@@ -554,9 +556,10 @@ public class BillingOnPaymentViewModelAssembler {
             // Per-payment rows: only payments with non-zero pay or refund
             // get rendered, matching the legacy JSP's filter.
             List<BillingOnPaymentViewModel.ThirdPartyPaymentRow> paymentRows = new ArrayList<>();
-            for (BillingONPayment bPay : bPayList) {
-                BigDecimal payAmt = bPay.getTotal_payment();
-                BigDecimal refundAmt = bPay.getTotal_refund();
+            for (BillingPaymentLedger.Entry entry : bPayList) {
+                BillingONPayment bPay = entry.payment();
+                BigDecimal payAmt = entry.paid();
+                BigDecimal refundAmt = entry.refund();
                 if (payAmt.compareTo(ZERO) == 0 && refundAmt.compareTo(ZERO) == 0) {
                     continue;
                 }
@@ -610,5 +613,25 @@ public class BillingOnPaymentViewModelAssembler {
 
     private static String invoiceItemKey(Integer invoiceNo, Integer itemId) {
         return String.valueOf(invoiceNo) + "\u0001" + String.valueOf(itemId);
+    }
+
+    /**
+     * The amounts of an invoice's payments in the report window. A payment OSCAR 19's correction
+     * page recorded has zero totals and its amount on a linked ext row; only an invoice holding
+     * one is read in full (the ledger needs every payment to check those amounts).
+     */
+    private List<BillingPaymentLedger.Entry> paymentsInWindow(BillingONCHeader1 bCh1,
+                                                              List<BillingONPayment> inWindow) {
+        if (inWindow.stream().noneMatch(BillingPaymentLedger::hasNoTotals)) {
+            return BillingPaymentLedger.of(bCh1, inWindow).entries();
+        }
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(bCh1,
+                bPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(bCh1.getId()));
+        List<BillingPaymentLedger.Entry> entries = new ArrayList<>(inWindow.size());
+        for (BillingONPayment row : inWindow) {
+            BillingPaymentLedger.Entry entry = ledger.entry(row.getId());
+            entries.add(entry != null ? entry : BillingPaymentLedger.of(bCh1, List.of(row)).entries().get(0));
+        }
+        return entries;
     }
 }

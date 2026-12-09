@@ -33,7 +33,6 @@ import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingPaymentHistoryValidator;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
@@ -107,7 +106,6 @@ public class BillingPaymentSaveService {
             throw new BillingValidationException(
                     "Bill " + cmd.billNo + " no longer exists; payment not saved");
         }
-        BillingPaymentHistoryValidator.requireCarlosPaymentHistory(bExtDao, cmd.billNo);
 
         boolean toUpdateChl = false;
         if (cmd.newStatus != null && !cmd.newStatus.equals(cheader1.getStatus())) {

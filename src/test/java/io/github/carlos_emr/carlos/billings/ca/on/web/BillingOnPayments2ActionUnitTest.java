@@ -323,6 +323,36 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
     }
 
+    @Test
+    void shouldListPaymentsWithReason_whenDeletionIsRefused() throws Exception {
+        // The deletion service refuses an OSCAR 19 payment whose amount cannot be confirmed; the
+        // operator sees the payments again with the reason instead of the generic failure page.
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        request.setParameter("id", "7");
+        request.setParameter("billingNo", "42");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
+        doThrow(new BillingValidationException("This payment was recorded in OSCAR 19 and its amount cannot be confirmed"))
+                .when(deletion).deletePayment(7);
+        registerMock(BillingPaymentDeletionService.class, deletion);
+        BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setTotal(new java.math.BigDecimal("50.00"));
+        header.setPaid(new java.math.BigDecimal("20.00"));
+        when(headers.find((Object) Integer.valueOf(42))).thenReturn(header);
+        registerMock(BillingONCHeader1Dao.class, headers);
+
+        String result = new BillingOnPayments2Action().deletePayment();
+
+        assertThat(result).isEqualTo("success");
+        BillingOnThirdPartyPaymentsViewModel model =
+                (BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel");
+        assertThat(model.getErrors()).singleElement().asString().contains("OSCAR 19");
+    }
+
     private MockHttpServletResponse executeSavePayment(MockHttpServletRequest request) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);

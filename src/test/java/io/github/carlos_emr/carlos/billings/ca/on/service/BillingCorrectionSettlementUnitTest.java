@@ -35,8 +35,8 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONRepoDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
-import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -70,9 +70,8 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
     private final BillingONRepoDao audit = mock(BillingONRepoDao.class);
     private final ProviderDao providers = mock(ProviderDao.class);
     private final LoggedInInfo operator = mock(LoggedInInfo.class);
-    private final BillingPaymentTypeDao paymentTypes = mock(BillingPaymentTypeDao.class);
     private final BillingCorrectionService service = new BillingCorrectionService(payments, headers, extensions,
-            paymentTypes, audit, providers, mock(BillingServiceDao.class));
+            mock(BillingPaymentTypeDao.class), audit, providers, mock(BillingServiceDao.class));
     private BillingONCHeader1 bill;
     private MockHttpServletRequest request;
 
@@ -137,37 +136,6 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseSettlement_whenInvoiceHoldsUnconvertedOscar19Payments() {
-        // OSCAR 19's correction page kept the amount on a linked ext row of a zero-total payment row:
-        // settling would record the whole total again.
-        when(extensions.findAmountsOnZeroTotalPayments(42)).thenReturn(List.of("0.00", "12.50"));
-
-        assertThatThrownBy(() -> service.updateInvoice(operator, request))
-                .isInstanceOf(BillingValidationException.class)
-                .hasMessageContaining("OSCAR 19");
-
-        verify(payments, never()).persist(any());
-        assertThat(bill.getPaid()).isEqualByComparingTo("0.00");
-    }
-
-    @Test
-    void shouldRefuseThirdPartySettlement_whenInvoiceHoldsRepeatedAccountKeys() {
-        bill.setPayProgram("PAT");
-        request.setParameter("payProgram", "PAT");
-        BillingPaymentType cash = new BillingPaymentType();
-        cash.setId(1);
-        cash.setPaymentType("Cash");
-        when(paymentTypes.findAll()).thenReturn(List.of(cash));
-        when(extensions.findAccountKeysHeldMoreThanOnce(42)).thenReturn(List.of(BillingONExtDao.KEY_PAY_DATE));
-
-        assertThatThrownBy(() -> service.updateInvoice(operator, request))
-                .isInstanceOf(BillingValidationException.class)
-                .hasMessageContaining("OSCAR 19");
-
-        verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());
-    }
-
-    @Test
     void shouldNotDuplicatePayment_whenSettledInvoiceIsSavedAgain() {
         service.updateInvoice(operator, request);
         service.updateInvoice(operator, request);
@@ -222,9 +190,33 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         bill.setPayProgram("PAT");
         request.setParameter("payProgram", "PAT");
         request.setParameter("oldStatus", "thirdParty");
-        when(payments.find3rdPartyPayRecordsByBill(bill)).thenReturn(List.of());
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of());
         service.updateInvoice(operator, request);
         verify(payments).createPayment(eq(bill), any(), eq("P"), eq(new BigDecimal("50.00")), eq(""), eq("999998"));
         verify(payments, never()).persist(any(BillingONPayment.class));
+    }
+
+    @Test
+    void shouldCountOscar19CorrectionPagePayment_whenThirdPartyInvoiceIsSettled() {
+        // OSCAR 19 recorded 20.00 with zero totals and the amount on a linked ext row, and added
+        // it to the header. Settling must collect only the remaining 30.00.
+        bill.setPayProgram("PAT");
+        bill.setPaid(new BigDecimal("20.00"));
+        request.setParameter("payProgram", "PAT");
+        request.setParameter("oldStatus", "thirdParty");
+        BillingONPayment legacy = new BillingONPayment();
+        legacy.setId(7);
+        legacy.setBillingNo(42);
+        BillingONExt amount = new BillingONExt();
+        amount.setId(70);
+        amount.setPaymentId(7);
+        amount.setKeyVal(BillingONExtDao.KEY_PAYMENT);
+        amount.setValue("20.00");
+        legacy.getBillingONExtItems().add(amount);
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(legacy));
+
+        service.updateInvoice(operator, request);
+
+        verify(payments).createPayment(eq(bill), any(), eq("P"), eq(new BigDecimal("30.00")), eq(""), eq("999998"));
     }
 }

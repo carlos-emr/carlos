@@ -28,7 +28,8 @@ import java.util.Date;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingPaymentHistoryValidator;
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
@@ -97,15 +98,26 @@ public class BillingPaymentDeletionService {
             throw new IllegalStateException("BillingONCHeader1 billingNo=" + billingNo
                     + " not found for paymentId=" + paymentId);
         }
-        // The paid amount is recomputed below from the payment rows' totals alone.
-        BillingPaymentHistoryValidator.requireCarlosPaymentHistory(billingONExtDao, billingNo);
+
+        // Read the invoice's payments before the row goes, so a payment OSCAR 19's correction
+        // page recorded (zero totals, amount on a linked ext row) is still counted.
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(ch1,
+                billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
+        BillingPaymentLedger.Entry removed = ledger.entry(paymentId);
+        if (removed != null && removed.recordedByOscar19() && !ledger.amountsConfirmed()) {
+            // OSCAR 19 later overwrote such amounts with running totals, so the amount of this
+            // payment is not known and taking it off the invoice would leave the balance wrong.
+            throw new BillingValidationException("This payment was recorded in OSCAR 19 and its amount"
+                    + " cannot be confirmed, so it cannot be deleted. Record a refund for it instead.");
+        }
 
         billingOnItemPaymentDao.deleteByPaymentId(paymentId);
         billingONPaymentDao.remove(paymentId);
 
-        BigDecimal paid = money(billingONPaymentDao.getPaymentsSumByBillingNo(billingNo));
-        BigDecimal refund = money(billingONPaymentDao.getPaymentsRefundByBillingNo(billingNo));
-        BigDecimal netPaid = paid.subtract(refund).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal removedNet = removed == null ? BigDecimal.ZERO : removed.net();
+        BigDecimal removedRefund = removed == null ? BigDecimal.ZERO : removed.refund();
+        BigDecimal netPaid = ledger.netPaid().subtract(removedNet).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal refund = ledger.refunds().subtract(removedRefund).setScale(2, RoundingMode.HALF_UP);
         ch1.setPaid(netPaid);
         billingClaimDao.merge(ch1);
 
@@ -123,10 +135,6 @@ public class BillingPaymentDeletionService {
                 BillingONExtDao.KEY_REFUND,
                 refund.toPlainString(),
                 now, '1');
-    }
-
-    private static BigDecimal money(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO.setScale(2) : value.setScale(2, RoundingMode.HALF_UP);
     }
 
     /**

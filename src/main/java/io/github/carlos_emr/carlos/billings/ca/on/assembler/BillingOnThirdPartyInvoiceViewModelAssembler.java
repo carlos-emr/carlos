@@ -218,7 +218,11 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         // matches the math the legacy JSP did inline (line 435).
         BigDecimal total = bCh1.getTotal() == null ? ZERO : bCh1.getTotal().setScale(2, RoundingMode.HALF_UP);
         UnreadableTracker tracker = new UnreadableTracker();
-        BigDecimal payment = parseScale(prop3rdPart.getProperty("payment", "0.00"), tracker);
+        // The header's paid is what the invoice's payment row stores in CARLOS, and the only
+        // current figure on an OSCAR 19 invoice whose correction-page payments never updated it.
+        BigDecimal payment = bCh1.getPaid() != null
+                ? bCh1.getPaid().setScale(2, RoundingMode.HALF_UP)
+                : parseScale(prop3rdPart.getProperty("payment", "0.00"), tracker);
         BigDecimal discount = parseScale(prop3rdPart.getProperty("discount", "0.00"), tracker);
         BigDecimal refund = parseScale(prop3rdPart.getProperty("refund", "0.00"), tracker);
         BigDecimal credit = parseScale(prop3rdPart.getProperty("credit", "0.00"), tracker);
