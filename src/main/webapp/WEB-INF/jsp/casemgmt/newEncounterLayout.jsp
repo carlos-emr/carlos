@@ -849,7 +849,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                     <td></td>
                     <td>
                         <%-- The print refuses labs to a reader without _lab read (CaseManagementEntry2Action.print). --%>
-                        <security:oscarSec roleName="<%=roleName%>"
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
                                            objectName="_lab" rights="r" reverse="false">
                             <img style="cursor: pointer;"
                                  title="<fmt:message key="encounter.print.title"/>"
