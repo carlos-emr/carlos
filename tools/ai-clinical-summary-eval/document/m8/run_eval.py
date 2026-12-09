@@ -12,11 +12,11 @@ Both use the FROZEN DEVELOPMENT notes (committed FAKE documents, never the held-
 pipeline, three runs per model, so the only thing that differs in a comparison is the model. Models come from
 `models.json` (one `current`, any number of candidates). Each run is made by holdout_runner.py, so every rule it
 enforces still holds: the freeze check, the document hashes, the stop after three failures in a row, the cost line in
-the supervisor's runs log, and a record file whose name is derived from what the run is.
+the shared runs log, and a record file whose name is derived from what the run is.
 
 What this wrapper adds is only the order of the steps, one results folder and one page:
   * It checks the registry and each model's freeze file first and PRINTS THE PLAN. Nothing is sent to a model unless
-    `--yes-send` is given (a run costs money; the supervisor's daily cap is theirs to watch).
+    `--yes-send` is given (a run costs money; whoever starts one watches the daily spending cap).
   * It never writes a freeze. A model's FIXTURE-FREEZE-v2 file is a deliberate act (freeze_v2.py write); when it is
     missing the wrapper prints that exact command and stops.
   * It never touches the held-back split. There is no flag for it; that path stays the ledgered, one-start-only
@@ -89,7 +89,14 @@ def model_identity(entry, settings):
 
 
 def v1_settings():
-    return json.loads(V1_FREEZE.read_text(encoding="utf-8"))["model"]["settings"]
+    """The model settings the v1 freeze froze; a missing or damaged file or key is a refusal, not a traceback."""
+    try:
+        settings = json.loads(V1_FREEZE.read_text(encoding="utf-8"))["model"]["settings"]
+        for name in ("temperature", "reasoning_tokens", "max_tokens", "mode"):
+            settings[name]
+    except (OSError, ValueError, KeyError, TypeError) as damaged:
+        raise Refused(f"{V1_FREEZE.name} does not hold the model settings the identity is built from ({damaged!r})") from damaged
+    return settings
 
 
 def refuse_repo_path(out_dir):
@@ -98,6 +105,11 @@ def refuse_repo_path(out_dir):
     repo = common.REPO.resolve()
     if resolved == repo or repo in resolved.parents:
         raise Refused(f"--out-dir {out_dir} is inside the repository; use a folder outside it")
+    # Another checkout or worktree of the repository could commit the answers just the same: any folder at or under a
+    # git checkout (a `.git` directory or, for a worktree, a `.git` file) is refused.
+    for folder in (resolved, *resolved.parents):
+        if (folder / ".git").exists():
+            raise Refused(f"--out-dir {out_dir} is inside a git checkout ({folder}); use a folder outside every checkout")
 
 
 def prepare(name, entry, settings, out_dir, baseline_tools):

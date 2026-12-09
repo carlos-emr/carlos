@@ -31,7 +31,7 @@ run_eval.py compare --candidate qwen3.5-9b --baseline-tools B --out-dir DIR --ye
 - **`B`** is `tools/ai-clinical-summary-draft` of a checkout of the v1 source commit (`FIXTURE-FREEZE.json`, `source_commit`),
   NOT of this branch: the PDF corpus change edited `openrouter_agent.py`, so this branch's draft tools are no longer the code v1 froze
   and `freeze_v2.py` refuses them as the baseline.
-- **Output** goes outside the repository (`--out-dir`; the wrapper refuses a folder inside it): the record files, then
+- **Output** goes outside the repository (`--out-dir`; the wrapper refuses a folder inside this repository or inside any other git checkout or worktree): the record files, then
   `current-report/` or `compare-NAME-report/` with `report.md` (one page) and `report.json`. A run whose record file is already
   complete is not sent again. `compare` applies `tolerance.py`'s rules 4a, 5 and 6 to the two models' runs (each side was checked
   against its own freeze); rules that need a clinician's sheet or confirmed facts stay PENDING.
@@ -39,7 +39,7 @@ run_eval.py compare --candidate qwen3.5-9b --baseline-tools B --out-dir DIR --ye
   the ledgered `holdout_runner.py` route), and never compares a candidate PIPELINE: that is `freeze_v2.py`, `holdout_runner.py` and
   `tolerance.py` with a freeze that names the candidate's code. Every report ends with "clinical validity: not established".
 - **Not yet run against a real model.** The 15 tests in `tests/test_run_eval.py` use a fake runner. The first real `--yes-send` is the
-  supervisor's to start (it spends model money).
+  maintainer's to start on purpose (it spends model money).
 
 ## What the run is bound to (review of #6450, taken over from agent 1 by agent 4)
 

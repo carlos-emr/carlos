@@ -139,6 +139,28 @@ class RunEval(unittest.TestCase):
         self.assertIn("inside the repository", printed)
         self.assertEqual(runner.calls, [])
 
+    def test_an_output_folder_inside_any_other_git_checkout_is_refused(self):
+        for marker in ("directory", "file"):  # a checkout has a .git directory, a linked worktree a .git file
+            checkout = self.root / f"other-checkout-{marker}"
+            (checkout / "sub").mkdir(parents=True)
+            if marker == "directory":
+                (checkout / ".git").mkdir()
+            else:
+                (checkout / ".git").write_text("gitdir: /elsewhere\n", encoding="utf-8")
+            runner = FakeRunner()
+            code, printed = self.run_main(["current", "--out-dir", str(checkout / "sub" / "runs"), "--yes-send"], runner)
+            self.assertEqual(code, 2, marker)
+            self.assertIn("inside a git checkout", printed)
+            self.assertEqual(runner.calls, [])
+
+    def test_a_damaged_v1_freeze_is_a_refusal_not_a_traceback(self):
+        broken = self.root / "FIXTURE-FREEZE.json"
+        broken.write_text(json.dumps({"model": {"settings": {"temperature": 0}}}), encoding="utf-8")
+        with mock.patch.object(run_eval, "V1_FREEZE", broken):
+            code, printed = self.run_main(["current", "--out-dir", str(self.out)], FakeRunner())
+        self.assertEqual(code, 2)
+        self.assertIn("does not hold the model settings", printed)
+
     def test_a_missing_freeze_is_refused_with_the_command_that_writes_it(self):
         (self.freezes / CURRENT["freeze"]).unlink()
         runner = FakeRunner()
