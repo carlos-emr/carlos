@@ -218,6 +218,46 @@ class BillingPaymentDeletionServiceUnitTest {
     }
 
     @Test
+    void shouldWriteInvoiceRefund_whenCreationRowsHoldRunningTotalsMatchingHeader() {
+        // Invoice created unpaid, then paid 100.00 and refunded 50.00. The creation payment's
+        // linked rows were rewritten with the running totals (payment 50.00, refund 50.00), which
+        // add up to the header. Deleting the refund leaves 100.00 received and no refund, not the
+        // 50.00 refund that reading those rows as amounts would write.
+        BillingONPayment refundRow = paymentWithHeader(42, 7);
+        refundRow.setId(103);
+        refundRow.setTotal_refund(new BigDecimal("50.00"));
+        BillingONCHeader1 ch1 = refundRow.getBillingONCheader1();
+        ch1.setPaid(new BigDecimal("50.00"));
+        BillingONPayment creation = new BillingONPayment();
+        creation.setBillingNo(42);
+        oscar19Payment(creation, 101, BillingONExtDao.KEY_PAYMENT, "50.00");
+        BillingONExt linkedRefund = new BillingONExt();
+        linkedRefund.setId(1011);
+        linkedRefund.setBillingNo(42);
+        linkedRefund.setPaymentId(101);
+        linkedRefund.setKeyVal(BillingONExtDao.KEY_REFUND);
+        linkedRefund.setValue("50.00");
+        creation.getBillingONExtItems().add(linkedRefund);
+        BillingONPayment paid = new BillingONPayment();
+        paid.setId(102);
+        paid.setBillingNo(42);
+        paid.setTotal_payment(new BigDecimal("100.00"));
+        when(paymentDao.find(103)).thenReturn(refundRow);
+        when(headerDao.findForUpdate(42)).thenReturn(ch1);
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42))
+                .thenReturn(List.of(creation, paid, refundRow));
+        when(extDao.getAccountVal(42, BillingONExtDao.KEY_REFUND)).thenReturn(new BigDecimal("50.00"));
+
+        service.deletePayment(103);
+
+        assertThat(ch1.getPaid()).isEqualByComparingTo("100.00");
+        verify(extDao).setExtItem(eq(42), eq(7),
+                eq(BillingONExtDao.KEY_PAYMENT), eq("100.00"), any(Date.class), eq('1'));
+        verify(extDao).setExtItem(eq(42), eq(7),
+                eq(BillingONExtDao.KEY_REFUND), eq("0.00"), any(Date.class), eq('1'));
+    }
+
+    @Test
     void shouldRebalanceHeaderAndUpdateExtKeys_onHappyPath() {
         BillingONPayment payment = paymentWithHeader(42, 7);
         when(paymentDao.find(101)).thenReturn(payment);

@@ -489,9 +489,13 @@ them when changing the code around them.
     third-party-to-Ministry reversal, payment deletion, the payments list and
     payment page, Billing History, the correction page and the payment report.
     A zero-total row with a linked `payment` or `refund` amount counts that amount
-    when the invoice's payments, read that way, equal the header's `paid`.
-    OSCAR 19 rewrote linked amounts with running totals on later saves, so when
-    they do not add up the ledger lists those payments with no amount,
+    when the invoice's payments, read that way, equal the header's `paid`, and no
+    zero-total row links both keys. OSCAR 19 rewrote linked amounts with running
+    totals on later saves. A correction-page save recorded a payment or a refund,
+    never both, whereas a creation payment whose `payment` and `refund` rows hold
+    running totals adds up to the header whenever the payments are twice the
+    refunds, so a row linking both is never read as amounts. When either test
+    fails the ledger lists those payments with no amount,
     `netPaid()` falls back to the header's `paid`, and `paid()`/`refunds()` count
     what those payments add up to, so balances stay right. Deleting such a payment
     is then refused, since its amount is unknown; deleting another payment keeps

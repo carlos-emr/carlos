@@ -47,8 +47,11 @@ import java.util.List;
  * <p>OSCAR 19 also rewrote every {@code payment} and {@code refund} row of an invoice, linked
  * rows included, with running totals whenever its payments window or correction page saved, so
  * a linked amount is not always the amount of that payment. A linked amount is therefore used
- * only when the invoice's payments, read that way, add up to the header's {@code paid}. When they
- * do not, those payments are listed with no amount ({@link #amountsConfirmed()} is false),
+ * only when the invoice's payments, read that way, add up to the header's {@code paid}, and no
+ * zero-total row links both a {@code payment} and a {@code refund}: a correction-page save
+ * recorded one or the other, while a creation payment's rows rewritten with running totals hold
+ * both, and those add up to the header whenever the payments are twice the refunds. When either
+ * test fails, those payments are listed with no amount ({@link #amountsConfirmed()} is false),
  * {@link #netPaid()} falls back to the header's {@code paid}, which both OSCAR 19 and CARLOS kept
  * up to date, and the invoice totals ({@link #paid()}, {@link #refunds()}) count what those
  * payments add up to, taken from the header, so a balance worked out from them is still right.</p>
@@ -115,24 +118,25 @@ public final class BillingPaymentLedger {
         boolean anyOscar19 = false;
         boolean oscar19Readable = true;
         for (BillingONPayment row : rows) {
-            Entry fromTotals = new Entry(row, money(row.getTotal_payment()), money(row.getTotal_discount()),
-                    money(row.getTotal_refund()), money(row.getTotal_credit()), false);
-            if (!hasNoTotals(row)) {
+            boolean noTotals = hasNoTotals(row);
+            LinkedAmount paid = noTotals ? linkedAmount(row, BillingONExtDao.KEY_PAYMENT) : LinkedAmount.ABSENT;
+            LinkedAmount refund = noTotals ? linkedAmount(row, BillingONExtDao.KEY_REFUND) : LinkedAmount.ABSENT;
+            if (paid.present() || refund.present()) {
+                anyOscar19 = true;
+                // One correction-page save recorded a payment or a refund, never both. A row
+                // linking both is a creation payment whose rows were rewritten with the invoice's
+                // running totals, which can happen to add up to the header (paid twice the
+                // refunds), so its amounts are never taken as that payment's.
+                oscar19Readable &= paid.readable() && refund.readable()
+                        && !(paid.present() && refund.present());
+                recorded.add(new Entry(row, ZERO, ZERO, ZERO, ZERO, true));
+                withOscar19Amounts.add(new Entry(row, paid.amount(), ZERO, refund.amount(), ZERO, true));
+            } else {
+                Entry fromTotals = new Entry(row, money(row.getTotal_payment()), money(row.getTotal_discount()),
+                        money(row.getTotal_refund()), money(row.getTotal_credit()), false);
                 recorded.add(fromTotals);
                 withOscar19Amounts.add(fromTotals);
-                continue;
             }
-            LinkedAmount paid = linkedAmount(row, BillingONExtDao.KEY_PAYMENT);
-            LinkedAmount refund = linkedAmount(row, BillingONExtDao.KEY_REFUND);
-            if (!paid.present() && !refund.present()) {
-                recorded.add(fromTotals);
-                withOscar19Amounts.add(fromTotals);
-                continue;
-            }
-            anyOscar19 = true;
-            oscar19Readable &= paid.readable() && refund.readable();
-            recorded.add(new Entry(row, ZERO, ZERO, ZERO, ZERO, true));
-            withOscar19Amounts.add(new Entry(row, paid.amount(), ZERO, refund.amount(), ZERO, true));
         }
 
         if (!anyOscar19) {
@@ -267,16 +271,20 @@ public final class BillingPaymentLedger {
                 return LinkedAmount.ABSENT;
             }
             return new LinkedAmount(true, true, amount.setScale(2, RoundingMode.HALF_UP));
-        } catch (NumberFormatException | ArithmeticException e) {
+        } catch (NumberFormatException | ArithmeticException _) {
             return new LinkedAmount(true, false, ZERO);
         }
     }
 
+    /** Orders by id, a row not yet persisted (null id) first. */
     private static int compareIds(BillingONExt a, BillingONExt b) {
         Integer x = a.getId();
         Integer y = b.getId();
-        if (x == null || y == null) {
-            return x == null ? (y == null ? 0 : -1) : 1;
+        if (x == null) {
+            return y == null ? 0 : -1;
+        }
+        if (y == null) {
+            return 1;
         }
         return x.compareTo(y);
     }

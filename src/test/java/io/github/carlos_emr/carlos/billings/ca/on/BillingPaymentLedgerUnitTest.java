@@ -195,6 +195,57 @@ class BillingPaymentLedgerUnitTest {
         assertThat(ledger.entry(1).paid()).isEqualByComparingTo("0.00");
     }
 
+    /** A zero-total creation payment whose linked payment and refund rows hold running totals. */
+    private static BillingONPayment creationWithRunningTotals(int id, String payment, String refund) {
+        BillingONPayment row = oscar19(id, BillingONExtDao.KEY_PAYMENT, payment);
+        row.getBillingONExtItems().addAll(oscar19(id, BillingONExtDao.KEY_REFUND, refund).getBillingONExtItems());
+        return row;
+    }
+
+    @Test
+    void shouldFallBackToHeaderPaid_whenRunningTotalsHappenToMatchHeader() {
+        // Invoice 100.00 created unpaid, then paid 100.00 and refunded 50.00 in the payments
+        // window, which rewrote the creation payment's linked rows with the running totals
+        // (payment 50.00, refund 50.00). 50 + 100 - 50 = 50 equals the header, yet the creation
+        // payment holds no money.
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header("50.00"), List.of(
+                creationWithRunningTotals(1, "50.00", "50.00"),
+                recorded(2, "100.00", "0.00"),
+                recorded(3, "0.00", "50.00")));
+
+        assertThat(ledger.amountsConfirmed()).isFalse();
+        assertThat(ledger.netPaid()).isEqualByComparingTo("50.00");
+        assertThat(ledger.paid()).isEqualByComparingTo("100.00");
+        assertThat(ledger.refunds()).isEqualByComparingTo("50.00");
+        assertThat(ledger.entry(1).paid()).isEqualByComparingTo("0.00");
+        assertThat(ledger.entry(1).refund()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void shouldFallBackToHeaderPaid_whenPaymentsAreTwiceRefunds() {
+        // Paid 80.00, refunded 40.00: running totals 40.00 / 40.00 again add up to the header.
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header("40.00"), List.of(
+                creationWithRunningTotals(1, "40.00", "40.00"),
+                recorded(2, "80.00", "0.00"),
+                recorded(3, "0.00", "40.00")));
+
+        assertThat(ledger.amountsConfirmed()).isFalse();
+        assertThat(ledger.paid()).isEqualByComparingTo("80.00");
+        assertThat(ledger.refunds()).isEqualByComparingTo("40.00");
+    }
+
+    @Test
+    void shouldReadLinkedAmounts_whenPaymentAndRefundAreSeparateOscar19Rows() {
+        // Two correction-page saves: a 60.00 payment and a later 20.00 refund, one key each.
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header("40.00"), List.of(
+                oscar19(1, BillingONExtDao.KEY_PAYMENT, "60.00"),
+                oscar19(2, BillingONExtDao.KEY_REFUND, "20.00")));
+
+        assertThat(ledger.amountsConfirmed()).isTrue();
+        assertThat(ledger.paid()).isEqualByComparingTo("60.00");
+        assertThat(ledger.refunds()).isEqualByComparingTo("20.00");
+    }
+
     @Test
     void shouldReturnEmptyLedger_forNoPayments() {
         BillingPaymentLedger ledger = BillingPaymentLedger.of(header("0.00"), null);
