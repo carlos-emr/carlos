@@ -847,12 +847,18 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                 </tr>
                 <tr>
                     <td></td>
-                    <td><img style="cursor: pointer;"
-                             title="<fmt:message key="encounter.print.title"/>"
-                             id='imgPrintLabs'
-                             alt="<fmt:message key="encounter.togglePrintLabs.title"/>"
-                             onclick="return printInfo(this, 'printLabs');"
-                             src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Labs.title"/></td>
+                    <td>
+                        <%-- The print refuses labs to a reader without _lab read (CaseManagementEntry2Action.print). --%>
+                        <security:oscarSec roleName="<%=roleName%>"
+                                           objectName="_lab" rights="r" reverse="false">
+                            <img style="cursor: pointer;"
+                                 title="<fmt:message key="encounter.print.title"/>"
+                                 id='imgPrintLabs'
+                                 alt="<fmt:message key="encounter.togglePrintLabs.title"/>"
+                                 onclick="return printInfo(this, 'printLabs');"
+                                 src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Labs.title"/>
+                        </security:oscarSec>
+                    </td>
                 </tr>
                 <tr>
                     <td></td>

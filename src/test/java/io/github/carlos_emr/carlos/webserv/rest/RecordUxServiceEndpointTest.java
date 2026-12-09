@@ -178,7 +178,9 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturn409BeforeStreaming_whenAPrintedCategoryHoldsUnprintableCdsData() {
         grantPrintRead();
         doThrow(new CdsLegacyProjectionException()).when(mockCdsProjection)
-                .requireSupported(123, java.util.Set.of("ClinicalNotes", "MedicationsAndTreatments"));
+                .requireSupported(123, java.util.Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory",
+                        "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds",
+                        "MedicationsAndTreatments"));
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
             Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                     .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"],\"rx\":true}").get();

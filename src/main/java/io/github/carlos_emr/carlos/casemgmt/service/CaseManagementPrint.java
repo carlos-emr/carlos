@@ -195,6 +195,38 @@ public class CaseManagementPrint {
         }
     }
 
+    /** The CDS history categories, which the CDS import keeps as CPP entries (issue-coded notes). */
+    private static final Set<String> CDS_HISTORY_CATEGORIES = Set.of("PersonalHistory", "FamilyHistory",
+            "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds");
+
+    /**
+     * Names the CDS record categories a {@link #doPrint} with these options shows, for the
+     * {@code CdsLegacyProjectionService} check both chart prints (the encounter's and the REST
+     * one) make before printing. A print that names a category the patient's imported CDS record
+     * holds data in that this print cannot show is refused rather than printed without it.
+     *
+     * <p>The history categories are named whenever the print shows notes, not only with the CPP:
+     * without the CPP sections, every history entry among the printed notes is printed in the notes
+     * body, by its narrative alone. Like {@code ClinicalNotes}, a selected-notes print names them
+     * for the patient, whichever notes were selected. A print that shows nothing names nothing; the
+     * caller must not pass an empty set to the check, which reads it as the whole chart.</p>
+     *
+     * @return a new mutable set of CDS category names, empty when the print shows nothing
+     */
+    public static Set<String> printedCdsCategories(boolean printAllNotes, String[] noteIds, boolean printCPP,
+                                                   boolean printRx, boolean printLabs, boolean printPreventions,
+                                                   boolean printAllergies) {
+        Set<String> categories = new HashSet<>();
+        boolean printsNotes = printAllNotes || noteIds.length > 0;
+        if (printsNotes) categories.add("ClinicalNotes");
+        if (printsNotes || printCPP) categories.addAll(CDS_HISTORY_CATEGORIES);
+        if (printRx) categories.add("MedicationsAndTreatments");
+        if (printLabs) categories.add("LaboratoryResults");
+        if (printPreventions) categories.add("Immunizations");
+        if (printAllergies) categories.add("AllergiesAndAdverseReactions");
+        return categories;
+    }
+
     /**
      * Generates a comprehensive PDF printout of patient medical records.
      *

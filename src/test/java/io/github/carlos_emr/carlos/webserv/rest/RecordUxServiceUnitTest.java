@@ -76,6 +76,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -395,6 +396,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     @MethodSource("printedCategories")
     void shouldAskTheCdsProjectionAboutEachPrintedCategory_whenThePrintIsRequested(String options, Set<String> categories) {
         grantPrintRead();
+        lenient().when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", DEMOGRAPHIC_NO)).thenReturn(true);
         try (var _ = mockConstruction(CaseManagementPrint.class)) {
             assertThat(service.print(DEMOGRAPHIC_NO, options, new MockHttpServletRequest())).isNotNull();
         }
@@ -403,9 +405,13 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     }
 
     static Stream<Arguments> printedCategories() {
+        // Without the CPP sections, history entries among the printed notes print in the notes body.
+        Set<String> notesWithHistory = Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory", "PastHealth",
+                "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds");
         return Stream.of(
-                Arguments.of("{\"printType\":\"all\",\"selectedList\":[]}", Set.of("ClinicalNotes")),
-                Arguments.of("{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", Set.of("ClinicalNotes")),
+                Arguments.of("{\"printType\":\"all\",\"selectedList\":[]}", notesWithHistory),
+                Arguments.of("{\"printType\":\"all\",\"selectedList\":[],\"cpp\":false}", notesWithHistory),
+                Arguments.of("{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", notesWithHistory),
                 Arguments.of("{\"printType\":\"selected\",\"selectedList\":[],\"cpp\":true}",
                         Set.of("PersonalHistory", "FamilyHistory", "PastHealth", "ProblemList", "RiskFactors",
                                 "AlertsAndSpecialNeeds")),
@@ -422,6 +428,21 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
                         Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory", "PastHealth", "ProblemList",
                                 "RiskFactors", "AlertsAndSpecialNeeds", "MedicationsAndTreatments",
                                 "LaboratoryResults", "Immunizations", "AllergiesAndAdverseReactions")));
+    }
+
+    @Test
+    void shouldRefuseLabsBeforeTheCdsCheckOrAStream_whenTheReaderMayNotReadLabs() {
+        grantPrintRead();
+        try (var printers = mockConstruction(CaseManagementPrint.class)) {
+            assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO,
+                    "{\"printType\":\"all\",\"selectedList\":[],\"labs\":true}", new MockHttpServletRequest()))
+                    .isInstanceOf(ForbiddenException.class)
+                    .hasMessage("missing required sec object (_lab)");
+            assertThat(printers.constructed()).isEmpty();
+        }
+        verify(mockSecurityInfoManager).hasPrivilege(loggedInInfo, "_lab", "r", DEMOGRAPHIC_NO);
+        // The CDS check would tell a reader without lab access whether imported results exist.
+        verifyNoInteractions(mockCdsProjection);
     }
 
     @Test

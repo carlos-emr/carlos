@@ -440,6 +440,35 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseLabsBeforeTheCdsCheckOrThePdf_whenTheReaderMayNotReadLabs() throws Exception {
+        request.setParameter("printLabs", "true");
+        try (var renderer = mockConstruction(CaseManagementPrint.class)) {
+            entry.print();
+            assertThat(renderer.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getErrorMessage()).isEqualTo("missing required sec object (_lab)");
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        verify(security).hasPrivilege(login, "_lab", "r", "101");
+        // The CDS check would tell a reader without lab access whether imported results exist.
+        verifyNoInteractions(projections);
+    }
+
+    @Test
+    void shouldCheckTheHistoryAndLabCategories_whenSelectedNotesPrintWithLabsWithoutTheCpp() throws Exception {
+        request.setParameter("printLabs", "true");
+        when(security.hasPrivilege(login, "_lab", "r", "101")).thenReturn(true);
+        try (var renderer = mockConstruction(CaseManagementPrint.class)) {
+            entry.print();
+            assertThat(renderer.constructed()).hasSize(1);
+        }
+        // Without the CPP sections, history entries among the selected notes print in the notes body.
+        verify(projections).requireSupported(101, Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory",
+                "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds", "LaboratoryResults"));
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+    }
+
+    @Test
     void shouldReadOnlyTheCanonicalPatientAndBuildTheCompletePdf_whenFullChartReadIsGranted() throws Exception {
         useCanonicalAliases();
         Demographic patient = new Demographic();

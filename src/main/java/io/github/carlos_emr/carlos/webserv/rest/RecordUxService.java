@@ -452,14 +452,17 @@ public class RecordUxService extends AbstractServiceImpl {
      *
      * <p>The caller must hold patient-scoped demographic, chart and note read privileges and access
      * to the requested patient's record. The PDF carries notes, CPP, medications, labs, preventions
-     * and allergies. These checks run before the print options are parsed.</p>
-     * <p>Inaccessible selected notes and invalid chart contexts are refused with
-     * {@link ForbiddenException} before the stream is returned. CXF logs any exception the stream
-     * throws while it writes as a failed write, so refusals must not wait for it. The stream
-     * applies the same checks again when it is written; rendering failures there remain HTTP 500.</p>
+     * and allergies. These checks run before the print options are parsed. A print with labs also
+     * needs patient-scoped {@code _lab} read.</p>
+     * <p>Inaccessible selected notes, invalid chart contexts and labs the caller may not read are
+     * refused with {@link ForbiddenException} before the stream is returned. CXF logs any exception
+     * the stream throws while it writes as a failed write, so refusals must not wait for it. The
+     * stream applies the note and chart context checks again when it is written; rendering failures
+     * there remain HTTP 500.</p>
      * <p>As the encounter's own chart print does, the print is refused with HTTP 409 before the
      * stream is returned when the patient's imported CDS record holds data the legacy print cannot
-     * show in a printed category, rather than printing without it.</p>
+     * show in a printed category ({@link CaseManagementPrint#printedCdsCategories}), rather than
+     * printing without it.</p>
      *
      * @param demographicNo patient identifier
      * @param jsonString JSON print options including printType, selectedList and section flags
@@ -467,7 +470,8 @@ public class RecordUxService extends AbstractServiceImpl {
      * @return StreamingOutput whose write generates the PDF; rendering failures produce HTTP 500
      * @throws ForbiddenException before returning the stream if patient-scoped {@code _eChart},
      *         {@code _demographic} or {@code _casemgmt.notes} read, or patient-record access, is denied,
-     *         or if the chart context is invalid or a selected note is not readable
+     *         if the print has labs and {@code _lab} read is denied, or if the chart context is invalid
+     *         or a selected note is not readable
      * @throws WebApplicationException HTTP 409 before returning the stream if a printed category
      *         holds imported CDS data the print cannot show, or HTTP 500 if the read boundary itself fails
      * @throws BadRequestException before returning the stream if the patient identifier is not positive,
@@ -531,11 +535,17 @@ public class RecordUxService extends AbstractServiceImpl {
 
 
         // Refuse here, not in write(): CXF logs a refusal thrown while the stream writes as a failed write.
+        // The laboratory boundary comes before anything that reads the patient's results, the CDS check
+        // included: its answer would otherwise tell a reader without it that imported results exist.
+        if (printLabs && !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ,
+                demographicNof)) {
+            throw new ForbiddenException("missing required sec object (_lab)");
+        }
         final CaseManagementPrint cmp = new CaseManagementPrint();
         try {
             cmp.requirePrintable(loggedInInfo, demographicNof, printAllNotes, noteIds, requestf);
-            requireCdsPrintable(demographicNof, printedCdsCategories(printAllNotes, noteIds, printCPP, printRx,
-                    printLabs, printPreventions, printAllergies));
+            requireCdsPrintable(demographicNof, CaseManagementPrint.printedCdsCategories(printAllNotes, noteIds,
+                    printCPP, printRx, printLabs, printPreventions, printAllergies));
         } catch (RuntimeException e) {
             throw printFailure(e);
         }
@@ -552,24 +562,6 @@ public class RecordUxService extends AbstractServiceImpl {
 
             }
         };
-    }
-
-    /**
-     * Names the CDS record categories a chart print shows, as the encounter's own print
-     * ({@code CaseManagementEntry2Action.print}) names them.
-     */
-    static Set<String> printedCdsCategories(boolean printAllNotes, String[] noteIds, boolean printCPP,
-                                            boolean printRx, boolean printLabs, boolean printPreventions,
-                                            boolean printAllergies) {
-        Set<String> categories = new java.util.HashSet<>();
-        if (printAllNotes || noteIds.length > 0) categories.add("ClinicalNotes");
-        if (printCPP) categories.addAll(Set.of("PersonalHistory", "FamilyHistory", "PastHealth", "ProblemList",
-                "RiskFactors", "AlertsAndSpecialNeeds"));
-        if (printRx) categories.add("MedicationsAndTreatments");
-        if (printLabs) categories.add("LaboratoryResults");
-        if (printPreventions) categories.add("Immunizations");
-        if (printAllergies) categories.add("AllergiesAndAdverseReactions");
-        return categories;
     }
 
     /**

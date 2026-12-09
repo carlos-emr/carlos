@@ -4018,13 +4018,15 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         boolean printPreventions = request.getParameter("printPreventions") != null && request.getParameter("printPreventions").equalsIgnoreCase("true");
         boolean printAllergies = request.getParameter("printAllergies") != null && request.getParameter("printAllergies").equalsIgnoreCase("true");
 
-        java.util.Set<String> projectedCategories = new java.util.HashSet<>();
-        if (printAllNotes || noteIds.length>0) projectedCategories.add("ClinicalNotes");
-        if (printCPP) projectedCategories.addAll(java.util.Set.of("PersonalHistory", "FamilyHistory", "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds"));
-        if (printRx) projectedCategories.add("MedicationsAndTreatments");
-        if (printLabs) projectedCategories.add("LaboratoryResults");
-        if (printPreventions) projectedCategories.add("Immunizations");
-        if (printAllergies) projectedCategories.add("AllergiesAndAdverseReactions");
+        // The laboratory boundary comes before anything that reads the patient's results, the CDS check
+        // included: its answer would otherwise tell a reader without it that imported results exist.
+        if (printLabs && !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, patient)) {
+            sendPrintError(HttpServletResponse.SC_FORBIDDEN, "missing required sec object (_lab)");
+            return NONE;
+        }
+
+        java.util.Set<String> projectedCategories = CaseManagementPrint.printedCdsCategories(printAllNotes, noteIds,
+                printCPP, printRx, printLabs, printPreventions, printAllergies);
         if (!projectedCategories.isEmpty()) {
             try {
                 SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class)
