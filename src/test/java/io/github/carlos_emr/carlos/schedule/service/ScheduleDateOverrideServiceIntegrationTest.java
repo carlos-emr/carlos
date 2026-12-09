@@ -598,32 +598,43 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
      * commit. Polling releases the first request as soon as the wait is seen.
      */
     private void awaitLockWait() {
-        String query = lockWaitQuery();
+        LockWaitProbe probe = lockWaitProbe();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
             Number waiting = transaction().execute(status -> (Number) entityManager
-                    .createNativeQuery(query)
+                    .createNativeQuery(probe.query())
                     .getSingleResult());
             if (waiting != null && waiting.longValue() > 0) {
                 return;
             }
             // Poll interval only: the deadline above bounds the wait, the query decides when it ends.
-            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(probe.pollMillis()));
         }
         throw new AssertionError("the second request never waited on the first one's lock");
     }
 
+    /** The query that counts blocked transactions, and how often it may be asked. */
+    private record LockWaitProbe(String query, long pollMillis) {
+    }
+
     /**
-     * H2 names the session a waiting one is blocked by. The native MariaDB lane (run as root, which
-     * holds the PROCESS privilege this table needs) lists a transaction waiting for a row lock, such
-     * as the provider row's {@code select ... for update}, as {@code LOCK WAIT}.
+     * H2 names the session a waiting one is blocked by, and answers from live state, so it is asked
+     * every 10 ms. The native MariaDB lane (run as root, which holds the PROCESS privilege this table
+     * needs) lists a transaction waiting for a row lock, such as the provider row's
+     * {@code select ... for update}, as {@code LOCK WAIT}.
+     *
+     * <p>InnoDB answers its {@code information_schema} transaction tables from a cache that it
+     * refreshes only when nobody has read it for 100 ms. Asked every 10 ms, it kept the answer of
+     * the first poll, taken before the second request reached the lock, for the whole deadline, so
+     * the wait was never seen. MariaDB is therefore asked every 200 ms.
      */
-    private String lockWaitQuery() {
+    private LockWaitProbe lockWaitProbe() {
         String product = transaction().execute(status -> entityManager.unwrap(Session.class)
                 .doReturningWork(connection -> connection.getMetaData().getDatabaseProductName()));
         return product != null && product.contains("H2")
-                ? "select count(*) from information_schema.sessions where blocker_id is not null"
-                : "select count(*) from information_schema.innodb_trx where trx_state = 'LOCK WAIT'";
+                ? new LockWaitProbe("select count(*) from information_schema.sessions where blocker_id is not null", 10)
+                : new LockWaitProbe("select count(*) from information_schema.innodb_trx where trx_state = 'LOCK WAIT'",
+                        200);
     }
 
     private TransactionTemplate transaction() {
