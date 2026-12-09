@@ -68,7 +68,7 @@ public final class BillingCorrectionSubmit2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
         // Before anything else: a GET or HEAD (a link, a prefetch, a cross-site image) must not
         // apply a staged correction.
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+        if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
