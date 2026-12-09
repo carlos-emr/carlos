@@ -233,6 +233,36 @@ function jqueryAliasesPage(withPreloadedJquery) {
     </script></body></html>`;
 }
 
+/**
+ * A form that replaces Date.now the way the Datejs build in the imaging requisitions
+ * (datecalculator.js) does — returning a Date object — and whose Date.prototype.toString recurses,
+ * as it does when that file runs twice. whenIdle() must keep a numeric deadline regardless: it is
+ * what the PDF renderer awaits, and a rejection there withholds the whole render.
+ */
+function replacedClockPage() {
+  return `<!doctype html><html><body>
+    <script src="/eform-runtime-compat.js"></script>
+    <script>
+      Date.now = function () { return new Date(); };
+      Date.prototype._toString = Date.prototype.toString;
+      Date.prototype.toString = function () { return this.toString(); };
+      setTimeout("window.__timerFired = true", 150);
+      var compat = window.__carlosEformTimerCompat;
+      var firstWait;
+      // A shim that still reads Date.now throws here, synchronously, from the recursing toString.
+      try { firstWait = compat.whenIdle(3000); } catch (error) { firstWait = Promise.reject(error); }
+      window.__clockResult = firstWait.then(function (drained) {
+        var started = performance.now();
+        function spin() { setTimeout(spin, 20); }
+        spin(); spin(); spin(); spin();
+        return compat.whenIdle(600).then(function (capped) {
+          return {drained: drained, fired: window.__timerFired === true, capped: capped,
+            cappedAfterMillis: Math.round(performance.now() - started)};
+        });
+      }, function (error) { return {error: String(error)}; });
+    </script></body></html>`;
+}
+
 async function main({cancellation}={}) {
   const shim = fs.readFileSync(SHIM_PATH, 'utf8');
   const jquery = fs.readFileSync(JQUERY_PATH, 'utf8');
@@ -281,6 +311,11 @@ async function main({cancellation}={}) {
     if (request.url === '/signature') {
       response.writeHead(200, { 'Content-Type': 'text/html' });
       response.end(signaturePage());
+      return;
+    }
+    if (request.url === '/replaced-clock') {
+      response.writeHead(200, { 'Content-Type': 'text/html' });
+      response.end(replacedClockPage());
       return;
     }
     if (request.url === '/aliases-no-preload' || request.url === '/aliases-with-preload') {
@@ -398,6 +433,21 @@ async function main({cancellation}={}) {
       failures.push(`async jSignature compatibility: ${error.message}`);
     }
 
+    // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- base is this script's own loopback fixture server bound to 127.0.0.1 on an ephemeral port and every path segment is a string literal
+    await tab.goto(`${base}/replaced-clock`);
+    cancellation?.throwIfCancelled();
+    const clock = await tab.evaluate('window.__clockResult');
+    cancellation?.throwIfCancelled();
+    try {
+      assert(clock && !clock.error, `whenIdle rejected once the form replaced Date.now: ${clock && clock.error}`);
+      assert(clock.drained === true && clock.fired === true,
+        `whenIdle did not wait for the form's string timer: ${JSON.stringify(clock)}`);
+      assert(clock.capped === false && clock.cappedAfterMillis >= 500 && clock.cappedAfterMillis < 2500,
+        `whenIdle lost its deadline under a replaced Date.now: ${JSON.stringify(clock)}`);
+    } catch (error) {
+      failures.push(`replaced Date.now: ${error.message}`);
+    }
+
     for (const preloaded of [false, true]) {
       const label = preloaded ? 'with preloaded jQuery' : 'without preloaded jQuery';
       await tab.goto(`${base}/aliases-${preloaded ? 'with' : 'no'}-preload`);
@@ -428,7 +478,8 @@ async function main({cancellation}={}) {
   }
   console.log('PASS eForm runtime compatibility: synchronous delivery, aligned arrays, '
     + 'visible missing-payload failure, bundled synchronous/async jSignature empty base30 handling, '
-    + 'and immediate jQuery aliases after replacement.');
+    + 'immediate jQuery aliases after replacement, and a timer-drain deadline that survives a '
+    + 'form replacing Date.now.');
 }
 
 legacyHarness.runLegacyCheck('eform-runtime-compat',async context=>{
