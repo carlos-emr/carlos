@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a3eb8e1f5586c440ff72b4107859922da3ae1de7"
+  },
+  "evidenceSha256": "dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94"
+}

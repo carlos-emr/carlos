@@ -782,3 +782,50 @@ source and all of their instructions and branches, so its floor stays at 100%
 and is now bound to the new blob. No other floor changed and no waiver was
 added. This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/3cdece52624cd53b3c496e84a8c1b9e542cd8807b95736ad423a78dccc5cbd54.json)
+
+## 2026.08.0 second pre-release review coverage
+
+The measurement at `ff91903bac` covers the 47 Java sources changed by PR #7019,
+which fixes the issues from the second 2026.08.0 pre-release review (#6910,
+#6911, #6915, #6916, #6925, #6935, #6946, #7011 and the related umbrella
+issues), after its review and SonarCloud changes. Thirty-two of them had no
+floor, and 15 had floors bound to earlier source blobs. One local JDK 25 Maven
+run with JaCoCo 0.8.16 ran the complete Java suite on classes compiled from that
+commit's tree. In that run the private CDS export document directory was named
+below `/tmp`, which the document-storage rule refuses because `/tmp` is writable
+by everyone, and one schedule test timed out on an H2 lock. Those 11 classes
+were run again alone, from the same classes, with the directory under `/root`
+and JaCoCo appending to the same data, and passed. With their reports in place,
+the complete suite ran 51,714 cases, with no failures or errors and 553 skips,
+496 of them in the `*MariaDb*` test classes, which need a MariaDB server this
+run did not provide.
+
+That run left lines this PR wrote in five sources unexecuted. Tests for them were
+added in `66911e22ed` and `e29fd9d6be` (test sources only). The six test classes
+those commits add or change were then run against the same production classes,
+appending to the same execution data: 107 cases with no failures, errors or
+skips, recorded as an additional test run in the evidence. Against the fixed
+comparison base, the 47 sources have 1,244 changed executable lines, and the
+combined run executed 1,189 of them (95.58%).
+
+Of the 55 lines not executed, 53 were written by earlier merged PRs in the same
+comparison. Most are native MariaDB reads and writes in `DxresearchDAOImpl`,
+`Hl7TextInfoDaoImpl` and `PatientLabRoutingDaoImpl` (the CDS export reads and a
+`LOW_PRIORITY` update), which the H2 lane does not reach. The other two are the
+`catch` block in `TeleplanAPI` that lets the legacy uploads call the shared
+request method: that method throws its not-sent exception only when asked to, and
+those uploads never ask, so the block cannot run. Every other line this PR wrote
+in the 47 sources was executed.
+
+This measurement has no zero line floor. The importer gave the 32 sources their
+first floors. It raised `ManageTeleplan2Action` (lines and instructions),
+`InboxResultsDaoImpl` (instructions and branches), `Contact2Action` (lines and
+instructions), `AddEForm2Action` (branches), `EctDisplayHRM2Action` (lines and
+instructions) and `LabPDFCreator` (all three). It kept earlier floors that
+exceed this run: `ManageTeleplan2Action` (branches), `CaseManagementEntry2Action`,
+`AddEditDocument2Action` and `RxRePrescribe2Action` (instructions and branches),
+`PreventionManagerImpl` (branches), and `Hl7TextInfoDaoImpl` and
+`PatientLabRoutingDaoImpl` (all three). The kept floors still have to be met by
+the release-lane union, whose native lanes run the MariaDB reads above. No waiver
+was added. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94.json)
