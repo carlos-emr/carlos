@@ -144,7 +144,7 @@ public class PortalBookingChoiceService {
                 }
                 return new Result(Outcome.UNAVAILABLE, offer);
             }
-            Appointment appointment = appointmentFor(offer, start, now);
+            Appointment appointment = appointmentFor(offer, start, now, settings);
             appointments.persist(appointment);
             offer.setStatus(PortalBookingOffer.BOOKED);
             offer.setChoiceId(choice.choiceId());
@@ -234,7 +234,22 @@ public class PortalBookingChoiceService {
         LogAction.addLogSynchronous(row);
     }
 
-    private Appointment appointmentFor(PortalBookingOffer offer, ZonedDateTime start, ZonedDateTime now) {
+    /**
+     * How staff are told the visit is not in person: the mode the patient was offered, which is the
+     * appointment's only trace of a phone or video visit. An offer made before the mode was stored has
+     * the clinic's default.
+     */
+    static String visitModeNote(PortalBookingOffer offer, PortalBookingSettings settings) {
+        String mode = offer.getVisitMode() != null ? offer.getVisitMode() : settings.visitMode();
+        return "Visit mode: " + switch (mode) {
+            case "phone" -> "phone";
+            case "video" -> "video";
+            default -> "in person";
+        };
+    }
+
+    private Appointment appointmentFor(PortalBookingOffer offer, ZonedDateTime start, ZonedDateTime now,
+            PortalBookingSettings settings) {
         Appointment appointment = new Appointment();
         appointment.setProviderNo(offer.getProviderNo());
         appointment.setAppointmentDate(Date.from(start.toLocalDate().atStartOfDay(start.getZone()).toInstant()));
@@ -248,7 +263,7 @@ public class PortalBookingChoiceService {
         appointment.setName(characters > MAX_APPOINTMENT_NAME
                 ? name.substring(0, name.offsetByCodePoints(0, MAX_APPOINTMENT_NAME)) : name);
         appointment.setReason(REASON);
-        appointment.setNotes("");
+        appointment.setNotes(visitModeNote(offer, settings));
         appointment.setStatus(NEW_APPOINTMENT_STATUS);
         appointment.setBookingSource(Appointment.BookingSource.PORTAL);
         appointment.setCreator(Provider.SYSTEM_PROVIDER_NO);

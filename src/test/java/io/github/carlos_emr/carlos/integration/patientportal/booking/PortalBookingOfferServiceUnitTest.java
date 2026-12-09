@@ -53,7 +53,7 @@ class PortalBookingOfferServiceUnitTest {
     private static final ZoneId ZONE = ZoneId.of("America/Toronto");
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-08T16:00:00Z"), ZONE);
     private static final PortalBookingSettings SETTINGS = new PortalBookingSettings(
-            Set.of('B'), 24, "phone", "main", false, 60);
+            Set.of('B'), 24, "phone", "main", true, 60);
     private static final LocalDate FROM = LocalDate.of(2026, 10, 19);
 
     private final PortalBookingOfferDao offers = mock(PortalBookingOfferDao.class);
@@ -80,6 +80,69 @@ class PortalBookingOfferServiceUnitTest {
         assertThatThrownBy(() -> service.offer("operation-1", 123, "102", FROM, FROM, 4, "999998", SETTINGS))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(loader, never()).load(any(), any(), any(), anyInt(), anySet(), any(), any());
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.Provider provider(String number, String status,
+            String last, String first) {
+        io.github.carlos_emr.carlos.commn.model.Provider provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo(number);
+        provider.setStatus(status);
+        provider.setLastName(last);
+        provider.setFirstName(first);
+        return provider;
+    }
+
+    @Test
+    void shouldListOnlyProvidersWithOpenTime_byNameForTheDialog() {
+        when(providers.getActiveProviders(true)).thenReturn(List.of(
+                provider("102", "1", "Zeta", "Zoe"),
+                provider("101", "1", "Alpha", "Ann"),
+                provider("103", "1", "Beta", "Bo")));
+        // One bulk question for every candidate (not one per provider): 102, 101 and 103 asked together.
+        when(loader.providersWithOpenTime(eq(List.of("102", "101", "103")), eq(FROM), eq(FROM.plusDays(13)),
+                eq(SETTINGS), any())).thenReturn(Set.of("101", "102"));
+        assertThat(service.offerableProviders(FROM, FROM.plusDays(13), SETTINGS))
+                .containsExactly(new PortalBookingOfferService.OfferableProvider("101", "Alpha, Ann"),
+                        new PortalBookingOfferService.OfferableProvider("102", "Zeta, Zoe"));
+    }
+
+    @Test
+    void shouldLeaveOutAnInactiveProviderOrANumberTheActionWouldRefuse() {
+        when(providers.getActiveProviders(true)).thenReturn(List.of(
+                provider("101", "0", "Gone", "Gail"),
+                provider("1234567", "1", "Toolong", "Tia"),
+                provider("1 2", "1", "Spaced", "Sam"),
+                provider(null, "1", "Nameless", "Nan")));
+        when(loader.providersWithOpenTime(any(), any(), any(), any(), any()))
+                .thenReturn(Set.of("101", "1234567", "1 2"));
+        assertThat(service.offerableProviders(FROM, FROM.plusDays(13), SETTINGS)).isEmpty();
+        // None of them is a candidate, so none is asked about.
+        verify(loader).providersWithOpenTime(eq(List.of()), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAskOnceForAllProviders_whenTheCalendarIsMostlyEmpty() {
+        // 50 active providers, none with a schedule in the window: one question, not fifty.
+        List<io.github.carlos_emr.carlos.commn.model.Provider> fifty = new ArrayList<>();
+        for (int number = 100; number < 150; number++) {
+            fifty.add(provider(String.valueOf(number), "1", "Provider" + number, "Fake"));
+        }
+        when(providers.getActiveProviders(true)).thenReturn(fifty);
+        when(loader.providersWithOpenTime(any(), any(), any(), any(), any())).thenReturn(Set.of());
+        assertThat(service.offerableProviders(FROM, FROM.plusDays(91), SETTINGS)).isEmpty();
+        verify(loader, org.mockito.Mockito.times(1)).providersWithOpenTime(any(), any(), any(), any(), any());
+        verify(loader, never()).hasOpenTime(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldShowTheNumberWhenAProviderHasNoName_andReadNothingWhenNoCodesAreChosen() {
+        when(providers.getActiveProviders(true)).thenReturn(List.of(provider("101", "1", " ", null)));
+        when(loader.providersWithOpenTime(any(), any(), any(), any(), any())).thenReturn(Set.of("101"));
+        assertThat(service.offerableProviders(FROM, FROM, SETTINGS)).extracting(
+                PortalBookingOfferService.OfferableProvider::name).containsExactly("101");
+        PortalBookingSettings none = new PortalBookingSettings(Set.of(), 24, "phone", "main", false, 60);
+        assertThat(service.offerableProviders(FROM, FROM, none)).isEmpty();
+        verify(providers, org.mockito.Mockito.times(1)).getActiveProviders(true);
     }
 
     @Test
@@ -180,6 +243,94 @@ class PortalBookingOfferServiceUnitTest {
             assertThat(offer.getOfferedBy()).isEqualTo("-1");
         });
         verify(providers, never()).getProvider(any());
+    }
+
+    /** Phone is the clinic default; video and in person are also enabled for a request. */
+    private static final PortalBookingSettings SEVERAL_MODES = new PortalBookingSettings(
+            Set.of('B'), 24, "phone", "main", true, 60, List.of("video", "in_person"));
+
+    @Test
+    void shouldStoreTheChosenVisitModeWithEachOffer_andShowIt() {
+        when(offers.findByOperation("operation-1")).thenReturn(List.of());
+        when(loader.load(eq("101"), eq(FROM), eq(FROM.plusDays(13)), eq(4), anySet(), eq(SEVERAL_MODES), any()))
+                .thenReturn(List.of(time(19, 9), time(20, 14)));
+        var slots = service.offer("operation-1", 123, "101", FROM, FROM.plusDays(13), 4, "999998", SEVERAL_MODES,
+                "video");
+        // The clinic default is phone; these times are offered as video, and say so.
+        assertThat(slots).extracting(slot -> slot.visitMode()).containsExactly("video", "video");
+        ArgumentCaptor<PortalBookingOffer> saved = ArgumentCaptor.forClass(PortalBookingOffer.class);
+        verify(offers, org.mockito.Mockito.times(2)).persist(saved.capture());
+        assertThat(saved.getAllValues()).extracting(PortalBookingOffer::getVisitMode)
+                .containsExactly("video", "video");
+    }
+
+    @Test
+    void shouldStoreTheClinicDefaultMode_whenNoneIsChosen_soALaterChangeOfTheDefaultCannotMoveIt() {
+        when(offers.findByOperation("operation-1")).thenReturn(List.of());
+        when(loader.load(eq("101"), eq(FROM), eq(FROM.plusDays(13)), eq(4), anySet(), eq(SEVERAL_MODES), any()))
+                .thenReturn(List.of(time(19, 9)));
+        var slots = service.offer("operation-1", 123, "101", FROM, FROM.plusDays(13), 4, "999998", SEVERAL_MODES);
+        ArgumentCaptor<PortalBookingOffer> saved = ArgumentCaptor.forClass(PortalBookingOffer.class);
+        verify(offers).persist(saved.capture());
+        assertThat(saved.getValue().getVisitMode()).isEqualTo("phone");
+        assertThat(slots).extracting(slot -> slot.visitMode()).containsExactly("phone");
+    }
+
+    @Test
+    void shouldRefuseAVisitMode_theClinicHasNotEnabled() {
+        when(offers.findByOperation("operation-1")).thenReturn(List.of());
+        // SETTINGS enables only its default, phone.
+        assertThatThrownBy(() -> service.offer("operation-1", 123, "101", FROM, FROM, 4, "999998", SETTINGS, "video"))
+                .isInstanceOf(PortalOfferRefusedException.class);
+        assertThatThrownBy(() -> service.offer("operation-1", 123, "101", FROM, FROM, 4, "999998", SEVERAL_MODES,
+                "teleport")).isInstanceOf(PortalOfferRefusedException.class);
+        verify(loader, never()).load(any(), any(), any(), anyInt(), anySet(), any(), any());
+        verify(offers, never()).persist(any());
+    }
+
+    @Test
+    void shouldShowAStoredOffersOwnMode_whenTheOperationIsRetried() {
+        PortalBookingOffer video = stored("slot-a", 123, 19, 9);
+        video.setVisitMode("video");
+        PortalBookingOffer older = stored("slot-b", 123, 20, 9);
+        when(offers.findByOperation("operation-1")).thenReturn(List.of(video, older));
+        // A retry ignores the mode it is given; each offer keeps its own, and an offer with none
+        // (made before the column) has the clinic's default.
+        var slots = service.offer("operation-1", 123, "101", FROM, FROM.plusDays(13), 4, "999998", SEVERAL_MODES,
+                "in_person");
+        assertThat(slots).extracting(slot -> slot.visitMode()).containsExactly("video", "phone");
+        verify(offers, never()).persist(any());
+    }
+
+    @Test
+    void shouldKeepTheRefusedTimesMode_whenOfferingReplacements() {
+        PortalBookingOffer refused = stored("slot-a", 123, 19, 9);
+        refused.setVisitMode("video");
+        when(offers.findReplacements("operation-1", 11)).thenReturn(List.of());
+        when(offers.findOpenForOperation(eq("operation-1"), any())).thenReturn(List.of());
+        when(loader.load(eq("101"), any(), any(), eq(3), anySet(), eq(SEVERAL_MODES), any()))
+                .thenReturn(List.of(time(20, 9), time(20, 14)));
+        var replacements = service.replacementsFor(refused, 7, 11, SEVERAL_MODES);
+        // The clinic default is phone; the refused time was video, and so are its replacements.
+        assertThat(replacements).extracting(slot -> slot.visitMode()).containsExactly("video", "video");
+        ArgumentCaptor<PortalBookingOffer> saved = ArgumentCaptor.forClass(PortalBookingOffer.class);
+        verify(offers, org.mockito.Mockito.times(2)).persist(saved.capture());
+        assertThat(saved.getAllValues()).extracting(PortalBookingOffer::getVisitMode)
+                .containsExactly("video", "video");
+    }
+
+    @Test
+    void shouldGiveReplacementsTheClinicDefault_whenTheRefusedTimeHasNoMode() {
+        PortalBookingOffer refused = stored("slot-a", 123, 19, 9);
+        when(offers.findReplacements("operation-1", 11)).thenReturn(List.of());
+        when(offers.findOpenForOperation(eq("operation-1"), any())).thenReturn(List.of());
+        when(loader.load(eq("101"), any(), any(), eq(3), anySet(), eq(SEVERAL_MODES), any()))
+                .thenReturn(List.of(time(20, 9)));
+        var replacements = service.replacementsFor(refused, 7, 11, SEVERAL_MODES);
+        ArgumentCaptor<PortalBookingOffer> saved = ArgumentCaptor.forClass(PortalBookingOffer.class);
+        verify(offers).persist(saved.capture());
+        assertThat(saved.getValue().getVisitMode()).isNull();
+        assertThat(replacements).extracting(slot -> slot.visitMode()).containsExactly("phone");
     }
 
     @Test

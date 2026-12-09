@@ -36,12 +36,15 @@ import java.time.ZonedDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Date;
 import java.util.Deque;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
@@ -88,14 +91,23 @@ public class PortalOfferedSlotLoader {
         }
         LocalDate last = to.isAfter(from.plusDays(MAX_WINDOW_DAYS)) ? from.plusDays(MAX_WINDOW_DAYS) : to;
         ZonedDateTime earliest = now.plusHours(settings.leadHours());
+        Optional<Set<LocalDate>> scheduled = scheduledDaysOf(providerNo, from, last);
         List<Deque<OpenTime>> days = new ArrayList<>();
         for (LocalDate day = from; !day.isAfter(last); day = day.plusDays(1)) {
+            if (scheduled.isPresent() && !scheduled.get().contains(day)) {
+                continue;
+            }
             List<OpenTime> open = openTimes(providerNo, day, settings.offerableCodes(), now.getZone()).stream()
                     .filter(time -> !time.start().isBefore(earliest))
                     .filter(time -> exclude.stream().noneMatch(taken -> taken.isEqual(time.start())))
                     .toList();
             if (!open.isEmpty()) {
                 days.add(alternatingHalves(open));
+                // The spread below takes one time from each day in turn, so once there are as many
+                // days as times wanted, no later day can change the result: stop reading.
+                if (days.size() >= count) {
+                    break;
+                }
             }
         }
         // Round-robin across days, so the patient sees a spread rather than one busy morning.
@@ -114,6 +126,49 @@ public class PortalOfferedSlotLoader {
     }
 
     /**
+     * Whether the provider has at least one time {@link #load} could offer between {@code from} and
+     * {@code to}. It stops at the first day with one, so the staff dialog can list the providers who
+     * have bookable time without reading every day of every provider's window.
+     */
+    public boolean hasOpenTime(String providerNo, LocalDate from, LocalDate to,
+            PortalBookingSettings settings, ZonedDateTime now) {
+        return providersWithOpenTime(List.of(providerNo), from, to, settings, now).contains(providerNo);
+    }
+
+    /**
+     * Which of {@code providerNos} have at least one time {@link #load} could offer between
+     * {@code from} and {@code to}, for the staff dialog's provider list. The days on which any of
+     * them is scheduled come from ONE query for the whole list, and only those days are read, each
+     * provider stopping at its first day with a time. A mostly empty calendar of many providers
+     * therefore costs one query plus the few days that exist, not a read of every day of the window
+     * for every provider (50 providers by 92 days was 4,600 day reads, each two lookups).
+     */
+    public Set<String> providersWithOpenTime(Collection<String> providerNos, LocalDate from, LocalDate to,
+            PortalBookingSettings settings, ZonedDateTime now) {
+        if (providerNos.isEmpty() || settings.offerableCodes().isEmpty() || to.isBefore(from)) {
+            return Set.of();
+        }
+        LocalDate last = to.isAfter(from.plusDays(MAX_WINDOW_DAYS)) ? from.plusDays(MAX_WINDOW_DAYS) : to;
+        ZonedDateTime earliest = now.plusHours(settings.leadHours());
+        Optional<Map<String, Set<LocalDate>>> scheduled = scheduledDays(providerNos, from, last);
+        Set<String> open = new LinkedHashSet<>();
+        for (String providerNo : providerNos) {
+            Optional<Set<LocalDate>> days = scheduled.map(map -> map.getOrDefault(providerNo, Set.of()));
+            for (LocalDate day = from; !day.isAfter(last); day = day.plusDays(1)) {
+                if (days.isPresent() && !days.get().contains(day)) {
+                    continue;
+                }
+                if (openTimes(providerNo, day, settings.offerableCodes(), now.getZone()).stream()
+                        .anyMatch(time -> !time.start().isBefore(earliest))) {
+                    open.add(providerNo);
+                    break;
+                }
+            }
+        }
+        return open;
+    }
+
+    /**
      * True when the time is still bookable: on a bookable code for its whole length, free, and not
      * started. The lead time applies only when offering; a patient may still pick an offered time
      * inside it.
@@ -125,6 +180,21 @@ public class PortalOfferedSlotLoader {
         }
         return openTimes(providerNo, start.toLocalDate(), settings.offerableCodes(), start.getZone()).stream()
                 .anyMatch(time -> time.start().isEqual(start) && time.durationMinutes() == durationMinutes);
+    }
+
+    /**
+     * The days in the window on which each provider has an active schedule row, in one query. Empty
+     * (the caller reads every day) when they cannot be listed.
+     */
+    private Optional<Map<String, Set<LocalDate>>> scheduledDays(Collection<String> providerNos, LocalDate from,
+            LocalDate to) {
+        return scheduleManager.getScheduledDays(providerNos, from, to);
+    }
+
+    /** One provider's scheduled days: {@link #scheduledDays(Collection, LocalDate, LocalDate)} for one. */
+    private Optional<Set<LocalDate>> scheduledDaysOf(String providerNo, LocalDate from, LocalDate to) {
+        return scheduledDays(List.of(providerNo), from, to)
+                .map(map -> map.getOrDefault(providerNo, Set.<LocalDate>of()));
     }
 
     private List<OpenTime> openTimes(String providerNo, LocalDate day, Set<Character> codes, ZoneId zone) {

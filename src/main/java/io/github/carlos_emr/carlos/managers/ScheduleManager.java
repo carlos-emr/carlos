@@ -32,9 +32,14 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import java.time.LocalDate;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -60,6 +65,19 @@ public interface ScheduleManager {
      *
      */
     public DayWorkSchedule getDayWorkSchedule(String providerNo, Calendar date);
+
+    /**
+     * The days from {@code from} to {@code to} (inclusive) on which each provider has an active
+     * schedule row, for all the providers in ONE query. A provider or day not in the result has no
+     * schedule to read, so {@link #getDayWorkSchedule} need not be asked for it. It is a superset: a
+     * listed day can still have no usable schedule (its template is gone), which
+     * {@code getDayWorkSchedule} says.
+     *
+     * @return empty when the days cannot be listed (the caller then reads every day); otherwise a map
+     *     that has no entry for a provider with no scheduled day
+     */
+    public Optional<Map<String, Set<LocalDate>>> getScheduledDays(Collection<String> providerNos, LocalDate from,
+            LocalDate to);
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date);
 

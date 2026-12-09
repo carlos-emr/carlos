@@ -144,3 +144,4 @@ common/V1.0.59.60__widen_bpmh_note.sql forward-merge
 common/V1.0.59.61__widen_prescription_method.sql forward-merge
 common/V1.0.59.62__queue_lab_measurement_filing.sql forward-merge
 on/V1.0.84__dhdr_integration.sql
+common/V1.0.85__portal_booking_offer_visit_mode.sql

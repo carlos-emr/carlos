@@ -120,6 +120,7 @@ migration/
            V1.0.80__email_front_desk_default.sql
            V1.0.81__appointment_location_list.sql  # appointment Location List (#3982)
            V1.0.82__hide_consent_live_demographic_projection.sql
+           V1.0.85__portal_booking_offer_visit_mode.sql  # portal offered-time visit mode (#3850), was V1.0.83
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -144,9 +145,9 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.84` (`on/V1.0.84`,
-above `common/V1.0.82`), so the next free number for ANY location — shared or province — is
-`V1.0.85`. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
+`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.85` (`common/V1.0.85`,
+above `on/V1.0.84`), so the next free number for ANY location — shared or province — is
+`V1.0.86`. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
 this line reached `V1.0.78`; they must be renumbered above the high-water mark when they merge.
 
 `release/2026.08` and this line allocated versions independently. The 2026.08.0-alpha19 forward merge
@@ -180,7 +181,7 @@ renumbered or not merged. Apply the present migrations in version order;
 do not enable `outOfOrder` to fill gaps. The version line is global:
 the shared `common/` line is in EVERY database's path, and on an **already-migrated database**
 Flyway (no `outOfOrder`) never applies a new migration numbered below the highest it has already
-run — `V1.0.82` on BC and `V1.0.84` on Ontario. A hypothetical new `bc/V1.0.11` would
+run — `V1.0.85` on both provinces. A hypothetical new `bc/V1.0.11` would
 apply fine on a fresh install (version order places it before `common/V1.0.81`) but would silently
 never run on existing BC databases and would fail `flyway validate` there — so never number a new
 migration at or below the global high-water mark, even if that number was only ever used under the
