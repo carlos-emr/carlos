@@ -1202,3 +1202,16 @@ branches. `DocumentUploadServlet` has 93.62% of lines.
 its floor is no longer zero. This measurement does not qualify the release
 coverage.
 [Measured evidence](../../scripts/coverage/evidence/72e213c8e68087792647877bdb483bfdf6a788e2cb26a53546f10be9a454e3d3.json)
+
+SonarCloud then failed the release/2026.08 quality gate on `b86cb9dda9a`
+with Security Rating D on new code. The cause was a single vulnerability,
+`java:S5443`, in `DocumentUploadServlet.spool`: the uploaded Ministry
+file was spooled with `Files.createTempFile` in the default temp
+directory. `c194a5025ca` takes the spool from
+`PathValidationUtils.createSecureTempFile`, which is owner-only on POSIX.
+`1c44a97025d` tests the spool's failure path. The source was measured at
+`1c44a97025d` in a focused run of 35 cases, with no failures, errors or
+skips. Lines (97.87%) and instructions (98.09%) are above the floors kept
+for it, and branches meet theirs. This measurement does not qualify the
+release coverage.
+[Measured evidence](../../scripts/coverage/evidence/1aa81c69397a7515465b8c57d94507a88560fea6470f9302e3c10955655985fd.json)

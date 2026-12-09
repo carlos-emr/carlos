@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ef4ba62023ca2d2dccc9e627a85309b198adb20a",
+  "comparisonSha256": "fd9c9d48fe2034cc738876def4ff55b8bdfb102a8ed98777750584af6674d18f",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "1c44a97025dd9d4ba555b3262649cae197ced9b2",
+  "baselineSourceTree": "ef4ba62023ca2d2dccc9e627a85309b198adb20a",
+  "baselineReportSha256": "3daed7468c98d49e9a1df39234a9bc5a77a6bf569cda1628c23dbb85ba086dca",
+  "baselineLane": "Focused run, not a complete release lane: the one Java source that commit c194a5025ca changed, DocumentUploadServlet, measured with the test 1c44a97025d added. SonarCloud failed the release/2026.08 quality gate on b86cb9dda9a (Security Rating D on new code) from java:S5443 on its spool method, which created the upload's spool file with Files.createTempFile in the default temp directory; the spool now comes from PathValidationUtils.createSecureTempFile (owner-only, 0600, on POSIX). Measured on commit 1c44a97025d, run locally and not in CI. Production and test classes were compiled from 1c44a97025d after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming DocumentUploadServletUnitTest, DocumentMgtUploadServletRetirementUnitTest and JspOutputEncodingPolicyUnitTest (OpenJDK 25 and Maven 3.9.11 on Ubuntu 24.04): 35 cases in the Surefire reports, no failures, errors or skips. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). The run executed the changed spool line and its failure path: new unit tests check the spool comes from the owner-only helper and is deleted once the upload is stored, and that it is deleted and the import flagged when the upload cannot be read. Only this source is recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 35,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "64790629054d4a8513c06b9ab640cc4cc4d586406b27050740a947fcdf2c08b7",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "1c44a97025dd9d4ba555b3262649cae197ced9b2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/DocumentUploadServlet.java": {
+      "lines": 97.87234042553192,
+      "instructions": 98.09264305177112,
+      "branches": 86.36363636363636,
+      "sourceBlob": "0b5227212ed56ad09fcae66589953dd030d67e7d"
+    }
+  }
+}
