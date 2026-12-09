@@ -278,7 +278,8 @@ public class BillingOnPayments2Action extends ActionSupport {
         request.setAttribute("paymentTypeList", paymentTypes);
 
         request.setAttribute("paymentsViewModel",
-                buildPaymentsViewModel(billingNo, itemDataList, paymentLists, total, balance, errors));
+                buildPaymentsViewModel(billingNo, itemDataList, paymentLists, unlistedPaid(ledger),
+                        total, balance, errors));
         request.setAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.BILLING_ON_PAYMENT, String.valueOf(billingNo)));
 
@@ -306,6 +307,27 @@ public class BillingOnPayments2Action extends ActionSupport {
             Integer billingNo,
             List<BillingClaimItemDto> itemDataList,
             List<BillingPaymentLedger.Entry> paymentLists,
+            BigDecimal total,
+            BigDecimal balance,
+            List<String> errors) {
+        return buildPaymentsViewModel(billingNo, itemDataList, paymentLists, BigDecimal.ZERO,
+                total, balance, errors);
+    }
+
+    /**
+     * {@link #buildPaymentsViewModel(Integer, List, List, BigDecimal, BigDecimal, List)} for an
+     * invoice whose ledger could not confirm some OSCAR 19 amounts.
+     *
+     * @param unlistedPaid what the payments listed with no amount add up to, as the page
+     *                     balance counts it ({@link #unlistedPaid}); zero when every amount is
+     *                     listed. The running balance takes it off at the last of those
+     *                     payments, so the last row agrees with the page balance.
+     */
+    public BillingOnThirdPartyPaymentsViewModel buildPaymentsViewModel(
+            Integer billingNo,
+            List<BillingClaimItemDto> itemDataList,
+            List<BillingPaymentLedger.Entry> paymentLists,
+            BigDecimal unlistedPaid,
             BigDecimal total,
             BigDecimal balance,
             List<String> errors) {
@@ -353,10 +375,28 @@ public class BillingOnPayments2Action extends ActionSupport {
         if (paymentLists != null && !paymentLists.isEmpty() && headerTotal == null) {
             headerTotal = paymentLists.get(0).payment().getBillingONCheader1().getTotal();
         }
+        // An OSCAR 19 payment carries its linked amount when the ledger confirmed it, and none
+        // otherwise (a confirmed linked amount is never zero).
+        boolean amountsUnconfirmed = paymentLists != null && paymentLists.stream()
+                .anyMatch(e -> e.recordedByOscar19() && e.paid().signum() == 0 && e.refund().signum() == 0);
+        int lastUnlisted = -1;
+        if (amountsUnconfirmed && unlistedPaid != null && unlistedPaid.signum() != 0) {
+            for (int i = 0; i < paymentLists.size(); i++) {
+                if (paymentLists.get(i).recordedByOscar19()) {
+                    lastUnlisted = i;
+                }
+            }
+        }
         if (paymentLists != null) {
-            for (BillingPaymentLedger.Entry entry : paymentLists) {
+            for (int i = 0; i < paymentLists.size(); i++) {
+                BillingPaymentLedger.Entry entry = paymentLists.get(i);
                 BillingONPayment pmt = entry.payment();
                 sumOfPay = sumOfPay.add(entry.paid());
+                if (i == lastUnlisted) {
+                    // The unconfirmed payments are all in by now; which of them carries what is
+                    // not known, so the rows before this one leave them out.
+                    sumOfPay = sumOfPay.add(unlistedPaid);
+                }
                 sumOfDiscount = sumOfDiscount.add(entry.discount());
                 sumOfCredit = sumOfCredit.add(entry.credit());
                 BigDecimal rowBalance = headerTotal == null
@@ -401,7 +441,20 @@ public class BillingOnPayments2Action extends ActionSupport {
                 .totalDisplay(totalDisplay)
                 .balanceDisplay(balanceDisplay)
                 .errors(errors == null ? java.util.Collections.emptyList() : errors)
+                .amountsUnconfirmed(amountsUnconfirmed)
                 .build();
+    }
+
+    /**
+     * What the payments listed with no amount add up to, as the page balance counts them:
+     * {@link BillingPaymentLedger#paid()} less the listed payments. Zero when the ledger
+     * confirmed every amount.
+     */
+    static BigDecimal unlistedPaid(BillingPaymentLedger ledger) {
+        BigDecimal listed = ledger.entries().stream()
+                .map(BillingPaymentLedger.Entry::paid)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return ledger.paid().subtract(listed);
     }
 
     /**

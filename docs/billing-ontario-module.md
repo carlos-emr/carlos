@@ -513,6 +513,22 @@ them when changing the code around them.
     invoice's value. Billing History's settle date
     (`BillingOnClaimLoader.getBill`/`getBillWithSorting`) is the `payDate` row
     `getClaimExtItem` returns.
+  - The refunds to date that a new refund is added to (the payments window, the
+    correction page's payment and the third-party-to-Ministry reversal) and that the
+    third-party invoice shows come from `BillingOnRefundTotalResolver`: the
+    invoice-level `refund` row when there is one, otherwise the ledger's `refunds()`
+    when it confirms the linked amounts (OSCAR 19 linked one `refund` row to each
+    correction-page refund, so the newest linked row is only the last refund), and
+    otherwise the newest linked row, which OSCAR 19 had rewritten with the running
+    total. Read it before recording the payment and moving the header's `paid`.
+    OSCAR 19 never linked `discount` or `credit` rows to a correction-page payment
+    (`addPaymentItems` linked `provider_no`, `payDate`, `payment`/`refund` and
+    `payMethod`), and it wrote those keys by rewriting every row with the running
+    total, so `getAccountVal` already reads them right.
+  - When the ledger cannot confirm some OSCAR 19 amounts, the payments list shows
+    those payments with no amount, takes what they add up to off the running
+    balance at the last of them, so the last row matches the page balance, and says
+    so under the list.
   - The eForm database fields `payment_total`, `refund_total` and `balance_owing`
     (`apconfig.xml`) take the newest invoice-level row of each key when there is
     one, and otherwise sum the active rows, as before for OSCAR 19 invoices.

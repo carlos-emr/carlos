@@ -565,6 +565,10 @@ public class BillingCorrectionService {
      */
     private void createPaymentAndMergeHeader(BillingONCHeader1 bCh1, Locale locale, String payType,
             BigDecimal paidAmt, String payMethod, String providerNo) {
+        // Read before createPayment moves the header's paid (see BillingOnRefundTotalResolver).
+        BigDecimal refundsBefore = BillingONPayment.REFUND.equals(payType)
+                ? BillingOnRefundTotalResolver.resolve(bCh1.getId(), bCh1, billExtDao, bPaymentDao)
+                : null;
         bPaymentDao.createPayment(bCh1, locale, payType, paidAmt, payMethod, providerNo);
         bCh1Dao.merge(bCh1);
 
@@ -573,8 +577,8 @@ public class BillingCorrectionService {
                 bCh1.getPaid().toPlainString(), now, '1');
         billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_PAY_DATE,
                 DateUtils.formatDateTime(now, locale), now, '1');
-        if (BillingONPayment.REFUND.equals(payType)) {
-            BigDecimal refunds = billExtDao.getAccountVal(bCh1.getId(), BillingONExtDao.KEY_REFUND).add(paidAmt);
+        if (refundsBefore != null) {
+            BigDecimal refunds = refundsBefore.add(paidAmt);
             billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_REFUND,
                     refunds.toPlainString(), now, '1');
         }

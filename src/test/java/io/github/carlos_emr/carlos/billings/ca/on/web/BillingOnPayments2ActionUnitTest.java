@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyPaymentsViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
@@ -35,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingOnItemPaymentDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingOnTransactionDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingOnItemPayment;
@@ -248,6 +250,70 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(model.getItems().get(0).realPaidDisplay()).doesNotContain("--");
         assertThat(model.getItems().get(0).balanceDisplay()).doesNotContain("--");
         assertThat(model.getBalanceDisplay()).doesNotContain("--");
+    }
+
+    @Test
+    void shouldEndRunningBalanceAtPageBalance_whenOscar19AmountsUnconfirmed() {
+        // Two OSCAR 19 payments whose linked rows were rewritten with the running total (70.00
+        // each, adding up to more than the header), then a CARLOS payment of 20.00. Header 90.00.
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setPaid(new BigDecimal("90.00"));
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header, List.of(
+                oscar19Payment(1, "70.00"), oscar19Payment(2, "70.00"), carlosPayment(3, "20.00")));
+        assertThat(ledger.amountsConfirmed()).isFalse();
+        BigDecimal unlisted = BillingOnPayments2Action.unlistedPaid(ledger);
+        assertThat(unlisted).isEqualByComparingTo("70.00");
+
+        BigDecimal total = new BigDecimal("100.00");
+        BigDecimal pageBalance = total.subtract(ledger.paid());
+        BillingOnThirdPartyPaymentsViewModel model = new BillingOnPayments2Action()
+                .buildPaymentsViewModel(42, List.of(), ledger.entries(), unlisted, total, pageBalance, List.of());
+
+        java.text.NumberFormat currency = java.text.NumberFormat.getCurrencyInstance();
+        assertThat(model.getPayments()).extracting(BillingOnThirdPartyPaymentsViewModel.PaymentRow::balanceDisplay)
+                .containsExactly(currency.format(new BigDecimal("100.00")),
+                        currency.format(new BigDecimal("30.00")),
+                        currency.format(new BigDecimal("10.00")));
+        assertThat(model.getPayments().get(2).balanceDisplay()).isEqualTo(model.getBalanceDisplay());
+        assertThat(model.isAmountsUnconfirmed()).isTrue();
+    }
+
+    @Test
+    void shouldNotFlagUnconfirmedAmounts_whenOscar19AmountsConfirmed() {
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setPaid(new BigDecimal("70.00"));
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header, List.of(
+                oscar19Payment(1, "50.00"), carlosPayment(2, "20.00")));
+        assertThat(ledger.amountsConfirmed()).isTrue();
+
+        BillingOnThirdPartyPaymentsViewModel model = new BillingOnPayments2Action()
+                .buildPaymentsViewModel(42, List.of(), ledger.entries(), BillingOnPayments2Action.unlistedPaid(ledger),
+                        new BigDecimal("100.00"), new BigDecimal("30.00"), List.of());
+
+        assertThat(model.isAmountsUnconfirmed()).isFalse();
+        assertThat(model.getPayments().get(1).balanceDisplay()).isEqualTo(model.getBalanceDisplay());
+    }
+
+    private static BillingONPayment oscar19Payment(int id, String amount) {
+        BillingONPayment row = new BillingONPayment();
+        row.setId(id);
+        row.setBillingNo(42);
+        BillingONExt linked = new BillingONExt();
+        linked.setId(500 + id);
+        linked.setBillingNo(42);
+        linked.setPaymentId(id);
+        linked.setKeyVal(BillingONExtDao.KEY_PAYMENT);
+        linked.setValue(amount);
+        row.getBillingONExtItems().add(linked);
+        return row;
+    }
+
+    private static BillingONPayment carlosPayment(int id, String amount) {
+        BillingONPayment row = new BillingONPayment();
+        row.setId(id);
+        row.setBillingNo(42);
+        row.setTotal_payment(new BigDecimal(amount));
+        return row;
     }
 
     @Test

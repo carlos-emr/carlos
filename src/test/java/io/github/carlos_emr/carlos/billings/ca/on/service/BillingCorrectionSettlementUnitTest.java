@@ -224,4 +224,42 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         assertThat(collected.getAllValues()).containsExactly(new BigDecimal("30.00"));
         verify(payments, never()).persist(any(BillingONPayment.class));
     }
+
+    @Test
+    void shouldCarryForwardEveryOscar19Refund_whenThirdPartyInvoiceIsReversedToMinistry() {
+        // OSCAR 19 correction page: 50.00 paid, then refunds of 5.00 and 15.00, each a zero-total
+        // payment with its amount on a linked row and no invoice-level refund row. Header 30.00.
+        bill.setPayProgram("PAT");
+        bill.setPaid(new BigDecimal("30.00"));
+        request.setParameter("oldStatus", "thirdParty");
+        request.setParameter("status", "O");
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(
+                oscar19(7, BillingONExtDao.KEY_PAYMENT, "50.00"),
+                oscar19(8, BillingONExtDao.KEY_REFUND, "5.00"),
+                oscar19(9, BillingONExtDao.KEY_REFUND, "15.00")));
+        // The newest linked row: the last refund alone.
+        when(extensions.getAccountVal(42, BillingONExtDao.KEY_REFUND)).thenReturn(new BigDecimal("15.00"));
+
+        service.updateInvoice(operator, request);
+
+        verify(payments).createPayment(eq(bill), any(), eq(BillingONPayment.REFUND), eq(new BigDecimal("30.00")),
+                eq(""), eq("999998"));
+        // 5.00 + 15.00 already refunded, plus the 30.00 returned now.
+        verify(extensions).setExtItem(eq(42), eq(100), eq(BillingONExtDao.KEY_REFUND), eq("50.00"), any(),
+                eq('1'));
+    }
+
+    private static BillingONPayment oscar19(int id, String key, String value) {
+        BillingONPayment row = new BillingONPayment();
+        row.setId(id);
+        row.setBillingNo(42);
+        BillingONExt linked = new BillingONExt();
+        linked.setId(id * 10);
+        linked.setBillingNo(42);
+        linked.setPaymentId(id);
+        linked.setKeyVal(key);
+        linked.setValue(value);
+        row.getBillingONExtItems().add(linked);
+        return row;
+    }
 }
