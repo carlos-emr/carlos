@@ -83,8 +83,9 @@ public class TeleplanService {
         }
         //TODO: ALSO RESULT COULD BE   EXPIRED.PASSWORD   need some kind of trigger that will propmt user to change password
 
-        // No reply, or one without a result (the request failed or was cancelled at its deadline): not logged on.
-        throw new Exception(tr == null || tr.getResult() == null ? "Teleplan did not answer the log on" : tr.getMsgs());
+        // No reply with a result (the request failed, was cancelled at its deadline or was redirected; TeleplanAPI
+        // answers a reply without a result as none): not logged on.
+        throw new Exception(tr == null ? "Teleplan did not answer the log on" : tr.getMsgs());
     }
 
 
