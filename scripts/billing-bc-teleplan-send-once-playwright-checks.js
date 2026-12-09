@@ -36,12 +36,16 @@
  * and one synthetic claim file in HOME_DIR, and the fake Teleplan account. Cleanup deletes the physician's site
  * memberships, the batches, their file, the Teleplan
  * response log rows the run wrote, the account's two property rows, the batches' upload records, and (when
- * DOCUMENT_DIR is set) the response files the run's Sends left there, never one there before the run; each part
- * runs whatever happened to the others, and each is asserted gone. A step that fails while the broker holds an
+ * DOCUMENT_DIR is set) the response files the run's Sends left there. The broker names every reply with a marker
+ * unique to the run (Filename=), so the server renames each response file it writes to teleplan<marker><number>
+ * and logs both: cleanup deletes only the log rows and files that carry the marker, and the temporary name
+ * (teleplan.msp<number>) a failed rename would leave, read from the run's own log rows. Each part runs whatever
+ * happened to the others, and each is asserted gone. A step that fails while the broker holds an
  * upload's reply lets that Send finish before cleanup, and keeps the fixtures if its answer never comes.
  * BC installs only.
  * EXCLUSIVE: the Teleplan account and the response log are clinic-wide.
  */
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const uncertainWrites = require('./lib/uncertain-server-writes');
 const http = require('node:http');
@@ -54,8 +58,9 @@ const TIMEOUT = 60000;
 const GEN_ROUTE = 'billing/CA/BC/GenerateTeleplanFile';
 const SEND_ROUTE = '/billing/CA/BC/ManageTeleplan';
 const ACCOUNT = ['teleplan_username', 'teleplan_password'];
-// TeleplanResponse names its response files teleplan.msp followed by Math.random().
-const RESPONSE_FILE = /^teleplan\.msp0\.\d+(E-\d+)?$/;
+// TeleplanResponse writes a reply to teleplan.msp followed by Math.random(), then renames it to teleplan, the reply's
+// Filename and the same number. What follows the marker in a renamed file's name: that number, never a path.
+const RESPONSE_NUMBER = /^\d\.\d+(E-\d+)?$/;
 
 const MESSAGE = {
   login: 'CARLOS could not log in to Teleplan, so nothing was sent.',
@@ -93,10 +98,13 @@ function brokerPort() {
  * close the connection without a reply) or 'hold' (answer only when released).
  */
 function startBroker(port) {
-  const broker = { logins: 0, uploads: 0, other: 0, mode: { login: 'accept', upload: 'accept' }, held: [] };
+  // fileMarker: named as each reply's Filename, so the response file the server writes for it, and its log row, are
+  // known to be this run's (the server reads a reply's Filename only on the remittance and eligibility pages).
+  const broker = { logins: 0, uploads: 0, other: 0, mode: { login: 'accept', upload: 'accept' }, held: [],
+    fileMarker: `sendoncecheck${crypto.randomBytes(8).toString('hex')}` };
   const reply = (res, result, msgs) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end(`#TID=1;Result=${result};Filename=;Msgs=${msgs};\n`);
+    res.end(`#TID=1;Result=${result};Filename=${broker.fileMarker};Msgs=${msgs};\n`);
   };
   broker.server = http.createServer((req, res) => {
     const chunks = [];
@@ -146,11 +154,6 @@ async function workflow(s) {
   const base = `${s.config.baseUrl.href.replace(/\/$/, '')}/`;
   const dir = homeDir();
   const documentDir = process.env.DOCUMENT_DIR ? path.resolve(process.env.DOCUMENT_DIR) : '';
-  /** The Teleplan response files TeleplanResponse leaves in DOCUMENT_DIR (a random number in each name). */
-  const responseFiles = () => (documentDir && fs.existsSync(documentDir)
-    ? fs.readdirSync(documentDir).filter(name => RESPONSE_FILE.test(name)) : []);
-  // The ones already there belong to the clinic's own sends, never to this run: cleanup leaves them.
-  const responseFilesBefore = new Set(responseFiles());
   const physician = bc.createBillingPhysician(s);
   // A clinic's billing physician works at the clinic's sites. A login restricted to its own sites (the packaged
   // admin holds _site_access_privacy) may send only the claims of physicians at those sites, so without this
@@ -179,6 +182,8 @@ async function workflow(s) {
     property: sql.value('SELECT IFNULL(MAX(id),0) FROM property'),
     responses: sql.value('SELECT IFNULL(MAX(id),0) FROM teleplan_response_log'),
   };
+  // The response log rows of this run's broker replies: written after it started, naming its marker.
+  const runResponses = () => `id > ${before.responses} AND filename = ${q(broker.fileMarker)}`;
   let batch;
   const recordNames = () => batch.ids.map(id => q(`teleplan.unconfirmedSend.${id}`)).join(',');
   /**
@@ -216,27 +221,28 @@ async function workflow(s) {
       });
     }
     part(() => {
-      const written = Number(sql.value(`SELECT COUNT(*) FROM teleplan_response_log WHERE id > ${before.responses}`));
+      const written = Number(sql.value(`SELECT COUNT(*) FROM teleplan_response_log WHERE ${runResponses()}`));
       h.assert(written <= broker.logins + broker.uploads,
         `${written} Teleplan response log rows were written for ${broker.logins + broker.uploads} broker exchanges`);
     });
-    // Only files this run's Sends wrote: not there when it started, under the server's temporary name or the name
-    // the run's own response log rows give.
+    // Only files that carry this run's marker, and the temporary name each of the run's log rows shares a number
+    // with (left by a rename that failed). Any other file there, whoever wrote it and whenever, is left alone.
     part(() => {
       if (!documentDir || !fs.existsSync(documentDir)) return;
-      const named = new Set(sql.rows(`SELECT real_filename FROM teleplan_response_log
-        WHERE id > ${before.responses} AND real_filename IS NOT NULL`).map(([name]) => name));
-      for (const name of fs.readdirSync(documentDir)) {
-        if ((RESPONSE_FILE.test(name) || named.has(name)) && !responseFilesBefore.has(name)) {
-          fs.unlinkSync(path.join(documentDir, name));
-        }
-      }
-      h.assert(responseFiles().every(name => responseFilesBefore.has(name)),
-        'The Teleplan response files the run wrote were not removed');
+      const renamed = `teleplan${broker.fileMarker}`;
+      const numbers = sql.rows(`SELECT real_filename FROM teleplan_response_log WHERE ${runResponses()}`)
+        .map(([name]) => name || '').filter(name => name.startsWith(renamed)).map(name => name.slice(renamed.length));
+      const owned = () => [
+        ...fs.readdirSync(documentDir).filter(name => name.startsWith(renamed)),
+        ...numbers.filter(number => RESPONSE_NUMBER.test(number)).map(number => `teleplan.msp${number}`)
+          .filter(name => fs.existsSync(path.join(documentDir, name))),
+      ];
+      for (const name of owned()) fs.unlinkSync(path.join(documentDir, name));
+      h.assert(owned().length === 0, 'The Teleplan response files the run wrote were not removed');
     });
     part(() => {
-      sql.execute(`DELETE FROM teleplan_response_log WHERE id > ${before.responses}`);
-      h.assert(sql.value(`SELECT COUNT(*) FROM teleplan_response_log WHERE id > ${before.responses}`) === '0',
+      sql.execute(`DELETE FROM teleplan_response_log WHERE ${runResponses()}`);
+      h.assert(sql.value(`SELECT COUNT(*) FROM teleplan_response_log WHERE ${runResponses()}`) === '0',
         'The Teleplan response log rows were not removed');
     });
     part(() => {
