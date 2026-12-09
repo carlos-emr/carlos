@@ -71,13 +71,19 @@ class EChartLayoutRegressionTest {
     }
 
     @Test
-    @DisplayName("should version chart-update assets like the layout's other custom assets")
-    void shouldVersionChartUpdateAssets_likeOtherLayoutAssets() throws IOException {
+    @DisplayName("should version chart-update assets with one shared page clock, without raw scriptlet output")
+    void shouldVersionChartUpdateAssets_withOneSharedPageClock() throws IOException {
         String layout = Files.readString(NEW_ENCOUNTER_LAYOUT, StandardCharsets.UTF_8);
 
+        // The JSP raw-output baseline only goes down (JspOutputEncodingPolicyUnitTest), so these two assets take
+        // their cache-busting number from one java.util.Date bean through EL rather than from a raw
+        // <%= System.currentTimeMillis() %> each; the number still changes on every request.
         assertThat(layout)
-                .contains("/css/ai-chart-updates-navigation.css?v=<%= System.currentTimeMillis() %>\"")
-                .contains("/js/ai-chart-updates-modal.js?v=<%= System.currentTimeMillis() %>\"");
+                .contains("<jsp:useBean id=\"aiAssetClock\" class=\"java.util.Date\"/>")
+                .contains("/css/ai-chart-updates-navigation.css?v=${aiAssetClock.time}\"")
+                .contains("/js/ai-chart-updates-modal.js?v=${aiAssetClock.time}\"")
+                .doesNotContain("ai-chart-updates-navigation.css?v=<%=")
+                .doesNotContain("ai-chart-updates-modal.js?v=<%=");
     }
 
     @Test
