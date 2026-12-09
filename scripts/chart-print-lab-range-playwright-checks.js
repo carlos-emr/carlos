@@ -213,6 +213,14 @@ async function workflow(s) {
       if (s.recorder.badResponses.length > mark.responses) {
         consumeExpectedFailure(s.recorder, mark, { status: 403, method: 'POST', path: /\/CaseManagementEntry$/ });
       }
+      // The tab's console can be wired before its responses, leaving the browser's line for this refusal without
+      // the response it reports (seen on the installed Ontario package). Drop only that line: the print endpoint's
+      // own 403, recorded since the mark.
+      for (let i = s.recorder.consoleIssues.length - 1; i >= mark.console; i--) {
+        const entry = s.recorder.consoleIssues[i];
+        if (entry.location?.url && h.withoutQueryStrings(entry.location.url) === h.withoutQueryStrings(endpoint.href)
+            && /^Failed to load resource:.*status of 403 \(/.test(entry.text)) s.recorder.consoleIssues.splice(i, 1);
+      }
     }
 
     // The same login still prints the chart's notes from the dialog.
