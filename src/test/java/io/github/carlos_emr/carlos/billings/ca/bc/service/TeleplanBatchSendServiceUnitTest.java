@@ -145,6 +145,31 @@ class TeleplanBatchSendServiceUnitTest {
         assertThat(batch.getSentDate()).isNull();
     }
 
+    /**
+     * A trailer whose result is blank, or one Teleplan does not give for an upload, confirms nothing. Taken as a
+     * refusal, the upload's record was deleted, and a plain Send could upload claims Teleplan may have accepted
+     * (CodeRabbit on #7019): it is an unknown outcome, and the record stays.
+     */
+    @ParameterizedTest(name = "result \"{0}\"")
+    @ValueSource(strings = {"", " ", "EXPIRED.PASSWORD", "failure"})
+    @DisplayName("a result that neither accepts nor refuses the upload is an unknown outcome, and its record stays")
+    void shouldReportUnknownAndKeepTheRecord_whenTheResultIsNeitherSuccessNorFailure(String result) {
+        SendResult sent = service.sendOnce(7, null, replying(result, "Synthetic message"));
+
+        assertThat(sent.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+        assertThat(batch.getStatus()).isEqualTo("A");
+        assertThat(batch.getSentDate()).isNull();
+        assertThat(records.rows).extracting(TeleplanUnconfirmedSendDao.Row::batchId).containsExactly(7);
+    }
+
+    @Test
+    @DisplayName("Teleplan's refusal settles the upload: its record is removed")
+    void shouldRemoveTheRecord_whenTeleplanRefusesTheUpload() {
+        service.sendOnce(7, null, replying("FAILURE", "Invalid file"));
+
+        assertThat(records.rows).isEmpty();
+    }
+
     @Test
     @DisplayName("no reply at all is an unknown outcome, never a refusal, and the batch stays unsent")
     void shouldReportUnknown_whenTeleplanGivesNoReply() {
@@ -671,6 +696,25 @@ class TeleplanBatchSendServiceUnitTest {
     void shouldEndASendsRequests_beforeItsUploadRecordIsTakenAsOver() {
         assertThat(TeleplanAPI.SEND_EXCHANGE_DEADLINE.multipliedBy(2))
                 .isLessThan(TeleplanBatchSendService.ENDED_AFTER);
+    }
+
+    /**
+     * The Send's page is written only once its two requests are over, and the packaged nginx gives up waiting for a
+     * page after its proxy_read_timeout. With five minutes a request, a slow Send showed the browser a gateway timeout
+     * instead of its outcome (CodeRabbit on #7019): both requests and a minute to record the outcome and render the
+     * page must fit within it.
+     */
+    @Test
+    @DisplayName("a Send's requests, with a minute to finish its page, end before the packaged nginx stops waiting")
+    void shouldEndASendsPage_beforeThePackagedProxyStopsWaiting() throws IOException {
+        String proxyParams = java.nio.file.Files.readString(
+                java.nio.file.Path.of("debian/assets/nginx/proxy-params.conf"));
+        java.util.regex.Matcher readTimeout = java.util.regex.Pattern
+                .compile("(?m)^\\s*proxy_read_timeout\\s+(\\d+)s\\s*;").matcher(proxyParams);
+        assertThat(readTimeout.find()).as("proxy_read_timeout in proxy-params.conf").isTrue();
+
+        assertThat(TeleplanAPI.SEND_EXCHANGE_DEADLINE.multipliedBy(2).plus(Duration.ofMinutes(1)))
+                .isLessThanOrEqualTo(Duration.ofSeconds(Long.parseLong(readTimeout.group(1))));
     }
 
     @Test

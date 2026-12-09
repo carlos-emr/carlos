@@ -65,6 +65,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -72,6 +73,8 @@ import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -258,6 +261,9 @@ class TeleplanApiSendFailureUnitTest {
             }
         });
         server.start();
+        // Were a redirect followed, /moved's reply would be written to DOCUMENT_DIR before it was found to carry no
+        // result: kept in the test's own directory, so a regression leaves no file in the checkout.
+        String previousDocumentDir = useDocumentDir(dir);
         try {
             TeleplanAPI api = new TeleplanAPI();
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
@@ -267,6 +273,7 @@ class TeleplanApiSendFailureUnitTest {
             assertThat(moved.get()).isZero();
         } finally {
             server.stop(0);
+            restoreDocumentDir(previousDocumentDir);
         }
     }
 
@@ -355,6 +362,64 @@ class TeleplanApiSendFailureUnitTest {
                 CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previousDocumentDir);
             }
             server.stop(0);
+        }
+    }
+
+    /**
+     * A reply without a result (an empty reply, a trailer cut short before its {@code #TID}, a blank result) is
+     * answered as no reply, so every caller takes its "Teleplan did not answer" path (CodeRabbit on #7019): a password
+     * change had shown no message and kept the old password, a code-list download had looked for a file with no name,
+     * and a half-read {@code Result=SUCCESS} had marked an upload's batch sent. The reply is still logged.
+     */
+    @ParameterizedTest(name = "claim upload: {0}, reply \"{1}\"")
+    @CsvSource(delimiter = '|', value = {
+            "true|",
+            "true|Result=SUCCESS;Filename=;Msgs=;",
+            "true|#TID=001;Result=;Filename=;Msgs=;",
+            "false|",
+            "false|Result=SUCCESS;Filename=;Msgs=;",
+            "false|#TID=001;Result= ;Filename=;Msgs=;"})
+    @DisplayName("should answer null, and log the reply, when Teleplan's reply carries no result")
+    void shouldAnswerNullAndLogTheReply_whenTheReplyCarriesNoResult(boolean upload, String reply, @TempDir Path dir)
+            throws Exception {
+        String body = reply == null ? "" : reply + "\n";
+        HttpServer server = answering(body);
+        TeleplanResponseLogDao responseLog = mock(TeleplanResponseLogDao.class);
+        String previousDocumentDir = useDocumentDir(dir);
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(TeleplanResponseLogDao.class)).thenReturn(responseLog);
+            TeleplanAPI api = new TeleplanAPI();
+            api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
+
+            assertThat(upload ? api.putMSPFileForSend(claimFile(dir)) : api.logoff()).isNull();
+            verify(responseLog).persist(any(TeleplanResponseLog.class));
+        } finally {
+            server.stop(0);
+            restoreDocumentDir(previousDocumentDir);
+        }
+    }
+
+    /** A reply whose log row cannot be written is still Teleplan's answer, as when the failure reached the caller. */
+    @ParameterizedTest(name = "claim upload: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should still answer with Teleplan's reply when it cannot be logged")
+    void shouldAnswerWithTheReply_whenItCannotBeLogged(boolean upload, @TempDir Path dir) throws Exception {
+        HttpServer server = answering("#TID=001;Result=SUCCESS;Filename=;Msgs=;\n");
+        TeleplanResponseLogDao responseLog = mock(TeleplanResponseLogDao.class);
+        doThrow(new IllegalStateException("synthetic log failure")).when(responseLog).persist(any());
+        String previousDocumentDir = useDocumentDir(dir);
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(TeleplanResponseLogDao.class)).thenReturn(responseLog);
+            TeleplanAPI api = new TeleplanAPI();
+            api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
+
+            TeleplanResponse response = upload ? api.putMSPFileForSend(claimFile(dir)) : api.logoff();
+
+            assertThat(response).isNotNull();
+            assertThat(response.isSuccess()).isTrue();
+        } finally {
+            server.stop(0);
+            restoreDocumentDir(previousDocumentDir);
         }
     }
 
@@ -503,6 +568,21 @@ class TeleplanApiSendFailureUnitTest {
                 Thread.currentThread().interrupt();
             } finally {
                 exchange.close();
+            }
+        });
+        server.start();
+        return server;
+    }
+
+    /** A started broker that answers every request with HTTP 200 and {@code body}. */
+    private static HttpServer answering(String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.US_ASCII);
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/TeleplanBroker", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            exchange.sendResponseHeaders(200, bytes.length == 0 ? -1 : bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
             }
         });
         server.start();

@@ -407,8 +407,10 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             })).isInstanceOf(IllegalStateException.class);
         } finally {
             try {
+                // Refused as busy, as during the upload: any other failure would tell the user that the Send
+                // could not start, not to wait for the one under way.
                 assertThat(duringCommit.get()).as("a Send while the commit fails")
-                        .isInstanceOf(RuntimeException.class);
+                        .isInstanceOf(TeleplanBatchSendService.BatchBusyException.class);
                 assertThat(afterRollback.get()).as("a Send right after the rollback")
                         .isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
                 assertThat(uploads).hasValue(1);

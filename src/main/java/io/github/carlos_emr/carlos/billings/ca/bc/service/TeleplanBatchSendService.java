@@ -93,6 +93,9 @@ public class TeleplanBatchSendService {
     /** Teleplan's result for an accepted upload ({@code TeleplanResponse#isSuccess}). */
     static final String TELEPLAN_SUCCESS = "SUCCESS";
 
+    /** Teleplan's result for a refused upload ({@code TeleplanResponse#isFailure}). */
+    static final String TELEPLAN_REFUSAL = "FAILURE";
+
     /**
      * Upload numbers are drawn below 2<sup>53</sup>, so a number survives the page's script unchanged were it ever
      * read as a JavaScript number.
@@ -311,11 +314,18 @@ public class TeleplanBatchSendService {
             log.warn("Teleplan gave no readable reply to an upload; whether it received the batch is unknown");
             return unknown(earlier, thisUpload);
         }
-        if (!TELEPLAN_SUCCESS.equals(result)) {
-            // Teleplan answered: this upload is settled. An earlier unconfirmed one stays on record until the batch
+        if (TELEPLAN_REFUSAL.equals(result)) {
+            // Teleplan refused it: this upload is settled. An earlier unconfirmed one stays on record until the batch
             // is sent, and the user who reconciled it can send again with the same number.
             records.delete(ids(thisUpload));
             return new SendResult(Outcome.REFUSED_BY_TELEPLAN, response.getMsgs());
+        }
+        if (!TELEPLAN_SUCCESS.equals(result)) {
+            // Any other result (a blank one, one Teleplan does not give for an upload) confirms nothing: taken as a
+            // refusal, its record went, and a plain Send could upload claims Teleplan may have accepted.
+            log.warn("Teleplan answered an upload with a result that neither accepts nor refuses it; whether it "
+                    + "received the batch is unknown");
+            return unknown(earlier, thisUpload);
         }
 
         markSent(file, new Date());

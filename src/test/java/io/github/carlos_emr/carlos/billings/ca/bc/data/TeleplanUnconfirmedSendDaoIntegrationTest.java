@@ -217,7 +217,10 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
         var separate = new TransactionTemplate(transactions);
         separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         List<Integer> seenDuringUpload = new ArrayList<>();
+        List<Long> recorded = new ArrayList<>();
         try {
+            // The overload ManageTeleplan2Action calls, with its own read committed transaction: through the other
+            // overload, a lost isolation setting here would be hidden by the one that overload starts.
             SendResult result = sender.sendOnce(batch, null, () -> {
                 // The upload's record is committed before the upload: another transaction reads it.
                 seenDuringUpload.addAll(separate.execute(status -> records.findByBatch(batch)).stream()
@@ -227,10 +230,11 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
                     case REFUSED_BY_TELEPLAN -> reply("FAILURE");
                     default -> throw new TeleplanNotSentException(new ConnectException("synthetic refusal"));
                 };
-            });
+            }, recorded::add);
 
             assertThat(result.outcome()).isEqualTo(outcome);
             assertThat(seenDuringUpload).hasSize(1);
+            assertThat(recorded).hasSize(1);
             List<TeleplanUnconfirmedSendDao.Row> left = tx.execute(status -> records.findByBatch(batch));
             assertThat(left).isEmpty();
             BillActivity stored = tx.execute(status -> entityManager.find(BillActivity.class, batch));

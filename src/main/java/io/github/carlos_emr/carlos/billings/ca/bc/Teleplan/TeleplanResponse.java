@@ -129,20 +129,34 @@ public class TeleplanResponse {
     }
 
 
-    //#TID=001;Result=SUCCESS;Filename=TPBULET-I.txt;Msgs=;
-    //	String str = "#TID=001;Result=SUCCESS;Filename=TPBULET-I.txt;Msgs
+    /** The trailer's fields, read from its end: each runs from its name to the last semicolon before the next. */
+    private static final String[] TRAILER_FIELDS = {"Msgs=", "Filename=", "Result=", "#TID="};
+
+    /**
+     * Reads Teleplan's trailer, the last line of its reply: {@code #TID=001;Result=SUCCESS;Filename=TPBULET-I.txt;Msgs=;}.
+     * The fields are set only from a whole trailer, all four present and each ended by a semicolon. Any other line (a
+     * reply cut short, an error page) sets none of them, and the reply reads as one without a result. The fields were
+     * once set one by one as they were read, so a trailer with no {@code #TID} left {@code Result=SUCCESS} set when it
+     * failed, and a Send took that half-read reply as Teleplan's acceptance of its upload.
+     */
     void processLastLine(String str) {
-        int idx = str.indexOf("Msgs=");
-        msgs = str.substring(idx + 5, str.lastIndexOf(';'));
-        str = str.substring(0, idx);
-        idx = str.indexOf("Filename=");
-        filename = str.substring(idx + 9, str.lastIndexOf(';'));
-        str = str.substring(0, idx);
-        idx = str.indexOf("Result=");
-        result = str.substring(idx + 7, str.lastIndexOf(';'));
-        str = str.substring(0, idx);
-        idx = str.indexOf("#TID=");
-        transactionNo = str.substring(idx + 5, str.lastIndexOf(';'));
+        String[] values = new String[TRAILER_FIELDS.length];
+        String rest = str;
+        for (int i = 0; i < TRAILER_FIELDS.length; i++) {
+            int at = rest.indexOf(TRAILER_FIELDS[i]);
+            int end = rest.lastIndexOf(';');
+            if (at < 0 || end < at + TRAILER_FIELDS[i].length()) {
+                // Constant text: the line itself can hold claim content.
+                log.warn("Teleplan's reply did not end with a whole trailer; it is read as a reply without a result");
+                return;
+            }
+            values[i] = rest.substring(at + TRAILER_FIELDS[i].length(), end);
+            rest = rest.substring(0, at);
+        }
+        msgs = values[0];
+        filename = values[1];
+        result = values[2];
+        transactionNo = values[3];
     }
 
     public String toString() {

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,6 +55,44 @@ class TeleplanResponseUnitTest {
         assertThat(reply.getResult()).isEqualTo(result);
         assertThat(reply.isSuccess()).isEqualTo(success);
         assertThat(reply.isFailure()).isEqualTo(failure);
+    }
+
+    @Test
+    @DisplayName("should read every field of a whole trailer, messages holding semicolons included")
+    void shouldReadEveryField_whenTheTrailerIsWhole() {
+        TeleplanResponse reply = new TeleplanResponse();
+        reply.processLastLine("#TID=042;Result=FAILURE;Filename=TPBULET-I.txt;Msgs=Synthetic; second part;");
+
+        assertThat(reply.getTransactionNo()).isEqualTo("042");
+        assertThat(reply.getResult()).isEqualTo("FAILURE");
+        assertThat(reply.getFilename()).isEqualTo("TPBULET-I.txt");
+        assertThat(reply.getMsgs()).isEqualTo("Synthetic; second part");
+    }
+
+    /**
+     * The fields were once set one by one as the trailer was read, so a trailer missing its {@code #TID} failed with
+     * {@code Result=SUCCESS} already set, and a Send took that half-read reply as Teleplan's acceptance of its upload
+     * (CodeRabbit on #7019). A line that is not a whole trailer sets no field and fails nothing.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "Result=SUCCESS;Filename=;Msgs=;",
+            "#TID=001;Result=SUCCESS;Msgs=;",
+            "#TID=001;Filename=;Msgs=;",
+            "#TID=001;Result=SUCCESS;Filename=;Msgs=cut short",
+            "#TID=001Result=SUCCESS;Filename=;Msgs=;",
+            "</html>",
+            ""})
+    @DisplayName("should set no field from a line that is not a whole trailer")
+    void shouldSetNoField_whenTheLastLineIsNotAWholeTrailer(String line) {
+        TeleplanResponse reply = new TeleplanResponse();
+        reply.processLastLine(line);
+
+        assertThat(reply.getResult()).isNull();
+        assertThat(reply.isSuccess()).isFalse();
+        assertThat(reply.getTransactionNo()).isNull();
+        assertThat(reply.getFilename()).isNull();
+        assertThat(reply.getMsgs()).isNull();
     }
 
     @Test

@@ -31,8 +31,8 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.Teleplan;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.FileNotFoundException;
-import java.io.InputStream;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -93,12 +93,17 @@ public class TeleplanAPI {
      * How long each request of a Send (its log on, then its upload) may take, from asking for a connection to the last
      * byte of the reply, before it is cancelled. The client's own timeouts bound only each wait (30 seconds to connect,
      * 30 seconds between bytes of the reply), so a reply that trickles in, or a slow upload, could otherwise run on
-     * indefinitely. A Send makes two requests, so its upload is over at most ten minutes after the upload's record was
-     * made: {@code TeleplanBatchSendService} takes a record as over fifteen minutes after it was made and then offers
-     * Send again, which must never happen while the first upload could still reach Teleplan. A cancelled upload has
-     * an unknown outcome, like any other failure after the request was written.
+     * indefinitely. A Send makes two requests, so its upload is over at most four minutes after the upload's record
+     * was made: {@code TeleplanBatchSendService} takes a record as over fifteen minutes after it was made and then
+     * offers Send again, which must never happen while the first upload could still reach Teleplan. A cancelled
+     * upload has an unknown outcome, like any other failure after the request was written.
+     *
+     * <p>The two requests must also end in time for the page to reach the browser. The Send's page is written only
+     * once both are over, and the packaged nginx gives up waiting for it after {@code proxy_read_timeout} (300
+     * seconds, {@code debian/assets/nginx/proxy-params.conf}), so a Send that took longer showed a gateway timeout
+     * instead of its outcome. Two minutes each leaves a minute to record the outcome and render the page.</p>
      */
-    public static final Duration SEND_EXCHANGE_DEADLINE = Duration.ofMinutes(5);
+    public static final Duration SEND_EXCHANGE_DEADLINE = Duration.ofMinutes(2);
 
     private CloseableHttpClient httpclient = null;
     private HttpClientContext httpContext = null;
@@ -177,16 +182,8 @@ public class TeleplanAPI {
             HttpPost post = new HttpPost(url);
             post.setEntity(new UrlEncodedFormEntity(data));
             Runnable exchangeOver = cancelAtDeadline(post);
-            // A redirect leaves tr null. No early return inside the try-with-resources: JaCoCo cannot filter the null
-            // check javac adds before closing the response on such a path, which no test can reach.
             try (CloseableHttpResponse response = httpclient.execute(post)) {
-                if (!isRedirect(response)) {
-                    InputStream in = response.getEntity().getContent();
-                    tr = new TeleplanResponse();
-                    tr.processResponseStream(in);
-                    TeleplanResponseDAO trDAO = new TeleplanResponseDAO();
-                    trDAO.save(tr);
-                }
+                tr = readReply(response);
             } finally {
                 exchangeOver.run();
             }
@@ -194,6 +191,34 @@ public class TeleplanAPI {
             MiscUtils.getLogger().error("Error", e);
         }
         return tr;
+    }
+
+    /**
+     * Teleplan's answer to a request, or {@code null} when it gave none: a redirect, or a reply without a result (an
+     * empty reply, one cut short, an error page, a trailer with a blank result). Every caller takes {@code null} as
+     * "Teleplan did not answer", so none goes on as if Teleplan had answered: a reply without a result once reached a
+     * password change as a refusal with no message, and a code-list download as a file with no name. The reply is
+     * returned only once it has been read through: a failure while it is read leaves the request unanswered, never
+     * answered by what was read before it. Every reply read is logged ({@link TeleplanResponseDAO}), with or without a
+     * result; a failure to log it is logged and does not change the answer.
+     */
+    private static TeleplanResponse readReply(CloseableHttpResponse response) throws IOException {
+        if (isRedirect(response)) {
+            return null;
+        }
+        TeleplanResponse reply = new TeleplanResponse();
+        reply.processResponseStream(response.getEntity().getContent());
+        try {
+            new TeleplanResponseDAO().save(reply);
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("Teleplan's reply could not be logged", e);
+        }
+        String result = reply.getResult();
+        if (result == null || result.isBlank()) {
+            log.warn("Teleplan's reply carried no result; the request is treated as unanswered");
+            return null;
+        }
+        return reply;
     }
 
     private TeleplanResponse processRequest(String url, Map<String, Object> parts) {
@@ -231,15 +256,10 @@ public class TeleplanAPI {
             post.setEntity(builder.build());
 
             Runnable exchangeOver = cancelAtDeadline(post);
-            // A redirect leaves tr null: the request reached the server that answered, so never "not sent". As above,
-            // no early return inside the try-with-resources.
+            // A redirect or a reply without a result leaves tr null, never "not sent": the request reached the
+            // server that answered.
             try (CloseableHttpResponse response = httpclient.execute(post)) {
-                if (!isRedirect(response)) {
-                    InputStream in = response.getEntity().getContent();
-                    tr = new TeleplanResponse();
-                    tr.processResponseStream(in);
-                    new TeleplanResponseDAO().save(tr);
-                }
+                tr = readReply(response);
             } finally {
                 exchangeOver.run();
             }

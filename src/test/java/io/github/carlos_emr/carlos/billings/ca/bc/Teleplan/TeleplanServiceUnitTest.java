@@ -36,7 +36,7 @@ import com.sun.net.httpserver.HttpServer;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,13 +45,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -67,7 +65,7 @@ import static org.mockito.Mockito.verify;
 @DisplayName("TeleplanService log on")
 @Tag("unit")
 @Tag("billing")
-class TeleplanServiceUnitTest {
+class TeleplanServiceUnitTest extends CarlosUnitTestBase {
 
     private static final String USERNAME = "fake-user";
     private static final String PASSWORD = "fake-pass";
@@ -79,29 +77,31 @@ class TeleplanServiceUnitTest {
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final TeleplanResponseLogDao responseLog = mock(TeleplanResponseLogDao.class);
     private HttpServer server;
-    private MockedStatic<SpringUtils> spring;
     private String previousUrl;
     private String previousDocumentDir;
 
     @BeforeEach
     void setUp() throws IOException {
+        // Each answer is logged through SpringUtils, mocked by CarlosUnitTestBase, which also closes the mock.
+        registerMock(TeleplanResponseLogDao.class, responseLog);
         previousUrl = CarlosProperties.getInstance().getProperty("TELEPLAN_URL");
         previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         // Each answer is copied to a file in DOCUMENT_DIR as it is read.
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR",
                 Files.createDirectories(dir.resolve("documents")).toString());
-        spring = mockStatic(SpringUtils.class);
-        spring.when(() -> SpringUtils.getBean(TeleplanResponseLogDao.class)).thenReturn(responseLog);
     }
 
     @AfterEach
     void tearDown() {
-        if (server != null) {
-            server.stop(0);
+        // The settings are restored whether or not the broker stops cleanly.
+        try {
+            if (server != null) {
+                server.stop(0);
+            }
+        } finally {
+            restore("TELEPLAN_URL", previousUrl);
+            restore("DOCUMENT_DIR", previousDocumentDir);
         }
-        spring.close();
-        restore("TELEPLAN_URL", previousUrl);
-        restore("DOCUMENT_DIR", previousDocumentDir);
     }
 
     @ParameterizedTest(name = "a Send's client: {0}")

@@ -716,12 +716,16 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     /**
      * A Teleplan download whose reply carries no result (none came, the exchange failed once the request was sent, or
      * Teleplan redirected it, which is not followed) is reported on the Teleplan page instead of failing with an
-     * error page.
+     * error page. Each download asks for its own file (none for the remittance).
      */
     @ParameterizedTest
-    @ValueSource(strings = {"updateBillingCodes", "updateteleplanICDCodesList", "updateExplanatoryCodesList", "remit"})
+    @CsvSource(nullValues = "NONE", value = {
+            "updateBillingCodes, 3",
+            "updateteleplanICDCodesList, 2",
+            "updateExplanatoryCodesList, 1",
+            "remit, NONE"})
     @DisplayName("should say Teleplan did not answer when a download gets no reply")
-    void shouldSayTeleplanDidNotAnswer_whenADownloadGetsNoReply(String method) throws Exception {
+    void shouldSayTeleplanDidNotAnswer_whenADownloadGetsNoReply(String method, String fileCode) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
         var diagnosticCodes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
         try (MockedConstruction<TeleplanUserPassDAO> ignoredDao = mockConstruction(TeleplanUserPassDAO.class,
@@ -732,10 +736,10 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         }
 
         assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplan2Action.NO_TELEPLAN_ANSWER);
-        if ("remit".equals(method)) {
+        if (fileCode == null) {
             verify(teleplanApi).getRemittance(true);
         } else {
-            verify(teleplanApi).getAsciiFile(anyString());
+            verify(teleplanApi).getAsciiFile(fileCode);
         }
         verifyNoInteractions(diagnosticCodes);
     }
@@ -743,24 +747,28 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     /**
      * The other side of the check above: a download Teleplan answers goes on to the reply, as before the check was
      * added. Each reply here is an empty synthetic file in a temporary DOCUMENT_DIR, so the code, diagnostic and
-     * explanatory lists add nothing; the remittance names the reply's file.
+     * explanatory lists add nothing; the remittance names the reply's file. Only the download's own file is answered,
+     * so one that asked for another file would read as unanswered.
      */
     @ParameterizedTest
-    @CsvSource({
-            "updateBillingCodes, codelist",
-            "updateteleplanICDCodesList, success",
-            "updateExplanatoryCodesList, success",
-            "remit, remit"})
+    @CsvSource(nullValues = "NONE", value = {
+            "updateBillingCodes, 3, codelist",
+            "updateteleplanICDCodesList, 2, success",
+            "updateExplanatoryCodesList, 1, success",
+            "remit, NONE, remit"})
     @DisplayName("should go on to Teleplan's reply when a download is answered")
-    void shouldGoOnToTheReply_whenADownloadIsAnswered(String method, String result, @TempDir Path documents)
-            throws Exception {
+    void shouldGoOnToTheReply_whenADownloadIsAnswered(String method, String fileCode, String result,
+            @TempDir Path documents) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
         var diagnosticCodes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
         TeleplanResponse reply = mock(TeleplanResponse.class);
         when(reply.getFile()).thenReturn(Files.createFile(documents.resolve("teleplan-synthetic-download")).toFile());
         when(reply.getRealFilename()).thenReturn("teleplan-synthetic-download");
-        when(teleplanApi.getAsciiFile(anyString())).thenReturn(reply);
-        when(teleplanApi.getRemittance(true)).thenReturn(reply);
+        if (fileCode == null) {
+            when(teleplanApi.getRemittance(true)).thenReturn(reply);
+        } else {
+            when(teleplanApi.getAsciiFile(fileCode)).thenReturn(reply);
+        }
         String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         String previousErrorCodes = CarlosProperties.getInstance().getProperty("msp_error_codes");
         // The explanatory codes are saved to DOCUMENT_DIR unless msp_error_codes names a file.
@@ -778,9 +786,10 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         }
 
         assertThat(request.getAttribute("error")).isNotEqualTo(ManageTeleplan2Action.NO_TELEPLAN_ANSWER);
-        if ("remit".equals(method)) {
+        if (fileCode == null) {
             assertThat(request.getAttribute("filename")).isEqualTo("teleplan-synthetic-download");
         } else {
+            verify(teleplanApi).getAsciiFile(fileCode);
             verify(reply).getFile();
         }
         verify(diagnosticCodes, never()).persist(any());
