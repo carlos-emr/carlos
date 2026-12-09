@@ -207,8 +207,10 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         when(clientManager.getDependentsList(20)).thenReturn(List.of(21));
         ProgramManagerView2Action action = spy(new ProgramManagerView2Action());
         doReturn("").when(action).getText(anyString(), anyString());
+        // The program page shown afterwards is not under test.
+        doReturn("view").when(action).view();
 
-        action.execute();
+        assertThat(action.execute()).isEqualTo("view");
 
         verify(programQueueManager).rejectQueue("10", "20", null, null);
         verify(programQueueManager).rejectQueue("10", "21", null, null);
