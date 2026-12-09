@@ -1207,9 +1207,20 @@
             <%}%>
 
             jQuery.post(ctx + '/getProfessionalSpecialist', { id: specData.specId }, function(xml) {
-                document.getElementById('annotation').value = xml.annotation || '';
-                updateEFormLink(xml.eformId);
+                applySpecialistDetails(specData.specId, xml);
             });
+        }
+
+        /**
+         * Applies a getProfessionalSpecialist answer for requestedSpecId, unless another specialist
+         * (or none) has been chosen since it was asked for. The answers can arrive out of order, and
+         * a launch link's preselection asks as the page loads: a slower answer for the earlier
+         * choice must not replace the chosen specialist's referral instructions and eForm link.
+         */
+        function applySpecialistDetails(requestedSpecId, xml) {
+            if (String(jQuery('#specialist').val()) !== String(requestedSpecId)) return;
+            document.getElementById('annotation').value = xml.annotation || '';
+            updateEFormLink(xml.eformId);
         }
     </script>
 

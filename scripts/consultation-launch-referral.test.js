@@ -135,3 +135,47 @@ test('the page applies the launch values only to a new consultation opened by GE
   }
   assert.equal((block.match(/request\.getParameter/g) || []).length, 3);
 });
+
+// applySpecialistDetails with stand-ins for the page's jQuery, document and updateEFormLink.
+function specialistDetailsPage(selectedSpecId) {
+  const state = { selected: selectedSpecId, annotation: 'unchanged', eformLinks: [] };
+  const context = {
+    jQuery: (selector) => {
+      assert.equal(selector, '#specialist');
+      return { val: () => state.selected };
+    },
+    document: {
+      getElementById: (id) => {
+        assert.equal(id, 'annotation');
+        return { set value(text) { state.annotation = text; } };
+      },
+    },
+    updateEFormLink: (eformId) => state.eformLinks.push(eformId),
+  };
+  const apply = vm.runInNewContext(
+    `${sliceFunction('applySpecialistDetails', '</script>')}; applySpecialistDetails`, context);
+  return { state, apply };
+}
+
+test('a specialist detail answer fills the instructions and eForm link of the chosen specialist', () => {
+  const { state, apply } = specialistDetailsPage('9001');
+  apply(9001, { annotation: 'Fax the referral', eformId: 12 });
+  assert.equal(state.annotation, 'Fax the referral');
+  assert.deepEqual(state.eformLinks, [12]);
+});
+
+test('a late answer for a specialist no longer chosen changes nothing', () => {
+  for (const selected of ['9002', '']) {
+    const { state, apply } = specialistDetailsPage(selected);
+    apply(9001, { annotation: 'Stale instructions', eformId: 12 });
+    assert.equal(state.annotation, 'unchanged');
+    assert.deepEqual(state.eformLinks, []);
+  }
+});
+
+test('the specialist detail request applies its answer through the selection check', () => {
+  const start = page.indexOf('function onSpecialistSelected(');
+  const body = page.slice(start, page.indexOf('function applySpecialistDetails(', start));
+  assert.match(body, /getProfessionalSpecialist', \{ id: specData\.specId \}, function\(xml\) \{\s*applySpecialistDetails\(specData\.specId, xml\);\s*\}\);/);
+  assert.doesNotMatch(body, /getElementById\('annotation'\)/);
+});
