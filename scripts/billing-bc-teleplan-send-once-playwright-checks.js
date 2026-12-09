@@ -41,7 +41,9 @@
  * and logs both: cleanup deletes only the log rows and files that carry the marker, and the temporary name
  * (teleplan.msp<number>) a failed rename would leave, read from the run's own log rows. Each part runs whatever
  * happened to the others, and each is asserted gone. A step that fails while the broker holds an
- * upload's reply lets that Send finish before cleanup, and keeps the fixtures if its answer never comes.
+ * upload's reply lets that Send finish before cleanup, and keeps the fixtures if its answer never comes. The
+ * broker is closed when the checks end, whether or not the fixtures are kept. The claim file is created only when
+ * no file has its name, and only a file this run created is deleted.
  * BC installs only.
  * EXCLUSIVE: the Teleplan account and the response log are clinic-wide.
  */
@@ -148,7 +150,21 @@ async function preflight({ sql }) {
   }
 }
 
+/**
+ * Runs the checks and closes the fake broker when they end, whatever happened. Not in a cleanup callback: the
+ * harness skips those when it keeps the fixtures for reconciliation, and a broker left listening would keep this
+ * check running after it has reported.
+ */
 async function workflow(s) {
+  let closeBroker = async () => {};
+  try {
+    await sendOnceChecks(s, close => { closeBroker = close; });
+  } finally {
+    await closeBroker();
+  }
+}
+
+async function sendOnceChecks(s, onBrokerStarted) {
   const { sql } = s;
   const q = h.sqlString;
   const base = `${s.config.baseUrl.href.replace(/\/$/, '')}/`;
@@ -171,7 +187,7 @@ async function workflow(s) {
   }
 
   const broker = await startBroker(brokerPort());
-  s.cleanup(() => new Promise(resolve => {
+  onBrokerStarted(() => new Promise(resolve => {
     for (const release of broker.held.splice(0)) release();
     broker.server.close(() => resolve());
     broker.server.closeAllConnections();
@@ -213,7 +229,7 @@ async function workflow(s) {
           'The run\'s batches were not removed');
       });
     }
-    if (batch) {
+    if (batch && batch.fileOwned) {
       part(() => {
         const file = path.join(dir, batch.msp);
         if (fs.existsSync(file)) fs.unlinkSync(file);
@@ -261,8 +277,22 @@ async function workflow(s) {
   const msp = `HZ991231_${stamp}_997`;
   h.assert(sql.value(`SELECT COUNT(*) FROM billactivity WHERE ohipfilename=${q(msp)}`) === '0', `A batch already names ${msp}`);
   const content = `VS1SYNTHETIC CLAIM FILE ${stamp}\n`;
-  batch = { ids: [], msp };
-  fs.writeFileSync(path.join(dir, msp), content, 'latin1');
+  batch = { ids: [], msp, fileOwned: false };
+  // Created only when no file has the name, and removed in cleanup only once this run has created it: a file left
+  // by a run that stopped before it inserted its batches is neither overwritten nor deleted.
+  let claimFile;
+  try {
+    claimFile = fs.openSync(path.join(dir, msp), 'wx');
+  } catch (error) {
+    throw new Error(`Could not create the claim file ${msp} without replacing a file: ${error.code || error.message}`,
+      { cause: error });
+  }
+  batch.fileOwned = true;
+  try {
+    fs.writeSync(claimFile, content, null, 'latin1');
+  } finally {
+    fs.closeSync(claimFile);
+  }
   const reports = [`${msp}.html`, `${msp}B.html`];
   for (const report of reports) {
     batch.ids.push(sql.value(`INSERT INTO billactivity (monthCode, batchcount, htmlfilename, ohipfilename,

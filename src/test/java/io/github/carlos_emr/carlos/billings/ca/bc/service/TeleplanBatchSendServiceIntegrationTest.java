@@ -149,6 +149,9 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
      *
      * <p>A lock wait is made to outlast the test first (H2 otherwise gives up after one second), so a second Send
      * that queued behind the first cannot pass for one that was refused.</p>
+     *
+     * <p>Both Sends go through the overload the Send page calls (with a {@code LongConsumer} told the upload's
+     * attempt number), so its own transaction boundary is the one that holds the rows.</p>
      */
     private SendResult secondSendWhileFirstUploads(TeleplanBatchSendService sender, int id, int secondId,
             AtomicInteger firstUploads, TeleplanResponse answer, AtomicInteger secondUploads) throws Exception {
@@ -160,13 +163,13 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
                 uploading.countDown();
                 await(teleplanAnswers);
                 return answer;
-            }));
+            }, attempt -> { }));
             try {
                 await(uploading);
                 var second = threads.submit(() -> sender.sendOnce(secondId, null, () -> {
                     secondUploads.incrementAndGet();
                     return reply("SUCCESS");
-                }));
+                }, attempt -> { }));
                 try {
                     second.get(5, TimeUnit.SECONDS);
                     throw new AssertionError("a second Send of a batch another Send holds was not refused");

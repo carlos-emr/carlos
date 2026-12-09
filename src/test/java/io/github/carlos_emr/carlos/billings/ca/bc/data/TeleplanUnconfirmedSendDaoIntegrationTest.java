@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -58,6 +59,7 @@ import static org.mockito.Mockito.when;
  * @since 2026-12-09
  */
 @Tag("integration")
+@Tag("dao")
 @Tag("billing")
 @DisplayName("Teleplan unconfirmed upload records")
 class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
@@ -210,11 +212,15 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
             entityManager.persist(created);
             return created.getId();
         });
+        // A transaction of its own: the default template would join the Send's, and could see a row that Send wrote
+        // but has not committed.
+        var separate = new TransactionTemplate(transactions);
+        separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         List<Integer> seenDuringUpload = new ArrayList<>();
         try {
             SendResult result = sender.sendOnce(batch, null, () -> {
                 // The upload's record is committed before the upload: another transaction reads it.
-                seenDuringUpload.addAll(tx.execute(status -> records.findByBatch(batch)).stream()
+                seenDuringUpload.addAll(separate.execute(status -> records.findByBatch(batch)).stream()
                         .map(TeleplanUnconfirmedSendDao.Row::id).toList());
                 return switch (outcome) {
                     case SENT -> reply("SUCCESS");
