@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 84.61538461538461,
+    "sourceBlob": "fcf3f2684cddf2c01b27301b24f96781801236a3"
+  },
+  "evidenceSha256": "a12dba53fd0759d0c1c2f5da682683e2f1ed40e4e1637671899ed4fb0e251e70"
+}

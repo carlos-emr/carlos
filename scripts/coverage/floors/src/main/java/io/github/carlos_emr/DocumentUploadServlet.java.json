@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/DocumentUploadServlet.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.20779220779221,
+    "instructions": 94.55128205128206,
+    "branches": 86.11111111111111,
+    "sourceBlob": "3b4110bd9c6e03f8fdf3527a6d744d3af56be79d"
+  },
+  "evidenceSha256": "a12dba53fd0759d0c1c2f5da682683e2f1ed40e4e1637671899ed4fb0e251e70"
+}

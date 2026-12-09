@@ -788,8 +788,9 @@ added. This measurement does not qualify the release coverage.
 The measurement at `ff91903bac` covers the 47 Java sources changed by PR #7019,
 which fixes the issues from the second 2026.08.0 pre-release review (#6910,
 #6911, #6915, #6916, #6925, #6935, #6946, #7011 and the related umbrella
-issues), after its review and SonarCloud changes. Thirty-two of them had no
-floor, and 15 had floors bound to earlier source blobs. One local JDK 25 Maven
+issues), after its review and SonarCloud changes. Twenty-one of them had no
+floor. Fifteen had source records bound to earlier source blobs, and 11 had only
+the seed's floors, which were measured on earlier blobs. One local JDK 25 Maven
 run with JaCoCo 0.8.16 ran the complete Java suite on classes compiled from that
 commit's tree. In that run the private CDS export document directory was named
 below `/tmp`, which the document-storage rule refuses because `/tmp` is writable
@@ -817,15 +818,82 @@ request method: that method throws its not-sent exception only when asked to, an
 those uploads never ask, so the block cannot run. Every other line this PR wrote
 in the 47 sources was executed.
 
-This measurement has no zero line floor. The importer gave the 32 sources their
-first floors. It raised `ManageTeleplan2Action` (lines and instructions),
-`InboxResultsDaoImpl` (instructions and branches), `Contact2Action` (lines and
-instructions), `AddEForm2Action` (branches), `EctDisplayHRM2Action` (lines and
-instructions) and `LabPDFCreator` (all three). It kept earlier floors that
-exceed this run: `ManageTeleplan2Action` (branches), `CaseManagementEntry2Action`,
+This measurement has no zero line floor. The importer recorded all 47 sources
+against it: the 21 without a floor got their first, and the other 26 were bound
+to their current blobs. It raised `ManageTeleplan2Action` (lines and
+instructions), `InboxResultsDaoImpl` (instructions and branches),
+`Contact2Action` (lines and instructions), `AddEForm2Action` (branches),
+`EctDisplayHRM2Action` (lines and instructions) and `LabPDFCreator` (all
+three). It kept 12 earlier floors that exceed this run. Seven came from source
+records: `ManageTeleplan2Action` (branches), `CaseManagementEntry2Action`,
 `AddEditDocument2Action` and `RxRePrescribe2Action` (instructions and branches),
 `PreventionManagerImpl` (branches), and `Hl7TextInfoDaoImpl` and
-`PatientLabRoutingDaoImpl` (all three). The kept floors still have to be met by
-the release-lane union, whose native lanes run the MariaDB reads above. No waiver
-was added. This measurement does not qualify the release coverage.
+`PatientLabRoutingDaoImpl` (all three). Five came from the seed, so these new
+source records carry figures measured on earlier blobs rather than in this run:
+`BillingClaimSubmissionService`, `FOBTReport`, `MammogramReport` and `PapReport`
+(branches), and `DxresearchDAOImpl` (lines and instructions). The kept floors
+still have to be met by the release-lane union, whose native lanes run the
+MariaDB reads above. No waiver was added. This measurement does not qualify the
+release coverage.
 [Measured evidence](../../scripts/coverage/evidence/dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94.json)
+
+The review fixes in `f7e88b5`..`e213b93` changed eight of the Java sources
+again, and they were measured at `94d847a6cc`. This was a focused run, not the
+complete suite: the 18 test classes that name one of the eight ran 545 cases,
+with no failures or errors and 5 skips (the MariaDB-only
+`CdsExportProblemRegistryReadMariaDbIntegrationTest`). The importer bound the
+eight floors to their new blobs. Each source measured at or above its figure in
+the complete run. `PreventionManagerImpl` measured 100% on all three metrics, so
+its floor no longer exceeds its evidence. Two floors exceed this run and were
+kept: `ManageTeleplan2Action` branches (98.25%, as in the complete run) and
+`DxresearchDAOImpl` lines and instructions (36.84% and 29.57%, against the
+seed's 41.67% and 35.80%; the misses are the MariaDB-only CDS export reads and
+`findActiveCdmPatients`). No waiver was added. This measurement does not qualify
+the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/47204caa52ca647f4cd69664e519a25646fda5c381ed0017489de36fdcb8b872.json)
+
+Merging `release/2026.08` in at `95a9d916` left 29 sources failing the
+freshness check: 11 with no floor and 18 whose floors were bound to other
+blobs. Nineteen are sources #7031 changed on the release branch, which recorded
+no floors for them, so the release branch fails the same check. The other ten
+are the Teleplan send-once, prevention report and inbox sources this PR changed
+in review. They were measured at `a2c4e88df1` in a focused run, not the
+complete suite: the 131 test classes that name one of the 29 sources ran 2,407
+cases, with no failures or errors and 55 skips, all in MariaDB-only classes.
+Two more runs appended to the same JaCoCo data from the same production
+classes: the 31 test classes that reach the sources only through an interface
+or a factory (627 cases, 8 MariaDB-only skips), and the three test classes
+`a2c4e88df1` changes (78 cases). That commit adds tests for three guards of the
+Teleplan send-once change that the first run left unexecuted. Against the fixed
+comparison base the 29 sources have 775 changed executable lines, and the
+combined run executed 735 of them (94.84%). Every line this PR wrote in them was
+executed, with every branch. The 40 lines not executed were all written by
+commits already on the release branch: #7031 and PRs merged before it. Eleven
+of them are `Hl7TextInfoDaoImpl`'s CDS export reads and `LOW_PRIORITY` update,
+native MariaDB statements the H2 lane does not run.
+
+The importer gave the 11 sources their first floors and bound the other 18 to
+their current blobs. `BillingClaimSubmissionService`, `FOBTReport`,
+`MammogramReport` and `PapReport` now measure 100% on all three metrics, so the
+seed figures they had kept are met, and `ManageTeleplan2Action` measures 100%
+branches. Two floors exceed this run and were kept: `OhipClaimFileService`
+branches (95.83%; the missed branch is #7031's) and `Hl7TextInfoDaoImpl` (all
+three; besides those native statements, it misses branches of the recent lab
+status read and the ExcellerisON label history, all written before this PR).
+This measurement has no zero line floor and no waiver was added. It does not
+qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/a12dba53fd0759d0c1c2f5da682683e2f1ed40e4e1637671899ed4fb0e251e70.json)
+
+After these runs, seven floors this PR records exceed their own evidence:
+`OhipClaimFileService` (branches), `CaseManagementEntry2Action`,
+`AddEditDocument2Action` and `RxRePrescribe2Action` (instructions and branches),
+`DxresearchDAOImpl` (lines and instructions), and `Hl7TextInfoDaoImpl` and
+`PatientLabRoutingDaoImpl` (all three). A JaCoCo run of the 146 test classes
+that name one of the last five found their gaps unchanged since the complete
+run, and all but one in code written by commits already on the release branch:
+branches in the three actions, and native MariaDB reads (the CDS export reads
+among them) in the two DAOs. The one branch this PR wrote, the case where a
+newer editor's cached lock replaces a stale copy while `CaseManagementEntry2Action`
+reads the row, has a unit test added after these runs
+(`CaseManagementNoteRevisionConflictUnitTest`). The kept floors still have
+to be met by the release-lane union, whose native lanes run the MariaDB reads.
