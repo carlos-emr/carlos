@@ -321,7 +321,24 @@
         var rect = card.getBoundingClientRect();
         return { region: region, host: host, card: card, after: event.clientY > rect.top + rect.height / 2 };
       }
+      // Above a column's first box (its top edge, or the drop strip an empty column shows while
+      // dragging, above "More boxes"): the box goes first, not to the end.
+      var first = firstCard(host);
+      if (first && event.clientY < first.getBoundingClientRect().top) {
+        return { region: region, host: host, card: first, after: false };
+      }
       return { region: region, host: host };
+    }
+
+    /** The first box shown in a region, other than the one being dragged. */
+    function firstCard(host) {
+      var cards = host.querySelectorAll('.cs-block');
+      for (var i = 0; i < cards.length; i++) {
+        if (cards[i].offsetParent && cards[i].getAttribute('data-block') !== dragId) {
+          return cards[i];
+        }
+      }
+      return null;
     }
 
     /** The box a drop should go in front of: the card itself, the one after it, or the end. */

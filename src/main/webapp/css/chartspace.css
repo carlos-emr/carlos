@@ -410,6 +410,9 @@ body.cs-resizing, body.cs-resizing * { cursor: inherit; }
 .cs-drop-before { box-shadow: 0 -2px 0 0 var(--cs-link); }
 .cs-drop-after { box-shadow: 0 2px 0 0 var(--cs-link); }
 .cs-drop-zone { outline: 2px dashed var(--cs-link); outline-offset: -2px; }
+/* While dragging, a side column with no box shown still has a place to drop: above "More boxes"
+   in the right column, which would otherwise sit at the column's top with no room above it. */
+.cs-dragging :is(.cs-left, .cs-right) { min-height: 2.5rem; }
 .cs-dialog { width: min(30rem, calc(100vw - 2rem)); border: 1px solid var(--cs-border); border-radius: .375rem; padding: .75rem 1rem; font-size: .875rem; }
 .cs-dialog::backdrop { background: rgba(0, 0, 0, .2); }
 .cs-dialog-title { font-size: 1rem; font-weight: 700; margin: 0 0 .5rem; }
