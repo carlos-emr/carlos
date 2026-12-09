@@ -1,0 +1,148 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.web;
+
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/**
+ * {@code GET /oneId/status} — Localized read-only failure and recovery view (mapped with
+ * {@code carlosBasicStack} in {@code struts-integration.xml}, zero third-party subresources).
+ *
+ * <p>Never reflects arbitrary query text: {@code code} is mapped strictly against CARLOS's closed
+ * internal/Ontario allowlist to an i18n message key, and {@code ref} is accepted only when
+ * matching {@code ^ONEID-[0-9A-F]{16}$}.</p>
+ *
+ * @since 2026-12-05
+ */
+public final class OneIdStatus2Action extends OneIdActionSupport {
+
+    private static final long serialVersionUID = 1L;
+
+    private static final Pattern SUPPORT_REF_PATTERN = Pattern.compile("^ONEID-[0-9A-F]{16}$");
+
+    private static final Map<String, String> INTERNAL_CODE_TO_I18N_KEY = Map.ofEntries(
+            Map.entry("ACCOUNT_NOT_LINKED", "oneid.status.accountNotLinked"),
+            Map.entry("UNKNOWN_REMOTE_OUTCOME", "oneid.status.unknownRemoteOutcome"),
+            Map.entry("SUBJECT_MISMATCH", "oneid.status.subjectMismatch"),
+            Map.entry("NO_ACTIVE_UAO", "oneid.status.noActiveUao"),
+            Map.entry("UAO_NOT_AUTHORIZED", "oneid.status.uaoNotAuthorized"),
+            // ONE ID answered a request that named an organisation with a token that names
+            // another, none, or two different ones. The user's own assignment is not at fault,
+            // so these have a message of their own.
+            Map.entry("UAO_SWITCH_MISMATCH", "oneid.status.uaoTokenMismatch"),
+            Map.entry("UAO_TOKEN_CLAIMS_DISAGREE", "oneid.status.uaoTokenMismatch"),
+            Map.entry("FEDERATION_ENTITLEMENT_DENIED", "oneid.status.uaoNotAuthorized"),
+            Map.entry("UAO_OUTSIDE_FEDERATION_ENTITLEMENTS", "oneid.status.uaoNotAuthorized"),
+            Map.entry("CONCURRENT_GRANT_TRANSITION", "oneid.status.unknownRemoteOutcome"),
+            Map.entry("PROOF_ATTEMPTS_EXCEEDED", "oneid.status.proofLocked"),
+            Map.entry("ACCOUNT_OR_IP_LOCKED", "oneid.status.accountLocked"),
+            Map.entry("ACCOUNT_EXPIRED", "oneid.status.accountExpired"),
+            Map.entry("PROVIDER_INACTIVE", "oneid.status.accountInactive"),
+            Map.entry("MFA_ENROLLMENT_REQUIRED", "oneid.status.mfaEnrollmentRequired"),
+            Map.entry("MFA_ENROLLMENT_FAILED", "oneid.status.mfaEnrollmentRequired"),
+            Map.entry("REAUTH_REQUIRED", "oneid.status.reauthRequired"),
+            Map.entry("LINK_CONFLICT", "oneid.status.linkConflict"),
+            Map.entry("LINK_STAGE_EXPIRED", "oneid.status.linkExpired"),
+            Map.entry("RATE_LIMITED", "oneid.status.rateLimited"),
+            Map.entry("ALREADY_AUTHENTICATED", "oneid.status.alreadyAuthenticated"),
+            Map.entry("SESSION_NOT_READY", "oneid.status.sessionNotReady")
+    );
+
+    private final transient OneIdFeatureAvailability availability;
+
+    private String code;
+    private String ref;
+
+    /**
+     * Default Struts constructor.
+     */
+    public OneIdStatus2Action() {
+        this(null);
+    }
+
+    OneIdStatus2Action(OneIdFeatureAvailability availability) {
+        this.availability = availability;
+    }
+
+    @StrutsParameter
+    public void setCode(String code) {
+        this.code = code;
+    }
+
+    @StrutsParameter
+    public void setRef(String ref) {
+        this.ref = ref;
+    }
+
+    @Override
+    public String execute() throws Exception {
+        HttpServletRequest req = request();
+        HttpServletResponse resp = response();
+        String method = req.getMethod();
+
+        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
+            return rejectMethod(resp, "GET, HEAD");
+        }
+
+        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
+        if (!avail.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, avail);
+        }
+        applySensitiveHeaders(resp);
+
+        String effectiveCode = (code != null && !code.isBlank()) ? code.trim() : req.getParameter("code");
+        String effectiveRef = (ref != null && !ref.isBlank()) ? ref.trim() : req.getParameter("ref");
+
+        String messageKey = resolveMessageKey(effectiveCode);
+        String validatedRef = (effectiveRef != null && SUPPORT_REF_PATTERN.matcher(effectiveRef).matches())
+                ? effectiveRef : null;
+
+        req.setAttribute("oneIdStatusMessageKey", messageKey);
+        req.setAttribute("oneIdSupportRef", validatedRef);
+        return SUCCESS;
+    }
+
+    /**
+     * Resolves an internal reason or allowlisted Ontario broker error code strictly to a CARLOS
+     * i18n message key without echoing raw input.
+     *
+     * @param rawCode String submitted status code
+     * @return String CARLOS i18n bundle key
+     */
+    public static String resolveMessageKey(String rawCode) {
+        if (rawCode == null || rawCode.isBlank()) {
+            return OneIdErrorCatalog.GENERIC_ERROR_KEY;
+        }
+        String trimmed = rawCode.trim();
+        if (INTERNAL_CODE_TO_I18N_KEY.containsKey(trimmed)) {
+            return INTERNAL_CODE_TO_I18N_KEY.get(trimmed);
+        }
+        return OneIdErrorCatalog.mapBrokerError(trimmed).messageKey();
+    }
+}

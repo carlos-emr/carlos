@@ -56,7 +56,23 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * @since 2019
  */
 public class ImportDemographic2Action extends ActionSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ImportDemographic2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public ImportDemographic2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     private static final Logger logger = LogManager.getLogger(ImportDemographic2Action.class);
 

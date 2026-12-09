@@ -39,29 +39,17 @@
     - Snap guides and ruler marks for precise element alignment
     - i18n support for 5 locales (EN, FR, ES, PL, pt_BR)
 
-    Security: Requires _admin.eform write privilege.
+    Security: Requires eForm library write privilege.
     REST endpoints: /ws/rs/eform (single), /ws/rs/eforms (listings)
 
     @since 2026-03-13
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security"%>
 <%@ taglib uri="http://java.sun.com/jsp/jstl/fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="http://java.sun.com/jsp/jstl/core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
-    String roleName$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed=true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.eform" rights="w" reverse="<%=true%>">
-	<%authed=false; %>
-	<%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.eform");%>
-</security:oscarSec>
-<%
-	if(!authed) {
-		return;
-	}
 	// The template to open pre-loaded (/eform/visualEformEditor?fid=<id>, #3166). The gate,
 	// ViewVisualEFormEditor2Action, has already validated the id and confirmed the form exists;
 	// only its parsed integer reaches the page, and 0 opens the editor blank for a new eForm.

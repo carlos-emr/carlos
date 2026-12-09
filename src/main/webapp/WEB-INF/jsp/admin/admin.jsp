@@ -67,6 +67,10 @@
 
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <html>
@@ -436,16 +440,18 @@
                     <li><a href="#"
                            onclick='popupPage(500,1000,"${pageContext.request.contextPath}/form/formXmlUpload");return false;'><fmt:message key="admin.admin.btnImportFormData"/></a></li>
                 </security:oscarSec>
-                <li><a href="${pageContext.request.contextPath}/eform/efmformmanager">
-                    <fmt:message key="admin.admin.btnUploadForm"/>
-                </a></li>
-                <li><a href="${pageContext.request.contextPath}/eform/efmimagemanager">
-                    <fmt:message key="admin.admin.btnUploadImage"/>
-                </a></li>
-                <li><a href="${pageContext.request.contextPath}/eform/efmmanageformgroups">
-                    <fmt:message key="admin.admin.frmGroups"/>
-                </a></li>
-
+                <% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
+                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
+                    <li><a href="${pageContext.request.contextPath}/eform/efmformmanager">
+                        <fmt:message key="admin.admin.btnUploadForm"/>
+                    </a></li>
+                    <li><a href="${pageContext.request.contextPath}/eform/efmimagemanager">
+                        <fmt:message key="admin.admin.btnUploadImage"/>
+                    </a></li>
+                    <li><a href="${pageContext.request.contextPath}/eform/efmmanageformgroups">
+                        <fmt:message key="admin.admin.frmGroups"/>
+                    </a></li>
+                <% } %>
 
                 <li><a href="${pageContext.request.contextPath}/eform/efmmanageindependent">
                     <fmt:message key="admin.admin.frmIndependent"/>

@@ -22,7 +22,11 @@
  */
 package io.github.carlos_emr.carlos.report.data;
 
+import java.io.IOException;
 import java.sql.SQLException;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -32,11 +36,22 @@ import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.AnalyticExpression;
+import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.expression.MySQLGroupConcat;
 import net.sf.jsqlparser.expression.NextValExpression;
 import net.sf.jsqlparser.expression.UserVariable;
+import net.sf.jsqlparser.expression.WindowDefinition;
+import net.sf.jsqlparser.expression.WindowElement;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.select.AllColumns;
+import net.sf.jsqlparser.statement.select.AllTableColumns;
+import net.sf.jsqlparser.statement.select.GroupByElement;
+import net.sf.jsqlparser.statement.select.Limit;
+import net.sf.jsqlparser.statement.select.OrderByElement;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
@@ -44,12 +59,13 @@ import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 
 /**
- * Fail-closed validation for request-submitted Query-by-Example SQL.
+ * Fail-closed SQL validation for Query by Example and Report by Template.
  *
  * <p>Accepted input is one non-locking, non-output {@code SELECT} whose table
  * references are unqualified or belong to the configured application schema.
- * Comments, statement separators, set operations, write/control keywords, and
- * prohibited database functions are rejected.</p>
+ * Comments, stacked statements, write/control keywords and prohibited database functions are
+ * rejected. Report by Template supports set operations for existing template definitions and
+ * checks every referenced table and hidden column against the reporting grants.</p>
  *
  * @since 2026-08-06
  */
@@ -61,6 +77,12 @@ public final class QueryByExampleSqlValidator {
             Pattern.CASE_INSENSITIVE);
     private static final Pattern OUTPUT_OR_PROCEDURE_OPERATION = Pattern.compile(
             "\\b(?:into|procedure)\\b", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern SELECT_KEYWORD = Pattern.compile("\\bselect\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PROHIBITED_FUNCTION = Pattern.compile(
+            "\\b(?:sleep|benchmark|get_lock|release_lock|release_all_locks|is_free_lock|is_used_lock"
+                    + "|master_pos_wait|master_gtid_wait|load_file)\\s*\\(",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * Tables containing reusable authentication material, private cryptographic keys, live
@@ -75,10 +97,21 @@ public final class QueryByExampleSqlValidator {
      */
     static final Set<String> SECURITY_SENSITIVE_TABLES = Set.of(
             "appdefinition",
+            "appointment_reminder",
             "appuser",
             "casemgmt_note_lock",
             "consent_migration_audit",
             "emailfooterlogo",
+            "mycarlos_accepted_device",
+            "mycarlos_delivery_checkpoint",
+            "mycarlos_delivery_event",
+            "mycarlos_delivery_event_page",
+            "mycarlos_delivery_original",
+            "mycarlos_delivery_outbox",
+            "mycarlos_device_approval_challenge",
+            "mycarlos_device_approval_code",
+            "mycarlos_device_approval_outbox",
+            "mycarlos_patient_binding",
             "outboundemailarchive",
             "outboundemailarchiveattachment",
             "outboundemailarchivedeletion",
@@ -109,11 +142,30 @@ public final class QueryByExampleSqlValidator {
             "cds_import_unit",
             "cds_import_upload",
             "cds_laboratory_result",
+            "cms_context_log",
+            "cms_context_session",
+            "dhdr_config",
+            "dhdr_consent_override",
+            "dhdr_transaction_log",
+            "dhdr_viewlet_attempt",
             "emailconfig",
             "emaillog",
             "fax_config",
+            "labmeasurementfilingqueue",
             "oceansetting",
             "o19_imported_signature_owner",
+            "oneid_account_link",
+            "oneid_account_link_history",
+            "oneid_auth_attempt",
+            "oneid_browser_grant",
+            "oneid_consumed_token_jti",
+            "oneid_gateway_transaction_log",
+            "oneid_notification_outbox",
+            "oneid_profile_config",
+            "oneid_security_audit",
+            "oneid_security_epoch",
+            "oneid_token_cleanup_queue",
+            "oneid_uao_authority",
             "oscarcommlocations",
             "oscarjob",
             "oscarkeys",
@@ -177,12 +229,24 @@ public final class QueryByExampleSqlValidator {
      */
     public static LegacyJdbcQuery.TrustedSql validate(String sql, Properties properties)
             throws QueryByExampleValidationException {
+        return validate(sql, properties, false);
+    }
+
+    /** Validates one template statement after its placeholders are converted to JDBC parameters. */
+    public static LegacyJdbcQuery.TrustedSql validateTemplateStatement(String sql, Properties properties)
+            throws QueryByExampleValidationException {
+        return validate(sql, properties, true);
+    }
+
+    private static LegacyJdbcQuery.TrustedSql validate(String sql, Properties properties, boolean template)
+            throws QueryByExampleValidationException {
         validateSqlText(sql);
-        Select select = parseSingleSelect(sql);
-        rejectUnsafeTextOperations(sql);
-        rejectUnsafeExpressionsAndOtherSchemas(select, applicationSchema(properties));
+        Select select = parseSingleSelect(sql, template);
+        String syntax = stripQuotedSections(sql);
+        rejectUnsafeTextOperations(syntax);
+        rejectUnsafeExpressionsAndTables(select, applicationSchema(properties), syntax, template);
         try {
-            return LegacyJdbcQuery.trustedSelectSql(sql);
+            return template ? LegacyJdbcQuery.trustedReportSelectSql(sql) : LegacyJdbcQuery.trustedSelectSql(sql);
         } catch (SQLException e) {
             throw new QueryByExampleValidationException(e.getMessage(), e);
         }
@@ -200,7 +264,7 @@ public final class QueryByExampleSqlValidator {
         }
     }
 
-    private static Select parseSingleSelect(String sql) throws QueryByExampleValidationException {
+    private static Select parseSingleSelect(String sql, boolean template) throws QueryByExampleValidationException {
         Statement statement;
         try {
             statement = CCJSqlParserUtil.parse(sql);
@@ -208,14 +272,15 @@ public final class QueryByExampleSqlValidator {
             throw new QueryByExampleValidationException("The query could not be parsed as a single SELECT", e);
         }
 
-        if (!(statement instanceof Select select) || containsSetOperation(select)) {
-            throw new QueryByExampleValidationException("Only one SELECT statement is allowed");
+        if (!(statement instanceof Select select) || (!template && containsSetOperation(select))) {
+            throw new QueryByExampleValidationException(
+                    template ? "Only SELECT statements are allowed" : "Only one SELECT statement is allowed");
         }
         return select;
     }
 
-    private static void rejectUnsafeTextOperations(String sql) throws QueryByExampleValidationException {
-        String sqlWithoutQuotedSections = stripQuotedSections(sql);
+    private static void rejectUnsafeTextOperations(String sqlWithoutQuotedSections)
+            throws QueryByExampleValidationException {
         if (LOCKING_SELECT.matcher(sqlWithoutQuotedSections).find()) {
             throw new QueryByExampleValidationException("Locking SELECT statements are not allowed");
         }
@@ -236,36 +301,67 @@ public final class QueryByExampleSqlValidator {
         return unquoteIdentifier(schema);
     }
 
-    private static void rejectUnsafeExpressionsAndOtherSchemas(Statement statement, String applicationSchema)
+    private static void rejectUnsafeExpressionsAndTables(
+            Select select, String applicationSchema, String syntax, boolean template)
             throws QueryByExampleValidationException {
-        Set<String> tables;
         SqlSafetyVisitor visitor = new SqlSafetyVisitor();
         try {
-            tables = visitor.getTables(statement);
+            visitor.getTables((Statement) select);
         } catch (RuntimeException e) {
             throw new QueryByExampleValidationException("The query table references could not be validated", e);
         }
-        if (visitor.hasOutputOperation()) {
+        if (visitor.outputOperation) {
             throw new QueryByExampleValidationException("SELECT output operations are not allowed");
         }
-        if (visitor.hasLockingOperation()) {
+        if (visitor.lockingOperation) {
             throw new QueryByExampleValidationException("Locking SELECT statements are not allowed");
         }
-        if (visitor.hasSetOperation()) {
+        if (!template && visitor.setOperation) {
             throw new QueryByExampleValidationException("Set operations are not allowed");
         }
-        if (visitor.hasVariables()) {
+        if (visitor.variables) {
             throw new QueryByExampleValidationException("Session and system variables are not allowed");
         }
-        if (!visitor.disallowedFunctions().isEmpty()) {
+        if (visitor.disallowedFunction || PROHIBITED_FUNCTION.matcher(syntax).find()) {
             throw new QueryByExampleValidationException("The query uses a function outside the allowed set");
         }
-        for (String table : tables) {
-            rejectUnsafeTableReference(table, applicationSchema);
+        if (SELECT_KEYWORD.matcher(syntax).results().count() > visitor.queryBlocks.size()) {
+            throw new QueryByExampleValidationException("The query could not be fully analyzed");
+        }
+        Set<String> tables = new HashSet<>();
+        for (String table : visitor.tableReferences) {
+            tables.add(checkTableReference(table, applicationSchema));
+        }
+        if (template) {
+            checkReportingGrants(tables, visitor);
         }
     }
 
-    private static void rejectUnsafeTableReference(String table, String applicationSchema)
+    private static void checkReportingGrants(Set<String> tables, SqlSafetyVisitor visitor)
+            throws QueryByExampleValidationException {
+        ReportingGrantList grants;
+        try {
+            grants = ReportingGrantList.fromClasspath();
+        } catch (IOException | IllegalArgumentException e) {
+            throw new QueryByExampleValidationException("The reporting grant list cannot be read", e);
+        }
+        for (String table : tables) {
+            ReportingGrantList.Entry grant = grants.find(table, true).filter(ReportingGrantList.Entry::reportable)
+                    .orElseThrow(() -> new QueryByExampleValidationException(
+                            "Queries may only read tables the reporting account is granted"));
+            if (!grant.excludedColumns().isEmpty()) {
+                if (visitor.wildcard) {
+                    throw new QueryByExampleValidationException(
+                            "Name the columns to read from a table that has hidden columns");
+                }
+                if (visitor.columns.stream().anyMatch(grant::hides)) {
+                    throw new QueryByExampleValidationException("Queries may not read hidden columns");
+                }
+            }
+        }
+    }
+
+    private static String checkTableReference(String table, String applicationSchema)
             throws QueryByExampleValidationException {
         String normalizedTable = unquoteIdentifier(table);
         int lastDot = normalizedTable.lastIndexOf('.');
@@ -280,6 +376,7 @@ public final class QueryByExampleSqlValidator {
             throw new QueryByExampleValidationException(
                     "Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
         }
+        return unqualifiedTable;
     }
 
     private static boolean containsSetOperation(Select select) {
@@ -328,29 +425,76 @@ public final class QueryByExampleSqlValidator {
     }
 
     private static final class SqlSafetyVisitor extends TablesNamesFinder<Void> {
-        private final Set<String> disallowedFunctions = new java.util.HashSet<>();
+        private final Set<PlainSelect> queryBlocks = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Set<String> tableReferences = new HashSet<>();
+        private final Set<String> columns = new HashSet<>();
+        private boolean disallowedFunction;
+        private boolean wildcard;
         private boolean variables;
         private boolean outputOperation;
         private boolean lockingOperation;
         private boolean setOperation;
 
         @Override
+        public <S> Void visit(Table table, S context) {
+            // The base finder removes names matching derived-table aliases globally.
+            // Security checks must include physical references even when a name is reused.
+            tableReferences.add(table.getFullyQualifiedName());
+            return super.visit(table, context);
+        }
+
+        @Override
+        public <S> Void visit(Column column, S context) {
+            columns.add(unquoteIdentifier(column.getColumnName()));
+            return super.visit(column, context);
+        }
+
+        @Override
+        public <S> Void visit(AllColumns allColumns, S context) {
+            wildcard = true;
+            return null;
+        }
+
+        @Override
+        public <S> Void visit(AllTableColumns allColumns, S context) {
+            wildcard = true;
+            return null;
+        }
+
+        @Override
         public <S> Void visit(Function function, S context) {
             List<String> nameParts = function.getMultipartName();
-            String functionName = canonicalIdentifier(unquoteIdentifier(function.getName()));
-            if (nameParts == null || nameParts.size() != 1 || !ALLOWED_FUNCTIONS.contains(functionName)) {
-                disallowedFunctions.add(functionName);
-            }
+            checkFunction(function.getName(), nameParts != null && nameParts.size() == 1);
+            visitOrderBy(function.getOrderByElements(), context);
+            visitExpression(function.getNamedParameters(), context);
+            visitLimit(function.getLimit(), context);
             return super.visit(function, context);
         }
 
         @Override
         public <S> Void visit(AnalyticExpression function, S context) {
-            String functionName = canonicalIdentifier(unquoteIdentifier(function.getName()));
-            if (!ALLOWED_FUNCTIONS.contains(functionName)) {
-                disallowedFunctions.add(functionName);
+            checkFunction(function.getName(), true);
+            visitExpression(function.getExpression(), context);
+            visitExpression(function.getDefaultValue(), context);
+            visitExpression(function.getOffset(), context);
+            visitExpression(function.getFilterExpression(), context);
+            visitOrderBy(function.getFuncOrderBy(), context);
+            visitWindow(function.getWindowDefinition(), context);
+            visitLimit(function.getLimit(), context);
+            return null;
+        }
+
+        @Override
+        public <S> Void visit(MySQLGroupConcat groupConcat, S context) {
+            visitExpression(groupConcat.getExpressionList(), context);
+            visitOrderBy(groupConcat.getOrderByElements(), context);
+            return null;
+        }
+
+        private void checkFunction(String name, boolean unqualified) {
+            if (!unqualified || name == null || !isKnownReadOnlyBuiltin(unquoteIdentifier(name))) {
+                disallowedFunction = true;
             }
-            return super.visit(function, context);
         }
 
         @Override
@@ -367,42 +511,98 @@ public final class QueryByExampleSqlValidator {
 
         @Override
         public <S> Void visit(PlainSelect select, S context) {
+            if (!queryBlocks.add(select)) {
+                return null;
+            }
             if ((select.getIntoTables() != null && !select.getIntoTables().isEmpty())
                     || select.getIntoTempTable() != null) {
                 outputOperation = true;
             }
-            if (select.getForMode() != null || select.getForClause() != null
-                    || select.getForUpdateTable() != null || select.isSkipLocked()
-                    || select.isNoWait() || select.getWait() != null) {
-                lockingOperation = true;
+            visitSelectTail(select, context);
+            GroupByElement groupBy = select.getGroupBy();
+            if (groupBy != null) {
+                visitExpression(groupBy.getGroupByExpressionList(), context);
+                if (groupBy.getGroupingSets() != null) {
+                    groupBy.getGroupingSets().forEach(group -> visitExpression(group, context));
+                }
             }
+            if (select.getWindowDefinitions() != null) {
+                select.getWindowDefinitions().forEach(window -> visitWindow(window, context));
+            }
+            if (select.getJoins() != null) {
+                select.getJoins().forEach(join -> {
+                    if (join.getUsingColumns() != null) {
+                        join.getUsingColumns().forEach(column -> visit(column, context));
+                    }
+                });
+            }
+            visitExpression(select.getQualify(), context);
             return super.visit(select, context);
         }
 
         @Override
         public <S> Void visit(SetOperationList operations, S context) {
             setOperation = true;
+            visitSelectTail(operations, context);
             return super.visit(operations, context);
         }
 
-        Set<String> disallowedFunctions() {
-            return disallowedFunctions;
+        @Override
+        public <S> Void visit(ParenthesedSelect select, S context) {
+            visitSelectTail(select, context);
+            return super.visit(select, context);
         }
 
-        boolean hasVariables() {
-            return variables;
+        private <S> void visitSelectTail(Select select, S context) {
+            if (select.getForMode() != null || select.getForClause() != null
+                    || select.getForUpdateTable() != null || select.isSkipLocked()
+                    || select.isNoWait() || select.getWait() != null) {
+                lockingOperation = true;
+            }
+            visitOrderBy(select.getOrderByElements(), context);
+            visitLimit(select.getLimit(), context);
+            visitLimit(select.getLimitBy(), context);
+            if (select.getOffset() != null) {
+                visitExpression(select.getOffset().getOffset(), context);
+            }
         }
 
-        boolean hasOutputOperation() {
-            return outputOperation;
+        private <S> void visitWindow(WindowDefinition window, S context) {
+            if (window == null) {
+                return;
+            }
+            visitOrderBy(window.getOrderByElements(), context);
+            visitExpression(window.getPartitionExpressionList(), context);
+            WindowElement frame = window.getWindowElement();
+            if (frame != null) {
+                if (frame.getOffset() != null) {
+                    visitExpression(frame.getOffset().getExpression(), context);
+                }
+                if (frame.getRange() != null) {
+                    visitExpression(frame.getRange().getStart().getExpression(), context);
+                    visitExpression(frame.getRange().getEnd().getExpression(), context);
+                }
+            }
         }
 
-        boolean hasLockingOperation() {
-            return lockingOperation;
+        private <S> void visitLimit(Limit limit, S context) {
+            if (limit != null) {
+                visitExpression(limit.getOffset(), context);
+                visitExpression(limit.getRowCount(), context);
+                visitExpression(limit.getByExpressions(), context);
+            }
         }
 
-        boolean hasSetOperation() {
-            return setOperation;
+        private <S> void visitOrderBy(List<OrderByElement> elements, S context) {
+            if (elements != null) {
+                elements.forEach(element -> visitExpression(element.getExpression(), context));
+            }
+        }
+
+        private <S> void visitExpression(Expression expression, S context) {
+            if (expression != null) {
+                expression.accept(this, context);
+            }
         }
     }
 }

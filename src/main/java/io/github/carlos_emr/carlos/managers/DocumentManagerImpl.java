@@ -69,6 +69,7 @@ import io.github.carlos_emr.carlos.documentManager.DocumentDescription;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ImagePDFCreator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -191,11 +192,29 @@ public class DocumentManagerImpl implements DocumentManager {
      * @param documentData  The document byte data
      * @return Document record from the database once it has been created
      * @throws IOException If actions related to getting document data fail
+     * @throws SecurityException if the caller cannot write documents to the specified patient record
      */
     public Document createDocument(LoggedInInfo loggedInInfo, Document document, Integer demographicNo, String providerNo, byte[] documentData) throws IOException {
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", "")) {
+        // AUTHORIZATION EXCEPTION (D141): while the outbound email archive stores the myCarlos device
+        // code email for the system device-code job, that one document, filed for that job's patient,
+        // needs no eDoc right (DeviceCodeEmailScope). Every other document and caller is unchanged.
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", "")
+                && !DeviceCodeEmailScope.coversDocument(loggedInInfo, document, demographicNo)) {
             throw new RuntimeException("Write Access Denied _edoc for provider " + loggedInInfo.getLoggedInProviderNo());
+        }
+        // Authorize patient filing before creating any file or database record.
+        if (demographicNo != null && demographicNo > 0) {
+            if (DeviceCodeEmailScope.coversDocument(loggedInInfo, document, demographicNo)) {
+                // AUTHORIZATION EXCEPTION (D141), second check: only the eDoc right is not asked of
+                // the device-code job. The patient-record access check still applies.
+                if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+                    throw new SecurityException("Patient document write access denied");
+                }
+            } else {
+                IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(
+                        securityInfoManager, loggedInInfo, demographicNo.toString());
+            }
         }
 
         // Generates filename and path data and saves the document data to the file system
@@ -313,6 +332,22 @@ public class DocumentManagerImpl implements DocumentManager {
         return String.format("%s_%05d_%s", timestamp, sequence, validatedFileName);
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Document> getDocumentsUpdateAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Document>, List<Document>> visible) {
+        if (!securityInfoManager.hasPrivilege(caller, "_edoc", "r", "")) {
+            throw new SecurityException("missing required sec object (_edoc)");
+        }
+        List<Document> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> documentDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
+                visible, Document::getUpdatedatetime, Document::getId);
+        LogAction.addLog(caller, "DocumentManager.getUpdateAfterDate", "updatedAfterThisDateExclusive=" + after,
+                "", "", "Number items " + limit);
+        return results;
+    }
+
     public List<Document> getDocumentsUpdateAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive, int itemsToReturn) {
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", "")) {
@@ -353,9 +388,31 @@ public class DocumentManagerImpl implements DocumentManager {
                         programId, providerNo, demographicId, updatedAfterThisDateExclusive.getTime(), itemsToReturn),
                 Document::getDocumentNo);
 
-        LogAction.addLog(loggedInInfo, "DocumentManager.getDocumentsByProgramProviderDemographicDate", "programId=" + programId, "providerNo=" + providerNo, demographicId + "", "updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive.getTime());
+        logScopedDocumentFeed(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive.getTime());
+        return results;
+    }
 
-        return (results);
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Document> getDocumentsByProgramProviderDemographicDateForSync(LoggedInInfo caller, Integer programId,
+            String providerNo, Integer demographicId, Date after, int limit,
+            java.util.function.Function<List<Document>, List<Document>> visible) {
+        if (!securityInfoManager.hasPrivilegeReadOnlyOrThrow(caller, "_edoc", "r", null)) {
+            throw new SecurityException("missing required sec object (_edoc)");
+        }
+        List<Document> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> documentDao.findByProgramProviderDemographicUpdateDateAndId(
+                        programId, providerNo, demographicId, new Date(position.millis()), position.id(), batch),
+                visible, Document::getUpdatedatetime, Document::getId);
+        logScopedDocumentFeed(caller, programId, providerNo, demographicId, after);
+        return results;
+    }
+
+    private void logScopedDocumentFeed(LoggedInInfo caller, Integer programId, String providerNo,
+            Integer demographicId, Date after) {
+        LogAction.addLog(caller, "DocumentManager.getDocumentsByProgramProviderDemographicDate", "programId=" + programId,
+                "providerNo=" + providerNo, demographicId + "", "updatedAfterThisDateExclusive=" + after);
     }
 
     public Integer saveDocument(LoggedInInfo loggedInInfo, EDoc edoc) {

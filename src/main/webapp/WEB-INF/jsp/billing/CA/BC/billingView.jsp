@@ -350,9 +350,9 @@
                             </tr>
                             <% for (int i = 0; i < billItem.size(); i++) { %>
                             <tr>
-                                <td><%=((BillingBillingManager.BillingItem) billItem.get(i)).getServiceCode()%>
+                                <td><carlos:encode value='<%= ((BillingBillingManager.BillingItem) billItem.get(i)).getServiceCode() %>'/>
                                 </td>
-                                <td><%=((BillingBillingManager.BillingItem) billItem.get(i)).getDescription()%>
+                                <td><carlos:encode value='<%= ((BillingBillingManager.BillingItem) billItem.get(i)).getDescription() %>'/>
                                 </td>
                                 <td><%=((BillingBillingManager.BillingItem) billItem.get(i)).getUnit()%>
                                 </td>

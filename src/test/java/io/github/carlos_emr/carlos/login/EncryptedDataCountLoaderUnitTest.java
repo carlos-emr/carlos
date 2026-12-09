@@ -270,7 +270,19 @@ class EncryptedDataCountLoaderUnitTest {
             assertThat(result.complete()).isTrue();
             assertThat(result.total()).isZero();
             assertThat(infoMessages(capture)).containsExactly("Encryption key check: not in this schema, counted"
-                    + " as empty: sms_config.webhook_secret, sms_config.credentials");
+                    + " as empty: sms_config.webhook_secret, sms_config.credentials,"
+                    + " oneid_profile_config.encrypted_secrets_json,"
+                    + " oneid_auth_attempt.encrypted_pkce_verifier,"
+                    + " oneid_auth_attempt.encrypted_nonce,"
+                    + " oneid_auth_attempt.encrypted_staged_payload,"
+                    + " oneid_browser_grant.encrypted_entitlements,"
+                    + " oneid_browser_grant.encrypted_access_token,"
+                    + " oneid_browser_grant.encrypted_launch_context,"
+                    + " oneid_token_cleanup_queue.encrypted_access_token,"
+                    + " oneid_token_cleanup_queue.encrypted_refresh_token,"
+                    + " oneid_token_cleanup_queue.encrypted_id_token_hint,"
+                    + " oneid_notification_outbox.encrypted_recipient,"
+                    + " oneid_notification_outbox.encrypted_payload");
         }
     }
 
@@ -289,7 +301,19 @@ class EncryptedDataCountLoaderUnitTest {
             // One INFO line names every absent place, so a wrong, empty schema is visible in the log.
             assertThat(infoMessages(capture)).containsExactly("Encryption key check: not in this schema, counted"
                     + " as empty: property.value (teleplan_password), sms_config.webhook_secret,"
-                    + " sms_config.credentials, security.mfaSecret, DigitalSignature.signatureImage");
+                    + " sms_config.credentials, security.mfaSecret, DigitalSignature.signatureImage,"
+                    + " oneid_profile_config.encrypted_secrets_json,"
+                    + " oneid_auth_attempt.encrypted_pkce_verifier,"
+                    + " oneid_auth_attempt.encrypted_nonce,"
+                    + " oneid_auth_attempt.encrypted_staged_payload,"
+                    + " oneid_browser_grant.encrypted_entitlements,"
+                    + " oneid_browser_grant.encrypted_access_token,"
+                    + " oneid_browser_grant.encrypted_launch_context,"
+                    + " oneid_token_cleanup_queue.encrypted_access_token,"
+                    + " oneid_token_cleanup_queue.encrypted_refresh_token,"
+                    + " oneid_token_cleanup_queue.encrypted_id_token_hint,"
+                    + " oneid_notification_outbox.encrypted_recipient,"
+                    + " oneid_notification_outbox.encrypted_payload");
         }
     }
 
@@ -332,12 +356,13 @@ class EncryptedDataCountLoaderUnitTest {
         Result result = new EncryptedDataCountLoader(() -> connection).load();
 
         assertThat(result.complete()).isFalse();
-        assertThat(result.failures()).hasSize(8)
+        assertThat(result.failures()).hasSize(20)
                 .allSatisfy(failure -> assertThat(failure)
                         .contains("SQLState 42000, error 1142")
                         .doesNotContain(PLAINTEXT_SECRET));
         assertThat(result.describeFailures())
-                .contains("fax_config.passwd", "sms_config.credentials", "DigitalSignature.signatureImage");
+                .contains("fax_config.passwd", "sms_config.credentials", "DigitalSignature.signatureImage",
+                        "oneid_profile_config.encrypted_secrets_json", "oneid_browser_grant.encrypted_access_token");
         verify(connection).close();
     }
 

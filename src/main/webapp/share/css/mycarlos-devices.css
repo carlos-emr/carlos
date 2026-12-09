@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ */
+#mycarlos-devices pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+/* The clinic-wide "codes paused" notice: set apart from the device list it precedes. */
+.mycarlos-devices-notice {
+    border-left: 4px solid #b45309;
+    background: #fffbeb;
+    color: #451a03;
+    padding: 8px 12px;
+    margin: 0 0 12px;
+}
+.mycarlos-device-approval-form {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+}
+.mycarlos-device-fingerprint {
+    display: grid;
+    gap: 6px;
+}
+.mycarlos-device-fingerprint input {
+    box-sizing: border-box;
+    font-family: monospace;
+    width: 68ch;
+    max-width: 100%;
+}
+.mycarlos-device-confirmation {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+.mycarlos-device-approval-form button {
+    justify-self: start;
+}

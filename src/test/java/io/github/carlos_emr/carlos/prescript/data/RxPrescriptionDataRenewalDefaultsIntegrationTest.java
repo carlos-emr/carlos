@@ -94,6 +94,133 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         return drug;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"CURRENT, puff", "CURRENT,", "CURRENT, inhaler", ", puff"})
+    void shouldKeepOnlyRecordedDispenseUnits_whenRenewingANativeOrder(String status, String dispenseUnit) {
+        Drug original = persistSource(false);
+        var source = entityManager.find(Drug.class, original.getId());
+        source.setCdsCurrentness(status);
+        source.setCdsProjectionIncomplete(false);
+        source.setCdsDoseText("1");
+        source.setNoSubs(false);
+        source.setUnit("puff");
+        source.setUnitName(dispenseUnit);
+        source.setQuantity("1");
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        // The OSCAR fixture still says Qty:30. Require reconciliation before copying a recorded quantity of 1.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId())))
+                .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        source = entityManager.find(Drug.class, original.getId());
+        source.setSpecial("FAKE Synthetic ReRx 10 mg once daily\nQty:1 Repeats:0");
+        entityManager.flush();
+        entityManager.clear();
+        if ("CURRENT".equals(status) && dispenseUnit != null) {
+            // This fixture has no import receipt. Correcting the written quantity cannot establish the unit's origin.
+            var unconfirmed = data.getPrescription(original.getId());
+            assertThat(unconfirmed.getRecordedUnitName()).isNull();
+            assertThat(unconfirmed.getUnconfirmedDispenseUnit()).isEqualTo(dispenseUnit);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> data.newPrescription(PROVIDER_NO, DEMO_NO, unconfirmed))
+                    .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+            assertThat(reload(original.getId()).getUnitName()).isEqualTo(dispenseUnit);
+            return;
+        }
+        if ("CURRENT".equals(status) && dispenseUnit == null) {
+            source = entityManager.find(Drug.class, original.getId());
+            source.setCdsProjectionIncomplete(true);
+            entityManager.flush();
+            entityManager.clear();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId())))
+                    .isInstanceOf(io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
+            source = entityManager.find(Drug.class, original.getId());
+            source.setCdsProjectionIncomplete(false);
+            entityManager.flush();
+            entityManager.clear();
+        }
+        var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId()));
+        assertThat(renewal.hasCarriedDirections()).isTrue();
+        assertThat(renewal.copyForCalculation().hasCarriedDirections()).isTrue();
+        assertThat(renewal.getRecordedUnitName()).isEqualTo(dispenseUnit);
+        assertThat(renewal.getCdsCurrentness()).isNull();
+        assertThat(renewal.Save("5057")).isTrue();
+        var saved = reload(renewal.getDrugId());
+        assertThat(saved.getUnitName()).isEqualTo(dispenseUnit);
+        assertThat(saved.getUnit()).isEqualTo("puff");
+        assertThat(saved.getQuantity()).isEqualTo("1");
+        assertThat(reload(original.getId()).getUnitName()).isEqualTo(dispenseUnit);
+    }
+
+    @Test
+    void shouldPreserveUnconfirmedUpperDose_whenSavingAnOscarRenewal() {
+        Drug original = persistSource(false);
+        var row = entityManager.find(Drug.class, original.getId());
+        row.setTakeMin(2);
+        row.setTakeMax(0);
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewed = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(original.getId()));
+        assertThat(renewed.Save("5057")).isTrue();
+        var saved = reload(renewed.getDrugId());
+        assertThat(saved.getTakeMin()).isEqualTo(2);
+        assertThat(saved.getTakeMax()).isZero();
+        assertThat(reload(original.getId()).getTakeMax()).isZero();
+    }
+
+    @Test
+    void shouldRequireReview_whenBothRecordedDoseBoundsAreInverted() {
+        Drug original = persistSource(false);
+        var row = entityManager.find(Drug.class, original.getId());
+        row.setTakeMin(3);
+        row.setTakeMax(2);
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var source = data.getPrescription(original.getId());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> data.newPrescription(PROVIDER_NO, DEMO_NO, source))
+                .isInstanceOf(Drug.InvalidDoseRangeException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> source.Save("5057"))
+                .isInstanceOf(Drug.InvalidDoseRangeException.class);
+        assertThat(reload(original.getId()).getTakeMax()).isEqualTo(2);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1.5,W,11", "until reviewed,,8"})
+    void shouldIssueFromAStoredFavoriteWithoutLosingItsCourse(String course, String unit, int days) {
+        var favorite = new io.github.carlos_emr.carlos.commn.model.Favorite();
+        favorite.setName("FAKE course");
+        favorite.setCustomName("FAKE product");
+        favorite.setProviderNo(PROVIDER_NO);
+        favorite.setDuration(course);
+        favorite.setDurationUnit(unit);
+        favorite.setQuantity("30");
+        favorite.setUnitName("days");
+        favorite.setRepeat(0);
+        favorite.setSpecial("Take as directed");
+        entityManager.persist(favorite);
+        entityManager.flush();
+        entityManager.clear();
+
+        var data = new RxPrescriptionData();
+        var draft = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getFavorite(favorite.getId(), PROVIDER_NO));
+        Date end = Date.from(LocalDate.now().plusDays(days).atStartOfDay(ZoneId.systemDefault()).toInstant());
+        if (unit == null) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> draft.Save("5057"))
+                    .isInstanceOf(IllegalArgumentException.class);
+            draft.setEndDate(end);
+        }
+        assertThat(draft.Save("5057")).isTrue();
+        var persisted = reload(draft.getDrugId());
+        assertThat(persisted.getEndDate()).isInSameDayAs(end);
+        assertThat(persisted.getDuration()).isEqualTo(course);
+        assertThat(persisted.getDurUnit()).isEqualTo(unit);
+        assertThat(persisted.getQuantity()).isEqualTo("30");
+        assertThat(persisted.isCurrent()).isTrue();
+    }
+
     private Drug reload(int drugId) {
         entityManager.flush();
         entityManager.clear();
@@ -150,5 +277,105 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         assertThat(saved.getLongTerm()).isTrue();
         assertThat(saved.isNonAuthoritative()).isTrue();
         assertThat(saved.getComment()).isEqualTo(COMMENT);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"5,mL,5,mL","2.5,bottles,2.5,bottles","2.5,mL,2.5 mL,"})
+    void shouldRetainTheSourceAndItsEmbeddedUnits_whenSavingARenewal(
+            String amount, String unit, String savedAmount, String savedUnit) {
+        Drug previous = persistSource(false);
+        var original = entityManager.find(Drug.class, previous.getId());
+        original.setCustomName(null);
+        original.setQuantity("2.5 mL");
+        original.setUnitName(null);
+        original.setSpecial("Take as directed");
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(previous.getId()));
+        assertThat(renewal.isCustom()).isFalse();
+        assertThat(renewal.getBrandName()).isEqualTo("FAKE Synthetic ReRx");
+        io.github.carlos_emr.carlos.prescript.util.RxUtil.normalizeCarriedQuantity(
+                renewal, renewal.getQuantity(), renewal.getUnitName());
+        assertThat(renewal.getRecordedQuantity()).isEqualTo("2.5 mL");
+        renewal.setQuantity(amount);
+        renewal.setUnitName(unit);
+        assertThat(renewal.Save("5057")).isTrue();
+        var saved = reload(renewal.getDrugId());
+        assertThat(saved.getQuantity()).isEqualTo(savedAmount);
+        assertThat(saved.getUnitName()).isEqualTo(savedUnit);
+        assertThat(reload(previous.getId()).getQuantity()).isEqualTo("2.5 mL");
+    }
+
+    @Test
+    void shouldKeepTheRecordedQuantityAndUnit_whenAnOlderClientSeparatesThemForDisplay() {
+        var previous = persistSource(false);
+        var original = entityManager.find(Drug.class, previous.getId());
+        original.setQuantity("2.5 mL");
+        original.setUnitName(null);
+        original.setSpecial("Use as directed");
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(previous.getId()));
+
+        renewal.setCarriedDispenseDisplay("2.5", "mL");
+
+        assertThat(renewal.getDispenseQuantityText()).isEqualTo("2.5 mL");
+        assertThat(renewal.getCarriedPackageUnit()).isNull();
+        assertThat(renewal.getRecordedQuantity()).isEqualTo("2.5 mL");
+        assertThat(renewal.getRecordedUnitName()).isNull();
+        assertThat(renewal.Save("5057")).isTrue();
+        for (int id : new int[]{previous.getId(), renewal.getDrugId()}) {
+            var saved = reload(id);
+            assertThat(saved.getQuantity()).isEqualTo("2.5 mL");
+            assertThat(saved.getUnitName()).isNull();
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldDistinguishAnUnknownQuantityFromAnExplicitZero_whenSavingARenewal(boolean enteredZero) {
+        var previous = persistSource(false);
+        var original = entityManager.find(Drug.class, previous.getId());
+        original.setQuantity(null);
+        original.setSpecial("Use as directed");
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(previous.getId()));
+        assertThat(renewal.getRecordedQuantity()).isNull();
+        assertThat(renewal.getDispenseQuantityText()).isEmpty();
+
+        if (enteredZero) renewal.setQuantity("0");
+
+        assertThat(renewal.Save("5057")).isTrue();
+        var saved = reload(renewal.getDrugId());
+        assertThat(saved.getQuantity()).isEqualTo(enteredZero ? "0" : null);
+        assertThat(saved.getUnitName()).isNull();
+        assertThat(reload(previous.getId()).getQuantity()).isNull();
+    }
+
+    @Test
+    void shouldSaveTheEditedStrengthAndKeepTheWrittenQuantity_whenRenewingAnOscarPrescription() {
+        var previous = persistSource(false);
+        var original = entityManager.find(Drug.class, previous.getId());
+        original.setQuantity("2.5 mL");
+        original.setSpecial("Use as directed");
+        entityManager.flush();
+        entityManager.clear();
+        var data = new RxPrescriptionData();
+        var renewal = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getPrescription(previous.getId()));
+
+        renewal.setDosage("20");
+
+        assertThat(renewal.Save("5057")).isTrue();
+        var saved = reload(renewal.getDrugId());
+        assertThat(saved.getDosage()).isEqualTo("20");
+        assertThat(saved.getQuantity()).isEqualTo("2.5 mL");
+        assertThat(saved.getUnitName()).isNull();
+        var unchanged = reload(previous.getId());
+        assertThat(unchanged.getDosage()).isEqualTo("10");
+        assertThat(unchanged.getQuantity()).isEqualTo("2.5 mL");
     }
 }

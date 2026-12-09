@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.36842105263158,
+    "instructions": 94.91525423728814,
+    "branches": 100.0,
+    "sourceBlob": "2d28ab1583643abc732e102f658e143d74436df1"
+  },
+  "evidenceSha256": "3a5498b5232363cdcc9fd88ea45a8cd1894c6721bf3d1e94ef76b07229deee31"
+}

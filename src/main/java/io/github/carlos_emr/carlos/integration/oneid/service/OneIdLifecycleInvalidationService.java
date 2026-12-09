@@ -1,0 +1,390 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.service;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkHistoryDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityEpochDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLinkHistory;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Lifecycle invalidation and post-maintenance reconciliation hooks wired into CARLOS account
+ * administration actions ({@code SecurityDelete2Action}, {@code SecurityUpdate2Action},
+ * {@code MfaActions2Action}, provider/role updates, and admin "Disable &amp; Reconcile Links")
+ * (§7.2).
+ *
+ * <p>Guarantees:</p>
+ * <ul>
+ *   <li>No-op with zero SQL outside Ontario ({@code billregion != ON}).</li>
+ *   <li>Deleting a {@link Security} row deletes its active {@code oneid_account_link}, preserves
+ *       {@code oneid_account_link_history}, advances {@code account_generation}, and revokes all
+ *       grants across every node.</li>
+ *   <li>Reassigning {@code security.provider_no} (even away and back later) permanently invalidates
+ *       the prior link and advances {@code account_generation} so old links/grants can never revive.</li>
+ *   <li>MFA reset advances {@code account_generation} and {@code direct_mode_generation} so active
+ *       Direct ONE ID grants require fresh verification.</li>
+ * </ul>
+ *
+ * @since 2026-12-05
+ */
+public class OneIdLifecycleInvalidationService {
+
+    private static final Logger logger = MiscUtils.getLogger();
+
+    /** Summary returned by {@link #disableAndReconcileLinks(Integer, String, String)}. */
+    public record ReconciliationSummary(int disabledSwitches, int revokedLinks, int clearedTokens, String supportRef) {
+    }
+
+    private final OneIdFeatureAvailability availability;
+    private final OneIdProfileRuntimeLoader profileLoader;
+    private final OneIdProfileConfigDao profileConfigDao;
+    private final OneIdAccountLinkDao accountLinkDao;
+    private final OneIdAccountLinkHistoryDao linkHistoryDao;
+    private final OneIdSecurityEpochDao securityEpochDao;
+    private final OneIdBrowserGrantDao browserGrantDao;
+    private final OneIdTokenCleanupQueueDao cleanupQueueDao;
+    private final OneIdFederatedDenyLatch denyLatch;
+    private final OneIdSecurityAuditService auditService;
+    private final SecurityDao securityDao;
+    private final ProviderDao providerDao;
+    private final Clock clock;
+
+    /**
+     * Constructs the lifecycle invalidation service.
+     */
+    public OneIdLifecycleInvalidationService(
+            OneIdFeatureAvailability availability,
+            OneIdProfileRuntimeLoader profileLoader,
+            OneIdProfileConfigDao profileConfigDao,
+            OneIdAccountLinkDao accountLinkDao,
+            OneIdAccountLinkHistoryDao linkHistoryDao,
+            OneIdSecurityEpochDao securityEpochDao,
+            OneIdBrowserGrantDao browserGrantDao,
+            OneIdTokenCleanupQueueDao cleanupQueueDao,
+            OneIdFederatedDenyLatch denyLatch,
+            OneIdSecurityAuditService auditService,
+            SecurityDao securityDao,
+            ProviderDao providerDao,
+            Clock clock) {
+        this.availability = Objects.requireNonNull(availability, "availability");
+        this.profileLoader = Objects.requireNonNull(profileLoader, "profileLoader");
+        this.profileConfigDao = Objects.requireNonNull(profileConfigDao, "profileConfigDao");
+        this.accountLinkDao = Objects.requireNonNull(accountLinkDao, "accountLinkDao");
+        this.linkHistoryDao = Objects.requireNonNull(linkHistoryDao, "linkHistoryDao");
+        this.securityEpochDao = Objects.requireNonNull(securityEpochDao, "securityEpochDao");
+        this.browserGrantDao = Objects.requireNonNull(browserGrantDao, "browserGrantDao");
+        this.cleanupQueueDao = Objects.requireNonNull(cleanupQueueDao, "cleanupQueueDao");
+        this.denyLatch = Objects.requireNonNull(denyLatch, "denyLatch");
+        this.auditService = Objects.requireNonNull(auditService, "auditService");
+        this.securityDao = Objects.requireNonNull(securityDao, "securityDao");
+        this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /**
+     * Invoked when a {@code Security} account is hard-deleted in {@code SecurityDelete2Action}.
+     * Preserves {@code oneid_account_link_history} while removing the active link, bumping
+     * {@code account_generation}, and revoking all grants/tokens for {@code securityNo}.
+     *
+     * @param securityNo      Integer deleted security_no
+     * @param actorProviderNo String admin provider_no
+     * @param remoteIp        String admin client IP
+     */
+    @Transactional
+    public void onSecurityDeleted(Integer securityNo, String actorProviderNo, String remoteIp) {
+        if (!availability.isOntarioBillingRegion() || securityNo == null) {
+            return;
+        }
+        severAccountLinkAndRevokeGrants(securityNo, "SECURITY_DELETED", actorProviderNo, remoteIp);
+    }
+
+    /**
+     * Invoked when a {@code Security} record is updated in {@code SecurityUpdate2Action}. If
+     * {@code provider_no} changed or the account was marked expired, severs the ONE ID link and
+     * bumps {@code account_generation} so reassigning away and back never revives old links/grants.
+     *
+     * @param securityNo      Integer updated security_no
+     * @param oldProviderNo   String previous provider_no
+     * @param newProviderNo   String new provider_no
+     * @param accountExpired  boolean {@code true} if the updated record is expired
+     * @param actorProviderNo String admin provider_no
+     * @param remoteIp        String admin client IP
+     */
+    @Transactional
+    public void onSecurityUpdated(
+            Integer securityNo,
+            String oldProviderNo,
+            String newProviderNo,
+            boolean accountExpired,
+            String actorProviderNo,
+            String remoteIp) {
+        if (!availability.isOntarioBillingRegion() || securityNo == null) {
+            return;
+        }
+        boolean providerChanged = !Objects.equals(oldProviderNo, newProviderNo);
+        if (providerChanged) {
+            severAccountLinkAndRevokeGrants(securityNo, "SECURITY_PROVIDER_REASSIGNED", actorProviderNo, remoteIp);
+        } else if (accountExpired) {
+            bumpEpochAndRevokeGrantsOnly(securityNo, "SECURITY_EXPIRED", actorProviderNo, remoteIp);
+        }
+    }
+
+    /**
+     * Invoked when an administrator resets a user's MFA secret in {@code MfaActions2Action}.
+     * Advances ONLY the affected user's {@code account_generation} and revokes their active grants
+     * (never advancing deployment-wide {@code direct_mode_generation}, so unrelated clinicians stay signed in).
+     *
+     * @param securityNo      Integer affected security_no
+     * @param actorProviderNo String admin provider_no
+     * @param remoteIp        String admin client IP
+     */
+    @Transactional
+    public void onMfaReset(Integer securityNo, String actorProviderNo, String remoteIp) {
+        if (!availability.isOntarioBillingRegion() || securityNo == null) {
+            return;
+        }
+        bumpEpochAndRevokeGrantsOnly(securityNo, "MFA_RESET", actorProviderNo, remoteIp);
+    }
+
+    /**
+     * Invoked when a {@code Provider} is deactivated or their security roles/privileges change.
+     *
+     * @param providerNo      String affected provider_no
+     * @param actorProviderNo String admin provider_no
+     * @param remoteIp        String admin client IP
+     */
+    @Transactional
+    public void onProviderOrRoleChanged(String providerNo, String actorProviderNo, String remoteIp) {
+        if (!availability.isOntarioBillingRegion() || providerNo == null || providerNo.isBlank()) {
+            return;
+        }
+        List<OneIdAccountLink> links = accountLinkDao.findByExpectedProviderNo(providerNo);
+        for (OneIdAccountLink link : links) {
+            bumpEpochAndRevokeGrantsOnly(link.getSecurityNo(), "PROVIDER_OR_ROLE_CHANGED", actorProviderNo, remoteIp);
+        }
+    }
+
+    /**
+     * Executes the administrative <strong>"Disable &amp; Reconcile Links"</strong> bulk-maintenance
+     * and post-CDS-import procedure (§7.2): disables all three independent ONE ID mode switches,
+     * advances every mode generation, clears all stored encrypted access tokens and transitions
+     * cleanup queue rows to {@code PENDING_REVOKE}, and removes any active link whose
+     * {@code Security.providerNo != expectedProviderNo} or whose {@code Provider} is inactive.
+     *
+     * @param actorSecurityNo Integer admin security_no
+     * @param reasonCode      String allowlisted non-PHI operational reason code
+     * @param remoteIp        String admin client IP
+     * @return ReconciliationSummary counts and audit supportRef
+     */
+    @Transactional
+    public ReconciliationSummary disableAndReconcileLinks(
+            Integer actorSecurityNo, String reasonCode, String remoteIp) {
+        String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
+        byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
+        Instant now = clock.instant();
+        String safeCode = normalizeReasonCode(reasonCode, "ADMIN_DISABLE_AND_RECONCILE");
+
+        int disabledSwitches = 0;
+        Optional<OneIdProfileConfig> cfgOpt = profileConfigDao.findByDeploymentIdForUpdate(deployBytes);
+        if (cfgOpt.isPresent()) {
+            OneIdProfileConfig cfg = cfgOpt.get();
+            if (cfg.isDirectLoginEnabled()) {
+                cfg.setDirectLoginEnabled(false);
+                cfg.setDirectModeGeneration(cfg.getDirectModeGeneration() + 1L);
+                disabledSwitches++;
+            }
+            if (cfg.isStepUpEnabled()) {
+                cfg.setStepUpEnabled(false);
+                cfg.setStepUpModeGeneration(cfg.getStepUpModeGeneration() + 1L);
+                disabledSwitches++;
+            }
+            if (cfg.isGatewayEnabled()) {
+                cfg.setGatewayEnabled(false);
+                cfg.setGatewayModeGeneration(cfg.getGatewayModeGeneration() + 1L);
+                disabledSwitches++;
+            }
+            cfg.setProfileGeneration(cfg.getProfileGeneration() + 1L);
+            cfg.setUpdatedAt(now);
+            profileConfigDao.merge(cfg);
+        }
+
+        int clearedTokens = browserGrantDao.clearAccessTokensByDeployment(deployBytes, now);
+        browserGrantDao.revokeAllNonRevokedByDeployment(deployBytes, now);
+        cleanupQueueDao.transitionHeldToPendingByDeployment(deployBytes, now);
+
+        int revokedLinks = 0;
+        List<OneIdAccountLink> allLinks = accountLinkDao.findAllByDeploymentId(deployBytes);
+        for (OneIdAccountLink link : allLinks) {
+            Security sec = link.getSecurityNo() == null ? null : securityDao.find(link.getSecurityNo().intValue());
+            Provider prov = (sec != null && sec.getProviderNo() != null)
+                    ? providerDao.getProvider(sec.getProviderNo())
+                    : null;
+            boolean inconsistent = sec == null
+                    || !Objects.equals(sec.getProviderNo(), link.getExpectedProviderNo())
+                    || prov == null
+                    || !"1".equals(prov.getStatus());
+            if (inconsistent) {
+                severAccountLinkAndRevokeGrants(
+                        link.getSecurityNo(),
+                        "BULK_RECONCILE_MISMATCH",
+                        actorSecurityNo != null ? String.valueOf(actorSecurityNo) : "admin",
+                        remoteIp);
+                revokedLinks++;
+            } else {
+                bumpEpochAndRevokeGrantsOnly(
+                        link.getSecurityNo(),
+                        safeCode,
+                        actorSecurityNo != null ? String.valueOf(actorSecurityNo) : "admin",
+                        remoteIp);
+            }
+        }
+
+        String supportRef = auditService.record(
+                deploymentId,
+                "ONEID_DISABLE_AND_RECONCILE",
+                "SUCCESS",
+                safeCode,
+                actorSecurityNo,
+                null,
+                null,
+                remoteIp,
+                null,
+                "reasonCode=" + safeCode + " revokedLinks=" + revokedLinks + " clearedTokens=" + clearedTokens);
+
+        return new ReconciliationSummary(disabledSwitches, revokedLinks, clearedTokens, supportRef);
+    }
+
+    private void severAccountLinkAndRevokeGrants(
+            Integer securityNo, String reasonCode, String actorProviderNo, String remoteIp) {
+        Instant now = clock.instant();
+        String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
+        byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
+        String safeCode = normalizeReasonCode(reasonCode, "LIFECYCLE_UNLINK");
+
+        Optional<OneIdAccountLink> linkOpt = accountLinkDao.findByDeploymentAndSecurityNo(deployBytes, securityNo);
+        if (linkOpt.isPresent()) {
+            OneIdAccountLink link = linkOpt.get();
+            OneIdAccountLinkHistory history = new OneIdAccountLinkHistory();
+            history.setDeploymentId(deployBytes);
+            history.setSecurityNo(securityNo);
+            history.setExpectedProviderNo(link.getExpectedProviderNo());
+            history.setIssuerExact(link.getIssuerExact());
+            history.setSubjectExact(link.getSubjectExact());
+            history.setSubjectFingerprint(link.getSubjectFingerprint());
+            history.setLinkGeneration(link.getLinkGeneration());
+            history.setEventType("UNLINKED");
+            history.setReasonCode(safeCode);
+            history.setReasonNote(null);
+            history.setSupportRef(OneIdSecurityAuditService.newSupportRef());
+            history.setActorSecurityNo(null);
+            history.setEventTime(now);
+            linkHistoryDao.persist(history);
+
+            accountLinkDao.deleteByDeploymentAndSecurityNo(deployBytes, securityNo);
+        }
+
+        bumpEpochAndRevokeGrantsOnly(securityNo, safeCode, actorProviderNo, remoteIp);
+    }
+
+    private void bumpEpochAndRevokeGrantsOnly(
+            Integer securityNo, String reasonCode, String actorProviderNo, String remoteIp) {
+        Instant now = clock.instant();
+        String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
+        byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
+        String safeCode = normalizeReasonCode(reasonCode, "LIFECYCLE_INVALIDATION");
+
+        OneIdSecurityEpoch epoch = securityEpochDao.findBySecurityNoForUpdate(securityNo).orElse(null);
+        long invalidatedGeneration;
+        if (epoch == null) {
+            epoch = new OneIdSecurityEpoch();
+            epoch.setSecurityNo(securityNo);
+            epoch.setAccountGeneration(2L);
+            epoch.setUpdatedAt(now);
+            securityEpochDao.persist(epoch);
+            invalidatedGeneration = 1L;
+        } else {
+            invalidatedGeneration = epoch.getAccountGeneration();
+            epoch.setAccountGeneration(invalidatedGeneration + 1L);
+            epoch.setUpdatedAt(now);
+            securityEpochDao.merge(epoch);
+        }
+
+        browserGrantDao.revokeByDeploymentAndSecurityNo(deployBytes, securityNo, now);
+        cleanupQueueDao.transitionHeldToPendingByDeploymentAndSecurityNo(deployBytes, securityNo, now);
+        // Scope local deny latch to invalidatedGeneration so fresh post-recovery grants succeed immediately.
+        denyLatch.denySecurityNoUpToGeneration(securityNo, invalidatedGeneration, false);
+
+        try {
+            auditService.record(
+                    deploymentId,
+                    "ONEID_LIFECYCLE_INVALIDATION",
+                    "SUCCESS",
+                    safeCode,
+                    null,
+                    securityNo,
+                    null,
+                    remoteIp,
+                    null,
+                    "reasonCode=" + safeCode);
+        } catch (RuntimeException auditErr) {
+            logger.warn("Lifecycle audit write failed after ONE ID invalidation: {}",
+                    auditErr.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Maps any supplied operational reason strictly to an allowlisted uppercase non-PHI code token
+     * so free text (which could accidentally contain PHI) is never persisted to audit/history tables.
+     */
+    public static String normalizeReasonCode(String raw, String defaultCode) {
+        if (raw == null || raw.isBlank()) {
+            return defaultCode;
+        }
+        String candidate = raw.trim().toUpperCase(java.util.Locale.ROOT);
+        if (candidate.matches("^[A-Z0-9_.-]{1,64}$")) {
+            return candidate;
+        }
+        return defaultCode;
+    }
+}

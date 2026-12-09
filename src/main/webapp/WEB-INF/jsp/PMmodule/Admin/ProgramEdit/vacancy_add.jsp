@@ -28,6 +28,7 @@
 
 --%>
 
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.Vacancy" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.VacancyTemplate" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.Criteria" %>
@@ -139,13 +140,13 @@
                         selectedOrNot = "selected";
                     }
             %>
-            <option value="<%=vt.getId()%>" <%=selectedOrNot%>><%=vt.getName() %></option>
+            <option value="<%=vt.getId()%>" <%=selectedOrNot%>><carlos:encode value='<%= vt.getName() %>'/></option>
             <% } %>
         </select></td>
     </tr>
     <tr class="b">
-        <td class="beright">Vacancy Name:</td>
-        <td><input type="text" name="vacancyName" value="<%= vacancyName %>" size="40" <%=dontSave ? "disabled" : "" %>/></td>
+        <td class="beright"><label for="vacancyName">Vacancy Name:</label></td>
+        <td><input type="text" name="vacancyName" id="vacancyName" value="<carlos:encode value='<%= vacancyName %>' context="htmlAttribute"/>" size="40" <%=dontSave ? "disabled" : "" %>/></td>
     </tr>
 </table>
 
@@ -169,8 +170,8 @@
         </select></td>
     </tr>
     <tr class="b">
-        <td class="beright">Date Closed:</td>
-        <td><input type="text" name="dateClosed" id="dateClosed" value="<%= dateClosed %>" size="10"><img
+        <td class="beright"><label for="dateClosed">Date Closed:</label></td>
+        <td><input type="text" name="dateClosed" id="dateClosed" value="<carlos:encode value='<%= dateClosed %>' context="htmlAttribute"/>" size="10"><img
                 src="<%=request.getContextPath()%>/images/cal.gif" id="dateClosed_cal"></td>
         <script type="text/javascript">
             Calendar.setup({
@@ -184,8 +185,8 @@
         </script>
     </tr>
     <tr class="b">
-        <td class="beright">Reason Closed:</td>
-        <td><input type="text" name="reasonClosed" size="100" value="<%= reasonClosed %>"/></td>
+        <td class="beright"><label for="reasonClosed">Reason Closed:</label></td>
+        <td><input type="text" name="reasonClosed" id="reasonClosed" size="100" value="<carlos:encode value='<%= reasonClosed %>' context="htmlAttribute"/>"/></td>
     </tr>
 </table>
 

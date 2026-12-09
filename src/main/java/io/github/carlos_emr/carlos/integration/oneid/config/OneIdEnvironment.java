@@ -1,0 +1,205 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.config;
+
+import java.util.Optional;
+
+/**
+ * Official Ontario Health ONE ID OIDC and ONE Access Provider Gateway environment definitions
+ * (OIDC Specification v1.6.0 §9.7 / Appendix F and Gateway Transport Specification v1.0 §8.0).
+ *
+ * <p>Only {@link #PROD} and {@link #PST} origins are permitted by default trust roots.
+ * Non-production {@link #PPE}, {@link #QA}, and {@link #DEV} origins require explicit
+ * server-owned configuration opt-in.</p>
+ *
+ * @since 2026-12-05
+ */
+public enum OneIdEnvironment {
+
+    PROD(
+            true,
+            "https://login.oneidfederation.ehealthontario.ca",
+            "https://login.oneidfederation.ehealthontario.ca/oidc/authorize",
+            "https://login.oneidfederation.ehealthontario.ca/oidc/access_token",
+            "https://login.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaasoidc/access_token",
+            "https://login.oneidfederation.ehealthontario.ca/oidc/oauth2/token/revoke",
+            "https://login.oneidfederation.ehealthontario.ca/oidc/connect/endSession",
+            "https://login.oneidfederation.ehealthontario.ca/oidc/connect/jwk_uri",
+            "https://provider.ehealthontario.ca"
+    ),
+    PST(
+            true,
+            "https://login.pst.oneidfederation.ehealthontario.ca",
+            "https://login.pst.oneidfederation.ehealthontario.ca/oidc/authorize",
+            "https://login.pst.oneidfederation.ehealthontario.ca/oidc/access_token",
+            "https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc/access_token",
+            "https://login.pst.oneidfederation.ehealthontario.ca/oidc/oauth2/token/revoke",
+            "https://login.pst.oneidfederation.ehealthontario.ca/oidc/connect/endSession",
+            "https://login.pst.oneidfederation.ehealthontario.ca/oidc/connect/jwk_uri",
+            "https://provider.pst.ehealthontario.ca"
+    ),
+    PPE(
+            false,
+            "https://login.ppe.oneidfederation.ehealthontario.ca:3443",
+            "https://login.ppe.oneidfederation.ehealthontario.ca:3443/oidc/authorize",
+            "https://login.ppe.oneidfederation.ehealthontario.ca:3443/oidc/access_token",
+            "https://login.ppe.oneidfederation.ehealthontario.ca:3443/sso/oauth2/realms/root/realms/idaasppeoidc/access_token",
+            "https://login.ppe.oneidfederation.ehealthontario.ca:3443/oidc/oauth2/token/revoke",
+            "https://login.ppe.oneidfederation.ehealthontario.ca:3443/oidc/connect/endSession",
+            "https://login.ppe.oneidfederation.ehealthontario.ca:3443/oidc/connect/jwk_uri",
+            null
+    ),
+    QA(
+            false,
+            "https://login.qa.oneidfederation.ehealthontario.ca:2443",
+            "https://login.qa.oneidfederation.ehealthontario.ca:2443/oidc/authorize",
+            "https://login.qa.oneidfederation.ehealthontario.ca:2443/oidc/access_token",
+            "https://login.qa.oneidfederation.ehealthontario.ca:2443/sso/oauth2/realms/root/realms/idaasqaoidc/access_token",
+            "https://login.qa.oneidfederation.ehealthontario.ca:2443/oidc/oauth2/token/revoke",
+            "https://login.qa.oneidfederation.ehealthontario.ca:2443/oidc/connect/endSession",
+            "https://login.qa.oneidfederation.ehealthontario.ca:2443/oidc/connect/jwk_uri",
+            null
+    ),
+    DEV(
+            false,
+            "https://login.dev.oneidfederation.ehealthontario.ca:1443",
+            "https://login.dev.oneidfederation.ehealthontario.ca:1443/oidc/authorize",
+            "https://login.dev.oneidfederation.ehealthontario.ca:1443/oidc/access_token",
+            "https://login.dev.oneidfederation.ehealthontario.ca:1443/sso/oauth2/realms/root/realms/idaasdevoidc/access_token",
+            "https://login.dev.oneidfederation.ehealthontario.ca:1443/oidc/oauth2/token/revoke",
+            "https://login.dev.oneidfederation.ehealthontario.ca:1443/oidc/connect/endSession",
+            "https://login.dev.oneidfederation.ehealthontario.ca:1443/oidc/connect/jwk_uri",
+            null
+    );
+
+    private final boolean defaultAllowed;
+    private final String oidcOrigin;
+    private final String defaultAuthorizeUrl;
+    private final String defaultTokenUrl;
+    private final String canonicalAssertionAudience;
+    private final String defaultRevocationUrl;
+    private final String defaultEndSessionUrl;
+    private final String defaultJwksUrl;
+    private final String defaultGatewayOrigin;
+
+    OneIdEnvironment(
+            boolean defaultAllowed,
+            String oidcOrigin,
+            String defaultAuthorizeUrl,
+            String defaultTokenUrl,
+            String canonicalAssertionAudience,
+            String defaultRevocationUrl,
+            String defaultEndSessionUrl,
+            String defaultJwksUrl,
+            String defaultGatewayOrigin) {
+        this.defaultAllowed = defaultAllowed;
+        this.oidcOrigin = oidcOrigin;
+        this.defaultAuthorizeUrl = defaultAuthorizeUrl;
+        this.defaultTokenUrl = defaultTokenUrl;
+        this.canonicalAssertionAudience = canonicalAssertionAudience;
+        this.defaultRevocationUrl = defaultRevocationUrl;
+        this.defaultEndSessionUrl = defaultEndSessionUrl;
+        this.defaultJwksUrl = defaultJwksUrl;
+        this.defaultGatewayOrigin = defaultGatewayOrigin;
+    }
+
+    /**
+     * Returns whether this environment's origins are permitted by default trust roots.
+     *
+     * @return boolean {@code true} only for {@link #PROD} and {@link #PST}
+     */
+    public boolean isDefaultAllowed() {
+        return defaultAllowed;
+    }
+
+    /**
+     * Returns the canonical OIDC broker HTTPS origin.
+     *
+     * @return String OIDC origin
+     */
+    public String getOidcOrigin() {
+        return oidcOrigin;
+    }
+
+    /**
+     * Returns the normative §9.7 authorize endpoint URL.
+     *
+     * @return String authorize URL
+     */
+    public String getDefaultAuthorizeUrl() {
+        return defaultAuthorizeUrl;
+    }
+
+    /**
+     * Returns the normative §9.7 token endpoint URL.
+     *
+     * @return String token URL
+     */
+    public String getDefaultTokenUrl() {
+        return defaultTokenUrl;
+    }
+
+    /**
+     * Returns the normative Appendix F {@code private_key_jwt} {@code aud} URI.
+     *
+     * @return String canonical RFC 7523 assertion audience
+     */
+    public String getCanonicalAssertionAudience() {
+        return canonicalAssertionAudience;
+    }
+
+    /**
+     * Returns the normative RFC 7009 token revocation endpoint URL.
+     *
+     * @return String revocation URL
+     */
+    public String getDefaultRevocationUrl() {
+        return defaultRevocationUrl;
+    }
+
+    /**
+     * Returns the normative §5.4 RP-initiated end-session endpoint URL.
+     *
+     * @return String end-session URL
+     */
+    public String getDefaultEndSessionUrl() {
+        return defaultEndSessionUrl;
+    }
+
+    /**
+     * Returns the default broker JWKS URI.
+     *
+     * @return String JWKS URL
+     */
+    public String getDefaultJwksUrl() {
+        return defaultJwksUrl;
+    }
+
+    /**
+     * Returns the default ONE Access Provider Gateway base origin if standardized for this environment.
+     *
+     * @return Optional&lt;String&gt; gateway origin (present for {@link #PROD} and {@link #PST})
+     */
+    public Optional<String> getDefaultGatewayOrigin() {
+        return Optional.ofNullable(defaultGatewayOrigin);
+    }
+}

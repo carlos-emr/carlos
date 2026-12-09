@@ -123,7 +123,8 @@ These need several bookings for the same patient at the same time, and a change 
 - **Chart:** each reminder is archived to the chart like every patient email, without a chart note.
 - **Audit log:**
   - ticking and unticking the box: `AppointmentReminder.requested` / `.withdrawn`, under the staff user, and a
-    Group Update's move of a reminder to the rebooked appointment: `AppointmentReminder.moved`. Each is written in
+    Group Update's move of a reminder to the rebooked appointment: `AppointmentReminder.moved`, under the new
+    appointment number, with the detail `channel=<channel>&fromAppointment=<old number>`. Each is written in
     the same transaction as the change it records, so a change that is not saved leaves no audit row;
   - each attempt: `AppointmentReminder.EMAIL.<outcome>`, under the system account (`-1`);
   - no address or message text is logged.
@@ -133,11 +134,10 @@ Each reminder is claimed with `SELECT … FOR UPDATE SKIP LOCKED` before it is s
 server may run the job. An attempt is recorded before the email is sent: a server stopping mid-send can leave a
 reminder "not confirmed", but never sends it twice.
 
-The one-per-visit check is not locked across servers: two bookings for one visit are two reminders, claimed
-separately. If another booking for the same patient and time, whose reminder was first asked for earlier, rejoins
-the visit (its box ticked again, moved to that time, or un-cancelled) in the moment between one server checking a
-booking and marking it, and another server picks it up at once, the patient can get two reminders for that visit.
-One server runs the job on a single thread, so this needs several.
+Two bookings for one visit (the same patient at the same start) are two reminders, claimed separately, possibly by
+different servers. Each server decides a reminder against the patient's other bookings and marks it as being sent in
+one transaction that first locks the patient's row, so a second server waits, then sees the first one's reminder
+and does not send another. The lock is held only for that check, never while the email is sent.
 
 ## Text reminders
 Each reminder row names its channel. Text reminders are the second channel, with their own box, switch and consent
