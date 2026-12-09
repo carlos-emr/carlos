@@ -314,3 +314,28 @@ test('the page keeps only a thin margin at the screen edges, from one variable',
   assert.ok(css.includes('padding: .125rem var(--cs-page-pad-x);'), 'patient bar');
   assert.ok(css.includes('padding: 0 var(--cs-page-pad-x) var(--cs-gap);'), 'columns');
 });
+
+test('a side column switched off shows nothing: its boxes are in More boxes, off ones only with data', () => {
+  const layout = normalizeLayout({
+    left: ['a', 'b', 'c'], right: ['d'],
+    boxes: { b: { mode: 'always' }, c: { mode: 'off' } },
+    sizes: { leftColumn: false }
+  }, ['a', 'b', 'c', 'd']);
+  assert.deepEqual(layout.closed, { left: true, right: false });
+  assert.deepEqual(layout.left, []);
+  assert.deepEqual(layout.hidden, ['a', 'b'], 'even an "always" box waits in More boxes');
+  assert.deepEqual(layout.order.left, ['a', 'b', 'c'], 'each keeps its place for when the column is on again');
+  const out = partition(layout, { a: 'OK', b: 'EMPTY', c: 'OK', d: 'OK' }, null);
+  assert.deepEqual(out.left, []);
+  assert.deepEqual(out.hidden, ['a', 'b', 'c']);
+  assert.deepEqual(partition(layout, { a: 'OK', b: 'OK', c: 'OK', d: 'OK' }, { a: 3, d: 1 }).left, [],
+    'a search never brings a box back into a column that is off');
+});
+
+test('sizesOf keeps a side column switched off, and stores nothing for one switched on', () => {
+  const { sizesOf, closedOf } = require('../src/main/webapp/js/chartspace/chartspace-layout.js');
+  assert.deepEqual(sizesOf({ left: 25, leftColumn: false, rightColumn: true }), { left: 25, leftColumn: false });
+  assert.deepEqual(sizesOf({ leftColumn: 'false', rightColumn: 0 }), {}, 'only false switches a column off');
+  assert.deepEqual(closedOf({ rightColumn: false }), { left: false, right: true });
+  assert.deepEqual(closedOf(null), { left: false, right: false });
+});

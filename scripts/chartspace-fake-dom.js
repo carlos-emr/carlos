@@ -5,7 +5,7 @@
  * Supports only what chartspace.js and chartspace-allergies.js use:
  * createElement, createTextNode, getElementById (attached nodes only), className, textContent
  * (assigning replaces all children), appendChild and insertBefore (re-parent), removeChild,
- * firstChild, parentNode, set/get/has/removeAttribute, hidden, disabled,
+ * firstChild, lastChild, nextSibling, parentNode, set/get/has/removeAttribute, hidden, disabled,
  * focus() + document.activeElement, contains, addEventListener, and
  * querySelector('.modal.show') -> null. Any other selector throws so an
  * unsupported use fails loudly instead of passing by accident.
@@ -47,6 +47,15 @@ class FakeElement {
 
   get firstChild() {
     return this.childNodes[0] || null;
+  }
+
+  get lastChild() {
+    return this.childNodes[this.childNodes.length - 1] || null;
+  }
+
+  get nextSibling() {
+    const siblings = this.parentNode ? this.parentNode.childNodes : [];
+    return siblings[siblings.indexOf(this) + 1] || null;
   }
 
   get children() {

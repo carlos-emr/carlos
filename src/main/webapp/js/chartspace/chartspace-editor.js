@@ -485,6 +485,19 @@
       return node;
     }
 
+    /**
+     * Where a box can go: above the notes or a side column that is switched on. A switched-off
+     * column is listed only when it is where the box is now (keep), marked as off.
+     */
+    function columnChoices(keep) {
+      var closed = root.ChartSpace.layout.closedOf(page.layout().sizes);
+      return [['top', t.columnTop], ['left', t.columnLeft], ['right', t.columnRight]].filter(function (c) {
+        return !closed[c[0]] || c[0] === keep;
+      }).map(function (c) {
+        return closed[c[0]] ? [c[0], fmt(t.columnOff, [c[1]])] : c;
+      });
+    }
+
     function build() {
       var id = settingsId;
       var layout = page.layout();
@@ -496,7 +509,7 @@
       dialog.appendChild(el('h2', 'cs-dialog-title', fmt(t.dialogTitle, [titles[id] || ''])));
       dialog.lastChild.id = 'cs-dialog-title';
 
-      var column = select('cs-d-column', [['top', t.columnTop], ['left', t.columnLeft], ['right', t.columnRight]], region);
+      var column = select('cs-d-column', columnChoices(region), region);
       column.addEventListener('change', function () {
         var next = edit.moveTo(page.layout(), id, column.value, null, page.hasData(id));
         if (next) {
@@ -737,7 +750,10 @@
       }
       var type = select('cs-w-type', typeChoices, 'latestResult');
       form.appendChild(field(t.widgetType, type));
-      var column = select('cs-w-column', [['top', t.columnTop], ['left', t.columnLeft], ['right', t.columnRight]], 'right');
+      var columns = columnChoices(null);
+      var column = select('cs-w-column', columns, columns.some(function (c) {
+        return c[0] === 'right';
+      }) ? 'right' : columns[columns.length - 1][0]);
       form.appendChild(field(t.column, column));
       var title = el('input', 'form-control form-control-sm');
       title.id = 'cs-w-title';
@@ -1138,13 +1154,23 @@
         ['topRows', t.topRows, fmt(t.topRowsHelp, [SIZES.topRows.min, maxOf('topRows')])],
         ['topColumns', t.topColumns, fmt(t.topColumnsHelp, [SIZES.topColumns.max])]
       ];
+      var switches = {};
+      /** Shows what the layout holds now: the numbers, and each column on or off. */
       function show() {
+        var closed = root.ChartSpace.layout.closedOf(page.layout().sizes);
+        ['left', 'right'].forEach(function (side) {
+          if (switches[side]) {
+            switches[side].checked = !closed[side];
+          }
+        });
         var set = sizes();
         fields.forEach(function (f) {
           var input = inputs[f[0]];
           input.value = set[f[0]] === undefined ? '' : String(set[f[0]]);
           // The size drawn now, as a hint, when the preset's applies.
-          input.placeholder = String(current(f[0]));
+          // A column that is off has no width to set, nor one drawn now.
+          input.disabled = !!closed[f[0]];
+          input.placeholder = input.disabled ? '' : String(current(f[0]));
         });
       }
       fields.forEach(function (f) {
@@ -1163,6 +1189,28 @@
         inputs[f[0]] = input;
         sizer.appendChild(field(f[1], input, f[2]));
       });
+      // Each side column on or off. A column switched off is never shown and takes no width; its
+      // boxes wait in "More boxes", in their places, until it is switched on again.
+      var columnsBox = el('fieldset', 'cs-choices');
+      columnsBox.appendChild(el('legend', 'cs-field-help', t.columnsShown || ''));
+      ['left', 'right'].forEach(function (side) {
+        var holder = el('div', 'form-check form-check-inline');
+        var box = el('input', 'form-check-input');
+        box.type = 'checkbox';
+        box.id = 'cs-sz-' + side + 'Column';
+        box.addEventListener('change', function () {
+          change(edit.setColumn(page.layout(), side, box.checked));
+          show();
+        });
+        var label = el('label', 'form-check-label', side === 'left' ? t.columnLeft : t.columnRight);
+        label.setAttribute('for', box.id);
+        holder.appendChild(box);
+        holder.appendChild(label);
+        columnsBox.appendChild(holder);
+        switches[side] = box;
+      });
+      columnsBox.appendChild(el('div', 'cs-field-help', t.columnsHelp || ''));
+      sizer.insertBefore(columnsBox, heading.nextSibling);
       show();
       var actions = el('div', 'cs-dialog-actions');
       var reset = el('button', 'btn btn-sm btn-outline-secondary', t.resetSizes || '');
@@ -1180,7 +1228,7 @@
       actions.appendChild(close);
       sizer.appendChild(actions);
       sizer.showModal();
-      inputs.left.focus();
+      switches.left.focus();
     }
 
     if (sizesButton) {
@@ -1522,6 +1570,8 @@
         editButton.disabled = on;
       }
       say(on ? t.editingOn : '');
+      // An empty side column is shown while editing, as a place to drop a box (chartspace.js place).
+      page.relayout(page.layout());
       placeHandles();
     }
 
