@@ -1182,3 +1182,23 @@ not execute are still the left-hand summary checks in `getSummary`. The
 importer keeps the earlier floors and binds them to the new blobs. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/40055b45de7683708d48ef6bcc4d94bea1a9bf942c89cd6a507ec7781a04ec04.json)
+
+`6c47ac0badd` adds tests for the `#7052` paths that the measurement above did
+not execute:
+- The OSCAR 19 payment amounts on `viewPayment_ext`.
+- The payment list's invoice-total fallback and unconfirmed-payment branches.
+- An all-zero save with the status unchanged.
+- The composer's multisite third-party payment block.
+- The inbox warning.
+- `createPayment`.
+
+No production source changed. The 18 sources were measured again at
+`6ba968cff87` in the same 51-class run: 664 cases, with no failures or
+errors and the same 3 MariaDB-only skips. Every source now meets the floor
+kept for it. `BillingOnPayments2Action` has 100% of lines and 93.33% of
+branches. `DocumentUploadServlet` has 93.62% of lines.
+`BillingONPaymentDaoImpl` has 100% of branches.
+`BillingOnCorrectionRenderComposer` executed all 6 of its changed lines, so
+its floor is no longer zero. This measurement does not qualify the release
+coverage.
+[Measured evidence](../../scripts/coverage/evidence/72e213c8e68087792647877bdb483bfdf6a788e2cb26a53546f10be9a454e3d3.json)
