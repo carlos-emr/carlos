@@ -36,6 +36,11 @@
  * READ-ONLY: it opens each module's destination and closes it, and submits no
  * form. The "+" add controls are deliberately NOT clicked -- those open entry
  * forms that write, and each belongs to a workflow check of its own.
+ * One page writes on a GET all the same: the Dx Registry page records the quick
+ * list it showed as the provider's last-used quickListUser row, adding the row on
+ * a fresh install. The provider's quick-list rows are snapshotted before login and
+ * restored exactly after the browser closes (provider-quick-list-fixture), so the
+ * suite's residue audit finds nothing left behind.
  *
  * Defaults are for the local devcontainer:
  *   npm run test:echart-navbar-modules-playwright
@@ -55,8 +60,10 @@
  */
 
 const {
-  assert, assertStrictPage, createRecorder, launchBrowser, login, newContext, readConfig, runCheck,
+  assert, assertStrictPage, createRecorder, createSqlRunner, launchBrowser, login, newContext, readConfig, runCheck,
+  sqlString,
 } = require('./lib/playwright-harness');
+const { providerQuickListFixture } = require('./lib/provider-quick-list-fixture');
 const { closeBrowserWithChartCleanup, releaseChartLocks } = require('./lib/chart-lock-cleanup');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { assertAuditClean, auditCatalogue, catalogueLinks, dedupe } = require('./lib/playwright-link-audit');
@@ -281,6 +288,29 @@ async function main() {
   const timeout = Number(process.env.ECHART_NAV_TIMEOUT_MS || '20000');
   const screenshotDir = process.env.ECHART_NAV_SCREENSHOT_DIR || '';
 
+  const sql = createSqlRunner(config.mysql);
+  const provider = sql.value(`SELECT provider_no FROM security WHERE user_name=${sqlString(config.testUser)}`);
+  assert(provider, 'The configured test login has no provider');
+  const quickList = providerQuickListFixture(sql, provider);
+  let result;
+  try {
+    result = await auditNavigation(config, { searchTerm, preferredDemographicNo, limit, timeout, screenshotDir });
+  } catch (failure) {
+    // The restore still runs, but never in place of the failure the check found.
+    try {
+      quickList.cleanup();
+    } catch (restoreFailure) {
+      throw new Error(`${failure.message}; the quick-list restore also failed: ${restoreFailure.message}`,
+        { cause: failure });
+    }
+    throw failure;
+  }
+  // After the browser has closed, so no late module request can touch a row once it is restored.
+  quickList.cleanup();
+  return result;
+}
+
+async function auditNavigation(config, { searchTerm, preferredDemographicNo, limit, timeout, screenshotDir }) {
   const recorder = createRecorder();
   const browser = await launchBrowser(config);
   try {

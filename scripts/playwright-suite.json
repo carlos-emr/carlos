@@ -1225,12 +1225,14 @@
       "tiers": [
         "core"
       ],
-      "assertsDatabase": false,
+      "assertsDatabase": true,
       "provinces": [
         "all"
       ],
       "timeoutSec": 600,
+      "fixtures": "Reads only; submits no form. Opening the Dx Registry page records the shown quick list as the test provider's last-used quickListUser row (adding it on a fresh install), so that provider's quickListUser rows are snapshotted before login and restored exactly once the browser has closed.",
       "env": [
+        "MYSQL_PASSWORD",
         "ECHART_NAV_SEARCH",
         "ECHART_NAV_DEMOGRAPHIC_NO",
         "ECHART_NAV_LIMIT",
