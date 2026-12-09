@@ -1119,6 +1119,47 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should ask for the MFA code again, keeping the challenge, when the attempt slot is refused as busy")
+    void shouldKeepMfaChallenge_whenAttemptSlotIsRefusedAsBusy() throws Exception {
+        // Busy is not locked: nothing was counted and the code was not checked, so the challenge
+        // stays and the user may submit a code again in a moment.
+        request.setRemoteAddr(WAN_ADDRESS);
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        Object pendingToken = request.getSession(false).getAttribute(PENDING_MFA_TOKEN_ATTR);
+        assertThat(pendingToken).as("the challenge is staged before the submission").isNotNull();
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> {
+                    when(mock.isBlockAndReserve(anyString(), anyString())).thenReturn(true);
+                    when(mock.wasRefusedAsBusy()).thenReturn(true);
+                });
+             MockedConstruction<TotpGenerator> totp = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("mfaHandler");
+            assertThat(request.getAttribute("mfaValidateCodeErr")).isEqualTo(
+                    Login2Action.message(request, "login.errorSignInBusy"));
+            assertThat(totp.constructed()).as("the code is not checked while the slot is busy").isEmpty();
+            assertThat(request.getSession(false).getAttribute(PENDING_MFA_TOKEN_ATTR))
+                    .as("the challenge stays for another try")
+                    .isEqualTo(pendingToken);
+            assertThat(request.getSession(false).getAttribute("user")).isNull();
+            assertThat(mockedLoginChecks.constructed()).as("the step asked for a slot").isNotEmpty();
+            for (LoginCheckLogin check : mockedLoginChecks.constructed()) {
+                verify(check, never()).updateLoginList(anyString(), anyString());
+            }
+            logActionMock.verify(() -> LogAction.addLog(anyString(), eq("login"), eq("mfa_locked"),
+                    anyString(), anyString()), never());
+        }
+    }
+
+    @Test
     @DisplayName("should keep counting wrong MFA codes across a new password sign-in")
     void shouldKeepCountingWrongMfaCodes_whenPasswordSignInStartsNewChallenge() throws Exception {
         request.setRemoteAddr(WAN_ADDRESS);
