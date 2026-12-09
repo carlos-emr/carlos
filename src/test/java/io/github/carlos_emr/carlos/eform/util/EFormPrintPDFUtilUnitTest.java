@@ -1,0 +1,136 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.eform.util;
+
+import java.lang.reflect.Field;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.GregorianCalendar;
+import java.util.List;
+import java.util.Properties;
+
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.Growth0To36FormService;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests for the growth-graph data {@link EFormPrintPDFUtil} gathers for the Rourke
+ * eForm's printed chart.
+ *
+ * @since 2026-12-09
+ */
+@DisplayName("EFormPrintPDFUtil growth graph data")
+@Tag("unit")
+@Tag("fast")
+@Tag("eform")
+class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
+
+    private static final int PATIENT = 123;
+
+    private FormGrowth0To36Dao growthDao;
+    private Growth0To36FormService growthService;
+    private DemographicManager demographicManager;
+    private LoggedInInfo actor;
+    private Field demographicManagerField;
+    private Object originalDemographicManager;
+
+    @BeforeEach
+    void setUp() throws ReflectiveOperationException {
+        growthDao = createAndRegisterMock(FormGrowth0To36Dao.class);
+        growthService = createAndRegisterMock(Growth0To36FormService.class);
+        demographicManager = createAndRegisterMock(DemographicManager.class);
+        MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
+        when(measurementDao.findByType(eq(PATIENT), anyString())).thenReturn(List.of());
+
+        actor = new LoggedInInfo();
+        Demographic patient = new Demographic();
+        patient.setBirthDay(new GregorianCalendar(2026, Calendar.JANUARY, 1));
+        when(demographicManager.getDemographic(actor, Integer.valueOf(PATIENT))).thenReturn(patient);
+
+        // The utility keeps the manager in a static field filled when the class first loads, so
+        // another test in the same JVM may have loaded it with a different bean. Swap it for this
+        // test's mock and put the original back afterwards.
+        demographicManagerField = EFormPrintPDFUtil.class.getDeclaredField("demographicManager");
+        demographicManagerField.setAccessible(true);
+        originalDemographicManager = demographicManagerField.get(null);
+        demographicManagerField.set(null, demographicManager);
+    }
+
+    @AfterEach
+    void restoreDemographicManager() throws IllegalAccessException {
+        demographicManagerField.set(null, originalDemographicManager);
+    }
+
+    @Test
+    @DisplayName("should plot the latest edited Growth 0-36 version, not the newest created form")
+    void shouldPlotLatestEditedGrowthVersion_whenOlderFormWasEditedSince() {
+        // Form A was created in February and last saved in June (rows 1 and 3, which share the
+        // form's creation date). Form B was created and saved once in March (row 2). Ordering by
+        // creation date picks row 2 and plots values the clinician has since replaced in row 3;
+        // the form's own "latest" shortcut opens row 3.
+        when(growthDao.findHistory(PATIENT)).thenReturn(List.of(
+                new FormGrowth0To36Dao.Version(3, PATIENT, date(2026, Calendar.FEBRUARY, 1), date(2026, Calendar.JUNE, 1)),
+                new FormGrowth0To36Dao.Version(2, PATIENT, date(2026, Calendar.MARCH, 1), date(2026, Calendar.MARCH, 1)),
+                new FormGrowth0To36Dao.Version(1, PATIENT, date(2026, Calendar.FEBRUARY, 1), date(2026, Calendar.FEBRUARY, 1))));
+        Properties saved = new Properties();
+        saved.setProperty("date_1", "2026/06/01");
+        saved.setProperty("weight_1", "7.2");
+        saved.setProperty("length_1", "66.0");
+        saved.setProperty("headCirc_1", "43.1");
+        saved.setProperty("comments", "not plotted");
+        when(growthService.load(actor, PATIENT, 3)).thenReturn(saved);
+
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest());
+
+        verify(growthService).load(actor, PATIENT, 3);
+        verifyNoMoreInteractions(growthService);
+        assertThat(graph.getProperty("date_1")).isEqualTo("2026-06-01");
+        assertThat(graph.getProperty("weight_1")).isEqualTo("7.2");
+        assertThat(graph.getProperty("length_1")).isEqualTo("66.0");
+        assertThat(graph.getProperty("headCirc_1")).isEqualTo("43.1");
+        assertThat(graph.getProperty("comments")).isNull();
+    }
+
+    @Test
+    @DisplayName("should not load a Growth 0-36 record when the patient has none")
+    void shouldSkipGrowthRecord_whenPatientHasNoSavedGrowthForm() {
+        when(growthDao.findHistory(PATIENT)).thenReturn(List.of());
+
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest());
+
+        verifyNoInteractions(growthService);
+        assertThat(graph.getProperty("__startDate")).isEqualTo("2028-01-01");
+        assertThat(graph.stringPropertyNames()).noneMatch(name -> name.startsWith("weight_"));
+    }
+
+    private static Properties graphRequest() {
+        Properties request = new Properties();
+        request.setProperty("demographic_no", String.valueOf(PATIENT));
+        request.setProperty("__graphType", "LENGTH");
+        return request;
+    }
+
+    private static Date date(int year, int month, int day) {
+        return new GregorianCalendar(year, month, day).getTime();
+    }
+}
