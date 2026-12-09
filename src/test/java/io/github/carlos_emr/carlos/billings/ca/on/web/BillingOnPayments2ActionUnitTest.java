@@ -294,6 +294,55 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(model.getPayments().get(1).balanceDisplay()).isEqualTo(model.getBalanceDisplay());
     }
 
+    @Test
+    void shouldRunTheBalanceFromTheInvoiceTotal_whenNoTotalIsPassed() {
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("100.00"));
+        header.setPaid(new BigDecimal("20.00"));
+        BillingONPayment payment = carlosPayment(1, "20.00");
+        payment.setBillingOnCheader1(header);
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header, List.of(payment));
+
+        BillingOnThirdPartyPaymentsViewModel model = new BillingOnPayments2Action()
+                .buildPaymentsViewModel(42, List.of(), ledger.entries(), null, new BigDecimal("80.00"), List.of());
+
+        java.text.NumberFormat currency = java.text.NumberFormat.getCurrencyInstance();
+        // The row's running balance is taken from the payment's invoice; the page total, given
+        // as null, shows as zero.
+        assertThat(model.getPayments()).extracting(BillingOnThirdPartyPaymentsViewModel.PaymentRow::balanceDisplay)
+                .containsExactly(currency.format(new BigDecimal("80.00")));
+        assertThat(model.getTotalDisplay()).isEqualTo(currency.format(BigDecimal.ZERO));
+    }
+
+    @Test
+    void shouldAddNoUnlistedAmount_whenTheUnconfirmedPaymentsComeToNothing() {
+        // The OSCAR 19 rows' running totals (70.00 each) do not add up to the header, but the
+        // header's paid is the CARLOS payment alone: those payments came to nothing (a payment
+        // and its refund), so no row takes an unlisted amount.
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setPaid(new BigDecimal("20.00"));
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header, List.of(
+                oscar19Payment(1, "70.00"), oscar19Payment(2, "70.00"), carlosPayment(3, "20.00")));
+        assertThat(ledger.amountsConfirmed()).isFalse();
+        assertThat(BillingOnPayments2Action.unlistedPaid(ledger)).isEqualByComparingTo("0.00");
+        BigDecimal total = new BigDecimal("100.00");
+
+        BillingOnThirdPartyPaymentsViewModel withZero = new BillingOnPayments2Action()
+                .buildPaymentsViewModel(42, List.of(), ledger.entries(), total, new BigDecimal("80.00"), List.of());
+        BillingOnThirdPartyPaymentsViewModel withNull = new BillingOnPayments2Action()
+                .buildPaymentsViewModel(42, List.of(), ledger.entries(), null, total, new BigDecimal("80.00"),
+                        List.of());
+
+        java.text.NumberFormat currency = java.text.NumberFormat.getCurrencyInstance();
+        for (BillingOnThirdPartyPaymentsViewModel model : List.of(withZero, withNull)) {
+            assertThat(model.isAmountsUnconfirmed()).isTrue();
+            assertThat(model.getPayments()).extracting(BillingOnThirdPartyPaymentsViewModel.PaymentRow::balanceDisplay)
+                    .containsExactly(currency.format(total), currency.format(total),
+                            currency.format(new BigDecimal("80.00")));
+            assertThat(model.getPayments().get(2).balanceDisplay()).isEqualTo(model.getBalanceDisplay());
+        }
+    }
+
     private static BillingONPayment oscar19Payment(int id, String amount) {
         BillingONPayment row = new BillingONPayment();
         row.setId(id);
@@ -677,6 +726,81 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo("failure");
     }
 
+    /** Payment {@code payment} is found by id; returns the request its view is rendered into. */
+    private MockHttpServletRequest viewPaymentRequest(BillingONPayment payment, BillingONPaymentDao paymentDao) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        request.setParameter("billPaymentId", String.valueOf(payment.getId()));
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        // The action looks the payment up by its parsed int id.
+        when(paymentDao.find(payment.getId().intValue())).thenReturn(payment);
+        registerMock(BillingONPaymentDao.class, paymentDao);
+        return request;
+    }
+
+    @Test
+    void shouldShowTheLedgersAmounts_whenViewingAPaymentOscar19Recorded() {
+        // OSCAR 19's correction page left the payment's totals at zero and its 50.00 on a linked
+        // ext row; with the CARLOS payment of 20.00 that adds up to the header's 70.00.
+        BillingONPayment oscar19 = oscar19Payment(1, "50.00");
+        BillingONPaymentDao paymentDao = mock(BillingONPaymentDao.class);
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42))
+                .thenReturn(List.of(oscar19, carlosPayment(2, "20.00")));
+        MockHttpServletRequest request = viewPaymentRequest(oscar19, paymentDao);
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setPaid(new BigDecimal("70.00"));
+        BillingONCHeader1Dao headerDao = mock(BillingONCHeader1Dao.class);
+        // The payment's billing number is an Integer, so the invoice is looked up by find(Object).
+        when(headerDao.find(Integer.valueOf(42))).thenReturn(header);
+        registerMock(BillingONCHeader1Dao.class, headerDao);
+
+        assertThat(new BillingOnPayments2Action().viewPayment_ext()).isEqualTo("viewPayment");
+
+        assertThat(request.getAttribute("billPayment")).isSameAs(oscar19);
+        assertThat((BigDecimal) request.getAttribute("paymentAmountPaid")).isEqualByComparingTo("50.00");
+        assertThat((BigDecimal) request.getAttribute("paymentAmountDiscount")).isEqualByComparingTo("0.00");
+        assertThat((BigDecimal) request.getAttribute("paymentAmountCredit")).isEqualByComparingTo("0.00");
+        assertThat((BigDecimal) request.getAttribute("paymentAmountRefund")).isEqualByComparingTo("0.00");
+        assertThat(request.getAttribute("paymentTypeName")).isEqualTo("");
+        assertThat(request.getAttribute("itemDataList")).isEqualTo(List.of());
+    }
+
+    @Test
+    void shouldShowThePaymentsOwnTotals_whenItsInvoiceIsNotFound() {
+        BillingONPayment payment = carlosPayment(2, "20.00");
+        payment.setTotal_discount(new BigDecimal("1.00"));
+        payment.setTotal_credit(new BigDecimal("2.00"));
+        payment.setTotal_refund(new BigDecimal("3.00"));
+        BillingONPaymentDao paymentDao = mock(BillingONPaymentDao.class);
+        MockHttpServletRequest request = viewPaymentRequest(payment, paymentDao);
+
+        assertThat(new BillingOnPayments2Action().viewPayment_ext()).isEqualTo("viewPayment");
+
+        assertThat((BigDecimal) request.getAttribute("paymentAmountPaid")).isEqualByComparingTo("20.00");
+        assertThat((BigDecimal) request.getAttribute("paymentAmountDiscount")).isEqualByComparingTo("1.00");
+        assertThat((BigDecimal) request.getAttribute("paymentAmountCredit")).isEqualByComparingTo("2.00");
+        assertThat((BigDecimal) request.getAttribute("paymentAmountRefund")).isEqualByComparingTo("3.00");
+        verify(paymentDao, never()).find3rdPartyPaymentsByBillingNoWithExtItems(anyInt());
+    }
+
+    @Test
+    void shouldShowThePaymentsOwnTotals_whenItNamesNoInvoice() {
+        BillingONPayment payment = carlosPayment(2, "20.00");
+        payment.setBillingNo(null);
+        BillingONPaymentDao paymentDao = mock(BillingONPaymentDao.class);
+        MockHttpServletRequest request = viewPaymentRequest(payment, paymentDao);
+        BillingONCHeader1Dao headerDao = mock(BillingONCHeader1Dao.class);
+        registerMock(BillingONCHeader1Dao.class, headerDao);
+
+        assertThat(new BillingOnPayments2Action().viewPayment_ext()).isEqualTo("viewPayment");
+
+        assertThat((BigDecimal) request.getAttribute("paymentAmountPaid")).isEqualByComparingTo("20.00");
+        verify(headerDao, never()).find(any());
+        verify(headerDao, never()).find(anyInt());
+        verify(paymentDao, never()).find3rdPartyPaymentsByBillingNoWithExtItems(anyInt());
+    }
+
     @Test
     void shouldRenderViewPaymentJsp_againstBillingClaimItemRecordProperties() throws Exception {
         String jsp = Files.readString(Path.of(
@@ -764,6 +888,20 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(saveService, times(1)).updateStatusOnly(4242, BillingONCHeader1.SETTLED);
         assertThat(repeatResponse.getContentAsString()).isEqualTo("{\"ret\":0}");
+    }
+
+    @Test
+    void shouldRefuseWithoutWriting_whenEveryAmountIsZeroAndTheStatusIsUnchanged() throws Exception {
+        BillingPaymentSaveService saveService = openInvoice4242();
+        MockHttpServletRequest request = windowSave("0.00", "4242");
+        request.setParameter("status", BillingONCHeader1.OPEN);
+
+        MockHttpServletResponse response = send(request);
+
+        assertThat(response.getContentAsString()).contains("\"ret\":1").contains("can't be all zeros");
+        verify(saveService, never()).updateStatusOnly(anyInt(), any());
+        verify(saveService, never()).saveThirdPartyPayment(any(BillingPaymentSaveService.Command.class));
+        assertThat(transactions.commits).isZero();
     }
 
     @Test

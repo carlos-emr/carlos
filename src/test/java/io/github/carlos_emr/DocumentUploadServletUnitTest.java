@@ -6,6 +6,7 @@
 package io.github.carlos_emr;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -281,7 +282,13 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = authorizedUploadRequest();
         request.addPart(new MockPart("file1", "PA1234.001", "uploaded remittance".getBytes(StandardCharsets.UTF_8)));
 
-        MockHttpServletResponse response = serviceWithDirectories(request, documentDir, true);
+        MockHttpServletResponse response;
+        try (LogCapture logs = LogCapture.forLogger(DocumentUploadServlet.class)) {
+            response = serviceWithDirectories(request, documentDir, true);
+            // The operator's log names the inbox file left alone, by its file name alone.
+            assertThat(logs.messages()).contains("The Ministry inbox already holds a different file named "
+                    + "PA1234.001; the stored upload was not copied there");
+        }
 
         assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001");
         assertThat(Files.readString(documentDir.resolve("PA1234.001"), StandardCharsets.UTF_8))
