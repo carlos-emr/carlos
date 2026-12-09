@@ -141,6 +141,13 @@
   var DEFAULT_ROW_PX = 18;
   // chartspace-editor.js's key: set when the page reloads to come back in editing.
   var EDITOR_REOPEN_KEY = 'chartspace.editing.reopen';
+  // A layout the template editor changed for one chart and the provider has not saved
+  // ({demographicNo, layout}), kept in the chart window's own storage: it lasts while that window
+  // shows that patient, and goes when it opens another (or closes).
+  var TEMPORARY_KEY = 'chartspace.layout.temporary';
+  // The template editor's window: one at a time, the chart that opened it last is its chart.
+  var TEMPLATE_WINDOW = 'chartspaceTemplate';
+  var TEMPLATE_FEATURES = 'width=1400,height=900,resizable=yes,scrollbars=yes';
   // The first load: these blocks take longest on the server (they read and parse the most), so each
   // is asked for alone; the others are asked for in groups of BATCH_SIZE (loadAll).
   var SOLO_BLOCKS = ['preventions', 'labs', 'hrm', 'forms'];
@@ -225,6 +232,45 @@
     return !!object && typeof key === 'string' && Object.prototype.hasOwnProperty.call(object, key);
   }
 
+  /** This window's unsaved layout for a chart, or null. */
+  function readTemporary() {
+    try {
+      var raw = root.sessionStorage.getItem(TEMPORARY_KEY);
+      var kept = raw ? JSON.parse(raw) : null;
+      return kept && typeof kept === 'object' ? kept : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** Keeps (or, with null, forgets) this window's unsaved layout; without storage it lasts the page. */
+  function writeTemporary(kept) {
+    try {
+      if (kept) {
+        root.sessionStorage.setItem(TEMPORARY_KEY, JSON.stringify(kept));
+      } else {
+        root.sessionStorage.removeItem(TEMPORARY_KEY);
+      }
+    } catch (e) {
+      // No storage: the change still shows until the page is reloaded.
+    }
+  }
+
+  /**
+   * What the chart that opened the template editor shows: its layout, read through that chart's
+   * page (same origin) as JSON. Null when it was not a chart, or it has closed.
+   */
+  function layoutOfChart(opener) {
+    try {
+      var chart = opener && !opener.closed && opener.ChartSpace;
+      var json = chart && typeof chart.chartLayout === 'function' ? chart.chartLayout() : null;
+      var layout = typeof json === 'string' ? JSON.parse(json) : null;
+      return layout && typeof layout === 'object' ? layout : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function init(options) {
     var doc = root.document;
     var cs = root.ChartSpace;
@@ -239,6 +285,25 @@
     // on the page (chartspace-editor.js) change it and save it; layout is it checked against the
     // blocks this page has and split by mode.
     var serverLayout = options.layout || {};
+    // The template editor (options.template) has no patient: no notes to search, no notes frame.
+    // Opened from a chart, it edits what that chart shows, and that chart only, until saved.
+    var template = options.template && typeof options.template === 'object' ? options.template : null;
+    var temporary = false;
+    if (template && template.from === 'echart') {
+      var shown = layoutOfChart(root.opener);
+      if (shown) {
+        serverLayout = shown;
+      }
+    } else if (!template) {
+      var kept = readTemporary();
+      if (kept && kept.demographicNo === String(options.demographicNo || '') && kept.layout) {
+        serverLayout = kept.layout;
+        temporary = true;
+      } else if (kept) {
+        // Another patient's chart opened in this window: its unsaved layout is gone.
+        writeTemporary(null);
+      }
+    }
     // The layout's own widgets (w1, w2...): the data widgets answer the shared row JSON, so they load
     // and render like a list block, under the title the provider gave them.
     var widgetTypes = {};
@@ -1073,9 +1138,6 @@
     applySizes();
     place();
 
-    // The template editor (options.template) has no patient: no notes to search, no notes frame.
-    var template = options.template && typeof options.template === 'object' ? options.template : null;
-
     if (cs.noteHits && !template) {
       noteHits = cs.noteHits.attach({
         doc: doc,
@@ -1138,6 +1200,70 @@
       cs.notes.attach({ contextPath: options.contextPath });
     }
 
+    /** "Edit layout" on a chart: the template editor in its window, for this chart. */
+    function openTemplateEditor() {
+      var button = doc.getElementById('cs-layout-edit');
+      if (!button || !options.templateUrl) {
+        return;
+      }
+      button.addEventListener('click', function () {
+        var opened = root.open(options.templateUrl, TEMPLATE_WINDOW, TEMPLATE_FEATURES);
+        if (opened && typeof opened.focus === 'function') {
+          opened.focus();
+        }
+      });
+    }
+
+    /** Shows whether this chart shows a layout changed for it alone and not saved. */
+    function markTemporary() {
+      var mark = doc.getElementById('cs-layout-temporary');
+      if (mark) {
+        mark.hidden = !temporary;
+      }
+    }
+
+    /**
+     * A layout from the template editor this chart opened: checked by the server, then either
+     * saved (the provider's own layout now) or for this chart only, kept until it shows another
+     * patient. It is shown at once; a widget this page has no box for needs a reload, which the
+     * page offers rather than does, so a note being written is never lost.
+     *
+     * @param {string} json  the layout, as JSON (the editor's window has its own objects)
+     * @param {boolean} saved whether it is the provider's saved layout
+     */
+    function applyLayout(json, saved) {
+      var next;
+      try {
+        next = JSON.parse(json);
+      } catch (e) {
+        return;
+      }
+      if (!next || typeof next !== 'object') {
+        return;
+      }
+      temporary = !saved;
+      writeTemporary(saved ? null : { demographicNo: String(options.demographicNo || ''), layout: next });
+      if (doc.body && next.preset) {
+        doc.body.setAttribute('data-preset', String(next.preset));
+      }
+      relayout(next);
+      markTemporary();
+      var widgets = next.widgets && typeof next.widgets === 'object' ? Object.keys(next.widgets) : [];
+      var reload = doc.getElementById('cs-layout-reload');
+      if (reload) {
+        reload.hidden = widgets.every(function (id) {
+          return Object.prototype.hasOwnProperty.call(blocks, id);
+        });
+      }
+    }
+
+    var reloadButton = doc.getElementById('cs-layout-reload-button');
+    if (reloadButton) {
+      reloadButton.addEventListener('click', function () {
+        root.location.reload();
+      });
+    }
+
     var editorPage = {
       doc: doc,
       options: options,
@@ -1157,7 +1283,16 @@
         return statuses[id] === 'OK';
       }
     };
-    if (options.canEdit) {
+    if (options.canEdit && !template) {
+      // On a chart, "Edit layout" opens the template editor (made-up patient, no PHI), which sends
+      // its changes back here (applyLayout).
+      openTemplateEditor();
+      markTemporary();
+      cs.chartLayout = function () {
+        return JSON.stringify(serverLayout);
+      };
+      cs.applyLayout = applyLayout;
+    } else if (options.canEdit) {
       startEditor(editorPage);
     }
 

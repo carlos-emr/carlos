@@ -58,6 +58,9 @@
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="chartspace.chartSpace.title" var="csTitle"/>
 <fmt:message key="chartspace.template.title" var="csTemplateTitle"/>
+<fmt:message key="chartspace.layout.temporary" var="csLayoutTemporary"/>
+<fmt:message key="chartspace.layout.reloadNotice" var="csLayoutReloadNotice"/>
+<fmt:message key="chartspace.layout.reload" var="csLayoutReload"/>
 <fmt:message key="chartspace.template.banner" var="csTemplateBanner"/>
 <fmt:message key="chartspace.template.sample" var="csTemplateSampleLabel"/>
 <fmt:message key="chartspace.template.notes" var="csTemplateNotes"/>
@@ -201,6 +204,11 @@
 <fmt:message key="chartspace.edit.topColumns" var="csEdit_topColumns"/>
 <fmt:message key="chartspace.edit.topColumnsHelp" var="csEdit_topColumnsHelp"/>
 <fmt:message key="chartspace.edit.resetSizes" var="csEdit_resetSizes"/>
+<fmt:message key="chartspace.edit.keep" var="csEdit_keep"/>
+<fmt:message key="chartspace.edit.discard" var="csEdit_discard"/>
+<fmt:message key="chartspace.edit.forChartOnly" var="csEdit_forChartOnly"/>
+<fmt:message key="chartspace.edit.keptSaved" var="csEdit_keptSaved"/>
+<fmt:message key="chartspace.edit.discarded" var="csEdit_discarded"/>
 <fmt:message key="chartspace.edit.asText" var="csEdit_asText"/>
 <fmt:message key="chartspace.edit.asTextHelp" var="csEdit_asTextHelp"/>
 <fmt:message key="chartspace.edit.copy" var="csEdit_copy"/>
@@ -361,6 +369,10 @@
             </select>
         </span>
         <c:if test="${csTemplate}">
+            <%-- Opened from a chart, the editor's changes are for that chart only until saved
+                 (chartspace-editor.js shows these two only then). --%>
+            <button type="button" id="cs-layout-keep" class="btn btn-primary btn-sm" hidden><carlos:encode value="${csEdit_keep}"/></button>
+            <button type="button" id="cs-layout-discard" class="btn btn-outline-secondary btn-sm" hidden><carlos:encode value="${csEdit_discard}"/></button>
             <%-- The template editor's made-up patients (ChartSpaceSamplePatient): choosing one reloads
                  the page with it (chartspace-editor.js). --%>
             <span>
@@ -397,7 +409,7 @@
     <c:if test="${not empty csPatientAge}">
         <span class="cs-patient-age" data-header-item="age"><carlos:encode value="${csPatientAge}"/></span>
     </c:if>
-    <span id="cs-layout-name" class="cs-layout-name" data-header-item="layoutName"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csLayoutCustomised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span></span>
+    <span id="cs-layout-name" class="cs-layout-name" data-header-item="layoutName"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csLayoutCustomised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span><span id="cs-layout-temporary" class="cs-layout-temporary" hidden> <carlos:encode value="${csLayoutTemporary}"/></span></span>
     <c:if test="${csCanEditLayout}">
         <%-- The layout editor is a mode (chartspace-editor.js). This button turns it on; it is a header
              item like any other, which every layout has and which may be moved, never taken out. While
@@ -444,6 +456,11 @@
         </section>
     </aside>
     <main class="cs-main">
+        <%-- A layout from the template editor with a widget this page has no box for yet
+             (chartspace.js applyLayout): the page offers a reload rather than doing it, so a note
+             being written in the notes frame is never lost. --%>
+        <p id="cs-layout-reload" class="cs-layout-reload" role="status" hidden><carlos:encode value="${csLayoutReloadNotice}"/>
+            <button type="button" id="cs-layout-reload-button" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csLayoutReload}"/></button></p>
         <section id="cs-top" class="cs-top" aria-labelledby="cs-top-title">
             <h2 id="cs-top-title" class="visually-hidden"><carlos:encode value="${csSectionTop}"/></h2>
         </section>
@@ -549,6 +566,8 @@
             expandOnHover: ${csExpandOnHover ? 'true' : 'false'},
             // Whether the page offers layout editing; the save endpoint checks the privileges again.
             canEdit: ${csCanEditLayout ? 'true' : 'false'},
+            // On a chart, "Edit layout" opens the template editor for this chart (chartspace.js).
+            templateUrl: '${carlos:forJavaScript(pageContext.request.contextPath)}/encounter/chartspace/template?from=echart',
             // The layout editor, loaded only when "Edit layout" is clicked (chartspace.js startEditor).
             editorScript: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forJavaScript(csAssetVersion)}',
             canSaveClinic: ${csCanSaveClinicLayout ? 'true' : 'false'},
@@ -680,6 +699,11 @@
                     topColumns: '${carlos:forJavaScript(csEdit_topColumns)}',
                     topColumnsHelp: '${carlos:forJavaScript(csEdit_topColumnsHelp)}',
                     resetSizes: '${carlos:forJavaScript(csEdit_resetSizes)}',
+                    keep: '${carlos:forJavaScript(csEdit_keep)}',
+                    discard: '${carlos:forJavaScript(csEdit_discard)}',
+                    forChartOnly: '${carlos:forJavaScript(csEdit_forChartOnly)}',
+                    keptSaved: '${carlos:forJavaScript(csEdit_keptSaved)}',
+                    discarded: '${carlos:forJavaScript(csEdit_discarded)}',
                     asText: '${carlos:forJavaScript(csEdit_asText)}',
                     asTextHelp: '${carlos:forJavaScript(csEdit_asTextHelp)}',
                     copy: '${carlos:forJavaScript(csEdit_copy)}',
