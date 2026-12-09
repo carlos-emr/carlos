@@ -10,12 +10,13 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("eform")
 @DisplayName("OpenEFormByName2Action")
-class OpenEFormByName2ActionUnitTest {
+class OpenEFormByName2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String ROUTE = "/carlos/eform/efmOpenEformByName.do";
 
@@ -53,18 +54,19 @@ class OpenEFormByName2ActionUnitTest {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo login = new LoggedInInfo();
 
-    OpenEFormByName2ActionUnitTest() {
+    @BeforeEach
+    void setUp() {
+        // The action fetches both through SpringUtils; the base answers those lookups.
+        registerMock(SecurityInfoManager.class, security);
+        registerMock(EFormDao.class, eformDao);
         request.setContextPath("/carlos");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(security.hasPrivilege(login, "_eform", "w", null)).thenReturn(true);
     }
 
-    /** Runs the action with the collaborators it fetches statically, then hands over its result. */
+    /** Runs the action against the request and response it reads statically, then hands over its result. */
     private void execute(Consumer<String> assertions) throws Exception {
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            spring.when(() -> SpringUtils.getBean(EFormDao.class)).thenReturn(eformDao);
+        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
 
