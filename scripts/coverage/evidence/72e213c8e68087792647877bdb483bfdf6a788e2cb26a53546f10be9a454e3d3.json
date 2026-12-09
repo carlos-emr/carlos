@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "839f93a28826104c751cd0613491b1ff1d3352ec",
+  "comparisonSha256": "89ecb923f0aca8277db5c0ba69db96df9ef006bfc5e8a1a84ab0148addce734c",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "6ba968cff87be4410796123b71efe2bf55f9df48",
+  "baselineSourceTree": "839f93a28826104c751cd0613491b1ff1d3352ec",
+  "baselineReportSha256": "b13cd4544b02816c3b9d84ceb6d9ecc53dbda4b40c9214874ae94569dffee1c6",
+  "baselineLane": "Focused run, not a complete release lane: the 18 Java sources that release/2026.08 changed in #7052 (Ontario payment history read from OSCAR 19 data in place, RA files copied under their stored name), measured again after commit 6c47ac0badd added tests for the paths the first measurement at 9b7ac7fca53 did not execute: the OSCAR 19 payment amounts on BillingOnPayments2Action.viewPayment_ext, the payment list's invoice-total fallback and its unconfirmed-payment branches, an all-zero save with the status unchanged, BillingOnCorrectionRenderComposer's multisite third-party payment block, DocumentUploadServlet's inbox warning, and BillingONPaymentDaoImpl.createPayment and its empty selection. No production source changed. Measured on commit 6ba968cff87, the PR branch with those tests, run locally and not in CI. Production and test classes were compiled from 6ba968cff87 after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming the same 51 test classes as the first measurement (H2; OpenJDK 25 and Maven 3.9.11 on Ubuntu 24.04): 664 cases in the Surefire reports, no failures or errors, 3 skipped (the MariaDB-only BillingOnInvoiceBalanceMariaDbIntegrationTest). jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Every one of the 18 sources now meets the floor the importer kept for it: BillingOnPayments2Action lines 100% and branches 93.33% (floor 88.89%), DocumentUploadServlet lines 93.62% (floor 92.21%), BillingONPaymentDaoImpl branches 100% (floor 87.5%), and BillingOnCorrectionRenderComposer executed all 6 of its changed lines, so its floor is no longer zero. Only these 18 sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 663,
+    "skipped": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "c488c5986b7c8913d650121b7fc2a6f1a7ff8fd79f2306c1b757b9cf3adad0cf",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "6ba968cff87be4410796123b71efe2bf55f9df48",
+  "files": {
+    "src/main/java/io/github/carlos_emr/DocumentUploadServlet.java": {
+      "lines": 93.61702127659575,
+      "instructions": 95.92391304347827,
+      "branches": 86.36363636363636,
+      "sourceBlob": "ce2f98d48fe5a584d10d9ef1fcfa604e9da3d0b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/BillingPaymentLedger.java": {
+      "lines": 95.40229885057471,
+      "instructions": 96.579476861167,
+      "branches": 80.48780487804878,
+      "sourceBlob": "10a8a0d677db3a50108e72968d28809320725942"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnCorrectionRenderComposer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bf3a014a46b13942a928dc13cfcb5089f39da831"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnPaymentViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 95.50561797752809,
+      "branches": 87.5,
+      "sourceBlob": "e904313531405fe965cf9d2a4d4cc1340e0c4205"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnThirdPartyInvoiceViewModelAssembler.java": {
+      "lines": 88.88888888888889,
+      "instructions": 72.72727272727273,
+      "branches": 50.0,
+      "sourceBlob": "c89eee8a7fcfdd80f143eff6035f9a2714620fcc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 85.71428571428571,
+      "sourceBlob": "92f4d92f0730023799048f03cd6696ab197bf583"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnClaimLoader.java": {
+      "lines": 58.333333333333336,
+      "instructions": 59.375,
+      "branches": 83.33333333333333,
+      "sourceBlob": "f9912072b14335c0bbdaba7e77273e71e0f634de"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnHistoryBalanceService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "feb354129a2b649c347d29eb2182b81318fafef1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnRefundTotalResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6745c27e2ceef14cc636a0c80b8e12bb8e2ae623"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingPaymentDeletionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f257225ef2d63f208ee2270cf5c48eded13e66d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingPaymentSaveService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2d435e60352191635580f796e51e8b4b6faafe85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 66.66666666666667,
+      "sourceBlob": "6de43fe8212aba5db6aa7e07dc41b479f75f316a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOnThirdPartyPaymentsViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "20d60be35ab58829943c23fcf8888ec6377ef2ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPayments2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.33333333333333,
+      "sourceBlob": "a3cac5f33e2634922e7558c0f26957e2397f9eaf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONExtDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "sourceBlob": "801cb1266780e1d83d73060e3ba2af1ac834126f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONExtDaoImpl.java": {
+      "lines": 90.9090909090909,
+      "instructions": 90.0,
+      "branches": 85.0,
+      "sourceBlob": "5b391a925db5c20baedf0caaa5920b496439dbee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONPaymentDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8fd2b3d4347ccf8211d672a284273b9544d84f17"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONPaymentDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "27d3460043a0ddd3c26e68b52c6e772682d8acc3"
+    }
+  }
+}
