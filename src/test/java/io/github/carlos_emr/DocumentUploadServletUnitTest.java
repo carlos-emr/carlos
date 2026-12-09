@@ -220,6 +220,22 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should copy the stored upload to the inbox under its stored name when file management is on")
+    void shouldCopyStoredUploadToInbox_whenFileManagementIsOn() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Path inboxDir = Files.createDirectories(tempDir.resolve("inbox"));
+        Files.writeString(documentDir.resolve("PA1234.001"), "older remittance", StandardCharsets.UTF_8);
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "newer remittance".getBytes(StandardCharsets.UTF_8)));
+
+        serviceWithDirectories(request, documentDir, true);
+
+        assertThat(Files.readString(inboxDir.resolve("PA1234.001-2"), StandardCharsets.UTF_8))
+                .isEqualTo("newer remittance");
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001-2");
+    }
+
+    @Test
     @DisplayName("should store one copy when the same file is stored by several requests at once")
     void shouldStoreOneCopy_whenTheSameFileIsStoredConcurrently() throws Exception {
         Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
@@ -257,6 +273,8 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
         String longName = "P" + "x".repeat(29);
 
         assertThat(DocumentUploadServlet.numberedName("PA1234.001", 1)).isEqualTo("PA1234.001");
+        assertThat(DocumentUploadServlet.numberedName(longName + "yz", 1))
+                .isEqualTo(longName);
         assertThat(DocumentUploadServlet.numberedName("PA1234.001", 2)).isEqualTo("PA1234.001-2");
         assertThat(DocumentUploadServlet.numberedName(longName, 12))
                 .hasSize(DocumentUploadServlet.MAX_STORED_NAME_LENGTH)
@@ -281,6 +299,11 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
      */
     private MockHttpServletResponse serviceWithDirectories(MockHttpServletRequest request, Path documentDir)
             throws Exception {
+        return serviceWithDirectories(request, documentDir, false);
+    }
+
+    private MockHttpServletResponse serviceWithDirectories(MockHttpServletRequest request, Path documentDir,
+                                                           boolean mohFileManagement) throws Exception {
         String[] keys = {"RA_FORWORD", "DOCUMENT_DIR", "ONEDT_INBOX", "ONEDT_ARCHIVE", "moh_file_management_enabled"};
         String[] previous = new String[keys.length];
         for (int i = 0; i < keys.length; i++) {
@@ -294,7 +317,7 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("ONEDT_INBOX", tempDir.resolve("inbox").toString());
             CarlosProperties.getInstance().setProperty("ONEDT_ARCHIVE", tempDir.resolve("archive").toString());
-            CarlosProperties.getInstance().setProperty("moh_file_management_enabled", "false");
+            CarlosProperties.getInstance().setProperty("moh_file_management_enabled", String.valueOf(mohFileManagement));
 
             servlet.service(request, response);
             return response;

@@ -218,7 +218,8 @@ public class DocumentUploadServlet extends HttpServlet {
 
                         if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")) {
                             File inboxDir = new File(inboxFolder);
-                            storeWithoutOverwriting(new File(documentDir, storedName).toPath(), storedName, inboxDir);
+                            File stored = PathValidationUtils.validateExistingPath(new File(documentDir, storedName), documentDir);
+                            storeWithoutOverwriting(stored.toPath(), storedName, inboxDir);
                         }
                     } catch (SecurityException e) {
                         MiscUtils.getLogger().error("Invalid uploaded filename: {}", LogSafe.sanitize(submittedFilename), e);
@@ -306,12 +307,13 @@ public class DocumentUploadServlet extends HttpServlet {
 
     /**
      * Returns {@code name} for {@code number} 1, otherwise {@code name-number}, shortening
-     * the name so the result fits {@link #MAX_STORED_NAME_LENGTH}. The leading letter,
-     * which says what kind of Ministry file it is, is kept.
+     * the name so the result fits {@link #MAX_STORED_NAME_LENGTH}: a longer stored name
+     * would not match the one {@code raheader.filename} records. The leading letter, which
+     * says what kind of Ministry file it is, is kept.
      */
     static String numberedName(String name, int number) {
         if (number == 1) {
-            return name;
+            return name.length() > MAX_STORED_NAME_LENGTH ? name.substring(0, MAX_STORED_NAME_LENGTH) : name;
         }
         String suffix = "-" + number;
         int room = MAX_STORED_NAME_LENGTH - suffix.length();
