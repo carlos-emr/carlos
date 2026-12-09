@@ -18,6 +18,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import host_checks
+import ollama_upstream
 import openrouter_agent as agent
 import pipeline
 import switch_summary_agent as switch
@@ -318,6 +319,22 @@ class OpenRouterTest(unittest.TestCase):
         self.assertEqual(5, self.gateway.cache_hits)
         self.assertEqual(5, len(self.calls))
         self.assertEqual(1, len(output['coverage']))
+
+    def test_section_passes_carry_the_request_stop_switch_into_each_worker(self):
+        # Local mode stops a request's model calls when CARLOS leaves (ollama_upstream.cancel_scope); the calls a section
+        # pass makes on the worker pool must see that request's switch too.
+        self.gateway.config['section_passes'] = True
+        seen, inner = [], self.gateway.transport
+
+        def transport(config, endpoint, payload):
+            seen.append(ollama_upstream._CANCEL.get())
+            return inner(config, endpoint, payload)
+        self.gateway.transport = transport
+        cancel = ollama_upstream.Cancel()
+        with ollama_upstream.cancel_scope(cancel):
+            self.gateway.run(self.request)
+        self.assertEqual(5, len(seen))
+        self.assertTrue(all(item is cancel for item in seen))
 
     def test_modified_sources_and_settings_are_separate_cache_keys(self):
         self.gateway.run(self.request)

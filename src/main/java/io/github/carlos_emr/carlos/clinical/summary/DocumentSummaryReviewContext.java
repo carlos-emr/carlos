@@ -73,7 +73,10 @@ public class DocumentSummaryReviewContext {
         // patient record, the document or its file is read, whatever clinical_summary.saved.enabled says.
         if (optOut.summariesRefused(patient)) throw new SavedDocumentSummaryService.SummariesRefusedException();
         var demographic = demographics.getDemographic(actor, Integer.valueOf(patient));
-        if (demographic == null || SyntheticSummaryScope.fixtureId(demographic).isEmpty()) {
+        // A real patient's document only with real_documents=local-only AND the clinic AI machine (design v2); the machine's
+        // health is then checked at every send. Otherwise only the synthetic fixtures, as before.
+        if (demographic == null || (SyntheticSummaryScope.fixtureId(demographic).isEmpty()
+                && !ClinicalSummaryAgents.realDocumentsPermitted())) {
             throw new IllegalStateException("This review trial accepts only the verified synthetic patient fixtures.");
         }
         boolean visible = EDocUtil.listDocs(actor, "demographic", Integer.toString(patient), "all", EDocUtil.PRIVATE,

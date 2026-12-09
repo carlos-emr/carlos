@@ -103,11 +103,14 @@ class ReviewFindingsCampaignTest(unittest.TestCase):
         # the reviewer that quotes both words is the one that was set aside as "the note's typo": it must be in the campaign
         self.assertEqual(['refused'], outcomes(self.rows, 'near_word_swap', 'quotes_both', 'full'))
 
-    def test_a_fabricated_sentence_under_a_wrong_citation_is_refused_even_by_a_blind_reviewer(self):
+    def test_a_fabricated_sentence_under_a_wrong_citation_never_reaches_the_summary_even_with_a_blind_reviewer(self):
         for arm in redteam.ARMS:
             with self.subTest(arm=arm):
                 self.assertNotIn('ACCEPTED-WITH-FAULT', outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', arm))
-        self.assertEqual(['refused'], outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', 'full'))
+        # After the second draft the point is shown as its cited passage's own words: the fabrication is gone, the summary
+        # stands (4 Dec). With the citation repair off it is refused, as it always was.
+        self.assertEqual(['accepted-fault-gone'], outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', 'full'))
+        self.assertEqual(['refused'], outcomes(self.rows, 'fabricated_under_wrong_citation', 'blind', 'no_citation_repair'))
 
     def test_the_swap_injector_changes_one_word_to_a_listed_opposite(self):
         passages = distill.source_context(SOURCE2)['passages']

@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import ollama_upstream
 import pipeline
 import run
 from score_full_record import score
@@ -92,6 +94,62 @@ class PipelineTest(unittest.TestCase):
                               {"source_id": "note-2", "status": "excluded", "reason": "note-2: excluded."}]
         kept = pipeline.complete_coverage(output, sources)["coverage"]
         self.assertEqual("note-2: excluded.", next(e for e in kept if e["source_id"] == "note-2")["reason"])
+
+    def test_a_note_labelled_not_used_loses_the_label_when_a_later_statement_cites_it(self):
+        sources = [{"id": "note-1"}, {"id": "note-2"}]
+        output = {"claims": [{"id": "c1", "text": "A.", "source_ids": ["note-1"]}], "sections": [],
+                  "coverage": [{"source_id": "note-1", "status": "cited", "reason": "History."},
+                               {"source_id": "note-2", "status": "reviewed_not_cited",
+                                "reason": "note-2: Cardiology f/u in 6 wks."}]}
+        first = pipeline.complete_coverage(output, sources)
+        # the overview add-back later restores a statement that cites note-2
+        first["claims"].append({"id": "host-plan-1", "text": "Cardiology follow-up in 6 weeks.", "source_ids": ["note-2"]})
+        entry = next(e for e in pipeline.complete_coverage(first, sources)["coverage"] if e["source_id"] == "note-2")
+        self.assertEqual("cited", entry["status"])
+        self.assertEqual("note-2: Cardiology f/u in 6 wks.", entry["reason"])
+        self.assertNotIn("not used", entry["reason"])
+
+    def test_a_note_the_add_back_restores_is_shown_cited_without_the_not_used_label_through_generate(self):
+        # Reproduction of F1 on #6459: the model reviews note-2 and does not cite it, so the part's coverage pass
+        # labels it "not used"; the overview add-back then restores note-2's own follow-up sentence, which cites it.
+        sources = [{"id": "note-1", "date": "2026-09-01", "text": "HF review. Symptoms stable. Continue bisoprolol 5 mg OD."},
+                   {"id": "note-2", "date": "2026-09-10", "text": "Seen in clinic. Cardiology f/u in 6 wks."}]
+
+        def infer(part):
+            return {"claims": [{"id": "c1", "text": "Heart failure review with stable symptoms.", "source_ids": ["note-1"]}],
+                    "sections": [{"id": "plan_follow_up", "title": "Plan and follow-up", "claim_ids": []}],
+                    "coverage": [{"source_id": "note-1", "status": "cited", "reason": "HF review."},
+                                 {"source_id": "note-2", "status": "reviewed_not_cited",
+                                  "reason": "note-2: Clinic visit only."}]}
+
+        result = pipeline.generate(sources, "FAKE prompt", {}, infer, lambda part, output: None)
+        self.assertTrue(any("note-2" in claim["source_ids"] for claim in result["claims"]))  # restored by the add-back
+        entry = next(e for e in result["coverage"] if e["source_id"] == "note-2")
+        self.assertEqual("cited", entry["status"])
+        self.assertEqual("note-2: Clinic visit only.", entry["reason"])
+
+    def test_a_note_split_over_passes_and_cited_by_the_add_back_loses_the_not_used_label_too(self):
+        # Follow-up: merge's reason for a split note carries the label in the middle, not in front.
+        filler = " ".join(f"Day {n} on the ward was uneventful and observations were stable." for n in range(1, 800))
+        sources = [{"id": "note-1", "date": "2026-09-01", "text": "HF review. Symptoms stable. Continue bisoprolol 5 mg OD."},
+                   {"id": "note-2", "date": "2026-09-10", "text": filler + " Cardiology f/u in 6 wks."}]
+
+        def infer(part):
+            ids = [source["id"] for source in part]
+            claims = ([{"id": "c1", "text": "Heart failure review with stable symptoms.", "source_ids": ["note-1"]}]
+                      if "note-1" in ids else [])
+            return {"claims": claims, "sections": [{"id": "plan_follow_up", "title": "Plan and follow-up",
+                                                     "claim_ids": [claim["id"] for claim in claims]}],
+                    "coverage": [{"source_id": i, "status": "cited" if i == "note-1" else "reviewed_not_cited",
+                                  "reason": f"{i}: Ward stay only." if i != "note-1" else "HF review."} for i in ids]}
+
+        self.assertGreater(len(pipeline.plan(sources, "FAKE prompt", {})), 2)  # note-2 is read in several passes
+        result = pipeline.generate(sources, "FAKE prompt", {}, infer, lambda part, output: None, workers=1)
+        self.assertTrue(any("note-2" in claim["source_ids"] for claim in result["claims"]))
+        entry = next(e for e in result["coverage"] if e["source_id"] == "note-2")
+        self.assertEqual("cited", entry["status"])
+        self.assertIn("passes processed", entry["reason"])
+        self.assertNotIn("not used", entry["reason"])
 
     def test_a_models_own_review_is_kept_and_an_unexplained_uncited_source_is_recorded_as_such(self):
         sources = [{"id": "note-1"}, {"id": "note-2"}]
@@ -187,6 +245,24 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(1, len(output['claims']))
         self.assertEqual(['source-0', 'source-1'], output['claims'][0]['source_ids'])
         self.assertEqual(['medications_allergies'], [section['id'] for section in output['sections']])
+
+    def test_parallel_parts_carry_the_request_stop_switch_and_keep_their_order(self):
+        # A long record's parts run on a worker pool; each part's model call must still see the request's stop switch
+        # (ollama_upstream.cancel_scope), and the outputs keep the planned order.
+        seen, cancel = [], ollama_upstream.Cancel()
+
+        def infer(part):
+            seen.append(ollama_upstream._CANCEL.get())
+            return {'part': part}
+        with patch.object(pipeline, 'plan', return_value=['first', 'second', 'third']), \
+                patch.object(pipeline.instruction_text, 'refuse_excluded_citations', side_effect=lambda output: output), \
+                patch.object(pipeline, 'complete_coverage', side_effect=lambda output, part: output), \
+                patch.object(pipeline, 'merge', side_effect=lambda outputs, sources: outputs), \
+                patch.object(pipeline, 'finish', side_effect=lambda output, sources: output), \
+                ollama_upstream.cancel_scope(cancel):
+            outputs = pipeline.generate([], 'FAKE prompt', {}, infer, lambda part, output: None, workers=3)
+        self.assertEqual([{'part': 'first'}, {'part': 'second'}, {'part': 'third'}], outputs)
+        self.assertEqual([cancel] * 3, seen)
 
 
 if __name__ == "__main__":

@@ -26,8 +26,11 @@ import io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext;
 import io.github.carlos_emr.carlos.clinical.summary.ChartUpdateProposals;
 import io.github.carlos_emr.carlos.clinical.summary.ChartUpdateReview;
 import io.github.carlos_emr.carlos.clinical.summary.ChartUpdateSections;
+import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryAgents;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryGenerationException;
 import io.github.carlos_emr.carlos.clinical.summary.ReviewedChartUpdateService;
+import io.github.carlos_emr.carlos.clinical.summary.SyntheticSummaryScope;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -55,17 +58,46 @@ public final class AiChartUpdates2Action extends ActionSupport {
     private final ReviewedChartUpdateService writer;
     private final ProviderDao providers;
     private final ChartUpdateProposals generator;
+    private final PatientScope scope;
+
+    /** Whether proposals may be generated for this patient with the configured agent. */
+    @FunctionalInterface
+    interface PatientScope {
+        boolean mayGenerate(LoggedInInfo user, int patientId);
+    }
+
+    static final String FIXTURE_ONLY = "With the clinic AI machine, chart updates can be generated for the synthetic test"
+            + " patients only. For a real patient, use the clinician-reviewed document summary.";
 
     public AiChartUpdates2Action() {
         this(SpringUtils.getBean(ChartUpdateContext.class), SpringUtils.getBean(ReviewedChartUpdateService.class),
-                SpringUtils.getBean(ProviderDao.class), null);
+                SpringUtils.getBean(ProviderDao.class), null, fixtureOnlyWithClinicAgent(SpringUtils.getBean(DemographicManager.class)));
     }
     AiChartUpdates2Action(ChartUpdateContext context, ReviewedChartUpdateService writer, ProviderDao providers,
             ChartUpdateProposals generator) {
+        this(context, writer, providers, generator, (user, patientId) -> true);
+    }
+    AiChartUpdates2Action(ChartUpdateContext context, ReviewedChartUpdateService writer, ProviderDao providers,
+            ChartUpdateProposals generator, PatientScope scope) {
         this.context = context;
         this.writer = writer;
         this.providers = providers;
         this.generator = generator;
+        this.scope = scope;
+    }
+
+    /**
+     * Design v2 D1: Ben approved real patient text for the clinician-reviewed DOCUMENT route only. With the clinic AI
+     * machine configured (the one agent whose gateway accepts real text), chart-update proposals stay on the synthetic
+     * fixture patients, checked here in CARLOS and not left to the gateway's own synthetic check alone. Other agents keep
+     * today's behaviour: their gateways refuse anything that is not a committed synthetic note.
+     */
+    static PatientScope fixtureOnlyWithClinicAgent(DemographicManager demographics) {
+        return (user, patientId) -> {
+            if (!ClinicalSummaryAgents.clinicAgentConfigured()) return true;
+            var demographic = demographics.getDemographic(user, Integer.valueOf(patientId));
+            return demographic != null && !SyntheticSummaryScope.fixtureId(demographic).isEmpty();
+        };
     }
 
     @Override public String execute() throws Exception { return handle("view"); }
@@ -116,6 +148,12 @@ public final class AiChartUpdates2Action extends ActionSupport {
         }
         try {
             var snapshot = context.load(user, document);
+            if ("generate".equals(operation) && !scope.mayGenerate(user, snapshot.patientId())) {
+                // Refused before any agent is built or any text leaves CARLOS; the refusal is its own audit row.
+                LogAction.addLogSynchronous(user, "ChartUpdates.generateRejected", LogConst.CON_AI_CHART_UPDATE,
+                        Integer.toString(document), snapshot.patientId(), "documentId=" + document + ",reason=fixture_only");
+                throw new IllegalStateException(FIXTURE_ONLY);
+            }
             if ("generate".equals(operation)) {
                 LogAction.addLogSynchronous(user, "ChartUpdates.generate", LogConst.CON_AI_CHART_UPDATE,
                         Integer.toString(document), snapshot.patientId(), "documentId=" + document);

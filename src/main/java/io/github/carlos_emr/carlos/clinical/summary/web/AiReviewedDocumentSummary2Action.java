@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -36,6 +37,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
     private final DocumentSummaryReviewContext context;
     private final DocumentSummaryService suppliedGenerator;
     private final String suppliedModelIdentity;
+    private final Supplier<String> sentToIdentity;
     /** Saved summaries (S2), for opening one prepared in the background (S4); null when not wired (tests). */
     private final SavedDocumentSummaryService saved;
     /** The background preparation labels (S4); null when not wired (tests). */
@@ -44,18 +46,33 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
 
     public AiReviewedDocumentSummary2Action() {
         this(SpringUtils.getBean(DocumentSummaryReviewContext.class), null, null,
+                () -> ClinicalSummaryAgents.clinicAgentConfigured() ? ClinicalSummaryAgents.clinicAuditIdentity() : null,
                 SpringUtils.getBean(SavedDocumentSummaryService.class),
                 SpringUtils.getBean(ScheduledSummaryStatusResolver.class), SavedDocumentSummaryService::isEnabled);
     }
     AiReviewedDocumentSummary2Action(DocumentSummaryReviewContext context, DocumentSummaryService generator, String modelIdentity) {
-        this(context, generator, modelIdentity, null, null, () -> false);
+        this(context, generator, modelIdentity, () -> null, null, null, () -> false);
+    }
+    /**
+     * @param sentToIdentity where a generated document is sent, for its audit row: the clinic AI machine's model, digest
+     *                       prefix and pinned server key (design v2), or null for the loopback agent. Never document text.
+     */
+    AiReviewedDocumentSummary2Action(DocumentSummaryReviewContext context, DocumentSummaryService generator, String modelIdentity,
+                                     Supplier<String> sentToIdentity) {
+        this(context, generator, modelIdentity, sentToIdentity, null, null, () -> false);
     }
     AiReviewedDocumentSummary2Action(DocumentSummaryReviewContext context, DocumentSummaryService generator, String modelIdentity,
             SavedDocumentSummaryService saved, ScheduledSummaryStatusResolver preparation,
             java.util.function.BooleanSupplier savedEnabled) {
+        this(context, generator, modelIdentity, () -> null, saved, preparation, savedEnabled);
+    }
+    AiReviewedDocumentSummary2Action(DocumentSummaryReviewContext context, DocumentSummaryService generator, String modelIdentity,
+            Supplier<String> sentToIdentity, SavedDocumentSummaryService saved, ScheduledSummaryStatusResolver preparation,
+            java.util.function.BooleanSupplier savedEnabled) {
         this.context = context;
         this.suppliedGenerator = generator;
         this.suppliedModelIdentity = modelIdentity;
+        this.sentToIdentity = sentToIdentity;
         this.saved = saved;
         this.preparation = preparation;
         this.savedEnabled = savedEnabled;
@@ -145,6 +162,8 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                     model = agent.displayName();
                 }
                 final var auditActor = actor;
+                // Read after the agent is built: the clinic link it names is the one this generation uses.
+                final String sentTo = sentToIdentity.get();
                 final var summarizer = generator;
                 // A summary prepared in the background (S4) is used only for exactly the captured bytes, this pipeline
                 // and this model; it then passes the same binding.prepare source check as a fresh one. Otherwise the
@@ -153,11 +172,12 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 DocumentSummaryReviewSession.DraftMaker maker = (originalSha256, text) -> {
                     var prepared = preparedDraft(auditActor, snapshot, summarizer, originalSha256, preparedFrom::set);
                     if (prepared.isPresent()) return prepared.get();
-                    // The one path that sends the document to a model has its own row. reviewGenerate records the
-                    // admitted request and the read; it is written before the prepared draft is known, so it cannot
-                    // say whether anything was sent. With a prepared draft the trail is reviewGenerate then
-                    // reviewOpenPrepared, and no reviewSummarize row.
-                    audit(auditActor, "DocumentSummary.reviewSummarize", snapshot.scope());
+                    // The one path that sends the document to a model has its own row, and only that row names where
+                    // it was sent. reviewGenerate records the admitted request and the read; it is written before the
+                    // prepared draft is known, so it cannot say whether anything was sent, and names no destination.
+                    // With a prepared draft the trail is reviewGenerate then reviewOpenPrepared, and no
+                    // reviewSummarize row: the document was sent earlier, by the background preparation, not by this request.
+                    audit(auditActor, "DocumentSummary.reviewSummarize", snapshot.scope(), sentTo);
                     return summarizer.summarize(text);
                 };
                 try {
@@ -190,6 +210,12 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
             }
             synchronized (sessionLock(session)) {
                 var current = session.getAttribute(DocumentSummaryReviewSession.SESSION_KEY);
+                if (current instanceof DocumentSummaryReviewSession swept && swept.isClosed()) {
+                    // Another user's generation closes expired reviews in every session, but the closed object
+                    // stayed in this one and answered 409 to every view until logout. It is no review at all.
+                    removeReview(session);
+                    current = null;
+                }
                 if (!(current instanceof DocumentSummaryReviewSession review)) {
                     if ("original".equals(operation)) {
                         // A download has no page to explain itself on: a disposed or never-made
@@ -286,6 +312,12 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 if ("original".equals(operation)) {
                     byte[] bytes = review.copyOriginalForReview(currentActor, fresh.scope(), draftId, source);
                     try {
+                        // The original leaves CARLOS here, so it is audited for GET and HEAD alike, before any
+                        // header (a precondition before real patients, local-route design v2 §3). Unlike the other
+                        // rows, whose addLogSynchronous swallows a failed write, this one must be persisted before
+                        // anything is sent: addLogSynchronousOrThrow propagates. No header is written yet, the
+                        // review is kept (no clearOwned for a download) and the clinician gets the error page.
+                        auditOrThrow(currentActor, "DocumentSummary.reviewOriginal", fresh.scope());
                         String type = fresh.metadata().contentType().split(";", 2)[0];
                         response.setContentType(type);
                         response.setHeader("Content-Disposition", "attachment; filename=\"reviewed-original"
@@ -309,7 +341,10 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
             }
             return SUCCESS;
         } catch (ClinicalSummaryGenerationException | IOException | IllegalArgumentException | IllegalStateException unavailable) {
-            clearOwned(session, ownedGeneration, observedReview);
+            // A download only reads the review: a cancelled transfer (ClientAbortException is an IOException) or
+            // a source read that failed must not destroy the draft and its approval. The next view re-checks
+            // the source and decides. A revoked authorization (SecurityException, below) still disposes it.
+            clearOwned(session, ownedGeneration, "original".equals(operation) ? null : observedReview);
             if ("original".equals(operation)) {
                 // The download mapping has no view result; an uncommitted failure is a plain 409.
                 if (response.isCommitted()) throw unavailable;
@@ -364,7 +399,17 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
 
     /** The audit row names the document and the patient; the note carries no document text. */
     private static void audit(LoggedInInfo actor, String action, io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewBinding.Scope scope) {
+        audit(actor, action, scope, null);
+    }
+    /** {@code sentTo}, when present, records which clinic AI machine and model received the document (design v2). */
+    private static void audit(LoggedInInfo actor, String action, io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewBinding.Scope scope,
+                              String sentTo) {
         LogAction.addLogSynchronous(actor, action, AUDIT_CONTENT, Integer.toString(scope.documentId()),
+                scope.patientId(), "documentId=" + scope.documentId() + (sentTo == null ? "" : "," + sentTo));
+    }
+    /** The same row as {@link #audit}, but a failed write is thrown, never only logged. */
+    private static void auditOrThrow(LoggedInInfo actor, String action, io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewBinding.Scope scope) {
+        LogAction.addLogSynchronousOrThrow(actor, action, AUDIT_CONTENT, Integer.toString(scope.documentId()),
                 scope.patientId(), "documentId=" + scope.documentId());
     }
     private static void clearOwned(HttpSession session, UUID generation, DocumentSummaryReviewSession observed) {

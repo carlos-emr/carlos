@@ -4,6 +4,8 @@
 import argparse
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
+import contextvars
 import copy
 import functools
 from datetime import datetime, timezone
@@ -11,6 +13,7 @@ from email.utils import parsedate_to_datetime
 import getpass
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import ipaddress
 import json
 import math
 import os
@@ -32,6 +35,8 @@ import document_summary
 import prescreen
 import chart_updates
 import host_checks
+import local_mode
+import ollama_upstream
 import pipeline
 from run import build_artifact
 from validate_artifact import SECTION_TITLES, index, references, require, validate_generated
@@ -121,11 +126,15 @@ def read_config(path):
     require(stat.S_ISREG(info.st_mode) and not info.st_mode & 0o077
             and info.st_uid == os.getuid(), "Config must be an owner-only regular file (chmod 600)")
     config = loads(path.read_text(encoding="utf-8"))
+    # The clinic AI machine (design v2): a local model, a mutual-TLS listener, never an OpenRouter key.
+    # Chosen only by this private file; nothing in a request can choose it.
+    if isinstance(config, dict) and config.get("upstream") == local_mode.UPSTREAM:
+        return local_mode.read_config(config, DEFAULTS, validate_settings)
+    require(isinstance(config, dict) and config.pop("upstream", "openrouter") == "openrouter", "Unknown upstream")
     required = (set(DEFAULTS) - {"temperature", "request_bytes", "reasoning_tokens", "section_passes",
                                "section_workers", "host_merge_duplicates", "host_repair",
                                "instruction_check", "prescreen", "prescreen_fence"}) | {"api_key"}
-    require(isinstance(config, dict) and required <= set(config) <= set(DEFAULTS) | {"api_key"},
-            "Invalid config fields")
+    require(required <= set(config) <= set(DEFAULTS) | {"api_key"}, "Invalid config fields")
     config = dict(DEFAULTS, **config)  # Existing private key files remain compatible and single-pass.
     require(isinstance(config["api_key"], str)
             and re.fullmatch(r"[A-Za-z0-9_-]{20,256}", config["api_key"]), "Invalid API key format")
@@ -133,6 +142,12 @@ def read_config(path):
             and re.fullmatch(r"[a-z0-9._-]+/[a-z0-9._-]+", config["model"]), "Use an explicit model ID")
     require(isinstance(config["provider"], str)
             and re.fullmatch(r"[a-z0-9/_-]+", config["provider"]), "Use an explicit provider slug")
+    validate_settings(config)
+    return config  # No "upstream" key: absent means OpenRouter, so this mode's config is byte-identical to before.
+
+
+def validate_settings(config):
+    """The numeric and boolean settings both upstreams share."""
     # The response deadline's ceiling stays inside the 540-second gateway budget.
     for field, minimum, maximum in (("port", 1024, 65535), ("timeout_seconds", 10, 480),
                                      ("max_tokens", 1024, 32768), ("cache_seconds", 0, 900),
@@ -147,7 +162,6 @@ def read_config(path):
     require(all(type(config[key]) is bool for key in ("section_passes", "host_merge_duplicates", "host_repair",
                                                       "instruction_check", "prescreen", "prescreen_fence")),
             "Invalid boolean setting")
-    return config
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -314,6 +328,9 @@ def read_response(response, deadline):
 
 
 def api_request(config, endpoint, payload=None):
+    # A clinic-AI-machine config can reach real document text, so it may never reach OpenRouter: refused before any
+    # request is built, whatever transport a future change wires in.
+    require(config.get("upstream", "openrouter") == "openrouter", "A local-model gateway never calls OpenRouter")
     require(endpoint in ("key", "chat/completions"), "Unsupported API operation")
     request = Request(API + endpoint,
                       data=None if payload is None else json.dumps(payload).encode("utf-8"),
@@ -370,15 +387,140 @@ def committed_notes():
     return tuple(notes), labels
 
 
+BIND_HOST = "127.0.0.1"
+PDF_CORPUS_MAX_ENTRIES = 100
+PDF_CORPUS_MAX_TEXT = 200_000
+PDF_CORPUS_KEYS = {"name", "pdf_sha256", "text_sha256", "text"}
+# Chart cases (M6b): the extracted text of each FAKE per-source PDF, and of each whole-chart PDF. Optional in the manifest.
+CHART_SOURCE_KEYS = {"name", "case_id", "source_id", "pdf_sha256", "text_sha256", "text"}
+CHART_PAGE_KEYS = {"name", "case_id", "source_ids", "pdf_sha256", "text_sha256", "text"}
+CHART_CORPUS_MAX_ENTRIES = 200
+
+
+class PdfCorpusError(ValueError):
+    """A PDF corpus manifest that cannot be loaded. Its message names a position or a field, never a text, so it is
+    safe to print."""
+
+
+def is_loopback(host):
+    """True only for a literal loopback address ("localhost" is a name, not an address, and is refused)."""
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def load_pdf_corpus(path):
+    """The FAKE PDF texts a document request may carry, as ``{text: name}``, from an explicit manifest.
+
+    ``{"v": 1, "entries": [{"name", "pdf_sha256", "text_sha256", "text"}]}``, read strictly: exactly those keys, at most
+    100 entries, text of at most 200,000 characters, the sha256 fields 64 lowercase hex characters, and sha256 of
+    each text (UTF-8) EQUAL to its ``text_sha256`` (a manifest whose hash is wrong refuses to load: nothing is
+    half-loaded). It never reads a PDF and never calls anything; the texts are what PDFBox gave the generator. Errors
+    name the entry's position, never its text.
+    """
+    def need(condition, message):
+        if not condition:
+            raise PdfCorpusError(message)
+
+    try:
+        manifest = loads(Path(path).read_bytes())
+    except (OSError, ValueError):
+        raise PdfCorpusError("The PDF corpus manifest cannot be read as JSON") from None
+    need(isinstance(manifest, dict) and {"v", "entries"} <= set(manifest)
+         and set(manifest) <= {"v", "entries", "chart_sources", "chart_pages"} and manifest["v"] == 1
+         and type(manifest["v"]) is int, "Invalid PDF corpus manifest")
+    entries = manifest["entries"]
+    # A chart-only manifest may have no document entries; a manifest with neither is refused.
+    has_chart = bool(manifest.get("chart_sources") or manifest.get("chart_pages"))
+    need(isinstance(entries, list) and (0 < len(entries) or has_chart) and len(entries) <= PDF_CORPUS_MAX_ENTRIES,
+         "Invalid PDF corpus entries")
+    texts, seen = {}, set()
+    for position, entry in enumerate(entries, start=1):
+        where = f"PDF corpus entry {position}"
+        need(isinstance(entry, dict) and set(entry) == PDF_CORPUS_KEYS, f"{where}: invalid fields")
+        name, text = entry["name"], entry["text"]
+        need(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9._ -]{1,80}", name), f"{where}: invalid name")
+        for key in ("pdf_sha256", "text_sha256"):
+            need(isinstance(entry[key], str) and re.fullmatch(r"[0-9a-f]{64}", entry[key]), f"{where}: invalid {key}")
+        need(isinstance(text, str) and text.strip() and len(text) <= PDF_CORPUS_MAX_TEXT, f"{where}: invalid text")
+        need(hashlib.sha256(text.encode("utf-8")).hexdigest() == entry["text_sha256"],
+             f"{where}: the text does not match its text_sha256")
+        need(entry["text_sha256"] not in seen and text not in texts, f"{where}: duplicate entry")
+        seen.add(entry["text_sha256"])
+        texts[text] = name
+    return texts
+
+
+def load_chart_corpus(path):
+    """The FAKE chart-case texts a patient-overview request may carry, from the same explicit manifest.
+
+    ``chart_sources`` ``[{name, case_id, source_id, pdf_sha256, text_sha256, text}]``: the text of one case source (clean,
+    or as PDFBox read its one-source PDF). ``chart_pages`` ``[{name, case_id, source_ids, pdf_sha256, text_sha256, text}]``:
+    the text PDFBox read from a whole-chart PDF. Read as strictly as the document entries (exact keys, sha256 of every text,
+    no duplicates, bounded counts, case and source ids ``[A-Za-z0-9._-]{1,80}``). Returns ``{"sources": {text: (case_id,
+    source_id)}, "pages": {text: case_id}}``; both empty when the manifest has no chart lists. The document entries are
+    validated by ``load_pdf_corpus`` (a manifest failing either refuses to load).
+    """
+    def need(condition, message):
+        if not condition:
+            raise PdfCorpusError(message)
+
+    try:
+        manifest = loads(Path(path).read_bytes())
+    except (OSError, ValueError):
+        raise PdfCorpusError("The PDF corpus manifest cannot be read as JSON") from None
+    ident = r"[A-Za-z0-9._-]{1,80}"
+    sources, pages, seen = {}, {}, set()
+    for key, keys, label in (("chart_sources", CHART_SOURCE_KEYS, "chart source"),
+                             ("chart_pages", CHART_PAGE_KEYS, "chart page")):
+        entries = manifest.get(key, [])
+        need(isinstance(entries, list) and len(entries) <= CHART_CORPUS_MAX_ENTRIES, f"Invalid {key}")
+        for position, entry in enumerate(entries, start=1):
+            where = f"PDF corpus {label} {position}"
+            need(isinstance(entry, dict) and set(entry) == keys, f"{where}: invalid fields")
+            text = entry["text"]
+            need(isinstance(entry["name"], str) and re.fullmatch(r"[A-Za-z0-9._ -]{1,80}", entry["name"]), f"{where}: invalid name")
+            need(isinstance(entry["case_id"], str) and re.fullmatch(ident, entry["case_id"]), f"{where}: invalid case_id")
+            for field in ("pdf_sha256", "text_sha256"):
+                need(isinstance(entry[field], str) and re.fullmatch(r"[0-9a-f]{64}", entry[field]), f"{where}: invalid {field}")
+            need(isinstance(text, str) and text.strip() and len(text) <= PDF_CORPUS_MAX_TEXT, f"{where}: invalid text")
+            need(hashlib.sha256(text.encode("utf-8")).hexdigest() == entry["text_sha256"],
+                 f"{where}: the text does not match its text_sha256")
+            need(text not in seen, f"{where}: duplicate text")
+            seen.add(text)
+            if key == "chart_sources":
+                need(isinstance(entry["source_id"], str) and re.fullmatch(ident, entry["source_id"]), f"{where}: invalid source_id")
+                sources[text] = (entry["case_id"], entry["source_id"])
+            else:
+                ids = entry["source_ids"]
+                need(isinstance(ids, list) and 0 < len(ids) <= 50 and all(isinstance(i, str) and re.fullmatch(ident, i) for i in ids)
+                     and len(set(ids)) == len(ids), f"{where}: invalid source_ids")
+                pages[text] = entry["case_id"]
+    return {"sources": sources, "pages": pages}
+
+
 class SyntheticNotes:
     """Check outgoing text against the committed corpus, including split note portions.
 
     CARLOS independently verifies the complete chart and authorization. This second
     check prevents a caller's synthetic flag alone from authorizing cloud disclosure.
+
+    ``pdf_texts`` ({text: name}, from ``load_pdf_corpus``) adds the exact texts of FAKE PDFs for the
+    single-document operation only; the chart operations still accept only committed notes.
     """
-    def __init__(self):
+    def __init__(self, pdf_texts=None, chart_corpus=None):
         self.notes, self.labels = committed_notes()
         self.notes = list(self.notes)
+        self.pdf_texts = dict(pdf_texts or {})
+        chart = chart_corpus or {}
+        self.chart_sources = dict(chart.get("sources", {}))
+        self.chart_pages = dict(chart.get("pages", {}))
+
+    def document_notes(self):
+        """The complete texts a single-document request may carry: every committed note, and the PDF corpus's exact
+        texts. ``document_summary.validate_request`` accepts a source whose text EQUALS one of these (never a part of one)."""
+        return self.notes + [("pdf:" + name, "", text) for text, name in self.pdf_texts.items()]
 
     def label_for(self, sources):
         """The host's display name for the one fixture these sources belong to."""
@@ -386,7 +528,27 @@ class SyntheticNotes:
                       if any(date == source["date"] and source["text"] in body for source in sources)}
         return self.labels[next(iter(candidates))] if len(candidates) == 1 else None
 
+    def chart_corpus_accepts(self, sources):
+        """Whether a chart request's sources are, exactly, FAKE chart-case texts from the loaded corpus: every source in the
+        CARLOS note contract (so the shape is checked as for a note), every text EQUAL to a ``chart_sources`` entry of ONE
+        case with no source twice, or one source whose text EQUALS a ``chart_pages`` entry. Never a part of a text."""
+        if not (self.chart_sources or self.chart_pages) or not sources:
+            return False
+        for source in sources:
+            if not (re.fullmatch(r"demographic-[1-9][0-9]{0,9}", source["patient_id"])
+                    and re.fullmatch(r"note-[1-9][0-9]{0,9}", source["id"])
+                    and source["title"] == "Signed encounter note (" + source["id"] + ")"):
+                return False
+        texts = [source["text"] for source in sources]
+        if len(sources) == 1 and texts[0] in self.chart_pages:
+            return True
+        if not all(text in self.chart_sources for text in texts) or len(set(texts)) != len(texts):
+            return False
+        return len({self.chart_sources[text][0] for text in texts}) == 1
+
     def validate(self, sources):
+        if self.chart_corpus_accepts(sources):
+            return
         candidates = {fixture for fixture, _date, _body in self.notes}
         for source in sources:
             require(re.fullmatch(r"demographic-[1-9][0-9]{0,9}", source["patient_id"])
@@ -399,18 +561,34 @@ class SyntheticNotes:
 
 
 class Gateway:
-    def __init__(self, config, transport=api_request, clock=time.monotonic):
+    def __init__(self, config, transport=api_request, clock=time.monotonic, pdf_corpus=None, bind_host=BIND_HOST):
+        """``pdf_corpus`` (a manifest path) is accepted only when the gateway binds a loopback address, and only
+        as an explicit argument: the configuration file cannot carry it, and the default is none."""
         self.config = dict(config)
         self.transport, self.clock = transport, clock
         self.prompt = (ROOT / "prompt.txt").read_text()
         self.section_prompt = (ROOT / "section-prompt.txt").read_text()
         self.schema = loads((ROOT / "output-schema.json").read_text())
-        self.allowed = SyntheticNotes()
+        if pdf_corpus is not None:
+            if not is_loopback(bind_host):
+                raise PdfCorpusError("A PDF corpus is accepted only when the gateway binds a loopback address")
+            self.allowed = SyntheticNotes(load_pdf_corpus(pdf_corpus), load_chart_corpus(pdf_corpus))
+        else:
+            self.allowed = SyntheticNotes()
         self.cache = OrderedDict()
         self.cache_lock = threading.Lock()
         self.cache_bytes = 0
         self.cache_hits = 0
         self._run = threading.local()  # A host may send a long chart's passes side by side.
+        # Real (non-synthetic) document text is accepted only by a gateway that a private config put in clinic-AI-machine
+        # mode AND whose transport is a verified loopback local model for that same model. Decided once, here; no request,
+        # route or later setting changes it. The chart routes keep the synthetic check in every mode.
+        self.real_text_permitted = (
+            self.config.get("upstream") == local_mode.UPSTREAM
+            and isinstance(transport, ollama_upstream.OllamaTransport)
+            and transport.identity is not None
+            and transport.model == self.config.get("model")
+            and transport.digest == self.config.get("ollama_digest"))
 
     @property
     def deadline(self):
@@ -534,12 +712,20 @@ class Gateway:
             raise prescreen.PrescreenFailed("off")
         attested = {}
         self.deadline = self.clock() + 540
-        document_summary.validate_request(request, self.allowed.notes, self.config["request_bytes"])
+        document_summary.validate_request(request, self.allowed.document_notes(), self.config["request_bytes"],
+                                          real_text_permitted=self.real_text_permitted)
+        if self.real_text_permitted:
+            # The frozen model, checked live before the first call (agent 1's L1 S1): a model pulled or swapped since
+            # start-up refuses the document (502) instead of summarising it on unmeasured weights.
+            self.transport.live_identity()
         try:
             output = document_distill.run(self.config, request["sources"][0]["text"],
                                           self.complete, protect=True, attest=attested if required else None)
         except pipeline.OutputLimitError:
             raise UpstreamError("Document completion exceeded its output limit; no draft accepted") from None
+        if self.real_text_permitted:
+            # And again after the last call: an answer produced across a swap is discarded, never returned.
+            self.transport.live_identity()
         document_summary.validate_output(output, request["sources"][0]["text"])
         response = {"contract_version": 1, "request_id": request["request_id"],
                     "status": "completed", "output": output}
@@ -604,7 +790,8 @@ class Gateway:
         order = ["results_observations"] + [key for key in SECTION_SCOPES if key != "results_observations"]
         pool = ThreadPoolExecutor(max_workers=self.config["section_workers"])
         try:
-            futures = {section: pool.submit(generate_section, section) for section in order}
+            # A copy of this thread's context per section, so CARLOS closing the request still stops its model calls.
+            futures = {section: pool.submit(contextvars.copy_context().run, generate_section, section) for section in order}
             merged = pipeline.finish(pipeline.merge([futures[section].result() for section in SECTION_SCOPES], sources), sources)
             return self.repair(sources, merged) if repair else merged
         finally:
@@ -736,6 +923,11 @@ def handler_for(gateway):
             self.wfile.write(raw)
 
         def do_GET(self):
+            if gateway.config.get("upstream") == local_mode.UPSTREAM:
+                # What CARLOS checks before it sends real text (design v2 section 3): fixed fields, no document data.
+                self.respond(200 if self.path == "/health" else 404,
+                             local_mode.health(gateway) if self.path == "/health" else {"error": "Not found"})
+                return
             self.respond(200 if self.path == "/health" else 404,
                          {"service": "carlos-openrouter-synthetic", "model": gateway.config["model"],
                           "provider": gateway.config["provider"],
@@ -763,7 +955,21 @@ def handler_for(gateway):
                 operation = (gateway.run_chart_updates if self.path == chart_updates.PATH else
                              gateway.run_document if self.path == document_summary.PATH else
                              gateway.run_repair if self.path.endswith("/repair") else gateway.run)
-                output = operation(loads(raw))
+                # Local mode: when CARLOS closes the connection while the model works (its deadline, or a user who
+                # cancelled), the model call is stopped and nothing is answered (L1 follow-up; pairs with #6503).
+                cancel = ollama_upstream.Cancel()
+                local = gateway.config.get("upstream") == local_mode.UPSTREAM
+                try:
+                    with (local_mode.stop_when_client_leaves(self.connection, cancel) if local
+                          else contextlib.nullcontext()), \
+                            (ollama_upstream.cancel_scope(cancel) if local else contextlib.nullcontext()):
+                        output = operation(loads(raw))
+                except Exception:
+                    if not cancel.fired:
+                        raise   # Not a stop: answered by the handlers below exactly as before.
+                if cancel.fired:   # CARLOS has gone: whatever the model or the checks gave is dropped, unanswered.
+                    print(ollama_upstream.STOPPED + "; nothing answered", flush=True)
+                    return
                 require(len(json.dumps(output).encode("utf-8")) <= MAX_RESPONSE_BYTES, "Oversized output")
                 self.respond(200, output)
                 if self.path.endswith("/repair"):
@@ -783,7 +989,7 @@ def handler_for(gateway):
             except DeadlineExceeded as error:
                 print(str(error), flush=True)
                 self.respond(504, {"error": "deadline"})
-            except UpstreamError as error:
+            except (UpstreamError, ollama_upstream.LocalUpstreamError) as error:
                 print(str(error), flush=True)  # Fixed diagnostics, never upstream body or credential.
                 self.respond(502, {"error": "Model service unavailable; see local gateway status"})
             except (ValueError, TypeError, KeyError, OSError):
@@ -807,9 +1013,12 @@ def main():
     parser.add_argument("--reasoning-tokens", type=int, default=DEFAULTS["reasoning_tokens"])
     parser.add_argument("--section-passes", action=argparse.BooleanOptionalAction, default=DEFAULTS["section_passes"])
     parser.add_argument("--section-workers", type=int, default=DEFAULTS["section_workers"])
+    parser.add_argument("--pdf-corpus", type=Path, help="serve only: a manifest of FAKE PDF texts the single-document "
+                        "operation may also carry (loopback only; never part of the configuration file)")
     args = parser.parse_args()
     path = args.config or runtime_directory() / "openrouter/config.json"
     try:
+        require(args.pdf_corpus is None or args.command == "serve", "--pdf-corpus is for serve only")
         if args.command == "configure":
             require(sys.stdin.isatty(), "Run configure in an interactive terminal for hidden key entry")
             config = dict(DEFAULTS, model=args.model, provider=args.provider,
@@ -828,23 +1037,50 @@ def main():
             print(f"Saved private configuration to {path}. Key was not printed.")
             return
         config = read_config(path)
+        if config.get("upstream") == local_mode.UPSTREAM:
+            # The clinic AI machine: the model is checked (listed, frozen digest, not cloud or remote) before any listener
+            # opens, and the only listener is mutual TLS at the configured private address.
+            transport = ollama_upstream.OllamaTransport(config["ollama_url"], config["model"], config["ollama_digest"],
+                                                        config["seed"])
+            if args.command == "check":
+                print(f"Local model verified: {config['model']} digest {config['ollama_digest'][:12]}; "
+                      f"Ollama {transport.identity['ollama_version']}. No document text was sent.")
+                return
+            require(args.command == "serve", "configure writes an OpenRouter config; write a local config by hand")
+            gateway = Gateway(config, transport=transport)
+            require(gateway.real_text_permitted, "The local model could not be verified")
+            with local_mode.MutualTLSServer(config, handler_for(gateway)) as server:
+                print(f"Clinic AI gateway (local model): {config['listen_address']}:{config['port']} mutual TLS / "
+                      f"{config['model']}@{config['ollama_digest'][:12]}; pre-screen on. Keep this terminal open.",
+                      flush=True)
+                try:
+                    server.serve_forever()
+                except KeyboardInterrupt:
+                    pass
+            return
         if args.command == "check":
             result = api_request(config, "key")
             require(isinstance(result.get("data"), dict), "Invalid key-check response")
             print("API key accepted. No model inference requested; model access is checked on generation.")
             return
-        gateway = Gateway(config)
-        with ThreadingHTTPServer(("127.0.0.1", config["port"]), handler_for(gateway)) as server:
-            print(f"OpenRouter synthetic gateway: 127.0.0.1:{config['port']} / {config['model']}; "
+        gateway = Gateway(config, pdf_corpus=args.pdf_corpus, bind_host=BIND_HOST)
+        if args.pdf_corpus is not None:
+            # Names only, never a text.
+            print(f"PDF corpus: {len(gateway.allowed.pdf_texts)} FAKE documents: "
+                  + ", ".join(sorted(gateway.allowed.pdf_texts.values())), flush=True)
+        with ThreadingHTTPServer((BIND_HOST, config["port"]), handler_for(gateway)) as server:
+            print(f"OpenRouter synthetic gateway: {BIND_HOST}:{config['port']} / {config['model']}; "
                   f"provider {config['provider']}; "
                   f"memory cache {config['cache_seconds']}s. Keep this terminal open.", flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:
                 pass
-    except (OSError, ValueError, TypeError, KeyError, UpstreamError) as error:
+    except (OSError, ValueError, TypeError, KeyError, UpstreamError, ollama_upstream.LocalUpstreamError) as error:
         # Config/OS exceptions can contain private content; only upstream's fixed messages are safe.
-        message = str(error) if isinstance(error, UpstreamError) else "Check the config, permissions, fixture files and port availability."
+        safe = (UpstreamError, PdfCorpusError, ollama_upstream.LocalUpstreamError, local_mode.ConfigError)  # fixed texts only
+        message = (str(error) if isinstance(error, safe)
+                   else "Check the config, permissions, fixture files and port availability.")
         parser.exit(1, message + "\n")
 
 

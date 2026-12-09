@@ -1,0 +1,23 @@
+{
+  "about": "What install.sh installs. A null value is not pinned yet, and install.sh refuses until it is. The model digest, the seed and the Ollama version come from the pull-only pin (design decision B1(a)); the freeze sha256 from the C5 freeze v2 when it is written.",
+  "gateway": {
+    "commit": "43299ec7ab0eb3c252cfa916478292fa7f470a38",
+    "code_sha256": "e7990e3d8e46c1dc345587abe22c49e25c30e7159325646c8830013f127f103c"
+  },
+  "freeze": {
+    "path": "tools/ai-clinical-summary-eval/document/FIXTURE-FREEZE-v2.json",
+    "sha256": null
+  },
+  "ollama": {
+    "version": null,
+    "releases": {
+      "amd64": {"file": null, "sha256": null, "url": null},
+      "arm64": {"file": null, "sha256": null, "url": null}
+    }
+  },
+  "model": {
+    "name": "qwen3.5:35b",
+    "digest": null
+  },
+  "seed": null
+}

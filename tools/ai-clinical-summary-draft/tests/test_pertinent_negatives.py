@@ -274,5 +274,27 @@ class ThroughTheDocumentRun(unittest.TestCase):
         self.assertFalse(any('wife' in t or 'Mother' in t for t in texts))
 
 
+class SignatureBlocks(unittest.TestCase):
+    """A negative in an email signature block is the sender's line, never added back (4 Dec)."""
+
+    def test_the_delimiter_line_must_open_the_passage(self):
+        self.assertTrue(neg.signature_block('--\nFAKE Doctor'))
+        self.assertTrue(neg.signature_block('-- \r\nFAKE Doctor'))
+        self.assertTrue(neg.signature_block('  --\t\nFAKE Doctor'))
+        self.assertFalse(neg.signature_block('Plan\n--\nFAKE Doctor'))
+        self.assertFalse(neg.signature_block('---\nFAKE Doctor'))
+        self.assertFalse(neg.signature_block('--> see plan\nFAKE Doctor'))
+        self.assertFalse(neg.signature_block('--'))  # a delimiter with nothing after it on its own line is not one
+
+    def test_a_negative_in_a_signature_block_is_not_added_but_the_same_one_elsewhere_is(self):
+        before = draft(('A 13-year-old girl with a 24 hour history of vomiting.', ['2']))
+        signed = {'passages': dict(CONTEXT['passages'], **{'5': '--\nFAKE Clinic\nNo abnormalities found.'})}
+        after, _ = neg.add(before, signed, scope='all')
+        self.assertFalse(any(p['evidence_ids'] == ['5'] for p in after['points']))
+        plain = {'passages': dict(CONTEXT['passages'], **{'5': 'Outcome\nNo abnormalities found.'})}
+        after, _ = neg.add(before, plain, scope='all')
+        self.assertIn('No abnormalities found.', [p['text'] for p in after['points'] if p['evidence_ids'] == ['5']])
+
+
 if __name__ == '__main__':
     unittest.main()
