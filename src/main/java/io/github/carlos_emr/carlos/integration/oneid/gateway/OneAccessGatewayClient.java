@@ -95,7 +95,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -121,17 +120,23 @@ import java.util.concurrent.locks.ReentrantLock;
  *       ({@link CdsImportMaintenanceService#isClinicalAccessBlocked()}), caller-supplied clinical
  *       privilege (rejecting {@code _oneid.use}) + {@code _oneid.use r}, active validated profile
  *       with {@code gatewayEnabled == true}, subscribed product allowlist, and live dual-proof
- *       {@link OneIdGrantEnforcementService#verifyActiveGrantForGateway(HttpServletRequest)}.</li>
+ *       {@link OneIdGrantEnforcementService#resolveGatewayGrant(HttpServletRequest)}, which also
+ *       decides which of the session's grants is used. A request bound to one grant
+ *       ({@link OneAccessGatewayRequest#getRequiredGrantId()}) is refused when the session's grant
+ *       is another.</li>
  *   <li><strong>Strict bearer-token custody &amp; per-grant dispatch coordination</strong>: re-verifies
  *       live grant status and node-local 401/disconnect latches under a per-grant lock immediately
- *       before decrypting {@code oneid_browser_grant.encrypted_access_token} ({@code {ONEID1}} AAD-bound
+ *       before decrypting, and refuses the call when the grant verified there is not the grant
+ *       verified at pre-flight; {@code oneid_browser_grant.encrypted_access_token} ({@code {ONEID1}} AAD-bound
  *       to {@code grant_handle_sha256}) solely inside the outbound HTTP request builder.</li>
  *   <li><strong>Server-pinned origin, deadline-bounded DNS &amp; dedicated mTLS</strong>: enforces
  *       {@code oneid.gateway.allowedOrigins}, deadline-bounded DNS resolution and public-IP pinning
  *       (zero production loopback bypasses), TLS 1.2/1.3, dual hostname verification, dedicated
  *       {@code PathValidationUtils}-validated mTLS keystore, disabled redirects/retries/cookies,
  *       bounded per-service concurrency semaphores, {@code 5s} connect timeout, {@code <= 65s} read
- *       timeout, and {@code 1 MiB} response body ceiling.</li>
+ *       timeout, and a {@code 1 MiB} response body limit that one request may change, never past
+ *       the {@code 4 MiB} ceiling. A request may name another origin than the profile's
+ *       ({@link OneAccessGatewayRequest#getTargetOrigin()}); it passes the same allowlist check.</li>
  *   <li><strong>Wire headers, immediate {@code 401} header invalidation &amp; {@code REQUIRES_NEW} audit</strong>:
  *       sends {@code Authorization: Bearer}, {@code X-Gtwy-Client-Id}, {@code X-Gtwy-Client-Secret}
  *       (when configured), and caller-supplied or fresh UUID v4 {@code X-Request-Id}; invalidates
@@ -143,6 +148,42 @@ import java.util.concurrent.locks.ReentrantLock;
  * @since 2026-12-05
  */
 public class OneAccessGatewayClient implements Closeable {
+
+    /**
+     * Pre-flight reason: the session's step-up grant is waiting at the authority picker. Nothing
+     * was sent, and re-authentication is not signalled; the user finishes the picker.
+     */
+    public static final String REASON_AUTHORITY_SELECTION_PENDING =
+            OneIdGrantEnforcementService.GATEWAY_REFUSAL_AUTHORITY_SELECTION_PENDING;
+
+    /**
+     * Pre-flight reason: the session's grant is usable in every other way, but its token does not
+     * name the organisation selected on it. Nothing was sent. Re-authentication is signalled: a
+     * new ONE ID sign-in for the selected organisation is the remedy.
+     */
+    public static final String REASON_ORGANISATION_UNCONFIRMED =
+            OneIdGrantEnforcementService.GATEWAY_REFUSAL_ORGANISATION_UNCONFIRMED;
+
+    /**
+     * Pre-flight reason: the request was bound to one grant
+     * ({@link OneAccessGatewayRequest#getRequiredGrantId()}) and the session's gateway grant is now
+     * another. Nothing was sent.
+     */
+    public static final String REASON_GATEWAY_GRANT_CHANGED = "GATEWAY_GRANT_CHANGED";
+
+    /**
+     * Pre-flight reason: the session's gateway grant changed between the pre-flight check and the
+     * check under the dispatch lock. Nothing was sent.
+     */
+    public static final String REASON_GRANT_CHANGED_BEFORE_DISPATCH = "GRANT_CHANGED_BEFORE_DISPATCH";
+
+    /**
+     * Reason on a {@link OneAccessGatewayResponse.OutcomeCategory#TRANSPORT_ERROR}: the gateway
+     * answered, and the body was longer than the limit in force for the request (the configured
+     * limit, or the request's own within the ceiling). The body is discarded. Trying the same
+     * request again gives the same result; a caller should ask for less.
+     */
+    public static final String REASON_RESPONSE_TOO_LARGE = "RESPONSE_TOO_LARGE";
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
@@ -338,18 +379,37 @@ public class OneAccessGatewayClient implements Closeable {
         }
 
         // 3. Pre-flight: live dual-proof grant verification (Direct ONE ID OR Step-Up + assurance cookie).
-        Optional<OneIdGrantEnforcementService.VerifiedGatewayGrant> verifiedOpt =
-                grantEnforcementService.verifyActiveGrantForGateway(httpRequest);
-        if (verifiedOpt.isEmpty()) {
+        //    The enforcement service chooses which of the session's grants is used; this client
+        //    never tries a second one.
+        OneIdGrantEnforcementService.GatewayGrantDecision decision =
+                grantEnforcementService.resolveGatewayGrant(httpRequest);
+        if (decision == null || !decision.isVerified()) {
+            if (decision != null && decision.isAuthoritySelectionPending()) {
+                // The grant is waiting at the authority picker: the remedy is the picker, so no
+                // re-authentication is signalled.
+                return preflightDenied(supportRef, REASON_AUTHORITY_SELECTION_PENDING, false);
+            }
+            if (decision != null && decision.isOrganisationUnconfirmed()) {
+                // Signing in again for the selected organisation is the remedy, so
+                // re-authentication is signalled, under a reason of its own.
+                return preflightDenied(supportRef, REASON_ORGANISATION_UNCONFIRMED, true);
+            }
             return preflightDenied(supportRef, "NO_ACTIVE_GATEWAY_GRANT", true);
         }
-        OneIdGrantEnforcementService.VerifiedGatewayGrant verified = verifiedOpt.get();
+        OneIdGrantEnforcementService.VerifiedGatewayGrant verified = decision.verified();
         OneIdProfileConfig profileConfig = verified.config();
         OneIdRegistrationProfile profile = verified.profile();
         OneIdBrowserGrant grant = verified.grant();
 
         if (isGrantLocallyInvalidated(grant)) {
             return preflightDenied(supportRef, "NO_ACTIVE_GATEWAY_GRANT", true);
+        }
+        // A call bound to one grant is never sent under another: the session's grant can change
+        // between a caller's reading of the launch context and this call (a reconnect or an
+        // organisation switch in another window).
+        if (gatewayRequest.getRequiredGrantId() != null
+                && !gatewayRequest.getRequiredGrantId().equals(grant.getId())) {
+            return preflightDenied(supportRef, REASON_GATEWAY_GRANT_CHANGED, false);
         }
 
         // 4. Resolve server-pinned gateway configuration & verify subscribed service allowlist.
@@ -370,15 +430,20 @@ public class OneAccessGatewayClient implements Closeable {
 
         // 5. Build and validate target HTTPS URI strictly against server-allowed gateway origins.
         //    (DNS resolution & public-IP checks execute inside the deadline-enforced HTTP task below.)
+        //    The origin is the active profile's unless the request names another; either way it
+        //    must be in the server-owned allowlist, which the browser-editable database cannot widen.
         URI targetUri;
         String normalizedHost;
+        final String dispatchOrigin = gatewayRequest.getTargetOrigin() != null
+                ? gatewayRequest.getTargetOrigin()
+                : gwConfig.getGatewayBaseOrigin();
         try {
-            String fullUrl = gwConfig.getGatewayBaseOrigin() + gatewayRequest.getWirePathWithOptionalQuery();
+            String fullUrl = dispatchOrigin + gatewayRequest.getWirePathWithOptionalQuery();
             targetUri = URI.create(fullUrl);
             if (!"https".equalsIgnoreCase(targetUri.getScheme())
                     || targetUri.getRawUserInfo() != null
-                    || !trustRoots.isAllowedGatewayUrl(gwConfig.getGatewayBaseOrigin())
-                    || !gwConfig.getGatewayBaseOrigin().equals(
+                    || !trustRoots.isAllowedGatewayUrl(dispatchOrigin)
+                    || !dispatchOrigin.equals(
                             OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(
                                     "https://" + targetUri.getHost()
                                             + (targetUri.getPort() > 0 ? ":" + targetUri.getPort() : "")))) {
@@ -446,7 +511,7 @@ public class OneAccessGatewayClient implements Closeable {
                     gatewayRequest.getServiceCode(),
                     gatewayRequest.getOperationName(),
                     gatewayRequest.getHttpMethod(),
-                    gwConfig.getGatewayBaseOrigin(),
+                    dispatchOrigin,
                     gatewayRequest.getAuditEndpointPath(),
                     tokenSecondsRemaining,
                     clientRequestId,
@@ -471,7 +536,8 @@ public class OneAccessGatewayClient implements Closeable {
                 reauthRequired = true;
             } else {
                 Duration effectiveRead = resolveReadTimeout(gwConfig, gatewayRequest);
-                Duration wallClockDeadline = gwConfig.getConnectTimeout().plus(effectiveRead).plusSeconds(2);
+                Duration wallClockDeadline = gwConfig.getConnectTimeout().plus(effectiveRead)
+                        .plus(OneAccessGatewayConfig.WALL_CLOCK_MARGIN);
 
                 // Invalidate rejected tokens immediately when HTTP 401 headers arrive (before reading body).
                 Runnable on401Headers = () -> {
@@ -483,7 +549,7 @@ public class OneAccessGatewayClient implements Closeable {
                 RawGatewayHttpResponse wireResp = executePinnedMtls(
                         normalizedHost, wireReq, mtlsSsl,
                         gwConfig.getConnectTimeout(), effectiveRead, wallClockDeadline,
-                        gwConfig.getMaxResponseBytes(), on401Headers);
+                        resolveMaxResponseBytes(gwConfig, gatewayRequest), on401Headers);
 
                 httpStatus = wireResp.statusCode();
                 contentType = wireResp.contentType();
@@ -503,6 +569,20 @@ public class OneAccessGatewayClient implements Closeable {
         } catch (GatewayPreflightTransportException pex) {
             outcomeCategory = OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED;
             preflightReasonCode = pex.reasonCode;
+            reauthRequired = pex.reauthRequired;
+        } catch (GatewayResponseTooLargeException tooLarge) {
+            // The request was sent and answered; only the body was refused. A 401 seen in the
+            // headers still wins, because the token is already invalidated.
+            if (saw401Headers.get()) {
+                httpStatus = 401;
+                reauthRequired = true;
+                outcomeCategory = OneAccessGatewayResponse.OutcomeCategory.UNAUTHORIZED_REAUTH_REQUIRED;
+            } else {
+                outcomeCategory = OneAccessGatewayResponse.OutcomeCategory.TRANSPORT_ERROR;
+                preflightReasonCode = REASON_RESPONSE_TOO_LARGE;
+            }
+            logger.warn("ONE Access Gateway response too large [supportRef={}, service={}]",
+                    supportRef, gatewayRequest.getServiceCode());
         } catch (GatewayTimeoutException tex) {
             if (saw401Headers.get()) {
                 httpStatus = 401;
@@ -540,11 +620,19 @@ public class OneAccessGatewayClient implements Closeable {
             responseBody = new byte[0];
         }
 
+        // An error body is handed on only when the request asked for it, the gateway actually
+        // answered, and the audit row was completed: nothing received is delivered unaudited.
+        boolean keepErrorBody = gatewayRequest.isRetainErrorBody()
+                && httpStatus != null
+                && outcomeCategory != OneAccessGatewayResponse.OutcomeCategory.SUCCESS
+                && !auditCompletionFailed;
+
         long totalDurationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
         return OneAccessGatewayResponse.builder(outcomeCategory)
                 .httpStatus(httpStatus)
                 .contentType(contentType)
                 .bodyBytes(outcomeCategory == OneAccessGatewayResponse.OutcomeCategory.SUCCESS ? responseBody : null)
+                .errorBodyBytes(keepErrorBody ? responseBody : null)
                 .xRequestIdSent(clientRequestId)
                 .xRequestIdGateway(gatewayXRequestId)
                 .xCorrelationId(xCorrelationId)
@@ -637,19 +725,33 @@ public class OneAccessGatewayClient implements Closeable {
             OneAccessGatewayConfig config,
             String deploymentId,
             OneIdBrowserGrant initialGrant,
-            String clientRequestId) {
+            String clientRequestId) throws GatewayPreflightTransportException {
         ReentrantLock lock = lockForGrant(initialGrant.getId());
         lock.lock();
         try {
             if (isGrantLocallyInvalidated(initialGrant)) {
                 return null;
             }
-            Optional<OneIdGrantEnforcementService.VerifiedGatewayGrant> liveOpt =
-                    grantEnforcementService.verifyActiveGrantForGateway(httpRequest);
-            if (liveOpt.isEmpty()) {
+            // Ask for the decision, not only the grant: a refusal here carries the same reason
+            // and the same re-authentication signal as the pre-flight check gives for that state.
+            OneIdGrantEnforcementService.GatewayGrantDecision live =
+                    grantEnforcementService.resolveGatewayGrant(httpRequest);
+            if (live == null || !live.isVerified()) {
+                if (live != null && live.isAuthoritySelectionPending()) {
+                    throw new GatewayPreflightTransportException(REASON_AUTHORITY_SELECTION_PENDING, false);
+                }
+                if (live != null && live.isOrganisationUnconfirmed()) {
+                    throw new GatewayPreflightTransportException(REASON_ORGANISATION_UNCONFIRMED, true);
+                }
                 return null;
             }
-            OneIdBrowserGrant liveGrant = liveOpt.get().grant();
+            OneIdBrowserGrant liveGrant = live.verified().grant();
+            // The grant verified again here must be the grant verified at pre-flight. The audit
+            // row, the 401 handler and this lock all name the first one; sending another grant's
+            // token would put the call under an organisation the audit row does not record.
+            if (!Objects.equals(liveGrant.getId(), initialGrant.getId())) {
+                throw new GatewayPreflightTransportException(REASON_GRANT_CHANGED_BEFORE_DISPATCH, false);
+            }
             if (isGrantLocallyInvalidated(liveGrant)
                     || liveGrant.getEncryptedAccessToken() == null
                     || liveGrant.getEncryptedAccessToken().isBlank()) {
@@ -722,12 +824,12 @@ public class OneAccessGatewayClient implements Closeable {
             // Perform DNS resolution & public-IP check inside the wall-clock deadline task.
             InetAddress[] resolvedAddrs = addressResolver.resolve(normalizedHost);
             if (resolvedAddrs == null || resolvedAddrs.length == 0) {
-                throw new GatewayPreflightTransportException("GATEWAY_DNS_EMPTY");
+                throw new GatewayPreflightTransportException("GATEWAY_DNS_EMPTY", false);
             }
             if (enforcePublicIpAddresses) {
                 for (InetAddress addr : resolvedAddrs) {
                     if (OneIdPinnedHttpsTransport.isDisallowedPrivateOrNonGlobalAddress(addr)) {
-                        throw new GatewayPreflightTransportException("GATEWAY_NON_PUBLIC_IP_REJECTED");
+                        throw new GatewayPreflightTransportException("GATEWAY_NON_PUBLIC_IP_REJECTED", false);
                     }
                 }
             }
@@ -844,7 +946,7 @@ public class OneAccessGatewayClient implements Closeable {
                 while ((n = in.read(buf)) != -1) {
                     total += n;
                     if (total > maxBytes) {
-                        throw new IOException("Gateway response exceeded maximum size ceiling of " + maxBytes + " bytes");
+                        throw new GatewayResponseTooLargeException(maxBytes);
                     }
                     out.write(buf, 0, n);
                 }
@@ -922,6 +1024,18 @@ public class OneAccessGatewayClient implements Closeable {
         return config.getReadTimeout();
     }
 
+    /**
+     * The response size limit for one call: the request's own when it names one, else the gateway
+     * configuration's, and never more than the hard ceiling.
+     */
+    private static int resolveMaxResponseBytes(OneAccessGatewayConfig config, OneAccessGatewayRequest req) {
+        Integer override = req.getMaxResponseBytesOverride();
+        if (override != null && override > 0) {
+            return Math.min(override, OneAccessGatewayConfig.HARD_MAX_RESPONSE_BYTES);
+        }
+        return config.getMaxResponseBytes();
+    }
+
     private static OneAccessGatewayResponse preflightDenied(
             String supportRef, String reasonCode, boolean reauthRequired) {
         return OneAccessGatewayResponse.builder(OneAccessGatewayResponse.OutcomeCategory.PREFLIGHT_DENIED)
@@ -962,10 +1076,21 @@ public class OneAccessGatewayClient implements Closeable {
     private static final class GatewayPreflightTransportException extends IOException {
         private static final long serialVersionUID = 1L;
         private final String reasonCode;
+        private final boolean reauthRequired;
 
-        private GatewayPreflightTransportException(String reasonCode) {
+        private GatewayPreflightTransportException(String reasonCode, boolean reauthRequired) {
             super(reasonCode);
             this.reasonCode = reasonCode;
+            this.reauthRequired = reauthRequired;
+        }
+    }
+
+    /** The reply's body was longer than the limit in force for the request. */
+    private static final class GatewayResponseTooLargeException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        private GatewayResponseTooLargeException(int maxBytes) {
+            super("Gateway response exceeded maximum size ceiling of " + maxBytes + " bytes");
         }
     }
 }

@@ -210,7 +210,7 @@ function applyPrivilegeStatements(table, sql, label) {
       continue;
     }
     if (verb === 'UPDATE') {
-      // A raise or lower of existing rows (V1.0.87 raises the system provider's _edoc from r/u to w).
+      // A raise or lower of existing rows (V1.0.88 raises the system provider's _edoc from r/u to w).
       // Literal assignments only, never of a key column: the map is keyed by (roleUserGroup, objectName).
       const update = /^\s*SET\s+([\s\S]+?)\s+WHERE\s+([\s\S]+)$/i.exec(body);
       assert.ok(update, `${where}: only UPDATE ... SET col = 'x' WHERE ... is understood`);
@@ -350,8 +350,8 @@ let reapplied = null;
 
 // The migrations reapply_security_migrations.sh replays through their security seed only (its case list).
 const SEED_ONLY_REPLAYS = new Set([
-  'V1.0.84__mycarlos_accepted_device_approval.sql',
-  'V1.0.85__mycarlos_sender_outbox.sql',
+  'V1.0.85__mycarlos_accepted_device_approval.sql',
+  'V1.0.86__mycarlos_sender_outbox.sql',
 ]);
 
 /**
@@ -385,7 +385,7 @@ function reappliedSecurityMigrations() {
       const stream = fs.readFileSync(path.join(captured, streams[i]), 'utf8');
       const migration = fs.readFileSync(candidates[0], 'utf8');
       if (stream !== migration) {
-        // The two myCarlos migrations (V1.0.84, V1.0.85) refuse tables that already exist, so the
+        // The two myCarlos migrations (V1.0.85, V1.0.86) refuse tables that already exist, so the
         // script replays only their closing security seed: the file's non-blank lines from the first
         // `INSERT INTO secObjectName` on (#5292). Accept exactly that, only for the migrations the
         // script's case list names (listed here on purpose: another partial replay must change this
@@ -603,7 +603,7 @@ test('shouldRefuseToReplay_whenAStatementShapeIsNotUnderstood', () => {
 });
 
 test('shouldRaiseOnlyTheListedPrivileges_whenReplayingTheAppointmentReminderUpdate', () => {
-  const sql = fs.readFileSync(path.join(MIGRATION_DIR, 'common', 'V1.0.87__appointment_reminder.sql'), 'utf8');
+  const sql = fs.readFileSync(path.join(MIGRATION_DIR, 'common', 'V1.0.88__appointment_reminder.sql'), 'utf8');
   const row = (roleUserGroup, objectName, privilege) => ({roleUserGroup, objectName, privilege, priority: '0', provider_no: null});
   // The system provider ('-1') has no _edoc row yet: the INSERT adds 'w' once, the UPDATE leaves it.
   const empty = new Map();
