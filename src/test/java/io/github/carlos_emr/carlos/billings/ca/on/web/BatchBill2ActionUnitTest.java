@@ -276,6 +276,25 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNameTheRowsToUntick_whenSubmissionHasRowsAlreadyBilled() {
+        // The refusal names the selected rows by their place, so the user can untick them; never by patient.
+        request.setMethod("POST");
+        request.setParameter("bill", "A007A;250;42;999998");
+        doThrow(new BatchBillingSubmissionService.AlreadyBilledException(java.util.List.of(2, 5), 7))
+                .when(batchBillingSubmissionService)
+                .submitAll(any(), any(), any(), any());
+
+        String result = action().doBatchBill();
+
+        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+        assertThat((String) request.getAttribute("error"))
+                .startsWith(bundle.getString("billing.batchbilling.alreadyBilled"))
+                .contains("Selected rows already billed: 2, 5 (of 7 selected).")
+                .doesNotContain("42");
+    }
+
+    @Test
     void shouldNotPersistAnyBillsInExecute_whenLaterRowFailsPreValidation() {
         // Same atomicity contract on the execute() path (different
         // pre-validate block at BatchBill2Action.java:119-135).

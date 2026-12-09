@@ -221,7 +221,7 @@ public class BatchBill2Action extends ActionSupport {
             } catch (BatchBillingSubmissionService.AlreadyBilledException repeat) {
                 // A double click, a reload, or an earlier date's submit sent again from history: nothing was billed.
                 MiscUtils.getLogger().warn("BatchBill doBatchBill: batch refused, {}", repeat.getMessage());
-                request.setAttribute("error", oscarResource.getString("billing.batchbilling.alreadyBilled"));
+                request.setAttribute("error", alreadyBilledMessage(oscarResource, repeat));
                 return "error";
             } catch (RuntimeException e) {
                 MiscUtils.getLogger().error("BatchBill doBatchBill: batch creation rolled back", e);
@@ -418,4 +418,27 @@ public class BatchBill2Action extends ActionSupport {
     }
 
     private record BatchBillRow(String serviceCode, String dxCode, Integer demographicNo, String providerNo) { }
+
+    /**
+     * The page's refusal of a batch with rows already billed: the reason, and which selected rows to untick, by
+     * their place among the rows ticked (the refusal never names a patient or fee code, see
+     * {@link BatchBillingSubmissionService.AlreadyBilledException}).
+     */
+    static String alreadyBilledMessage(ResourceBundle oscarResource,
+                                       BatchBillingSubmissionService.AlreadyBilledException repeat) {
+        String message = oscarResource.getString("billing.batchbilling.alreadyBilled");
+        if (repeat.rowNumbers().isEmpty()) {
+            return message;
+        }
+        StringBuilder rowList = new StringBuilder();
+        for (Integer rowNumber : repeat.rowNumbers()) {
+            if (!rowList.isEmpty()) {
+                rowList.append(", ");
+            }
+            rowList.append(rowNumber);
+        }
+        return message + " " + java.text.MessageFormat.format(
+                oscarResource.getString("billing.batchbilling.alreadyBilledRows"),
+                rowList.toString(), String.valueOf(repeat.rowCount()));
+    }
 }

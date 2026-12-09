@@ -211,8 +211,6 @@ class BatchBillingSubmissionServiceUnitTest {
         second.setId(2);
         when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
         when(batchBillingDAO.findForUpdate(43, "K005A")).thenReturn(List.of(second));
-        when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", earlierVisit, "999998"))
-                .thenReturn("12.34");
         when(billingOnItemDao.hasActiveBillForServiceDate(43, "K005A", LocalDate.of(2026, Month.APRIL, 22))).thenReturn(true);
 
         assertThatThrownBy(() -> service.submitAll(List.of(
@@ -221,13 +219,50 @@ class BatchBillingSubmissionServiceUnitTest {
                 "clinic-a", earlierVisit, "999998"))
                 .isInstanceOf(BatchBillingSubmissionService.AlreadyBilledException.class)
                 .hasMessageContaining("row 2 of 2")
-                .satisfies(refused -> assertThat(refused.getMessage()).doesNotContain("43").doesNotContain("K005A"));
+                .satisfies(refused -> assertThat(refused.getMessage()).doesNotContain("43").doesNotContain("K005A"))
+                .satisfies(refused -> {
+                    var alreadyBilled = (BatchBillingSubmissionService.AlreadyBilledException) refused;
+                    assertThat(alreadyBilled.rowNumbers()).containsExactly(2);
+                    assertThat(alreadyBilled.rowCount()).isEqualTo(2);
+                });
 
-        // The exception rolls the transaction back, so the first row's bill is not kept either.
-        verify(headerCreationService, never())
-                .createBill(eq("999999"), eq(43), eq("K005A"), any(), any(), any(), any());
-        verify(batchBillingDAO, never()).merge(second);
+        // Every row is checked before any is billed, so the first row is not billed either.
+        verify(headerCreationService, never()).createBill(any(), any(), any(), any(), any(), any(), any());
+        verify(batchBillingDAO, never()).merge(any());
         assertThat(second.getLastBilledDate()).isNull();
+    }
+
+    @Test
+    void shouldNameEveryAlreadyBilledRow_whenSeveralWereBilledBefore() {
+        // The page names the rows to untick. Naming only the first sent the user back for each of the others.
+        LocalDate day = LocalDate.of(2026, Month.APRIL, 29);
+        BatchBilling first = new BatchBilling();
+        first.setId(1);
+        first.setLastBilledDate(new java.sql.Date(startOf(day).getTime()));
+        BatchBilling second = new BatchBilling();
+        second.setId(2);
+        BatchBilling third = new BatchBilling();
+        third.setId(3);
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
+        when(batchBillingDAO.findForUpdate(43, "K005A")).thenReturn(List.of(second));
+        when(batchBillingDAO.findForUpdate(44, "A007A")).thenReturn(List.of(third));
+        when(billingOnItemDao.hasActiveBillForServiceDate(44, "A007A", day)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.submitAll(List.of(
+                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"),
+                new BatchBillingSubmissionService.Row("K005A", "401", 43, "999998"),
+                new BatchBillingSubmissionService.Row("A007A", "250", 44, "999998")),
+                "clinic-a", startOf(day), "999998"))
+                .isInstanceOf(BatchBillingSubmissionService.AlreadyBilledException.class)
+                .hasMessage("Batch billing rows 1, 3 of 3 were already billed on this service date")
+                .satisfies(refused -> {
+                    var alreadyBilled = (BatchBillingSubmissionService.AlreadyBilledException) refused;
+                    assertThat(alreadyBilled.rowNumbers()).containsExactly(1, 3);
+                    assertThat(alreadyBilled.rowCount()).isEqualTo(3);
+                });
+
+        verify(headerCreationService, never()).createBill(any(), any(), any(), any(), any(), any(), any());
+        verify(batchBillingDAO, never()).merge(any());
     }
 
     @Test
@@ -260,16 +295,35 @@ class BatchBillingSubmissionServiceUnitTest {
         BatchBilling first = new BatchBilling();
         first.setId(1);
         when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
-        when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", billingDate, "999998"))
-                .thenReturn("12.34");
         BatchBillingSubmissionService.Row row = new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998");
 
         assertThatThrownBy(() -> service.submitAll(List.of(row, row), "clinic-a", billingDate, "999998"))
                 .isInstanceOf(BatchBillingSubmissionService.AlreadyBilledException.class)
-                .hasMessageContaining("row 2 of 2");
+                .hasMessageContaining("row 2 of 2")
+                .extracting(e -> ((BatchBillingSubmissionService.AlreadyBilledException) e).rowNumbers())
+                .isEqualTo(List.of(2));
 
         verify(batchBillingDAO).findForUpdate(42, "A007A");
-        verify(headerCreationService).createBill("999998", 42, "A007A", "250", "clinic-a", billingDate, "999998");
+        // Refused before anything is billed: the first copy is not billed and then rolled back.
+        verify(headerCreationService, never()).createBill(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRefuseSecondCopy_whenSameEntryIsSelectedTwiceWithAnotherDiagnosis() {
+        // Two rows for one patient and fee code are one batch entry, whatever diagnosis each carries.
+        BatchBilling first = new BatchBilling();
+        first.setId(1);
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
+
+        assertThatThrownBy(() -> service.submitAll(List.of(
+                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"),
+                new BatchBillingSubmissionService.Row("A007A", "401", 42, "999998")),
+                "clinic-a", billingDate, "999998"))
+                .isInstanceOf(BatchBillingSubmissionService.AlreadyBilledException.class)
+                .extracting(e -> ((BatchBillingSubmissionService.AlreadyBilledException) e).rowNumbers())
+                .isEqualTo(List.of(2));
+
+        verify(headerCreationService, never()).createBill(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
