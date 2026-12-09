@@ -23,7 +23,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -167,7 +166,8 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
 
             // The second Save waits on the provider row the first has locked. Unserialized, it found
             // no override, inserted its own and returned while the first was still inserting.
-            assertThatThrownBy(() -> secondSave.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            awaitLockWait();
+            assertThat(secondSave.isDone()).isFalse();
             releaseFirst.countDown();
 
             assertThat(firstSave.get(10, TimeUnit.SECONDS)).isTrue();
@@ -209,7 +209,8 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
                 return bulk.replaceRuleDays(PROVIDER, DATE, DATE, List.of(candidate));
             });
             assertThat(bulkStarting.await(10, TimeUnit.SECONDS)).isTrue();
-            assertThatThrownBy(() -> second.get(250, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            awaitLockWait();
+            assertThat(second.isDone()).isFalse();
             releasePopup.countDown();
             assertThat(first.get(10, TimeUnit.SECONDS)).isTrue();
             assertThat(second.get(10, TimeUnit.SECONDS)).isTrue();
@@ -584,6 +585,28 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
                         throw failure.getCause();
                     }
                 });
+    }
+
+    /**
+     * Waits until H2 reports a session blocked by another one's lock, which proves the second
+     * request is queued behind the first rather than merely slow to start.
+     *
+     * <p>A fixed pause cannot prove that, and it spends part of H2's default lock timeout (two
+     * seconds): on a loaded machine the waiting request then timed out before the first one could
+     * commit. Polling releases the first request as soon as the wait is seen.
+     */
+    private void awaitLockWait() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            Number waiting = transaction().execute(status -> (Number) entityManager
+                    .createNativeQuery("select count(*) from information_schema.sessions where blocker_id is not null")
+                    .getSingleResult());
+            if (waiting != null && waiting.longValue() > 0) {
+                return;
+            }
+            TimeUnit.MILLISECONDS.sleep(10);
+        }
+        throw new AssertionError("the second request never waited on the first one's lock");
     }
 
     private TransactionTemplate transaction() {
