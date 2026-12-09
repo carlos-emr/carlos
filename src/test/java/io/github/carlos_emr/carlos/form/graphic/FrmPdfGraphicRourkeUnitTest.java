@@ -59,8 +59,8 @@ class FrmPdfGraphicRourkeUnitTest {
         // 17.6-unit, 453-point axis.
         assertThat(points).hasSize(1);
         String x = points.stringPropertyNames().iterator().next();
-        assertThat(Float.parseFloat(x)).isCloseTo(32.67f, within(0.2f));
-        assertThat(Float.parseFloat(points.getProperty(x))).isCloseTo(123.55f, within(0.1f));
+        assertThat(x).asFloat().isCloseTo(32.67f, within(0.2f));
+        assertThat(points.getProperty(x)).asFloat().isCloseTo(123.55f, within(0.1f));
     }
 
     @Test
