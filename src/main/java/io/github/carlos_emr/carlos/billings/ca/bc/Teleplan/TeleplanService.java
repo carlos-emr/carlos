@@ -62,17 +62,28 @@ public class TeleplanService {
 
 
     public TeleplanAPI getTeleplanAPI(String username, String password) throws Exception {
-        TeleplanAPI tAPI = new TeleplanAPI(); //
+        return loggedIn(new TeleplanAPI(), username, password);
+    }
 
+    /**
+     * As {@link #getTeleplanAPI}, for sending a claim file: each request of the returned client, its log on included,
+     * is cancelled once {@link TeleplanAPI#SEND_EXCHANGE_DEADLINE} has passed, so the upload cannot still be running
+     * when its record is taken as over and Send again is offered.
+     */
+    public TeleplanAPI getTeleplanAPIForSend(String username, String password) throws Exception {
+        return loggedIn(new TeleplanAPI(TeleplanAPI.SEND_EXCHANGE_DEADLINE), username, password);
+    }
+
+    private static TeleplanAPI loggedIn(TeleplanAPI tAPI, String username, String password) throws Exception {
         TeleplanResponse tr = tAPI.login(username, password);
 
-
-        if (tr != null && tr.getResult().equals("SUCCESS")) {
+        if (tr != null && "SUCCESS".equals(tr.getResult())) {
             return tAPI;
         }
         //TODO: ALSO RESULT COULD BE   EXPIRED.PASSWORD   need some kind of trigger that will propmt user to change password
 
-        throw new Exception(tr.getMsgs());
+        // No reply, or one without a result (the request failed or was cancelled at its deadline): not logged on.
+        throw new Exception(tr == null || tr.getResult() == null ? "Teleplan did not answer the log on" : tr.getMsgs());
     }
 
 

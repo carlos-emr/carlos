@@ -37,7 +37,9 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -46,6 +48,9 @@ import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLHandshakeException;
 
 import com.sun.net.httpserver.HttpServer;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
 import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.HttpHostConnectException;
@@ -112,6 +117,9 @@ class TeleplanApiSendFailureUnitTest {
     void shouldNotCountAsNothingSent_forLaterOrUnknownFailure(Exception failure) {
         assertThat(TeleplanAPI.failedBeforeSending(failure)).isFalse();
     }
+
+    /** How long an unfinished reply lasts at most: past the ten seconds the deadline tests allow, short of a hang. */
+    private static final Duration UNFINISHED_REPLY_LIMIT = Duration.ofSeconds(15);
 
     @Test
     @DisplayName("should throw not-sent when the connection is refused")
@@ -246,6 +254,172 @@ class TeleplanApiSendFailureUnitTest {
             assertThat(moved.get()).isZero();
         } finally {
             server.stop(0);
+        }
+    }
+
+    /**
+     * A Send's client cancels each request once its deadline has passed ({@link TeleplanAPI#SEND_EXCHANGE_DEADLINE} in
+     * production). The client's own timeouts bound only each wait, so a reply that never comes, or one that trickles
+     * in a byte at a time, could otherwise keep the upload running after its record is taken as over and Send again is
+     * offered (CodeRabbit on #7019). A cancelled upload's outcome is unknown: no result, and never "not sent".
+     */
+    @ParameterizedTest(name = "a reply that is {0}")
+    @ValueSource(strings = {"silent", "trickling"})
+    @DisplayName("should cancel the upload at its deadline and leave the outcome unknown when the reply does not finish")
+    void shouldCancelAndLeaveTheOutcomeUnknown_whenTheUploadsReplyRunsPastItsDeadline(String reply, @TempDir Path dir)
+            throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        HttpServer server = unfinishedReplies(reply, release);
+        String previousDocumentDir = useDocumentDir(dir);
+        try (LogCapture logs = LogCapture.forLogger(TeleplanAPI.class)) {
+            TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(500));
+            api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
+
+            long started = System.nanoTime();
+            TeleplanResponse response = api.putMSPFileForSend(claimFile(dir));
+
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(10));
+            assertThat(response == null ? null : response.getResult()).isNull();
+            assertThat(logs.messages()).anyMatch(message -> message.contains("was cancelled"));
+        } finally {
+            release.countDown();
+            server.stop(0);
+            restoreDocumentDir(previousDocumentDir);
+        }
+    }
+
+    /** The log on is a Send's first request, and its deadline is the same. */
+    @Test
+    @DisplayName("should cancel the log on at its deadline when its reply does not finish")
+    void shouldCancelTheLogOn_whenItsReplyRunsPastItsDeadline(@TempDir Path dir) throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        HttpServer server = unfinishedReplies("trickling", release);
+        String previousDocumentDir = useDocumentDir(dir);
+        try {
+            TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(500));
+            api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
+
+            long started = System.nanoTime();
+            TeleplanResponse response = api.login("fake-user", "fake-pass");
+
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(10));
+            assertThat(response == null ? null : response.getResult()).isNull();
+        } finally {
+            release.countDown();
+            server.stop(0);
+            restoreDocumentDir(previousDocumentDir);
+        }
+    }
+
+    /** An exchange that ends in time is read as before, and nothing is cancelled once it has ended. */
+    @Test
+    @DisplayName("should read a reply that finishes before the deadline and cancel nothing afterwards")
+    void shouldReadTheReplyAndCancelNothing_whenTheExchangeEndsBeforeItsDeadline(@TempDir Path dir) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/TeleplanBroker", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            byte[] body = "#TID=1;Result=SUCCESS;Filename=;Msgs=received;\n".getBytes(StandardCharsets.US_ASCII);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        server.start();
+        String previousDocumentDir = useDocumentDir(dir);
+        try (LogCapture logs = LogCapture.forLogger(TeleplanAPI.class)) {
+            TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(300));
+            api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
+
+            TeleplanResponse response = api.putMSPFileForSend(claimFile(dir));
+            Thread.sleep(900);
+
+            assertThat(response.getResult()).isEqualTo("SUCCESS");
+            assertThat(logs.messages()).noneMatch(message -> message.contains("was cancelled"));
+        } finally {
+            server.stop(0);
+            restoreDocumentDir(previousDocumentDir);
+        }
+    }
+
+    /**
+     * A Send's log on that gets no result (no reply, or a cancelled one) is refused with a message, not a
+     * NullPointerException, so the Send reports that nothing was sent.
+     */
+    @Test
+    @DisplayName("should refuse a Send's log on with a message when the reply carries no result")
+    void shouldRefuseTheSendsLogOn_whenTheReplyCarriesNoResult(@TempDir Path dir) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/TeleplanBroker", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        String previousDocumentDir = useDocumentDir(dir);
+        String previousUrl = CarlosProperties.getInstance().getProperty("TELEPLAN_URL");
+        CarlosProperties.getInstance().setProperty("TELEPLAN_URL",
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker");
+        try {
+            assertThatThrownBy(() -> new TeleplanService().getTeleplanAPIForSend("fake-user", "fake-pass"))
+                    .isExactlyInstanceOf(Exception.class)
+                    .hasMessage("Teleplan did not answer the log on");
+        } finally {
+            if (previousUrl == null) {
+                CarlosProperties.getInstance().remove("TELEPLAN_URL");
+            } else {
+                CarlosProperties.getInstance().setProperty("TELEPLAN_URL", previousUrl);
+            }
+            server.stop(0);
+            restoreDocumentDir(previousDocumentDir);
+        }
+    }
+
+    /**
+     * A broker whose reply does not finish until {@code release}: "silent" reads the request and sends nothing,
+     * "trickling" sends its status and then one byte every 100 milliseconds, each within the client's 30 second wait.
+     * Either gives up after {@link #UNFINISHED_REPLY_LIMIT}, so a client that never cancels fails the test's time
+     * limit instead of hanging it.
+     */
+    private static HttpServer unfinishedReplies(String reply, CountDownLatch release) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/TeleplanBroker", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            long giveUp = System.nanoTime() + UNFINISHED_REPLY_LIMIT.toNanos();
+            try {
+                if ("silent".equals(reply)) {
+                    release.await(UNFINISHED_REPLY_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+                    return;
+                }
+                exchange.sendResponseHeaders(200, 0);
+                OutputStream out = exchange.getResponseBody();
+                while (!release.await(100, TimeUnit.MILLISECONDS) && System.nanoTime() < giveUp) {
+                    out.write('#');
+                    out.flush();
+                }
+            } catch (IOException e) {
+                // The client cancelled and closed the connection.
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                exchange.close();
+            }
+        });
+        server.start();
+        return server;
+    }
+
+    /** Points DOCUMENT_DIR, where TeleplanResponse writes each reply, at {@code dir}; returns the setting it replaced. */
+    private static String useDocumentDir(Path dir) {
+        String previous = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", dir.toString());
+        return previous;
+    }
+
+    private static void restoreDocumentDir(String previous) {
+        if (previous == null) {
+            CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+        } else {
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previous);
         }
     }
 

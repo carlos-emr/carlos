@@ -25,6 +25,7 @@ import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.TeleplanUnconfirmedSendDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
@@ -656,6 +657,17 @@ class TeleplanBatchSendServiceUnitTest {
             verify(entityManager, never()).find(BillActivity.class, 8, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
             assertThat(records.rows).extracting(TeleplanUnconfirmedSendDao.Row::batchId).containsExactly(8);
         }
+    }
+
+    /**
+     * A Send's two requests, its log on and its upload, are each cancelled after TeleplanAPI.SEND_EXCHANGE_DEADLINE, so
+     * the upload is over before its record is taken as over and Send again is offered (CodeRabbit on #7019).
+     */
+    @Test
+    @DisplayName("a Send's requests end before its upload record is taken as over")
+    void shouldEndASendsRequests_beforeItsUploadRecordIsTakenAsOver() {
+        assertThat(TeleplanAPI.SEND_EXCHANGE_DEADLINE.multipliedBy(2))
+                .isLessThan(TeleplanBatchSendService.ENDED_AFTER);
     }
 
     @Test

@@ -33,12 +33,17 @@ package io.github.carlos_emr.carlos.billings.ca.bc.Teleplan;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.cookie.BasicCookieStore;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
@@ -84,19 +89,43 @@ public class TeleplanAPI {
     //public String CONTACT_URL = "https://tlpt2.moh.hnet.bc.ca/TeleplanBroker";
     public String CONTACT_URL = "https://teleplan.hnet.bc.ca/TeleplanBroker";
 
+    /**
+     * How long each request of a Send (its log on, then its upload) may take, from asking for a connection to the last
+     * byte of the reply, before it is cancelled. The client's own timeouts bound only each wait (30 seconds to connect,
+     * 30 seconds between bytes of the reply), so a reply that trickles in, or a slow upload, could otherwise run on
+     * indefinitely. A Send makes two requests, so its upload is over at most ten minutes after the upload's record was
+     * made: {@code TeleplanBatchSendService} takes a record as over fifteen minutes after it was made and then offers
+     * Send again, which must never happen while the first upload could still reach Teleplan. A cancelled upload has
+     * an unknown outcome, like any other failure after the request was written.
+     */
+    public static final Duration SEND_EXCHANGE_DEADLINE = Duration.ofMinutes(5);
+
     private CloseableHttpClient httpclient = null;
     private HttpClientContext httpContext = null;
+    /** How long a request may take before it is cancelled, or {@code null} for no limit beyond the client's timeouts. */
+    private final Duration exchangeDeadline;
 
     /**
      * Creates a new instance of TeleplanAPI
      */
     public TeleplanAPI() {
+        this.exchangeDeadline = null;
         getClient();
     }
 
     public TeleplanAPI(String username, String password) {
+        this.exchangeDeadline = null;
         getClient();
 
+    }
+
+    /**
+     * A client each of whose requests is cancelled once {@code exchangeDeadline} has passed; a Send's client takes
+     * {@link #SEND_EXCHANGE_DEADLINE} ({@link TeleplanService#getTeleplanAPIForSend}).
+     */
+    TeleplanAPI(Duration exchangeDeadline) {
+        this.exchangeDeadline = Objects.requireNonNull(exchangeDeadline, "exchangeDeadline");
+        getClient();
     }
 
     private void getClient() {
@@ -147,6 +176,7 @@ public class TeleplanAPI {
         try {
             HttpPost post = new HttpPost(url);
             post.setEntity(new UrlEncodedFormEntity(data));
+            Runnable exchangeOver = cancelAtDeadline(post);
             try (CloseableHttpResponse response = httpclient.execute(post)) {
                 if (isRedirect(response)) {
                     return null;
@@ -156,6 +186,8 @@ public class TeleplanAPI {
                 tr.processResponseStream(in);
                 TeleplanResponseDAO trDAO = new TeleplanResponseDAO();
                 trDAO.save(tr);
+            } finally {
+                exchangeOver.run();
             }
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
@@ -197,6 +229,7 @@ public class TeleplanAPI {
 
             post.setEntity(builder.build());
 
+            Runnable exchangeOver = cancelAtDeadline(post);
             try (CloseableHttpResponse response = httpclient.execute(post)) {
                 if (isRedirect(response)) {
                     // The request reached the server that answered: never "not sent".
@@ -206,6 +239,8 @@ public class TeleplanAPI {
                 tr = new TeleplanResponse();
                 tr.processResponseStream(in);
                 new TeleplanResponseDAO().save(tr);
+            } finally {
+                exchangeOver.run();
             }
         } catch (Exception e) {
             if (reportNotSent && failedBeforeSending(e)) {
@@ -214,6 +249,24 @@ public class TeleplanAPI {
             MiscUtils.getLogger().error("Error", e);
         }
         return tr;
+    }
+
+    /**
+     * Cancels {@code request} once this client's exchange deadline has passed, unless the returned task, run when the
+     * exchange is over, comes first. Cancelling closes the connection, so the request, or the read of its reply,
+     * fails: an upload's outcome is then unknown, never "not sent" ({@link #failedBeforeSending}). Without a deadline
+     * nothing is scheduled.
+     */
+    private Runnable cancelAtDeadline(HttpUriRequestBase request) {
+        if (exchangeDeadline == null) {
+            return () -> { };
+        }
+        CompletableFuture<Void> cancel = CompletableFuture.runAsync(() -> {
+            log.warn("A Teleplan request was still running after {} seconds and was cancelled",
+                    exchangeDeadline.toSeconds());
+            request.cancel();
+        }, CompletableFuture.delayedExecutor(exchangeDeadline.toMillis(), TimeUnit.MILLISECONDS));
+        return () -> cancel.cancel(false);
     }
 
     /**

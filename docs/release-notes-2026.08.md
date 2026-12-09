@@ -480,7 +480,8 @@ corrected by the upgrade.
   restart of CARLOS during the upload and a failure to mark an accepted batch sent. An upload
   still on its way shows as under way, with no Send at all, in other windows; Send again appears
   once it has ended, at once when CARLOS knows the outcome is unknown and otherwise fifteen
-  minutes after it started. A group export's claim file, which several providers' batches name,
+  minutes after it started. A Send's Teleplan login and upload are each stopped after five
+  minutes, so an upload can no longer be under way when Send again appears. A group export's claim file, which several providers' batches name,
   is sent once: a Send of any of those batches holds them all, finds the file sent when one of
   them is, and marks them all sent. Every outcome tells the user what
   happened, including a failed Teleplan

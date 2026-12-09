@@ -579,7 +579,8 @@ public class ManageTeleplan2Action extends ActionSupport {
             TeleplanAPI teleplan;
             try {
                 String[] userpass = new TeleplanUserPassDAO().getUsernamePassword();
-                teleplan = new TeleplanService().getTeleplanAPI(userpass[0], userpass[1]);
+                // Each request, the log on and the upload, is cancelled after TeleplanAPI.SEND_EXCHANGE_DEADLINE.
+                teleplan = new TeleplanService().getTeleplanAPIForSend(userpass[0], userpass[1]);
             } catch (Exception e) {
                 // The login sends no claims, so nothing of the batch reached Teleplan.
                 loginFailed.set(true);

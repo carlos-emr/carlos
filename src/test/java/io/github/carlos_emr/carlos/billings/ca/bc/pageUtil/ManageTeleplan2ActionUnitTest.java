@@ -284,7 +284,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
              var _ = mockConstruction(TeleplanUserPassDAO.class,
                      (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
              var _ = mockConstruction(TeleplanService.class,
-                     (client, context) -> when(client.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
+                     (client, context) -> when(client.getTeleplanAPIForSend("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
             assertThat(postAs("999998", null, "sendFile", "42", "7")).isEqualTo("submission");
 
             org.mockito.ArgumentCaptor<File> sent = org.mockito.ArgumentCaptor.forClass(File.class);
@@ -654,10 +654,10 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
                      (client, context) -> {
                          if (loginFails) {
-                             when(client.getTeleplanAPI("fake-user", "fake-pass"))
+                             when(client.getTeleplanAPIForSend("fake-user", "fake-pass"))
                                      .thenThrow(new Exception("synthetic login refused"));
                          } else {
-                             when(client.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi);
+                             when(client.getTeleplanAPIForSend("fake-user", "fake-pass")).thenReturn(teleplanApi);
                          }
                      })) {
             String result = postAs("999998", null, "sendFile", "42", "7");
