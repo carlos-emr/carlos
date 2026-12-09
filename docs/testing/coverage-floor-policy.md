@@ -1108,3 +1108,29 @@ the source has 51 changed executable lines. The run executed 44, including all
 The importer keeps the earlier 100% floor and binds it to the new blob. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/2c2815f763c1607b3235ef538f768613899b16fced32473598946629f5537719.json)
+
+CodeRabbit's review of `77b698e011` found two more gaps in the chart prints,
+which `2d8ba17f582` closed:
+- Both prints asked `CdsLegacyProjectionService` about the history categories
+  only when the CPP was printed. Without the CPP sections, history entries
+  among the printed notes print in the notes body by their narrative alone, so
+  their imported fields were left out without a word. `CaseManagementPrint`
+  now names the print's categories for both prints, the history ones whenever
+  notes print.
+- Neither print checked `_lab` read before printing labs, and the CDS check
+  then told a reader without it whether imported results exist. Both now
+  refuse labs with 403 before the CDS check or any output.
+
+They were measured at `30d0cf27d96` in a focused run of 42 test classes, the
+19 of the earlier runs and every other class that names
+`CaseManagementEntry2Action`: 1309 cases, with no failures, errors or skips.
+Against the fixed comparison base the run executed all 75 changed executable
+lines of `CaseManagementPrint` and every branch on them, and all 340 of
+`CaseManagementEntry2Action` (instructions 98.83%, branches 89.43%; the missed
+branches are on lines earlier commits wrote, none on lines these commits
+changed). Of `RecordUxService`'s 46 it executed 39, including every line and
+branch these commits changed; the 7 it did not execute are still the
+left-hand summary checks in `getSummary`. The importer keeps the earlier
+floors and binds them to the new blobs. This measurement does not qualify the
+release coverage.
+[Measured evidence](../../scripts/coverage/evidence/468fffe89e6b459cc43c5d5ae7bfc4a9922c5685a3f17bd35e294adbff03aa8d.json)
