@@ -875,6 +875,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/encounter/IncomingEncounter",
                 "/css/encounter.css",
                 "/js/other.js",
+                // The chooser is drawn in the sign-in frame and no longer loads these.
+                "/css/caisi_css.css",
+                "/js/global.js",
                 "/css/caisi_css.css.bak",
                 "/js/global.js.bak",
                 "/js/global.js/extra"
@@ -937,14 +940,13 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {
                 "/library/bootstrap/5.3.8/css/bootstrap.min.css",
                 "/share/css/global.css",
-                "/css/caisi_css.css",
-                "/js/global.js",
                 "/csrfguard",
                 "/status/SessionHeartbeat",
                 // The facility chooser is drawn in the sign-in flow's shared frame.
                 "/images/carlos-logo.png",
                 "/share/css/login-shell.css",
-                "/css/Roboto.css"
+                "/css/Roboto.css",
+                "/css/font/Roboto/Roboto-Medium.woff2"
         })
         @DisplayName("should pass required support routes when facility selection pending")
         void shouldPassSupportRoutes_whenFacilitySelectionPending(String path)
