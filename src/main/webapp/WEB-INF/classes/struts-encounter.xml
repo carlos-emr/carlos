@@ -755,6 +755,11 @@
             <result name="success">/WEB-INF/jsp/chartspace/chartSpace.jsp</result>
         </action>
 
+        <!-- ChartSpace template editor (#4349): the page on a made-up patient, to edit a layout without a chart. -->
+        <action name="encounter/chartspace/template" class="viewChartSpaceTemplate2Action">
+            <result name="success">/WEB-INF/jsp/chartspace/chartSpace.jsp</result>
+        </action>
+
         <!-- Every ChartSpace block's read-only JSON (?id=<blockId>&demographicNo=<n>); see ChartSpaceBlockLoader. -->
         <action name="encounter/chartspace/block" class="chartSpaceBlock2Action"/>
 

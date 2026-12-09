@@ -130,7 +130,10 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   ['<e:', 'Encode.', '<c:out'].forEach((s) => assert.ok(!jsp.includes(s), s));
   assert.ok(!/(src|href)="[^"]*\.jsp"/.test(jsp));
   // Patient identity: title and heading come from csPatientName/csPatientAge, always via carlos:encode.
-  const title = /<title>([\s\S]*?)<\/title>/.exec(jsp)[1];
+  // The chart's title (the template editor's names no patient: ChartSpace's own and the editor's).
+  const title = /<c:otherwise><title>([\s\S]*?)<\/title><\/c:otherwise>/.exec(jsp)[1];
+  assert.ok(jsp.includes('<c:when test="${csTemplate}"><title><carlos:encode value="${csTemplateTitle}"/> &middot; <carlos:encode value="${csTitle}"/></title></c:when>'),
+    'the template editor\'s title names no patient');
   assert.ok(title.includes('<carlos:encode value="${csPatientName}"/>'), 'title uses csPatientName');
   const sepEl = "${empty csPatientAge ? '' : ' &middot; '}";
   assert.ok(title.includes(sepEl + '<carlos:encode value="${csPatientAge}"/> &middot; <carlos:encode value="${csTitle}"/>'),
@@ -153,16 +156,25 @@ test('chartSpace.jsp keeps the presentation contract', () => {
     'chartspace-search.js', 'chartspace-note-hits.js', 'chartspace.js'];
   // The encounter notes: the legacy notes-only page in a titled frame, its URL attribute-encoded.
   assert.ok(jsp.includes('<iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"'));
+  // The template editor: a placeholder in the frame's place, which names no patient.
+  assert.ok(jsp.includes('<div id="cs-notes-frame" class="cs-notes-frame cs-notes-template"><p><carlos:encode value="${csTemplateNotes}"/></p></div>'));
   assert.ok(jsp.includes('src="<carlos:encode value="${csNotesUrl}" context="htmlAttribute"/>"></iframe>'));
   assert.ok(!jsp.includes('notesPlaceholder'), 'the read-only placeholder is gone');
   // The Ocean toolbar's loader and its jQuery, only behind csOceanScript, with the host URI-encoded.
   const ocean = /<c:if test="\$\{csOceanScript\}">([\s\S]*?)<\/c:if>/.exec(jsp)[1];
+  // The template editor's invented rows (chartspace-samples.js), only on its page, right after the
+  // shared block request they replace.
+  const samples = /<c:if test="\$\{csTemplate\}">\n<%--[^]*?--%>\n<script src="([^"]*)"><\/script>\n<\/c:if>/.exec(jsp);
+  assert.ok(samples, 'the samples script is only on the template page');
+  assert.equal(samples[1], '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js'
+    + '?v=${carlos:forUriComponent(csAssetVersion)}');
+  assert.ok(jsp.indexOf('chartspace-block-fetch.js') < samples.index && samples.index < jsp.indexOf('chartspace-tip.js'));
   assert.deepEqual(Array.from(ocean.matchAll(/<script\s+(?:id="mainScript"\s+)?src="([^"]*)"/g), (m) => m[1]), [
     '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js',
     '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js']);
   assert.ok(ocean.includes('ocean-host="${carlos:forUriComponent(csOceanHost)}"'));
   assert.ok(ocean.indexOf("window.section = 'chartspace'") < ocean.indexOf('cme.js'), 'section named before the loader');
-  assert.deepEqual(scriptSrcs.filter((src) => !ocean.includes(src)), SCRIPTS
+  assert.deepEqual(scriptSrcs.filter((src) => !ocean.includes(src) && src !== samples[1]), SCRIPTS
     .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f
       + '?v=${carlos:forUriComponent(csAssetVersion)}'), 'each script carries the deploy version');
   // The layout editor is loaded only when it is needed (chartspace.js startEditor), with the same version.
@@ -220,12 +232,21 @@ test('JSP declares the core taglib only for the layout controls, and no redundan
   // Every core tag guards the layout editor's bar (csCanEditLayout, with the clinic buttons behind
   // csCanSaveClinicLayout), the age item (drawn only with an age), the Edit layout item, or the
   // Ocean toolbar's loader behind csOceanScript.
+  // The template editor (csTemplate) adds its sample chooser, its banner and its samples script.
   const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
-  assert.deepEqual(tests, ['csCanEditLayout', 'csCanSaveClinicLayout', 'not empty csPatientAge', 'csCanEditLayout', 'csOceanScript']);
-  // ...and the one c:forEach lists the presets inside the layout editor.
-  assert.equal(jsp.split('<c:forEach').length - 1, 1, 'one c:forEach');
+  assert.deepEqual(tests, ['csCanEditLayout', 'csTemplate', 'csCanSaveClinicLayout', 'csTemplate', 'not empty csPatientAge',
+    'csCanEditLayout', 'csTemplate', 'csOceanScript']);
+  // The c:forEach lists the presets, and the template editor's sample patients, in the layout editor.
+  assert.equal(jsp.split('<c:forEach').length - 1, 2, 'two c:forEach');
   assert.ok(jsp.includes('<c:forEach var="csPreset" items="${csLayoutPresets}">'), 'the preset choices');
-  assert.ok(!/<c:(?!if\b|forEach\b)/.test(jsp.replace(/<\/c:(if|forEach)>/g, '')), 'only c:if and c:forEach are used');
+  assert.ok(jsp.includes('<c:forEach var="csSample" items="${csTemplateSamples}">'), 'the sample patients');
+  // Each c:choose picks between the chart and the template editor: the title, the links to the
+  // patient's pages, the notes frame and the template option.
+  const whens = Array.from(jsp.matchAll(/<c:when test="\$\{([^}]*)\}">/g), (m) => m[1]);
+  assert.deepEqual(whens, ['csTemplate', 'csTemplate', 'csTemplate', 'csTemplate']);
+  assert.equal(jsp.split('<c:choose>').length - 1, 4);
+  assert.ok(!/<c:(?!if\b|forEach\b|choose\b|when\b|otherwise\b)/.test(jsp.replace(/<\/c:(if|forEach|choose|when|otherwise)>/g, '')),
+    'only c:if, c:forEach and c:choose are used');
   assert.ok(!jsp.includes('fmt:setLocale'), 'no fmt:setLocale');
 });
 
@@ -303,7 +324,8 @@ test('the Cardiology preset narrows the centre column through the page data-pres
   const path = require('node:path');
   const css = fs.readFileSync(path.join(__dirname, '../src/main/webapp/css/chartspace.css'), 'utf8');
   assert.match(css, /\.cs-page\[data-preset="cardiology"\] \{ --cs-left-w: 22%; --cs-right-w: 26%; \}/);
-  assert.ok(readJsp().includes('<body class="cs-page" data-preset="<carlos:encode value="${csLayoutPresetId}" context="htmlAttribute"/>">'));
+  assert.ok(readJsp().includes('<body class="cs-page${csTemplate ? \' cs-template\' : \'\'}" data-preset="<carlos:encode value="${csLayoutPresetId}" context="htmlAttribute"/>" data-sample="<carlos:encode value="${csTemplateSample}" context="htmlAttribute"/>">'),
+    'the template editor names its sample patient; a chart has none');
 });
 
 test('the page keeps only a thin margin at the screen edges, from one variable', () => {

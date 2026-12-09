@@ -140,6 +140,12 @@ a.cs-hd-value { text-decoration: underline; }
 .cs-header-choices .btn[aria-pressed="true"] { background: var(--cs-link); border-color: var(--cs-link); color: #fff; }
 /* The layout editor's controls: a fixed bar at the top of the patient bar, only while editing. */
 .cs-edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding-bottom: .125rem; border-bottom: 1px solid rgba(255, 255, 255, .45); }
+/* The template editor (ViewChartSpaceTemplate2Action): which made-up patient is shown, and a line
+   saying no chart is open; the notes area and the photo are placeholders, the patient's links inert. */
+.cs-template-label { margin-right: .25rem; font-size: .85em; }
+.cs-template-banner { flex-basis: 100%; margin: 0; font-size: .85em; font-weight: 700; }
+.cs-notes-frame.cs-notes-template { display: flex; align-items: center; justify-content: center; min-height: 300px; border: 1px dashed var(--cs-border); color: var(--cs-muted); }
+.cs-template-link { pointer-events: none; }
 .cs-dialog-sub { font-size: .9rem; font-weight: 700; margin: .5rem 0 .25rem; }
 .cs-title { font-size: 1em; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .cs-patient-age { font-weight: 400; color: inherit; }
@@ -517,6 +523,7 @@ body.cs-resizing, body.cs-resizing * { cursor: inherit; }
 .cs-photo-status { min-width: 0; color: var(--cs-muted); overflow-wrap: anywhere; }
 /* The patient's photo in the Photo widget, scaled to the box. */
 .cs-photos { padding: .25rem .5rem; }
+.cs-photo-sample { display: flex; align-items: center; justify-content: center; height: 8rem; padding: .5rem; background: var(--cs-row-alt); border: 1px dashed var(--cs-border); color: var(--cs-muted); text-align: center; }
 .cs-photo-main { display: block; background: var(--cs-row-alt); border-radius: 2px; }
 /* Scaled to the box's share of its column (chartspace-photo.js fitTo sets max-height); 16rem until then. */
 .cs-photo-img { display: block; width: 100%; height: auto; max-height: 16rem; object-fit: contain; }

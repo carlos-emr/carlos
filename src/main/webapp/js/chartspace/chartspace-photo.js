@@ -194,6 +194,14 @@
       }
       var contextPath = typeof options.contextPath === 'string' ? options.contextPath : '';
       shownImage = null;
+      if (options.sample) {
+        // The template editor's made-up patient: where the photo would be, with no image to load
+        // and nothing to file it in.
+        var frame = element(doc, 'div', 'cs-photos');
+        frame.appendChild(element(doc, 'div', 'cs-photo-sample', t.sample || ''));
+        bodyEl.appendChild(frame);
+        return;
+      }
       var bar = element(doc, 'div', 'cs-photo-bar');
       var status = element(doc, 'span', 'cs-photo-status', lastMessage);
       status.setAttribute('role', 'status');
@@ -264,7 +272,8 @@
       // Loads through the shared block request, so the page may ask for it together with others.
       batchable: true,
       toViewModel: function (json) {
-        return toViewModel(json, !!options.canWrite);
+        // The template editor's placeholder is always shown, as a photo would be.
+        return options.sample ? { state: 'OK', items: [] } : toViewModel(json, !!options.canWrite);
       },
       load: function (contextPath, demographicNo, fetchImpl, fetchOptions) {
         return fetchBlock(contextPath, id, demographicNo, fetchImpl, fetchOptions);

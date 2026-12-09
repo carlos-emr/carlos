@@ -1693,12 +1693,43 @@
       placeHandles();
     }
 
+    // The template editor (ViewChartSpaceTemplate2Action) is for editing only: Done leaves it, closing
+    // the window it was opened in, or going back where it was opened from.
+    var template = options.template && typeof options.template === 'object' ? options.template : null;
+
     if (doneButton) {
       doneButton.addEventListener('click', function () {
+        if (template) {
+          leaveTemplate();
+          return;
+        }
         setEditing(false);
         if (editButton) {
           editButton.focus();
         }
+      });
+    }
+
+    function leaveTemplate() {
+      if (root.opener && !root.opener.closed) {
+        root.close();
+      } else if (root.history && root.history.length > 1) {
+        root.history.back();
+      }
+    }
+
+    // The made-up patient: choosing another reloads the page with it; the layout is already saved.
+    var sampleSelect = doc.getElementById('cs-template-sample');
+    if (template && sampleSelect) {
+      sampleSelect.addEventListener('change', function () {
+        var params = new root.URLSearchParams(root.location.search);
+        params.set('sample', sampleSelect.value);
+        try {
+          root.sessionStorage.setItem(REOPEN_KEY, '1');
+        } catch (e) {
+          // The template editor opens editing anyway.
+        }
+        root.location.search = params.toString();
       });
     }
     if (editButton) {
@@ -1717,7 +1748,7 @@
     } catch (e) {
       reopen = false;
     }
-    setEditing(reopen);
+    setEditing(reopen || !!template);
 
     return {
       /** Turns editing on as the "Edit layout" button does (the page loads this file on that click). */

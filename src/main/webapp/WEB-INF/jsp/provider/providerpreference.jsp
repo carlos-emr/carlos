@@ -1200,6 +1200,16 @@
                     </select>
                 </div>
             </div>
+            <%-- The ChartSpace template editor (#4349): the provider's layout on a made-up patient, in a
+                 window of its own, so editing a layout opens no one's chart. Its Done closes it. --%>
+            <div class="pref-row">
+                <div class="pref-label" id="chartspace_template-label"><fmt:message key="provider.providerpreference.echart.chartspaceTemplate"/>:
+                    <span class="hint"><fmt:message key="provider.providerpreference.echart.chartspaceTemplateHint"/></span></div>
+                <div class="pref-value">
+                    <button type="button" id="chartspace_template" class="btn btn-sm btn-outline-secondary" aria-describedby="chartspace_template-label"
+                            onclick="window.open('${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/encounter/chartspace/template?from=preferences', 'chartspaceTemplate', 'width=1400,height=900,resizable=yes,scrollbars=yes')"><fmt:message key="provider.providerpreference.echart.chartspaceTemplateOpen"/></button>
+                </div>
+            </div>
         </div>
     </div>
 </div>
