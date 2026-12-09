@@ -34,6 +34,7 @@ import java.util.ArrayDeque;
 import java.util.Date;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.Filter;
@@ -200,7 +201,7 @@ public class LoginFilter implements Filter {
             "/images/Logo.png",
             "/images/favicon.ico",
             "/images/OSCAR-LOGO.gif",
-            "/images/cloud-bg.svg",
+            "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
             // Flatpickr backs the /share/calendar/ shim below; both are static widget assets
@@ -266,7 +267,7 @@ public class LoginFilter implements Filter {
             "/images/Logo.png",
             "/images/favicon.ico",
             "/images/OSCAR-LOGO.gif",
-            "/images/cloud-bg.svg",
+            "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
             "/library/flatpickr/",
@@ -301,6 +302,7 @@ public class LoginFilter implements Filter {
             "/images/Logo.png",
             "/images/favicon.ico",
             "/images/OSCAR-LOGO.gif",
+            "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
             "/share/css/",
@@ -355,6 +357,35 @@ public class LoginFilter implements Filter {
             "/index",
             "/loginfailed"
     };
+
+    /**
+     * Public static files the sign-in flow's shared frame is drawn with
+     * ({@code login-shell-head.jspf}, {@code login-brand-panel.jspf} and the favicon), which a
+     * session past its inactivity limit may still fetch instead of being redirected.
+     *
+     * <p>The inactivity redirect lands on {@code /logoutPage} while the session is still signed in
+     * and still over the limit: the page itself is exempt above, and only the {@code POST /logout}
+     * it sends half a second later ends the session. Without this list every file the page loads
+     * would be answered with another redirect to {@code /logoutPage}, so the page would show
+     * unstyled and without its logo. Every entry is already served to anonymous visitors through
+     * {@link #EXEMPT_URLS}, so a timed-out session learns nothing it could not fetch without a
+     * session, and every entry is also in {@link #EXEMPT_URLS_FOR_REQUEST_TIMEOUT}, so fetching
+     * one never restarts the timer of the session being logged out. Keep this list to static
+     * files; a page or an action here would outlive the timeout. {@link UserActivityFilter} asks
+     * {@link #isSignInFrameAsset} the same question.</p>
+     *
+     * <p>A file entry matches only that file, without the path-info allowance the other lists
+     * give their entries ({@code /images/carlos-logo.png/x} is redirected); an entry ending in
+     * {@code /} matches the files inside that directory. Package-private for the unit test that
+     * checks every entry is public and off the timer.</p>
+     */
+    static final List<String> SIGN_IN_FRAME_ASSETS = List.of(
+            "/images/favicon.ico",
+            "/images/carlos-logo.png",
+            "/share/css/login-shell.css",
+            "/css/Roboto.css",
+            // The Roboto faces Roboto.css and login-shell.css name.
+            "/css/font/Roboto/");
 
     /**
      * Initializes the filter on application startup.
@@ -529,8 +560,11 @@ public class LoginFilter implements Filter {
                     long thisRequest = thisRequestDate.getTime();
                     timeSinceLastRequest = thisRequest - lastRequest;
                     logger.debug("lastRequestDate.getTime() " + lastRequestDate.getTime() + " thisRequestDate.getTime() " + thisRequestDate.getTime() + " -- " + timeSinceLastRequest);
-                    // Redirect to logout if inactivity limit exceeded (unless already on logout/login page)
-                    if (timeSinceLastRequest > timeBeforeExpire && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)) {
+                    // Redirect to logout if inactivity limit exceeded, unless already on a logout or
+                    // login page or fetching a file those pages are drawn with.
+                    if (timeSinceLastRequest > timeBeforeExpire
+                            && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)
+                            && !isSignInFrameAsset(requestURI, contextPath)) {
                         httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));
                         return;
                     }
@@ -639,6 +673,35 @@ public class LoginFilter implements Filter {
         // consent session or enforce the body limit. Only skip the legacy token parameter probe.
         return !"GET".equals(method) && !"HEAD".equals(method)
                 && matchesExemption(requestURI, contextPath, OAUTH_ENDPOINTS);
+    }
+
+    /**
+     * Reports whether {@code requestURI} is one of the public static files the sign-in flow's
+     * shared frame is drawn with ({@link #SIGN_IN_FRAME_ASSETS}), which a session past its
+     * inactivity limit may still fetch, so that the logout page it is sent to renders styled.
+     * {@code UserActivityFilter} uses the same list, so neither timer redirects them.
+     *
+     * @param requestURI the full request URI, including the context path
+     * @param contextPath the servlet context path
+     * @return {@code true} when the URI names one of those files
+     * @since 2026-12-09
+     */
+    public static boolean isSignInFrameAsset(String requestURI, String contextPath) {
+        if (requestURI == null) {
+            return false;
+        }
+        String context = contextPath == null ? "" : contextPath;
+        String uri = normalizeUri(requestURI);
+        for (String asset : SIGN_IN_FRAME_ASSETS) {
+            String fullAsset = context + asset;
+            boolean matches = asset.endsWith("/")
+                    ? uri.startsWith(fullAsset) && uri.length() > fullAsset.length()
+                    : uri.equals(fullAsset);
+            if (matches) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean matchesExemption(String requestURI, String contextPath, String[] exemptUrls) {
@@ -817,13 +880,9 @@ public class LoginFilter implements Filter {
     }
 
     private boolean isFacilitySelectionAllowed(String requestURI, String contextPath) {
-        String normalizedUri = normalizeUri(requestURI);
-        // The chooser's own files need exact matches, without the route matcher's PATH_INFO allowance.
-        if (normalizedUri.equals(contextPath + "/css/caisi_css.css")
-                || normalizedUri.equals(contextPath + "/js/global.js")) {
-            return true;
-        }
-        return inListOfExemptions(normalizedUri, contextPath, PENDING_FACILITY_SELECTION_URLS);
+        // Everything the facility chooser loads (the sign-in frame's stylesheet, fonts and logo)
+        // is on this list; nothing else is reachable until a facility is chosen.
+        return inListOfExemptions(normalizeUri(requestURI), contextPath, PENDING_FACILITY_SELECTION_URLS);
     }
 
     /**

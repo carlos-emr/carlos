@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a687361514fb83b78e3d4fe707e2a66d77bd303a",
+  "comparisonSha256": "a04805136b2014f610df6c3d7597699c3ad21659c2b88fa769707bcb70f8e1ee",
+  "baselineCommit": "79ef9c45a8b7df08a537d9baa39c6c3a729af35f",
+  "baselineSourceTree": "a687361514fb83b78e3d4fe707e2a66d77bd303a",
+  "baselineReportSha256": "26fc5ef26cb9ce2e4954715ae6002ab38f2cc334b2552e1f33a497a4f8105350",
+  "baselineLane": "focused JaCoCo run: DemographicLabelActionUnitTest and ViewPrintDemographicLabelAuditLoggingUnitTest (96 tests)",
+  "baselineTestCounts": {
+    "tests": 96,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.demographic.DemographicLabelActionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.gate.ViewPrintDemographicLabelAuditLoggingUnitTest"
+  ],
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineTestReportsSha256": "6282ce8e4ff103e4c216d3d126d05442b43179191b35933ed222e79f3a8be746",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicLabelAccess.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5671ed964c3922715be4e823726c6d967654edcf"
+    }
+  },
+  "exclusions": {}
+}

@@ -453,6 +453,10 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {
                 "/images/favicon.ico",
+                // The sign-in flow's shared frame: brand panel logo, stylesheet and font.
+                "/images/carlos-logo.png",
+                "/share/css/login-shell.css",
+                "/css/Roboto.css",
                 "/library/jquery/jquery-ui-1.14.2.min.css",
                 "/library/jquery/jquery-ui-1.14.2.min.js",
                 "/library/jquery/jquery-3.7.1.min.js",
@@ -753,12 +757,120 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @ValueSource(strings = {
+                "/images/favicon.ico",
+                "/images/carlos-logo.png",
+                "/share/css/login-shell.css",
+                "/css/Roboto.css",
+                "/css/font/Roboto/Roboto-Regular.woff2",
+                "/css/font/Roboto/Roboto-Medium.woff2"
+        })
+        @DisplayName("should serve the sign-in frame's files to a session past the limit, without restarting its timer")
+        void shouldServeSignInFrameAsset_whenSessionIsPastInactivityLimit(String assetPath)
+                throws ServletException, IOException {
+            // The inactivity redirect lands on /logoutPage while the session is still signed in and
+            // over the limit; the page must be able to load the files it is drawn with.
+            MockHttpServletRequest request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + assetPath);
+            Date lastRequestDate = new Date(System.currentTimeMillis() - 7_200_000);
+            request.getSession(false).setAttribute("last_request_time", lastRequestDate);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+
+                assertThat(response.getRedirectedUrl()).isNull();
+                assertThat(chain.getRequest()).isSameAs(request);
+                assertThat(request.getSession(false).getAttribute("last_request_time"))
+                        .as("fetching a frame file must not revive the session being logged out")
+                        .isSameAs(lastRequestDate);
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/share/css/global.css",
+                "/js/global.js",
+                "/images/Logo.png",
+                "/images/carlos-logo.png.bak",
+                "/images/carlos-logo.png/providercontrol",
+                "/share/css/login-shell.css.map",
+                "/share/css/login-shell.css/x",
+                "/css/font/Roboto",
+                "/css/font/Roboto/",
+                "/css/font/RobotoMono/RobotoMono-Regular.woff2",
+                "/css/font/Roboto/../../../provider/providercontrol",
+                "/provider/providercontrol"
+        })
+        @DisplayName("should still redirect anything else a session past the limit asks for")
+        void shouldRedirectToLogoutPage_whenSessionPastLimitRequestsOtherPath(String path)
+                throws ServletException, IOException {
+            MockHttpServletRequest request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + path);
+            Date lastRequestDate = new Date(System.currentTimeMillis() - 7_200_000);
+            request.getSession(false).setAttribute("last_request_time", lastRequestDate);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+
+                assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+                assertThat(chain.getRequest()).isNull();
+                assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(lastRequestDate);
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/logoutPage", "/logout", "/index", "/loginfailed"})
+        @DisplayName("should let a session past the limit reach the sign-out and sign-in pages, without restarting its timer")
+        void shouldNotRedirect_whenSessionPastLimitRequestsTimeoutRedirectExemptPage(String path)
+                throws ServletException, IOException {
+            // The redirect for an idle session lands on /logoutPage, which signs it out with
+            // POST /logout and then shows the sign-in page. The session is still over the limit at
+            // each step, so redirecting any of them would send it round in a loop.
+            MockHttpServletRequest request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + path);
+            Date lastRequestDate = new Date(System.currentTimeMillis() - 7_200_000);
+            request.getSession(false).setAttribute("last_request_time", lastRequestDate);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+
+                assertThat(response.getRedirectedUrl()).isNull();
+                assertThat(chain.getRequest()).isSameAs(request);
+                assertThat(request.getSession(false).getAttribute("last_request_time"))
+                        .as("the sign-out and sign-in pages must not revive the idle session")
+                        .isSameAs(lastRequestDate);
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
                 "/library/bootstrap/5.3.8/css/bootstrap.min.css",
                 "/library/jquery/jquery-ui-1.14.2.min.js",
                 "/share/css/future-login.css",
                 "/share/javascript/Oscar.js",
                 "/js/global.js",
-                "/css/fontawesome-all.min.css"
+                "/css/fontawesome-all.min.css",
+                "/images/carlos-logo.png",
+                "/share/css/login-shell.css",
+                "/css/Roboto.css",
+                "/css/font/Roboto/Roboto-Medium.woff2"
         })
         @DisplayName("should not reset inactivity timer for public login assets")
         void shouldNotResetInactivityTimer_forPublicLoginAssets(String assetPath)
@@ -795,6 +907,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/encounter/IncomingEncounter",
                 "/css/encounter.css",
                 "/js/other.js",
+                // The chooser is drawn in the sign-in frame and no longer loads these.
+                "/css/caisi_css.css",
+                "/js/global.js",
                 "/css/caisi_css.css.bak",
                 "/js/global.js.bak",
                 "/js/global.js/extra"
@@ -857,10 +972,13 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {
                 "/library/bootstrap/5.3.8/css/bootstrap.min.css",
                 "/share/css/global.css",
-                "/css/caisi_css.css",
-                "/js/global.js",
                 "/csrfguard",
-                "/status/SessionHeartbeat"
+                "/status/SessionHeartbeat",
+                // The facility chooser is drawn in the sign-in flow's shared frame.
+                "/images/carlos-logo.png",
+                "/share/css/login-shell.css",
+                "/css/Roboto.css",
+                "/css/font/Roboto/Roboto-Medium.woff2"
         })
         @DisplayName("should pass required support routes when facility selection pending")
         void shouldPassSupportRoutes_whenFacilitySelectionPending(String path)
@@ -896,6 +1014,47 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/tickler/ticklerMain", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/provider/providercontrolEvil", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isExemptFromInactivityTimer(null, CONTEXT_PATH)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should name only the sign-in frame's static files as frame assets")
+        void shouldRecognizeSignInFrameAssets_byExactFileOrFontDirectory() {
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/share/css/login-shell.css", CONTEXT_PATH)).isTrue();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/images/carlos-logo.png;jsessionid=abc", CONTEXT_PATH)).isTrue();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto/Roboto-Bold.woff2", CONTEXT_PATH)).isTrue();
+            assertThat(LoginFilter.isSignInFrameAsset("/css/Roboto.css", null)).isTrue();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/share/css/global.css", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/RobotoMono/x.woff2", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/logoutPage", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(null, CONTEXT_PATH)).isFalse();
+            // Files match exactly: nothing below a file name, and not the font directory itself.
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/images/carlos-logo.png/providercontrol", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/Roboto.css/x", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto/", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(
+                    CONTEXT_PATH + "/css/font/Roboto/../../../provider/providercontrol", CONTEXT_PATH)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should keep every sign-in frame file public and out of the inactivity timer")
+        void shouldKeepEverySignInFrameAsset_publicAndOffInactivityTimer() throws ServletException, IOException {
+            // A timed-out session may fetch these, so each must be a file an anonymous visitor can
+            // already fetch, and fetching it must never restart the timer of the session being
+            // logged out. Driven by the real list, so a new entry is checked too.
+            assertThat(LoginFilter.SIGN_IN_FRAME_ASSETS).isNotEmpty();
+            for (String asset : LoginFilter.SIGN_IN_FRAME_ASSETS) {
+                String path = asset.endsWith("/") ? asset + "Roboto-Regular.woff2" : asset;
+                assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + path, CONTEXT_PATH)).as(path).isTrue();
+                assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + path, CONTEXT_PATH)).as(path).isTrue();
+
+                MockHttpServletRequest anonymous = request("GET", CONTEXT_PATH + path);
+                MockHttpServletResponse response = new MockHttpServletResponse();
+                MockFilterChain chain = new MockFilterChain();
+                filter.doFilter(anonymous, response, chain);
+                assertThat(response.getRedirectedUrl()).as(path).isNull();
+                assertThat(chain.getRequest()).as(path).isSameAs(anonymous);
+            }
         }
     }
 

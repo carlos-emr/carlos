@@ -32,6 +32,11 @@
 <%@ include file="/taglibs.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "Nom de l'installation"),
+     which ended the string, so the validation script failed to parse in that language. --%>
+<fmt:message key="admin.facility.edit.validation.name" var="facilityNameLabel"/>
+<fmt:message key="admin.facility.edit.validation.description" var="facilityDescriptionLabel"/>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -66,8 +71,8 @@
                 if (bCancel) return bCancel;
 
                 var isOk = false;
-                isOk = validateRequiredField('facilityName', '<fmt:message key="admin.facility.edit.validation.name"/>', 32);
-                if (isOk) isOk = validateRequiredField('facilityDesc', '<fmt:message key="admin.facility.edit.validation.description"/>', 70);
+                isOk = validateRequiredField('facilityName', '${carlos:forJavaScript(facilityNameLabel)}', 32);
+                if (isOk) isOk = validateRequiredField('facilityDesc', '${carlos:forJavaScript(facilityDescriptionLabel)}', 70);
                 return isOk;
             }
         </script>

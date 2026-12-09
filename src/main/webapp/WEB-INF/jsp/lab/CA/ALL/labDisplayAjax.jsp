@@ -55,6 +55,10 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "Ce laboratoire n'a pas"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched" var="confirmAcknowledgeUnmatchedMessage"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -354,7 +358,7 @@
     }
 
     confirmAckUnmatched = function () {
-        return confirm('<fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched"/>');
+        return confirm('${carlos:forJavaScript(confirmAcknowledgeUnmatchedMessage)}');
     }
     updateStatus = function (formid) {
         var url = '<%=request.getContextPath()%>' + "/oscarMDS/UpdateStatus";

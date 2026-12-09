@@ -56,6 +56,10 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "d'un sain développement"),
+     which ended the string, so the footnote popups failed to parse in that language. --%>
+<fmt:message key="encounter.formRourke2006.footnote2" var="rourkeFootnote2"/>
 <%
     String formClass = "Rourke2009";
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -691,7 +695,7 @@
                                             name="p2_sleepCryNotDiscussed" onclick="onCheck(this,'p2_sleepCry')"
                         <carlos:encode value='<%= props.getProperty("p2_sleepCryNotDiscussed", "") %>' context="htmlAttribute"/>></td>
                     <td valign="top"><a href="javascript:showNotes()"
-                                        onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                                        onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                         onMouseOut="hideLayer()"><fmt:message key="encounter.formRourke2006_2.formsleepCry"/>**</a></td>
                     <td valign="top"><input type="radio" id="p2_soothabilityOk"
                                             name="p2_soothabilityOk" onclick="onCheck(this,'p2_soothability')"
@@ -714,7 +718,7 @@
                         <carlos:encode value='<%= props.getProperty("p2_homeVisitNotDiscussed", "") %>' context="htmlAttribute"/>></td>
                     <td colspan="7" valign="top"><b><a
                             href="javascript:showNotes()"
-                            onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                            onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                             onMouseOut="hideLayer()"><fmt:message key="encounter.formRourke2009_2.formHomeVisit"/>**</a></b></td>
                 </tr>
                 <tr>
@@ -738,7 +742,7 @@
                                             name="p2_pFatigueNotDiscussed" onclick="onCheck(this,'p2_pFatigue')"
                         <carlos:encode value='<%= props.getProperty("p2_pFatigueNotDiscussed", "") %>' context="htmlAttribute"/>></td>
                     <td valign="top"><a href="javascript:showNotes()"
-                                        onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                                        onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                         onMouseOut="hideLayer()"><fmt:message key="encounter.formRourke2006_1.formParentFatigue"/>**</a></td>
                     <td valign="top"><input type="radio" id="p2_famConflictOk"
                                             name="p2_famConflictOk" onclick="onCheck(this,'p2_famConflict')"
@@ -770,7 +774,7 @@
                                             name="p2_childCareNotDiscussed" onclick="onCheck(this,'p2_childCare')"
                         <carlos:encode value='<%= props.getProperty("p2_childCareNotDiscussed", "") %>' context="htmlAttribute"/>></td>
                     <td valign="top"><a href="javascript:showNotes()"
-                                        onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                                        onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                         onMouseOut="hideLayer()"><i><fmt:message key="encounter.formRourke2009_2.formChildCare"/></i></a></td>
                 </tr>
 
@@ -897,7 +901,7 @@
                                             name="p2_readingNotDiscussed" onclick="onCheck(this,'p2_reading')"
                         <carlos:encode value='<%= props.getProperty("p2_readingNotDiscussed", "") %>' context="htmlAttribute"/>></td>
                     <td valign="top"><a href="javascript:showNotes()"
-                                        onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                                        onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                         onMouseOut="hideLayer()"><fmt:message key="encounter.formRourke2009_2.formReading"/>**</a></td>
                     <td valign="top"><input type="radio" id="p2_noCoughMedOk"
                                             name="p2_noCoughMedOk" onclick="onCheck(this,'p2_noCoughMed')"

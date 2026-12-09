@@ -85,6 +85,7 @@ async function workflow(s) {
   const wrongPassword = `${config.testPassword}-WRONG`;
   async function release() {
     if (needsRelease) {
+      const auditsBefore = Number(sql.value(`SELECT COUNT(*) FROM log WHERE ${unlockAudit()}`));
       const response = await admin.evaluate(({ url, key }) => new Promise(resolve => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', url);
@@ -98,12 +99,16 @@ async function workflow(s) {
       h.assert(response.status === 200, `The owned address release answered HTTP ${response.status}`);
       // Below-threshold counters do not block a correct password. Require the actual unlock
       // confirmation too, or a 200 permission-refusal page could leave that counter behind.
-      h.assert(response.message === `Account unlocked: ${address}`
+      const unlocked = response.message === `Account unlocked: ${address}`;
+      h.assert(unlocked
         || response.message === `Account was not in the lock list (it may have already been unlocked): ${address}`,
       'The owned address release did not confirm an unlock');
       await h.login(probes, { ...config, testUser: username }, recorder, { label: 'address-release-login' });
-      await expectValue(sql, `SELECT COUNT(*) FROM log WHERE ${unlockAudit()}`, '1',
-        'The failure-safe address unlock was not audited');
+      // Only an unlock writes the audit row. An address that was not listed (in username mode, or
+      // after an earlier step already unlocked it) is a no-op, and must not be reported as a failed
+      // release on top of the error that brought the check here.
+      await expectValue(sql, `SELECT COUNT(*) FROM log WHERE ${unlockAudit()}`, String(auditsBefore + (unlocked ? 1 : 0)),
+        unlocked ? 'The failure-safe address unlock was not audited' : 'A release of an unlisted address wrote an unlock audit');
       needsRelease = false;
     }
   }

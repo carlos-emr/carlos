@@ -28,6 +28,7 @@ const { signIn } = require('./lib/authz-read-probe');
 const h = require('./lib/playwright-harness');
 const { clickOpensPopupOrNavigates, dataTableRows } = require('./lib/playwright-ui');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
+const { failedLoginText } = require('./lib/throwaway-login-fixture');
 const { runWorkflow } = require('./lib/workflow-session');
 const { randomInt } = require('node:crypto');
 
@@ -254,7 +255,9 @@ async function workflow(s) {
       const refused = url.searchParams.get('login') === 'failed' || url.pathname.endsWith('/loginfailed');
       h.assert(refused, `The deleted login reached ${h.pathOnly(page.url())} instead of the failed-login page`);
       const body = await page.locator('body').innerText();
-      h.assert(/Login failed\. Username or Password is incorrect\.|Please correct and try again/.test(body)
+      // The form above offered the PIN box (the fill would have thrown otherwise), so a
+      // /index?login=failed refusal names the PIN; /loginfailed shows its own hint instead.
+      h.assert((body.includes(failedLoginText(true)) || /Please correct and try again/.test(body))
         && await page.locator('a.adhour').count() === 0, 'The deleted login was not refused');
       if (url.searchParams.get('login') === 'failed') h.assert(await page.locator('#username').isVisible(), 'The login form was not offered again');
     } finally { await ctx3.close(); }

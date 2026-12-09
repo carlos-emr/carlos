@@ -46,6 +46,10 @@
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "si c'est absolument"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="ChooseDrug.msgCustomWarning" var="customDrugWarning"/>
 
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
@@ -357,7 +361,7 @@
                             <br/>
                             <script language="javascript">
                                 function customWarning() {
-                                    if (confirm("<fmt:message key="ChooseDrug.msgCustomWarning"/>") == true) {
+                                    if (confirm("${carlos:forJavaScript(customDrugWarning)}") == true) {
                                         chooseDrug('', '');
                                     }
                                 }

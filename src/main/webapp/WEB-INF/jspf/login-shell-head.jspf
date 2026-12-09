@@ -1,0 +1,21 @@
+<%--
+    SPDX-License-Identifier: GPL-2.0-or-later
+    Copyright (C) 2026 CARLOS Contributors
+
+    Stylesheets for the sign-in flow's shared frame (share/css/login-shell.css) and its font.
+    Place the include inside <head>, then build the body as:
+
+        <body class="login-page">
+        <div class="login-shell">
+            <%@ include file="/WEB-INF/jspf/login-brand-panel.jspf" %>
+            <main class="form-panel">
+                <div class="login-content"> ...page content... </div>
+            </main>
+        </div>
+
+    Both stylesheets load before sign-in: LoginFilter exempts /share/css/ and /css/Roboto.css.
+
+    @since 2026-11-29
+--%>
+<link href="${pageContext.request.contextPath}/css/Roboto.css" rel="stylesheet" type="text/css"/>
+<link href="${pageContext.request.contextPath}/share/css/login-shell.css" rel="stylesheet" type="text/css"/>
