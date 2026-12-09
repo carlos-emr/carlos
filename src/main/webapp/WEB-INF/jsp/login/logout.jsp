@@ -55,12 +55,18 @@
 
 --%>
 <%@ page session="false" contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
-<html><head>
+<%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale
+     fmt:message resolves against), so screen readers pronounce it correctly. It reads only the
+     request's Accept-Language, so session="false" still holds. --%>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><fmt:message key="logoutBroadcast.loggedOut"/></title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <%@ include file="/WEB-INF/jspf/login-shell-head.jspf" %>
 </head><body class="login-page">
