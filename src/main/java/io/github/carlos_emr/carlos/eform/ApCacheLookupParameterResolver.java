@@ -74,7 +74,7 @@ public final class ApCacheLookupParameterResolver {
      *     {@code EForm} from it
      */
     public static String resolveFid(HttpServletRequest request) {
-        String fid = firstNumeric(request, "fid", "efmfid");
+        String fid = requestedFid(request);
         if (fid != null) {
             return fid;
         }
@@ -95,7 +95,7 @@ public final class ApCacheLookupParameterResolver {
      * @return whether a missing form id must be answered as a refused patient
      */
     public static boolean namesSavedForm(HttpServletRequest request) {
-        return firstNumeric(request, "fid", "efmfid") == null && firstNumeric(request, "fdid") != null;
+        return requestedFid(request) == null && firstNumeric(request, "fdid") != null;
     }
 
     /**
@@ -108,7 +108,7 @@ public final class ApCacheLookupParameterResolver {
      *     patient-independent forms legitimately run without one
      */
     public static String resolveDemographicNo(HttpServletRequest request) {
-        if (firstNumeric(request, "fid", "efmfid") == null) {
+        if (requestedFid(request) == null) {
             EFormData saved = savedForm(request);
             if (saved != null) {
                 return saved.getDemographicId() == null ? null : saved.getDemographicId().toString();
@@ -164,6 +164,11 @@ public final class ApCacheLookupParameterResolver {
         return loggedInInfo != null
                 && securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, patient)
                 && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient);
+    }
+
+    /** The form id the request names itself: a numeric {@code fid} or, failing that, {@code efmfid}. */
+    private static String requestedFid(HttpServletRequest request) {
+        return firstNumeric(request, "fid", "efmfid");
     }
 
     /** The saved form the request's {@code fdid} names, or {@code null} when it names none. */

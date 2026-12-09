@@ -134,10 +134,10 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                 anyString(), anyBoolean(), anyBoolean(), anyBoolean()))
                 .thenReturn(teleplanResponse);
 
-        try (MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(
+        try (var _ = mockConstruction(
                 TeleplanUserPassDAO.class,
                 (mock, context) -> when(mock.getUsernamePassword()).thenReturn(new String[]{"u", "p"}));
-             MockedConstruction<TeleplanService> _ = mockConstruction(
+             var _ = mockConstruction(
                      TeleplanService.class,
                      (mock, context) -> when(mock.getTeleplanAPI("u", "p")).thenReturn(teleplanApi))) {
             assertThat(new ManageTeleplan2Action().execute()).isEqualTo("checkElig");
@@ -729,9 +729,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSayTeleplanDidNotAnswer_whenADownloadGetsNoReply(String method, String fileCode) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
         var diagnosticCodes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
-        try (MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(TeleplanUserPassDAO.class,
+        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
                 (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> _ = mockConstruction(TeleplanService.class,
+             var _ = mockConstruction(TeleplanService.class,
                      (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
             assertThat(postAs("999998", "999998", method)).isEqualTo(ActionSupport.SUCCESS);
         }
@@ -775,9 +775,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         // The explanatory codes are saved to DOCUMENT_DIR unless msp_error_codes names a file.
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documents.toString());
         CarlosProperties.getInstance().remove("msp_error_codes");
-        try (MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(TeleplanUserPassDAO.class,
+        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
                 (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> _ = mockConstruction(TeleplanService.class,
+             var _ = mockConstruction(TeleplanService.class,
                      (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
             assertThat(postAs("999998", "999998", method)).isEqualTo(result);
         } finally {
@@ -810,9 +810,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         demographic.setDateOfBirth("02");
         when(demographicManager.getDemographic(loggedInInfo, "42")).thenReturn(demographic);
 
-        try (MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(TeleplanUserPassDAO.class,
+        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
                 (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> _ = mockConstruction(TeleplanService.class,
+             var _ = mockConstruction(TeleplanService.class,
                      (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
             assertThat(new ManageTeleplan2Action().execute()).isEqualTo("checkElig");
         }
@@ -968,7 +968,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         String previousDataCenter = CarlosProperties.getInstance().getProperty("dataCenterId");
         CarlosProperties.getInstance().setProperty("dataCenterId", "T0000");
         MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class);
-        try (MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(TeleplanUserPassDAO.class,
+        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
                 (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
              MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
                      (teleplan, context) -> {

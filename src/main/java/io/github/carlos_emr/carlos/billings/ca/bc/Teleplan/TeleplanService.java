@@ -120,9 +120,9 @@ public class TeleplanService {
         File getSequenceFile = File.createTempFile("oscarseq", "fil");
         TeleplanResponse tr;
         try {
-            BufferedWriter out = new BufferedWriter(new FileWriter(getSequenceFile));
-            out.write(e);
-            out.close();
+            try (BufferedWriter out = new BufferedWriter(new FileWriter(getSequenceFile))) {
+                out.write(e);
+            }
 
             tr = tAPI.putMSPFile(getSequenceFile);
         } finally {
