@@ -35,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -119,7 +120,7 @@ class LabPDFCreatorIntegrationTest {
     @DisplayName("should print a two-exam radiology report's text once, under its own exam's heading")
     void shouldPrintReportTextOnce_forTwoExamMeditechReport() throws IOException {
         // Two OBRs, the first (ABDOMEN) with no result lines, the second (CHEST) with the report text. Each
-        // OBR has its own heading; the text printed once under each of them.
+        // OBR prints its own heading, and the report text prints once, after the CHEST heading.
         Enumeration<? extends ZipEntry> entries = openZipFile("MEDITECH_test_data.zip");
         ZipEntry report = null;
         while (entries.hasMoreElements()) {
@@ -136,8 +137,29 @@ class LabPDFCreatorIntegrationTest {
             text = new PDFTextStripper().getText(document);
         }
 
-        assertThat(text).contains("ABDOMEN 2-3 VIEWS").contains("CHEST 2 VIEWS");
-        assertThat(StringUtils.countMatches(text, "Testing POI for Sunset Family Health Team")).isEqualTo(1);
+        String marker = "Testing POI for Sunset Family Health Team";
+        assertThat(StringUtils.countMatches(text, marker)).isEqualTo(1);
+
+        // Headings are lines of their own; the report's "PROCEDURE:" line names both exams and is not one.
+        List<String> lines = text.lines().map(String::strip).toList();
+        int abdomenHeading = lines.indexOf("ABDOMEN 2-3 VIEWS");
+        int chestHeading = indexOfLineStartingWith(lines, "CHEST 2 VIEWS");
+        int reportText = indexOfLineStartingWith(lines, marker);
+        assertThat(abdomenHeading).as("ABDOMEN heading line").isNotNegative();
+        assertThat(chestHeading).as("CHEST heading after the ABDOMEN heading").isGreaterThan(abdomenHeading);
+        assertThat(reportText).as("report text after the CHEST heading").isGreaterThan(chestHeading);
+        assertThat(lines.subList(chestHeading, reportText))
+                .as("no ABDOMEN heading between the CHEST heading and the report text")
+                .doesNotContain("ABDOMEN 2-3 VIEWS");
+    }
+
+    private static int indexOfLineStartingWith(List<String> lines, String prefix) {
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).startsWith(prefix)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     @Test
