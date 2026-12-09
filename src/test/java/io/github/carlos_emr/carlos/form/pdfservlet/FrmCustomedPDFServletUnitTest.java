@@ -723,7 +723,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = createPreviewRequest();
         request.addParameter("rxReprint", "true");
         request.addParameter("origPrintDate", "Jan 2, 2026");
-        request.addParameter("numPrints", "3");
+        // 47 is on no other line of this page (ids, phone numbers, address), so finding it proves the count printed.
+        request.addParameter("numPrints", "47");
         MockHttpServletResponse response = new MockHttpServletResponse();
         stubStoredSignature();
 
@@ -734,7 +735,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
         String page = new org.openpdf.text.pdf.parser.PdfTextExtractor(
                 new org.openpdf.text.pdf.PdfReader(response.getContentAsByteArray())).getTextFromPage(1);
-        assertThat(page).contains("Jan 2, 2026").contains("3");
+        assertThat(page).contains("Originally Printed").contains("Jan 2, 2026").contains("Times Printed").contains("47");
     }
 
     /**
