@@ -713,6 +713,79 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /**
+     * A Teleplan download whose reply carries no result (none came, the exchange failed once the request was sent, or
+     * Teleplan redirected it, which is not followed) is reported on the Teleplan page instead of failing with an
+     * error page.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"updateBillingCodes", "updateteleplanICDCodesList", "updateExplanatoryCodesList", "remit"})
+    @DisplayName("should say Teleplan did not answer when a download gets no reply")
+    void shouldSayTeleplanDidNotAnswer_whenADownloadGetsNoReply(String method) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        var diagnosticCodes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
+        try (MockedConstruction<TeleplanUserPassDAO> ignoredDao = mockConstruction(TeleplanUserPassDAO.class,
+                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             MockedConstruction<TeleplanService> ignoredService = mockConstruction(TeleplanService.class,
+                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
+            assertThat(postAs("999998", "999998", method)).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplan2Action.NO_TELEPLAN_ANSWER);
+        if ("remit".equals(method)) {
+            verify(teleplanApi).getRemittance(true);
+        } else {
+            verify(teleplanApi).getAsciiFile(anyString());
+        }
+        verifyNoInteractions(diagnosticCodes);
+    }
+
+    /** An eligibility check whose reply carries no result is reported on the eligibility page. */
+    @Test
+    void shouldSayTeleplanDidNotAnswer_whenAnEligibilityCheckGetsNoReply() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("method", "checkElig");
+        request.addParameter("demographic", "42");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
+        Demographic demographic = new Demographic();
+        demographic.setHin("9735353315");
+        demographic.setYearOfBirth("1980");
+        demographic.setMonthOfBirth("01");
+        demographic.setDateOfBirth("02");
+        when(demographicManager.getDemographic(loggedInInfo, "42")).thenReturn(demographic);
+
+        try (MockedConstruction<TeleplanUserPassDAO> ignoredDao = mockConstruction(TeleplanUserPassDAO.class,
+                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             MockedConstruction<TeleplanService> ignoredService = mockConstruction(TeleplanService.class,
+                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
+            assertThat(new ManageTeleplan2Action().execute()).isEqualTo("checkElig");
+        }
+
+        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplan2Action.NO_TELEPLAN_ANSWER);
+        assertThat(request.getAttribute("Result")).isNull();
+    }
+
+    /**
+     * A password change whose reply carries no result keeps the stored password: Teleplan may or may not have changed
+     * it, and the page says so.
+     */
+    @Test
+    void shouldKeepTheStoredPassword_whenTeleplanDoesNotConfirmThePasswordChange() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        request.addParameter("newpass", "fake-new-password");
+        request.addParameter("confpass", "fake-new-password");
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
+                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
+             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            verify(api.constructed().getFirst())
+                    .changePassword("fake-user", "fake-old-password", "fake-new-password", "fake-new-password");
+            verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
+        }
+
+        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplan2Action.NO_PASSWORD_CHANGE_ANSWER);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"setSequenceNumber", "getSequenceNumber", "setUserName", "setPass", "changePass"})
     @DisplayName("should refuse the superuser writes when the login is not the billing superuser")

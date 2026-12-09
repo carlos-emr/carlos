@@ -234,7 +234,9 @@ public class BatchBill2Action extends ActionSupport {
                 return showRefusedBatch(alreadyBilledMessage(oscarResource, repeat), billingInfo,
                         rowsAt(billingInfo, repeat.rowNumbers()), "billing.batchbilling.rowAlreadyBilled");
             } catch (RuntimeException e) {
-                MiscUtils.getLogger().error("BatchBill doBatchBill: batch creation rolled back", e);
+                // Usually rolled back, but a commit whose answer was lost may have billed the batch. The message says
+                // only that billing was not confirmed: a retry is safe, since a row billed on this date is refused.
+                MiscUtils.getLogger().error("BatchBill doBatchBill: batch billing not confirmed", e);
                 return showRefusedBatch(oscarResource.getString("billing.batchbilling.notBilled"), billingInfo,
                         Set.of(), null);
             }
