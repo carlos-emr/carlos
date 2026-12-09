@@ -6,6 +6,17 @@
     "holdout_documents": 11,
     "pdf_files_hashed": 5
   },
+  "draft_tools_changed": {
+    "commits": [
+      "e4a7b728627b9b2697f3a3a9f02c425855ff7a68",
+      "edf5b72233039469cdb556482845b37a896769fb"
+    ],
+    "note": "The v1 freeze, its \"draft_tools\" hashes and the baseline outputs are unchanged: they describe source_commit. This branch's own later change to the draft gateway (the loopback-only --pdf-corpus allow-list and its optional chart sources and pages) changed one frozen draft tool. Its new version is recorded here, separately, so the freeze check still fails on any other change.",
+    "recorded_utc": "2026-12-08T08:54:01Z",
+    "sha256": {
+      "openrouter_agent.py": "9dfcf661be2eb60ac583729d43ac2ae972e957c2d02873717e36155d5be67c76"
+    }
+  },
   "frozen_utc": "2026-12-01T14:40:21Z",
   "java_carried": {
     "commits": [
