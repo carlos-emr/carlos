@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetReferences.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.72727272727273,
-    "instructions": 99.5575221238938,
-    "branches": 90.0,
-    "sourceBlob": "04ef9011e97bbbb668db45c1a28bb64f672c99fc"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 92.85714285714286,
+    "sourceBlob": "45827b8109accb151691cbf1d95468c958b1e5a2"
   },
-  "evidenceSha256": "7881c674c88aa9f548c0c46885afb1b32c7b0d78940b10f2be0611bc32d1b3c7"
+  "evidenceSha256": "85a2ebedf072a8f8fb3a8571ce56622656339ad23b02267d1686367e9bc33ed2"
 }
