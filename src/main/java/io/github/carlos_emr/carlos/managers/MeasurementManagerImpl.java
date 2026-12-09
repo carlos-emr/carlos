@@ -163,9 +163,11 @@ public class MeasurementManagerImpl implements MeasurementManager {
     @Override
     public Measurement addMeasurement(LoggedInInfo loggedInInfo, Measurement measurement) {
         measurementDao.persist(measurement);
-        // Filed under the patient, so the write appears in that patient's access audit.
+        // Filed under the patient, so the write appears in that patient's access audit. The
+        // release/2026.08 overload takes the patient as text; a null id leaves the column empty.
         LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.addMeasurement", "measurement",
-                String.valueOf(measurement.getId()), measurement.getDemographicId(), "id=" + measurement.getId());
+                String.valueOf(measurement.getId()), Objects.toString(measurement.getDemographicId(), null),
+                "id=" + measurement.getId());
         return (measurement);
     }
 

@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Date;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
@@ -74,6 +76,27 @@ public class ConsultDocsDaoIntegrationTest extends CarlosTestBase {
         if ("L".equals(docType)) entityManager.persist(doc);
         else consultDocsDao.persist(doc);
         return doc;
+    }
+
+    /** A saved eForm instance owning attachments in the {@code eform_docs} tests. */
+    private EFormData createEFormData(int demographicNo, boolean patientIndependent) {
+        Date now = new Date();
+        EFormData eFormData = new EFormData();
+        eFormData.setDemographicId(demographicNo);
+        eFormData.setFormId(1);
+        eFormData.setFormName("TestForm");
+        eFormData.setSubject("Test Subject");
+        eFormData.setCurrent(true);
+        eFormData.setFormDate(now);
+        eFormData.setFormTime(now);
+        eFormData.setProviderNo(PROVIDER_NO);
+        eFormData.setFormData("<form>test</form>");
+        eFormData.setShowLatestFormOnly(false);
+        eFormData.setPatientIndependent(patientIndependent);
+        eFormData.setRoleType("");
+        entityManager.persist(eFormData);
+        entityManager.flush();
+        return eFormData;
     }
 
     @Nested

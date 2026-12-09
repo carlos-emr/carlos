@@ -728,7 +728,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                     org.mockito.ArgumentMatchers.eq("MeasurementManager.addMeasurement"),
                     org.mockito.ArgumentMatchers.eq("measurement"),
                     org.mockito.ArgumentMatchers.anyString(),
-                    org.mockito.ArgumentMatchers.eq(Integer.valueOf(4321)),
+                    org.mockito.ArgumentMatchers.eq("4321"),
                     org.mockito.ArgumentMatchers.anyString()));
         }
 
