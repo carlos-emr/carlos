@@ -116,7 +116,7 @@ class TeleplanServiceUnitTest extends CarlosUnitTestBase {
         assertThat(requests).singleElement().satisfies(form -> assertThat(form)
                 .contains("username=" + USERNAME, "password=" + PASSWORD,
                         "ExternalAction=" + TeleplanAPI.ExternalActionLogon));
-        verify(responseLog).persist(any());
+        verify(responseLog).persistInOwnTransaction(any());
     }
 
     @ParameterizedTest(name = "a Send's client: {0}")
