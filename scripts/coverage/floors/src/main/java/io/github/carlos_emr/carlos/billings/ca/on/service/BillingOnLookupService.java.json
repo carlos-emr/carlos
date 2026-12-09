@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnLookupService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "f6bef9d2485a8a831c8043aec1745c1320989ab4"
+  },
+  "evidenceSha256": "f64dbdf656b2bb5695755db60a7afbc11c9bda4189ac349347643ad9d71fcbcd"
+}

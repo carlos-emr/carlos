@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithBillNo2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.28571428571429,
+    "instructions": 91.08910891089108,
+    "branches": 85.71428571428571,
+    "sourceBlob": "f94d32c1492d4ebf2f28572e57860e15deea53c9"
+  },
+  "evidenceSha256": "f64dbdf656b2bb5695755db60a7afbc11c9bda4189ac349347643ad9d71fcbcd"
+}

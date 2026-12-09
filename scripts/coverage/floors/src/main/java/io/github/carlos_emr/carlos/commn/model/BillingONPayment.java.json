@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/BillingONPayment.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 77.77777777777777,
+    "branches": 50.0,
+    "sourceBlob": "eec0cab577eb6ebdd723c7d594cc833b43f98384"
+  },
+  "evidenceSha256": "f64dbdf656b2bb5695755db60a7afbc11c9bda4189ac349347643ad9d71fcbcd"
+}

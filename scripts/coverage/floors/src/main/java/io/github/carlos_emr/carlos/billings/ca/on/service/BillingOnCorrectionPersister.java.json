@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnCorrectionPersister.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 50.0,
+    "sourceBlob": "1e7d8385a545ed9e403dd146b9817a0e976a477d"
+  },
+  "evidenceSha256": "f64dbdf656b2bb5695755db60a7afbc11c9bda4189ac349347643ad9d71fcbcd"
+}

@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8616f70de96a230a6c3ca99699a253b09ddd3967",
+  "comparisonSha256": "bb626b6a5e41cf9e73bf8ef8812907fe17d9c368c0e28d5bd5f110c85383f0e0",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "c88afc1707eb0532d177c1387c6f2882cf8e3c2e",
+  "baselineSourceTree": "8616f70de96a230a6c3ca99699a253b09ddd3967",
+  "baselineReportSha256": "ba6cb2f038c8426b801d778b585cd63678c605b5c686f8b610dd30b451977a18",
+  "baselineLane": "Follow-up to PR #7031 (Ontario billing High-severity fixes from the #7028 audit), which merged to release/2026.08 as 1c0a0c02be before its coverage floor records were ready: focused Java run with JaCoCo on commit c88afc1707, which is release/2026.08 at 1c0a0c02be plus one test commit for the site claim file. Run locally and not in CI, OpenJDK 25.0.5.1 and Maven 3.9.11 on Ubuntu 24.04: mvn -B -o -Dtest.forkCount=2 test (JaCoCo agent bound by the pom) with -Dtest selecting every test class under billings/ca/on, plus DocumentUploadServletUnitTest, DocumentMgtUploadServletRetirementUnitTest, FormSubmissionGuardUnitTest, FormSubmissionGuardWiringRegressionTest, MutatorActionGetRejectionContractUnitTest, the BillingON DAO, model and manager tests, and the BC BillingDeleteWithoutNo2Action and BillingDeleteNoAppt2Action tests (257 Surefire report files). Maven reported 2722 tests run, 0 failures, 0 errors, 11 skipped; baselineTestCounts is the total of the run's Surefire XML reports. The rows of the 19 Java sources #7031 changed are measured from this run's jacoco.xml with the checker's own measure(). H2 only; this is a focused run, not a complete release lane. No Chromium smoke lane; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 2720,
+    "skipped": 11,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "6af5643d3f49373024eb6f7f119f648e480abe49a3292329275de34d66711d3c",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "c88afc1707eb0532d177c1387c6f2882cf8e3c2e",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingClaimSubmissionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4cb33422cf14edd8c35f8223731a330d5778dfde"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionRecordService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9625ea687bcdaf8cbcdcfbf45579f17e9343c465"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 84.61538461538461,
+      "sourceBlob": "fcf3f2684cddf2c01b27301b24f96781801236a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnSave2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "84152533c4f57ee9fbfe1be36de50cc1a4e53f4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONCHeader1Dao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ab5b763d7410a77ef24bd7494c0d028d25d9e519"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONCHeader1DaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aae02377dc7af33585bff63e8ff3270f56076614"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java": {
+      "lines": 90.3225806451613,
+      "instructions": 89.73509933774834,
+      "branches": 100.0,
+      "sourceBlob": "34e12b87f76c8eefe4f04216c3afa77b83f863c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c7dca7c3be8b23cded62a05cab08e92cf4304d16"
+    },
+    "src/main/java/io/github/carlos_emr/DocumentUploadServlet.java": {
+      "lines": 92.20779220779221,
+      "instructions": 94.55128205128206,
+      "branches": 86.11111111111111,
+      "sourceBlob": "3b4110bd9c6e03f8fdf3527a6d744d3af56be79d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnCorrectionPersister.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "1e7d8385a545ed9e403dd146b9817a0e976a477d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnLookupService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f6bef9d2485a8a831c8043aec1745c1320989ab4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/FeeScheduleImportService.java": {
+      "lines": 90.625,
+      "instructions": 84.07643312101911,
+      "branches": 77.77777777777777,
+      "sourceBlob": "8452d22f417f63e2b188e44b0a66d4fb5a8b568d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/AddThirdPartyPayment2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e931b297a7ccfc7a092320e8c329e5d1315e5e59"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteNoAppt2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "34149316e91169258db209b6fd76a0ec1a54c6ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithBillNo2Action.java": {
+      "lines": 89.28571428571429,
+      "instructions": 91.08910891089108,
+      "branches": 85.71428571428571,
+      "sourceBlob": "f94d32c1492d4ebf2f28572e57860e15deea53c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithoutNo2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2be8ea95c18aac32f457bcd0a6f3414f5e401c0e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPayments2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 88.88888888888889,
+      "sourceBlob": "93b79c5451fb15540e7f64942d2ac52b8fb031f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONPaymentDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "c8c0ba3c1358b65034d37ec6bd4cce56a9f36581"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/BillingONPayment.java": {
+      "lines": 100.0,
+      "instructions": 77.77777777777777,
+      "branches": 50.0,
+      "sourceBlob": "eec0cab577eb6ebdd723c7d594cc833b43f98384"
+    }
+  }
+}
