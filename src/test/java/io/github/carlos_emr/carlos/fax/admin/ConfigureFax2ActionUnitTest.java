@@ -471,6 +471,74 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    @DisplayName("should keep a stored account the form did not post when the shown account is saved")
+    void shouldKeepAccountsTheFormDidNotPost_whenSavingTheShownAccount() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+
+        FaxConfig shown = storedSrfaxAccount(1, "123456", "4165550100");
+        // Configure Fax renders and posts the first account only. A second one exists when a
+        // clinic added a fax line, or kept a legacy relay, directly in the database.
+        FaxConfig notShown = storedSrfaxAccount(4, "654321", "4165550199");
+
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(shown, notShown)));
+        when(faxConfigDao.getCountAll()).thenReturn(2);
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
+            verify(faxConfigDao).saveEntity(savedCaptor.capture());
+            assertThat(savedCaptor.getValue().getId()).isEqualTo(1);
+            verify(faxConfigDao, never()).remove(any(Object.class));
+            assertThat(response.getContentAsString()).contains("\"success\":true");
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a save that posts no account instead of deleting every stored account")
+    void shouldRefuseSaveAndKeepEveryAccount_whenNoAccountIsPosted() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(
+                storedSrfaxAccount(1, "123456", "4165550100"), storedSrfaxAccount(4, "654321", "4165550199"))));
+        when(faxConfigDao.getCountAll()).thenReturn(2);
+
+        request.setMethod("POST");
+        request.setParameter("method", "configure");
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            verify(faxConfigDao, never()).remove(any(Object.class));
+            verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
+            assertThat(response.getContentAsString()).contains("\"success\":false")
+                    .contains("the fax account is missing");
+        }
+    }
+
+    private static FaxConfig storedSrfaxAccount(int id, String accountNumber, String faxNumber) {
+        FaxConfig stored = new FaxConfig();
+        stored.setId(id);
+        stored.setProviderType(FaxConfig.ProviderType.SRFAX);
+        stored.setFaxUser(accountNumber);
+        stored.setFaxNumber(faxNumber);
+        stored.setActive(true);
+        stored.setFaxPasswd("stored-secret-value");
+        return stored;
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"relay", "provider", "siteUser", "faxUser", "plaintext"})
     void shouldKeepStoredCredentialsBoundToTheirApprovedRelayAndAccount(String change) throws Exception {

@@ -139,6 +139,9 @@ public class ConfigureFax2Action extends ActionSupport {
      *
      * <p>Provider selection is parsed per account and defaults to middleware when
      * invalid or unspecified, preserving backward compatibility.</p>
+     *
+     * <p>Only the posted accounts are written. A stored account the form did not post is never
+     * removed, and a request that posts no account at all is refused.</p>
      */
     public String configure() {
         ObjectNode jsonObject;
@@ -177,9 +180,11 @@ public class ConfigureFax2Action extends ActionSupport {
             FaxConfig faxConfig;
 
             if (faxConfigIds == null) {
-                for (FaxConfig sfaxConfig : savedFaxConfigList) {
-                    faxConfigDao.remove(sfaxConfig.getId());
-                }
+                // The page always posts the account it shows. A request without one used to
+                // delete every stored account; it is an incomplete submission, not an instruction.
+                throw new ConfigurationValidationException(
+                        "Form submission is incomplete — the fax account is missing. "
+                        + "Please reload the page and try again.");
             } else {
                 // Validate all required arrays have consistent lengths
                 int expectedLength = faxConfigIds.length;
@@ -275,11 +280,11 @@ public class ConfigureFax2Action extends ActionSupport {
                     }
                 }
 
-                for (FaxConfig faxConfig2 : savedFaxConfigList) {
-                    if (!faxConfigList.contains(faxConfig2)) {
-                        faxConfigDao.remove(faxConfig2.getId());
-                    }
-                }
+                // Stored accounts the form did not post are left alone. Configure Fax shows and
+                // posts one account (the first); deleting the rest on every save removed any
+                // account added directly in the database, such as a second fax line or a legacy
+                // relay, and with it that line's polling (issue #6934, BUG-D14-01). The page
+                // offers no way to delete an account, so no save is a request to delete one.
             }
 
             /*
