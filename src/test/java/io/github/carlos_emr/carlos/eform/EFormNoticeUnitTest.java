@@ -58,8 +58,8 @@ class EFormNoticeUnitTest {
     }
 
     @ParameterizedTest(name = "\"{0}\"")
-    @ValueSource(strings = {"NDDS 4 Months", "Summary Report: Well Baby Visit", "GrowthChartRourke2009Boys.pdf",
-            "Évaluation (2 ans) - suivi", "Rourke+2017_v2", "Referral #3 / Dr's & Associates"})
+    @ValueSource(strings = {"NDDS 4 Months", "Summary Report - Well Baby Visit", "GrowthChartRourke2009Boys.pdf",
+            "Évaluation (2 ans) - suivi", "Rourke+2017_v2", "Referral #3 (Dr's & Associates)", "Rourke 2017 v.2"})
     @DisplayName("should repeat a requested form or file name that reads as a name")
     void shouldShowDetail_whenValueReadsAsName(String name) {
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -71,7 +71,8 @@ class EFormNoticeUnitTest {
 
     @ParameterizedTest(name = "\"{0}\"")
     @ValueSource(strings = {"<b>Form</b>", "Your session expired. Sign in again at https://example.invalid",
-            "Form\nCall support", "Form\u202Eevil", "Form\u0000", "Form=1", "Urgent!", "   "})
+            "Session expired. Sign in again", "https://example.invalid/login", "example.invalid/login",
+            "Form\nCall support", "Form\u202Eevil", "Form\u0000", "Form=1", "Urgent!", "Note; call support", "   "})
     @DisplayName("should leave out a detail that does not read as a form or file name")
     void shouldOmitDetail_whenValueDoesNotReadAsName(String value) {
         MockHttpServletRequest request = new MockHttpServletRequest();

@@ -56,8 +56,10 @@ the clinician's language what was asked for, why it was not done, and what to do
 
 The notice names a form or a file, never a patient. The name can come straight from a
 link (`eform_name`), so `EFormNotice.shownDetail` repeats it only when it reads as a
-name: at most 100 letters, digits, spaces and `.,:;()'&/+#_-`. Anything else leaves
-that line out; the heading and message still say what was not done. The page's
+name: at most 100 letters, digits, spaces and `.,()'&+#_-`, with no full stop followed
+by a space. That leaves no room for an address, a path or a second sentence ("Session
+expired. Sign in again at https://..."). Anything else leaves that line out; the
+heading and message still say what was not done. The page's
 `lang` and its text come from one locale, `LocaleUtils.resolveBundleLocale`, so a
 browser whose first language has no wording (German, then French) gets French text
 under `lang="fr"`, not `lang="de"`. Add a case by calling
