@@ -35,7 +35,7 @@
      so it refused exactly the people the action had admitted. --%>
 
 <!DOCTYPE html >
-<html lang="">
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Dashboard Drilldown</title>
