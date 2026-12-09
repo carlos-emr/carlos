@@ -334,6 +334,62 @@ test('an autosave refused while a late release of the note\'s lock is on its way
   assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
 });
 
+test('a draft sent again after a late release\'s refusal is refused once more: the lock is lost, even when the release was answered meanwhile', () => {
+  // CodeRabbit on #7019: the draft is sent again while the release is still late; the release is answered and the
+  // lock checked before that send's refusal arrives, so the late release is forgotten. The refusal is still the
+  // second one, and the lock is lost; no third draft save is scheduled.
+  const h = modern();
+  h.editor.parentNode = { id: 'n42' };
+  h.context.retakeNoteLockAfterLateRelease = (nId, done) => done();
+  const lockLost = { status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null };
+  const releaseAnswered = h.context.noteLockSettling('42');
+  h.timers[0](); // a minute without an answer: the lock is checked, and autosave goes on
+
+  h.context.autoSave();
+  h.requests[0].options.onFailure(lockLost);
+  h.requests[0].options.onComplete();
+  assert.equal(h.context.lostNoteLock, false, 'the first refusal may be the late release\'s: the draft is sent again');
+
+  h.context.backup();
+  assert.equal(h.requests.length, 2, 'the next turn sends the draft again');
+  releaseAnswered(); // the release is answered and the lock checked before the second refusal arrives
+  assert.equal(h.context.noteLockReleaseLate('42'), false, 'the late release is forgotten once answered and checked');
+  h.requests[1].options.onFailure(lockLost);
+  h.requests[1].options.onComplete();
+  assert.equal(h.context.lostNoteLock, true, 'the draft sent again was refused: the lock is lost');
+  assert.equal(h.status.attributes['data-autosave-state'], 'conflict');
+  h.context.backup();
+  assert.equal(h.requests.length, 2, 'no third draft save');
+  assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
+});
+
+test('a draft sent again after a late release\'s refusal and saved clears the mark: a later late release gets its own resend', () => {
+  const h = modern();
+  h.editor.parentNode = { id: 'n42' };
+  h.context.retakeNoteLockAfterLateRelease = (nId, done) => done();
+  const lockLost = { status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null };
+  const firstAnswered = h.context.noteLockSettling('42');
+  h.timers[0]();
+  h.context.autoSave();
+  h.requests[0].options.onFailure(lockLost);
+  h.requests[0].options.onComplete();
+  h.context.backup();
+  h.requests[1].options.onSuccess(ack()); h.requests[1].options.onComplete();
+  assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+  firstAnswered();
+
+  // Another release of the note goes late later; its first refusal is again taken for the release's.
+  h.timers.length = 0;
+  h.context.noteLockSettling('42');
+  h.timers[0]();
+  h.editor.value += ' more';
+  h.context.autoSave();
+  assert.equal(h.requests.length, 3);
+  h.requests[2].options.onFailure(lockLost);
+  h.requests[2].options.onComplete();
+  assert.equal(h.context.lostNoteLock, false, 'a new late release gets its own resend');
+});
+
 test('modern cleared text is submitted and saved is announced only after acknowledgment', () => {
   const h = modern(); h.editor.value = ''; h.context.autoSave();
   assert.equal(new URLSearchParams(h.requests[0].options.postBody).get('note'), '');

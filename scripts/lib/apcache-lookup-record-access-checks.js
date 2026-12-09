@@ -21,6 +21,15 @@ const q = h.sqlString;
 
 const LOOKUP = '/eform/efmformapconfig_lookup';
 
+/** Where two refusals' texts first differ, briefly: neither carries patient data (see the step that compares them). */
+function refusalDifference(a = '', b = '') {
+  if (!a) return 'the missing form\'s refusal has no text';
+  let at = 0;
+  while (at < a.length && at < b.length && a[at] === b[at]) at++;
+  const around = text => JSON.stringify(text.slice(Math.max(0, at - 20), at + 40));
+  return `at character ${at}: ${around(a)} against ${around(b)}`;
+}
+
 async function checkApCacheLookupRecordAccess(s, { fixture }) {
   const { sql, provider, marker, config } = s;
   const owner = `${marker}-AP`;
@@ -98,7 +107,11 @@ async function checkApCacheLookupRecordAccess(s, { fixture }) {
     for (const [label, fdid] of [['locked', fdids.Record], ['missing', missing]]) {
       const reader = await signIn(s, login);
       try {
-        answers[label] = await probe(reader.context, address({ fdid }), { needles: [cap(owner)] });
+        // With the refusal's readable text: the two answers must read alike, not only share a status and a page
+        // title (the error page renders its message apart from its title). The error page shows no value from
+        // the request, so the texts are compared as they are; a refusal carries no patient data, so its text may
+        // be quoted.
+        answers[label] = await probe(reader.context, address({ fdid }), { needles: [cap(owner)], keepText: true });
       } finally { await reader.context.close(); }
     }
     const { locked, missing: absent } = answers;
@@ -106,6 +119,8 @@ async function checkApCacheLookupRecordAccess(s, { fixture }) {
       `An fdid that names no saved form was not refused by CARLOS (HTTP ${absent.status})`);
     h.assert(absent.status === locked.status && absent.lead === locked.lead,
       `A missing saved form can be told from a locked-out patient: HTTP ${absent.status} "${absent.lead}" against HTTP ${locked.status} "${locked.lead}"`);
+    h.assert(absent.text && absent.text === locked.text, `A missing saved form's refusal reads differently from a `
+      + `locked-out patient's: ${refusalDifference(absent.text, locked.text)}`);
   });
 
   await s.step('an APCache lookup that names no patient is still served', async () => {

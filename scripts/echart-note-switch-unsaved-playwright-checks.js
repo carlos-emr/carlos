@@ -544,6 +544,17 @@ async function workflow(s) {
         exchanges.push(`${methodOf(request)} ${response.status()}`);
       }
     };
+    // Every save the page sends from here, counted as it is sent: a response-based count misses a save still on
+    // its way when the step ends.
+    const saveRequests = [];
+    const onRequest = request => {
+      if (request.method() === 'POST' && entryRoute.test(request.url()) && methodOf(request) === 'save') {
+        saveRequests.push(request);
+      }
+    };
+    // Where the browser's error signals stood before the save the release refuses, so that only that one refusal is
+    // taken off the strict check below.
+    let since;
     let storedFirst;
     let storedAgain;
     let unexpected = [];
@@ -571,6 +582,7 @@ async function workflow(s) {
       await openB.click();
       await openB.fill(`${(await openB.inputValue()).trimEnd()}\n${textH}`);
       chart.on('response', onResponse);
+      chart.on('request', onRequest);
       unexpected = await h.withExpectedDialogs(chart, async () => {
         // Saved while the release is on its way: the save waits. A minute after the Edit stopped waiting, the page
         // checks the lock itself (still this login's: the release has not reached the server) and sends the save,
@@ -593,6 +605,7 @@ async function workflow(s) {
         await within(releaseAtServer, TIMEOUT, 'The release did not reach the server');
         await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no=${patient}`, '0',
           'The release did not remove note B\'s lock');
+        since = { responses: s.recorder.badResponses.length, console: s.recorder.consoleIssues.length };
         sendSave();
         storedFirst = await first;
         h.assert(storedFirst.status() === 409,
@@ -608,7 +621,19 @@ async function workflow(s) {
     } finally {
       openGates();
       chart.off('response', onResponse);
+      chart.off('request', onRequest);
       await chart.unroute(entryRoute, route);
+    }
+    // The refused save is this step's expected 409: the browser's recorder took it, and Chromium's console line for
+    // it, as errors. Only that one response and its console line are taken off; any other stays and fails the step.
+    if (since && storedFirst && storedFirst.status() === 409) {
+      const refusedAt = storedFirst.url();
+      const responseAt = s.recorder.badResponses.findIndex((entry, i) => i >= since.responses && entry.status === 409
+        && entry.method === 'POST' && entry.url === refusedAt);
+      if (responseAt >= 0) s.recorder.badResponses.splice(responseAt, 1);
+      const consoleAt = s.recorder.consoleIssues.findIndex((entry, i) => i >= since.console
+        && /status of 409\b/.test(entry.text) && (!entry.location?.url || entry.location.url === refusedAt));
+      if (consoleAt >= 0) s.recorder.consoleIssues.splice(consoleAt, 1);
     }
     h.assert(unexpected.length === 0,
       `The save was reported as failed: ${JSON.stringify(unexpected.map(d => d.text))}`);
@@ -619,6 +644,7 @@ async function workflow(s) {
     h.assert(refused >= 0 && retaken > refused && stored > retaken,
       `Expected the refused save, the lock taken again, then the save stored; saw: ${exchanges}`);
     h.assert(exchanges.filter(e => e.startsWith('save ')).length === 2, `The save was not sent exactly twice: ${exchanges}`);
+    h.assert(saveRequests.length === 2, `The page sent the save ${saveRequests.length} times, not twice: ${exchanges}`);
     h.assert(await chart.evaluate(() => lostNoteLock === false), 'The editor was left unable to save (lost lock)');
     await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
       AND LOCATE(${q(textH)}, note) > 0`, '1', 'Note B was not stored with the text typed after the late release');

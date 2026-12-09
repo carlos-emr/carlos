@@ -109,13 +109,25 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   autosave skips its turns. They also wait while the lock is being checked again. A release still
   unanswered a minute after the Edit stopped waiting is not waited for any longer: the page checks
   the lock itself (`checkNoteLockAgain`), takes it back if it is free, and then the saves go.
-  Such a release can still reach the server later and remove the lock. So a save refused as a lost
-  lock while a release of its note is late, or sent while one was, is not reported at once: the
-  page checks the lock again, takes it back if it is free, and sends the save once more
+  Such a release can still reach the server later and remove the lock. So Save and the note-switch
+  save, which the page sends in the background, are not reported at once when refused as a lost
+  lock while a release of their note is late, or after being sent while one was: the page checks
+  the lock again, takes it back if it is free, and sends the save once more
   (`retryNoteSaveAfterLockCheck`). Nothing was saved by the refused request, and the editor's
   controls show the save until the second answer. A second refusal is the lock lost, as in OSCAR
   19, and so is a first one whose check is not answered within a minute; the text stays in the
-  editor. A draft save refused the same way is sent again on the next turn, once, after the check.
+  editor. A draft save refused the same way is sent again on the next turn, once, after the check;
+  the draft remembers that it was sent again, so its own refusal is the lock lost even when the
+  release was answered meanwhile. Sign & Save waits for the lock to settle like the others, but it
+  submits the whole page and is not sent again: if a release still on its way after the minute
+  removes the lock between the page's check and that submission, the server refuses it as it
+  refuses any save of a lock lost while editing: nothing is saved or signed, and the page it returns
+  shows the lock-lost message with the typed text to copy (`rejectedFullFormSave`,
+  `closeWithError.jsp`). That needs a release unanswered for over seventy seconds that then reaches
+  the server in that gap.
+  The question whether this window holds the lock (`confirmNoteLockHeld`), asked before an editor
+  opens and when the lock is checked again, is given up after twenty seconds without an answer: an
+  Edit then says the note could not be opened for editing.
   A waiting Edit does not go on when something newer was started in the chart meanwhile (an Edit
   of another note, New Note), since going on would close that newer editor. The Node cases in
   `scripts/echart-note-switch-lock.test.js` cover:
@@ -127,10 +139,12 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   - a refused save checked and sent once more, or given up on after a minute;
   - a check asked for while another runs;
   - a release answered while the lock is confirmed before the editor opens, a chart drawn again
-    then, and a confirmation that gets no answer.
+    then, and a confirmation that gets no answer or none within twenty seconds.
 
-  `echart-note-save-signed-out` and `echart-autosave-status` cover the same for Save, Sign &
-  Save, the note-switch save and autosave. `echart-note-switch-unsaved` runs this against the
+  `echart-note-save-signed-out` and `echart-autosave-status` cover the same for Save, the
+  note-switch save and autosave (a draft sent again and refused once more is the lock lost, the
+  release answered in between or not), and, for Sign & Save, that it waits for the lock to settle
+  before it is submitted. `echart-note-switch-unsaved` runs this against the
   server. Step 6 presses Save during a late release and expects the save to go only once the lock
   has been taken back. Step 7 holds the release for over a minute, lets it reach the server just
   before the save, and expects the refused save to be sent once more and stored.
