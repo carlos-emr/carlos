@@ -458,6 +458,11 @@ them when changing the code around them.
   The payment is recorded when `billingAction` is `SAVE`, `SAVE_ADD_ANOTHER` or
   `SAVE_PRINT`, or when the post carries a legacy submit label
   (`BillingClaimSubmissionService`).
+- **The payments window records each payment once.** `BillingOnPayments2Action`
+  issues a `BILLING_ON_PAYMENT` submission token bound to the invoice and claims
+  it on save, so a repeated Save (or Save then Save & settle) of one rendering
+  writes nothing more and is answered `{"ret":0}`. See
+  [`form-submission-guard.md`](form-submission-guard.md).
 - **A fee schedule import changes fees, not code settings.** Updating a code
   carries its current row's percentage, SLI flag, GST flag and anaesthesia
   settings forward. Percentage premiums (fee `.00` or blank, and a rate in the
