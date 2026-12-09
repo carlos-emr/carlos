@@ -80,6 +80,10 @@ function modern() {
     } },
   };
   vm.createContext(context);
+  // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(modernSource.slice(modernSource.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), modernSource.indexOf("    // Whether this window's editor is open on note element")), context);
+  // Checking the lock again after a late release asks the server; here that check ends at once.
+  context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   vm.runInContext(renderLabels(modernSource.slice(modernSource.indexOf('var month=new Array(12);'),
     modernSource.indexOf('    var unsavedNoteMsg;', modernSource.indexOf('var month=new Array(12);')))), context);
   context.msgDraftSaved = 'Draft saved';
@@ -288,6 +292,102 @@ test('modern overlapping autosaves are serialized and old editor responses canno
   h.requests[0].options.onSuccess(ack()); h.requests[0].options.onComplete();
   assert.notEqual(h.status.attributes['data-autosave-state'], 'saved');
   assert.equal(h.elements.editor.value, 'Different note editor');
+});
+
+test('autosave skips its turn while a late release of the note\'s lock settles, and sends the draft after', () => {
+  const h = modern();
+  h.editor.parentNode = { id: 'n42' };
+  const lockSettled = h.context.noteLockSettling('42');
+  h.context.autoSave();
+  assert.equal(h.requests.length, 0, 'no draft save while the release may still remove the lock');
+  assert.equal(h.context.lostNoteLock, false);
+  lockSettled();
+  h.context.autoSave();
+  assert.equal(h.requests.length, 1);
+  assert.equal(new URLSearchParams(h.requests[0].options.postBody).get('note'), h.editor.value);
+});
+
+test('an autosave refused while a late release of the note\'s lock is on its way is sent again, not taken as lost', () => {
+  const h = modern();
+  h.editor.parentNode = { id: 'n42' };
+  let checks = 0;
+  h.context.retakeNoteLockAfterLateRelease = (nId, done) => { checks += 1; done(); };
+  const lockLost = { status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null };
+  h.context.noteLockSettling('42');
+  h.timers[0](); // a minute without an answer: the page checks the lock itself, and autosave goes on
+  assert.equal(checks, 1);
+
+  h.context.autoSave();
+  h.requests[0].options.onFailure(lockLost);
+  h.requests[0].options.onComplete();
+  assert.equal(h.context.lostNoteLock, false, 'the release may have removed the lock: it is checked again');
+  assert.equal(checks, 2);
+  assert.notEqual(h.status.attributes['data-autosave-state'], 'conflict');
+
+  h.context.backup();
+  assert.equal(h.requests.length, 2, 'the next turn sends the draft');
+  assert.equal(new URLSearchParams(h.requests[1].options.postBody).get('note'), h.editor.value);
+  h.requests[1].options.onFailure(lockLost);
+  h.requests[1].options.onComplete();
+  assert.equal(h.context.lostNoteLock, true, 'refused again after the check: the lock is lost');
+  assert.equal(h.status.attributes['data-autosave-state'], 'conflict');
+  assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
+});
+
+test('a draft sent again after a late release\'s refusal is refused once more: the lock is lost, even when the release was answered meanwhile', () => {
+  // CodeRabbit on #7019: the draft is sent again while the release is still late; the release is answered and the
+  // lock checked before that send's refusal arrives, so the late release is forgotten. The refusal is still the
+  // second one, and the lock is lost; no third draft save is scheduled.
+  const h = modern();
+  h.editor.parentNode = { id: 'n42' };
+  h.context.retakeNoteLockAfterLateRelease = (nId, done) => done();
+  const lockLost = { status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null };
+  const releaseAnswered = h.context.noteLockSettling('42');
+  h.timers[0](); // a minute without an answer: the lock is checked, and autosave goes on
+
+  h.context.autoSave();
+  h.requests[0].options.onFailure(lockLost);
+  h.requests[0].options.onComplete();
+  assert.equal(h.context.lostNoteLock, false, 'the first refusal may be the late release\'s: the draft is sent again');
+
+  h.context.backup();
+  assert.equal(h.requests.length, 2, 'the next turn sends the draft again');
+  releaseAnswered(); // the release is answered and the lock checked before the second refusal arrives
+  assert.equal(h.context.noteLockReleaseLate('42'), false, 'the late release is forgotten once answered and checked');
+  h.requests[1].options.onFailure(lockLost);
+  h.requests[1].options.onComplete();
+  assert.equal(h.context.lostNoteLock, true, 'the draft sent again was refused: the lock is lost');
+  assert.equal(h.status.attributes['data-autosave-state'], 'conflict');
+  h.context.backup();
+  assert.equal(h.requests.length, 2, 'no third draft save');
+  assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
+});
+
+test('a draft sent again after a late release\'s refusal and saved clears the mark: a later late release gets its own resend', () => {
+  const h = modern();
+  h.editor.parentNode = { id: 'n42' };
+  h.context.retakeNoteLockAfterLateRelease = (nId, done) => done();
+  const lockLost = { status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null };
+  const firstAnswered = h.context.noteLockSettling('42');
+  h.timers[0]();
+  h.context.autoSave();
+  h.requests[0].options.onFailure(lockLost);
+  h.requests[0].options.onComplete();
+  h.context.backup();
+  h.requests[1].options.onSuccess(ack()); h.requests[1].options.onComplete();
+  assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+  firstAnswered();
+
+  // Another release of the note goes late later; its first refusal is again taken for the release's.
+  h.timers.length = 0;
+  h.context.noteLockSettling('42');
+  h.timers[0]();
+  h.editor.value += ' more';
+  h.context.autoSave();
+  assert.equal(h.requests.length, 3);
+  h.requests[2].options.onFailure(lockLost);
+  h.requests[2].options.onComplete();
+  assert.equal(h.context.lostNoteLock, false, 'a new late release gets its own resend');
 });
 
 test('modern cleared text is submitted and saved is announced only after acknowledgment', () => {
@@ -623,7 +723,7 @@ function editorAfterLostLock(kind, accepted) {
     createNoteTextarea: (id, value) => ({id, value: value || 'FAKE later note', focus() {}}),
     setCaretPosition() {},
     newNoteCounter: 0, reason: 'FAKE later note',
-    NoteisLocked: () => 'none',
+    NoteisLocked: () => 'unlocked',
     Element: {remove: id => {delete h.elements[id];}, stopObserving() {}, observe() {}},
     fullView() {}, fetchNote: (_id, _target, openEditor) => openEditor('FAKE later note'),
     notePrintButton: () => '', noteIsQeued: () => -1,
@@ -653,6 +753,9 @@ function editorAfterLostLock(kind, accepted) {
   assert.ok(from > 0 && to > from);
   let body = modernSource.slice(from, to).replace(/<%--[\s\S]*?--%>/g, '');
   body += kind === 'newNote' ? '        } return false; }' : ' return false; }';
+  // The edit request helpers that newNote and editNote start their request with.
+  vm.runInContext(modernSource.slice(modernSource.indexOf('    var noteLockKeptForRequest'),
+    modernSource.indexOf('    var ctx;')), h.context);
   vm.runInContext(body, h.context);
   h.context[kind](kind === 'newNote' ? null : {});
   const noteId = kind === 'newNote' ? '0' : '42';

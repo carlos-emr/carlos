@@ -22,12 +22,16 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Locale;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -50,6 +54,7 @@ import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 
@@ -472,10 +477,8 @@ public class BillingCorrectionService {
         if (was3rdPartyPayProgram && nowMohPayProgram) {
             // Status changed 3rd-party → MOH AND there are 3rd-party payments
             // already received → refund the difference.
-            List<BillingONPayment> paymentRecords = bPaymentDao.find3rdPartyPayRecordsByBill(bCh1);
-            BigDecimal payments = BillingONPaymentDao.calculatePaymentTotal(paymentRecords);
-            BigDecimal refunds = BillingONPaymentDao.calculateRefundTotal(paymentRecords);
-            BigDecimal reversedFunds = payments.subtract(refunds);
+            // Payments less refunds, counting OSCAR 19 correction-page payments (see BillingPaymentLedger).
+            BigDecimal reversedFunds = paymentLedger(bCh1).netPaid();
             int doReverse = reversedFunds.compareTo(new BigDecimal("0.00"));
 
             if (doReverse < 0) {
@@ -494,11 +497,8 @@ public class BillingCorrectionService {
         } else if (statusChangedToSettled && !nowMohPayProgram) {
             // Invoice just settled for a 3rd-party invoice → any outstanding
             // amount is now paid in full.
-            List<BillingONPayment> paymentRecords = bPaymentDao.find3rdPartyPayRecordsByBill(bCh1);
-            BigDecimal totalOwing = bCh1.getTotal();
-            BigDecimal totalPaid = BillingONPaymentDao.calculatePaymentTotal(paymentRecords);
-            BigDecimal totalRefund = BillingONPaymentDao.calculateRefundTotal(paymentRecords);
-            BigDecimal amtOutstanding = totalOwing.subtract(totalPaid).add(totalRefund);
+            // Payments less refunds, counting OSCAR 19 correction-page payments (see BillingPaymentLedger).
+            BigDecimal amtOutstanding = bCh1.getTotal().subtract(paymentLedger(bCh1).netPaid());
             int doSettlePayment = amtOutstanding.compareTo(new BigDecimal("0.00"));
 
             if (doSettlePayment < 0) {
@@ -517,6 +517,11 @@ public class BillingCorrectionService {
         }
 
         return true;
+    }
+
+    /** The invoice's payments, read as {@link BillingPaymentLedger} reads them. */
+    private BillingPaymentLedger paymentLedger(BillingONCHeader1 bCh1) {
+        return BillingPaymentLedger.of(bCh1, bPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(bCh1.getId()));
     }
 
     private void recordMinistrySettlement(BillingONCHeader1 bill, String providerNo) {
@@ -545,10 +550,42 @@ public class BillingCorrectionService {
                 bill.getPaid().toPlainString(), payment.getPaymentDate(), '1');
     }
 
+    /**
+     * Records a payment or refund on the invoice, then brings the invoice's running-total
+     * extension rows up to date.
+     *
+     * <p>The invoice's account values are its {@linkplain BillingONExtDao#ACCOUNT_KEYS account
+     * key} rows: {@code payment} holds the paid total (the header's {@code paid}),
+     * {@code refund} the refunds, {@code payMethod} the last method and {@code payDate} the date
+     * of the last payment or refund, which Billing History shows as the settle date.
+     * {@code setExtItem} updates the invoice-level row, adding one beside the rows linked to the
+     * creation payment the first time, as the payments window's
+     * {@code BillingThirdPartyService.updateKeyValue} does; reprint, the
+     * payments window, payment deletion and Billing History read that row back.</p>
+     */
     private void createPaymentAndMergeHeader(BillingONCHeader1 bCh1, Locale locale, String payType,
             BigDecimal paidAmt, String payMethod, String providerNo) {
+        // Read before createPayment moves the header's paid (see BillingOnRefundTotalResolver).
+        BigDecimal refundsBefore = BillingONPayment.REFUND.equals(payType)
+                ? BillingOnRefundTotalResolver.resolve(bCh1.getId(), bCh1, billExtDao, bPaymentDao)
+                : null;
         bPaymentDao.createPayment(bCh1, locale, payType, paidAmt, payMethod, providerNo);
         bCh1Dao.merge(bCh1);
+
+        Date now = new Date();
+        billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_PAYMENT,
+                bCh1.getPaid().toPlainString(), now, '1');
+        billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_PAY_DATE,
+                DateUtils.formatDateTime(now, locale), now, '1');
+        if (refundsBefore != null) {
+            BigDecimal refunds = refundsBefore.add(paidAmt);
+            billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_REFUND,
+                    refunds.toPlainString(), now, '1');
+        }
+        if (payMethod != null && !payMethod.isBlank()) {
+            billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_PAY_METHOD,
+                    payMethod, now, '1');
+        }
     }
 
     /**
@@ -578,6 +615,9 @@ public class BillingCorrectionService {
 
         // Build the current state from the form post.
         List<BillingONItem> bItemsCurrent = new ArrayList<BillingONItem>();
+        // Posted items whose amount was left blank and priced here from the fee schedule for the
+        // posted unit count: their fee is already the line total for the new units.
+        Set<BillingONItem> pricedFromSchedule = Collections.newSetFromMap(new IdentityHashMap<>());
         for (int i = 0; i < BillingOnConstants.FIELD_MAX_SERVICE_NUM; i++) {
             String serviceCodeId = request.getParameter("servicecode" + i);
             if ((serviceCodeId != null) && (serviceCodeId.length() > 0)) {
@@ -597,6 +637,7 @@ public class BillingCorrectionService {
                 BigDecimal unitAmt = new BigDecimal(unit);
 
                 String fee = request.getParameter("billingamount" + i);
+                boolean pricedHere = false;
                 if (fee == null || fee.isEmpty() || fee.trim().isEmpty()) {
                     BillingService bService = billingServiceDao.searchBillingCode(serviceCodeId, "ON", serviceDate);
                     if (bService == null) {
@@ -610,6 +651,7 @@ public class BillingCorrectionService {
                             BigDecimal feeAmt = new BigDecimal(fee);
                             feeAmt = feeAmt.multiply(unitAmt).setScale(2, RoundingMode.HALF_UP);
                             fee = feeAmt.toPlainString();
+                            pricedHere = true;
                         }
                     }
                 }
@@ -625,6 +667,9 @@ public class BillingCorrectionService {
                 bItem.setTranscId(bCh1.getTranscId());
                 bItem.setRecId(BillingOnConstants.ITEM_REORDIDENTIFICATION);
                 bItemsCurrent.add(bItem);
+                if (pricedHere) {
+                    pricedFromSchedule.add(bItem);
+                }
             }
         }
 
@@ -656,11 +701,9 @@ public class BillingCorrectionService {
                     billRepoDao.createBillingONItemEntry(bItemExisting, request.getLocale());
                 }
 
-                if (!BillingONItem.DEFUNCT_FEE.equals(fee) && !bItemExisting.getServiceCount().equals(unit)) {
-                    BigDecimal feeAmt = new BigDecimal(fee);
-                    BigDecimal unitAmt = new BigDecimal(unit);
-                    feeAmt = feeAmt.multiply(unitAmt).setScale(2, RoundingMode.HALF_UP);
-                    fee = feeAmt.toPlainString();
+                if (!BillingONItem.DEFUNCT_FEE.equals(fee) && !pricedFromSchedule.contains(bItemCurrent)
+                        && !bItemExisting.getServiceCount().equals(unit)) {
+                    fee = lineTotalForChangedUnits(bItemExisting.getFee(), bItemExisting.getServiceCount(), fee, unit);
                 }
 
                 bItemExisting.setServiceCount(unit);
@@ -683,6 +726,45 @@ public class BillingCorrectionService {
                 bItemExisting.markDeleted();
             }
         }
+    }
+
+    /**
+     * The fee (line total) to store for an existing item whose unit count a correction changed.
+     *
+     * <p>A billing item's fee is its line total, the unit fee times the units, and the correction
+     * page shows and posts back that stored total. When the posted amount is still the stored
+     * total, the operator changed only the units: the unit fee is the stored total divided by the
+     * stored units, and the new total is that times the new units (2 → 3 units of a $10.00 code:
+     * $20.00 → $30.00). Multiplying the posted total by the new units instead would claim $60.00.
+     * When the operator also typed a different amount, the typed amount is the new line total, as
+     * the column shows totals, and is kept as typed. So is the posted amount when the stored one
+     * cannot be divided by its units (not a number, or no units).</p>
+     *
+     * @param storedFee   the item's stored fee (line total)
+     * @param storedUnits the item's stored unit count
+     * @param postedFee   the amount posted for the item
+     * @param newUnits    the posted unit count, digits only
+     * @return the line total to store
+     */
+    static String lineTotalForChangedUnits(String storedFee, String storedUnits, String postedFee, String newUnits) {
+        if (storedFee == null || postedFee == null || storedUnits == null) {
+            return postedFee;
+        }
+        BigDecimal stored;
+        BigDecimal posted;
+        BigDecimal oldUnits;
+        try {
+            stored = new BigDecimal(storedFee.trim());
+            posted = new BigDecimal(postedFee.trim());
+            oldUnits = new BigDecimal(storedUnits.trim());
+        } catch (NumberFormatException e) {
+            return postedFee;
+        }
+        if (posted.compareTo(stored) != 0 || oldUnits.signum() <= 0) {
+            return postedFee;
+        }
+        BigDecimal unitFee = stored.divide(oldUnits, MathContext.DECIMAL64);
+        return unitFee.multiply(new BigDecimal(newUnits)).setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
     /**

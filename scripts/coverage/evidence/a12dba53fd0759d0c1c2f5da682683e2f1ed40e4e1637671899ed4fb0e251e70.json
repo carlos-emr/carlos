@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f500de4f33669420a782ad5ea717c98546221ec1",
+  "comparisonSha256": "99f4f0273b579d8fdfd932470bf2a811c0091d08f0b2055af5d0211dc9e1d49a",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "a2c4e88df14f23916642689f5f54d6fdde6b0aad",
+  "baselineSourceTree": "f500de4f33669420a782ad5ea717c98546221ec1",
+  "baselineReportSha256": "8e1a3ee8b4b0a98baa68b89f28f91621a91babc9498e0b7548f917cd027db42a",
+  "baselineLane": "Focused run, not a complete release lane: the 29 Java sources whose floors the freshness check reported missing or bound to other blobs on PR #7019 after it merged release/2026.08 at 95a9d916 (the sources #7031 changed on the release branch, and those of the Teleplan send-once, prevention report and claim submission changes made in review). Measured on commit a2c4e88df1, whose src/main/java tree is that of 69593a80 and 25287912, run locally and not in CI. Production and test classes were compiled from 69593a80's tree after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming the 131 test classes that name one of the 29 sources (H2; Ubuntu OpenJDK 25.0.5.1 and Maven 3.9.11 on Ubuntu 24.04): 2,407 cases in the Surefire reports, no failures or errors, 55 skipped (the MariaDB-only LegacyBcTeleplanExportMariaDbIntegrationTest, BillingOnSiteVisibilityIntegrationTest, CdsExportLaboratoryReadMariaDbIntegrationTest and CdsExportLaboratoryWindowMariaDbIntegrationTest). Two more runs appended to the same JaCoCo data from the same production classes, recorded in baselineAdditionalTestRuns: the 31 test classes that reach the sources only through an interface or a factory (Hl7TextInfoDao, BillingONPaymentDao, PreventionReportFactory and others), and the three test classes changed by test-only commit a2c4e88df1. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base the 29 sources have 775 changed executable lines, and the combined run executed 735 of them. Every line PR #7019 wrote in them was executed, with every branch; the 40 lines not executed were all written by earlier merged release-branch commits (#7031's OHIP billing fixes, the OHIP provisional-ownership rollback, and ExcellerisON and CDS export code, much of it native MariaDB reads). Only these 29 sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 2407,
+    "skipped": 55,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "f3ce64480b3bc15719802f14ddb330cb390fd7bc406f1988b893161095479b2d",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "69593a807a215a4b4decfca5fa84a5f0a0613f1d",
+  "baselineAdditionalTestRuns": [
+    {
+      "lane": "java-interface-and-factory-tests",
+      "commit": "69593a807a215a4b4decfca5fa84a5f0a0613f1d",
+      "tests": 627,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 8,
+      "reportsSha256": "4e6be787a3958f1ce45b65b477c95cb96ae6eae0057b89b250f4dc47b181577e"
+    },
+    {
+      "lane": "java-added-tests",
+      "commit": "a2c4e88df14f23916642689f5f54d6fdde6b0aad",
+      "tests": 78,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "reportsSha256": "e219beeea9f4445d7b919d0bd835107c3c407a2962ded81af05e1576a34bac8f"
+    }
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/DocumentUploadServlet.java": {
+      "lines": 92.20779220779221,
+      "instructions": 94.55128205128206,
+      "branches": 86.11111111111111,
+      "sourceBlob": "3b4110bd9c6e03f8fdf3527a6d744d3af56be79d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/dao/BillActivityDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0a22f7438eab4d1ab4220ccec7517da0a1d6b817"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/dao/BillActivityDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "63cbd020fefb733400149491b26bab734af633b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/TeleplanUnconfirmedSendDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cc7b3e90ebc864a8cf4ae2b9945f00372fb773c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ManageTeleplan2Action.java": {
+      "lines": 91.66666666666667,
+      "instructions": 93.058568329718,
+      "branches": 100.0,
+      "sourceBlob": "5c6d7b473211d1ad810d5be2273cf28f928e99fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchSendService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3126a8f18a3335a6794e47bb0b1debbda038805c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingClaimSubmissionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4cb33422cf14edd8c35f8223731a330d5778dfde"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionRecordService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9625ea687bcdaf8cbcdcfbf45579f17e9343c465"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 84.61538461538461,
+      "sourceBlob": "fcf3f2684cddf2c01b27301b24f96781801236a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnCorrectionPersister.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "1e7d8385a545ed9e403dd146b9817a0e976a477d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnLookupService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f6bef9d2485a8a831c8043aec1745c1320989ab4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/FeeScheduleImportService.java": {
+      "lines": 90.625,
+      "instructions": 84.07643312101911,
+      "branches": 77.77777777777777,
+      "sourceBlob": "8452d22f417f63e2b188e44b0a66d4fb5a8b568d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java": {
+      "lines": 90.3225806451613,
+      "instructions": 89.73509933774834,
+      "branches": 95.83333333333333,
+      "sourceBlob": "34e12b87f76c8eefe4f04216c3afa77b83f863c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/AddThirdPartyPayment2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e931b297a7ccfc7a092320e8c329e5d1315e5e59"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteNoAppt2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "34149316e91169258db209b6fd76a0ec1a54c6ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithBillNo2Action.java": {
+      "lines": 89.28571428571429,
+      "instructions": 91.08910891089108,
+      "branches": 85.71428571428571,
+      "sourceBlob": "f94d32c1492d4ebf2f28572e57860e15deea53c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithoutNo2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2be8ea95c18aac32f457bcd0a6f3414f5e401c0e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPayments2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 88.88888888888889,
+      "sourceBlob": "93b79c5451fb15540e7f64942d2ac52b8fb031f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnSave2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "84152533c4f57ee9fbfe1be36de50cc1a4e53f4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONCHeader1Dao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ab5b763d7410a77ef24bd7494c0d028d25d9e519"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONCHeader1DaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aae02377dc7af33585bff63e8ff3270f56076614"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONPaymentDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "c8c0ba3c1358b65034d37ec6bd4cce56a9f36581"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java": {
+      "lines": 74.4186046511628,
+      "instructions": 78.32167832167832,
+      "branches": 90.74074074074075,
+      "sourceBlob": "e868def558dff99c9f8ef730d1839f983b8f9ff1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/BillingONPayment.java": {
+      "lines": 100.0,
+      "instructions": 77.77777777777777,
+      "branches": 50.0,
+      "sourceBlob": "eec0cab577eb6ebdd723c7d594cc833b43f98384"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/PreventionReport2Action.java": {
+      "lines": 88.46153846153847,
+      "instructions": 96.3302752293578,
+      "branches": 78.57142857142857,
+      "sourceBlob": "6008c33f4f2c30b8eddb6b8ee348bfb3dc42ffad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dd452017f7bad905ad309fc2eba5433ac56512c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/MammogramReport.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4cd34759600e91c3085acb51bb03d47857f2c97e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PapReport.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6975cc0095199a1798a3806f1b80a2926538d32e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c7dca7c3be8b23cded62a05cab08e92cf4304d16"
+    }
+  }
+}

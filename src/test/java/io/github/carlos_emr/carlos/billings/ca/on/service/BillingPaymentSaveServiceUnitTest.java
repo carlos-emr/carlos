@@ -344,6 +344,46 @@ class BillingPaymentSaveServiceUnitTest extends CarlosUnitTestBase {
         verify(thirdPartyService).add3rdBillExt("101", "7", BillingONExtDao.KEY_REFUND, "15.00");
     }
 
+    @Test
+    void shouldCarryForwardEveryOscar19Refund_whenInvoiceHasOnlyLinkedRefundRows() {
+        // OSCAR 19 correction page: 100 paid, then refunds of 5 and 15, each on its own
+        // zero-total payment with a linked refund row. Header paid 80.00, no invoice-level row.
+        BillingONCHeader1 ch1 = headerWithPaidAndDemo(new BigDecimal("80.00"), 7);
+        when(bCh1Dao.findForUpdate(101)).thenReturn(ch1);
+        when(bPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(101)).thenReturn(List.of(
+                oscar19Payment(1, BillingONExtDao.KEY_PAYMENT, "100.00"),
+                oscar19Payment(2, BillingONExtDao.KEY_REFUND, "5.00"),
+                oscar19Payment(3, BillingONExtDao.KEY_REFUND, "15.00")));
+        // The newest linked row: the last refund alone.
+        when(bExtDao.getAccountVal(101, BillingONExtDao.KEY_REFUND)).thenReturn(new BigDecimal("15.00"));
+        when(thirdPartyService.keyExists("101", BillingONExtDao.KEY_REFUND)).thenReturn(true);
+
+        BillingPaymentSaveService.Command cmd = new BillingPaymentSaveService.Command(
+                101, new Date(), "999998", 1, "1",
+                BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("10.00"), BigDecimal.ZERO,
+                null, List.of());
+
+        svc.saveThirdPartyPayment(cmd);
+
+        assertThat(ch1.getPaid()).isEqualByComparingTo("70.00");
+        verify(thirdPartyService).updateKeyValue("101", BillingONExtDao.KEY_REFUND, "30.00");
+    }
+
+    private static BillingONPayment oscar19Payment(int id, String key, String value) {
+        BillingONPayment row = new BillingONPayment();
+        row.setId(id);
+        row.setBillingNo(101);
+        io.github.carlos_emr.carlos.commn.model.BillingONExt linked =
+                new io.github.carlos_emr.carlos.commn.model.BillingONExt();
+        linked.setId(500 + id);
+        linked.setBillingNo(101);
+        linked.setPaymentId(id);
+        linked.setKeyVal(key);
+        linked.setValue(value);
+        row.getBillingONExtItems().add(linked);
+        return row;
+    }
+
     private static BillingONCHeader1 headerWithPaidAndDemo(BigDecimal paid, int demoNo) {
         BillingONCHeader1 h = new BillingONCHeader1();
         try {

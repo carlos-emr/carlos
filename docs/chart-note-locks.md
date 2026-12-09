@@ -14,6 +14,8 @@ The prompts are the ones OSCAR 19 shows.
 | The chart would open on a note another provider is editing | "Another user is currently editing this note.  Please try again later.", once, and the chart opens on a new note instead. Text restored from an unsaved draft is carried into that new note. Nothing else of the locked note is: its issues are not ticked, and saving the new note assigns none of them. |
 | The same, and the provider already has that new note open in another browser | The message above, then the "continue?" question of the next row. Continuing moves the new note to this browser. |
 | The same provider has the note open in another window or browser | "You have started to edit this note in another window. Do you wish to continue?" Continuing moves the note to this window. |
+| Edit on another note while the open note has unsaved text | One question, whether to save the open note. Saving it closes it and opens the other note; the "another window" question is not asked, because the lock it would find is the one this click took (#6916). Keeping the open note, or a save that fails, gives that lock back. |
+| The same, when the other note's lock was handed to another provider while the open note was being saved | The open note is saved and closed, then "This note is being edited by another user.  Try again later". The other note does not open for editing. If the lock was only released meanwhile, the note opens without a question. |
 | The other editor is gone (closed laptop, crashed browser, lost connection) | After the lease (five minutes by default) the note opens normally, with no prompt, for whoever asks next. |
 | A window whose note was moved or taken over saves, or saves a draft | The save is refused and the page says the note is being edited in another window. The text stays on screen, and the last draft stored before the takeover is kept. |
 | A new note | Never blocked by anyone else's new note. |
@@ -64,6 +66,96 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   `UPDATE`s that name the provider and session the row was read with, like `claimIdle`. A
   write of the whole row from a copy read earlier would take the note back from someone it was
   handed to in between.
+- **The row decides, not the session's copy of it.** The session keeps a copy of the patient's
+  lock to know which row to read. "Continue in this window" moves the lock in one request while
+  the chart opens the note in another, so the copy stored last can still name the window the lock
+  came from. A save checks the row: when the row names this session the save goes ahead and the
+  copy is replaced by the row; when it names another session the save is refused.
+- **An editor opens on a lock the server has confirmed.** Edit on another note takes that note's
+  lock at once, but when the open note must be saved first the editor opens only after the save,
+  and a lease can run out in between (the save question waits for an answer). The page then reads
+  the note again and asks `renewNoteLock`, which answers 204 only for a lock this session holds,
+  once that read is over and just before it opens the editor: asked before the read, the lock
+  could still be moved to another window of the same login while the note is read. "Continue in
+  this window" opens the editor only after the move (`updateNoteLock`), the read and the same
+  check. A lock that is not confirmed is asked about as a first click asks: a free lock is taken,
+  another user's is refused, and another window's is the "continue?" question, which is not
+  offered a second time after a move. A lock this window still holds is never asked about again.
+  Three things stop that check from opening the editor on its first answer. A release of the note
+  answered while the check was on its way (one an Edit stopped waiting for, below) may have reached
+  the server after the check and removed the lock, so the lock is checked again. A chart drawn again
+  meanwhile (a filter) may no longer show the note, so nothing opens and the lock is given back. A
+  check that gets no answer (the request failed) does not count as a lost lock, which would ask the
+  "another window" question about this window's own lock: "This note could not be opened for
+  editing.  Try again." is shown, as when the first question about the lock gets no answer, and the
+  lock is given back so the next Edit finds it free.
+  A lock can still be lost after the editor opens (another window's "continue?", a lease that
+  runs out, or a late release sent by another window of the same login, which this page does not
+  see and the server cannot tell from this window's); the editor's next save or draft save then
+  says so, as in OSCAR 19, and nothing is overwritten. One case goes unseen: when another window
+  of the same login takes the note's lock again after this window lost it, the lock names this
+  login once more, and the server, which cannot tell the two windows apart, accepts this
+  window's next save or draft save. The two windows then save over each other's text, and the
+  last save is kept.
+- **An Edit waits for a release of its note's lock, for ten seconds at most.** Closing a note, or
+  giving up an Edit, sends a release of its lock without waiting for it. An Edit of that same note
+  from the same window waits for the answer before it asks for the lock: asked first, the server
+  could still report the lock as this window's, and the release arriving afterwards would take it
+  from the new editor, whose save would then be refused. The wait ends after ten seconds even
+  without an answer. If the release has not reached the server by then, the server still has the
+  lock as this login's, which it cannot tell from another window's, so the Edit asks the OSCAR 19
+  "another window" question; continuing opens the editor. If the release has reached the server and
+  only its answer is late, the lock is free and the Edit takes it without a question. A release
+  answered later can still take the lock from that editor. When it
+  is, and an editor in that window is open on the note, the page asks
+  `renewNoteLock` and, when the lock is not this window's, takes it again if it is free
+  (`isNoteEdited`); if another user has it by then, the editor's next save says the lock was lost.
+  Until that release is answered, the note's lock is settling (`noteLockSettling`): a save sent
+  then could reach the server after the release removed the lock and before the page took it back,
+  be refused as a lost lock, and stop the editor saving although the lock is its own again. So
+  Save, Sign & Save and the save on a note switch wait, with their controls showing the save, and
+  autosave skips its turns. They also wait while the lock is being checked again. A release still
+  unanswered a minute after the Edit stopped waiting is not waited for any longer: the page checks
+  the lock itself (`checkNoteLockAgain`), takes it back if it is free, and then the saves go.
+  Such a release can still reach the server later and remove the lock. So Save and the note-switch
+  save, which the page sends in the background, are not reported at once when refused as a lost
+  lock while a release of their note is late, or after being sent while one was: the page checks
+  the lock again, takes it back if it is free, and sends the save once more
+  (`retryNoteSaveAfterLockCheck`). Nothing was saved by the refused request, and the editor's
+  controls show the save until the second answer. A second refusal is the lock lost, as in OSCAR
+  19, and so is a first one whose check is not answered within a minute; the text stays in the
+  editor. A draft save refused the same way is sent again on the next turn, once, after the check;
+  the draft remembers that it was sent again, so its own refusal is the lock lost even when the
+  release was answered meanwhile. Sign & Save waits for the lock to settle like the others, but it
+  submits the whole page and is not sent again: if a release still on its way after the minute
+  removes the lock between the page's check and that submission, the server refuses it as it
+  refuses any save of a lock lost while editing: nothing is saved or signed, and the page it returns
+  shows the lock-lost message with the typed text to copy (`rejectedFullFormSave`,
+  `closeWithError.jsp`). That needs a release unanswered for over seventy seconds that then reaches
+  the server in that gap.
+  The question whether this window holds the lock (`confirmNoteLockHeld`), asked before an editor
+  opens and when the lock is checked again, is given up after twenty seconds without an answer: an
+  Edit then says the note could not be opened for editing.
+  A waiting Edit does not go on when something newer was started in the chart meanwhile (an Edit
+  of another note, New Note), since going on would close that newer editor. The Node cases in
+  `scripts/echart-note-switch-lock.test.js` cover:
+  - a release answered in time;
+  - one answered after the wait (the editor holds the lock again);
+  - one after which another user took the lock;
+  - the newer chart action;
+  - saves held while the lock settles, and the page's own check after a minute;
+  - a refused save checked and sent once more, or given up on after a minute;
+  - a check asked for while another runs;
+  - a release answered while the lock is confirmed before the editor opens, a chart drawn again
+    then, and a confirmation that gets no answer or none within twenty seconds.
+
+  `echart-note-save-signed-out` and `echart-autosave-status` cover the same for Save, the
+  note-switch save and autosave (a draft sent again and refused once more is the lock lost, the
+  release answered in between or not), and, for Sign & Save, that it waits for the lock to settle
+  before it is submitted. `echart-note-switch-unsaved` runs this against the
+  server. Step 6 presses Save during a late release and expects the save to go only once the lock
+  has been taken back. Step 7 holds the release for over a minute, lets it reach the server just
+  before the save, and expects the refused save to be sent once more and stored.
 - **New notes.** A note that has not been saved has no id, so each provider writing one holds a
   lock on note id 0 of the patient. Those rows are looked up per provider
   (`findNewNoteLocks`): the session's own row, else one another session of the same provider

@@ -812,8 +812,11 @@ public class Contact2Action extends ActionSupport {
             if (!demographicContactId.isEmpty()) {
                 demographicContact = demographicContactDao.find(Integer.parseInt(demographicContactId));
                 contactType = demographicContact.getType();
-                ec = demographicContact.getEc();
-                sdm = demographicContact.getSdm();
+                // Stored flags are "true" or "" (unset). linkContactToDemographic treats any
+                // non-null value as ticked, so pass the stored flag on only when it is "true":
+                // editing a contact's details made every one of them an SDM and EC (#6919).
+                ec = "true".equals(demographicContact.getEc()) ? "true" : null;
+                sdm = "true".equals(demographicContact.getSdm()) ? "true" : null;
                 consentToContact = demographicContact.getConsentToContact();
                 active = demographicContact.isActive();
             } else {

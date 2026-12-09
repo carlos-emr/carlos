@@ -92,4 +92,21 @@ public class BillActivityDaoImpl extends AbstractDaoImpl<BillActivity> implement
 
         return results;
     }
+
+    @Override
+    public List<Integer> findSameExportClaimFileIds(BillActivity batch) {
+        String filename = batch.getOhipFilename();
+        Date written = batch.getUpdateDateTime();
+        if (batch.getId() == null || filename == null || filename.isBlank() || written == null) {
+            return List.of();
+        }
+        return entityManager.createQuery("SELECT b.id FROM BillActivity b WHERE b.ohipFilename = ?1 AND b.id <> ?2 "
+                        + "AND b.status <> 'D' AND b.updateDateTime >= ?3 AND b.updateDateTime <= ?4 ORDER BY b.id",
+                        Integer.class)
+                .setParameter(1, filename)
+                .setParameter(2, batch.getId())
+                .setParameter(3, new Date(written.getTime() - SAME_EXPORT_WINDOW_MILLIS))
+                .setParameter(4, new Date(written.getTime() + SAME_EXPORT_WINDOW_MILLIS))
+                .getResultList();
+    }
 }

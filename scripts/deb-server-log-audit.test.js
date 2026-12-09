@@ -66,6 +66,19 @@ test('should reduce an ERROR event to logger, location, first non-filter CARLOS 
   assert.match(r.out, /^FAIL server log audit: 1 unexplained signature\(s\), 0 known, 1 event\(s\)/m);
 });
 
+test('should take the frame from a LogSafe.exceptionTrace line, which has no parentheses', (t) => {
+  // LogSafe.exceptionTrace prints "  at pkg.Class.method:N"; the matcher once required "(", so every
+  // LogSafe-logged event lost its @Frame and frame-pinned baseline entries explained nothing.
+  const r = audit(t, [
+    '2026-12-08 04:40:11,612 ERROR mailbox.Upload2Action (Upload2Action.java:371) - Delete failed:',
+    'io.github.carlos_emr.carlos.utility.FileValidationException',
+    '  at io.github.carlos_emr.carlos.utility.PathValidationUtils.validateStrictFileName:412',
+    '  at io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action.deleteUpload:371',
+  ], { baseline: fs.readFileSync(BASELINE, 'utf8') });
+  assert.match(r.out, /KNOWN +1 +ERROR mailbox\.Upload2Action \(Upload2Action\.java:371\) @PathValidationUtils\.validateStrictFileName :: io\.github\.carlos_emr\.carlos\.utility\.FileValidationException\n/);
+  assert.equal(r.status, 0, r.out);
+});
+
 test('only the exact synthetic renderer probe is baselined at the AP lookup log site', (t) => {
   const prefix = '2026-11-04 03:00:00,000 ERROR eform.efmformapconfig_005flookup_jsp (efmformapconfig_005flookup_jsp.java:353) - ';
   const message = 'AP config lookup requested an unconfigured key=';

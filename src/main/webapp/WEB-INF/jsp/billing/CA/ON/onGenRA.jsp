@@ -104,6 +104,29 @@
         does not reflect the file you just attempted to import.
     </div>
 </c:if>
+<%-- DocumentUploadServlet sets `raInboxCopyFailed=true` when an uploaded file was
+     stored for import but its copy for Ministry file management (ONEDT_INBOX)
+     could not be made. The import is unaffected, so this is a warning. --%>
+<c:if test="${raInboxCopyFailed}">
+    <div class="alert alert-warning" role="alert">
+        The uploaded file was stored for import, but it could not be copied to the
+        Ministry inbox folder used by MOH file management &#8212; see server log for
+        details. Copy it there yourself if you manage Ministry files in CARLOS.
+    </div>
+</c:if>
+<%-- DocumentUploadServlet sets `raInboxNameTaken=true` when an uploaded file was
+     stored for import but the Ministry inbox (ONEDT_INBOX) already holds a different
+     file under the same name. Nothing was written there: a copy under another name
+     would import this RA a second time from the MOH files page, and a copy over the
+     inbox file would destroy a Ministry file that may not have been imported yet. --%>
+<c:if test="${raInboxNameTaken}">
+    <div class="alert alert-warning" role="alert">
+        The uploaded file was stored for import, but it was not copied to the Ministry
+        inbox folder used by MOH file management, because that folder already holds a
+        different file with the same name. Do not replace that file: import it from the
+        MOH files page first if it has not been imported.
+    </div>
+</c:if>
 
 <div class="container-fluid card card-body bg-body-tertiary report-print-plain">
     <button class="btn btn-primary float-end d-print-none report-print-hide" type='button' name='print' value='Print'

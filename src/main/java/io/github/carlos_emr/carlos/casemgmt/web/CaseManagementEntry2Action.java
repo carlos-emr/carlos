@@ -2614,6 +2614,16 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
     }
 
+    /** Puts the row in place of a stale cached copy of it, unless a newer editor has replaced that copy. */
+    private static void replaceCachedNoteLockIfCurrent(HttpSession session, String key, CasemgmtNoteLock stale,
+                                                       CasemgmtNoteLock row) {
+        synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
+            if (session.getAttribute(key) == stale) {
+                session.setAttribute(key, row); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the database row of the lock this session holds, under its authenticated patient cache key
+            }
+        }
+    }
+
     /** Removes only the captured cache object if a newer editor has not replaced it. */
     private static void removeCachedNoteLockIfCurrent(HttpSession session, String key, CasemgmtNoteLock expected) {
         if (expected == null) return;
@@ -2682,9 +2692,19 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             long now = System.currentTimeMillis();
             if (cached != null && cached.getNoteId() != null && Math.max(0L, cached.getNoteId()) == selectedId) {
                 CasemgmtNoteLock stored = casemgmtNoteLockDao.find(cached.getId());
-                if (ownsNoteLock(cached, patient, selectedId, provider, sessionId)
-                        && ownsNoteLock(stored, patient, selectedId, provider, sessionId)
-                        && NoteLockLease.renew(casemgmtNoteLockDao, stored, now)) return stored;
+                // The row holds the lock; the cached copy only names it. "Continue in this window"
+                // moves the lock (updateNoteLock) while the chart opens the note (edit) in a second
+                // request. An edit that read the row just before the move can store its copy, which
+                // still names the window the lock came from, just after the move stored its own. The
+                // row is then this session's and the copy is stale: believe the row and correct the copy.
+                if (ownsNoteLock(stored, patient, selectedId, provider, sessionId)
+                        && NoteLockLease.renew(casemgmtNoteLockDao, stored, now)) {
+                    if (!ownsNoteLock(cached, patient, selectedId, provider, sessionId)) {
+                        replaceCachedNoteLockIfCurrent(request.getSession(), "casemgmtNoteLock" + patient,
+                                cached, stored);
+                    }
+                    return stored;
+                }
             } else {
                 // A separate program's editor has a separate form but shares the patient
                 // lock cache. Its own database lock remains usable by this same session.
@@ -2712,13 +2732,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     /**
      * Checks whether the current HTTP session holds a valid note lock for the given demographic.
-     * Performs two validations:
-     * <ol>
-     *   <li>The database lock's session ID matches the session-stored lock's session ID
-     *       (detects if another window/session has taken over the lock)</li>
-     *   <li>The current request's session ID matches the session-stored lock's session ID
-     *       (detects session ID staleness after rotation or migration)</li>
-     * </ol>
+     * The session-stored lock names the row; the row decides. The lock is held when that row still
+     * exists and names the current request's session, which fails when another window or session
+     * has taken the lock over and when this session's identifier has changed since. A stored copy
+     * that still names the window a "continue in this window" move took the lock from (see
+     * {@link #ownedNoteLock(String, long, boolean)}) is replaced by the row.
      *
      * @param demo String the demographic number to check lock ownership for
      * @return boolean true if this session owns the lock, false otherwise
@@ -2746,10 +2764,16 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             }
             CasemgmtNoteLock casemgmtNoteLock = casemgmtNoteLockDao.find(casemgmtNoteLockSession.getId());
             String currentSessionId = session.getId();
-            boolean held = casemgmtNoteLock != null
-                    && Objects.equals(casemgmtNoteLock.getSessionId(), casemgmtNoteLockSession.getSessionId())
-                    && Objects.equals(currentSessionId, casemgmtNoteLockSession.getSessionId());
-            return held ? casemgmtNoteLock : null;
+            // The stored row decides, not the session's copy of it: a "continue in this window" move
+            // leaves the copy naming the window the lock was taken from (release/2026.08, #7019).
+            if (casemgmtNoteLock == null || !Objects.equals(currentSessionId, casemgmtNoteLock.getSessionId())) {
+                return null;
+            }
+            if (!Objects.equals(currentSessionId, casemgmtNoteLockSession.getSessionId())) {
+                replaceCachedNoteLockIfCurrent(session, "casemgmtNoteLock" + demo, casemgmtNoteLockSession,
+                        casemgmtNoteLock);
+            }
+            return casemgmtNoteLock;
         } catch (Exception e) {
             logger.warn("Lock check failed unexpectedly ({})", e.getClass().getSimpleName());
             return null;
@@ -4041,13 +4065,18 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         boolean printPreventions = request.getParameter("printPreventions") != null && request.getParameter("printPreventions").equalsIgnoreCase("true");
         boolean printAllergies = request.getParameter("printAllergies") != null && request.getParameter("printAllergies").equalsIgnoreCase("true");
 
-        java.util.Set<String> projectedCategories = new java.util.HashSet<>();
-        if (printAllNotes || noteIds.length>0) projectedCategories.add("ClinicalNotes");
-        if (printCPP) projectedCategories.addAll(java.util.Set.of("PersonalHistory", "FamilyHistory", "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds"));
-        if (printRx) projectedCategories.add("MedicationsAndTreatments");
-        if (printLabs) projectedCategories.add("LaboratoryResults");
-        if (printPreventions) projectedCategories.add("Immunizations");
-        if (printAllergies) projectedCategories.add("AllergiesAndAdverseReactions");
+        // Each printed section's own read boundary comes before anything that reads that section, the CDS
+        // check included: its answer would otherwise tell a reader without it that imported data exists.
+        String unreadableSection = CaseManagementPrint.unreadablePrintedSection(
+                object -> securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, patient),
+                printRx, printLabs, printPreventions, printAllergies);
+        if (unreadableSection != null) {
+            sendPrintError(HttpServletResponse.SC_FORBIDDEN, "missing required sec object (" + unreadableSection + ")");
+            return NONE;
+        }
+
+        java.util.Set<String> projectedCategories = CaseManagementPrint.printedCdsCategories(printAllNotes, noteIds,
+                printCPP, printRx, printLabs, printPreventions, printAllergies);
         if (!projectedCategories.isEmpty()) {
             try {
                 SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class)

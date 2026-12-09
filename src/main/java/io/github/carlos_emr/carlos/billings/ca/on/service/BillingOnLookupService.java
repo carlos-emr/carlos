@@ -492,6 +492,29 @@ public class BillingOnLookupService {
 
      */
 
+    /**
+     * Locks appointment {@code apptNo}'s row ({@code SELECT ... FOR UPDATE}) until the caller's
+     * transaction ends, and loads its current version into that transaction.
+     *
+     * <p>The bill save takes this lock before it inserts a claim for the appointment, and the
+     * schedule unbill takes it before it reads the appointment's claims. The two therefore run
+     * one after the other: an unbill either sees the claim a save committed (and refuses or
+     * deletes it with the rest), or finishes before that save inserts it. Without the lock an
+     * unbill could miss a claim being saved and reopen an appointment that was just billed,
+     * which lets it be billed a second time. Take it before any claim-header lock, as both
+     * callers do, so the two never wait on each other in opposite order.</p>
+     *
+     * @param apptNo the appointment number
+     * @throws NumberFormatException if {@code apptNo} is not a number
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction
+     *         is active (a lock outside one would be released at once)
+     */
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockAppointment(String apptNo) {
+        appointmentDao.findForUpdate(Integer.valueOf(apptNo));
+    }
+
     @org.springframework.transaction.annotation.Transactional
     public boolean updateApptStatus(String apptNo, String status, String userNo) {
         // Method-level @Transactional overrides the class-level
