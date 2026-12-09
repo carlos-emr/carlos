@@ -114,6 +114,22 @@
         };
     }
 
+    // How many releases of each note's lock sent from here have been answered, by note id. A release answered while
+    // an Edit of the note waits for the server to confirm its lock (editNote) may have reached the server after that
+    // confirmation and removed the lock, so the Edit compares this count from before it asked with the count when the
+    // answer comes, and asks again when it changed.
+    var noteLockReleaseAnswers = {};
+
+    // Counts an answered release of note `nId`'s lock (removeLock).
+    function noteLockReleaseAnswered(nId) {
+        noteLockReleaseAnswers[nId] = noteLockReleasesAnswered(nId) + 1;
+    }
+
+    // How many releases of note `nId`'s lock sent from here have been answered.
+    function noteLockReleasesAnswered(nId) {
+        return Object.prototype.hasOwnProperty.call(noteLockReleaseAnswers, nId) ? noteLockReleaseAnswers[nId] : 0;
+    }
+
     // Runs `next` once every release of note `nId`'s lock sent from here has been answered, and says whether it
     // waits; when none is unanswered it returns false and `next` is not run.
     function whenNoteLockReleased(nId, next) {
@@ -2224,6 +2240,7 @@ function updateCPPNote() {
                 postBody: params,
                 onComplete: function () {
                     clearTimeout(givenUp);
+                    noteLockReleaseAnswered(String(nId));
                     answered();
                     if (lateAnswered) lateAnswered();
                 }
@@ -2245,8 +2262,9 @@ function updateCPPNote() {
             done();
             return;
         }
+        // An unanswered check (null) goes on as "not held": isNoteEdited takes the lock only if it is free.
         confirmNoteLockHeld(nId, function (held) {
-            if (held || !editorOpenOn("n" + nId)) {
+            if (held === true || !editorOpenOn("n" + nId)) {
                 done();
                 return;
             }
@@ -2293,10 +2311,11 @@ function updateCPPNote() {
 
     /**
      * Asks the server whether this window holds the lock on note {@code nId}, renewing it if so, and calls
-     * {@code done} with the answer. The lock row decides: renewNoteLock answers 204 only for a lock this
-     * session holds. A lock this window took when the user clicked Edit can be lost before the editor opens,
-     * while the note open before is saved or a question waits for an answer: an idle lock is handed to
-     * whoever asks for that note (docs/chart-note-locks.md).
+     * {@code done} with the answer: true when it does, false when it does not, and null when the question got no
+     * answer (the request failed, or something other than renewNoteLock answered it). The lock row decides:
+     * renewNoteLock answers 204 only for a lock this session holds, and 200 otherwise. A lock this window took when
+     * the user clicked Edit can be lost before the editor opens, while the note open before is saved or a question
+     * waits for an answer: an idle lock is handed to whoever asks for that note (docs/chart-note-locks.md).
      */
     function confirmNoteLockHeld(nId, done) {
         jQuery.ajax({
@@ -2304,7 +2323,8 @@ function updateCPPNote() {
             url: chartActionUrl("/CaseManagementEntry"),
             data: "method=renewNoteLock&demographicNo=" + demographicNo + "&noteId=" + nId,
             complete: function (xhr) {
-                done(!!xhr && xhr.status === 204);
+                var status = xhr ? xhr.status : 0;
+                done(status === 204 ? true : status === 200 ? false : null);
             }
         });
     }
@@ -2725,7 +2745,9 @@ function updateCPPNote() {
                     failed();
                     return;
                 }
-                openEditor(note.text);
+                // `current` goes with the text, so a caller that asks the server something more before it opens
+                // the editor can check again that the chart is still the one this read was made for.
+                openEditor(note.text, current);
             }
         });
     }
@@ -2931,7 +2953,7 @@ function updateCPPNote() {
             // rather than left to block other users until it goes idle.
             if (lockHeld === nId) noteLockKeptForRequest = nId;
             // Keep the current editor and its autosave intact until this note has been read.
-            fetchNote(nId, el, function (text) {
+            fetchNote(nId, el, function (text, stillCurrent) {
                 if (lockHeld !== nId) {
                     editNote(e, text, lockHeld, afterFailedMove);
                     return;
@@ -2941,17 +2963,44 @@ function updateCPPNote() {
                 // not always say whether it found the lock, so whether it is this window's is confirmed now, just
                 // before the editor opens. A newer request deals with the lock kept for this one (startEditRequest).
                 var readRequest = noteEditRequest;
-                confirmNoteLockHeld(nId, function (held) {
-                    if (readRequest !== noteEditRequest) return;
-                    if (held) {
-                        editNote(e, text, nId, afterFailedMove);
-                        return;
-                    }
-                    // No longer this window's lock: nothing is kept for this request, and the note, read as a
-                    // first click reads it, is asked about as a first click asks.
-                    if (noteLockKeptForRequest === nId) noteLockKeptForRequest = null;
-                    editNote(e, text, undefined, afterFailedMove);
-                });
+                var confirmThenOpen = function () {
+                    var releasesAnswered = noteLockReleasesAnswered(nId);
+                    confirmNoteLockHeld(nId, function (held) {
+                        if (readRequest !== noteEditRequest) return;
+                        // The chart can change while the server is asked without a newer request (a filter draws
+                        // it again, and this note may be gone from it): this Edit then opens nothing, and the lock
+                        // kept for it is given back unless an editor here is open on the note (endEditRequest).
+                        if (!stillCurrent()) {
+                            endEditRequest(readRequest);
+                            return;
+                        }
+                        // A release of this note's lock answered meanwhile (one this Edit stopped waiting for, in
+                        // removeLock) may have reached the server after the confirmation and removed the lock:
+                        // the lock is confirmed again before the editor opens.
+                        if (held === true && noteLockReleasesAnswered(nId) !== releasesAnswered) {
+                            confirmThenOpen();
+                            return;
+                        }
+                        if (held === true) {
+                            editNote(e, text, nId, afterFailedMove);
+                            return;
+                        }
+                        if (held === null) {
+                            // No answer: whether the lock is this window's is not known, and taken as lost it would
+                            // be asked about as another window's. Nothing opens, as when the first question about
+                            // the lock gets no answer, and the lock kept for this Edit is given back (a release
+                            // removes only this session's lock), so the next Edit finds it free.
+                            endEditRequest(readRequest);
+                            alert("This note could not be opened for editing.  Try again.");
+                            return;
+                        }
+                        // No longer this window's lock: nothing is kept for this request, and the note, read as a
+                        // first click reads it, is asked about as a first click asks.
+                        if (noteLockKeptForRequest === nId) noteLockKeptForRequest = null;
+                        editNote(e, text, undefined, afterFailedMove);
+                    });
+                };
+                confirmThenOpen();
             });
             return false;
         }

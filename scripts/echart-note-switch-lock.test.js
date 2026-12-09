@@ -103,9 +103,14 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
       },
     },
     deferNoteSaveUntilIssues: () => false,
-    // As the page's fetchNote: a request of its own, ended when the note cannot be read.
+    // As the page's fetchNote: a request of its own, ended when the note cannot be read. The text goes with whether
+    // the chart is still the one the read was made for: the request is the latest, the clicked Edit link is still in
+    // the chart, and the editor open when the read started is still the one open.
     fetchNote: (nId, el, openEditor) => {
       const attempt = context.startEditRequest(nId);
+      const previousEditor = context.$(context.caseNote);
+      const current = () => attempt === context.noteEditRequest && el.isConnected
+        && context.$(context.caseNote) === previousEditor;
       fetches.push(nId);
       if (fetchFails.includes(fetches.length)) {
         context.endEditRequest(attempt);
@@ -113,7 +118,7 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
         return;
       }
       whileReading(fetches.length, nId);
-      openEditor(`stored text of note ${nId}`);
+      openEditor(`stored text of note ${nId}`, current);
     },
     NoteisLocked: (nId) => {
       lockChecks.push(nId);
@@ -131,6 +136,7 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
       const answered = context.noteLockReleaseSent(nId);
       const answer = () => {
         delete locks[nId];
+        context.noteLockReleaseAnswered(nId);
         answered();
       };
       if (deferRelease) pendingReleases.push(answer);
@@ -158,7 +164,16 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
   vm.runInContext(`${slice('    function editNote(', '        //get rid of minimize and print buttons')}
         opened(nId);
     }`, context);
-  const clickEdit = () => context.editNote({ target: { id: 'edit42' } });
+  // Note 42's Edit link. A chart drawn again (a filter) replaces it: `redraw` takes it out of the page.
+  const link = { id: 'edit42', isConnected: true };
+  const clickEdit = () => context.editNote({ target: link });
+  const redraw = () => { link.isConnected = false; };
+  // A release of `nId`'s lock sent before the click, which the click stopped waiting for after ten seconds
+  // (removeLock), reaches the server, removes this session's lock there and is answered.
+  const lateReleaseAnswered = (nId) => {
+    delete locks[nId];
+    context.noteLockReleaseAnswered(nId);
+  };
   const finishSave = () => pendingSaves.shift()();
   const answerNext = () => answerAjax(pendingAjax.shift());
   const answerRelease = () => pendingReleases.shift()();
@@ -166,7 +181,8 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
   // Note (null).
   const requestElsewhere = (target) => context.startEditRequest(target);
   return { context, prompts, alerts, posts, opened, lockChecks, locks, elsewhere, fields, clickEdit, finishSave,
-    answerNext, pendingAjax, released, requestElsewhere, fetches, answerRelease, pendingReleases };
+    answerNext, pendingAjax, released, requestElsewhere, fetches, answerRelease, pendingReleases, redraw,
+    lateReleaseAnswered };
 }
 
 test('switching away from unsaved text asks once, saves, and opens the note without "another window"', () => {
@@ -800,6 +816,102 @@ test('a request for another note while the lock is confirmed after the read open
 
   assert.deepEqual(p.opened, []);
   assert.deepEqual(p.released, ['42']);
+});
+
+test('a release of the note answered while its lock is confirmed has the lock confirmed again before the editor opens', () => {
+  // The server answered the confirmation (held), then had a release of the note this Edit had stopped waiting for,
+  // which removed the lock; that release's answer reached the page before the confirmation's. Opened on the first
+  // answer, the editor would hold no lock and its save would be refused although nobody else took the note.
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  const confirmation = p.pendingAjax.shift();
+  assert.match(confirmation.data, /method=renewNoteLock/);
+  p.lateReleaseAnswered('42');
+  confirmation.complete({ status: 204 });
+
+  assert.deepEqual(p.opened, [], 'nothing opens on the confirmation the release may have overtaken');
+  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42',
+    'method=renewNoteLock&demographicNo=123&noteId=42'], 'the lock is confirmed again');
+  p.answerNext(); // not held: the release removed it
+
+  assert.deepEqual(p.lockChecks, ['42', '42'], 'the note is asked about as a first click asks, and the free lock taken');
+  assert.deepEqual(p.prompts, [UNSAVED], 'no "another window" question: the lock was free');
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.locks['42'], 'this window', 'the editor holds the lock, so its save is accepted');
+  assert.deepEqual(p.alerts, []);
+});
+
+test('a confirmation with no release answered meanwhile opens the editor without asking again', () => {
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  p.answerNext();
+
+  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42'], 'asked once');
+  assert.deepEqual(p.opened, ['42']);
+});
+
+test('a chart drawn again while the lock is confirmed opens nothing and gives the lock back', () => {
+  // A filter draws the chart again without a newer request, and the note may be gone from it: there is nothing to
+  // open the editor in, and a lock left held would show the note as being edited until it went idle.
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  p.redraw();
+  p.answerNext(); // held
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, ['42'], 'the lock kept for the Edit is given back');
+  assert.equal(p.context.noteLockKeptForRequest, null);
+  assert.equal(p.context.noteEditTarget, null, 'the Edit is over');
+  assert.deepEqual(p.alerts, [], 'the chart the user is looking at has nothing to say about it');
+});
+
+test('a chart drawn again while the lock is confirmed leaves the lock to a newer Edit of the same note', () => {
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  p.redraw();
+  p.requestElsewhere('42'); // a newer Edit of note 42, from the chart drawn again
+  p.answerNext();
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, [], 'the newer Edit is using the lock');
+});
+
+test('a confirmation that gets no answer opens nothing, says to try again and gives the lock back', () => {
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  p.pendingAjax.shift().complete({ status: 0 });
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.prompts, [UNSAVED], 'not asked about as another window\'s');
+  assert.deepEqual(p.alerts, ['This note could not be opened for editing.  Try again.']);
+  assert.deepEqual(p.released, ['42'], 'the lock this Edit took is given back, so the next Edit finds it free');
+  assert.equal(p.context.noteEditTarget, null, 'the Edit is over');
+});
+
+test('a confirmation that gets no answer after a move here does not say the note is open in another window', () => {
+  // The move succeeded, so the lock is this session's: taken as lost, the note would be asked about again, found
+  // as this login's, and refused as open in another window, with the lock left held.
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit();
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW]);
+  p.answerNext(); // the move
+  p.pendingAjax.shift().complete({ status: 503 });
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.alerts, ['This note could not be opened for editing.  Try again.']);
+  assert.deepEqual(p.lockChecks, ['42'], 'not asked about a second time');
+  assert.deepEqual(p.released, ['42'], 'the lock moved here is given back');
 });
 
 test('an Edit waiting for a release does not go on once something newer is started in the chart', () => {
