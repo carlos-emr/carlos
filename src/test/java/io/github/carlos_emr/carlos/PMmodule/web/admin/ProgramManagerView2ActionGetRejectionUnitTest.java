@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramQueueManager;
+import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -115,6 +116,13 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
 
     static Stream<String> writeMethods() {
         return ProgramManagerView2Action.POST_ONLY_METHODS.stream().sorted();
+    }
+
+    @Test
+    void shouldListTheSameWritesInTheFilter_forTheProgramViewRoute() {
+        // The contract test proves the filter's values are refused here; this proves none is missing.
+        assertThat(HttpMethodGuardFilter.MUTATOR_METHOD_VALUES_BY_ROUTE.get("/PMmodule/ProgramManagerView"))
+                .containsExactlyInAnyOrderElementsOf(ProgramManagerView2Action.POST_ONLY_METHODS);
     }
 
     @ParameterizedTest(name = "method={0} on GET and HEAD")

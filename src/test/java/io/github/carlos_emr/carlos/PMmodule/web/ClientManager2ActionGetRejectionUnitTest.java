@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientRestrictionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -132,6 +133,15 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
     void shouldListEveryWriteHere_forTheActionsOwnSet() {
         // SpringUtils is mocked by now, so the action's class may be initialized here.
         assertThat(WRITE_METHODS).containsExactlyInAnyOrderElementsOf(ClientManager2Action.POST_ONLY_METHODS);
+    }
+
+    @Test
+    void shouldListTheSameWritesInTheFilter_forTheClientManagerRoute() {
+        // The filter keeps its own copy of the list: referencing this action from the filter would
+        // initialize its static SpringUtils fields when the filter loads, before Spring is up. The
+        // contract test proves the filter's values are refused here; this proves none is missing.
+        assertThat(HttpMethodGuardFilter.MUTATOR_METHOD_VALUES_BY_ROUTE.get("/PMmodule/ClientManager"))
+                .containsExactlyInAnyOrderElementsOf(ClientManager2Action.POST_ONLY_METHODS);
     }
 
     @ParameterizedTest(name = "method={0} on GET and HEAD")
