@@ -377,7 +377,7 @@
     <link rel="stylesheet" type="text/css" media="all"
           href="${pageContext.servletContext.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <%-- The search buttons (referral, fee and diagnostic codes) and the time fields show only a Font
-         Awesome icon; without this stylesheet the buttons were blank (#6946). --%>
+         Awesome icon; without this stylesheet the buttons were blank (#6945). --%>
     <link rel="stylesheet" type="text/css" media="all"
           href="${pageContext.servletContext.contextPath}/css/fontawesome-all.min.css"/>
 
@@ -408,6 +408,12 @@
             font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
 
             line-height: 1 !important;
+        }
+
+        /* The rule above outranks Font Awesome's own (it is as specific and comes later), so without this
+           every icon is drawn in Helvetica, where it has no glyph: the search buttons were empty boxes (#6945). */
+        :root .fa-solid, :root .fas, :root .fa-regular, :root .far {
+            font-family: "Font Awesome 6 Free";
         }
 
         :root *:not(h1,h2,h3) {
@@ -1050,7 +1056,12 @@
                     dateFormat: 'H:i',
                     time_24hr: true,
                     allowInput: true,
-                    wrap: true
+                    wrap: true,
+                    // The picker fires change only 300 ms after the last click, and not when it closes, so a
+                    // Continue clicked sooner posted no time or the one before. Copy each time it sets (#6937).
+                    onValueUpdate: function (selectedDates, dateStr, instance) {
+                        copyShownServiceTime(instance.input);
+                    }
                 });
             });
 
@@ -1087,6 +1098,21 @@
                 document.getElementById(hourId).value = hour;
                 document.getElementById(minuteId).value = minute;
                 return hour + minute;
+            }
+
+            /*
+             * Copies the time a service time field shows into its own hidden fields, without the start/end warning.
+             * The picker calls this each time it sets a value and the form calls it for both fields as it is sent,
+             * so the bill carries the times the form shows whichever events fired. Returns "HHMM", or "".
+             */
+            function copyShownServiceTime(input) {
+                if (input && input.id === "serviceStartTime") {
+                    return copyServiceTime(input.value, "xml_starttime_hr", "xml_starttime_min");
+                }
+                if (input && input.id === "serviceEndTime") {
+                    return copyServiceTime(input.value, "xml_endtime_hr", "xml_endtime_min");
+                }
+                return "";
             }
 
             jQuery(document).on('change', "#serviceStartTime", function () {
@@ -1269,6 +1295,9 @@
                     jQuery(element).removeClass('is-invalid');
                 },
                 submitHandler: function (form) {
+                    // The times as shown, even if the picker's change event has not fired yet (#6937).
+                    copyShownServiceTime(document.getElementById("serviceStartTime"));
+                    copyShownServiceTime(document.getElementById("serviceEndTime"));
                     toggleWCB();
                     form.submit();
                 },
