@@ -84,12 +84,25 @@ public class ProEditColour2Action extends ActionSupport {
      * <li>colour - String hexadecimal colour code (e.g., "#FF5733")</li>
      * </ul>
      *
-     * @return String "success" if colour updated successfully, "error" if update failed,
-     *         or "eject" if no provider is logged in
+     * <p>
+     * Only a POST is accepted: any other method answers 405 with {@code Allow: POST} before the
+     * privilege check and before anything is stored. A request without a {@code colour} parameter
+     * answers "error" and stores nothing.
+     *
+     * @return String "success" if colour updated successfully, "error" if update failed or no
+     *         colour was sent, "eject" if no provider is logged in, or "none" after a 405
      * @throws Exception if colour update encounters an error
      */
     public String execute()
             throws Exception {
+        // Saving the display colour is a state change. The only caller (providerColourPicker.jsp)
+        // posts its form, and CSRFGuard does not validate GET, so any other method is refused.
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
@@ -99,6 +112,11 @@ public class ProEditColour2Action extends ActionSupport {
         String providerNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
         if (providerNo == null)
             return "eject";
+
+        // The form always sends the colour field; a request without it must not store a null value.
+        if (colour == null) {
+            return ERROR;
+        }
 
         ProviderColourUpdater colourUpdater = new ProviderColourUpdater(providerNo);
         if (colourUpdater.setColour(colour)) {

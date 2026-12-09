@@ -1,0 +1,50 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 2
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+
+    The pagination bar of one list on the transaction log (transactionLog.jsp). Included
+    statically after the page sets, in page scope: "pager", a DhdrPager whose links carry their
+    query strings, built and URL-encoded by the assembler; "pagerLabel", the bundle key naming
+    the list; and "logUrl", the log's address. Each address is encoded again for the attribute.
+
+    @since 2026-12-08
+--%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<nav aria-label="<fmt:message key='${pagerLabel}'/>">
+    <ul class="pagination pagination-sm flex-wrap mb-0">
+        <c:forEach var="link" items="${pager.links}">
+            <li class="page-item${link.active ? ' active' : ''}${link.disabled and not link.active ? ' disabled' : ''}">
+                <c:choose>
+                    <c:when test="${link.kind eq 'GAP'}"><span class="page-link">&hellip;</span></c:when>
+                    <c:when test="${link.active}"><span class="page-link" aria-current="page"><carlos:encode value="${link.label}"/></span></c:when>
+                    <c:when test="${link.disabled and link.kind eq 'PREVIOUS'}"><span class="page-link"><i class="fa-solid fa-angle-left" aria-hidden="true"></i><span class="visually-hidden"><fmt:message key="dhdr.audit.pager.previous"/></span></span></c:when>
+                    <c:when test="${link.disabled and link.kind eq 'NEXT'}"><span class="page-link"><i class="fa-solid fa-angle-right" aria-hidden="true"></i><span class="visually-hidden"><fmt:message key="dhdr.audit.pager.next"/></span></span></c:when>
+                    <c:when test="${link.kind eq 'PREVIOUS'}"><a class="page-link" href="${carlos:forHtmlAttribute(logUrl)}${carlos:forHtmlAttribute(link.query)}"><i class="fa-solid fa-angle-left" aria-hidden="true"></i><span class="visually-hidden"><fmt:message key="dhdr.audit.pager.previous"/></span></a></c:when>
+                    <c:when test="${link.kind eq 'NEXT'}"><a class="page-link" href="${carlos:forHtmlAttribute(logUrl)}${carlos:forHtmlAttribute(link.query)}"><i class="fa-solid fa-angle-right" aria-hidden="true"></i><span class="visually-hidden"><fmt:message key="dhdr.audit.pager.next"/></span></a></c:when>
+                    <c:otherwise><a class="page-link" href="${carlos:forHtmlAttribute(logUrl)}${carlos:forHtmlAttribute(link.query)}"><carlos:encode value="${link.label}"/></a></c:otherwise>
+                </c:choose>
+            </li>
+        </c:forEach>
+    </ul>
+</nav>

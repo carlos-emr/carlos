@@ -950,6 +950,34 @@ Properties oscarVariables = CarlosProperties.getInstance();
 </oscar:oscarPropertiesCheck>
 <!-- #Ontario ONE ID END -->
 
+<!-- #Ontario DHDR (issue #3983). The expression form of the privilege tag keeps the page's pinned
+     scriptlet count unchanged; it names the same role as the scriptlet form above. -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.config,_admin.dhdr.audit" rights="r" reverse="${false}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDhdr" aria-expanded="false" aria-controls="collapseDhdr">
+			<fmt:message key="dhdr.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseDhdr" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.config" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/settings"><fmt:message key="dhdr.admin.nav.settings"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.audit" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/consentReport"><fmt:message key="dhdr.admin.nav.consentReport"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/transactionLog"><fmt:message key="dhdr.admin.nav.transactionLog"/></a></li>
+				</security:oscarSec>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</security:oscarSec>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario DHDR END -->
+
 	</div> <!-- ACCORDION END -->
 	
 </div><!-- SIDE END -->
