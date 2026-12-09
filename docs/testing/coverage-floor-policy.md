@@ -1165,3 +1165,20 @@ changed lines, the multisite payment block, so its floor is zero without a
 review. The release coverage ratchet will report these four until tests reach
 those paths. This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/b3041567a4d39fe694f2f0897a81f5369ed6af5843494ae3f0642a889ae8966e.json)
+
+CodeRabbit then found that both selected chart prints read sections the
+reader may not read: medications and allergies printed without `_rx` or
+`_allergy`, and a preventions print without `_prevention` failed part-way
+through the PDF. `b1deaec550e` refuses such a section with 403 before the CDS
+legacy-projection check and before any PDF is built. Medications need `_rx`,
+labs `_lab`, preventions `_prevention` and allergies `_allergy`, the reads
+their chart panels need. One rule, `CaseManagementPrint.unreadablePrintedSection`,
+serves the encounter print and the REST record print. The three sources were
+measured at `b1deaec550e` in a focused run of 42 test classes: 1317 cases,
+with no failures, errors or skips. The run executed every changed line of
+`CaseManagementPrint` and `CaseManagementEntry2Action`, including each of the
+four refusals in both prints, and 43 of `RecordUxService`'s 50. The 7 it did
+not execute are still the left-hand summary checks in `getSummary`. The
+importer keeps the earlier floors and binds them to the new blobs. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/40055b45de7683708d48ef6bcc4d94bea1a9bf942c89cd6a507ec7781a04ec04.json)
