@@ -358,6 +358,15 @@ corrected by the upgrade.
   notes now also checks the imported history entries, which print among the notes when the
   history sections are not printed. A refused REST chart print is answered before the PDF
   starts and is no longer logged as a failed write.
+- Nurses see a patient's Family History, Other Meds, Risk Factors and Medical History in the
+  chart. As in OSCAR, these four sections have their own permissions, which the seeded roles
+  gave only to doctors and administrators. The database update `V1.0.59.71` grants read on them
+  to the nurse, RN, RPN and Nurse Manager roles. A role that already had its own setting for one
+  of these sections keeps that setting, and an administrator can remove the new grants under
+  Administration. A clinic imported from OSCAR 19 gets the same grants, and the import's review
+  lists each one it adds. A role that still lacks one of these permissions sees that box empty,
+  as in OSCAR 19. Before this release, such a role saw an error in each of those boxes every
+  time it opened a chart.
 - The Measurements popup fills the observation date with the clinic's day. From the late
   afternoon (16:00 in British Columbia, 19:00 in Ontario) it used to fill in tomorrow's date.
   [#6946](https://github.com/carlos-emr/carlos/issues/6946)

@@ -146,6 +146,46 @@ function insertedRows(sql, table, defaultColumns) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// A replay of the statements that change secRole (only what a grant needs: which roles exist)
+// ---------------------------------------------------------------------------------------------
+
+const ROLE_COLUMNS = ['role_no', 'role_name', 'description'];
+
+/**
+ * Applies to `roles` (a Map from the lower-cased role name to its stored spelling; role_name is
+ * unique and case-insensitive) every statement in `sql` that writes secRole, in order. Shapes
+ * understood: INSERT [IGNORE] INTO secRole [(cols)] VALUES ... and TRUNCATE [TABLE] secRole.
+ * Any other write throws, so a build that renames or removes roles is never silently misread.
+ */
+function applyRoleStatements(roles, sql, label) {
+  if (!/secRole/i.test(sql)) return;
+  const start = /(?:^|[;\n])[ \t]*(INSERT(?:[ \t]+IGNORE)?[ \t]+INTO|REPLACE[ \t]+INTO|DELETE[ \t]+FROM|UPDATE|TRUNCATE(?:[ \t]+TABLE)?)[ \t]+`?secRole`?(?![A-Za-z0-9_$])`?/gi;
+  let match;
+  while ((match = start.exec(sql))) {
+    const verb = match[1].replace(/\s+/g, ' ').toUpperCase();
+    const where = `${label}: ${verb} secRole`;
+    if (verb.startsWith('TRUNCATE')) { roles.clear(); continue; }
+    assert.ok(verb.startsWith('INSERT'), `${where} is not a statement shape the role replay understands; extend applyRoleStatements`);
+    let i = match.index + match[0].length;
+    while (sql[i] === ' ' || sql[i] === '\t') i += 1;
+    let columns = ROLE_COLUMNS;
+    if (sql[i] === '(') {
+      const close = sql.indexOf(')', i);
+      columns = sql.slice(i + 1, close).split(',').map((name) => name.trim().replace(/`/g, ''));
+      i = close + 1;
+    }
+    const values = /^\s*VALUES\s*/i.exec(sql.slice(i, i + 40));
+    assert.ok(values && columns.includes('role_name'), `${where}: expected VALUES with role_name`);
+    for (const row of readTuples(sql, i + values[0].length).rows) {
+      const name = row[columns.indexOf('role_name')];
+      if (/IGNORE/.test(verb) && roles.has(name.toLowerCase())) continue;
+      assert.ok(!roles.has(name.toLowerCase()), `${where} inserts the duplicate role ${name}; the load would stop on it`);
+      roles.set(name.toLowerCase(), name);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // A replay of the statements that change secObjPrivilege
 // ---------------------------------------------------------------------------------------------
 
@@ -172,10 +212,14 @@ function equalityConditions(text, label) {
  * secObjPrivilege. Returns the number of statements applied. Shapes understood:
  *   INSERT [IGNORE] INTO secObjPrivilege [(cols)] VALUES (...),... [ON DUPLICATE KEY UPDATE c = VALUES(c), ...]
  *   INSERT [IGNORE] INTO secObjPrivilege (cols) SELECT <literals> WHERE NOT EXISTS (SELECT 1 FROM secObjPrivilege WHERE ...)
+ *   INSERT [IGNORE] INTO secObjPrivilege (roleUserGroup, cols) SELECT role_name, <literals> FROM secRole
+ *     WHERE role_name = 'x' AND NOT EXISTS (SELECT 1 FROM secObjPrivilege WHERE ...)
+ *     (a grant only where the build has role x, spelled as the build spells it; needs `roles`, the
+ *     build's roles as applyRoleStatements keeps them)
  *   DELETE FROM secObjPrivilege [WHERE col = 'x' AND ...]      TRUNCATE [TABLE] secObjPrivilege
  * UPDATE, REPLACE and any other form throw, so a migration that uses one is never silently ignored.
  */
-function applyPrivilegeStatements(table, sql, label) {
+function applyPrivilegeStatements(table, sql, label, roles = null) {
   if (!/secObjPrivilege/i.test(sql)) return 0;
   const start = /(?:^|[;\n])[ \t]*(INSERT(?:[ \t]+IGNORE)?[ \t]+INTO|REPLACE[ \t]+INTO|DELETE[ \t]+FROM|UPDATE|TRUNCATE(?:[ \t]+TABLE)?)[ \t]+`?secObjPrivilege`?(?![A-Za-z0-9_$])`?/gi;
   let applied = 0;
@@ -224,11 +268,23 @@ function applyPrivilegeStatements(table, sql, label) {
         authority = {conditions: equalityConditions(conditions[1], where), privileges: alternatives[0]};
         rest = `SELECT ${prerequisite[1]} WHERE NOT EXISTS (SELECT 1 FROM secObjPrivilege WHERE ${prerequisite[3]})`;
       }
-      const select = /^\s*SELECT\s+([\s\S]*?)\s+WHERE\s+NOT\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+`?secObjPrivilege`?\s+WHERE\s+([\s\S]*?)\s*\)\s*$/i.exec(rest);
-      assert.ok(select, `${where} is not a statement shape the replay understands (near "${rest.trim().slice(0, 80).replace(/\s+/g, ' ')}")`);
-      rows = readTuples(`(${select[1]})`, 0).rows;
-      guard = equalityConditions(select[2], where);
-      rest = '';
+      const fromRole = /^\s*SELECT\s+`?role_name`?\s*,\s*([\s\S]*?)\s+FROM\s+`?secRole`?\s+WHERE\s+`?role_name`?\s*=\s*'((?:[^']|'')*)'\s+AND\s+NOT\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+`?secObjPrivilege`?\s+WHERE\s+([\s\S]*?)\s*\)\s*$/i.exec(rest);
+      if (fromRole) {
+        assert.ok(roles, `${where} grants to a role read from secRole, but the replay was not given this build's roles`);
+        assert.equal(columns[0], 'roleUserGroup', `${where}: role_name must fill roleUserGroup, the first listed column`);
+        const role = fromRole[2].replace(/''/g, "'");
+        const stored = roles.get(role.toLowerCase());
+        rows = stored === undefined ? [] : readTuples(`(${fromRole[1]})`, 0).rows.map((values) => [stored, ...values]);
+        guard = equalityConditions(fromRole[3], where);
+        rest = '';
+      }
+      const select = fromRole ? null : /^\s*SELECT\s+([\s\S]*?)\s+WHERE\s+NOT\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+`?secObjPrivilege`?\s+WHERE\s+([\s\S]*?)\s*\)\s*$/i.exec(rest);
+      if (!fromRole) {
+        assert.ok(select, `${where} is not a statement shape the replay understands (near "${rest.trim().slice(0, 80).replace(/\s+/g, ' ')}")`);
+        rows = readTuples(`(${select[1]})`, 0).rows;
+        guard = equalityConditions(select[2], where);
+        rest = '';
+      }
     }
     let duplicateUpdate = null;
     if (rest.trim() !== '') {
@@ -296,11 +352,14 @@ function flywayMigrations(province) {
 
 function flywayState(province) {
   const table = new Map();
+  const roles = new Map();
   const applied = [];
   for (const { name, file } of flywayMigrations(province)) {
-    if (applyPrivilegeStatements(table, fs.readFileSync(file, 'utf8'), `${province}/${name}`) > 0) applied.push(name);
+    const sql = fs.readFileSync(file, 'utf8');
+    applyRoleStatements(roles, sql, `${province}/${name}`);
+    if (applyPrivilegeStatements(table, sql, `${province}/${name}`, roles) > 0) applied.push(name);
   }
-  return { table, applied };
+  return { table, roles, applied };
 }
 
 let reapplied = null;
@@ -385,13 +444,16 @@ function devcontainerLoads() {
   return found.slice(first).map((entry) => entry.file);
 }
 
-function devcontainerState(flywayOn) {
+function devcontainerState(flywayOn, flywayRoles = flywayState('on').roles) {
   const table = new Map([...flywayOn].map(([key, row]) => [key, { ...row }]));
+  const roles = new Map(flywayRoles);
   const applied = [];
   for (const file of devcontainerLoads()) {
-    if (applyPrivilegeStatements(table, fs.readFileSync(file, 'utf8'), path.basename(file)) > 0) applied.push(path.relative(ROOT, file));
+    const sql = fs.readFileSync(file, 'utf8');
+    applyRoleStatements(roles, sql, path.basename(file));
+    if (applyPrivilegeStatements(table, sql, path.basename(file), roles) > 0) applied.push(path.relative(ROOT, file));
   }
-  return { table, applied };
+  return { table, roles, applied };
 }
 
 // ---- the additive artifact ------------------------------------------------------------------
@@ -512,6 +574,20 @@ test('shouldReplayEachStatementShape_whenBuildingPrivilegeState', () => {
   assert.deepEqual(replay("INSERT IGNORE INTO secObjPrivilege VALUES ('Doctor','_x','o',0,NULL);", [row('doctor', '_x', 'r')]), ['doctor/_x=r']);
   // Text that merely mentions the table is not a statement.
   assert.deepEqual(replay("-- INSERT INTO secObjPrivilege VALUES ('a','_x','r',0,NULL);\nINSERT INTO recyclebin VALUES (1,'secObjPrivilege');"), []);
+  // A grant read from secRole: only where the build has the role, spelled as the build spells it, and never over a row of its own.
+  const roles = new Map();
+  applyRoleStatements(roles, "TRUNCATE TABLE `secRole`;\nINSERT INTO `secRole` VALUES (1,'Nurse','nurse'),(2,'doctor','doctor');\nINSERT IGNORE INTO secRole (role_no, role_name) VALUES (3,'DOCTOR');", 'fixture');
+  assert.deepEqual([...roles.values()], ['Nurse', 'doctor']);
+  const fromRole = (role, objectName) => `INSERT INTO secObjPrivilege (roleUserGroup, objectName, privilege, priority, provider_no) SELECT role_name, '${objectName}', 'r', 0, NULL FROM secRole WHERE role_name = '${role}' AND NOT EXISTS (SELECT 1 FROM secObjPrivilege WHERE roleUserGroup = '${role}' AND objectName = '${objectName}');`;
+  const replayRoles = (sql, seed = []) => {
+    const table = new Map(seed.map((entry) => [privilegeKey(entry), entry]));
+    applyPrivilegeStatements(table, sql, 'fixture', roles);
+    return [...table.values()].map((entry) => `${entry.roleUserGroup}/${entry.objectName}=${entry.privilege}`).sort();
+  };
+  assert.deepEqual(replayRoles(fromRole('nurse', '_x')), ['Nurse/_x=r']);
+  assert.deepEqual(replayRoles(fromRole('RN', '_x')), []);
+  assert.deepEqual(replayRoles(fromRole('nurse', '_x'), [row('Nurse', '_x', 'x')]), ['Nurse/_x=x']);
+  assert.deepEqual(replayRoles(fromRole('nurse', '_x'), [row('Nurse', '_y', 'x')]), ['Nurse/_x=r', 'Nurse/_y=x']);
 });
 
 test('shouldRefuseToReplay_whenAStatementShapeIsNotUnderstood', () => {
@@ -521,6 +597,42 @@ test('shouldRefuseToReplay_whenAStatementShapeIsNotUnderstood', () => {
   assert.throws(() => replay("INSERT INTO secObjPrivilege SELECT roleUserGroup, objectName, 'r', 0, NULL FROM secObjPrivilege;"), /not a statement shape the replay understands/);
   assert.throws(() => replay("DELETE FROM secObjPrivilege WHERE objectName IN ('_x','_y');"), /does not understand the predicate/);
   assert.throws(() => replay("INSERT INTO secObjPrivilege VALUES ('a','_x','r',0,NULL),('a','_x','w',0,NULL);"), /duplicate key/);
+  assert.throws(() => replay("INSERT INTO secObjPrivilege (roleUserGroup, objectName, privilege, priority, provider_no) SELECT role_name, '_x', 'r', 0, NULL FROM secRole WHERE role_name = 'a' AND NOT EXISTS (SELECT 1 FROM secObjPrivilege WHERE roleUserGroup = 'a' AND objectName = '_x');"),
+    /was not given this build's roles/);
+  assert.throws(() => applyPrivilegeStatements(new Map(), "INSERT INTO secObjPrivilege (objectName, roleUserGroup, privilege) SELECT role_name, '_x', 'r' FROM secRole WHERE role_name = 'a' AND NOT EXISTS (SELECT 1 FROM secObjPrivilege WHERE roleUserGroup = 'a' AND objectName = '_x');", 'fixture', new Map([['a', 'a']])),
+    /must fill roleUserGroup/);
+  assert.throws(() => replay("INSERT INTO secObjPrivilege (roleUserGroup, objectName, privilege) SELECT role_name, '_x', 'r' FROM secRole WHERE role_name IN ('a','b');"), /not a statement shape the replay understands/);
+  for (const write of ["UPDATE secRole SET role_name = 'b' WHERE role_name = 'a';", "DELETE FROM secRole WHERE role_name = 'a';", "REPLACE INTO secRole VALUES (1,'a','a');"]) {
+    assert.throws(() => applyRoleStatements(new Map(), write, 'fixture'), /role replay understands/);
+  }
+  assert.throws(() => applyRoleStatements(new Map([['a', 'a']]), "INSERT INTO secRole VALUES (2,'A','a');", 'fixture'), /duplicate role/);
+});
+
+test('shouldReplayTheNurseHistoryGrant_forEachNurseRoleTheBuildHas', () => {
+  const sql = fs.readFileSync(path.join(MIGRATION_DIR, 'common', 'V1.0.59.71__nurses_read_chart_history_sections.sql'), 'utf8');
+  const objects = ['_newCasemgmt.otherMeds', '_newCasemgmt.riskFactors', '_newCasemgmt.familyHistory', '_newCasemgmt.medicalHistory'];
+  const nurseRoles = ['nurse', 'RN', 'RPN', 'Nurse Manager'];
+  const grants = (table) => [...table.values()].filter((entry) => objects.includes(entry.objectName) && entry.privilege === 'r'
+    && nurseRoles.some((role) => sameText(role, entry.roleUserGroup))).map((entry) => `${entry.roleUserGroup}/${entry.objectName}`).sort();
+  for (const province of ['on', 'bc']) {
+    const flyway = flywayState(province);
+    assert.ok(flyway.applied.includes('V1.0.59.71__nurses_read_chart_history_sections.sql'), `${province} replays V1.0.59.71`);
+    assert.equal(grants(flyway.table).length, 16, `${province}: four nurse roles x four sections`);
+    for (const objectName of objects) {
+      assert.deepEqual([...objectPrivileges(flyway.table, objectName).keys()].filter((role) => !['doctor', 'admin'].includes(role)).sort(),
+        [...nurseRoles].sort(), `${province}: ${objectName} is granted to the nurse roles and to no other new role`);
+    }
+  }
+  // A clinic's own decision stands, a deleted role gets nothing, and a second run changes nothing.
+  const roles = new Map([['nurse', 'Nurse'], ['rn', 'RN']]);
+  const denial = {roleUserGroup: 'RN', objectName: '_newCasemgmt.otherMeds', privilege: 'x', priority: '0', provider_no: null};
+  const table = new Map([[privilegeKey(denial), denial]]);
+  assert.equal(applyPrivilegeStatements(table, sql, 'clinic', roles), 16);
+  applyPrivilegeStatements(table, sql, 'clinic again', roles);
+  assert.deepEqual([...table.values()].map((entry) => `${entry.roleUserGroup}/${entry.objectName}=${entry.privilege}`).sort(), [
+    'Nurse/_newCasemgmt.familyHistory=r', 'Nurse/_newCasemgmt.medicalHistory=r', 'Nurse/_newCasemgmt.otherMeds=r', 'Nurse/_newCasemgmt.riskFactors=r',
+    'RN/_newCasemgmt.familyHistory=r', 'RN/_newCasemgmt.medicalHistory=r', 'RN/_newCasemgmt.otherMeds=x', 'RN/_newCasemgmt.riskFactors=r',
+  ]);
 });
 
 test('shouldReplayTheActualIndependentImportSeed_withoutOverwritingExplicitDecisions', () => {

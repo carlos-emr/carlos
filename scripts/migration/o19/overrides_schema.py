@@ -309,13 +309,17 @@ SEED_COUNT_DELETIONS = {
     "secObjPrivilege": 1,
 }
 
-# These literal SELECT seeds both add one row on a fresh Flyway installation,
-# whose admin role already has _admin=x. They are not VALUES tuples. The native
-# CDS permission contract verifies the real row count and evaluator behavior.
+# Literal SELECT seeds whose rows a fresh Flyway installation gets. They are
+# not VALUES tuples. The two CDS seeds add one row each, because the fresh admin
+# role already has _admin=x; the native CDS permission contract verifies the
+# real row count and evaluator behavior. common/V1.0.59.71 adds read on the four
+# chart history sections for each of the four nurse roles the province seeds
+# carry (nurse, RN, RPN, Nurse Manager), none of which holds a row for them.
 # Existing installations retain every explicit grant or denial.
 SEED_COUNT_ADDITIONS = {
-    # Release V1.0.59.41 independent export, V1.0.59.43 independent import.
-    "secObjPrivilege": 2,
+    # Release V1.0.59.41 independent export, V1.0.59.43 independent import,
+    # V1.0.59.71 nurse chart history sections (4 roles x 4 objects).
+    "secObjPrivilege": 2 + 16,
 }
 
 # Rows the CARLOS webapp creates on its FIRST START (ContextStartupListener:

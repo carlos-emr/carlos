@@ -501,8 +501,9 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(manager);
     }
 
+    /** OSCAR 19 returned no page for a denied issue code, so the chart box stays empty, not an error. */
     @Test
-    void shouldReturnForbidden_whenTheGenericIssueReadIsDenied() throws Exception {
+    void shouldAnswerAnEmptyPage_whenTheGenericIssueReadIsDenied() throws Exception {
         request.setParameter("demographicNo", "101");
         request.setParameter("issue_code", "SocHistory");
         var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
@@ -515,7 +516,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_SocHistory", "r", "101")).thenReturn(false);
 
         assertThat(action.listNotes()).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertHiddenSectionAnswer();
         verify(security).hasPrivilege(user, "_SocHistory", "r", "101");
         verifyNoInteractions(manager);
     }
@@ -527,7 +528,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
             "FamHistory,_newCasemgmt.familyHistory",
             "MedHistory,_newCasemgmt.medicalHistory"
     })
-    void shouldCompleteForbiddenResponse_whenACppListPrivilegeIsMissing(String code, String privilege) throws Exception {
+    void shouldAnswerAnEmptyPage_whenAHistorySectionPrivilegeIsMissing(String code, String privilege) throws Exception {
         request.setMethod("POST");
         request.setParameter("method", "listNotes");
         request.setParameter("demographicNo", "101");
@@ -539,7 +540,8 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.execute()).isEqualTo("none");
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        // OSCAR 19 forwarded to an undefined result here: the box rendered nothing, with no error.
+        assertHiddenSectionAnswer();
         assertThat(request.getAttribute("Notes")).isNull();
         verify(security).hasPrivilege(user, privilege, "r", "101");
         verifyNoInteractions(manager);
@@ -558,7 +560,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_newCasemgmt.medicalHistory", "r", "101")).thenReturn(false);
 
         assertThat(action.listNotes()).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertHiddenSectionAnswer();
         assertThat(request.getAttribute("Notes")).isNull();
         verify(manager, never()).getActiveNotes(anyString(), any(String[].class));
     }
@@ -665,5 +667,14 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of());
         assertThat(action.listNotes()).isEqualTo("listNotes");
 
+    }
+
+    /** The empty page a denied chart section gets: a 2xx the section loader fills the box with. */
+    private void assertHiddenSectionAnswer() throws Exception {
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(response.getContentAsString()).isEmpty();
+        assertThat(response.getContentLength()).isZero();
+        assertThat(response.getContentType()).isEqualTo("text/html;charset=UTF-8");
+        assertThat(response.getErrorMessage()).isNull();
     }
 }

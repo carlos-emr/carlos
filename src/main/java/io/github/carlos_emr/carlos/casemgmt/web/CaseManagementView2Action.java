@@ -1260,8 +1260,7 @@ public class CaseManagementView2Action extends ActionSupport {
                 return NONE;
             }
             if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code)) {
-                response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                return NONE;
+                return answerHiddenSection();
             }
         }
 
@@ -1280,8 +1279,7 @@ public class CaseManagementView2Action extends ActionSupport {
             // when its spelling differs from the request before using its ID to read any notes.
             String code = issue.getCode();
             if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code)) {
-                response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                return NONE;
+                return answerHiddenSection();
             }
             checked_issues.append("&issue_id=" + String.valueOf(issue.getId()));
             if (idx > 0) {
@@ -1369,6 +1367,22 @@ public class CaseManagementView2Action extends ActionSupport {
         }
 
         return "listNotes";
+    }
+
+    /**
+     * Answers a chart section the login may not read the way OSCAR 19 did: an empty page. OSCAR 19's
+     * {@code listNotes} returned {@code null} for a denied issue code and an undefined forward for a
+     * denied history section ({@code _newCasemgmt.*}), so the E-Chart filled that box with nothing.
+     * An error status would instead make the chart's section loader print a load error in the box on
+     * every chart open. No note, issue ID or count is read or written before this answer.
+     *
+     * @return {@link #NONE}, so Struts renders no result after the empty response
+     */
+    private String answerHiddenSection() {
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.setContentType("text/html;charset=UTF-8");
+        response.setContentLength(0);
+        return NONE;
     }
 
     private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code) {

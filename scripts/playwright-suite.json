@@ -20510,8 +20510,8 @@
         "all"
       ],
       "timeoutSec": 180,
-      "fixtures": "Owned FAKE- patient and one custom authzReadFixture role/login holding _casemgmt.notes and _newCasemgmt.otherMeds while lacking other CPP section privileges; Playwright route interception simulates HTTP 500 on Admin panel form POST and sign-in HTML response on E-Chart autoSave without server restarts or residual rows.",
-      "notes": "#6149, #6310, #6143: Administration panel displays .carlos-admin-request-failed on failed hijacked form POST while preserving input; permitted CPP section (OMeds) succeeds HTTP 200 while denied CPP sections (RiskFactors, FamHistory, MedHistory) return HTTP 403; E-Chart preserves typed draft when autoSave receives a sign-in page response."
+      "fixtures": "Owned FAKE- patient; one custom authzReadFixture role/login holding _casemgmt.notes and _newCasemgmt.otherMeds while lacking the other history section privileges, and one authzReadFixture login holding only the seeded nurse role (FAKEPW logins, removed with their provider, security and secUserRole rows). Playwright route interception simulates HTTP 500 on Admin panel form POST and sign-in HTML response on E-Chart autoSave without server restarts or residual rows.",
+      "notes": "#6149, #6310, #6143: Administration panel displays .carlos-admin-request-failed on failed hijacked form POST while preserving input; a permitted history section (OMeds) is listed, while sections the role may not read (RiskFactors, FamHistory, MedHistory) answer the application's empty HTTP 200 as OSCAR 19 did, and the opened E-Chart shows those boxes empty with no load error or refused request; a login with the seeded nurse role sees Family History, Other Meds, Risk Factors and Medical History in its E-Chart (common/V1.0.59.71); E-Chart preserves typed draft when autoSave receives a sign-in page response."
     },
     {
       "name": "consolidated-2action-di",

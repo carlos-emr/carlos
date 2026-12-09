@@ -72,8 +72,9 @@ class CdsTransferPermissionSeedMariaDbIntegrationTest {
                 var rows = query.executeQuery("SELECT COUNT(*) FROM secObjPrivilege")) {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getInt(1))
-                    .as("all fresh Ontario permission rows, including conditional reference seeds")
-                    .isEqualTo(517);
+                    .as("all fresh Ontario permission rows, including conditional reference seeds"
+                            + " and the sixteen nurse chart history grants of V1.0.59.71")
+                    .isEqualTo(533);
         }
         for (String object : List.of("_cds_import", "_cds_export")) {
             var privileges = new Properties();

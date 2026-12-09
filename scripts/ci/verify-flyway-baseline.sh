@@ -224,6 +224,17 @@ if [ "${REPORTING_GRANT}" -lt 1 ]; then
   echo "::error::doctor reporting privilege missing after migrate for ${PROV}"
   exit 1
 fi
+# Nurses see the E-Chart's four history sections (common/V1.0.59.71): read on each of the
+# four _newCasemgmt objects for each nurse role both province seeds carry.
+NURSE_HISTORY_GRANTS=$($MYSQL -N carlos_${PROV} -e "SELECT COUNT(*) FROM secObjPrivilege WHERE BINARY roleUserGroup IN ('nurse','RN','RPN','Nurse Manager') AND objectName IN ('_newCasemgmt.otherMeds','_newCasemgmt.riskFactors','_newCasemgmt.familyHistory','_newCasemgmt.medicalHistory') AND privilege='r'")
+if [ "${NURSE_HISTORY_GRANTS}" != "16" ]; then
+  echo "::error::nurse chart history grants differ after migrate for ${PROV} (found ${NURSE_HISTORY_GRANTS}, expected 16)"
+  exit 1
+fi
+if [ "${PROV}" = "on" ]; then
+  # A clinic's own rows, its spelling of the role and a rerun, on disposable schemas of this server.
+  MYSQL_HOST=127.0.0.1 MYSQL_USER=root python3 ../../scripts/test-nurse-chart-history-migration.py
+fi
 if [ "${PROV}" = "bc" ]; then
   BC_RESTORED=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='carlos_bc' AND table_name IN ('billing_history','billing_private_transactions','teleplanS00','teleplanS21','wcb','formBCAR2020','hl7_message')")
   if [ "${BC_RESTORED}" != "7" ]; then

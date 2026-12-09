@@ -1142,9 +1142,10 @@ class TestTheOntarioProfile(unittest.TestCase):
         self.assertEqual(profile_data("bc")["SEED_ROW_COUNTS"]["encounterForm"], 54)
 
     def test_privilege_seed_floor_reflects_later_deletions(self):
-        # Release baseline grants, its explicit deletion, and the two independent
-        # admin CDS SELECT seeds at 59.41/59.43. No develop-only portal/SMS seeds.
-        self.assertEqual(self.data["SEED_ROW_COUNTS"]["secObjPrivilege"], 516)
+        # Release baseline grants, its explicit deletion, the two independent
+        # admin CDS SELECT seeds at 59.41/59.43 and the sixteen nurse chart
+        # history grants at 59.71. No develop-only portal/SMS seeds.
+        self.assertEqual(self.data["SEED_ROW_COUNTS"]["secObjPrivilege"], 532)
         self.assertEqual(self.data["SEED_ROW_COUNTS"]["secObjectName"], 133)
 
 
@@ -1266,8 +1267,9 @@ class TestTheBritishColumbiaProfile(unittest.TestCase):
                     on["TABLES"].get(table, {}).get("replace_seed"))
 
     def test_privilege_seed_floor_is_counted_from_the_bc_migrations(self):
-        # The release BC baseline seeds two more grants and one more object.
-        self.assertEqual(self.data["SEED_ROW_COUNTS"]["secObjPrivilege"], 518)
+        # The release BC baseline seeds two more grants and one more object;
+        # V1.0.59.71 adds the same sixteen nurse grants as in Ontario.
+        self.assertEqual(self.data["SEED_ROW_COUNTS"]["secObjPrivilege"], 534)
         self.assertEqual(self.data["SEED_ROW_COUNTS"]["secObjectName"], 134)
 
     def test_no_ontario_only_table_leaks_into_the_bc_profile(self):

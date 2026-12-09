@@ -130,3 +130,4 @@ on/V1.0.59.64__widen_oscar_billing_fields.sql forward-merge
 common/V1.0.59.65__finish_oscar_text_widening.sql forward-merge
 common/V1.0.59.69__record_teleplan_practitioners.sql
 bc/V1.0.59.70__seed_bc_billing_reference_data.sql
+common/V1.0.59.71__nurses_read_chart_history_sections.sql
