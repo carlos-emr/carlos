@@ -581,7 +581,9 @@ public class UserPreference2Action extends ActionSupport {
         ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
         List<String> teams = providerDao.getUniqueTeams();
         for (String team : teams) {
-            if (team.length() > 0) {
+            // provider.team is nullable and "select distinct" returns that NULL: one provider with no
+            // team threw here and cut the User Preferences page off mid-render.
+            if (team != null && !team.isBlank()) {
                 results.add(new LabelValueBean(team, team));
             }
         }

@@ -252,6 +252,20 @@ class AdministrationNavigationRegressionTest {
     }
 
     @Test
+    @DisplayName("security and provider search pages should admit delegated user admins with read")
+    void shouldGateUserSearchPages_withReadOnUserAdmin() throws IOException {
+        // rights="*" means exactly "x" since the unified evaluator, which refused a delegate holding
+        // the documented _admin.userAdmin write. The gate actions require read; the views match them.
+        for (String page : List.of("securitysearchrecordshtm", "securitysearchresults",
+                "providersearchrecordshtm", "providersearchresults")) {
+            String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/" + page + ".jsp"));
+            assertThat(jsp).as(page)
+                    .contains("objectName=\"_admin,_admin.userAdmin\" rights=\"r\" reverse=\"<%=true%>\"")
+                    .doesNotContain("rights=\"*\"");
+        }
+    }
+
+    @Test
     @DisplayName("Schedule Administration link should check each admin object on its own")
     void shouldGateScheduleAdministrationLink_withPerObjectReadChecks() throws IOException {
         String gate = Files.readString(Path.of("src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf"));
