@@ -446,16 +446,20 @@ public class RecordUxService extends AbstractServiceImpl {
      * <p>The caller must hold patient-scoped demographic, chart and note read privileges and access
      * to the requested patient's record. The PDF carries notes, CPP, medications, labs, preventions
      * and allergies. These checks run before the print options are parsed.</p>
-     * <p>When the returned stream is written, inaccessible selected notes and invalid chart contexts
-     * raise {@link ForbiddenException} before output; rendering failures remain HTTP 500.</p>
+     * <p>Inaccessible selected notes and invalid chart contexts are refused with
+     * {@link ForbiddenException} before the stream is returned. CXF logs any exception the stream
+     * throws while it writes as a failed write, so refusals must not wait for it. The stream
+     * applies the same checks again when it is written; rendering failures there remain HTTP 500.</p>
      *
      * @param demographicNo patient identifier
      * @param jsonString JSON print options including printType, selectedList and section flags
      * @param request authenticated servlet request used for chart headers
-     * @return StreamingOutput whose write performs note/context authorization and PDF generation;
-     *         inaccessible notes or contexts produce HTTP 403 and rendering failures HTTP 500
+     * @return StreamingOutput whose write generates the PDF; rendering failures produce HTTP 500
      * @throws ForbiddenException before returning the stream if patient-scoped {@code _eChart},
-     *         {@code _demographic} or {@code _casemgmt.notes} read, or patient-record access, is denied
+     *         {@code _demographic} or {@code _casemgmt.notes} read, or patient-record access, is denied,
+     *         or if the chart context is invalid or a selected note is not readable
+     * @throws WebApplicationException HTTP 500 before returning the stream if the read boundary
+     *         itself fails
      * @throws BadRequestException before returning the stream if the patient identifier is not positive,
      *         or dates mode has missing, invalid or reversed bounds
      */
@@ -516,22 +520,38 @@ public class RecordUxService extends AbstractServiceImpl {
         }
 
 
+        // Refuse here, not in write(): CXF logs a refusal thrown while the stream writes as a failed write.
+        final CaseManagementPrint cmp = new CaseManagementPrint();
+        try {
+            cmp.requirePrintable(loggedInInfo, demographicNof, printAllNotes, noteIds, requestf);
+        } catch (RuntimeException e) {
+            throw printFailure(e);
+        }
+
         return new StreamingOutput() {
             @Override
             public void write(java.io.OutputStream os)
                     throws IOException, WebApplicationException {
                 try {
-                    CaseManagementPrint cmp = new CaseManagementPrint();
                     cmp.doPrint(loggedInInfo, demographicNof, printAllNotes, noteIds, printCPP, printRx, printLabs, printPreventions, printAllergies, useDates, startCalf, endCalf, requestf, os);
-                } catch (CaseManagementPrint.NoteAccessDeniedException deniedNote) {
-                    throw new ForbiddenException("Chart print access denied", deniedNote);
                 } catch (Exception e) {
-                    logger.error("Chart print failed ({})", e.getClass().getSimpleName());
-                    throw new WebApplicationException("Unable to generate the chart print", e, 500);
+                    throw printFailure(e);
                 }
 
             }
         };
+    }
+
+    /**
+     * Maps a chart print failure to its response: a read-boundary refusal is HTTP 403, anything else
+     * is logged by type alone (never its message, which may carry chart details) and is HTTP 500.
+     */
+    private static WebApplicationException printFailure(Exception failure) {
+        if (failure instanceof CaseManagementPrint.NoteAccessDeniedException deniedNote) {
+            return new ForbiddenException("Chart print access denied", deniedNote);
+        }
+        logger.error("Chart print failed ({})", failure.getClass().getSimpleName());
+        return new WebApplicationException("Unable to generate the chart print", failure, 500);
     }
 
     /**

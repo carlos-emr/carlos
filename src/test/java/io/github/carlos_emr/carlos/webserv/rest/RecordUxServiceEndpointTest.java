@@ -32,6 +32,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -158,9 +159,28 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
                     .get();
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(printers.constructed()).hasSize(1);
+            // A date-range print leaves unreadable notes out, so only the chart context is checked first.
+            verify(printers.constructed().getFirst()).requirePrintable(any(), eq(123), eq(true), eq(new String[0]), any());
             verify(printers.constructed().getFirst()).doPrint(any(), eq(123), eq(true), eq(new String[0]),
                     eq(false), eq(false), eq(false), eq(false), eq(false), eq(true),
                     any(java.util.Calendar.class), any(java.util.Calendar.class), any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("a refused note selection answers 403 before the PDF stream starts")
+    void shouldReturn403BeforeStreaming_whenASelectedNoteIsRefused() {
+        grantPrintRead();
+        try (var printers = mockConstruction(CaseManagementPrint.class, (printer, context) ->
+                doThrow(new CaseManagementPrint.NoteAccessDeniedException())
+                        .when(printer).requirePrintable(any(), any(), anyBoolean(), any(), any()))) {
+            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                    .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"]}").get();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(printers.constructed()).hasSize(1);
+            verify(printers.constructed().getFirst()).requirePrintable(any(), eq(123), eq(false), eq(new String[]{"42"}), any());
+            verifyNoMoreInteractions(printers.constructed().getFirst());
         }
     }
 

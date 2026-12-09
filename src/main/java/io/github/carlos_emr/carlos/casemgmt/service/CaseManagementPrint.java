@@ -172,6 +172,30 @@ public class CaseManagementPrint {
     }
 
     /**
+     * Applies {@link #doPrint}'s read boundary before any output, so a caller that streams the PDF
+     * can refuse before its response starts: CXF logs any exception a {@code StreamingOutput} throws
+     * while it writes as a failed write, even one it then answers with HTTP 403. This resolves the
+     * chart context and, for a selected-notes print, loads the selected notes to check them; it
+     * reads nothing else and writes nothing. {@link #doPrint} applies the same checks again.
+     *
+     * @param loggedInInfo LoggedInInfo the authenticated print reader
+     * @param demographicNo Integer the patient the caller has already authorized
+     * @param printAllNotes boolean true for an all-notes or date-range print, which leaves unreadable
+     *                      notes out rather than refusing; only the chart context is checked then
+     * @param noteIds String[] the selected note ids, as passed to {@link #doPrint}; ignored when
+     *                printAllNotes is true
+     * @param request HttpServletRequest carrying the chart's optional authenticated context
+     * @throws NoteAccessDeniedException if the chart context is invalid or a selected note is not readable
+     */
+    public void requirePrintable(LoggedInInfo loggedInInfo, Integer demographicNo, boolean printAllNotes,
+                                 String[] noteIds, HttpServletRequest request) {
+        String program = printProgram(patientScopedRequest(request, demographicNo), loggedInInfo);
+        if (!printAllNotes) {
+            printableNotes(loggedInInfo, patientNotes(String.valueOf(demographicNo), noteIds), program, false);
+        }
+    }
+
+    /**
      * Generates a comprehensive PDF printout of patient medical records.
      *
      * This is the primary entry point for printing patient encounter information. It coordinates
@@ -231,12 +255,7 @@ public class CaseManagementPrint {
         // parameter view to the authorized patient so a query string cannot select a second chart.
         request = patientScopedRequest(request, demographicNo);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        String program;
-        try {
-            program = ChartProgramContext.resolveForPrint(request, loggedInInfo);
-        } catch (SecurityException invalidContext) {
-            throw new NoteAccessDeniedException(invalidContext);
-        }
+        String program = printProgram(request, loggedInInfo);
 
         ChartPrintDateRange printRange = useDateRange ? ChartPrintDateRange.from(startDate, endDate) : null;
 
@@ -266,24 +285,7 @@ public class CaseManagementPrint {
         request.setAttribute("demoDOB", dob);
 
 
-        List<CaseManagementNote> notes = new ArrayList<>();
-        for (String noteIdStr : noteIds) {
-            Long noteId = ConversionUtils.fromLongString(noteIdStr);
-            if (noteId != null && noteId > 0) {
-                CaseManagementNote note = this.caseManagementMgr.getNote(noteId.toString());
-                // Callers authorize the print against demographicNo, but the note ids arrive from the
-                // request; a note of another patient must never ride into this patient's chart PDF.
-                if (note != null && demono.equals(note.getDemographic_no()) && note.getProviderNo() != null
-                        && (note.getProviderNo().isEmpty() || Integer.parseInt(note.getProviderNo()) != -1)) {
-                    notes.add(note);
-                }
-            }
-        }
-        List<CaseManagementNote> readableNotes = readableNotes(loggedInInfo, notes, program);
-        if (!printAllNotes && readableNotes.size() != notes.size()) {
-            throw new NoteAccessDeniedException();
-        }
-        notes = readableNotes;
+        List<CaseManagementNote> notes = printableNotes(loggedInInfo, patientNotes(demono, noteIds), program, printAllNotes);
         if (leaveOutLockedNotes) {
             notes = notes.stream().filter(note -> !note.isLocked()).collect(Collectors.toList());
         }
@@ -554,6 +556,55 @@ public class CaseManagementPrint {
             }
         }
 
+    }
+
+    /**
+     * Resolves the chart program whose note policy the print applies.
+     *
+     * @throws NoteAccessDeniedException if the request's chart context is invalid or the reader is missing
+     */
+    private static String printProgram(HttpServletRequest patientScopedRequest, LoggedInInfo loggedInInfo) {
+        try {
+            return ChartProgramContext.resolveForPrint(patientScopedRequest, loggedInInfo);
+        } catch (SecurityException invalidContext) {
+            throw new NoteAccessDeniedException(invalidContext);
+        }
+    }
+
+    /**
+     * Loads the requested notes that belong to the printed patient. Callers authorize the print
+     * against the patient, but the note ids arrive from the request: a note of another patient
+     * must never ride into this patient's chart PDF. Notes with no provider, and system notes
+     * (provider -1), are left out too.
+     */
+    private List<CaseManagementNote> patientNotes(String demono, String[] noteIds) {
+        List<CaseManagementNote> notes = new ArrayList<>();
+        for (String noteIdStr : noteIds) {
+            Long noteId = ConversionUtils.fromLongString(noteIdStr);
+            if (noteId != null && noteId > 0) {
+                CaseManagementNote note = this.caseManagementMgr.getNote(noteId.toString());
+                if (note != null && demono.equals(note.getDemographic_no()) && note.getProviderNo() != null
+                        && (note.getProviderNo().isEmpty() || Integer.parseInt(note.getProviderNo()) != -1)) {
+                    notes.add(note);
+                }
+            }
+        }
+        return notes;
+    }
+
+    /**
+     * Keeps the notes the reader may see. A bulk print leaves the others out; an explicit
+     * selection that names one the reader may not see is refused as a whole.
+     *
+     * @throws NoteAccessDeniedException if a selected (not bulk) print names an unreadable note
+     */
+    private List<CaseManagementNote> printableNotes(LoggedInInfo login, List<CaseManagementNote> notes,
+                                                    String program, boolean printAllNotes) {
+        List<CaseManagementNote> readable = readableNotes(login, notes, program);
+        if (!printAllNotes && readable.size() != notes.size()) {
+            throw new NoteAccessDeniedException();
+        }
+        return readable;
     }
 
     /** Preserve legacy no-program visibility; configured charts use the same role/facility policy as their list. */
