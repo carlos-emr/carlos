@@ -625,6 +625,10 @@ public class ProgramManagerView2Action extends ActionSupport {
             return;
 
         Demographic d = demographicDao.getDemographic(clientId);
+        // No client record, no tickler about it, as with no vacancy. Throwing here would stop the
+        // rejection half-way: the caller rejects the client's dependents after this.
+        if (d == null)
+            return;
         Tickler t = new Tickler();
         t.setCreator(creatorProviderNo);
         t.setDemographicNo(Integer.parseInt(clientId));

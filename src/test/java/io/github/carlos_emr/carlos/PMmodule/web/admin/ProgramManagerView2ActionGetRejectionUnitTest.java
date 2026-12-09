@@ -50,13 +50,21 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ClientReferralDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
+import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
+import io.github.carlos_emr.carlos.PMmodule.model.Vacancy;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramQueueManager;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
+import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -171,6 +179,40 @@ class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         // With no program id the page itself cannot be shown; the write before it is what counts.
         assertThat(result).isEqualTo(ActionSupport.ERROR);
+    }
+
+    @Test
+    void shouldStillRejectTheDependents_whenTheRejectedClientHasNoRecord() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("method", "reject_from_queue");
+        request.setParameter("id", "10");
+        request.setParameter("clientId", "20");
+        Facility facility = new Facility();
+        facility.setAssignRejectedVacancyApplicant("999998");
+        LoggedInInfo loggedInInfo =
+                (LoggedInInfo) request.getSession().getAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
+        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
+        ProgramQueue queue = new ProgramQueue();
+        queue.setReferralId(70L);
+        when(programQueueManager.getActiveProgramQueue("10", "20")).thenReturn(queue);
+        ClientReferral referral = new ClientReferral();
+        referral.setVacancyId(80);
+        ClientReferralDAO clientReferralDao = createAndRegisterMock(ClientReferralDAO.class);
+        when(clientReferralDao.getClientReferral(70L)).thenReturn(referral);
+        VacancyDao vacancyDao = createAndRegisterMock(VacancyDao.class);
+        when(vacancyDao.find(Integer.valueOf(80))).thenReturn(new Vacancy());
+        // No demographic record for the client: the DAO mock answers null.
+        createAndRegisterMock(DemographicDao.class);
+        TicklerManager ticklerManager = createAndRegisterMock(TicklerManager.class);
+        when(clientManager.getDependentsList(20)).thenReturn(List.of(21));
+        ProgramManagerView2Action action = spy(new ProgramManagerView2Action());
+        doReturn("").when(action).getText(anyString(), anyString());
+
+        action.execute();
+
+        verify(programQueueManager).rejectQueue("10", "20", null, null);
+        verify(programQueueManager).rejectQueue("10", "21", null, null);
+        verifyNoInteractions(ticklerManager);
     }
 
     @ParameterizedTest(name = "method={0} opens on GET")
