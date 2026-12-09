@@ -81,6 +81,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -562,7 +563,9 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(action.listNotes()).isEqualTo("none");
         assertHiddenSectionAnswer();
         assertThat(request.getAttribute("Notes")).isNull();
-        verify(manager, never()).getActiveNotes(anyString(), any(String[].class));
+        // The issue lookup is the only read before the refusal: no note, note count or issue note is loaded.
+        verify(manager).getIssueInfoByCode(eq("4249"), any(String[].class));
+        verifyNoMoreInteractions(manager);
     }
 
     @Test
