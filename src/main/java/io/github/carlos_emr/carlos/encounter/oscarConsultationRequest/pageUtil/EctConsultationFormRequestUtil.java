@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
-import org.owasp.encoder.Encode;
 
 import java.util.*;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -162,11 +161,14 @@ public class EctConsultationFormRequestUtil {
             patientLastName = demographic.getLastName();
             patientName = demographic.getFormattedName();
 
+            // Plain text: the consultation letter and fax print it as is (ConsultationPDFCreator),
+            // and the form encodes it where it shows it (ConsultationFormRequest.jsp). Encoding it
+            // here printed "Queen&#39;s Quay" on the letter the specialist receives (#6946).
             StringBuilder patientAddressSb = new StringBuilder();
-            patientAddressSb.append(Encode.forHtml(StringUtils.noNull(demographic.getAddress()))).append("\n")
-                    .append(Encode.forHtml(StringUtils.noNull(demographic.getCity()))).append(",")
-                    .append(Encode.forHtml(StringUtils.noNull(demographic.getProvince()))).append("\n")
-                    .append(Encode.forHtml(StringUtils.noNull(demographic.getPostal())));
+            patientAddressSb.append(StringUtils.noNull(demographic.getAddress())).append("\n")
+                    .append(StringUtils.noNull(demographic.getCity())).append(",")
+                    .append(StringUtils.noNull(demographic.getProvince())).append("\n")
+                    .append(StringUtils.noNull(demographic.getPostal()));
             patientAddress = patientAddressSb.toString();
             patientPhone = StringUtils.noNull(demographic.getPhone());
             patientWPhone = StringUtils.noNull(demographic.getPhone2());
@@ -243,13 +245,18 @@ public class EctConsultationFormRequestUtil {
     public boolean estRequestFromId(LoggedInInfo loggedInInfo, String id) {
 
         boolean verdict = true;
-        getSpecailistsName(id);
-
 
 		ConsultationRequest cr = consultationRequestDao.find(Integer.parseInt(id));
 		
         Map<String, String> extensions = new HashMap<>();
         if (cr != null) {
+            // The consultant's phone, fax and address the form shows for a saved request: those of
+            // the directory specialist the request names. Looking them up by the request's own id
+            // (as OSCAR 19 did) showed, and armed Fax with, an unrelated specialist's number when the
+            // request's specialist was gone (#6933). With no specialist they stay empty.
+            if (cr.getSpecialistId() != null) {
+                getSpecailistsName(cr.getSpecialistId().toString());
+            }
             for (ConsultationRequestExt ext : consultationRequestExtDao.getConsultationRequestExts(cr.getId())) {
                 if (!extensions.containsKey(ext.getKey())) extensions.put(ext.getKey(), ext.getValue());
             }
@@ -469,7 +476,6 @@ public class EctConsultationFormRequestUtil {
             specFax = ps.getFaxNumber();
             specAddr = ps.getStreetAddress();
             specEmail = ps.getEmailAddress();
-            MiscUtils.getLogger().debug("getting Null" + specEmail + "<");
             if (specPhone == null || specPhone.equals("null")) {
                 specPhone = "";
             }

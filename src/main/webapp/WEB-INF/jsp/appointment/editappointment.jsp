@@ -680,10 +680,15 @@
 
             function setType(typeSel, reasonSel, locSel, durSel, notesSel, resSel) {
                 document.forms['EDITAPPT'].type.value = typeSel;
+                // The blank entry, and a type kept because the list no longer holds it, carry no settings:
+                // choosing one changes the type only. Their missing settings were written into the notes,
+                // resources and location as "undefined", and an empty duration left no end time (#6921).
+                if (durSel === undefined || durSel === '') {
+                    return;
+                }
                 document.forms['EDITAPPT'].reason.value = reasonSel;
                 document.forms['EDITAPPT'].duration.value = durSel;
                 document.forms['EDITAPPT'].notes.value = notesSel;
-                document.forms['EDITAPPT'].duration.value = durSel;
                 document.forms['EDITAPPT'].resources.value = resSel;
                 var loc = document.forms['EDITAPPT'].location;
                 if (loc.nodeName.toUpperCase() === 'SELECT') {
@@ -1317,7 +1322,19 @@
 
         <% AppointmentTypeDao appDao = SpringUtils.getBean(AppointmentTypeDao.class);
                                 List<AppointmentType> types = appDao.listAll();
-                                String currentType = (bFirstDisp && appt != null) ? appt.getType() : StringUtils.trimToEmpty(request.getParameter("type"));
+                                String currentType = StringUtils.defaultString((bFirstDisp && appt != null) ? appt.getType() : StringUtils.trimToEmpty(request.getParameter("type")));
+                                boolean currentTypeListed = currentType.isEmpty();
+                                for (AppointmentType type : types) {
+                                    currentTypeListed |= currentType.equalsIgnoreCase(type.getName());
+                                }
+                                if (!currentTypeListed) {
+                                    // A type since removed or renamed in the type list, or typed as free text in
+                                    // OSCAR 19: offered as it is stored, selected, so a save keeps it (#6921). Like
+                                    // the blank entry it carries empty settings, which the Type menu reads.
+                            %>
+                    <option selected data-dur="" data-reason="" value="<carlos:encode value='<%= currentType %>' context="htmlAttribute"/>"><carlos:encode value='<%= currentType %>' context="html"/></option>
+                            <%
+                                }
                 for(AppointmentType type : types) {
                             %>
                     <option data-dur="<%= type.getDuration() %>"
@@ -1325,7 +1342,7 @@
                             data-loc="<carlos:encode value='<%= type.getLocation() %>' context="htmlAttribute"/>"
                             data-notes="<carlos:encode value='<%= type.getNotes() %>' context="htmlAttribute"/>"
                             data-resources="<carlos:encode value='<%= type.getResources() %>' context="htmlAttribute"/>"
-                            <%= type.getName().equalsIgnoreCase(currentType) ? "selected" : ""%>>
+                            <%= currentType.equalsIgnoreCase(type.getName()) ? "selected" : ""%>>
                         <carlos:encode value='<%= type.getName() %>' context="html"/>
                             </option>
                             <% } %>
@@ -1554,7 +1571,9 @@
                 for (int i = 0; i < cheader1s.size(); i++) {
                     String payProgram = cheader1s.get(i).getPayProgram();
                     if (payProgram != null && payProgram.matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
-                        BigDecimal payment = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_PAYMENT);
+                        // The header's paid (payments less refunds) is current on OSCAR 19 invoices too,
+                        // whose correction-page payments never updated the invoice's payment row.
+                        BigDecimal payment = cheader1s.get(i).getPaid() == null ? BigDecimal.ZERO : cheader1s.get(i).getPaid();
                         BigDecimal discount = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_DISCOUNT);
                         BigDecimal credit = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_CREDIT);
                         BigDecimal total = cheader1s.get(i).getTotal();

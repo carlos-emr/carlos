@@ -86,6 +86,23 @@ public class BillingONPaymentDaoImpl extends AbstractDaoImpl<BillingONPayment> i
         return results;
     }
 
+    @Override
+    public List<BillingONPayment> find3rdPartyPaymentsByBillingNosWithExtItems(List<Integer> billingNos) {
+        if (billingNos == null || billingNos.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        // DISTINCT for the same reason as the single-invoice variant: one result row per ext item.
+        Query query = entityManager.createQuery(
+                "SELECT DISTINCT bp FROM BillingONPayment bp "
+                        + "LEFT JOIN FETCH bp.billingONExtItems "
+                        + "WHERE bp.billingNo IN (?1) ORDER BY bp.billingNo ASC, bp.id ASC");
+        query.setParameter(1, billingNos);
+
+        @SuppressWarnings("unchecked")
+        List<BillingONPayment> results = query.getResultList();
+        return results;
+    }
+
     public List<BillingONPayment> listPaymentsByBillingNoDesc(Integer billingNo) {
         Query query = entityManager.createQuery("select bp from BillingONPayment bp where bp.billingNo = ?1 order by bp.id desc");
         query.setParameter(1, billingNo);

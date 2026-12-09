@@ -36,6 +36,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.concurrent.locks.ReentrantLock;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
@@ -45,6 +46,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
 import org.apache.commons.io.FilenameUtils;
+import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -105,9 +107,10 @@ public class DocumentUploadServlet extends HttpServlet {
      * this, a second upload of the same RA could read the first one half-written, take the
      * two for different files, and store a copy that the RA import would load a second time.
      * The lock covers one CARLOS server; the exclusive create still stops another server
-     * sharing the folder from overwriting a stored file.
+     * sharing the folder from overwriting a stored file. A {@link ReentrantLock} rather than a
+     * monitor, so a request thread waiting on a slow copy never pins a virtual carrier thread.
      */
-    private static final Object STORE_LOCK = new Object();
+    private static final ReentrantLock STORE_LOCK = new ReentrantLock();
 
     /**
      * Request attribute the RA page ({@code onGenRA.jsp}) reads to warn that the file
@@ -123,6 +126,26 @@ public class DocumentUploadServlet extends HttpServlet {
      * from {@link #IMPORT_FAILED_ATTRIBUTE}.
      */
     static final String INBOX_COPY_FAILED_ATTRIBUTE = "raInboxCopyFailed";
+
+    /**
+     * Request attribute the RA page reads to warn that an upload was stored for import but not
+     * copied to the Ministry inbox, because the inbox already holds a different file under the
+     * name it was stored as. The copy is never written under another name: importing it from
+     * the inbox later would store and import the same RA a second time under that other name.
+     * Set instead of {@link #INBOX_COPY_FAILED_ATTRIBUTE}, whose advice to copy the file there by
+     * hand would overwrite the inbox file.
+     */
+    static final String INBOX_NAME_TAKEN_ATTRIBUTE = "raInboxNameTaken";
+
+    /** What became of the inbox copy of an upload stored for import. */
+    enum InboxCopy {
+        /** The inbox holds the upload under its stored name (copied now, or already there). */
+        COPIED,
+        /** The inbox holds a different file under the stored name; nothing was written. */
+        NAME_TAKEN,
+        /** The copy could not be made; the reason is logged. */
+        FAILED
+    }
 
     /**
      * Handles HTTP requests for document uploads.
@@ -191,10 +214,14 @@ public class DocumentUploadServlet extends HttpServlet {
                             String storedName = storeWithoutOverwriting(spool, requestedName, documentDir);
                             fileheader = storedName;
 
-                            if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")
-                                    && !copyToInbox(spool, storedName, inboxFolder)) {
-                                // The file is stored and will import; only its inbox copy is missing.
-                                request.setAttribute(INBOX_COPY_FAILED_ATTRIBUTE, Boolean.TRUE);
+                            if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")) {
+                                // The file is stored and will import; only its inbox copy can be missing.
+                                InboxCopy copy = copyToInbox(spool, storedName, inboxFolder);
+                                if (copy == InboxCopy.NAME_TAKEN) {
+                                    request.setAttribute(INBOX_NAME_TAKEN_ATTRIBUTE, Boolean.TRUE);
+                                } else if (copy == InboxCopy.FAILED) {
+                                    request.setAttribute(INBOX_COPY_FAILED_ATTRIBUTE, Boolean.TRUE);
+                                }
                             }
                         } finally {
                             Files.deleteIfExists(spool);
@@ -290,22 +317,43 @@ public class DocumentUploadServlet extends HttpServlet {
      * Ministry file management. The copy is made from the private spool, not read back from the
      * document directory, where the stored file could have been replaced.
      *
-     * @return whether the copy was made; the reason it was not is logged
+     * <p>The copy takes exactly the name the upload was stored under, never a numbered form of
+     * it. The MOH files page imports an inbox file by its name, and the import stores it under
+     * that name or, when the stored file differs, a numbered one; RA import recognises a file it
+     * already imported by stored name and payment date. An inbox copy under another name would
+     * therefore import the same RA a second time. When the inbox already holds a different file
+     * under the stored name, nothing is written and the operator is told.</p>
+     *
+     * @return what became of the copy; a failure's reason is logged
      */
-    // FindSecBugs PATH_TRAVERSAL_IN: the inbox directory is configuration; the stored name was validated for containment and is validated again by storeWithoutOverwriting
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The inbox directory is configuration; the stored name was validated for containment and is validated again by storeWithoutOverwriting")
-    private static boolean copyToInbox(Path spool, String storedName, String inboxFolder) {
+    // FindSecBugs PATH_TRAVERSAL_IN: the inbox directory is configuration; the stored name was validated for containment and is validated again by storeUnderName
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The inbox directory is configuration; the stored name was validated for containment and is validated again by storeUnderName")
+    private static InboxCopy copyToInbox(Path spool, String storedName, String inboxFolder) {
         if (inboxFolder == null || inboxFolder.isBlank()) {
             MiscUtils.getLogger().error("Ministry file management is on but ONEDT_INBOX is not set; the upload was not copied to the inbox");
-            return false;
+            return InboxCopy.FAILED;
         }
         try {
-            storeWithoutOverwriting(spool, storedName, new File(inboxFolder));
-            return true;
+            boolean copied;
+            STORE_LOCK.lock();
+            try {
+                copied = storeUnderName(spool, storedName, new File(inboxFolder));
+            } finally {
+                STORE_LOCK.unlock();
+            }
+            if (copied) {
+                return InboxCopy.COPIED;
+            }
+            Logger logger = MiscUtils.getLogger();
+            if (logger.isWarnEnabled()) {
+                logger.warn("The Ministry inbox already holds a different file named {}; the stored upload was not copied there", // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                        LogSafe.sanitize(storedName));
+            }
+            return InboxCopy.NAME_TAKEN;
         } catch (IOException | SecurityException e) {
             MiscUtils.getLogger().error("Could not copy the stored upload {} to the Ministry inbox", // NOSONAR javasecurity:S5145 — sanitized with LogSafe
                     LogSafe.sanitize(storedName), e);
-            return false;
+            return InboxCopy.FAILED;
         }
     }
 
@@ -344,24 +392,41 @@ public class DocumentUploadServlet extends HttpServlet {
      * @throws SecurityException if a numbered name would leave {@code directory}
      */
     static String storeWithoutOverwriting(Path source, String requestedName, File directory) throws IOException {
-        synchronized (STORE_LOCK) {
+        STORE_LOCK.lock();
+        try {
             for (int number = 1; number <= MAX_NUMBERED_NAMES; number++) {
-                Path target = PathValidationUtils.validatePath(numberedName(requestedName, number), directory).toPath();
-                // The name of the file actually written: validation may have normalised the one asked for.
-                String storedName = target.getFileName().toString();
-                if (source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
-                    return storedName;
-                }
-                try {
-                    Files.copy(source, target);
-                    return storedName;
-                } catch (FileAlreadyExistsException taken) {
-                    if (Files.isRegularFile(target) && Files.mismatch(source, target) == -1L) {
-                        return storedName;
-                    }
+                String name = numberedName(requestedName, number);
+                if (storeUnderName(source, name, directory)) {
+                    // The name of the file actually written: validation may have normalised the one asked for.
+                    return PathValidationUtils.validatePath(name, directory).getName();
                 }
             }
             throw new IOException("No free name left for the uploaded file");
+        } finally {
+            STORE_LOCK.unlock();
+        }
+    }
+
+    /**
+     * Copies {@code source} into {@code directory} under exactly {@code name}, claiming the name
+     * with an exclusive create. Callers hold {@link #STORE_LOCK}.
+     *
+     * @return {@code true} when the file is now stored under that name, written here or already
+     *         holding the same bytes (or being {@code source} itself); {@code false} when the name
+     *         holds a different file, which is left untouched
+     * @throws IOException if the file cannot be written or compared
+     * @throws SecurityException if the name would leave {@code directory}
+     */
+    private static boolean storeUnderName(Path source, String name, File directory) throws IOException {
+        Path target = PathValidationUtils.validatePath(name, directory).toPath();
+        if (source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
+            return true;
+        }
+        try {
+            Files.copy(source, target);
+            return true;
+        } catch (FileAlreadyExistsException taken) {
+            return Files.isRegularFile(target) && Files.mismatch(source, target) == -1L;
         }
     }
 

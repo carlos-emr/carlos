@@ -229,4 +229,44 @@ public class BillActivityDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.findCurrentByFilename("HJ261022_101500_002")).isEmpty();
         assertThat(dao.findCurrentByFilename("HJ261022_101500")).isEmpty();
     }
+
+    /**
+     * A Teleplan Send holds every batch of the claim file it uploads (issue #7011). A batch with no stored id, no
+     * claim file name or no write time has no claim file to share, so it finds no other batch, even one whose name
+     * and write time it would otherwise match.
+     */
+    @Test
+    @Tag("read")
+    @Tag("query")
+    @DisplayName("should find no other batches of the claim file when a batch has no id, file name or write time")
+    void shouldFindNoOtherBatches_whenBatchLacksAClaimFileIdentity() throws Exception {
+        Date written = dfm.parse("20261209");
+        BillActivity batch = persisted("HJ261209_101500_001", written);
+        BillActivity sibling = persisted("HJ261209_101500_001", written);
+        BillActivity blank = persisted(" ", written);
+        BillActivity alsoBlank = persisted(" ", written);
+        BillActivity unnamed = persisted(null, written);
+        BillActivity undated = persisted("HJ261209_101500_001", null);
+        BillActivity unsaved = new BillActivity();
+        unsaved.setOhipFilename("HJ261209_101500_001");
+        unsaved.setUpdateDateTime(written);
+
+        // The control: a stored batch with a name and a write time finds the other batch written with its file.
+        assertThat(dao.findSameExportClaimFileIds(batch)).containsExactly(sibling.getId());
+        assertThat(dao.findSameExportClaimFileIds(unsaved)).isEmpty();
+        assertThat(dao.findSameExportClaimFileIds(blank)).isEmpty();
+        assertThat(dao.findSameExportClaimFileIds(alsoBlank)).isEmpty();
+        assertThat(dao.findSameExportClaimFileIds(unnamed)).isEmpty();
+        assertThat(dao.findSameExportClaimFileIds(undated)).isEmpty();
+    }
+
+    private BillActivity persisted(String ohipFilename, Date written) throws Exception {
+        BillActivity entity = new BillActivity();
+        EntityDataGenerator.generateTestDataForModelClass(entity);
+        entity.setOhipFilename(ohipFilename);
+        entity.setUpdateDateTime(written);
+        entity.setStatus("A");
+        dao.persist(entity);
+        return entity;
+    }
 }

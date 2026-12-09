@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyPaymentsViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
@@ -35,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingOnItemPaymentDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingOnTransactionDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingOnItemPayment;
@@ -251,6 +253,70 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldEndRunningBalanceAtPageBalance_whenOscar19AmountsUnconfirmed() {
+        // Two OSCAR 19 payments whose linked rows were rewritten with the running total (70.00
+        // each, adding up to more than the header), then a CARLOS payment of 20.00. Header 90.00.
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setPaid(new BigDecimal("90.00"));
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header, List.of(
+                oscar19Payment(1, "70.00"), oscar19Payment(2, "70.00"), carlosPayment(3, "20.00")));
+        assertThat(ledger.amountsConfirmed()).isFalse();
+        BigDecimal unlisted = BillingOnPayments2Action.unlistedPaid(ledger);
+        assertThat(unlisted).isEqualByComparingTo("70.00");
+
+        BigDecimal total = new BigDecimal("100.00");
+        BigDecimal pageBalance = total.subtract(ledger.paid());
+        BillingOnThirdPartyPaymentsViewModel model = new BillingOnPayments2Action()
+                .buildPaymentsViewModel(42, List.of(), ledger.entries(), unlisted, total, pageBalance, List.of());
+
+        java.text.NumberFormat currency = java.text.NumberFormat.getCurrencyInstance();
+        assertThat(model.getPayments()).extracting(BillingOnThirdPartyPaymentsViewModel.PaymentRow::balanceDisplay)
+                .containsExactly(currency.format(new BigDecimal("100.00")),
+                        currency.format(new BigDecimal("30.00")),
+                        currency.format(new BigDecimal("10.00")));
+        assertThat(model.getPayments().get(2).balanceDisplay()).isEqualTo(model.getBalanceDisplay());
+        assertThat(model.isAmountsUnconfirmed()).isTrue();
+    }
+
+    @Test
+    void shouldNotFlagUnconfirmedAmounts_whenOscar19AmountsConfirmed() {
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setPaid(new BigDecimal("70.00"));
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header, List.of(
+                oscar19Payment(1, "50.00"), carlosPayment(2, "20.00")));
+        assertThat(ledger.amountsConfirmed()).isTrue();
+
+        BillingOnThirdPartyPaymentsViewModel model = new BillingOnPayments2Action()
+                .buildPaymentsViewModel(42, List.of(), ledger.entries(), BillingOnPayments2Action.unlistedPaid(ledger),
+                        new BigDecimal("100.00"), new BigDecimal("30.00"), List.of());
+
+        assertThat(model.isAmountsUnconfirmed()).isFalse();
+        assertThat(model.getPayments().get(1).balanceDisplay()).isEqualTo(model.getBalanceDisplay());
+    }
+
+    private static BillingONPayment oscar19Payment(int id, String amount) {
+        BillingONPayment row = new BillingONPayment();
+        row.setId(id);
+        row.setBillingNo(42);
+        BillingONExt linked = new BillingONExt();
+        linked.setId(500 + id);
+        linked.setBillingNo(42);
+        linked.setPaymentId(id);
+        linked.setKeyVal(BillingONExtDao.KEY_PAYMENT);
+        linked.setValue(amount);
+        row.getBillingONExtItems().add(linked);
+        return row;
+    }
+
+    private static BillingONPayment carlosPayment(int id, String amount) {
+        BillingONPayment row = new BillingONPayment();
+        row.setId(id);
+        row.setBillingNo(42);
+        row.setTotal_payment(new BigDecimal(amount));
+        return row;
+    }
+
+    @Test
     void shouldFlagAmountUnreadable_whenStoredAmountMalformed() {
         BillingOnPayments2Action.ParsedAmount parsed = BillingOnPayments2Action.parseDec("not-money");
 
@@ -321,6 +387,36 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo("failure");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
+    }
+
+    @Test
+    void shouldListPaymentsWithReason_whenDeletionIsRefused() throws Exception {
+        // The deletion service refuses an OSCAR 19 payment whose amount cannot be confirmed; the
+        // operator sees the payments again with the reason instead of the generic failure page.
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        request.setParameter("id", "7");
+        request.setParameter("billingNo", "42");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
+        doThrow(new BillingValidationException("The amount of this payment cannot be confirmed from its stored records"))
+                .when(deletion).deletePayment(7);
+        registerMock(BillingPaymentDeletionService.class, deletion);
+        BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setTotal(new java.math.BigDecimal("50.00"));
+        header.setPaid(new java.math.BigDecimal("20.00"));
+        when(headers.find((Object) Integer.valueOf(42))).thenReturn(header);
+        registerMock(BillingONCHeader1Dao.class, headers);
+
+        String result = new BillingOnPayments2Action().deletePayment();
+
+        assertThat(result).isEqualTo("success");
+        BillingOnThirdPartyPaymentsViewModel model =
+                (BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel");
+        assertThat(model.getErrors()).singleElement().asString().contains("cannot be confirmed");
     }
 
     private MockHttpServletResponse executeSavePayment(MockHttpServletRequest request) throws Exception {

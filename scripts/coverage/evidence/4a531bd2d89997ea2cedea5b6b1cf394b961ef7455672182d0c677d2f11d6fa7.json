@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "57255f73e25160a6afb65b3f613283d034beb605",
+  "comparisonSha256": "7ddeccea8efcb447644938e76f8958d95bd2bb8a6732656e101af738adbb6e08",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "fc895ebb344a39003115e3fe3ef84cea36298ef9",
+  "baselineSourceTree": "57255f73e25160a6afb65b3f613283d034beb605",
+  "baselineReportSha256": "d792c1386fb4ff98bed37eaf248f48eadd001f826ff9d1039adb4db469d60110",
+  "baselineLane": "Focused run, not a complete release lane: the one Java source that commit fc895ebb344 changed for CodeRabbit's review of a97f8ba258 (comment 4853505756: an APCache lookup that sends its missing patient as demographic_no=null), ApCacheLookupParameterResolver. Measured on commit fc895ebb344, run locally and not in CI. Production and test classes were compiled from fc895ebb344 after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming the 2 test classes that name ApCacheLookupParameterResolver, ApCacheLookupParameterResolverUnitTest and ApCacheLookupPatientContextIntegrationTest (H2; Ubuntu OpenJDK 25.0.5.1 and Maven 3.9.11 on Ubuntu 24.04): 26 cases in the Surefire reports, no failures, errors or skips. The lookup JSP that calls the resolver does not run in these tests. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base the source has 28 changed executable lines, and the run executed all of them and every branch on them, including the two branches for a saved form row with no form id or no patient that the previous focused run (evidence ab52b181) missed. Only this source is recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 26,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "00eff374f1a3eb8cc6eeed51bbe9d0949ac370069c05e01f9cc26d9b1aa437a7",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "fc895ebb344a39003115e3fe3ef84cea36298ef9",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/ApCacheLookupParameterResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d2d9de430310dda8fbb893755ee27644d0244463"
+    }
+  }
+}

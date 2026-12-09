@@ -43,7 +43,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("DbManageProvider2Action - privilege contract")
 @Tag("integration")
 @Tag("report")
-class DbManageProvider2ActionTest extends CarlosWebTestBase {
+class DbManageProvider2ActionIntegrationTest extends CarlosWebTestBase {
 
     @Mock
     private ReportProviderDao mockReportProviderDao;
@@ -88,8 +88,9 @@ class DbManageProvider2ActionTest extends CarlosWebTestBase {
     @DisplayName("should refuse with the paren-form message when neither right is held")
     void shouldRefuse_whenNoAdminRightHeld() {
         allowPrivilege("_report", "w");
+        DbManageProvider2Action action = new DbManageProvider2Action();
 
-        assertThatThrownBy(() -> executeAction(new DbManageProvider2Action()))
+        assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.reporting)");
         verify(mockReportProviderDao, never()).findByAction(anyString());

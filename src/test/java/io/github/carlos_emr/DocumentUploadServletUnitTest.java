@@ -271,6 +271,77 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should leave the inbox file alone and warn when the inbox holds a different file under the stored name")
+    void shouldNotCopyToInboxAndWarn_whenTheInboxHoldsADifferentFileUnderTheStoredName() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Path inboxDir = Files.createDirectories(tempDir.resolve("inbox"));
+        // A Ministry file of that name is in the inbox but was never imported, so the document
+        // directory has the name free and the upload is stored under it.
+        Files.writeString(inboxDir.resolve("PA1234.001"), "inbox remittance", StandardCharsets.UTF_8);
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "uploaded remittance".getBytes(StandardCharsets.UTF_8)));
+
+        MockHttpServletResponse response = serviceWithDirectories(request, documentDir, true);
+
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001");
+        assertThat(Files.readString(documentDir.resolve("PA1234.001"), StandardCharsets.UTF_8))
+                .isEqualTo("uploaded remittance");
+        // No copy under a numbered name, which the MOH files page would import as a new RA.
+        try (var inbox = Files.list(inboxDir)) {
+            assertThat(inbox.map(path -> path.getFileName().toString())).containsExactly("PA1234.001");
+        }
+        assertThat(Files.readString(inboxDir.resolve("PA1234.001"), StandardCharsets.UTF_8))
+                .isEqualTo("inbox remittance");
+        assertThat(request.getAttribute(DocumentUploadServlet.INBOX_NAME_TAKEN_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute(DocumentUploadServlet.INBOX_COPY_FAILED_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute("raImportFailed")).isNull();
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
+    }
+
+    @Test
+    @DisplayName("should count the inbox copy as made when the inbox already holds the same file under the stored name")
+    void shouldTreatInboxCopyAsMade_whenTheInboxHoldsTheSameFileUnderTheStoredName() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Path inboxDir = Files.createDirectories(tempDir.resolve("inbox"));
+        Files.writeString(inboxDir.resolve("PA1234.001"), "same remittance", StandardCharsets.UTF_8);
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "same remittance".getBytes(StandardCharsets.UTF_8)));
+
+        serviceWithDirectories(request, documentDir, true);
+
+        try (var inbox = Files.list(inboxDir)) {
+            assertThat(inbox.map(path -> path.getFileName().toString())).containsExactly("PA1234.001");
+        }
+        assertThat(request.getAttribute(DocumentUploadServlet.INBOX_NAME_TAKEN_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute(DocumentUploadServlet.INBOX_COPY_FAILED_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    @DisplayName("should resolve a later inbox import of the copy to the file already stored")
+    void shouldResolveInboxImportToTheStoredFile_whenTheCopyIsImportedFromTheInbox() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Path inboxDir = Files.createDirectories(tempDir.resolve("inbox"));
+        Files.writeString(documentDir.resolve("PA1234.001"), "older remittance", StandardCharsets.UTF_8);
+        MockHttpServletRequest upload = authorizedUploadRequest();
+        upload.addPart(new MockPart("file1", "PA1234.001", "newer remittance".getBytes(StandardCharsets.UTF_8)));
+        serviceWithDirectories(upload, documentDir, true);
+        String storedName = ((DocumentBean) upload.getAttribute("documentBean")).getFilename();
+
+        MockHttpServletRequest fromInbox = authorizedUploadRequest();
+        fromInbox.addParameter("filename", storedName);
+        serviceWithDirectories(fromInbox, documentDir, true);
+
+        // The same name, so RA import finds the file it already imported instead of a new one.
+        assertThat(storedName).isEqualTo("PA1234.001-2");
+        assertThat(Files.readString(inboxDir.resolve(storedName), StandardCharsets.UTF_8)).isEqualTo("newer remittance");
+        assertThat(((DocumentBean) fromInbox.getAttribute("documentBean")).getFilename()).isEqualTo(storedName);
+        try (var stored = Files.list(documentDir)) {
+            assertThat(stored.map(path -> path.getFileName().toString()))
+                    .containsExactlyInAnyOrder("PA1234.001", "PA1234.001-2");
+        }
+    }
+
+    @Test
     @DisplayName("should flag the import when one upload of several cannot be stored")
     void shouldFlagTheImport_whenOneOfSeveralUploadsCannotBeStored() throws Exception {
         Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
@@ -324,7 +395,8 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
                 StandardCharsets.UTF_8);
 
         assertThat(page).contains("<c:if test=\"${" + DocumentUploadServlet.IMPORT_FAILED_ATTRIBUTE + "}\">",
-                "<c:if test=\"${" + DocumentUploadServlet.INBOX_COPY_FAILED_ATTRIBUTE + "}\">");
+                "<c:if test=\"${" + DocumentUploadServlet.INBOX_COPY_FAILED_ATTRIBUTE + "}\">",
+                "<c:if test=\"${" + DocumentUploadServlet.INBOX_NAME_TAKEN_ATTRIBUTE + "}\">");
     }
 
     @Test

@@ -23,12 +23,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.LockSupport;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
 import org.aopalliance.intercept.MethodInterceptor;
+import org.hibernate.Session;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -167,7 +168,8 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
 
             // The second Save waits on the provider row the first has locked. Unserialized, it found
             // no override, inserted its own and returned while the first was still inserting.
-            assertThatThrownBy(() -> secondSave.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            awaitLockWait();
+            assertThat(secondSave.isDone()).isFalse();
             releaseFirst.countDown();
 
             assertThat(firstSave.get(10, TimeUnit.SECONDS)).isTrue();
@@ -209,7 +211,8 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
                 return bulk.replaceRuleDays(PROVIDER, DATE, DATE, List.of(candidate));
             });
             assertThat(bulkStarting.await(10, TimeUnit.SECONDS)).isTrue();
-            assertThatThrownBy(() -> second.get(250, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            awaitLockWait();
+            assertThat(second.isDone()).isFalse();
             releasePopup.countDown();
             assertThat(first.get(10, TimeUnit.SECONDS)).isTrue();
             assertThat(second.get(10, TimeUnit.SECONDS)).isTrue();
@@ -584,6 +587,54 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
                         throw failure.getCause();
                     }
                 });
+    }
+
+    /**
+     * Waits until the database reports a transaction blocked by another one's lock, which proves
+     * the second request is queued behind the first rather than merely slow to start.
+     *
+     * <p>A fixed pause cannot prove that, and on H2 it spends part of the default lock timeout (two
+     * seconds): on a loaded machine the waiting request then timed out before the first one could
+     * commit. Polling releases the first request as soon as the wait is seen.
+     */
+    private void awaitLockWait() {
+        LockWaitProbe probe = lockWaitProbe();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            Number waiting = transaction().execute(status -> (Number) entityManager
+                    .createNativeQuery(probe.query())
+                    .getSingleResult());
+            if (waiting != null && waiting.longValue() > 0) {
+                return;
+            }
+            // Poll interval only: the deadline above bounds the wait, the query decides when it ends.
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(probe.pollMillis()));
+        }
+        throw new AssertionError("the second request never waited on the first one's lock");
+    }
+
+    /** The query that counts blocked transactions, and how often it may be asked. */
+    private record LockWaitProbe(String query, long pollMillis) {
+    }
+
+    /**
+     * H2 names the session a waiting one is blocked by, and answers from live state, so it is asked
+     * every 10 ms. The native MariaDB lane (run as root, which holds the PROCESS privilege this table
+     * needs) lists a transaction waiting for a row lock, such as the provider row's
+     * {@code select ... for update}, as {@code LOCK WAIT}.
+     *
+     * <p>InnoDB answers its {@code information_schema} transaction tables from a cache that it
+     * refreshes only when nobody has read it for 100 ms. Asked every 10 ms, it kept the answer of
+     * the first poll, taken before the second request reached the lock, for the whole deadline, so
+     * the wait was never seen. MariaDB is therefore asked every 200 ms.
+     */
+    private LockWaitProbe lockWaitProbe() {
+        String product = transaction().execute(status -> entityManager.unwrap(Session.class)
+                .doReturningWork(connection -> connection.getMetaData().getDatabaseProductName()));
+        return product != null && product.contains("H2")
+                ? new LockWaitProbe("select count(*) from information_schema.sessions where blocker_id is not null", 10)
+                : new LockWaitProbe("select count(*) from information_schema.innodb_trx where trx_state = 'LOCK WAIT'",
+                        200);
     }
 
     private TransactionTemplate transaction() {

@@ -320,6 +320,62 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(submittedLock);
     }
 
+    /**
+     * "Continue in this window" moves the lock (updateNoteLock) while the chart opens the note (edit) in a
+     * second request. An edit that read the row just before the move can store its copy, still naming the
+     * window the lock came from, just after the move stored its own. Whichever request stored its copy last,
+     * the row is this window's: the draft is saved under it and a stale copy is replaced by the row.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSaveUnderTheMovedLock_whicheverRequestStoredItsCopyLast(boolean editStoredLast) {
+        String session = request.getSession().getId();
+        CasemgmtNoteLock row = lockCopy(session);
+        CasemgmtNoteLock cachedCopy = lockCopy(editStoredLast ? "another-window" : session);
+        request.getSession().setAttribute("casemgmtNoteLock101", cachedCopy);
+        when(locks.find(10L)).thenReturn(row);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+        verify(manager).replaceTmpSaveWithOwnedLock(row, "11", "501", "Current unsaved text");
+        Object nowCached = request.getSession().getAttribute("casemgmtNoteLock101");
+        if (editStoredLast) {
+            assertThat(nowCached).isSameAs(row);
+        } else {
+            assertThat(nowCached).isSameAs(cachedCopy);
+        }
+        assertThat(((CasemgmtNoteLock) nowCached).getSessionId()).isEqualTo(session);
+    }
+
+    /** Until the move is written the row still names the other window: nothing is saved here and the copy stays. */
+    @Test
+    void shouldRefuseTheDraft_whenTheLockHasNotYetBeenMovedToThisWindow() {
+        CasemgmtNoteLock row = lockCopy("another-window");
+        CasemgmtNoteLock cachedCopy = lockCopy("another-window");
+        request.getSession().setAttribute("casemgmtNoteLock101", cachedCopy);
+        when(locks.find(10L)).thenReturn(row);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), any(), any(), any());
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(cachedCopy);
+    }
+
+    private CasemgmtNoteLock lockCopy(String sessionId) {
+        CasemgmtNoteLock copy = new CasemgmtNoteLock();
+        copy.setId(10L);
+        copy.setNoteId(501L);
+        copy.setDemographicNo(101);
+        copy.setProviderNo("999998");
+        copy.setSessionId(sessionId);
+        copy.setLockAcquired(new java.util.Date());
+        return copy;
+    }
+
     @Test
     void shouldMarkConfirmedLockLoss_whenTheSelectedEditorsCachedLockNoLongerExists() {
         when(locks.find(10L)).thenReturn(null);

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "948821d2bc5e4c06e9c47714de4b1ecd191f14ef",
+  "comparisonSha256": "bde2d8d43035edbe2792874827d5598e933b38c6e728154d82ccedb2d62dac46",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "f9c5deb11897ceeeeeea3510434e2b3d4ac357b8",
+  "baselineSourceTree": "948821d2bc5e4c06e9c47714de4b1ecd191f14ef",
+  "baselineReportSha256": "0caa1f52a466fc9fc7fe47c70b51b4773e87c0765911afc6fed38680d5189a57",
+  "baselineLane": "Focused run, not a complete release lane: the two Java sources that commits f3e37e5cd86 and f9c5deb1189 changed so that a refused REST chart print is refused before its PDF stream starts (CXF logs any exception a StreamingOutput throws while it writes as a failed write). CaseManagementPrint gains requirePrintable, which shares the chart-context and selected-note read checks with doPrint through printProgram, patientNotes and printableNotes; RecordUxService.print calls it before returning the stream. Measured on commit f9c5deb1189, run locally and not in CI. Production and test classes were compiled from f9c5deb1189 after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming the 19 test classes that name CaseManagementPrint or RecordUxService: the eleven CaseManagementPrint*Test classes, DefaultNoteServiceIntegrationTest, ChartPrintReadAccessUnitTest, MsgEncounterPdfComposerChartPrintUnitTest, MsgEncounterPdfComposerUnitTest, RecordUxServiceUnitTest, RecordUxServiceEndpointTest, RestAuthorizationMappingEndpointTest and RestPrivilegeGuardContractUnitTest (H2; OpenJDK 25 and Maven 3.9.11 on Ubuntu 24.04): 330 cases in the Surefire reports, no failures, errors or skips. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base CaseManagementPrint has 65 changed executable lines and the run executed all of them and every branch on them. RecordUxService has 34; the run executed 27, including all 10 that these commits changed and both branches on them. The 7 it did not execute are getSummary's left-hand summary checks, which no test in this run calls and these commits did not change. Only these two sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 330,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "5796427fb221f3ec51aa483ab14da9bacd33e3f9f78c738842911d9226487f0a",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "f9c5deb11897ceeeeeea3510434e2b3d4ac357b8",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementPrint.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "84c646a1776bab4363f4c63e0301638297ed6f4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java": {
+      "lines": 79.41176470588235,
+      "instructions": 60.9907120743034,
+      "branches": 30.303030303030305,
+      "sourceBlob": "4fbbf845732c3d3ffe46765ecea8a8b5b54e7e24"
+    }
+  }
+}

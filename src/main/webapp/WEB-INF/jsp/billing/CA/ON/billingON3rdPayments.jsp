@@ -340,6 +340,11 @@
     </table>
 </table>
 
+<c:if test="${paymentsViewModel.amountsUnconfirmed}">
+    <p>Some payments recorded before this invoice was imported show no amount, because their
+        amounts cannot be confirmed from the stored records. The balances include them.</p>
+</c:if>
+
 <c:forEach var="errMsg" items="${paymentsViewModel.errors}">
     Error: <carlos:encode value='${errMsg}' context='html'/><br>
 </c:forEach>
