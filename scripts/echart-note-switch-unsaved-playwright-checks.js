@@ -15,7 +15,7 @@
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ type a note ▸ Save ▸ New Note ▸ type ▸
  * Edit on the saved note ▸ OK ▸ type ▸ Edit on the other note ▸ OK; then New Note ▸ type ▸ Edit ▸
  * Cancel; then Edit on a note open in another window ▸ OK ▸ OK; then Edit ▸ Cancel ▸ Edit ▸ OK
- * with the release of the first Edit's lock delayed.
+ * with the release of the first Edit's lock delayed (ten seconds, then over a minute) ▸ Save.
  *
  * Asserted, on an owned FAKE patient:
  *   1. With unsaved text in a NEW note, Edit on a saved note asks exactly one question (save the
@@ -44,6 +44,12 @@
  *      A Save pressed while that release is still on its way waits. When the release then arrives
  *      and removes the lock, the page takes it again (isNoteEdited), and only then sends the save,
  *      which is accepted.
+ *   7. The same release held for over a minute: the page stops waiting for it, checks the lock
+ *      itself (renewNoteLock 204: the release has not reached the server) and sends the save, which
+ *      is held on its way. The release then reaches the server and removes the lock, its answer
+ *      held back, and the save arrives: refused (409). The page checks the lock, takes it again
+ *      and sends the save once more, which is stored. No "lock lost" alert, and the editor can
+ *      still save.
  *
  * Fixtures: the owned synthetic patient from lib/workflow-session.js, and one planted note lock
  * standing for the provider's other window (removed with the patient's locks). Its notes and their
@@ -55,7 +61,8 @@
  * Without the lease check step 5 fails: the clicked note opens for editing under another
  * provider's lock. Without the lock taken again after a late release, step 6 fails: no lock
  * remains and the save is refused (409). Without the save waiting for that, it fails too: the
- * save is sent while the release is held.
+ * save is sent while the release is held. Without the save sent once more after the lock is
+ * checked, step 7 fails: the refused save says the lock was lost and the editor stops saving.
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
@@ -67,6 +74,19 @@ const EDITOR = '#encMainDiv textarea[name="caseNote_note"]';
 
 const isEntry = method => r => r.request().method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(r.url())
   && new URLSearchParams(r.request().postData() || '').get('method') === method;
+
+/** `promise`, or a failure naming `label` once `ms` have passed without it. */
+async function within(promise, ms, label) {
+  let timer;
+  const late = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} (${ms} ms)`)), ms);
+  });
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function waitVisible(locator, label, timeout = TIMEOUT) {
   try {
@@ -84,6 +104,8 @@ async function workflow(s) {
   const textB = `${tag} switch note B: FAKE follow-up in two weeks.`;
   const addedA = `${tag} switch note A addendum: FAKE result reviewed.`;
   const textC = `${tag} switch note C: FAKE text kept on Cancel.`;
+  const textE = `${tag} switch note A third addendum: FAKE text kept on Cancel.`;
+  const textF = `${tag} switch note B addendum: FAKE saved after a late release.`;
   const notes = `SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient}`;
   s.cleanup(() => {
     sql.execute(`DELETE FROM casemgmt_issue_notes WHERE note_id IN (${notes});
@@ -346,8 +368,6 @@ async function workflow(s) {
   await s.step('A release answered after an Edit stopped waiting for it: the editor that Edit opened waits to save, gets its lock back and saves', async () => {
     const latestA = latestHolding(addedA);
     const latestB = latestHolding(textC);
-    const textE = `${tag} switch note A third addendum: FAKE text kept on Cancel.`;
-    const textF = `${tag} switch note B addendum: FAKE saved after a late release.`;
     // The other provider is done with note B.
     sql.execute(`DELETE FROM casemgmt_note_lock WHERE demographic_no=${patient} AND provider_no<>${q(provider)}`);
     const opening = await editWithAnswer(latestA, true, async () => {
@@ -447,6 +467,150 @@ async function workflow(s) {
     h.assert(stored.status() === 200, `Saving note B answered HTTP ${stored.status()}: it lost its lock`);
     await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
       AND LOCATE(${q(textF)}, note) > 0`, '1', 'Note B was not stored with the text typed after the late release');
+  });
+
+
+  await s.step('A release unanswered for over a minute: the page checks the lock itself and the save goes; refused because the release then removes the lock, it is sent once more on the lock taken back', async () => {
+    const latestA = latestHolding(textE);
+    const latestB = latestHolding(textF);
+    const textG = `${tag} switch note A fourth addendum: FAKE text kept on Cancel.`;
+    const textH = `${tag} switch note B second addendum: FAKE saved after a release answered past a minute.`;
+    const opening = await editWithAnswer(latestA, true, async () => {
+      await waitVisible(chart.locator(`#n${latestA} textarea[name="caseNote_note"]`), 'note A editor');
+      await waitIssues();
+    });
+    h.assert(opening.length === 0, `Opening note A asked: ${JSON.stringify(opening.map(d => d.text))}`);
+    const openA = chart.locator(`#n${latestA} textarea[name="caseNote_note"]`);
+    await openA.click();
+    await openA.fill(`${(await openA.inputValue()).trimEnd()}\n${textG}`);
+    await waitVisible(chart.locator(`#edit${latestB}`), 'note B Edit link');
+
+    // Cancel gives back the lock the click took on note B. That release is held on its way to the server past the
+    // minute after which the page stops waiting for it; then it reaches the server, but its answer is held back.
+    const entryRoute = /\/CaseManagementEntry(\?|$)/;
+    const methodOf = request => new URLSearchParams(request.postData() || '').get('method');
+    let releaseHeld;
+    const releaseOnItsWay = new Promise(resolve => { releaseHeld = resolve; });
+    let sendRelease;
+    const releaseGate = new Promise(resolve => { sendRelease = resolve; });
+    let releaseProcessed;
+    const releaseAtServer = new Promise(resolve => { releaseProcessed = resolve; });
+    let answerRelease;
+    const answerGate = new Promise(resolve => { answerRelease = resolve; });
+    let saveHeld;
+    const saveOnItsWay = new Promise(resolve => { saveHeld = resolve; });
+    let sendSave;
+    const saveGate = new Promise(resolve => { sendSave = resolve; });
+    const openGates = () => { sendRelease(); answerRelease(); sendSave(); };
+    let releaseWatched = true;
+    let saveWatched = false;
+    const route = async routed => {
+      const request = routed.request();
+      const params = new URLSearchParams(request.postData() || '');
+      if (releaseWatched && request.method() === 'POST' && params.get('method') === 'releaseNoteLock'
+        && params.get('noteId') === String(latestB)) {
+        releaseWatched = false;
+        releaseHeld();
+        await releaseGate;
+        const response = await routed.fetch();
+        releaseProcessed();
+        await answerGate;
+        await routed.fulfill({ response });
+        return;
+      }
+      if (saveWatched && request.method() === 'POST' && params.get('method') === 'save') {
+        saveWatched = false;
+        saveHeld();
+        await saveGate;
+      }
+      await routed.continue();
+    };
+    await chart.route(entryRoute, route);
+    // The CaseManagementEntry methods the page sends once note B's editor is open, with their answers, in order.
+    // The chart's own once-a-minute lock report (autoRefresh=true) is left out.
+    const exchanges = [];
+    const onResponse = response => {
+      const request = response.request();
+      if (request.method() === 'POST' && entryRoute.test(request.url()) && !/autoRefresh=true/.test(request.url())) {
+        exchanges.push(`${methodOf(request)} ${response.status()}`);
+      }
+    };
+    let storedFirst;
+    let storedAgain;
+    let unexpected = [];
+    try {
+      const cancelled = await editWithAnswer(latestB, false, async () => { await releaseOnItsWay; });
+      h.assert(cancelled.length === 1 && UNSAVED.test(cancelled[0].text),
+        `Expected one save question, saw: ${JSON.stringify(cancelled.map(d => d.text))}`);
+
+      // As in the step before: the Edit waits ten seconds for the release, asks the "another window" question
+      // and the save question, saves note A and opens note B on the lock the server still has as this login's.
+      const saving = nextEntry('ajaxsave');
+      const dialogs = await editWithAnswer(latestB, true, async () => {
+        await saving;
+        await waitVisible(chart.locator(`#n${latestB} textarea[name="caseNote_note"]`), 'note B editor');
+        await waitIssues();
+      });
+      h.assert(dialogs.length === 2 && ANOTHER_WINDOW.test(dialogs[0].text) && UNSAVED.test(dialogs[1].text),
+        `Expected the "another window" question, then the save question; saw: ${JSON.stringify(dialogs.map(d => d.text))}`);
+      await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
+        AND LOCATE(${q(textG)}, note) > 0`, '1', 'Note A was not stored with the text typed in it');
+
+      const openB = chart.locator(`#n${latestB} textarea[name="caseNote_note"]`);
+      await openB.click();
+      await openB.fill(`${(await openB.inputValue()).trimEnd()}\n${textH}`);
+      chart.on('response', onResponse);
+      unexpected = await h.withExpectedDialogs(chart, async () => {
+        // Saved while the release is on its way: the save waits. A minute after the Edit stopped waiting, the page
+        // checks the lock itself (still this login's: the release has not reached the server) and sends the save,
+        // which is held here on its way.
+        saveWatched = true;
+        await chart.locator('#saveImg').first().click();
+        await within(saveOnItsWay, 90000, 'The save was never sent after the minute');
+        h.assert(exchanges.includes('renewNoteLock 204'),
+          `The page did not check note B's lock itself before sending the save: ${exchanges}`);
+
+        // The release now reaches the server and removes the lock, and its answer is held back. Then the save
+        // arrives: it is refused as a lost lock, the page checks the lock, takes it again and sends the save once
+        // more, which is stored.
+        let saves = 0;
+        const first = chart.waitForResponse(isEntry('save'), { timeout: TIMEOUT });
+        first.catch(() => {});
+        const second = chart.waitForResponse(r => isEntry('save')(r) && ++saves === 2, { timeout: TIMEOUT });
+        second.catch(() => {});
+        sendRelease();
+        await within(releaseAtServer, TIMEOUT, 'The release did not reach the server');
+        await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no=${patient}`, '0',
+          'The release did not remove note B\'s lock');
+        sendSave();
+        storedFirst = await first;
+        h.assert(storedFirst.status() === 409,
+          `The save sent after the release removed the lock answered HTTP ${storedFirst.status()}, not 409`);
+        storedAgain = await second;
+
+        // The release's answer arrives last. It changes nothing now: the note is saved.
+        const answered = chart.waitForResponse(isEntry('releaseNoteLock'), { timeout: TIMEOUT });
+        answerRelease();
+        await answered;
+        await chart.waitForTimeout(1000);
+      }, { accept: true });
+    } finally {
+      openGates();
+      chart.off('response', onResponse);
+      await chart.unroute(entryRoute, route);
+    }
+    h.assert(unexpected.length === 0,
+      `The save was reported as failed: ${JSON.stringify(unexpected.map(d => d.text))}`);
+    h.assert(storedAgain.status() === 200, `The save sent once more answered HTTP ${storedAgain.status()}`);
+    const refused = exchanges.indexOf('save 409');
+    const retaken = exchanges.indexOf('isNoteEdited 200');
+    const stored = exchanges.indexOf('save 200');
+    h.assert(refused >= 0 && retaken > refused && stored > retaken,
+      `Expected the refused save, the lock taken again, then the save stored; saw: ${exchanges}`);
+    h.assert(exchanges.filter(e => e.startsWith('save ')).length === 2, `The save was not sent exactly twice: ${exchanges}`);
+    h.assert(await chart.evaluate(() => lostNoteLock === false), 'The editor was left unable to save (lost lock)');
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
+      AND LOCATE(${q(textH)}, note) > 0`, '1', 'Note B was not stored with the text typed after the late release');
   });
 }
 

@@ -123,47 +123,155 @@
         return true;
     }
 
-    // Notes whose lock may still be taken from this window by a release answered late, by note id. A note's lock
-    // settles from the moment an Edit stops waiting for a release of it (removeLock) until that release is
-    // answered and the lock checked again (retakeNoteLockAfterLateRelease), or for a minute at most. Meanwhile the
-    // release can reach the server after the Edit's editor took the lock, and remove it until the page takes it
-    // back. A save sent in that gap would be refused as a lost lock, and the editor would stop saving although the
-    // lock is its own again. So saves of the note wait until it has settled (whenNoteLockSettled), and autosave
-    // skips its turn.
+    // Late releases of a note's lock, by note id. A release is late from the moment an Edit of the note stops
+    // waiting for it (removeLock) until it is answered and the lock has been checked again (checkNoteLockAgain).
+    // Meanwhile the release can reach the server after the Edit's editor took the lock, and remove it until the
+    // page takes it back. A save that reaches the server in that gap is refused as a lost lock, and the editor
+    // would stop saving although the lock is about to be its own again. So:
+    // - Until every late release of the note is answered, and while the lock is being checked again, the note's
+    //   lock is settling (noteLockIsSettling): saves of the note wait (whenNoteLockSettled), their controls showing
+    //   the save, and autosave skips its turns. A release still unanswered a minute after it went late is not
+    //   waited for any longer: the page checks the lock itself, and the saves go.
+    // - A save of the note refused as a lost lock while a release of it is late, or after it was sent while one
+    //   was, is sent once more after the lock has been checked again (retryNoteSaveAfterLockCheck). A second
+    //   refusal is the lock lost while editing, as in OSCAR 19, and so is a first one after which the lock is
+    //   still settling a minute later; the text stays in the editor.
+    // A check gets a minute to answer; then it counts as done, so that nothing waits for it longer.
     var NOTE_LOCK_SETTLING_MAX_MS = 60000;
-    var noteLocksSettling = {};
+    var noteLockLateReleases = {};
 
-    // Records that note `nId`'s lock is settling. Returns the function to call once it has; that runs the saves
-    // waiting for it when no other late release of the note is left. A minute later it runs by itself.
+    // Records that a release of note `nId`'s lock has gone late. Returns the function to call once it is answered:
+    // that checks the lock again, and forgets the release when the check is done.
     function noteLockSettling(nId) {
-        var settling = noteLocksSettling[nId] || (noteLocksSettling[nId] = {unsettled: 0, waiting: []});
-        settling.unsettled++;
-        var done = false;
-        var limit;
-        function settled() {
-            if (done) return;
-            done = true;
-            clearTimeout(limit);
-            if (--settling.unsettled > 0) return;
-            delete noteLocksSettling[nId];
-            settling.waiting.forEach(function (send) { send(); });
+        var late = noteLockLateReleases[nId] || (noteLockLateReleases[nId] =
+            {unanswered: 0, awaited: 0, checking: false, checks: [], waiting: [], autosaveRefused: false});
+        late.unanswered++;
+        late.awaited++;
+        var answered = false;
+        var awaited = true;
+        function noLongerAwaited() {
+            if (!awaited) return;
+            awaited = false;
+            late.awaited--;
         }
-        limit = setTimeout(settled, NOTE_LOCK_SETTLING_MAX_MS);
-        return settled;
+        var limit = setTimeout(function () {
+            noLongerAwaited();
+            checkNoteLockAgain(nId);
+        }, NOTE_LOCK_SETTLING_MAX_MS);
+        return function () {
+            if (answered) return;
+            answered = true;
+            clearTimeout(limit);
+            noLongerAwaited();
+            checkNoteLockAgain(nId, function () { late.unanswered--; });
+        };
     }
 
-    // Whether note `nId`'s lock is settling (noteLockSettling).
+    // Checks whether this window still holds note `nId`'s lock, and takes it again for an editor open here if it is
+    // free (retakeNoteLockAfterLateRelease); `done`, if given, runs once that is over. Asked while a check runs, the
+    // check is made again when it ends: the release may have removed the lock after it was checked. When the last
+    // check ends, the late releases that have been answered are forgotten, and the saves waiting for the lock go.
+    function checkNoteLockAgain(nId, done) {
+        var late = noteLockLateReleases[nId];
+        if (!late) {
+            if (done) done();
+            return;
+        }
+        late.checks.push(done || function () {});
+        if (late.checking) return;
+        check();
+
+        function check() {
+            late.checking = true;
+            var asked = late.checks.length;
+            var over = false;
+            var limit = setTimeout(checked, NOTE_LOCK_SETTLING_MAX_MS);
+            retakeNoteLockAfterLateRelease(nId, checked);
+
+            function checked() {
+                if (over) return;
+                over = true;
+                clearTimeout(limit);
+                if (late.checks.length > asked) {
+                    check();
+                    return;
+                }
+                late.checking = false;
+                var checks = late.checks;
+                late.checks = [];
+                checks.forEach(function (doneChecking) { doneChecking(); });
+                if (late.unanswered === 0 && noteLockLateReleases[nId] === late) delete noteLockLateReleases[nId];
+                if (noteLockIsSettling(nId)) return;
+                var waiting = late.waiting;
+                late.waiting = [];
+                waiting.forEach(function (send) { send(); });
+            }
+        }
+    }
+
+    // Whether a release of note `nId`'s lock is late (noteLockSettling) and not yet forgotten.
+    function noteLockReleaseLate(nId) {
+        return nId != null && Object.prototype.hasOwnProperty.call(noteLockLateReleases, String(nId));
+    }
+
+    // Whether note `nId`'s lock is settling: a late release of it is still awaited (answered neither in time nor
+    // within the minute after), or the lock is being checked again.
     function noteLockIsSettling(nId) {
-        return nId != null && Object.prototype.hasOwnProperty.call(noteLocksSettling, String(nId));
+        if (!noteLockReleaseLate(nId)) return false;
+        var late = noteLockLateReleases[String(nId)];
+        return late.awaited > 0 || late.checking;
     }
 
-    // Runs `send`, a save of note `nId`, at once, or once the note's lock has settled (noteLockSettling).
+    // Runs `send`, a save of note `nId`, at once, or once the note's lock has settled (noteLockIsSettling).
     function whenNoteLockSettled(nId, send) {
         if (!noteLockIsSettling(nId)) {
             send();
             return;
         }
-        noteLocksSettling[String(nId)].waiting.push(send);
+        noteLockLateReleases[String(nId)].waiting.push(send);
+    }
+
+    // Whether a save of note `nId` refused as a lost lock may have been refused because of a late release of the
+    // note's lock: one is late now, or was when the save was sent (`lateWhenSent`). Such a save is sent once more
+    // (retryNoteSaveAfterLockCheck), not reported as a lost lock.
+    function noteLockRefusalMayBeLateRelease(nId, lateWhenSent) {
+        return lateWhenSent || noteLockReleaseLate(nId);
+    }
+
+    // Has note `nId`'s lock checked again (checkNoteLockAgain), then runs `retry`, the refused save sent once more.
+    // When no release of the note is late any more, that check has been made since the save was sent: `retry`
+    // runs at once. If the lock is still settling a minute later, `giveUp` runs instead.
+    function retryNoteSaveAfterLockCheck(nId, retry, giveUp) {
+        if (!noteLockReleaseLate(nId)) {
+            retry();
+            return;
+        }
+        var decided = false;
+        var limit = setTimeout(function () {
+            if (decided) return;
+            decided = true;
+            giveUp();
+        }, NOTE_LOCK_SETTLING_MAX_MS);
+        noteLockLateReleases[String(nId)].waiting.push(function () {
+            if (decided) return;
+            decided = true;
+            clearTimeout(limit);
+            retry();
+        });
+        checkNoteLockAgain(String(nId));
+    }
+
+    // Whether an autosave of note `nId` refused as a lost lock may have been refused because of a late release of
+    // its lock. Only the first such refusal while the release is late is taken so: the lock is checked again, and
+    // the next turn sends the draft. A second one is the lock lost.
+    function autosaveRefusalMayBeLateRelease(nId, lateWhenSent) {
+        if (!noteLockRefusalMayBeLateRelease(nId, lateWhenSent)) return false;
+        if (!noteLockReleaseLate(nId)) return true;
+        var late = noteLockLateReleases[String(nId)];
+        if (late.autosaveRefused) return false;
+        late.autosaveRefused = true;
+        checkNoteLockAgain(String(nId));
+        return true;
     }
 
     // The id of the note this window's editor is open on, as its element names it ("n" + id), or null.
@@ -2101,14 +2209,12 @@ function updateCPPNote() {
         params = "method=releaseNoteLock&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&noteId=" + nId + "&force=true";
 
         // An Edit of this note waits for the answer (editNote); one that never comes holds it up for ten seconds.
-        // From then until the answer, and the lock is checked again, the note's lock is settling: saves of the
-        // note wait (noteLockSettling). A new note's lock is never taken again, so it does not settle.
+        // From then the release is late: the note's lock is checked again once it is answered, and its saves wait
+        // for that (noteLockSettling). A new note's lock is never taken again, so its release is never late.
         var answered = noteLockReleaseSent(String(nId));
-        var waitedFor = true;
-        var settled = function () {};
+        var lateAnswered = null;
         var givenUp = setTimeout(function () {
-            waitedFor = false;
-            if (String(nId) !== "0") settled = noteLockSettling(String(nId));
+            if (String(nId) !== "0") lateAnswered = noteLockSettling(String(nId));
             answered();
         }, 10000);
         CarlosAjax.request(
@@ -2119,28 +2225,29 @@ function updateCPPNote() {
                 onComplete: function () {
                     clearTimeout(givenUp);
                     answered();
-                    if (!waitedFor) retakeNoteLockAfterLateRelease(String(nId), settled);
+                    if (lateAnswered) lateAnswered();
                 }
             }
         );
     }
 
     /**
-     * Called when a release of note {@code nId}'s lock is answered after an Edit of the note stopped waiting for it
-     * (removeLock). That Edit may have taken the lock and opened its editor before the release reached the server,
-     * and the release then took the lock from it. When an editor here is open on the note and the server no longer
-     * has the lock as this window's, the lock is taken again if it is free. If someone else has it by then, the
-     * editor's next save or draft save says the lock was lost, as for any lock lost while editing. {@code settled}
-     * is called once this is done, whatever the answers, so that the saves waiting for the note's lock go ahead.
+     * Checks note {@code nId}'s lock again while a release of it is late (checkNoteLockAgain): once the release is
+     * answered, when it has gone unanswered for a minute, or after a save refused as a lost lock. An Edit that
+     * stopped waiting for the release may have taken the lock and opened its editor before the release reached the
+     * server, and the release then took the lock from it. When an editor here is open on the note and the server
+     * no longer has the lock as this window's, the lock is taken again if it is free. If someone else has it by
+     * then, the editor's next save or draft save says the lock was lost, as for any lock lost while editing.
+     * {@code done} is called once this is over, whatever the answers.
      */
-    function retakeNoteLockAfterLateRelease(nId, settled) {
+    function retakeNoteLockAfterLateRelease(nId, done) {
         if (nId.charAt(0) === "0" || !editorOpenOn("n" + nId)) {
-            settled();
+            done();
             return;
         }
         confirmNoteLockHeld(nId, function (held) {
             if (held || !editorOpenOn("n" + nId)) {
-                settled();
+                done();
                 return;
             }
             jQuery.ajax({
@@ -2156,7 +2263,7 @@ function updateCPPNote() {
                     }
                 },
                 complete: function () {
-                    settled();
+                    done();
                 }
             });
         });
@@ -3449,8 +3556,28 @@ function updateCPPNote() {
         clearAutoSaveTimer();
         var restoreControls = beginNoteSwitchSave(true);
         var saveConfirmed = false;
-        // Sent once a late release of the note's lock has settled; the controls show the save until then.
-        whenNoteLockSettled(noteId, function () {
+        // Sent once a late release of the note's lock has settled; the controls show the save until then. Refused
+        // as a lost lock because of such a release, it is sent once more (retryNoteSaveAfterLockCheck).
+        whenNoteLockSettled(noteId, function () { send(false); });
+
+        function lockLost() {
+            lostNoteLock = true;
+            alert(noteLockLostError);
+        }
+
+        function completed(status) {
+            restoreControls();
+            var succeeded = status >= 200 && status < 300 && saveConfirmed;
+            if (!succeeded) {
+                if (!lostNoteLock) setTimer();
+                if (status >= 200 && status < 300) alert(savingNoteError);
+            }
+            if (complete) complete(succeeded);
+        }
+
+        function send(retried) {
+            var lateWhenSent = noteLockReleaseLate(noteId);
+            var retrying = false;
             CarlosAjax.request(
                 url,
                 {
@@ -3467,18 +3594,20 @@ function updateCPPNote() {
                         saveConfirmed = String(updatedNoteId) === savedId;
                     },
                     onComplete: function (request) {
-                        restoreControls();
-                        var succeeded = request.status >= 200 && request.status < 300 && saveConfirmed;
-                        if (!succeeded) {
-                            if (!lostNoteLock) setTimer();
-                            if (request.status >= 200 && request.status < 300) alert(savingNoteError);
-                        }
-                        if (complete) complete(succeeded);
+                        if (!retrying) completed(request.status);
                     },
                     onFailure: function (request) {
                         if (request.status == 409 && request.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
-                            lostNoteLock = true;
-                            alert(noteLockLostError);
+                            if (!retried && noteLockRefusalMayBeLateRelease(noteId, lateWhenSent)) {
+                                // Nothing was saved. The controls keep showing the save until it is sent again.
+                                retrying = true;
+                                retryNoteSaveAfterLockCheck(noteId, function () { send(true); }, function () {
+                                    lockLost();
+                                    completed(request.status);
+                                });
+                                return;
+                            }
+                            lockLost();
                         } else if (request.status == 400) {
                             alert(invalidObservationDateError);
                         } else if (request.status == 403) {
@@ -3489,7 +3618,7 @@ function updateCPPNote() {
                     }
                 }
             );
-        });
+        }
 
         return true;
     }
@@ -3580,9 +3709,26 @@ function updateCPPNote() {
 
         var restoreControls = beginNoteSwitchSave(true);
         var noteLockConflict = false;
+        var noteId = editorNoteId();
 
-        // Sent once a late release of the note's lock has settled; the controls show the save until then.
-        whenNoteLockSettled(editorNoteId(), function () {
+        // Sent once a late release of the note's lock has settled; the controls show the save until then. Refused
+        // as a lost lock because of such a release, it is sent once more (retryNoteSaveAfterLockCheck).
+        whenNoteLockSettled(noteId, function () { send(false); });
+
+        function lockLost() {
+            noteLockConflict = true;
+            lostNoteLock = true;
+            alert(noteLockLostError);
+        }
+
+        function completed() {
+            restoreControls();
+            if (noteLockConflict) showAutosaveStatus("conflict", draftSaveConflictMessage);
+        }
+
+        function send(retried) {
+            var lateWhenSent = noteLockReleaseLate(noteId);
+            var retrying = false;
             CarlosAjax.request(
                 url,
                 {
@@ -3608,9 +3754,16 @@ function updateCPPNote() {
                     onFailure: function (request) {
                         // Keep the draft on any refusal. Stop autosave only when the action confirms loss of the lock.
                         if (request.status == 409 && request.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
-                            noteLockConflict = true;
-                            lostNoteLock = true;
-                            alert(noteLockLostError);
+                            if (!retried && noteLockRefusalMayBeLateRelease(noteId, lateWhenSent)) {
+                                // Nothing was saved. The controls keep showing the save until it is sent again.
+                                retrying = true;
+                                retryNoteSaveAfterLockCheck(noteId, function () { send(true); }, function () {
+                                    lockLost();
+                                    completed();
+                                });
+                                return;
+                            }
+                            lockLost();
                         } else {
                             if (request.status == 401) alertSessionEndedNotSaved();
                             else alert(request.status == 400 ? invalidObservationDateError : savingNoteError + " " + request.status);
@@ -3618,12 +3771,11 @@ function updateCPPNote() {
                         }
                     },
                     onComplete: function () {
-                        restoreControls();
-                        if (noteLockConflict) showAutosaveStatus("conflict", draftSaveConflictMessage);
+                        if (!retrying) completed();
                     }
                 }
             );
-        });
+        }
         return false;
     }
     function savePage(method, chain, click) {
@@ -4621,6 +4773,7 @@ function autoSave() {
     // While a late release of the note's lock settles, a draft save could be refused as a lost lock: wait for the
     // next turn. The draft stays unsaved, so that turn sends it.
     if (autoSaveOperation || lostNoteLock || noteLockIsSettling(editorNoteId())) return;
+    var lateWhenSent = noteLockReleaseLate(editorNoteId());
     sanitizeElementByPattern(document.getElementById(caseNote), CONTROL_CHAR_PATTERN_2);
     var url = chartActionUrl("/CaseManagementEntry");
     var programId = case_program_id;
@@ -4641,6 +4794,15 @@ function autoSave() {
         if (!currentEditor()) return;
         if (req.status == 409 && !unexpectedResponse
                 && req.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
+            if (autosaveRefusalMayBeLateRelease(editorNoteId(), lateWhenSent)) {
+                // A late release of the note's lock may have removed it: it is checked again, and the next turn
+                // sends the draft, which is still unsaved.
+                var unsaved = acknowledgedDrafts.get(editor);
+                if (!unsaved || unsaved.noteId !== String(nId)) unsaved = { noteId: String(nId) };
+                unsaved.needsRetry = true;
+                acknowledgedDrafts.set(editor, unsaved);
+                return;
+            }
             lostNoteLock = true;
             showAutosaveStatus("conflict", draftSaveConflictMessage);
             return;

@@ -20902,9 +20902,9 @@
       "provinces": [
         "all"
       ],
-      "timeoutSec": 300,
+      "timeoutSec": 420,
       "env": [],
-      "notes": "#6916 (item 6): Edit on a second note while the first has unsaved text asks one question, as in OSCAR 19, and opens the second note; a note whose lock went to another provider during the save is refused, not opened; a save made while a late release of the note's lock is still settling waits until the lock is taken back, then stores the text.",
+      "notes": "#6916 (item 6): Edit on a second note while the first has unsaved text asks one question, as in OSCAR 19, and opens the second note; a note whose lock went to another provider during the save is refused, not opened; a save made while a late release of the note's lock is still settling waits until the lock is taken back, then stores the text; with the release unanswered for over a minute, the page checks the lock itself, and a save the release then gets refused is sent once more on the lock taken back and stored.",
       "fixtures": "The owned patient's notes and their link/ext/issue rows, drafts, note locks and eChart row, removed by patient id."
     },
     {

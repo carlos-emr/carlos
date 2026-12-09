@@ -26,6 +26,8 @@ function harness() {
   vm.createContext(context); vm.runInContext(chartHelper + source.slice(start, end), context);
   // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
   vm.runInContext(source.slice(source.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), source.indexOf("    // Whether this window's editor is open on note element")), context);
+  // Checking the lock again after a late release asks the server; here that check ends at once.
+  context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   context.updateIssueError = 'issue refresh failed';
   context.issueSidebarRefreshError = 'sidebar refresh failed; saving remains available';
   return { context, updates, panels, alerts, fields };
