@@ -23,9 +23,12 @@ package io.github.carlos_emr.carlos.eform.util;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -49,6 +52,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -266,13 +270,85 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    /** How many curve segments the page draws: the template is blank, so only plotted points have any. */
+    /** How many curve segments the first page draws; see {@link #curveSegments(byte[], int)}. */
     private static long curveSegments(byte[] pdfBytes) throws IOException {
+        return curveSegments(pdfBytes, 0);
+    }
+
+    /**
+     * How many curve segments a page draws itself. The template is imported as one form object, so
+     * its own artwork is not counted: only the plotted points, each a circle of four segments.
+     */
+    private static long curveSegments(byte[] pdfBytes, int page) throws IOException {
         try (PDDocument pdf = Loader.loadPDF(pdfBytes)) {
-            return new PDFStreamParser(pdf.getPage(0)).parse().stream()
+            return new PDFStreamParser(pdf.getPage(page)).parse().stream()
                     .filter(token -> token instanceof Operator operator && operator.getName().equals("c"))
                     .count();
         }
+    }
+
+    /** Copies the layout files of the shipped OSCAR 19 Rourke Baby Record package into the image directory. */
+    private static void unpackShippedRourkeLayouts(Path images) throws IOException {
+        try (ZipFile formPackage = new ZipFile(Path.of("release/rbr2014.zip").toFile())) {
+            for (ZipEntry entry : java.util.Collections.list(formPackage.entries())) {
+                if (entry.getName().matches("GrowthChartRourke2009[A-Za-z0-9]+\\.txt")) {
+                    try (InputStream layout = formPackage.getInputStream(entry)) {
+                        Files.copy(layout, images.resolve(entry.getName()));
+                    }
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Boy", "Girl"})
+    @DisplayName("should plot the shipped Rourke form's first growth graph on both pages of the bundled chart")
+    void shouldPlotRourkeFirstGraph_withShippedLayoutsOnBundledChart(String boyGirl) throws Exception {
+        // The request rbr2014.js printHtWtGraph() posts and PrintPDF2Action forwards, against the
+        // package as shipped: its layouts are there, the chart PDF they are drawn on never was.
+        Path images = imageDirectoryWithTemplate("consult");
+        unpackShippedRourkeLayouts(images);
+        allowRead("123");
+        String chart = "GrowthChartRourke2009" + boyGirl;
+        MockHttpServletRequest request = templateRequest(chart + "s0_24m");
+        request.setParameter("__numPages", "2");
+        request.setParameter("__graphType", "LENGTH");
+        request.setParameter("__cfgfile", chart + "s", chart + "s3", "", "");
+        request.setParameter("__cfgGraphicFile", chart + "Graphic", chart + "Graphic2");
+        request.setParameter("__cfgGraphicFile1", chart + "Graphic5", chart + "Graphic6");
+        request.setParameter("baby_name", "FAKE-Baby, Test");
+        request.setParameter("birthday", "2024-01-15");
+        request.setParameter("visit_date_2m", "2024-03-15");
+        request.setParameter("weight_2m", "5.6");
+        request.setParameter("height_2m", "58");
+        // What EFormPrintPDFUtil.getFrmRourkeGraph adds: the axis scales, where page 2 starts, and
+        // the stored measurements by page (0: under two years, 1: two to nineteen) and section
+        // (0: weight, 1: height).
+        request.setAttribute("__xDateScale_1", String.valueOf(java.util.Calendar.MONTH));
+        request.setAttribute("__xDateScale_2", String.valueOf(java.util.Calendar.YEAR));
+        request.setAttribute("__startDate", "2026-01-15");
+        request.setAttribute("xVal_0_1_0", "2025-01-15");
+        request.setAttribute("yVal_0_1_0", "76");
+        request.setAttribute("xVal_1_0_0", "2025-01-15");
+        request.setAttribute("yVal_1_0_0", "9.6");
+        request.setAttribute("xVal_2_1_1", "2034-01-15");
+        request.setAttribute("yVal_2_1_1", "138");
+        request.setAttribute("xVal_3_0_1", "2034-01-15");
+        request.setAttribute("yVal_3_0_1", "32");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        byte[] pdf = response.getContentAsByteArray();
+        try (PDDocument rendered = Loader.loadPDF(pdf)) {
+            assertThat(rendered.getNumberOfPages()).isEqualTo(2);
+        }
+        // Page 1: the form's 2-month visit and one stored measurement, weight and length each.
+        assertThat(curveSegments(pdf, 0)).as("plotted points under two years").isEqualTo(4 * 4);
+        // Page 2: one stored measurement, weight and height.
+        assertThat(curveSegments(pdf, 1)).as("plotted points from two to nineteen years").isEqualTo(2 * 4);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -417,16 +493,105 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should fail cleanly when a valid template name does not exist in the image directory")
-    void shouldFailCleanly_whenTemplateFileIsMissing() throws Exception {
+    @DisplayName("should name the missing file when a valid template name is not in the image directory")
+    void shouldNameMissingTemplate_whenTemplateFileIsNotInImageDirectory() throws Exception {
+        // This used to be a bare 500: nothing told the clinic that one file of the form's package
+        // had never been uploaded, or which one.
         imageDirectoryWithTemplate("consult");
+        allowRead("123");
+        MockHttpServletRequest request = templateRequest("missing_template");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getForwardedUrl()).isEqualTo(EFormNotice.VIEW);
+        assertThat(request.getAttribute(EFormNotice.TITLE_KEY)).isEqualTo("eform.pdf.title");
+        assertThat(request.getAttribute(EFormNotice.MESSAGE_KEY)).isEqualTo("eform.pdf.templateMissing");
+        assertThat(request.getAttribute(EFormNotice.DETAIL)).isEqualTo("missing_template.pdf");
+        assertThat(request.getAttribute(EFormNotice.ADVICE_KEY)).isEqualTo("eform.pdf.uploadAdvice");
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"GrowthChartRourke2009Boys0_24m", "GrowthChartRourke2009Girls0_24m"})
+    @DisplayName("should draw the Rourke first growth graph on the bundled chart when the library has no such file")
+    void shouldDrawOnBundledChart_whenLibraryLacksRourkeFirstGraphTemplate(String template) throws Exception {
+        // The OSCAR 19 Rourke Baby Record asks for this two-page chart (birth to 24 months, then 2
+        // to 19 years), and no package of the form ever contained it.
+        imageDirectoryWithTemplate("consult");
+        allowRead("123");
+        MockHttpServletRequest request = templateRequest(template);
+        request.setParameter("__numPages", "2");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getForwardedUrl()).isNull();
+        try (PDDocument pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(2);
+        }
+    }
+
+    @Test
+    @DisplayName("should draw on the clinic's own file when the library holds a bundled chart's name")
+    void shouldPreferLibraryFile_whenLibraryHoldsBundledTemplateName() throws Exception {
+        // The bundled charts have two pages; this one-page file can only be the library's.
+        imageDirectoryWithTemplate("GrowthChartRourke2009Boys0_24m");
         allowRead("123");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        postAsProvider(templateRequest("missing_template"), response);
+        postAsProvider(templateRequest("GrowthChartRourke2009Boys0_24m"), response);
 
-        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getStatus()).isEqualTo(200);
+        try (PDDocument pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @DisplayName("should offer no bundled chart under any other name")
+    void shouldBundleOnlyRourkeFirstGraphCharts_forMissingTemplates() {
+        // The fallback is a closed list, not a search of the classpath by request-supplied name.
+        assertThat(EFormPDFServlet.BUNDLED_TEMPLATES).containsOnlyKeys(
+                "GrowthChartRourke2009Boys0_24m.pdf", "GrowthChartRourke2009Girls0_24m.pdf");
+        assertThat(EFormPDFServlet.BUNDLED_TEMPLATES.values()).allSatisfy(resource ->
+                assertThat(EFormPDFServlet.class.getResource(resource)).as(resource).isNotNull());
+    }
+
+    @Test
+    @DisplayName("should name the missing file when a graph's layout is not in the image directory")
+    void shouldNameMissingLayout_whenGraphLayoutIsNotInImageDirectory() throws Exception {
+        // An unreadable layout used to load as an empty one, which named no graphic class: a
+        // NullPointerException and a 500.
+        MockHttpServletRequest request = graphRequest("oscar.form.graphic.FrmPdfGraphicRourke");
+        request.setParameter("__cfgGraphicFile", "FakeGrowthChartGraphic", "NeverUploadedGraphic");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getForwardedUrl()).isEqualTo(EFormNotice.VIEW);
+        assertThat(request.getAttribute(EFormNotice.MESSAGE_KEY)).isEqualTo("eform.pdf.layoutMissing");
+        assertThat(request.getAttribute(EFormNotice.DETAIL)).isEqualTo("NeverUploadedGraphic.txt");
         assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should plot the named layouts and skip the slots a form posts empty")
+    void shouldSkipBlankLayoutSlot_whenFormPostsUnusedSlotsEmpty() throws Exception {
+        // The Rourke form always posts every layout slot and blanks the ones a graph does not use.
+        MockHttpServletRequest request = graphRequest("oscar.form.graphic.FrmPdfGraphicRourke");
+        request.setParameter("__cfgGraphicFile", "FakeGrowthChartGraphic", "");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(curveSegments(response.getContentAsByteArray())).isPositive();
     }
 
     /** The real servlet, with a servlet context so it can run outside a container. */

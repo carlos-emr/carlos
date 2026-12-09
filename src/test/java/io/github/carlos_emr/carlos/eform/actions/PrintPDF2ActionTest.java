@@ -21,7 +21,9 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.eform.util.EFormPrintPDFUtil;
+import io.github.carlos_emr.carlos.eform.util.GrowthGraphUnavailableException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -178,6 +180,34 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
                     .hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"));
             Mockito.verify(mockSecurityInfoManager, Mockito.atLeastOnce())
                     .isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
+        }
+    }
+
+    @Test
+    @DisplayName("Should explain on a page, not a 500, why a growth graph cannot be drawn")
+    void shouldShowNotice_whenGrowthGraphCannotBeDrawn() throws Exception {
+        mockRequest.setParameter("submit", "graph");
+        mockRequest.setParameter("demographic_no", "123");
+
+        try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
+            eformPrintPdfUtilMock.when(() -> EFormPrintPDFUtil.getFrmRourkeGraph(
+                    any(LoggedInInfo.class), any(Properties.class)))
+                    .thenThrow(new GrowthGraphUnavailableException(HttpServletResponse.SC_CONFLICT,
+                            "eform.growthChart.noBirthDate", "eform.growthChart.noBirthDateAdvice"));
+
+            String result = action.execute();
+
+            // The action answers the request itself: no Struts result, and nothing reaches the
+            // PDF servlet.
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+            assertThat(mockResponse.getForwardedUrl()).isEqualTo(EFormNotice.VIEW);
+            assertThat(mockRequest.getAttribute(EFormNotice.TITLE_KEY)).isEqualTo("eform.growthChart.title");
+            assertThat(mockRequest.getAttribute(EFormNotice.MESSAGE_KEY)).isEqualTo("eform.growthChart.noBirthDate");
+            assertThat(mockRequest.getAttribute(EFormNotice.ADVICE_KEY))
+                    .isEqualTo("eform.growthChart.noBirthDateAdvice");
+            // The notice names the kind of gap only: no patient detail is put on the page.
+            assertThat(mockRequest.getAttribute(EFormNotice.DETAIL)).isNull();
         }
     }
 
