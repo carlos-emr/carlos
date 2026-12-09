@@ -217,7 +217,7 @@ class ReadingAidArtifactUnitTest {
     @Test
     void shouldRefuseALanguageTagOfTheWrongShape_asInvalidData() {
         for (String tag : new String[]{"", "e", "english", "EN", "En", "en-", "-en", "en--CA", "en-C", "en-123456789", "en_CA",
-                "en-CA-", "en-CA--US", "en CA", "e1", "en-C!", "fr-éé", "en-CA\n", null}) {
+                "en-CA-", "en-CA--US", "en-x-ab", "en CA", "e1", "en-C!", "fr-éé", "en-CA\n", null}) {
             assertThat(refusedAsInvalidLanguage(tag)).as("language '" + tag + "'").isTrue();
         }
     }
@@ -225,7 +225,7 @@ class ReadingAidArtifactUnitTest {
     /** A well-formed tag passes the shape check, however many subtags it has; the notice language then decides. */
     @Test
     void shouldPassTheShapeCheck_forAWellFormedTagOfAnyLength() {
-        for (String tag : new String[]{"en", "fr", "pt-BR", "en-CA", "en-x-ab", "zh-Hant-TW", "en-12", "eng", "en-abcdefgh",
+        for (String tag : new String[]{"en", "fr", "pt-BR", "en-CA", "en-xx-ab", "zh-Hant-TW", "en-12", "eng", "en-abcdefgh",
                 "en" + "-ab1".repeat(3), "en" + "-ab1".repeat(200)}) {
             assertThat(refusedAsInvalidLanguage(tag)).as("language '" + tag + "'").isFalse();
         }
