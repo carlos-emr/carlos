@@ -11,6 +11,7 @@ import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Properties;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -60,6 +61,8 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
         growthService = createAndRegisterMock(Growth0To36FormService.class);
         demographicManager = createAndRegisterMock(DemographicManager.class);
         MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
+        // The FrmRecord base constructor fetches it; the Growth 0-36 router never uses it.
+        createAndRegisterMock(DemographicExtDao.class);
         when(measurementDao.findByType(eq(PATIENT), anyString())).thenReturn(List.of());
 
         actor = new LoggedInInfo();
