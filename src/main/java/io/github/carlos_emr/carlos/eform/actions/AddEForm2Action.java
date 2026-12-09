@@ -365,6 +365,12 @@ public class AddEForm2Action extends ActionSupport {
         try {
             validatedTemplateFileName = validateTemplateFileName(curForm.getFormFileName());
         } catch (FileValidationException e) {
+            // Refused before anything is stored, so the status must say so, not only the page. A
+            // scripted save (the OSCAR 19 Rourke 2014 Sign & Save) posts in the background and takes
+            // any 2xx answer as a completed save, then moves on to the next form; if that form is
+            // not installed, its notice tells the clinician the save is safe. The stored template's
+            // file name is the server's problem, not the request's, hence 500 rather than 400.
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             request.setAttribute(ERROR_ATTRIBUTE, "true");
             request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, getInvalidFilenameMessage());
             logger.warn("Rejected invalid eForm template filename");
