@@ -84,6 +84,44 @@ found by id, with no control named `SubmitButton`. Native submit controls, named
 buttons and the manager preview are treated as before.
 `scripts/eform-toolbar-script-submit-button.test.js` pins each case.
 
+### Saving the Rourke form
+
+The clinician sees three ways to save a new Rourke record: the toolbar's Save and
+the form's own Save Draft and Sign & Save. They are not the same:
+
+| Button | Stores the record with the subject | Also |
+|---|---|---|
+| Toolbar Save | from the toolbar's Subject box (empty unless typed) | nothing |
+| Save Draft | "Draft copy" | nothing |
+| Sign & Save | "Submitted *date*, creator: *provider*", after a confirmation | adds the new risk factor and family history entries to the chart, then opens the next screening form |
+
+Sign & Save posts in the background and opens the next form only after the save is
+answered, so a "not installed" notice there means the record is saved. Its
+`<tickler>` template never fires: the assignee is set only by `frms_ready()`, which
+nothing in the form calls.
+
+A growth chart button posts the whole form to `efmPrintPDF.do` in a new tab. It also
+leaves the form pointed at that route and the hidden weights converted to kilograms.
+The form's own buttons put both back before they save. The toolbar cannot, so after a
+chart its Save, and Download, Fax and Email, which save first, say "The form could
+not be saved" and store nothing. Use Save Draft or Sign & Save. `submitEForm` drops
+the abandoned action's flag, so Save Draft does not carry it into the download, fax
+or email workflow. It also takes down the locked spinner, which had covered the form
+until a reload (`scripts/eform-toolbar-missing-form.test.js`).
+
+The toolbar guards against a double save by marking the form busy until the page
+navigates. A submission to another window never navigates this page, so it is not
+guarded (`replacesThisPage` in `eform_floating_toolbar.js`): marking it had left the
+next chart, Save Draft and the toolbar's Save doing nothing until a reload.
+`scripts/eform-submission-guard.test.js` pins this.
+
+**Not decided: saving a signed record.** Once the subject starts "Submitted", the
+form hides Save Draft and Sign & Save, as in OSCAR 19, where that ended editing. The
+toolbar's Save, Download, Fax and Email still save a new copy, and each copy writes
+the record's risk factor and family history entries to the chart again, because the
+signed record keeps them in the fields its template reads. Blocking those actions on
+a signed record would also block faxing it, so this needs a decision.
+
 ## The "legacy timer" advisory
 
 `eform-runtime-compat.js` warns when an enforced Content-Security-Policy stops a
@@ -131,3 +169,21 @@ Both renderers (`efmformadd_data.jsp`, `efmshowform_data.jsp`) load
 `jquery-compat.js` directly after jQuery. `EForm.addHeadJavascript` inserts each
 script ahead of those already added, so the JSP registers the compatibility script
 *before* jQuery. `EFormJspMigrationRegressionTest` pins the emitted order.
+
+This reaches every eForm, not only the Rourke form: before, the script did nothing
+on the add page (it ran before jQuery) and was missing from the show page. It only
+fills in what the loaded jQuery lacks, and leaves everything else alone:
+
+- Each jQuery 1.x member that the page's jQuery 3.7.1 no longer has (`$.browser`,
+  `.size()`, `.live()`, `.andSelf()` and the rest) is added only when the loaded
+  jQuery does not have it. A form that loads its own older jQuery keeps that copy's members.
+  `scripts/jquery-compat-fill-missing.test.js` reads every member the script can
+  add and fails if one replaces a member jQuery already has.
+- `$.ajax` is wrapped once to give its result `.success()`, `.error()` and
+  `.complete()` when they are missing (the Rourke form's Sign & Save chains them).
+  The request itself is jQuery's own (`scripts/jquery-compat-jqxhr-callbacks.test.js`).
+
+A form could notice the change only by testing for one of these members to pick a
+code path. No form in the eformbox library does: its only `$.browser` reads are
+inside copies of jQuery 1.7.1 that define it themselves. Some forms do call
+`.size()` on a jQuery object, which now works instead of throwing.
