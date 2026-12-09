@@ -588,18 +588,28 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
     }
 
     /**
-     * Waits until H2 reports a session blocked by another one's lock, which proves the second
-     * request is queued behind the first rather than merely slow to start.
+     * Waits until the database reports a session blocked by another one's lock, which proves the
+     * second request is queued behind the first rather than merely slow to start.
      *
      * <p>A fixed pause cannot prove that, and it spends part of H2's default lock timeout (two
      * seconds): on a loaded machine the waiting request then timed out before the first one could
      * commit. Polling releases the first request as soon as the wait is seen.
+     *
+     * <p>The class also runs in the MariaDB DAO job, which has no H2 {@code
+     * information_schema.sessions}. MariaDB reports the wait in {@code innodb_trx}, which lists
+     * every transaction on the server; that job runs several test JVMs against one server, each in
+     * its own database, so the count is limited to this test's database.
      */
     private void awaitLockWait() throws InterruptedException {
+        String waitingSessions = isH2()
+                ? "select count(*) from information_schema.sessions where blocker_id is not null"
+                : "select count(*) from information_schema.innodb_trx t"
+                        + " join information_schema.processlist p on p.id = t.trx_mysql_thread_id"
+                        + " where t.trx_state = 'LOCK WAIT' and p.db = database()";
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
             Number waiting = transaction().execute(status -> (Number) entityManager
-                    .createNativeQuery("select count(*) from information_schema.sessions where blocker_id is not null")
+                    .createNativeQuery(waitingSessions)
                     .getSingleResult());
             if (waiting != null && waiting.longValue() > 0) {
                 return;
@@ -607,6 +617,13 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
             TimeUnit.MILLISECONDS.sleep(10);
         }
         throw new AssertionError("the second request never waited on the first one's lock");
+    }
+
+    /** Whether the test database is H2 (the default) rather than the MariaDB DAO job's server. */
+    private boolean isH2() {
+        String product = transaction().execute(status -> entityManager.unwrap(org.hibernate.Session.class)
+                .doReturningWork(connection -> connection.getMetaData().getDatabaseProductName()));
+        return "H2".equals(product);
     }
 
     private TransactionTemplate transaction() {
