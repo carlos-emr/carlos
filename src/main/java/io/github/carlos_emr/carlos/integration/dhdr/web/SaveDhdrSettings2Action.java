@@ -1,0 +1,177 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.dhdr.web;
+
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler;
+import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler.Outcome;
+import io.github.carlos_emr.carlos.integration.dhdr.config.DhdrPrivileges;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSettingsSaveOutcome;
+import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrAvailabilityResolver;
+import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrGatewayTimeoutResolver;
+import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrSearchService;
+import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrSettingsPersister;
+import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
+import io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrSettingsValidator;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.springframework.dao.OptimisticLockingFailureException;
+
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.ResourceBundle;
+
+/**
+ * {@code POST admin/dhdr/settings/save}: saves the DHDR settings (plan section 13).
+ *
+ * <p>Requires {@code _admin.dhdr.config} write and an Ontario install (404 elsewhere). A form with
+ * problems is shown again as posted, with each problem beside its field. A saved or unchanged
+ * form is answered with a {@code 303} to the settings page, so that reloading the page never
+ * posts it again. A form rendered from settings that someone else has since changed is refused,
+ * and the page shows their settings instead, with a notice; a race the version check misses is
+ * refused the same way by the row's version column.</p>
+ *
+ * @since 2026-12-08
+ */
+public class SaveDhdrSettings2Action extends ActionSupport {
+
+    private static final long serialVersionUID = 1L;
+    private static final Logger LOGGER = LogManager.getLogger(SaveDhdrSettings2Action.class);
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient DhdrAvailabilityResolver availabilityResolver;
+    private final transient DhdrSettingsValidator validator;
+    private final transient DhdrSettingsPersister persister;
+    private final transient DhdrGatewayTimeoutResolver timeoutResolver;
+    private final transient DhdrSearchService searchService;
+    private final transient DhdrSettingsViewModelAssembler assembler;
+
+    /**
+     * @param securityInfoManager  SecurityInfoManager checks the privileges
+     * @param availabilityResolver DhdrAvailabilityResolver reads DHDR's state and settings
+     * @param validator            DhdrSettingsValidator reads the posted form
+     * @param persister            DhdrSettingsPersister saves and audits the settings
+     * @param timeoutResolver      DhdrGatewayTimeoutResolver reads the gateway timeout in force
+     * @param searchService        DhdrSearchService gives today's date at the clinic
+     * @param assembler            DhdrSettingsViewModelAssembler builds the page's model
+     */
+    public SaveDhdrSettings2Action(SecurityInfoManager securityInfoManager,
+            DhdrAvailabilityResolver availabilityResolver,
+            DhdrSettingsValidator validator,
+            DhdrSettingsPersister persister,
+            DhdrGatewayTimeoutResolver timeoutResolver,
+            DhdrSearchService searchService,
+            DhdrSettingsViewModelAssembler assembler) {
+        this.securityInfoManager = securityInfoManager;
+        this.availabilityResolver = availabilityResolver;
+        this.validator = validator;
+        this.persister = persister;
+        this.timeoutResolver = timeoutResolver;
+        this.searchService = searchService;
+        this.assembler = assembler;
+    }
+
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, DhdrPrivileges.ADMIN_CONFIG, "w", null)) {
+            throw new SecurityException("missing required sec object (" + DhdrPrivileges.ADMIN_CONFIG + ")");
+        }
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        DhdrAvailability availability = availabilityResolver.resolve();
+        if (!availability.isOntario()) {
+            DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+
+        ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, LocaleUtils.resolveBundleLocale(request));
+        DhdrWebReplies.applySensitiveHeaders(response);
+        if (availability.settings() == null) {
+            // The tables cannot be read: the page names the migration, and nothing is saved.
+            return show(request, availability, null, List.of(), Outcome.FAILED, bundle);
+        }
+
+        Map<String, String> posted = new LinkedHashMap<>();
+        for (String field : DhdrSettingsValidator.FIELDS) {
+            posted.put(field, request.getParameter(field));
+        }
+        DhdrSettingsValidator.Result result = validator.validate(posted, searchService.today());
+        if (!result.isValid()) {
+            return show(request, availability, posted, result.errors(), Outcome.INVALID, bundle);
+        }
+
+        DhdrSettingsSaveOutcome saved;
+        try {
+            saved = persister.save(loggedInInfo, result.command());
+        } catch (OptimisticLockingFailureException | OptimisticLockException stale) {
+            saved = DhdrSettingsSaveOutcome.CONFLICT;
+        } catch (SecurityException refused) {
+            throw refused;
+        } catch (RuntimeException unexpected) {
+            LOGGER.error("DHDR settings could not be saved: {}", unexpected.getClass().getName());
+            return show(request, availability, posted, List.of(), Outcome.FAILED, bundle);
+        }
+
+        return switch (saved) {
+            case SAVED, UNCHANGED -> {
+                redirectToSettings(request, response, saved);
+                yield NONE;
+            }
+            // Someone else saved first: show their settings, so that nothing is overwritten unseen.
+            case CONFLICT -> show(request, availabilityResolver.resolve(), null, List.of(), Outcome.CONFLICT, bundle);
+            case NOT_FOUND -> show(request, DhdrAvailability.schemaNotReady(), null, List.of(), Outcome.FAILED, bundle);
+        };
+    }
+
+    // FindSecBugs UNVALIDATED_REDIRECT: the target is this application's own context path plus a literal route,
+    // and the only interpolated value is the name of a save outcome constant; no request text reaches it.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "same-application redirect: the context path plus a literal route and the name of a save outcome constant; no request text reaches the Location header")
+    private static void redirectToSettings(HttpServletRequest request, HttpServletResponse response,
+            DhdrSettingsSaveOutcome saved) {
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", request.getContextPath() + "/admin/dhdr/settings?outcome=" + saved.name());
+    }
+
+    private String show(HttpServletRequest request, DhdrAvailability availability, Map<String, String> posted,
+            List<DhdrSettingsValidator.FieldError> errors, Outcome outcome, ResourceBundle bundle) {
+        request.setAttribute("model", assembler.assemble(availability, true, posted, errors, outcome,
+                timeoutResolver.readTimeoutSeconds(), bundle));
+        return SUCCESS;
+    }
+}
