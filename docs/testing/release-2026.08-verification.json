@@ -5740,6 +5740,23 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderVisitLockMariaDbIntegrationTest": {
+          "check": "java-native-release-services",
+          "cases": [
+            {
+              "name": "shouldMarkOnlyOneReminderForTheVisit_whenTwoServersCheckItAtOnceUnderThePatientLock",
+              "container": ""
+            },
+            {
+              "name": "shouldRunTheServiceVisitStepAtReadCommitted_onTheRealConnection",
+              "container": ""
+            },
+            {
+              "name": "shouldMarkBoth_whenTheStepRunsAtRepeatableRead_asTheControlForTheIsolationLevel",
+              "container": ""
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.managers.OutboundEmailArchiveKeyringServiceUnitTest": {
           "check": "java-unprivileged-permission",
           "cases": [
@@ -9648,15 +9665,16 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=ClinicEmailFooterMariaDbIntegrationTest,JpaSmsSendRateLimitMariaDbIntegrationTest,PersonalEmailFooterMariaDbIntegrationTest,PortalBookingLockMariaDbIntegrationTest,SmsProviderRetirementMariaDbIntegrationTest",
+        "-Dtest=AppointmentReminderVisitLockMariaDbIntegrationTest,ClinicEmailFooterMariaDbIntegrationTest,JpaSmsSendRateLimitMariaDbIntegrationTest,PersonalEmailFooterMariaDbIntegrationTest,PortalBookingLockMariaDbIntegrationTest,SmsProviderRetirementMariaDbIntegrationTest",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
         "-Djacoco.destFile={run}/jacoco.exec",
         "-Djacoco.dataFile={run}/jacoco.exec",
         "-Dtest.coverageDirectory={run}/coverage"
       ],
-      "minimumCases": 102,
+      "minimumCases": 105,
       "requiredFamilies": {
+        "AppointmentReminderVisitLockMariaDbIntegrationTest": 3,
         "PortalBookingLockMariaDbIntegrationTest": 1,
         "ClinicEmailFooterMariaDbIntegrationTest": 12,
         "JpaSmsSendRateLimitMariaDbIntegrationTest": 14,
@@ -17248,7 +17266,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp": {
-      "reason": "Packaged check with emailApptReminder=yes loads the real Add Appointment popup and asserts no emailPt input is offered, then books the appointment normally (#6303, #5887).",
+      "reason": "Packaged check with emailApptReminder=yes loads the real Add Appointment popup, asserts the emailPt box is offered, books one appointment unticked and one ticked, and verifies the stored reminder choice (#6160, #5887).",
       "tests": [
         "scripts/appointment-email-option-playwright-checks.js"
       ],
@@ -17262,7 +17280,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/appointment/editappointment.jsp": {
-      "reason": "Packaged check with emailApptReminder=yes opens the real Edit Appointment popup, asserts no emailPt input and that UpdateRecord posts no emailPt while saving notes (#6303, #5887).",
+      "reason": "Packaged check with emailApptReminder=yes opens the real Edit Appointment popup, asserts the stored choice and status line, that UpdateRecord posts the ticked, repeated and unticked choices, and that unticking withdraws the reminder (#6160, #5887).",
       "tests": [
         "scripts/appointment-email-option-playwright-checks.js"
       ],

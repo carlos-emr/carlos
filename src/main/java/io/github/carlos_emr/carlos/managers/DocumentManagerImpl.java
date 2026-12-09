@@ -196,13 +196,25 @@ public class DocumentManagerImpl implements DocumentManager {
      */
     public Document createDocument(LoggedInInfo loggedInInfo, Document document, Integer demographicNo, String providerNo, byte[] documentData) throws IOException {
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", "")) {
+        // AUTHORIZATION EXCEPTION (D141): while the outbound email archive stores the myCarlos device
+        // code email for the system device-code job, that one document, filed for that job's patient,
+        // needs no eDoc right (DeviceCodeEmailScope). Every other document and caller is unchanged.
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", "")
+                && !DeviceCodeEmailScope.coversDocument(loggedInInfo, document, demographicNo)) {
             throw new RuntimeException("Write Access Denied _edoc for provider " + loggedInInfo.getLoggedInProviderNo());
         }
         // Authorize patient filing before creating any file or database record.
         if (demographicNo != null && demographicNo > 0) {
-            IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(
-                    securityInfoManager, loggedInInfo, demographicNo.toString());
+            if (DeviceCodeEmailScope.coversDocument(loggedInInfo, document, demographicNo)) {
+                // AUTHORIZATION EXCEPTION (D141), second check: only the eDoc right is not asked of
+                // the device-code job. The patient-record access check still applies.
+                if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+                    throw new SecurityException("Patient document write access denied");
+                }
+            } else {
+                IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(
+                        securityInfoManager, loggedInInfo, demographicNo.toString());
+            }
         }
 
         // Generates filename and path data and saves the document data to the file system
