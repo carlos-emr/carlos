@@ -123,7 +123,9 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
     opened: (nId) => opened.push(nId),
   };
   vm.createContext(context);
-  // moveNoteLockHere and changeToView in full; editNote up to where the selected note's editor is built.
+  // The request helpers, moveNoteLockHere and changeToView in full; editNote up to where the selected note's
+  // editor is built.
+  vm.runInContext(slice('    function endEditRequest(', '    var ctx;'), context);
   vm.runInContext(slice('    function moveNoteLockHere(', '    var noteIssuesChanged'), context);
   vm.runInContext(slice('    function changeToView(', '    function notePrintButton('), context);
   vm.runInContext(`${slice('    function editNote(', '        //get rid of minimize and print buttons')}
@@ -469,4 +471,47 @@ test('a failed save keeps the lock the click took when a newer click on the same
   assert.deepEqual(p.released, [], 'the abandoned click does not release the lock the newer one is using');
   assert.equal(p.locks['42'], 'this window');
   assert.equal(p.locks['7'], 'this window');
+});
+
+test('a second click on the same note that is cancelled lets the first click\'s stale answer give the lock back', () => {
+  const answers = {};
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true, answers });
+
+  p.clickEdit(); // continues in this window; the move is not answered yet
+  answers[ANOTHER_WINDOW] = false;
+  p.clickEdit(); // asked again, and cancelled: this click opens nothing
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW, ANOTHER_WINDOW]);
+  assert.equal(p.context.noteEditTarget, null, 'the cancelled click is no longer a request for note 42');
+  p.answerNext(); // the first click's move
+  p.answerNext(); // its check: this window's lock, but the answer is stale
+
+  assert.deepEqual(p.opened, [], 'no editor opens on a stale answer');
+  assert.deepEqual(p.released, ['42'], 'no editor uses the moved lock, so it is given back');
+  assert.equal(p.locks['42'], undefined);
+});
+
+test('keeping the open note ends the click, so it is no longer a request for the note it was for', () => {
+  const p = page({ answers: { [UNSAVED]: false } });
+
+  p.clickEdit();
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, ['42']);
+  assert.equal(p.context.noteEditTarget, null);
+});
+
+test('a stale answer does not give back the lock of a note whose editor is open in this window', () => {
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit();
+  // Meanwhile this window's editor is open on note 42, and a request for another note is pending.
+  p.fields.caseNote_note42 = { value: 'stored text of note 42', parentNode: { id: 'n42' }, focus() {} };
+  p.context.caseNote = 'caseNote_note42';
+  p.requestElsewhere('43');
+  p.answerNext();
+  p.answerNext();
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, [], 'the open editor keeps its lock');
+  assert.equal(p.locks['42'], 'this window');
 });

@@ -65,6 +65,18 @@
     // when no newer request is for the same note: that newer request is using the lock.
     var noteEditTarget = null;
 
+    // Ends an edit request that opened nothing: its question was declined, a refusal was shown, its note could not
+    // be read, or the user kept the note open here. Its note then stops being the latest request's target, so a
+    // stale answer for that note no longer keeps a lock that no editor is using. A newer request is left alone.
+    function endEditRequest(request) {
+        if (request === noteEditRequest) noteEditTarget = null;
+    }
+
+    // Whether this window's editor is open on note element `txt` ("n" + note id), and so is using its lock.
+    function editorOpenOn(txt) {
+        return $(caseNote) != null && $(caseNote).parentNode.id === txt;
+    }
+
     var ctx;        //url context
     var providerNo;
     var demographicNo;
@@ -2426,7 +2438,10 @@ function updateCPPNote() {
         const previousEditor = $(caseNote);
         const current = () => attempt === noteEditRequest && target.isConnected
             && String(demographicNo) === patient && $(caseNote) === previousEditor;
-        const failed = () => { if (current()) alert(noteLoadError); };
+        const failed = () => {
+            endEditRequest(attempt);
+            if (current()) alert(noteLoadError);
+        };
 
         CarlosAjax.request(chartActionUrl("/CaseManagementView"), {
             method: 'post',
@@ -2434,7 +2449,10 @@ function updateCPPNote() {
                 + "&demographicNo=" + encodeURIComponent(patient),
             onFailure: failed,
             onSuccess: function (response) {
-                if (!current()) return;
+                if (!current()) {
+                    endEditRequest(attempt);
+                    return;
+                }
                 let note;
                 try {
                     note = JSON.parse(response.responseText);
@@ -2670,6 +2688,7 @@ function updateCPPNote() {
             var noteLockStatus = NoteisLocked(nId);
             if (noteLockStatus == "user" && afterFailedMove) {
                 Event.stop(e);
+                endEditRequest(clickRequest);
                 alert("This note is being edited in another window.  Try again later");
                 return false;
             } else if (noteLockStatus == "user") {
@@ -2678,10 +2697,12 @@ function updateCPPNote() {
                     moveLockHere = true;
                 } else {
                     Event.stop(e);
+                    endEditRequest(clickRequest);
                     return false;
                 }
             } else if (noteLockStatus == "other") {
                 Event.stop(e);
+                endEditRequest(clickRequest);
                 alert("This note is being edited by another user.  Try again later");
                 return false;
             } else {
@@ -2710,11 +2731,12 @@ function updateCPPNote() {
             }
             // A click on another note, or a new note, while the server is asked makes this answer stale; a
             // lock moved or kept here for this note is then given back. A newer click on this same note makes it
-            // stale too, but keeps the lock, which that click is using.
+            // stale too, but keeps the lock, which that click is using (unless it was abandoned, which ends it:
+            // endEditRequest), and so does an editor already open on this note.
             var ticket = noteEditRequest;
             var openIfHeld = function (held) {
                 if (ticket !== noteEditRequest) {
-                    if (held && noteEditTarget !== nId) removeLock(txt);
+                    if (held && noteEditTarget !== nId && !editorOpenOn(txt)) removeLock(txt);
                     return;
                 }
                 if (held) editNote(e, undefined, nId);
@@ -2725,13 +2747,15 @@ function updateCPPNote() {
         };
 
         // if we have an edit textarea already open, close it. When it has unsaved text it is saved first and
-        // the editor opens afterwards (openWhenLockHeld). If the user keeps the open note, or its save fails, a
-        // lock this click took is given back so the note is not shown as being edited.
+        // the editor opens afterwards (openWhenLockHeld). If the user keeps the open note, or its save fails, this
+        // click has opened nothing and ends, and a lock it took is given back so the note is not shown as being
+        // edited.
         if ($(caseNote) != null && $(caseNote).parentNode.id != $(txt).id) {
-            var releaseTakenLock = tookFreeLock && nId.charAt(0) !== "0"
-                ? function () { if (!supersededOnThisNote()) removeLock(txt); }
-                : null;
-            if (!changeToView(caseNote, openWhenLockHeld, releaseTakenLock)) {
+            var abandonSwitch = function () {
+                if (tookFreeLock && nId.charAt(0) !== "0" && !supersededOnThisNote()) removeLock(txt);
+                endEditRequest(clickRequest);
+            };
+            if (!changeToView(caseNote, openWhenLockHeld, abandonSwitch)) {
                 if ($(caseNote) != null) $(caseNote).focus();
                 return;
             }
