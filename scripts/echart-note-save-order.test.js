@@ -39,7 +39,7 @@ test('reading a stored note accepts only the latest response for this patient, n
     CarlosAjax: {request(_url, options) { reads.push(options); }},
   };
   vm.createContext(context);
-  vm.runInContext(source.slice(source.indexOf('    function endEditRequest('), source.indexOf('    var ctx;')), context);
+  vm.runInContext(source.slice(source.indexOf('    var noteLockKeptForRequest'), source.indexOf('    var ctx;')), context);
   vm.runInContext(source.slice(source.indexOf('    function fetchNote('),
     source.indexOf('    function toggleFullViewForAll(')), context);
   const read = id => context.fetchNote(id, target, text => opened.push(text));
@@ -81,7 +81,7 @@ test('a note read that opens nothing ends its request; a newer request keeps its
     CarlosAjax: {request(_url, options) { reads.push(options); }},
   };
   vm.createContext(context);
-  vm.runInContext(source.slice(source.indexOf('    function endEditRequest('), source.indexOf('    var ctx;')), context);
+  vm.runInContext(source.slice(source.indexOf('    var noteLockKeptForRequest'), source.indexOf('    var ctx;')), context);
   vm.runInContext(source.slice(source.indexOf('    function fetchNote('),
     source.indexOf('    function toggleFullViewForAll(')), context);
   const read = id => context.fetchNote(id, target, text => opened.push(text));

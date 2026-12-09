@@ -64,12 +64,19 @@
     // window's session, not by the click that took it, so a stale or abandoned request gives a lock back only
     // when no newer request is for the same note: that newer request is using the lock.
     var noteEditTarget = null;
+    // The note whose lock a stale answer kept because the latest request was for it (null for none).
+    var noteLockKeptForRequest = null;
 
     // Ends an edit request that opened nothing: its question was declined, a refusal was shown, its note could not
     // be read, or the user kept the note open here. Its note then stops being the latest request's target, so a
-    // stale answer for that note no longer keeps a lock that no editor is using. A newer request is left alone.
+    // stale answer for that note arriving later gives its lock back. A lock a stale answer already kept for this
+    // request is given back now, unless an editor here is open on that note. A newer request is left alone.
     function endEditRequest(request) {
-        if (request === noteEditRequest) noteEditTarget = null;
+        if (request !== noteEditRequest) return;
+        var kept = noteLockKeptForRequest;
+        noteEditTarget = null;
+        noteLockKeptForRequest = null;
+        if (kept !== null && !editorOpenOn("n" + kept)) removeLock("n" + kept);
     }
 
     // Whether this window's editor is open on note element `txt` ("n" + note id), and so is using its lock.
@@ -2731,12 +2738,14 @@ function updateCPPNote() {
             }
             // A click on another note, or a new note, while the server is asked makes this answer stale; a
             // lock moved or kept here for this note is then given back. A newer click on this same note makes it
-            // stale too, but keeps the lock, which that click is using (unless it was abandoned, which ends it:
-            // endEditRequest), and so does an editor already open on this note.
+            // stale too, but keeps the lock, which that click is using; if that click then opens nothing it gives
+            // the lock back (endEditRequest). An editor already open on this note keeps its lock either way.
             var ticket = noteEditRequest;
             var openIfHeld = function (held) {
                 if (ticket !== noteEditRequest) {
-                    if (held && noteEditTarget !== nId && !editorOpenOn(txt)) removeLock(txt);
+                    if (!held || editorOpenOn(txt)) return;
+                    if (noteEditTarget === nId) noteLockKeptForRequest = nId;
+                    else removeLock(txt);
                     return;
                 }
                 if (held) editNote(e, undefined, nId);
