@@ -136,43 +136,36 @@ test('load asks the widget block for the patient\'s photos', async () => {
   }
 });
 
-test('the newest photo is shown large, opening the document, with the others as thumbnails that show theirs', async () => {
+test('the photo is shown alone, opening its document, under the bar', async () => {
   const page = setUp();
   try {
     const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '/carlos' });
     const body = page.doc.createElement('div');
-    const vm = block.toViewModel({ status: 'OK', items: [photo(3), photo(2), photo(1)] });
+    const vm = block.toViewModel({ status: 'OK', items: [photo(3)] });
     assert.equal(vm.state, 'OK');
     block.render(body, vm, I18N);
     const big = byClass(body, 'cs-photo-img')[0];
     const link = byClass(body, 'cs-photo-main')[0];
+    assert.equal(byClass(body, 'cs-photo-img').length, 1);
     assert.equal(big.getAttribute('src'), '/carlos' + photo(3).path);
     assert.equal(big.getAttribute('alt'), 'FAKE photo 3 \u00b7 2026-12-03');
     assert.equal(link.getAttribute('href'), '/carlos' + photo(3).path);
     assert.equal(link.getAttribute('target'), '_blank');
     assert.equal(link.getAttribute('rel'), 'noopener');
-    const thumbs = byClass(body, 'cs-photo-thumb');
-    assert.equal(thumbs.length, 3);
-    assert.equal(thumbs[0].getAttribute('aria-pressed'), 'true');
-    thumbs[2].dispatch('click');
-    assert.equal(big.getAttribute('src'), '/carlos' + photo(1).path);
-    assert.equal(byClass(body, 'cs-photo-caption')[0].textContent, 'FAKE photo 1 \u00b7 2026-12-01');
-    assert.equal(thumbs[2].getAttribute('aria-pressed'), 'true');
-    assert.equal(thumbs[0].getAttribute('aria-pressed'), 'false');
-    assert.equal(byClass(body, 'cs-photo-add').length, 1, 'the bar stays above the photos');
+    assert.equal(byClass(body, 'cs-photo-caption')[0].textContent, 'FAKE photo 3 \u00b7 2026-12-03');
+    assert.equal(byClass(body, 'cs-photo-add').length, 1, 'the bar stays above the photo');
   } finally {
     page.done();
   }
 });
 
-test('one photo has no thumbnails, and a provider who may only look sees photos without the bar', async () => {
+test('a provider who may only look sees the photo without the bar', async () => {
   const page = setUp();
   try {
     const block = page.api.photoBlock('w1', { canWrite: false, contextPath: '' });
     const body = page.doc.createElement('div');
     block.render(body, block.toViewModel({ status: 'OK', items: [photo(1)] }), I18N);
     assert.equal(byClass(body, 'cs-photo-img').length, 1);
-    assert.equal(byClass(body, 'cs-photo-thumb').length, 0);
     assert.equal(byClass(body, 'cs-photo-add').length, 0);
     assert.equal(block.toViewModel(NONE).state, 'EMPTY', 'nothing to show and nothing to add: tucked like any empty box');
   } finally {
@@ -224,13 +217,13 @@ test('the box asks for the photo at its width in its own proportions, and scales
     const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', onResize: () => resized++ });
     const body = page.doc.createElement('div');
     assert.equal(block.wantRows(body, 18), 0, 'no photos: the bar keeps its own height');
-    block.render(body, block.toViewModel({ status: 'OK', items: [photo(1), photo(2)] }), I18N);
+    block.render(body, block.toViewModel({ status: 'OK', items: [photo(1)] }), I18N);
     const img = byClass(body, 'cs-photo-img')[0];
     img.style = {};
     img.clientWidth = 300;
     img.naturalWidth = 0;
     img.getBoundingClientRect = () => ({ height: 100 });
-    // The bar, caption and thumbnails take the other 60px.
+    // The bar and the caption take the other 60px.
     body.getBoundingClientRect = () => ({ height: 160 });
     assert.equal(block.wantRows(body, 18), (60 + page.api.DEFAULT_PHOTO_PX) / 18, 'not loaded yet: a default height');
     img.naturalWidth = 600;

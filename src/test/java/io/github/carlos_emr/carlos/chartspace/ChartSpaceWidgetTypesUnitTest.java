@@ -371,12 +371,12 @@ class ChartSpaceWidgetTypesUnitTest {
     }
 
     @Nested
-    @DisplayName("Photos")
-    class Photos {
+    @DisplayName("Photo")
+    class Photo {
 
         @Test
-        @DisplayName("should keep one Photos bar per layout, with no settings")
-        void shouldKeepOnePhotosWidget_perLayout() {
+        @DisplayName("should keep one Photo widget per layout, with no settings")
+        void shouldKeepOnePhotoWidget_perLayout() {
             ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
                     List.of(new PhotoWidgetType(security)));
 
@@ -385,12 +385,32 @@ class ChartSpaceWidgetTypesUnitTest {
                     + "\"w2\":{\"type\":\"photos\",\"title\":\"Again\",\"settings\":{}}}}").orElseThrow();
 
             assertThat(layout.widgets()).containsOnlyKeys("w1");
-            assertThat(layout.widgets().get("w1").title()).isEqualTo("Photos");
+            assertThat(layout.widgets().get("w1").title()).isEqualTo("Photo");
             assertThat(layout.widgets().get("w1").settings()).isEmpty();
         }
 
+        @Test
+        @DisplayName("should give a widget still titled with the former default name the new one, and keep a title of the provider's own")
+        void shouldRenameFormerDefaultTitle_toPhoto() {
+            ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
+                    List.of(new PhotoWidgetType(security)));
+
+            for (String former : List.of("Photos", "Fotos", "Zdj\u0119cia")) {
+                assertThat(validator.parse("{\"version\":2,\"right\":[\"w1\"],\"widgets\":{\"w1\":{\"type\":\"photos\","
+                        + "\"title\":\"" + former + "\",\"settings\":{}}}}").orElseThrow().widgets().get("w1").title())
+                        .isEqualTo("Photo");
+            }
+            assertThat(validator.parse("{\"version\":2,\"right\":[\"w1\"],\"widgets\":{\"w1\":{\"type\":\"photos\","
+                    + "\"title\":\"Wound\",\"settings\":{}}}}").orElseThrow().widgets().get("w1").title()).isEqualTo("Wound");
+        }
+
         private EDoc photo(String id, String type, String contentType) {
+            return photo(id, type, contentType, "ChartSpace");
+        }
+
+        private EDoc photo(String id, String type, String contentType, String source) {
             EDoc document = new EDoc();
+            document.setSource(source);
             document.setDocId(id);
             document.setDescription("FAKE photo " + id);
             document.setType(type);
@@ -400,35 +420,31 @@ class ChartSpaceWidgetTypesUnitTest {
         }
 
         @Test
-        @DisplayName("should list the patient's photo images, newest filed first, each drawn by the document display")
-        void shouldListPhotoImages_newestFirst() {
+        @DisplayName("should show only the newest photo image the widget filed, drawn by the document display")
+        void shouldShowNewestPhoto_filedByWidget() {
             when(security.hasPrivilege(info, "_edoc", "r", "2")).thenReturn(true);
             List<EDoc> stored = List.of(photo("3", "photo", "image/jpeg"), photo("7", "photo", "image/PNG"),
-                    photo("5", "photo", "application/pdf"), photo("6", "lab", "image/jpeg"), photo("4", "photo", "image/webp"));
+                    photo("9", "photo", "image/jpeg", "scanner"), photo("8", "photo", "application/pdf"),
+                    photo("6", "lab", "image/jpeg"), photo("4", "photo", "image/webp"));
             PhotoWidgetType type = new PhotoWidgetType(security, (login, patient) -> stored);
 
             RowBlockDto block = type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of());
 
             assertThat(block.status()).isEqualTo(BlockStatus.OK);
-            assertThat(block.items()).extracting(RowBlockDto.Row::title)
-                    .containsExactly("FAKE photo 7", "FAKE photo 4", "FAKE photo 3");
+            assertThat(block.items()).extracting(RowBlockDto.Row::title).containsExactly("FAKE photo 7");
             assertThat(block.items().get(0).path())
                     .isEqualTo("/documentManager/ManageDocument?method=display&doc_no=7&providerNo=999998");
             assertThat(block.items().get(0).date()).isEqualTo("2026-12-07");
         }
 
         @Test
-        @DisplayName("should show at most twelve photos")
-        void shouldCapPhotos_atTwelve() {
+        @DisplayName("should show nothing when the widget has filed no photo, even with other photo documents")
+        void shouldShowNothing_whenWidgetFiledNone() {
             when(security.hasPrivilege(info, "_edoc", "r", "2")).thenReturn(true);
-            List<EDoc> stored = new java.util.ArrayList<>();
-            for (int i = 1; i <= 15; i++) {
-                stored.add(photo(String.valueOf(i), "photo", "image/jpeg"));
-            }
-            PhotoWidgetType type = new PhotoWidgetType(security, (login, patient) -> stored);
+            PhotoWidgetType type = new PhotoWidgetType(security,
+                    (login, patient) -> List.of(photo("5", "photo", "image/jpeg", "")));
 
-            assertThat(type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of()).items())
-                    .hasSize(PhotoWidgetType.MAX_PHOTOS).first().extracting(RowBlockDto.Row::title).isEqualTo("FAKE photo 15");
+            assertThat(type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of()).items()).isEmpty();
         }
 
         @Test

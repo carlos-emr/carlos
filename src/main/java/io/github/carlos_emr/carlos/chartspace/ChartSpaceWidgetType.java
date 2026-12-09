@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * A kind of widget a ChartSpace layout may contain (#4349), such as "Latest result" or "Ocean".
@@ -59,6 +60,14 @@ public interface ChartSpaceWidgetType {
      * @return the heading used when the provider gave none
      */
     String defaultTitle(Map<String, Object> settings);
+
+    /**
+     * @return headings this type used by default before it was renamed: a stored widget titled one of
+     *         them takes {@link #defaultTitle} instead, as if the provider had given none
+     */
+    default Set<String> formerDefaultTitles() {
+        return Set.of();
+    }
 
     /** @return {@code true} when a layout may hold at most one widget of this type (Ocean) */
     default boolean onePerLayout() {

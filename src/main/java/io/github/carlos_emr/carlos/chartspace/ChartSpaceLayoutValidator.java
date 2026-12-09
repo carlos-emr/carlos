@@ -420,8 +420,10 @@ public class ChartSpaceLayoutValidator {
                 continue;
             }
             String title = title(value.get("title"));
+            // A title that is the type's former default (a renamed type) takes its new default.
+            boolean byDefault = title.isEmpty() || type.formerDefaultTitles().contains(title);
             widgets.put(id, new ChartSpaceWidget(type.typeId(),
-                    title.isEmpty() ? type.defaultTitle(settings.get()) : title, settings.get()));
+                    byDefault ? type.defaultTitle(settings.get()) : title, settings.get()));
         }
         return widgets;
     }
