@@ -373,6 +373,14 @@
         // The shim routes string handlers through an injected <script>, so violations normally arrive
         // as "inline". A native setTimeout("code", n) running before the shim installs is reported as
         // "eval" instead, and would otherwise leave status.failed false while the timer never ran.
+        //
+        // A report-only policy blocks nothing: its events describe what a stricter policy WOULD
+        // refuse, and the script they name ran. CARLOS serves one on every Struts page (the staged
+        // nonce-based script-src), so counting its reports marked any eForm with an inline handler
+        // as failed and showed the advisory banner on a healthy form.
+        if (event.disposition === "report") {
+            return;
+        }
         if ((event.blockedURI === "inline" || event.blockedURI === "eval")
                 && String(event.violatedDirective).indexOf("script-src") === 0) {
             markFailure(new Error("Content Security Policy blocked timer compatibility"));
