@@ -23,6 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -596,7 +597,7 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
      * seconds): on a loaded machine the waiting request then timed out before the first one could
      * commit. Polling releases the first request as soon as the wait is seen.
      */
-    private void awaitLockWait() throws InterruptedException {
+    private void awaitLockWait() {
         String query = lockWaitQuery();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
@@ -606,7 +607,8 @@ class ScheduleDateOverrideServiceIntegrationTest extends CarlosTestBase {
             if (waiting != null && waiting.longValue() > 0) {
                 return;
             }
-            TimeUnit.MILLISECONDS.sleep(10);
+            // Poll interval only: the deadline above bounds the wait, the query decides when it ends.
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
         }
         throw new AssertionError("the second request never waited on the first one's lock");
     }

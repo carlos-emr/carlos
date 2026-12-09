@@ -49,9 +49,12 @@ class TicklerCommentProviderJspRegressionTest {
     void shouldLookProvidersUpByNumber_forTheCreatorAndAssignee() throws IOException {
         String source = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/tickler/ticklerEdit.jsp"), StandardCharsets.UTF_8);
 
-        assertThat(source).doesNotContain("t.getProvider()").doesNotContain("t.getAssignee()");
-        assertThat(source).contains("providerDao.getProvider(creatorNo)").contains("providerDao.getProvider(assignedNo)");
-        assertThat(source).containsPattern("if \\(creator == null\\) \\{ %><carlos:encode value='<%= creatorNo %>'");
-        assertThat(source).containsPattern("if \\(assignee == null\\) \\{ %><carlos:encode value='<%= assignedNo %>'");
+        assertThat(source)
+                .doesNotContain("t.getProvider()")
+                .doesNotContain("t.getAssignee()")
+                .contains("providerDao.getProvider(creatorNo)")
+                .contains("providerDao.getProvider(assignedNo)")
+                .containsPattern("if \\(creator == null\\) \\{ %><carlos:encode value='<%= creatorNo %>'")
+                .containsPattern("if \\(assignee == null\\) \\{ %><carlos:encode value='<%= assignedNo %>'");
     }
 }

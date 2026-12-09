@@ -73,7 +73,9 @@ class ViewDemographicAddARecordHtm2ActionUnitTest {
     void shouldRefuse_withoutDemographicWriteAccess() {
         when(security.hasPrivilege(loggedInInfo, "_demographic", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewDemographicAddARecordHtm2Action(security).execute())
+        ViewDemographicAddARecordHtm2Action action = new ViewDemographicAddARecordHtm2Action(security);
+
+        assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }

@@ -267,7 +267,8 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
         try {
             // An Error is not an upload failure the send settles: the transaction rolls back with nothing settled,
             // as when CARLOS stops while the upload is on its way.
-            assertThatThrownBy(() -> newSender().sendOnce(id, null, () -> {
+            var sender = newSender();
+            assertThatThrownBy(() -> sender.sendOnce(id, null, () -> {
                 uploads.incrementAndGet();
                 throw new AssertionError("synthetic: CARLOS stops during the upload");
             })).isInstanceOf(AssertionError.class);

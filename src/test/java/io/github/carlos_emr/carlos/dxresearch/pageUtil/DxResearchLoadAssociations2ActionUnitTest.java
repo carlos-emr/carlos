@@ -143,7 +143,7 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRebuildNothing_whenTheCallerCannotWriteTheRegistry() throws Exception {
+    void shouldRebuildNothing_whenTheCallerCannotWriteTheRegistry() {
         mockRequest.setMethod("POST");
         mockRequest.setParameter("method", "autoPopulateAssociations");
         var rebuild = mock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class);

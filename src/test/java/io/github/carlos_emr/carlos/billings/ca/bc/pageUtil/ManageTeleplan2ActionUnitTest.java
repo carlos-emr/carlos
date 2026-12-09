@@ -239,7 +239,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
         legacyBatch.setOhipfilename("H1201231_120000_001");
 
-        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> _ =
+        try (var _ =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
              MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
@@ -279,9 +279,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(TeleplanUserPassDAO.class,
+             var _ = mockConstruction(TeleplanUserPassDAO.class,
                      (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> _ = mockConstruction(TeleplanService.class,
+             var _ = mockConstruction(TeleplanService.class,
                      (client, context) -> when(client.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
             assertThat(postAs("999998", null, "sendFile", "42", "7")).isEqualTo("submission");
 
@@ -492,7 +492,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
 
-        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> _ =
+        try (var _ =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID(anyString())).thenReturn(List.of()));
              MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
@@ -574,7 +574,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(TeleplanUserPassDAO.class,
+             var _ = mockConstruction(TeleplanUserPassDAO.class,
                      (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
              MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
                      (client, context) -> {

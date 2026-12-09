@@ -298,8 +298,9 @@ class TeleplanBatchSendServiceUnitTest {
     @DisplayName("when marking the batch sent fails, the upload's record stays and a plain Send is refused")
     void shouldKeepTheRecord_whenTheBatchCannotBeMarkedSent() {
         records.failDeletes = true;
+        var upload = replying("SUCCESS", null);
 
-        assertThatThrownBy(() -> service.sendOnce(7, null, replying("SUCCESS", null)))
+        assertThatThrownBy(() -> service.sendOnce(7, null, upload))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(uploads).hasValue(1);
         assertThat(records.rows).hasSize(1);
