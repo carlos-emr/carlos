@@ -347,6 +347,20 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         verifyTemplateWritten(false);
     }
 
+    @Test
+    @DisplayName("should refuse the save before anything is stored when the user lacks eForm write access")
+    void shouldRefuseSave_whenUserLacksEFormWriteAccess() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> new AddEForm2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_eform)");
+
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
+        verifyTemplateWritten(false);
+    }
+
     private void verifyTemplateWritten(boolean expected) {
         eFormUtilMock.verify(
                 () -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()),
