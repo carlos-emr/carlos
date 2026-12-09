@@ -41,9 +41,10 @@
            (cme_js=ocean), may show for this provider (clinic setting and Display OCEAN UI), and the
            layout has an Ocean widget, so the toolbar loader is included with the clinic's host.
   csCanEditLayout / csCanSaveClinicLayout (Boolean): whether the provider may change their own
-           layout (_pref w) and the clinic default (_admin w); the page then offers the layout
-           controls and includes the CSRF bootstrap, since saving is an AJAX POST
-           (encounter/chartspace/layout). Blocks themselves are read-only JSON GETs.
+           layout (_pref w) and the clinic default (_admin w). On a chart, "Edit layout" then opens
+           the template editor; there the layout controls are offered, and saving is an AJAX POST
+           (encounter/chartspace/layout) under the CSRF bootstrap. Blocks themselves are read-only
+           JSON GETs.
   csTemplate (Boolean), csTemplateSample, csTemplateSamples, csTemplateFrom: the template editor
            (ViewChartSpaceTemplate2Action): the same page for a made-up patient
            (ChartSpaceSamplePatient), with no demographicNo. Its boxes are filled in the browser
@@ -353,9 +354,10 @@
 <fmt:message key="chartspace.layout.label" var="csLayoutLabel"/>
 <fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>
 <header class="cs-header" id="cs-header">
-    <c:if test="${csCanEditLayout}">
-        <%-- The layout editor's controls (chartspace-editor.js): shown only while editing, always here at
-             the top of the patient bar, never among its items. Done turns editing off. --%>
+    <c:if test="${csTemplate}">
+        <%-- The layout editor's controls (chartspace-editor.js), only in the template editor
+             (ViewChartSpaceTemplate2Action): a chart's "Edit layout" opens that editor rather than
+             editing in place. Always here at the top of the patient bar, never among its items. --%>
         <div id="cs-edit-bar" class="cs-edit-bar cs-edit-only">
         <button type="button" id="cs-layout-done" class="btn btn-primary btn-sm"><carlos:encode value="${csEdit_doneEditing}"/></button>
         <%-- Switching preset replaces the provider's own layout (chartspace-editor.js asks first). --%>
