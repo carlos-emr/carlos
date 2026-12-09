@@ -510,6 +510,12 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action",
                         "_admin.reporting",
                         "w"),
+                // Patient set eligibility: marking patients ineligible or deleting them from a set is
+                // POST-only (_report w). The route name has no mutator prefix, so the action refuses GET itself.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibility2Action",
+                        "_report",
+                        "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.DbReportAgeSex2Action",
                         "_report",
@@ -651,6 +657,17 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembers2Action",
                         "_admin",
+                        "w"),
+                // Provider preference saves (routes EditFaxNum and setProviderColour): POST-only,
+                // neither route is caught by HttpMethodGuardFilter. Focused coverage is in
+                // ProEditFaxNum2ActionUnitTest and ProEditColour2ActionUnitTest.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
+                        "_pref",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
+                        "_pref",
                         "w"),
                 // --- waitinglist ---
                 Arguments.of(
@@ -1386,6 +1403,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     // POST-only
                     // (unconditional mutator, #4515).
                     "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembers2Action",
+                    // providers slice: ProEditFaxNum2Action and ProEditColour2Action store the
+                    // provider's own fax number and display colour and are POST-only
+                    // (unconditional mutators).
+                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
+                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
                     // encounter slice: EctConsultationFormFax2Action queues PHI faxes; the
                     // encounter package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers
