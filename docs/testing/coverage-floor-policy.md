@@ -1134,3 +1134,14 @@ left-hand summary checks in `getSummary`. The importer keeps the earlier
 floors and binds them to the new blobs. This measurement does not qualify the
 release coverage.
 [Measured evidence](../../scripts/coverage/evidence/468fffe89e6b459cc43c5d5ae7bfc4a9922c5685a3f17bd35e294adbff03aa8d.json)
+
+SonarCloud then flagged the new `RecordUxService` dependency as field
+injection (S6813). `38112a8c3a7` sets it through an `@Autowired` setter, as
+`LabService` and `AllergyService` set theirs; runtime behaviour is unchanged.
+It was measured at `38112a8c3a7` in the earlier 19-class run: 346 cases, with
+no failures, errors or skips. Of the source's 48 changed executable lines the
+run executed 41, including the new setter and every line and branch the
+chart print commits changed; the 7 it did not execute are still the left-hand
+summary checks in `getSummary`. The importer keeps the earlier floor and binds
+it to the new blob. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/cff68fccec597cbe69d681d06f8996421c0214bc9a8d3276e9d1f705117a5f70.json)
