@@ -222,7 +222,7 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"PA9999.001", "..", "subfolder/"})
+    @ValueSource(strings = {"PA9999.001", "..", "subfolder/", "PA1234.001\0.txt"})
     @DisplayName("should show the RA page with the import flagged when a named Ministry file cannot be found")
     void shouldFlagTheImportAndForward_whenTheNamedFileCannotBeFound(String filename) throws Exception {
         Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
@@ -268,6 +268,22 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("newer remittance");
         assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001-2");
         assertThat(request.getAttribute("raInboxCopyFailed")).isNull();
+    }
+
+    @Test
+    @DisplayName("should flag the import when one upload of several cannot be stored")
+    void shouldFlagTheImport_whenOneOfSeveralUploadsCannotBeStored() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "remittance".getBytes(StandardCharsets.UTF_8)));
+        // Every stored name leaves the document directory, so this one cannot be stored.
+        request.addPart(new MockPart("file2", "..", "other remittance".getBytes(StandardCharsets.UTF_8)));
+
+        serviceWithDirectories(request, documentDir);
+
+        assertThat(Files.readString(documentDir.resolve("PA1234.001"), StandardCharsets.UTF_8)).isEqualTo("remittance");
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001");
+        assertThat(request.getAttribute("raImportFailed")).isEqualTo(Boolean.TRUE);
     }
 
     @Test

@@ -89,7 +89,9 @@ claims for Ontario-resident patients. It implements:
   `name-2`, `name-3`, … within the 30-character `raheader.filename`, claims
   each name with an exclusive create, and passes the import the name it used.
   A stored RA file is never overwritten. An upload that cannot be stored
-  names no file, and the RA page shows its import-failed warning (issue #7028).
+  names no file, and the RA page shows its import-failed warning (issue #7028),
+  also when another file in the same request was stored; so does a named
+  Ministry file that cannot be found or stored, or whose name has a null byte.
   With Ministry file management on, the upload is also copied to `ONEDT_INBOX`;
   when that copy fails (or no inbox is set) the import still runs and the RA
   page shows a separate warning (`raInboxCopyFailed`).

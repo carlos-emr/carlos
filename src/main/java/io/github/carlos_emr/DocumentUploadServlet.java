@@ -213,7 +213,9 @@ public class DocumentUploadServlet extends HttpServlet {
                 MiscUtils.getLogger().error("Error", e);
                 uploadNotStored = true;
             }
-            if (uploadNotStored && fileheader.isEmpty()) {
+            if (uploadNotStored) {
+                // Also when another file in the request was stored: the file that failed was
+                // not imported, and the page must not read as if every upload had been.
                 request.setAttribute(IMPORT_FAILED_ATTRIBUTE, Boolean.TRUE);
             }
         }
@@ -233,9 +235,16 @@ public class DocumentUploadServlet extends HttpServlet {
      *         the reason is logged
      */
     // FindSecBugs PATH_TRAVERSAL_IN: the directories are configuration; the file name is validated for containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The directories are configuration; the file name is validated for containment via PathValidationUtils before use")
+    // FindSecBugs WEAK_FILENAMEUTILS: a name containing a null byte is refused before FilenameUtils.getName runs
+    @SuppressFBWarnings(value = {"PATH_TRAVERSAL_IN", "WEAK_FILENAMEUTILS"}, justification = "PATH_TRAVERSAL_IN: the directories are configuration; the file name is validated for containment via PathValidationUtils before use. WEAK_FILENAMEUTILS: a name containing a null byte is refused before FilenameUtils.getName runs")
     private static String storeNamedFile(String providedFilename, String foldername,
             String inboxFolder, String archiveFolder) {
+        // FilenameUtils.getName keeps a null byte, which some file APIs read as the end of the
+        // name; a Ministry file name never contains one.
+        if (providedFilename.indexOf('\0') >= 0) {
+            MiscUtils.getLogger().error("Refused a Ministry file name containing a null byte");
+            return "";
+        }
         // Validate and sanitize the filename to prevent path traversal
         String sanitizedFilename = FilenameUtils.getName(providedFilename);
         if (sanitizedFilename == null || sanitizedFilename.isEmpty()) {
