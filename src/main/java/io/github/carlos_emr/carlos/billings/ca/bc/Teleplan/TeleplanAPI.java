@@ -124,11 +124,16 @@ public class TeleplanAPI {
         PoolingHttpClientConnectionManager connManager = new PoolingHttpClientConnectionManager();
         connManager.setDefaultConnectionConfig(connectionConfig);
 
+        // No automatic retries. HttpClient 5's default strategy sends a request again when the reply is 503 or 429,
+        // POST included when the body can be replayed, as a claim file can: one Send could then upload the claims
+        // twice, or report "nothing sent" for a retry that failed to connect after the first attempt reached
+        // Teleplan. Every Teleplan request is made once; a user sends again from the page.
         httpclient = HttpClients.custom()
                 .setConnectionManager(connManager)
                 .setDefaultCookieStore(cookieStore)
                 .setDefaultRequestConfig(requestConfig)
                 .setUserAgent("TeleplanPerl 1.0")
+                .disableAutomaticRetries()
                 .build();
     }
 
@@ -202,7 +207,8 @@ public class TeleplanAPI {
     /**
      * Whether {@code failure}, thrown by the HTTP client's {@code execute}, happened before any of the request was
      * written: resolving the host, leasing or opening the connection, or the TLS handshake (no request bytes go out
-     * before the handshake completes). The client does not retry a POST, so this is the only attempt's failure.
+     * before the handshake completes). The client is built with automatic retries disabled ({@link #getClient()}), so
+     * this is the only attempt's failure.
      * Anything else, including a timeout waiting for the reply or a connection closed after the request was
      * written, may have reached Teleplan and is not one of these.
      */

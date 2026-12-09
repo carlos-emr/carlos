@@ -24,8 +24,10 @@ package io.github.carlos_emr.carlos.billings.ca.bc.Teleplan;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
@@ -36,9 +38,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLHandshakeException;
+
+import com.sun.net.httpserver.HttpServer;
 
 import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.HttpHostConnectException;
@@ -137,6 +142,37 @@ class TeleplanApiSendFailureUnitTest {
 
             assertThat(api.putMSPFileForSend(claimFile(dir))).isNull();
             assertThat(received.get(10, TimeUnit.SECONDS)).startsWith("POST /TeleplanBroker");
+        }
+    }
+
+    /**
+     * HttpClient 5's default retry strategy sends a request again on a 503 or 429 reply, POST included when the body
+     * can be replayed, as a file upload can. One Send must post the claim file once, whatever Teleplan answers.
+     */
+    @Test
+    @DisplayName("should post the claim file once when Teleplan answers service unavailable")
+    void shouldPostTheClaimFileOnce_whenTeleplanAnswersServiceUnavailable(@TempDir Path dir) throws Exception {
+        AtomicInteger posts = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/TeleplanBroker", exchange -> {
+            posts.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            byte[] body = "Service Unavailable".getBytes(StandardCharsets.US_ASCII);
+            exchange.sendResponseHeaders(503, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        server.start();
+        try {
+            TeleplanAPI api = new TeleplanAPI();
+            api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
+
+            api.putMSPFileForSend(claimFile(dir));
+
+            assertThat(posts.get()).isEqualTo(1);
+        } finally {
+            server.stop(0);
         }
     }
 
