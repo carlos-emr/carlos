@@ -47,9 +47,10 @@ archive-by-default).
 
 # Clinic-customised appointment statuses now win over the CARLOS seed, and
 # lab test mappings and diagnosis codes the clinic added are carried
-# (issue #6479). Refuse resuming a partially applied import under the
-# previous rules.
-SCHEMA_MAP_VERSION = "o19map-9"
+# (issue #6479). o19map-10: OSCAR 19 correction-page payments are converted
+# to the shape CARLOS reads (O19_PAYMENT_EXPRS below). Refuse resuming a
+# partially applied import under the previous rules.
+SCHEMA_MAP_VERSION = "o19map-10"
 
 # Every colliding member receives a new name: an old shared file cannot be
 # assigned to a particular submission from its basename alone. CLI 1.3.2
@@ -461,6 +462,10 @@ PROVINCE_SCOPED = {
 }
 
 BY_PROVINCE = {
+    # The OSCAR 19 payment conversion (O19_PAYMENT_EXPRS, defined below and
+    # filled in after it): billing_on_ext is Ontario-only in CARLOS, and the
+    # helpers it reads are built only where both tables are copied.
+    "on": {},
     "bc": {
         # The BC MSP locality list: 244 rows in the CARLOS BC seed, the
         # same 243 rows in OSCAR 19's oscardata_bc.sql plus
@@ -961,6 +966,39 @@ CARLOSDOC_SEED_DELETES = [
     ("security", "user_name = 'carlosdoc'"),
     ("provider", "provider_no = '999998'"),
 ]
+
+
+
+def _o19_payment_expr(table, column):
+    """The staged value unless the payment conversion's helper rewrites it.
+
+    Must equal carlos_ctl.o19payments.expression byte for byte: the CLI
+    recognises the rule only by these exact expressions and refuses an
+    import whose manifest lacks them."""
+    helper, key = (("billing_on_payment__o19payments", "payment_id")
+                   if table == "billing_on_payment" else ("billing_on_ext__o19payments", "id"))
+    return ("COALESCE((SELECT h.`{0}` FROM {{archive}}.`{1}` h WHERE h.`row_id` = s.`{2}`), s.`{0}`)"
+            .format(column, helper, key))
+
+
+# OSCAR 19's invoice correction page recorded a third-party payment or refund
+# as a zero-total billing_on_payment row with the amount on linked
+# billing_on_ext rows, one set per payment. CARLOS reads the amount from the
+# payment row and one account row per invoice and key, so copied unchanged
+# such an invoice reads as unpaid (and would be collected again). The CLI
+# builds o19_archive helpers (carlos_ctl/o19payments.py) for every invoice
+# whose payments then add up to its paid amount: the amounts move into the
+# payment row's totals, and every superseded account row is kept under an
+# import_archived_ key with status 0. Other invoices are copied as they were
+# and listed privately; CARLOS refuses payment writes on them
+# (BillingPaymentHistoryValidator). See docs/o19-import-deb.md.
+O19_PAYMENT_EXPRS = {
+    "billing_on_payment": {column: _o19_payment_expr("billing_on_payment", column)
+                           for column in ("total_payment", "total_refund", "paymentTypeId", "creator")},
+    "billing_on_ext": {column: _o19_payment_expr("billing_on_ext", column)
+                       for column in ("key_val", "value", "status")},
+}
+BY_PROVINCE["on"]["VALUE_EXPRS"] = O19_PAYMENT_EXPRS
 
 # CARLOS-added NOT NULL columns without defaults: the value the import
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
