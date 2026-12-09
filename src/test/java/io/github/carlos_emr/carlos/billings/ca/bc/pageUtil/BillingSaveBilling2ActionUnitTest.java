@@ -113,6 +113,9 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private final RecordingTransactionManager transactionManager = new RecordingTransactionManager();
 
+    /** {@code FormSubmissionGuard.MESSAGE_KEY_ATTRIBUTE}: why the refusal page says the save was refused. */
+    private static final String REFUSAL_MESSAGE_KEY = "formSubmissionMessageKey";
+
     @BeforeEach
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
@@ -202,6 +205,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSendBadRequest_whenBillingSessionBeanIsMissing() throws Exception {
         request.setMethod("POST");
         request.getSession().setAttribute("user", "100");
+        reviewOfNoOpenBill();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class)) {
@@ -226,6 +230,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addPreferredLocale(Locale.FRENCH);
         request.getSession().setAttribute("user", "100");
+        reviewOfNoOpenBill();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class)) {
@@ -249,6 +254,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
     void shouldPropagateIOException_whenExpiredSessionResponseBodyWriteFails() throws Exception {
         request.setMethod("POST");
         request.getSession().setAttribute("user", "100");
+        reviewOfNoOpenBill();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         IOException writeFailure = new IOException("client disconnected");
         HttpServletResponse throwingResponse = mock(HttpServletResponse.class);
@@ -273,6 +279,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
     void shouldWriteExpiredSessionBody_whenOutputStreamWasAlreadyObtained() throws Exception {
         request.setMethod("POST");
         request.getSession().setAttribute("user", "100");
+        reviewOfNoOpenBill();
         response.getOutputStream();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
@@ -660,6 +667,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         stageBill(windowB);
         String windowBKey = request.getParameter(BcBillStaging.KEY_PARAMETER);
         request.setParameter(BcBillStaging.KEY_PARAMETER, windowAKey);
+        reviewToken();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("100");
         doAnswer(invocation -> {
@@ -712,7 +720,9 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         otherWindow.getBillItem().add(new BillingBillingManager()
                 .new BillingItem("00100", "Office visit", "100.00", "100", 1));
         stageBill(otherWindow);
+        // A review that names no bill: its token is bound to no bill either.
         request.removeParameter(BcBillStaging.KEY_PARAMETER);
+        reviewToken();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class)) {
@@ -1053,19 +1063,84 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should refuse to bill a saved bill again when it is posted without a token")
-    void shouldRefuseToBillASavedBillAgain_whenItIsPostedWithoutAToken() throws Exception {
+    @DisplayName("should refuse a review posted without a token, billing nothing again")
+    void shouldRefuseWithConflict_whenTheReviewIsPostedWithoutAToken() throws Exception {
         stageSavableBill(1);
-        reviewToken();
-        assertThat(saveAs("Save Bill")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(saveAs("Another Bill")).isEqualTo("anotherBill");
 
-        // Back to the bill form and Save, or a review rendered before the guard.
+        // "Another Bill" keeps the bill open. Every review page issues a token, so a post without
+        // one (with the bill's current revision, even) came from none and bills nothing.
         nextRequest();
         request.removeParameter(FormSubmissionGuard.PARAMETER);
-        assertThat(saveAs("Save Bill")).isEqualTo(ActionSupport.NONE);
+        request.setParameter(BcBillStaging.REVISION_PARAMETER, revisionOfNamedBill());
+        assertThat(saveAs("Another Bill")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(request.getAttribute(REFUSAL_MESSAGE_KEY)).isEqualTo("global.formSubmission.stale");
         verify(billingmasterDAO, times(1)).save(any(Billing.class));
+    }
+
+    @Test
+    @DisplayName("should bill a bill once when two reviews of it are saved one after the other")
+    void shouldRefuseWithConflict_whenAnotherReviewOfTheSameBillWasSaved() throws Exception {
+        stageSavableBill(1);
+        String firstReview = request.getParameter(FormSubmissionGuard.PARAMETER);
+        // The same bill reviewed again (a second window, or the review reloaded): another token.
+        reviewToken();
+        String secondReview = request.getParameter(FormSubmissionGuard.PARAMETER);
+        request.setParameter(FormSubmissionGuard.PARAMETER, firstReview);
+        assertThat(saveAs("Another Bill")).isEqualTo("anotherBill");
+
+        nextRequest();
+        request.setParameter(FormSubmissionGuard.PARAMETER, secondReview);
+        assertThat(saveAs("Another Bill")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(request.getAttribute(REFUSAL_MESSAGE_KEY)).isEqualTo("global.formSubmission.stale");
+        verify(billingmasterDAO, times(1)).save(any(Billing.class));
+        assertThat(transactionManager.commits).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("should refuse a second review's save while the first is still saving the bill")
+    void shouldRefuseWithConflict_whileAnotherReviewIsSavingTheSameBill() throws Exception {
+        stageSavableBill(1);
+        // The first review's save has taken the bill and is still writing it.
+        MockHttpServletRequest first = new MockHttpServletRequest();
+        first.setSession(request.getSession());
+        first.setParameters(request.getParameterMap());
+        assertThat(BcBillStaging.beginSave(first, revisionOfNamedBill()).outcome())
+                .isEqualTo(BcBillStaging.SaveStart.STARTED);
+        reviewToken();
+
+        assertThat(saveAs("Save Bill")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(request.getAttribute(REFUSAL_MESSAGE_KEY)).isEqualTo("global.formSubmission.inProgress");
+        verify(billingmasterDAO, never()).save(any(Billing.class));
+
+        // The first save ended without billing (it failed): the second review may now save it, once.
+        BcBillStaging.endSave(first);
+        nextRequest();
+        assertThat(saveAs("Save Bill")).isEqualTo(ActionSupport.SUCCESS);
+        verify(billingmasterDAO, times(1)).save(any(Billing.class));
+    }
+
+    @Test
+    @DisplayName("should refuse a review rendered before the bill last changed")
+    void shouldRefuseWithConflict_whenTheBillChangedAfterTheReviewWasRendered() throws Exception {
+        stageSavableBill(1);
+        // Back to the bill form and Continue: the bill is stored again, perhaps with other codes.
+        MockHttpServletRequest step = new MockHttpServletRequest();
+        step.setSession(request.getSession());
+        step.setParameter(BcBillStaging.KEY_PARAMETER, request.getParameter(BcBillStaging.KEY_PARAMETER));
+        BcBillStaging.save(step, BcBillStaging.resume(step));
+
+        assertThat(saveAs("Save Bill")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(request.getAttribute(REFUSAL_MESSAGE_KEY)).isEqualTo("global.formSubmission.stale");
+        verify(billingmasterDAO, never()).save(any(Billing.class));
     }
 
     @Test
@@ -1091,7 +1166,9 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         }
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingCreated.jsp")))
                 .contains("name=\"carlosFormSubmission\"")
-                .contains("FormSubmissionGuard.Scope.BILLING_BC_SAVE");
+                .contains("FormSubmissionGuard.Scope.BILLING_BC_SAVE")
+                .contains("name=\"" + BcBillStaging.REVISION_PARAMETER + "\"")
+                .contains("BcBillStaging.revision(request)");
     }
 
     /** Stages a WCB bill with {@code lines} service lines and no appointment, and numbers its saves. */
@@ -1113,10 +1190,29 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         }).when(billingmasterDAO).save(any(Billing.class));
     }
 
-    /** Renders the review's token into the form, as {@code billingCreated.jsp} does. */
+    /**
+     * Renders a review of the bill the form names: its token and the bill's revision, as
+     * {@code billingCreated.jsp} does.
+     */
     private void reviewToken() {
+        String key = request.getParameter(BcBillStaging.KEY_PARAMETER);
         request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
-                FormSubmissionGuard.Scope.BILLING_BC_SAVE, request.getParameter(BcBillStaging.KEY_PARAMETER)));
+                FormSubmissionGuard.Scope.BILLING_BC_SAVE, key));
+        request.setParameter(BcBillStaging.REVISION_PARAMETER, revisionOfNamedBill());
+    }
+
+    /** The revision of the bill the form names, as its review page renders it. */
+    private String revisionOfNamedBill() {
+        MockHttpServletRequest page = new MockHttpServletRequest();
+        page.setSession(request.getSession());
+        page.setAttribute(BcBillStaging.KEY_ATTRIBUTE, request.getParameter(BcBillStaging.KEY_PARAMETER));
+        return BcBillStaging.revision(page);
+    }
+
+    /** A review whose bill is no longer open: saved, dropped, or its session lost. */
+    private void reviewOfNoOpenBill() {
+        request.setParameter(BcBillStaging.KEY_PARAMETER, "AAAAAAAAAAAAAAAAAAAAAA");
+        reviewToken();
     }
 
     /** A repeat of the last request (same session and form), with a fresh response. */
@@ -1241,11 +1337,12 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
     /**
      * Opens {@code bill} the way the bill form's own request does, in this test's session, and
-     * names it on the save request the way the review form does ({@link BcBillStaging}).
+     * renders its review on the save request: its key, token and revision ({@link BcBillStaging}).
      */
     private void stageBill(BillingSessionBean bill) {
         MockHttpServletRequest opener = new MockHttpServletRequest();
         opener.setSession(request.getSession());
         request.setParameter(BcBillStaging.KEY_PARAMETER, BcBillStaging.open(opener, bill));
+        reviewToken();
     }
 }

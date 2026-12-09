@@ -85,10 +85,15 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Each rendering of the review is saved once (issue #7115). Its {@link FormSubmissionGuard} token
  * ({@link FormSubmissionGuard.Scope#BILLING_BC_SAVE}, bound to the bill's {@link BcBillStaging} key)
  * is claimed before anything is read or written; a double click, a reload of the saved page or a
- * resent request ends as the first save did and bills nothing again. Everything the save writes
- * commits in one transaction, so a failure part-way leaves nothing stored and the review can be
- * submitted again. A finished bill is closed ({@link BcBillStaging#finish}), so Back to its form and
- * Save cannot bill it again either; "Another Bill" keeps it open for the next bill.</p>
+ * resent request ends as the first save did and bills nothing again. A post without a token is
+ * refused: every review page issues one. Two reviews of the same bill carry different tokens, so
+ * the bill itself is also taken for the save ({@link BcBillStaging#beginSave}): a second save of it
+ * is refused while the first runs, and a review older than the bill's last change (another review
+ * of it, or one already saved with "Another Bill") is refused instead of billing it again.
+ * Everything the save writes commits in one transaction, so a failure part-way leaves nothing
+ * stored and the review can be submitted again. A finished bill is closed
+ * ({@link BcBillStaging#finish}), so Back to its form and Save cannot bill it again either;
+ * "Another Bill" keeps it open for the next bill.</p>
  */
 public class BillingSaveBilling2Action extends ActionSupport {
     /** Recorded for a repeat of a save that ended on the saved page. */
@@ -145,39 +150,65 @@ public class BillingSaveBilling2Action extends ActionSupport {
         }
 
         // One save per rendered review (issue #7115), claimed before the bill is read or validated.
-        // A repeat of a saved review ends as the first save did and writes nothing. A post without a
-        // token (a review rendered before the guard) keeps the previous behaviour; the bill it names
-        // is closed once saved, so it cannot be billed twice that way either.
+        // A repeat of a saved review ends as the first save did and writes nothing.
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.BILLING_BC_SAVE,
                 request.getParameter(BcBillStaging.KEY_PARAMETER), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
-            case PROCEED, ABSENT -> { }
+            case PROCEED -> { }
             case ALREADY_SAVED -> {
                 return answerSavedRepeat(request, response, attempt.result());
+            }
+            // Every review page issues a token, so a post without one came from no review page.
+            case ABSENT -> {
+                return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.STALE);
             }
             default -> {
                 return FormSubmissionGuard.refuse(request, response, attempt.verdict());
             }
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            return saveBill(request, response, loggedInInfo, claim);
+            return saveReviewedBill(request, response, loggedInInfo, claim);
         }
     }
 
     /**
-     * Validates and saves the bill the request names, then routes to the page the pressed button
-     * asks for. Returns before writing anything when the bill or a value is unusable.
+     * Takes the bill the review names for this request alone and saves it. Another review of the
+     * same bill holds another token, so without this both could bill it.
+     */
+    private String saveReviewedBill(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo,
+                                    FormSubmissionGuard.Claim claim) throws IOException {
+        BcBillStaging.SaveAttempt start = BcBillStaging.beginSave(request,
+                request.getParameter(BcBillStaging.REVISION_PARAMETER));
+        switch (start.outcome()) {
+            case STARTED -> { }
+            case BUSY -> {
+                return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.IN_PROGRESS);
+            }
+            case STALE -> {
+                return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.STALE);
+            }
+            default -> {
+                rejectExpiredBillingSession(request, response);
+                return NONE;
+            }
+        }
+        try {
+            return saveBill(request, response, loggedInInfo, claim, start.bill());
+        } finally {
+            BcBillStaging.endSave(request);
+        }
+    }
+
+    /**
+     * Validates and saves the bill, then routes to the page the pressed button asks for. Returns
+     * before writing anything when a value is unusable.
      *
-     * @param claim the review's claim, or null for a post that carried no token
+     * @param claim the review's claim
+     * @param bean the bill, taken for this request by {@link BcBillStaging#beginSave}
      */
     private String saveBill(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo,
-                            FormSubmissionGuard.Claim claim) throws IOException {
-        BillingSessionBean bean = billingSessionBean(request);
-        if (bean == null) {
-            rejectExpiredBillingSession(request, response);
-            return NONE;
-        }
+                            FormSubmissionGuard.Claim claim, BillingSessionBean bean) throws IOException {
 
         // Recheck mandatory rule availability at the write boundary, including submissions whose review was bypassed.
         var rules = SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class);
@@ -224,9 +255,7 @@ public class BillingSaveBilling2Action extends ActionSupport {
         Integer claimWcbId = wcbId;
         List<String> billingIds = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
                 .execute(status -> {
-                    if (claim != null) {
-                        claim.storageStarted();
-                    }
+                    claim.storageStarted();
                     updateAppointmentStatus(bean, appointmentNo);
                     return writeLines(bean, billItem, appointmentNo, paymentMethod, claimWcbId, priceOverrides);
                 });
@@ -244,14 +273,13 @@ public class BillingSaveBilling2Action extends ActionSupport {
         // value is still accepted from a review page rendered before the change.
         boolean receipt = !anotherBill && ("saveAndPrintReceipt".equals(submit)
                 || RECEIPT_SUBMIT.equals(submit) || LEGACY_RECEIPT_SUBMIT.equals(submit));
-        if (claim != null) {
-            // Committed: a repeat of this review now ends where this request does.
-            claim.saved(anotherBill ? ANOTHER_BILL_RESULT
-                    : receipt ? RECEIPT_RESULT_PREFIX + String.join(",", billingIds) : SAVED_RESULT);
-        }
+        // Committed: a repeat of this review now ends where this request does.
+        claim.saved(anotherBill ? ANOTHER_BILL_RESULT
+                : receipt ? RECEIPT_RESULT_PREFIX + String.join(",", billingIds) : SAVED_RESULT);
 
         if (anotherBill) {
-            // The same bill stays open for the next one; store its updated state again.
+            // The same bill stays open for the next one; store its updated state again. Storing it
+            // gives it a new revision, so no other review rendered before this save can bill it.
             BcBillStaging.save(request, bean);
             return "anotherBill";
         }
@@ -361,9 +389,10 @@ public class BillingSaveBilling2Action extends ActionSupport {
 
     /**
      * The bill this window's review form belongs to, named by its key ({@link BcBillStaging}),
-     * without assuming the session is still valid. It used to be the login-wide session bill, so a
-     * save in one window billed the patient and appointment of whichever bill another window had
-     * opened last (issue #4673). The bill is also handed to the "Another Bill" page.
+     * without assuming the session is still valid, for answering a repeat of an "Another Bill" save
+     * with the bill form again. It used to be the login-wide session bill, so a save in one window
+     * billed the patient and appointment of whichever bill another window had opened last (issue
+     * #4673).
      */
     private BillingSessionBean billingSessionBean(HttpServletRequest request) {
         return BcBillStaging.resume(request);

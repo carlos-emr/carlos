@@ -64,6 +64,7 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillStaging" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBForm" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
@@ -323,6 +324,9 @@
              page or Back and Save again answers from the first save instead of billing again.
              FormSubmissionGuard.PARAMETER, bound to this bill's key. --%>
         <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BILLING_BC_SAVE, (String) request.getAttribute("billKey")) %>' context="htmlAttribute"/>">
+        <%-- The revision of the bill this page shows (BcBillStaging.REVISION_PARAMETER): another review
+             of the same bill, or one that saw it before an "Another Bill" save, cannot bill it again. --%>
+        <input type="hidden" name="billRevision" value="<carlos:encode value='<%= BcBillStaging.revision(request) %>' context="htmlAttribute"/>">
 
         <div id="page-header">
             <table id="oscarBillingHeader">
