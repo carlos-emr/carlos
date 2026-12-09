@@ -358,8 +358,9 @@ public class EForm extends EFormBase {
      * <p>{@code values} carries one value per name, which is all a text input, textarea, radio
      * group or single select can hold. A {@code <select multiple>} submits one value per chosen
      * option under the same name, so the caller may also pass every value it received in
-     * {@code submittedValues}; a name missing from that map falls back to its single value, while
-     * an empty list explicitly clears every option.</p>
+     * {@code submittedValues}; a name missing from that map falls back to its single value. An
+     * empty list clears every option of a {@code <select multiple>}; a single select given an
+     * empty list still takes its single value.</p>
      *
      * <p>The form is parsed once, every value is written into the parsed document, and the
      * document becomes text again once, at the end. A field is an {@code input}, {@code select},
@@ -1279,7 +1280,10 @@ public class EForm extends EFormBase {
                 break;
             case "select":
                 List<String> submitted = submittedSelectValues.get(fieldName);
-                selectSubmittedOptions(field, submitted == null ? List.of(value) : submitted);
+                // An empty list clears a <select multiple>: the REST API sends one to clear every
+                // choice. A single select still takes its single value, as the browser save has (#6284).
+                boolean singleValue = submitted == null || (submitted.isEmpty() && !field.hasAttr("multiple"));
+                selectSubmittedOptions(field, singleValue ? List.of(value) : submitted);
                 break;
             default:
                 // Do nothing for unknown types
@@ -1298,9 +1302,7 @@ public class EForm extends EFormBase {
      */
     private static void selectSubmittedOptions(Element select, List<String> submittedValues) {
         List<Element> options = EFormSelectMarkup.ownedOptions(select);
-        List<String> wanted = select.hasAttr("multiple")
-                ? submittedValues
-                : (submittedValues.isEmpty() ? List.of() : submittedValues.subList(0, 1));
+        List<String> wanted = select.hasAttr("multiple") ? submittedValues : submittedValues.subList(0, 1);
         Set<Element> chosen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (String value : wanted) {
             Element match = firstUnclaimedOption(select, options, value, chosen, true);
