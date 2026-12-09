@@ -318,9 +318,8 @@ public interface MeasurementManager {
     public static String getPropertyValue(String prop) {
         PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         Property p = propertyDao.checkByName(prop);
-        String value = p.getValue();
-
-        return value;
+        // checkByName returns null for an unknown key; honour the documented null result instead of an NPE.
+        return p == null ? null : p.getValue();
     }
 
     /**

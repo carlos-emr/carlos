@@ -593,7 +593,8 @@ public class OscarOAuthDataProvider {
         return scheme + "://" + canonicalizeRfc3986PercentEncoding(rawUserInfo) + "@" + hostPort;
     }
 
-    private static String canonicalizeCallbackPath(String rawPath) {
+    /** Package-private for tests: a callback with a host always has a non-null raw path, so null is not reachable. */
+    static String canonicalizeCallbackPath(String rawPath) {
         if (rawPath == null || rawPath.isEmpty()) {
             return "/";
         }

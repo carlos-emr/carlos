@@ -379,25 +379,39 @@ public class MeasurementManagerImpl implements MeasurementManager {
         Objects.requireNonNull(zone, ZONE_REQUIRED_MESSAGE);
         validateEpochEnvelope(epochMillis);
         long truncatedMillis = Math.floorDiv(epochMillis, 1000L) * 1000L;
-        java.time.LocalDateTime validatedWallClock = validateDatabaseWallClock(truncatedMillis, zone);
+        return hydrateDatabaseWallClock(validateDatabaseWallClock(truncatedMillis, zone), zone);
+    }
+
+    /**
+     * The instant a {@code DATETIME} reader in {@code zone} hydrates from {@code wallClock}, read through a
+     * non-lenient {@link Calendar}. Package-private so tests can reach the refusal: a wall clock taken from an
+     * instant in {@code zone} always exists there, so only a wall clock inside a DST gap is refused.
+     *
+     * @throws IllegalArgumentException if {@code wallClock} does not exist in {@code zone}
+     */
+    static Date hydrateDatabaseWallClock(java.time.LocalDateTime wallClock, java.util.TimeZone zone) {
         try {
             Calendar reader = Calendar.getInstance(zone, java.util.Locale.US);
             reader.clear();
             reader.setLenient(false);
             reader.set(
-                    validatedWallClock.getYear(),
-                    validatedWallClock.getMonthValue() - 1,
-                    validatedWallClock.getDayOfMonth(),
-                    validatedWallClock.getHour(),
-                    validatedWallClock.getMinute(),
-                    validatedWallClock.getSecond());
+                    wallClock.getYear(),
+                    wallClock.getMonthValue() - 1,
+                    wallClock.getDayOfMonth(),
+                    wallClock.getHour(),
+                    wallClock.getMinute(),
+                    wallClock.getSecond());
             return new Date(reader.getTimeInMillis());
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("Timestamp cannot be represented as a database DATETIME", ex);
         }
     }
 
-    private static java.time.LocalDateTime validateDatabaseWallClock(
+    /**
+     * The wall clock of {@code truncatedMillis} in {@code zone}, refused outside years 1000-9999 AD.
+     * Package-private so tests can reach the BC refusal, which the epoch envelope otherwise stops first.
+     */
+    static java.time.LocalDateTime validateDatabaseWallClock(
             long truncatedMillis, java.util.TimeZone zone) {
         Calendar writer = Calendar.getInstance(zone, java.util.Locale.US);
         writer.setTimeInMillis(truncatedMillis);

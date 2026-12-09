@@ -34,6 +34,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSh
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -1320,12 +1322,251 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
     }
 
     /**
+     * Tests for the static {@link MeasurementManager#getPropertyValue(String)} lookup.
+     */
+    @Nested
+    @DisplayName("getPropertyValue")
+    @Tag("read")
+    class GetPropertyValue {
+
+        @Test
+        @DisplayName("should return the stored value when the property exists")
+        void shouldReturnStoredValue_whenPropertyExists() {
+            Property property = new Property();
+            property.setName("mgroup.ds.html.7");
+            property.setValue("guideline.html");
+            when(mockPropertyDao.checkByName("mgroup.ds.html.7")).thenReturn(property);
+
+            assertThat(MeasurementManager.getPropertyValue("mgroup.ds.html.7")).isEqualTo("guideline.html");
+        }
+
+        @Test
+        @DisplayName("should return null instead of throwing when the property does not exist")
+        void shouldReturnNull_whenPropertyDoesNotExist() {
+            when(mockPropertyDao.checkByName("mgroup.ds.html.missing")).thenReturn(null);
+
+            assertThat(MeasurementManager.getPropertyValue("mgroup.ds.html.missing")).isNull();
+        }
+    }
+
+    /**
+     * Tests for the {@link MeasurementManager} interface defaults that implementations may inherit.
+     */
+    @Nested
+    @DisplayName("interface defaults")
+    class InterfaceDefaults {
+
+        @Test
+        @DisplayName("should default the database time zone to the JVM default")
+        void shouldReturnJvmDefaultTimeZone_forInheritedDefault() {
+            MeasurementManager defaults = mock(MeasurementManager.class, CALLS_REAL_METHODS);
+
+            assertThat(defaults.getDatabaseTimeZone()).isEqualTo(java.util.TimeZone.getDefault());
+        }
+    }
+
+    /**
      * Tests for {@link MeasurementManagerImpl#removeMeasurementGroupDS(String)}.
      *
      * <p>Every row of the group's key is removed: {@code property.name} is not unique, and two overlapping
      * first saves can leave two rows. Two Remove posts for the same group can overlap: the later one finds
      * nothing left and is a no-op.</p>
      */
+    /**
+     * Input validation and timestamp edges of the write paths that the scenario tests above do not reach.
+     */
+    @Nested
+    @DisplayName("write validation and timestamp edges")
+    @Tag("create")
+    class WriteValidationAndTimestampEdges {
+
+        @Test
+        @DisplayName("should fall back to the JVM time zone when no DAO is wired or the DAO resolves none")
+        void shouldReturnJvmDefaultTimeZone_whenDaoMissingOrUnresolved() {
+            assertThat(new MeasurementManagerImpl().getDatabaseTimeZone()).isEqualTo(TimeZone.getDefault());
+            when(mockMeasurementDao.getDatabaseTimeZone()).thenReturn(null);
+            assertThat(measurementManager.getDatabaseTimeZone()).isEqualTo(TimeZone.getDefault());
+        }
+
+        @Test
+        @DisplayName("should leave undated readings undated and keep the author when adding")
+        void shouldKeepNullDatesAndAuthor_whenAddingUndatedReading() {
+            Measurement measurement = createTestMeasurement();
+            measurement.setDateObserved(null);
+            measurement.setCreateDate(null);
+
+            measurementManager.addMeasurement(mockLoggedInInfo, measurement);
+
+            verify(mockMeasurementDao).persist(measurement);
+            assertThat(measurement.getDateObserved()).isNull();
+            assertThat(measurement.getCreateDate()).isNull();
+            assertThat(measurement.getProviderNo()).isEqualTo(TEST_PROVIDER);
+        }
+
+        @Test
+        @DisplayName("should record an empty source author and whole-second dates when adding an anonymous reading")
+        void shouldRecordEmptySourceAuthor_whenAddingReadingWithoutProvider() {
+            Measurement measurement = createTestMeasurement();
+            measurement.setProviderNo(null);
+            measurement.setDateObserved(new Date(1_770_000_000_789L));
+            measurement.setCreateDate(new Date(1_770_000_001_999L));
+
+            measurementManager.addMeasurement(mockLoggedInInfo, measurement);
+
+            assertThat(measurement.getProviderNo()).isEmpty();
+            assertThat(measurement.getDateObserved().getTime()).isEqualTo(1_770_000_000_000L);
+            assertThat(measurement.getCreateDate().getTime()).isEqualTo(1_770_000_001_000L);
+        }
+
+        @Test
+        @DisplayName("should stamp the entry time to the whole second when deduplicating a reading without one")
+        void shouldStampWholeSecondEntryTime_whenDeduplicatingReadingWithoutCreateDate() {
+            Measurement measurement = createTestMeasurement();
+            measurement.setCreateDate(null);
+            when(mockDemographicDao.lockForMerge(TEST_DEMO_NO)).thenReturn(true);
+            when(mockMeasurementDao.findForDeduplication(measurement)).thenReturn(List.of());
+            long before = System.currentTimeMillis() / 1000L * 1000L;
+
+            measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, measurement);
+
+            assertThat(measurement.getCreateDate()).isNotNull();
+            assertThat(measurement.getCreateDate().getTime() % 1000L).isZero();
+            assertThat(measurement.getCreateDate().getTime()).isBetween(before, System.currentTimeMillis());
+        }
+
+        @Test
+        @DisplayName("should store a new reading when only one of the stored and new readings is dated")
+        void shouldInsertNewReading_whenOnlyOneSideIsDated() {
+            Measurement undated = createTestMeasurement();
+            undated.setDateObserved(null);
+            Measurement storedDated = createTestMeasurementWithId(90);
+            storedDated.setMeasuringInstruction("");
+            Measurement dated = createTestMeasurement();
+            Measurement storedUndated = createTestMeasurementWithId(91);
+            storedUndated.setMeasuringInstruction("");
+            storedUndated.setDateObserved(null);
+            when(mockDemographicDao.lockForMerge(TEST_DEMO_NO)).thenReturn(true);
+            when(mockMeasurementDao.findForDeduplication(same(undated))).thenReturn(List.of(storedDated));
+            when(mockMeasurementDao.findForDeduplication(same(dated))).thenReturn(List.of(storedUndated));
+
+            assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, undated)).isSameAs(undated);
+            assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, dated)).isSameAs(dated);
+            verify(mockMeasurementDao).persist(undated);
+            verify(mockMeasurementDao).persist(dated);
+        }
+
+        @Test
+        @DisplayName("should refuse each malformed field before locking the patient")
+        void shouldRefuseMalformedField_beforeLockingPatient() {
+            String tooLong = "x".repeat(256);
+            for (java.util.function.Consumer<Measurement> corruptor :
+                    List.<java.util.function.Consumer<Measurement>>of(
+                            m -> m.setDemographicId(null),
+                            m -> m.setDemographicId(-1),
+                            m -> org.springframework.test.util.ReflectionTestUtils.setField(m, "type", null),
+                            m -> org.springframework.test.util.ReflectionTestUtils.setField(m, "dataField", null),
+                            m -> m.setType("x".repeat(51)),
+                            m -> m.setDataField("\u0001"),
+                            m -> m.setDataField(tooLong),
+                            m -> m.setMeasuringInstruction(tooLong),
+                            m -> m.setComments(tooLong),
+                            m -> m.setComments("dose\u00011 mg"),
+                            m -> org.springframework.test.util.ReflectionTestUtils.setField(m, "providerNo", "1234567"),
+                            m -> org.springframework.test.util.ReflectionTestUtils.setField(m, "providerNo", "1\u00072"))) {
+                Measurement invalid = createTestMeasurement();
+                corruptor.accept(invalid);
+                assertThatThrownBy(() -> measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, invalid))
+                        .isInstanceOf(IllegalArgumentException.class);
+            }
+            verify(mockDemographicDao, never()).lockForMerge(any());
+            verify(mockMeasurementDao, never()).persist(any());
+        }
+
+        @Test
+        @DisplayName("should accept multi-line or absent comments and an instruction at the length limit")
+        void shouldAcceptLineWhitespaceComments_atFieldLimits() {
+            Measurement measurement = createTestMeasurement();
+            measurement.setComments("first line\r\nsecond\tline");
+            measurement.setMeasuringInstruction("i".repeat(255));
+            Measurement withoutComments = createTestMeasurement();
+            org.springframework.test.util.ReflectionTestUtils.setField(withoutComments, "comments", null);
+            when(mockDemographicDao.lockForMerge(TEST_DEMO_NO)).thenReturn(true);
+            when(mockMeasurementDao.findForDeduplication(any())).thenReturn(List.of());
+
+            assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, measurement))
+                    .isSameAs(measurement);
+            assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, withoutComments))
+                    .isSameAs(withoutComments);
+        }
+
+        @ParameterizedTest(name = "[{index}] allowLineWhitespace={1} -> {2}")
+        @MethodSource("io.github.carlos_emr.carlos.managers.MeasurementManagerUnitTest#textCharacterCases")
+        @DisplayName("should refuse unpaired surrogates and control characters, allowing line whitespace on request")
+        void shouldClassifyTextCharacters_forSurrogatesAndControls(String text, boolean allowLineWhitespace,
+                                                                   boolean disallowed) {
+            assertThat(MeasurementManager.containsDisallowedTextCharacters(text, allowLineWhitespace))
+                    .isEqualTo(disallowed);
+        }
+
+        @Test
+        @DisplayName("should refuse timestamps beyond either end of the epoch envelope")
+        void shouldRefuseTimestamp_outsideEpochEnvelope() {
+            TimeZone utc = TimeZone.getTimeZone("UTC");
+            assertThatThrownBy(() -> MeasurementManagerImpl.truncateToDatabaseSecond(Long.MAX_VALUE, utc))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Timestamp is outside the supported database DATETIME range");
+            assertThatThrownBy(() -> MeasurementManagerImpl.truncateToDatabaseSecond(Long.MIN_VALUE, utc))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Timestamp is outside the supported database DATETIME range");
+        }
+
+        @Test
+        @DisplayName("should refuse a wall clock before AD 1 or after year 9999")
+        void shouldRefuseWallClock_outsideSupportedYears() {
+            TimeZone utc = TimeZone.getTimeZone("UTC");
+            // About 250 BC: GregorianCalendar reports a positive year in era BC.
+            assertThatThrownBy(() -> MeasurementManagerImpl.validateDatabaseWallClock(-70_000_000_000_000L, utc))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Timestamp is outside the supported database DATETIME range");
+            // About AD 10050.
+            assertThatThrownBy(() -> MeasurementManagerImpl.validateDatabaseWallClock(255_000_000_000_000L, utc))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Timestamp is outside the supported database DATETIME range");
+            assertThat(MeasurementManagerImpl.validateDatabaseWallClock(0L, utc))
+                    .isEqualTo(java.time.LocalDateTime.of(1970, 1, 1, 0, 0, 0));
+        }
+
+        @Test
+        @DisplayName("should refuse to hydrate a wall clock that falls in a spring-forward gap")
+        void shouldRefuseHydration_whenWallClockFallsInDstGap() {
+            TimeZone toronto = TimeZone.getTimeZone("America/Toronto");
+            // 2026-03-08 02:30 does not exist in America/Toronto: clocks jump from 02:00 to 03:00.
+            assertThatThrownBy(() -> MeasurementManagerImpl.hydrateDatabaseWallClock(
+                    java.time.LocalDateTime.of(2026, 3, 8, 2, 30, 0), toronto))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Timestamp cannot be represented as a database DATETIME");
+            assertThat(MeasurementManagerImpl.hydrateDatabaseWallClock(
+                    java.time.LocalDateTime.of(2026, 3, 8, 3, 30, 0), toronto).getTime())
+                    .isEqualTo(java.time.ZonedDateTime.of(2026, 3, 8, 3, 30, 0, 0,
+                            java.time.ZoneId.of("America/Toronto")).toInstant().toEpochMilli());
+        }
+    }
+
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> textCharacterCases() {
+        return java.util.stream.Stream.of(
+                org.junit.jupiter.params.provider.Arguments.of("plain text", false, false),
+                org.junit.jupiter.params.provider.Arguments.of("emoji \uD83D\uDE00 ok", false, false),
+                org.junit.jupiter.params.provider.Arguments.of("ends high \uD83D", false, true),
+                org.junit.jupiter.params.provider.Arguments.of("\uD83Dx high then letter", false, true),
+                org.junit.jupiter.params.provider.Arguments.of("lone low \uDE00", false, true),
+                org.junit.jupiter.params.provider.Arguments.of("tab\there", true, false),
+                org.junit.jupiter.params.provider.Arguments.of("line\nfeed", true, false),
+                org.junit.jupiter.params.provider.Arguments.of("carriage\rreturn", true, false),
+                org.junit.jupiter.params.provider.Arguments.of("tab\there", false, true),
+                org.junit.jupiter.params.provider.Arguments.of("bell\u0007", true, true),
+                org.junit.jupiter.params.provider.Arguments.of("delete\u007F", true, true));
+    }
+
     @Nested
     @DisplayName("removeMeasurementGroupDS concurrency")
     @Tag("delete")

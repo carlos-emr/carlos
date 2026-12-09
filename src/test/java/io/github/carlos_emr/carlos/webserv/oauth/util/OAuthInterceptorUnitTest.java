@@ -35,7 +35,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -113,6 +116,30 @@ class OAuthInterceptorUnitTest {
 
         assertThat(fault).isNotNull();
         assertThat(fault.getStatusCode()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("should raise fault with HTTP 401 when the signature verifies a different token than the one sent")
+    void shouldRaiseFault_withHttp401WhenSignedTokenDiffersFromSentToken() {
+        OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
+        when(dataProvider.getClient(TEST_CONSUMER_KEY)).thenReturn(mock(Client.class));
+        OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
+        when(verifier.verifySignature(any(), any(), any())).thenReturn("other-token");
+
+        OAuthInterceptor interceptor = new OAuthInterceptor();
+        ReflectionTestUtils.setField(interceptor, "oauthDataProvider", dataProvider);
+        ReflectionTestUtils.setField(interceptor, "verifier", verifier);
+
+        MockHttpServletRequest request = oauthRequestWithoutCredentials();
+        request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
+        request.addParameter("oauth_token", "some-token");
+        Message message = messageWith(request);
+
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(401);
+        verify(dataProvider, never()).findUnexpiredAccessToken(anyString(), anyString());
     }
 
     @Test

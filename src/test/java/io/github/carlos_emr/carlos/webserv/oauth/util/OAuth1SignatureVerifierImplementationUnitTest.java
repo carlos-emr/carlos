@@ -240,6 +240,54 @@ class OAuth1SignatureVerifierImplementationUnitTest {
                 .isInstanceOf(NullPointerException.class);
     }
 
+    @ParameterizedTest(name = "{0} seconds from now")
+    @CsvSource({"-301", "301", "-86400", "86400"})
+    @DisplayName("should refuse a correctly signed request whose timestamp is outside the five-minute window")
+    void shouldRefuseSignature_whenTimestampOutsideWindow(long offsetSeconds) {
+        long ts = System.currentTimeMillis() / 1000 + offsetSeconds;
+        MockHttpServletRequest request = signedAt("GET", RESOURCE_URI, ACCESS_TOKEN, ACCESS_SECRET, ts, CONSUMER);
+
+        assertThatThrownBy(() -> verifySigned(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Stale oauth_timestamp");
+        verify(dataProvider, never()).consumeNonce(anyString(), anyString(), anyString(), anyLong(), anyLong());
+    }
+
+    @ParameterizedTest(name = "{0} seconds from now")
+    @CsvSource({"-240", "240"})
+    @DisplayName("should accept a correctly signed request whose timestamp is inside the five-minute window")
+    void shouldVerifySignature_whenTimestampInsideWindow(long offsetSeconds) {
+        long ts = System.currentTimeMillis() / 1000 + offsetSeconds;
+        MockHttpServletRequest request = signedAt("GET", RESOURCE_URI, ACCESS_TOKEN, ACCESS_SECRET, ts, CONSUMER);
+
+        assertThat(verifySigned(request)).isEqualTo(ACCESS_TOKEN);
+    }
+
+    @Test
+    @DisplayName("should refuse a request whose oauth_consumer_key is not the consumer whose secret verified it")
+    void shouldRefuseSignature_whenConsumerKeyDiffersFromConfiguredConsumer() {
+        MockHttpServletRequest request = signedAt("GET", RESOURCE_URI, ACCESS_TOKEN, ACCESS_SECRET,
+                System.currentTimeMillis() / 1000, "fixture-other-consumer");
+
+        assertThatThrownBy(() -> verifySigned(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Mismatched oauth_consumer_key");
+        verify(dataProvider, never()).consumeNonce(anyString(), anyString(), anyString(), anyLong(), anyLong());
+    }
+
+    @Test
+    @DisplayName("should record the nonce under the request's consumer key when the configuration names none")
+    void shouldConsumeNonceUnderRequestConsumer_whenConfigHasNoConsumerKey() {
+        AppOAuth1Config unnamed = new AppOAuth1Config();
+        unnamed.setConsumerSecret(CONSUMER_SECRET);
+        when(dataProvider.getAccessTokenSecret(ACCESS_TOKEN, null)).thenReturn(ACCESS_SECRET);
+        MockHttpServletRequest request = signed("GET", RESOURCE_URI, ACCESS_TOKEN, ACCESS_SECRET);
+
+        assertThat(verifier.verifySignature(request, unnamed, OAuth1Leg.RESOURCE)).isEqualTo(ACCESS_TOKEN);
+        verify(dataProvider).consumeNonce(org.mockito.ArgumentMatchers.eq(CONSUMER),
+                org.mockito.ArgumentMatchers.eq(ACCESS_TOKEN), anyString(), anyLong(), anyLong());
+    }
+
     private String verifySigned(MockHttpServletRequest request) {
         return verifier.verifySignature(request, config(), OAuth1Leg.RESOURCE);
     }
@@ -253,10 +301,16 @@ class OAuth1SignatureVerifierImplementationUnitTest {
 
     /** A request without query or body, HMAC-SHA1 signed with the consumer secret and {@code tokenSecret}. */
     private static MockHttpServletRequest signed(String method, String uri, String token, String tokenSecret) {
+        return signedAt(method, uri, token, tokenSecret, System.currentTimeMillis() / 1000, CONSUMER);
+    }
+
+    /** As {@link #signed}, with an explicit {@code oauth_timestamp} and {@code oauth_consumer_key}. */
+    private static MockHttpServletRequest signedAt(String method, String uri, String token, String tokenSecret,
+                                                   long timestamp, String consumerKey) {
         List<Param> oauth = new ArrayList<>(List.of(
-                new Param("oauth_consumer_key", CONSUMER),
+                new Param("oauth_consumer_key", consumerKey),
                 new Param("oauth_signature_method", "HMAC-SHA1"),
-                new Param("oauth_timestamp", Long.toString(System.currentTimeMillis() / 1000)),
+                new Param("oauth_timestamp", Long.toString(timestamp)),
                 new Param("oauth_nonce", UUID.randomUUID().toString()),
                 new Param("oauth_version", "1.0")));
         if (token != null) {

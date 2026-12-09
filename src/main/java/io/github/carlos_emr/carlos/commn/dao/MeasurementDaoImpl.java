@@ -588,36 +588,37 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
 
     private static java.util.TimeZone queryMariaDbSessionTimeZone(java.sql.Connection connection)
             throws java.sql.SQLException {
+        String candidate = null;
         try (java.sql.PreparedStatement ps = connection.prepareStatement(
                 "SELECT @@session.time_zone, @@system_time_zone");
              java.sql.ResultSet rs = ps.executeQuery()) {
             if (rs.next()) {
                 String sessionTz = rs.getString(1);
                 String systemTz = rs.getString(2);
-                String candidate = (sessionTz == null || equalsAsciiIgnoreCase("SYSTEM", sessionTz.trim()))
+                candidate = (sessionTz == null || equalsAsciiIgnoreCase("SYSTEM", sessionTz.trim()))
                         ? systemTz : sessionTz;
-                if (candidate != null && !candidate.isBlank()) {
-                    return parseTimeZoneId(candidate.trim());
-                }
             }
         }
-        return java.util.TimeZone.getDefault();
+        // Resolved after the statement is closed, so the resources have one exit path.
+        return candidate == null || candidate.isBlank()
+                ? java.util.TimeZone.getDefault() : parseTimeZoneId(candidate.trim());
     }
 
-    private static boolean equalsAsciiIgnoreCase(String expectedAscii, String candidate) {
-        if (candidate == null || expectedAscii.length() != candidate.length()) {
+    /**
+     * ASCII-only case-insensitive match against an upper-case ASCII keyword ({@code LOCAL}, {@code SERVER},
+     * {@code SYSTEM}). Only {@code a}-{@code z} fold, so a non-ASCII letter that Unicode upper-cases to an ASCII
+     * one (such as U+017F, long s) never matches a keyword. Callers pass a non-null, trimmed candidate.
+     */
+    private static boolean equalsAsciiIgnoreCase(String upperAsciiKeyword, String candidate) {
+        if (upperAsciiKeyword.length() != candidate.length()) {
             return false;
         }
-        for (int i = 0; i < expectedAscii.length(); i++) {
-            char a = expectedAscii.charAt(i);
-            char b = candidate.charAt(i);
-            if (a >= 'A' && a <= 'Z') {
-                a = (char) (a + ('a' - 'A'));
+        for (int i = 0; i < upperAsciiKeyword.length(); i++) {
+            char c = candidate.charAt(i);
+            if (c >= 'a' && c <= 'z') {
+                c = (char) (c - ('a' - 'A'));
             }
-            if (b >= 'A' && b <= 'Z') {
-                b = (char) (b + ('a' - 'A'));
-            }
-            if (a != b) {
+            if (upperAsciiKeyword.charAt(i) != c) {
                 return false;
             }
         }

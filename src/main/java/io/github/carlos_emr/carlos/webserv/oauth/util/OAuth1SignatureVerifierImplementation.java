@@ -101,14 +101,10 @@ public class OAuth1SignatureVerifierImplementation implements OAuth1SignatureVer
         if (ts <= 0L) {
             throw new IllegalArgumentException("Invalid oauth_timestamp");
         }
-        // subtractExact: a timestamp near Long.MIN_VALUE must not overflow into a skew that looks fresh.
-        long skew;
-        try {
-            skew = Math.abs(Math.subtractExact(now, ts));
-        } catch (ArithmeticException _) {
-            throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
-        }
-        if (skew < 0L || skew > ALLOWED_SKEW_SECONDS) {
+        // Compare ts with the window's ends rather than computing now - ts: the ends are seconds from the epoch
+        // plus or minus 300, so they cannot overflow, while a timestamp near Long.MAX_VALUE could overflow a
+        // difference into a skew that looks fresh.
+        if (ts < now - ALLOWED_SKEW_SECONDS || ts > now + ALLOWED_SKEW_SECONDS) {
             throw new IllegalArgumentException(STALE_TIMESTAMP_MESSAGE);
         }
 
