@@ -194,6 +194,43 @@ class ReadingAidArtifactUnitTest {
         assertThat(aidClaim).containsEntry("language", "fr").containsEntry("notice_version", "carlos-5537-fr-1").containsEntry("sha256", artifact.sha256());
     }
 
+    /** The language tag's shape is checked before anything else: each of these must be refused as invalid data. */
+    @Test
+    void shouldRefuseALanguageTagOfTheWrongShape_asInvalidData() {
+        for (String tag : new String[]{"", "e", "english", "EN", "En", "en-", "-en", "en--CA", "en-C", "en-123456789", "en_CA",
+                "en-CA-", "en-CA--US", "en CA", "e1", "en-C!", "fr-éé", "en-CA\n"}) {
+            assertThatThrownBy(() -> ReadingAidArtifact.of(approval(summary(VECTORS.get("reading_aid")), tag), ORIGINAL, "apr-FAKE0004-xx"))
+                    .as("language '" + tag.replace("\n", "\\n") + "'").isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Reading-aid artifact data is invalid.");
+        }
+        assertThatThrownBy(() -> ReadingAidArtifact.of(approval(summary(VECTORS.get("reading_aid")), null), ORIGINAL, "apr-FAKE0004-xx"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Reading-aid artifact data is invalid.");
+    }
+
+    /** A well-formed tag passes the shape check, however many subtags it has; only the notice language then decides. */
+    @Test
+    void shouldPassTheShapeCheckOfALongTag_andLeaveTheDecisionToTheNoticeLanguage() {
+        for (int subtags : new int[]{3, 200}) {
+            String tag = "en" + "-ab1".repeat(subtags);
+            try {
+                ReadingAidArtifact.of(approval(summary(VECTORS.get("reading_aid")), tag), ORIGINAL, "apr-FAKE0004-xx");
+            } catch (IllegalArgumentException expected) {
+                assertThat(expected.getMessage()).as(subtags + " subtags").isNotEqualTo("Reading-aid artifact data is invalid.");
+            }
+        }
+    }
+
+    /** Neither a refusal nor a pass: a hostile tag of a million characters must not throw a StackOverflowError. */
+    @Test
+    void shouldNotOverflowTheStack_onAVeryLongLanguageTag() {
+        String tag = "en" + "-abcd".repeat(200_000);
+        try {
+            ReadingAidArtifact.of(approval(summary(VECTORS.get("reading_aid")), tag), ORIGINAL, "apr-FAKE0004-xx");
+        } catch (RuntimeException answered) {
+            // Any ordinary refusal is an answer; an Error (StackOverflowError) is not caught here and fails the test.
+        }
+    }
+
     @Test
     void spanishPolishAndPortugueseApprovalsGiveTheirOwnNoticeAndVersion() throws Exception {
         for (String[] c : new String[][]{{"es", "carlos-5537-es-1"}, {"pl", "carlos-5537-pl-1"}, {"pt-BR", "carlos-5537-pt-BR-1"}}) {

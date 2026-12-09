@@ -190,6 +190,52 @@ class DocumentSummaryExposed8FidelityUnitTest {
         assertThat(DocumentSummaryFidelityValidator.possessorOfAnotherPerson(claim, "his sister ".repeat(500))).isNull();
     }
 
+    /**
+     * Pins the kin vocabulary through both claim forms and both ways a reference names someone else, so the
+     * alternatives in the shared kin pattern can be tidied without changing what any of them matches.
+     */
+    @Test
+    void shouldMatchEveryKinWord_inBothClaimFormsAndBothReferenceShapes() {
+        String[] english = {"sister", "sisters", "brother", "mother", "father", "son", "daughter", "spouse", "wife", "husband",
+                "partner", "parent", "child", "children", "sibling", "aunt", "uncle", "cousin", "cousins",
+                "grandmother", "grandfather"};
+        for (String kin : english) {
+            String claimed = "patient's " + kin;
+            assertThat(DocumentSummaryFidelityValidator.possessorOfAnotherPerson("The patient's " + kin + " will call.",
+                    "Dr. Lee said her " + kin + " will call.")).as(kin + " (possessive claim)").isEqualTo(claimed);
+            assertThat(DocumentSummaryFidelityValidator.possessorOfAnotherPerson("The " + kin + " of the patient will call.",
+                    "Dr. Lee said her " + kin + " will call.")).as(kin + " (of-the-patient claim)").isEqualTo(kin + " of the patient");
+            // The reference names the kin as the other person, then a possessive wife belongs to that person.
+            assertThat(DocumentSummaryFidelityValidator.possessorOfAnotherPerson("The patient's wife will drive.",
+                    "The " + kin + " called; his wife will drive.")).as(kin + " (named first)").isEqualTo("patient's wife");
+        }
+        String[] french = {"sœur", "soeurs", "frère", "freres", "mère", "pères", "fils", "fille", "conjoint", "conjointe",
+                "conjoints", "conjointes", "époux", "epoux", "épouse", "epouses", "enfant", "tantes", "oncle",
+                "cousin", "cousine", "cousins", "cousines", "grand-mère", "grand-pères"};
+        for (String kin : french) {
+            assertThat(DocumentSummaryFidelityValidator.possessorOfAnotherPerson("Le patient's " + kin + " viendra.",
+                    "Dr. Lee a dit que sa " + kin + " viendra.")).as(kin + " (French possessive)").isEqualTo("patient's " + kin);
+            assertThat(DocumentSummaryFidelityValidator.possessorOfAnotherPerson("Le " + kin + " du patient viendra.",
+                    "Dr. Lee a dit que sa " + kin + " viendra.")).as(kin + " (du patient)").isEqualTo(kin + " du patient");
+        }
+    }
+
+    /**
+     * Pins that a courtesy title's full stop does not end a sentence, for every title the rule strips.
+     * The nurse is named before the title and the possessive after it, in one sentence, so a sentence break at
+     * the title's full stop would separate them and the hit would disappear.
+     */
+    @Test
+    void shouldNotEndASentence_atAnyCourtesyTitle() {
+        for (String title : new String[]{"Dr.", "Drs.", "Mr.", "Mrs.", "Ms.", "Mme.", "Mlle.", "Pr."}) {
+            assertThat(DocumentSummaryFidelityValidator.possessorOfAnotherPerson("The patient's sister will drive.",
+                    "The nurse called " + title + " Lee; her sister will drive.")).as(title).isEqualTo("patient's sister");
+            // A real full stop still ends the sentence: the nurse before it does not own the sister after it.
+            assertThat(DocumentSummaryFidelityValidator.possessorOfAnotherPerson("The patient's sister will drive.",
+                    "The nurse called " + title + " Lee. Later her sister will drive.")).as(title + " then a full stop").isNull();
+        }
+    }
+
     private static long bestPossessorNanos(String statement, String reference, int runs) {
         long best = Long.MAX_VALUE;
         for (int run = 0; run < runs; run++) {

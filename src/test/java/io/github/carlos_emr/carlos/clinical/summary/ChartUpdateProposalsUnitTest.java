@@ -92,6 +92,31 @@ class ChartUpdateProposalsUnitTest {
         assertThat(ChartUpdateProposals.completePassage("Blood group A. Another fact.", "Blood group A.")).isTrue();
     }
 
+    @Test void shouldTreatEveryTitleAndInitials_asAnUnfinishedPassage() {
+        for (String title : new String[]{"Dr.", "Mr.", "Mrs.", "Ms.", "Prof.", "St."}) {
+            assertThat(ChartUpdateProposals.completePassage(title + " Smith advised review.", title)).as(title).isFalse();
+            assertThat(ChartUpdateProposals.completePassage(title + " A. B. Smith advised review.", title + " A. B.")).as(title + " A. B.").isFalse();
+            assertThat(ChartUpdateProposals.completePassage(title + " A.\tB.\nSmith advised review.", title + " A.\tB.")).as(title + " tab").isFalse();
+        }
+        // A title with its name complete, or initials with no title before them, is a finished passage.
+        assertThat(ChartUpdateProposals.completePassage("Mrs. Lee advised review. Plan follows.", "Mrs. Lee advised review.")).isTrue();
+        assertThat(ChartUpdateProposals.completePassage("Dr. A. B. Smith advised review.", "A. B. Smith advised review.")).isFalse();
+        assertThat(ChartUpdateProposals.completePassage("Seen by Dr. A. B.", "Seen by Dr. A. B.")).isTrue();
+    }
+
+    /** The run of initials after a title is repeated by the pattern; a very long run must be answered, not overflow the stack. */
+    @Test void shouldAnswerALongRunOfInitials_withoutOverflowingTheStack() {
+        for (int initials : new int[]{500, 3_000}) {
+            String evidence = "Dr." + " A.".repeat(initials);
+            assertThat(ChartUpdateProposals.completePassage(evidence + " Smith advised review.", evidence)).as(initials + " initials").isFalse();
+        }
+    }
+
+    @Test void shouldAnswerAVeryLongRunOfInitials_withoutOverflowingTheStack() {
+        String evidence = "Dr." + " A.".repeat(200_000);
+        assertThat(ChartUpdateProposals.completePassage(evidence + " Smith advised review.", evidence)).isFalse();
+    }
+
     @Test void shouldKeepSchemaDestinationsAligned_withHostValidation() throws Exception {
         try (var stream = getClass().getResourceAsStream("/clinical/summary/chart-update-schema.json")) {
             var alternatives = JSON.readTree(stream).path("properties").path("proposals").path("items").path("anyOf");
