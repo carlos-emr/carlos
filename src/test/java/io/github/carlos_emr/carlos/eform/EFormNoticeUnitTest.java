@@ -58,7 +58,7 @@ class EFormNoticeUnitTest {
     }
 
     @ParameterizedTest(name = "\"{0}\"")
-    @ValueSource(strings = {"NDDS 4 Months", "Summary Report - Well Baby Visit", "GrowthChartRourke2009Boys.pdf",
+    @ValueSource(strings = {"NDDS 4 Months", "Summary Report: Well Baby Visit", "GrowthChartRourke2009Boys.pdf",
             "Évaluation (2 ans) - suivi", "Rourke+2017_v2", "Referral #3 (Dr's & Associates)", "Rourke 2017 v.2"})
     @DisplayName("should repeat a requested form or file name that reads as a name")
     void shouldShowDetail_whenValueReadsAsName(String name) {

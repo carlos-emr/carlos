@@ -61,7 +61,7 @@ class EFormNoticeJspIntegrationTest {
                 .render(request -> {
                     request.setAttribute(EFormNotice.TITLE_KEY, "eform.openByName.title");
                     request.setAttribute(EFormNotice.MESSAGE_KEY, "eform.openByName.notInstalled");
-                    request.setAttribute(EFormNotice.DETAIL, "Summary Report - Well Baby Visit");
+                    request.setAttribute(EFormNotice.DETAIL, "Summary Report: Well Baby Visit");
                     request.setAttribute(EFormNotice.ADVICE_KEY, "eform.openByName.alreadySaved");
                 })
                 .assertOk()
@@ -73,7 +73,7 @@ class EFormNoticeJspIntegrationTest {
                 .isEqualTo(asElementText(bundle.getString("eform.openByName.title")));
         assertThat(html.selectFirst("#eformNoticeMessage").text())
                 .isEqualTo(asElementText(bundle.getString("eform.openByName.notInstalled")));
-        assertThat(html.selectFirst("#eformNoticeDetail").text()).isEqualTo("Summary Report - Well Baby Visit");
+        assertThat(html.selectFirst("#eformNoticeDetail").text()).isEqualTo("Summary Report: Well Baby Visit");
         assertThat(html.selectFirst("#eformNoticeAdvice").text())
                 .isEqualTo(asElementText(bundle.getString("eform.openByName.alreadySaved")));
         assertThat(html.selectFirst("#eformNoticeClose").text())

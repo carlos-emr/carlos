@@ -45,13 +45,13 @@ public final class EFormNotice {
 
     /**
      * What a form or file name the page repeats may contain: letters, digits, spaces and the
-     * punctuation names use ("NDDS 4 Months", "Rourke 2017 (Girls)",
-     * "GrowthChartRourke2009Boys.pdf"). No line breaks, no {@code :;/} (so no address or path), no
-     * {@code <>"!?=@}, no full stop followed by a space (so no second sentence) and nothing over
-     * {@link #MAX_SHOWN_DETAIL_LENGTH} characters.
+     * punctuation names use ("Summary Report: Well Baby Visit", which the Rourke form chains to,
+     * "NDDS 4 Months", "GrowthChartRourke2009Boys.pdf"). No line breaks, no {@code ;/} (so no
+     * {@code https://} address or path), no {@code <>"!?=@}, no full stop followed by a space (so no
+     * second sentence) and nothing over {@link #MAX_SHOWN_DETAIL_LENGTH} characters.
      */
     private static final Pattern SHOWN_DETAIL =
-            Pattern.compile("(?!.*\\.\\s)[\\p{L}\\p{N} .,()'&+#_-]{1," + MAX_SHOWN_DETAIL_LENGTH + "}");
+            Pattern.compile("(?!.*\\.\\s)[\\p{L}\\p{N} .,:()'&+#_-]{1," + MAX_SHOWN_DETAIL_LENGTH + "}");
 
     private EFormNotice() {
     }
@@ -88,10 +88,10 @@ public final class EFormNotice {
      * ({@code efmOpenEformByName?eform_name=...}), and the page shows it under CARLOS's own heading.
      * Encoding stops markup, not wording: "Session expired. Sign in again at https://..." would
      * still be displayed as trusted text. Only one short phrase made of the characters form and
-     * file names use is repeated, so there is no room for an address, a path or a second sentence;
-     * anything else leaves the line out, and the heading and message still say what was not done.
-     * A character rule cannot judge wording, so a short name-shaped phrase is still shown as
-     * given.</p>
+     * file names use is repeated, so there is no room for an {@code https://} address, a path or a
+     * second sentence; anything else leaves the line out, and the heading and message still say
+     * what was not done. A character rule cannot judge wording, so a short name-shaped phrase is
+     * still shown as given.</p>
      *
      * @param detail String the requested form or file name, or {@code null}
      * @return String {@code detail} unchanged when it reads as a name, otherwise {@code null}
