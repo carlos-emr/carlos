@@ -86,10 +86,15 @@ public final class PasswordPolicy {
      * @since 2026-11-29
      */
     public static Requirements requirements(CarlosProperties properties) {
+        // The switch is read first: a clinic that has the checks off is not warned, on every
+        // validation and every render of the reset page, about numbers it does not use.
+        boolean ignored = Boolean.parseBoolean(properties.getProperty("IGNORE_PASSWORD_REQUIREMENTS"));
         return new Requirements(
-                Boolean.parseBoolean(properties.getProperty("IGNORE_PASSWORD_REQUIREMENTS")),
-                intProperty(properties, "password_min_length", DEFAULT_POLICY_MIN_LENGTH, 1, Integer.MAX_VALUE),
-                intProperty(properties, "password_min_groups", DEFAULT_POLICY_MIN_GROUPS, 1, 4),
+                ignored,
+                ignored ? DEFAULT_POLICY_MIN_LENGTH
+                        : intProperty(properties, "password_min_length", DEFAULT_POLICY_MIN_LENGTH, 1, Integer.MAX_VALUE),
+                ignored ? DEFAULT_POLICY_MIN_GROUPS
+                        : intProperty(properties, "password_min_groups", DEFAULT_POLICY_MIN_GROUPS, 1, 4),
                 properties.getProperty("password_group_lower_chars", DEFAULT_POLICY_LOWER_CHARS),
                 properties.getProperty("password_group_upper_chars", DEFAULT_POLICY_UPPER_CHARS),
                 properties.getProperty("password_group_digits", DEFAULT_POLICY_DIGIT_CHARS),
@@ -99,7 +104,8 @@ public final class PasswordPolicy {
     /**
      * Effective password requirements, as resolved by {@link #requirements}.
      *
-     * @param ignored      true when complexity checks are switched off
+     * @param ignored      true when complexity checks are switched off; the two minimums are then
+     *                     the defaults, because the clinic's values are not read
      * @param minLength    minimum number of characters
      * @param minGroups    minimum number of character groups (1 to 4) the password must draw from
      * @param lowerChars   characters counted as the lowercase group
