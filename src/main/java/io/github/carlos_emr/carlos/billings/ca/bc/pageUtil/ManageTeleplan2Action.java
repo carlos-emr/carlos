@@ -471,8 +471,7 @@ public class ManageTeleplan2Action extends ActionSupport {
      * cannot be read, or whose upload never reached Teleplan (the login failed, or Teleplan could not be reached), is
      * not sent, and the page says so rather than asking the user to check with MSP.</p>
      */
-    public String sendFile()
-            throws Exception {
+    public String sendFile() {
         log.debug("sendFile Start");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -513,22 +512,8 @@ public class ManageTeleplan2Action extends ActionSupport {
         AtomicBoolean uploadStarted = new AtomicBoolean(false);
         TeleplanBatchSendService.SendResult sent;
         try {
-            sent = sender.sendOnce(batchId, parseAttempt(request.getParameter("reconciledAttempt")), () -> {
-                // Logged in under the batch's lock: a second Send waiting here while this one uploaded could, once
-                // this upload's outcome turned out unknown, take the lock and upload the claims again.
-                TeleplanAPI teleplan;
-                try {
-                    String[] userpass = new TeleplanUserPassDAO().getUsernamePassword();
-                    teleplan = new TeleplanService().getTeleplanAPI(userpass[0], userpass[1]);
-                } catch (Exception e) {
-                    // The login sends no claims, so nothing of the batch reached Teleplan.
-                    loginFailed.set(true);
-                    throw new TeleplanNotSentException(e);
-                }
-                uploadStarted.set(true);
-                log.info("sending file");
-                return teleplan.putMSPFileForSend(f);
-            });
+            sent = sender.sendOnce(batchId, parseAttempt(request.getParameter("reconciledAttempt")),
+                    loginAndUpload(f, loginFailed, uploadStarted));
         } catch (RuntimeException e) {
             // Thrown before the upload: the batch's lock could not be had (another Send of it still running, or the
             // database unavailable) and nothing went to Teleplan. Thrown after it: settling the upload failed (the
@@ -546,6 +531,36 @@ public class ManageTeleplan2Action extends ActionSupport {
             log.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));
         }
 
+        return sendOutcomePage(loggedInInfo, sent, loginFailed.get());
+    }
+
+    /**
+     * The upload {@link TeleplanBatchSendService#sendOnce} runs under the batch's lock: it logs in to Teleplan there,
+     * so a second Send waiting on the login while this one uploaded could not, once this upload's outcome turned out
+     * unknown, take the lock and upload the claims again. A failed login sends no claims, so it is reported as
+     * nothing sent ({@code loginFailed}); {@code uploadStarted} is set just before the claim file goes out.
+     */
+    private TeleplanBatchSendService.BatchUpload loginAndUpload(File claimFile, AtomicBoolean loginFailed,
+            AtomicBoolean uploadStarted) {
+        return () -> {
+            TeleplanAPI teleplan;
+            try {
+                String[] userpass = new TeleplanUserPassDAO().getUsernamePassword();
+                teleplan = new TeleplanService().getTeleplanAPI(userpass[0], userpass[1]);
+            } catch (Exception e) {
+                // The login sends no claims, so nothing of the batch reached Teleplan.
+                loginFailed.set(true);
+                throw new TeleplanNotSentException(e);
+            }
+            uploadStarted.set(true);
+            log.info("sending file");
+            return teleplan.putMSPFileForSend(claimFile);
+        };
+    }
+
+    /** The submission page for a finished Send, with the message its outcome calls for. */
+    private String sendOutcomePage(LoggedInInfo loggedInInfo, TeleplanBatchSendService.SendResult sent,
+            boolean loginFailed) {
         switch (sent.outcome()) {
             case SENT:
                 return sendFinished(loggedInInfo, null);
@@ -562,7 +577,7 @@ public class ManageTeleplan2Action extends ActionSupport {
                 }
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendRefused");
             case NOT_SENT:
-                return sendFinished(loggedInInfo, loginFailed.get()
+                return sendFinished(loggedInInfo, loginFailed
                         ? "billing.bc.manageTeleplan.sendLoginFailed"
                         : "billing.bc.manageTeleplan.sendNotDelivered");
             case EARLIER_SEND_UNCONFIRMED:
