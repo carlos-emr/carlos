@@ -177,15 +177,16 @@ public class TeleplanAPI {
             HttpPost post = new HttpPost(url);
             post.setEntity(new UrlEncodedFormEntity(data));
             Runnable exchangeOver = cancelAtDeadline(post);
+            // A redirect leaves tr null. No early return inside the try-with-resources: JaCoCo cannot filter the null
+            // check javac adds before closing the response on such a path, which no test can reach.
             try (CloseableHttpResponse response = httpclient.execute(post)) {
-                if (isRedirect(response)) {
-                    return null;
+                if (!isRedirect(response)) {
+                    InputStream in = response.getEntity().getContent();
+                    tr = new TeleplanResponse();
+                    tr.processResponseStream(in);
+                    TeleplanResponseDAO trDAO = new TeleplanResponseDAO();
+                    trDAO.save(tr);
                 }
-                InputStream in = response.getEntity().getContent();
-                tr = new TeleplanResponse();
-                tr.processResponseStream(in);
-                TeleplanResponseDAO trDAO = new TeleplanResponseDAO();
-                trDAO.save(tr);
             } finally {
                 exchangeOver.run();
             }
@@ -230,15 +231,15 @@ public class TeleplanAPI {
             post.setEntity(builder.build());
 
             Runnable exchangeOver = cancelAtDeadline(post);
+            // A redirect leaves tr null: the request reached the server that answered, so never "not sent". As above,
+            // no early return inside the try-with-resources.
             try (CloseableHttpResponse response = httpclient.execute(post)) {
-                if (isRedirect(response)) {
-                    // The request reached the server that answered: never "not sent".
-                    return null;
+                if (!isRedirect(response)) {
+                    InputStream in = response.getEntity().getContent();
+                    tr = new TeleplanResponse();
+                    tr.processResponseStream(in);
+                    new TeleplanResponseDAO().save(tr);
                 }
-                InputStream in = response.getEntity().getContent();
-                tr = new TeleplanResponse();
-                tr.processResponseStream(in);
-                new TeleplanResponseDAO().save(tr);
             } finally {
                 exchangeOver.run();
             }
