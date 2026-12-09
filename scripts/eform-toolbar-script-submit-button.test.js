@@ -39,10 +39,18 @@ function control(attributes) {
   };
 }
 
-/** A page holding the given controls, each described by its id, name and type attributes. */
+/**
+ * A page holding the given controls, each described by its id, name and type attributes. The
+ * returned array also carries the page's document click listeners, the toolbar Save steps they
+ * called, and a switch for the outcome of the subject check.
+ */
 function page(controls, demographicNo) {
   const elements = controls.map(attributes => Object.assign(control(attributes), { attributes }));
+  const listeners = [];
+  const calls = [];
+  let blocked = false;
   const document = {
+    addEventListener(type, listener, capture) { listeners.push({ type, listener, capture }); },
     getElementById(id) {
       if (id === 'demographicNo') return demographicNo === undefined ? null : { value: demographicNo };
       return elements.find(element => element.attributes.id === id) || null;
@@ -51,10 +59,26 @@ function page(controls, demographicNo) {
       return NodeList.from(elements.filter(element => element.attributes.name === name));
     },
   };
-  const context = vm.createContext({ document, NodeList });
+  const context = vm.createContext({
+    document, NodeList,
+    eFormValidationBlocked: () => { calls.push('eFormValidationBlocked'); return blocked; },
+    appendImageInputs: () => calls.push('appendImageInputs'),
+    moveSubject: () => calls.push('moveSubject'),
+  });
   vm.runInContext(code, context);
   context.hideElements();
-  return elements;
+  return Object.assign(elements, { listeners, calls, block: value => { blocked = value; } });
+}
+
+/** Clicks target through the page's document listeners; returns what the click was told to do. */
+function click(p, target) {
+  const event = {
+    target, prevented: false, stopped: false,
+    preventDefault() { this.prevented = true; },
+    stopImmediatePropagation() { this.stopped = true; },
+  };
+  for (const { type, listener } of p.listeners) if (type === 'click') listener(event);
+  return event;
 }
 
 test('a script button with only the SubmitButton id stays on the page', () => {
@@ -119,4 +143,47 @@ test('a page without the toolbar demographic field keeps the script button', () 
   const [signSave] = page([{ id: 'SubmitButton', type: 'button' }]);
 
   assert.equal(signSave.hidden, false);
+});
+
+test('the kept script button runs the toolbar Save steps before its own handler', () => {
+  // The form's handler is its save (the Rourke form's Sign & Save): the toolbar's subject and image
+  // placeholders must be in the form first, as they are when the toolbar's own Save is used.
+  const p = page([{ id: 'SubmitButton', type: 'button' }], '5');
+  const [signSave] = p;
+
+  assert.equal(p.listeners.length, 1);
+  assert.equal(p.listeners[0].capture, true, 'a capture listener on document runs before the button\'s onclick');
+  const event = click(p, signSave);
+
+  assert.deepEqual(p.calls, ['eFormValidationBlocked', 'appendImageInputs', 'moveSubject']);
+  assert.equal(event.prevented, false);
+  assert.equal(event.stopped, false);
+});
+
+test('a failed subject check stops the kept script button before the form saves', () => {
+  const p = page([{ id: 'SubmitButton', type: 'button' }], '5');
+  p.block(true);
+
+  const event = click(p, p[0]);
+
+  assert.deepEqual(p.calls, ['eFormValidationBlocked']);
+  assert.equal(event.prevented, true);
+  assert.equal(event.stopped, true, 'the form\'s own handler must not run');
+});
+
+test('a click inside the kept button counts; a click elsewhere is left alone', () => {
+  const p = page([{ id: 'SubmitButton', type: 'button' }], '5');
+  const label = { label: true };
+  p[0].contains = node => node === label;
+
+  click(p, { elsewhere: true });
+  assert.deepEqual(p.calls, []);
+  click(p, label);
+  assert.deepEqual(p.calls, ['eFormValidationBlocked', 'appendImageInputs', 'moveSubject']);
+});
+
+test('a hidden submit button gets no extra click handling', () => {
+  const p = page([{ name: 'SubmitButton', type: 'submit' }], '5');
+
+  assert.deepEqual(p.listeners, []);
 });

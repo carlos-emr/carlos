@@ -213,6 +213,18 @@ public class EFormPDFServlet extends HttpServlet {
 
         } catch (jakarta.servlet.ServletException | java.io.IOException e) {
             throw e;
+        } catch (InvalidGraphLayoutNameException _) {
+            // A __cfgGraphicFile value that leaves no usable file name. Reported as the layout it
+            // is, not as the PDF template the next clause names; the value is not logged or echoed.
+            log.warn("Rejected an invalid eForm growth graph layout name");
+            if (!res.isCommitted()) {
+                try {
+                    res.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid growth graph layout.");
+                } catch (IOException ioe) {
+                    log.warn("Unable to send 400 for an invalid eForm growth graph layout: {}",
+                            LogSafe.exceptionTrace(ioe));
+                }
+            }
         } catch (FileValidationException _) {
             // A missing or rejected __template value is a bad request, not a server fault; the value
             // itself is not logged or echoed. The sendError IOException is handled here so it never
@@ -604,7 +616,7 @@ public class EFormPDFServlet extends HttpServlet {
                     // ("../", "***") is not a blank slot: refuse it as a bad request instead of
                     // returning a chart with that graph silently missing.
                     if (safeFilename == null && userInput != null && !userInput.isBlank()) {
-                        throw new FileValidationException("Invalid graph layout name.");
+                        throw new InvalidGraphLayoutNameException();
                     }
                     // A blank slot stays an empty layout (the Rourke form posts its unused slots
                     // empty) and plots nothing. A named layout that cannot be loaded has nowhere

@@ -54,7 +54,13 @@ the clinician's language what was asked for, why it was not done, and what to do
 | Graph type other than `LENGTH` or `HEAD_CIRC` | 400 | `EFormPrintPDFUtil.getFrmRourkeGraph` |
 | Patient is not on file | 404 | `EFormPrintPDFUtil.getFrmRourkeGraph` |
 
-The notice names a form or a file, never a patient. Add a case by calling
+The notice names a form or a file, never a patient. The name can come straight from a
+link (`eform_name`), so `EFormNotice.shownDetail` repeats it only when it reads as a
+name: at most 100 letters, digits, spaces and `.,:;()'&/+#_-`. Anything else leaves
+that line out; the heading and message still say what was not done. The page's
+`lang` and its text come from one locale, `LocaleUtils.resolveBundleLocale`, so a
+browser whose first language has no wording (German, then French) gets French text
+under `lang="fr"`, not `lang="de"`. Add a case by calling
 `EFormNotice.describe` (Struts result mapped to the page) or `EFormNotice.forward`
 (servlet, or an action that returns `NONE`), with resource keys present in all five
 `oscarResources_*.properties` files. Set the status with `setStatus`; `sendError`
@@ -82,7 +88,14 @@ next screening form.
 `isScriptOnlySubmitButton` therefore leaves that button on the page: `type="button"`,
 found by id, with no control named `SubmitButton`. Native submit controls, named
 buttons and the manager preview are treated as before.
-`scripts/eform-toolbar-script-submit-button.test.js` pins each case.
+
+A click on the kept button first runs the steps the toolbar's Save runs before it
+saves (`prepareSaveBeforeScriptOnlySubmit`): the subject check (`eFormValidationBlocked`,
+which stops the click if it fails), the image placeholders and the toolbar's subject
+copied into the form. It listens in the capture phase on the document, so it runs
+before the button's own `onclick`. The Rourke handler then writes its own
+"Submitted …" subject, as in OSCAR 19; another form's handler saves what the toolbar
+would have. `scripts/eform-toolbar-script-submit-button.test.js` pins each case.
 
 ### Saving the Rourke form
 
@@ -112,8 +125,26 @@ until a reload (`scripts/eform-toolbar-missing-form.test.js`).
 The toolbar guards against a double save by marking the form busy until the page
 navigates. A submission to another window never navigates this page, so it is not
 guarded (`replacesThisPage` in `eform_floating_toolbar.js`): marking it had left the
-next chart, Save Draft and the toolbar's Save doing nothing until a reload.
-`scripts/eform-submission-guard.test.js` pins this.
+next chart, Save Draft and the toolbar's Save doing nothing until a reload. The
+form's target is read as the attribute: a form control named `target` hides the
+form's `target` property and would otherwise take a same-window save out of the
+guard. `scripts/eform-submission-guard.test.js` pins this.
+
+### The toolbar's Attach button
+
+The eForm pages load jQuery 3.7.1, `jquery-compat.js` and jQuery UI ahead of the form's
+own scripts. The Rourke form then loads its own jQuery (`../js/jquery-1.9.1.min.js`,
+served as the legacy jQuery + compat bundle) and calls `jQuery.noConflict()`, which
+gives back only `$`. `window.jQuery` is left as the form's copy, which has no jQuery UI,
+and the toolbar's Attach dialog called `.dialog()` on it and failed with the toolbar
+greyed out. FIB-4 and the Rich Text Letter load their own jQuery the same way.
+
+`eform/eformFloatingToolbar/eform_page_jquery.js` runs straight after jQuery UI and
+keeps that copy as `window.__carlosEformJQuery` (first value wins). The Attach
+handler opens the picker with it (`eformToolbarJQuery`), and says so without
+disabling the toolbar if no copy with jQuery UI is available.
+`scripts/eform-toolbar-attach-jquery.test.js` and
+`EFormJspMigrationRegressionTest` pin this.
 
 **Not decided: saving a signed record.** Once the subject starts "Submitted", the
 form hides Save Draft and Sign & Save, as in OSCAR 19, where that ended editing. The

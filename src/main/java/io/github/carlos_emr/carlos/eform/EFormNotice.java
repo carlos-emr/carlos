@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.eform;
 
 import java.io.IOException;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,6 +40,18 @@ public final class EFormNotice {
     /** Request attribute: resource key of the sentence that says what to do next, or {@code null}. */
     public static final String ADVICE_KEY = "eformNoticeAdviceKey";
 
+    /** The longest form or file name the page repeats. */
+    static final int MAX_SHOWN_DETAIL_LENGTH = 100;
+
+    /**
+     * What a form or file name the page repeats may contain: letters, digits, spaces and the
+     * punctuation names use ("Summary Report: Well Baby Visit", "NDDS 4 Months",
+     * "GrowthChartRourke2009Boys.pdf"). No line breaks, no {@code <>"!?=@} and nothing over
+     * {@link #MAX_SHOWN_DETAIL_LENGTH} characters.
+     */
+    private static final Pattern SHOWN_DETAIL =
+            Pattern.compile("[\\p{L}\\p{N} .,:;()'&/+#_-]{1," + MAX_SHOWN_DETAIL_LENGTH + "}");
+
     private EFormNotice() {
     }
 
@@ -52,7 +65,8 @@ public final class EFormNotice {
      * @param status     int the HTTP status the page is served with (a 4xx)
      * @param titleKey   String resource key of the heading
      * @param messageKey String resource key of the sentence that says what could not be done
-     * @param detail     String the form or file name the sentence is about; the page encodes it;
+     * @param detail     String the form or file name the sentence is about; the page encodes it,
+     *                   and shows it only when it reads as a name ({@link #shownDetail});
      *                   {@code null} for none
      * @param adviceKey  String resource key of the sentence that says what to do next;
      *                   {@code null} for none
@@ -62,8 +76,25 @@ public final class EFormNotice {
         response.setStatus(status);
         request.setAttribute(TITLE_KEY, titleKey);
         request.setAttribute(MESSAGE_KEY, messageKey);
-        request.setAttribute(DETAIL, detail);
+        request.setAttribute(DETAIL, shownDetail(detail));
         request.setAttribute(ADVICE_KEY, adviceKey);
+    }
+
+    /**
+     * The name the page may repeat, or {@code null} to leave the detail line out.
+     *
+     * <p>The detail can come straight from a link anyone could send a clinician
+     * ({@code efmOpenEformByName?eform_name=...}), and the page shows it under CARLOS's own heading.
+     * Encoding stops markup, not wording: a long sentence that reads like a system instruction
+     * ("call this number", "sign in again at ...") would still be displayed as trusted text. Only a
+     * short value made of the characters form and file names use is repeated; anything else leaves
+     * the line out, and the heading and message still say what was not done.</p>
+     *
+     * @param detail String the requested form or file name, or {@code null}
+     * @return String {@code detail} unchanged when it reads as a name, otherwise {@code null}
+     */
+    static String shownDetail(String detail) {
+        return detail != null && !detail.isBlank() && SHOWN_DETAIL.matcher(detail).matches() ? detail : null;
     }
 
     /**

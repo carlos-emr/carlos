@@ -39,7 +39,12 @@ function setup({ navigation = true, templateBindings = "", windowName = "" } = {
   let spinnerHidden = 0;
   let throws = false;
   class Form {
-    constructor(guarded = true) { this.guarded = guarded; }
+    constructor(guarded = true) { this.guarded = guarded; this.attributes = {}; }
+    // As in the DOM, the target property reflects the target attribute, and a control named
+    // "target" (an own property here) hides the property but not the attribute.
+    get target() { return this.attributes.target ?? ''; }
+    set target(value) { this.attributes.target = String(value); }
+    getAttribute(name) { return Object.hasOwn(this.attributes, name) ? this.attributes[name] : null; }
     querySelector() { return this.guarded ? {} : null; }
     submit() { if (throws) throw new Error('synthetic navigation error'); submitted++; }
   }
@@ -166,6 +171,18 @@ test('a submit button aimed at another window does not reserve the form', () => 
   s.listeners.submit(save); s.flush();
   assert.equal(save.defaultPrevented, false);
   assert.equal(s.button.disabled, true);
+});
+test('a control named target does not take the form out of the guard', () => {
+  // OSCAR-era forms name fields "target" (a target date or value). The control replaces the
+  // form's target property, which used to read as another window's name and drop the guard.
+  for (const attribute of [null, '_self']) {
+    const s = setup({ windowName: 'eformWindow' });
+    if (attribute !== null) s.form.target = attribute;
+    Object.defineProperty(s.form, 'target', { value: { name: 'target', value: '2027-01-15' }, configurable: true });
+    s.form.submit(); s.form.submit();
+    assert.equal(s.submitted(), 1, String(attribute));
+    assert.equal(s.button.disabled, true, String(attribute));
+  }
 });
 test('a target naming this window, its parent or the top window is still guarded', () => {
   for (const target of ['eformWindow', '_parent', '_top', ' _SELF ']) {

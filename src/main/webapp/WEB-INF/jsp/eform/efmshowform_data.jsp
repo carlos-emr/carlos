@@ -159,6 +159,10 @@
      */
 
     eForm.addHeadJavascript(request.getContextPath()+"/js/jquery.are-you-sure.js");
+    // "First is last": emitted directly after jQuery UI, before the template's own scripts. It keeps
+    // this jQuery (the one with jQuery UI) for the toolbar, because a form that loads its own jQuery
+    // replaces window.jQuery with a copy that has no .dialog(); see eform_page_jquery.js.
+    eForm.addHeadJavascript(request.getContextPath()+"/eform/eformFloatingToolbar/eform_page_jquery.js");
     eForm.addHeadJavascript(request.getContextPath()+"/library/jquery/jquery-ui-1.14.2.min.js");
     // The jQuery 1.x APIs OSCAR-era eForm scripts still call; see the matching note in
     // efmformadd_data.jsp. A saved form runs the same script as a new one, so it needs the same

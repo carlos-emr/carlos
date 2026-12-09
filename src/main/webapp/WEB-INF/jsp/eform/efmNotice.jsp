@@ -27,7 +27,9 @@
       eformNoticeMessageKey  bundle key of the sentence saying what could not
                              be done
       eformNoticeDetail      the form or file name that sentence is about, or
-                             null; request data, shown as encoded text only
+                             null; request data, shown as encoded text only,
+                             and only when it reads as a name
+                             (EFormNotice.shownDetail)
       eformNoticeAdviceKey   bundle key of the sentence saying what to do
                              next, or null
 
@@ -37,9 +39,15 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%-- One locale for the text and for lang: the bundle locale CARLOS negotiates from the browser's
+     languages. Left to JSTL, a first choice with no bundle (de, then fr) printed French text under
+     lang="de", so screen readers read it with the wrong language's rules. --%>
+<% pageContext.setAttribute("noticeLocale", LocaleUtils.resolveBundleLocale(request)); %>
+<fmt:setLocale value="${noticeLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<html lang="${carlos:forHtmlAttribute(noticeLocale.toLanguageTag())}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">

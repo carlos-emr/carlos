@@ -9,6 +9,8 @@ import java.io.File;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -53,6 +55,45 @@ class EFormNoticeUnitTest {
 
         assertThat(request.getAttribute(EFormNotice.DETAIL)).isNull();
         assertThat(request.getAttribute(EFormNotice.ADVICE_KEY)).isNull();
+    }
+
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {"NDDS 4 Months", "Summary Report: Well Baby Visit", "GrowthChartRourke2009Boys.pdf",
+            "Évaluation (2 ans) - suivi", "Rourke+2017_v2", "Referral #3 / Dr's & Associates"})
+    @DisplayName("should repeat a requested form or file name that reads as a name")
+    void shouldShowDetail_whenValueReadsAsName(String name) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+
+        EFormNotice.describe(request, new MockHttpServletResponse(), 404, "title.key", "message.key", name, null);
+
+        assertThat(request.getAttribute(EFormNotice.DETAIL)).isEqualTo(name);
+    }
+
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {"<b>Form</b>", "Your session expired. Sign in again at https://example.invalid",
+            "Form\nCall support", "Form\u202Eevil", "Form\u0000", "Form=1", "Urgent!", "   "})
+    @DisplayName("should leave out a detail that does not read as a form or file name")
+    void shouldOmitDetail_whenValueDoesNotReadAsName(String value) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+
+        EFormNotice.describe(request, new MockHttpServletResponse(), 404, "title.key", "message.key", value, null);
+
+        assertThat(request.getAttribute(EFormNotice.DETAIL)).isNull();
+        assertThat(request.getAttribute(EFormNotice.MESSAGE_KEY)).isEqualTo("message.key");
+    }
+
+    @Test
+    @DisplayName("should leave out a name longer than the page repeats")
+    void shouldOmitDetail_whenNameIsTooLong() {
+        String longest = "A".repeat(EFormNotice.MAX_SHOWN_DETAIL_LENGTH);
+        MockHttpServletRequest shown = new MockHttpServletRequest();
+        MockHttpServletRequest omitted = new MockHttpServletRequest();
+
+        EFormNotice.describe(shown, new MockHttpServletResponse(), 404, "t", "m", longest, null);
+        EFormNotice.describe(omitted, new MockHttpServletResponse(), 404, "t", "m", longest + "A", null);
+
+        assertThat(shown.getAttribute(EFormNotice.DETAIL)).isEqualTo(longest);
+        assertThat(omitted.getAttribute(EFormNotice.DETAIL)).isNull();
     }
 
     @Test

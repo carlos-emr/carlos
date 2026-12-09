@@ -630,6 +630,8 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         postAsProvider(request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
+        // Named as the layout it is: "Invalid PDF template." sent support to the wrong file.
+        assertThat(response.getErrorMessage()).isEqualTo("Invalid growth graph layout.");
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 

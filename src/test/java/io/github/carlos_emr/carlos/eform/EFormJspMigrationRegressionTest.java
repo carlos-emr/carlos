@@ -586,6 +586,27 @@ class EFormJspMigrationRegressionTest {
         }
     }
 
+    @Test
+    @DisplayName("eForm host pages should keep the jQuery UI copy for the toolbar before the form's scripts")
+    void shouldKeepJqueryUiCopyForToolbar_onEformHostPages() throws IOException {
+        // A form that loads its own jQuery (the OSCAR 19 Rourke Baby Record) replaces window.jQuery
+        // with a copy that has no jQuery UI; the toolbar's Attach dialog then had no .dialog().
+        // eform_page_jquery.js keeps CARLOS's copy, so it must run after jQuery UI has extended it
+        // and, as a head script, before any of the template's own scripts.
+        for (Path hostPage : List.of(
+                Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"),
+                Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"))) {
+            List<String> emitted = headScriptsInDocumentOrder(Files.readString(hostPage, StandardCharsets.UTF_8));
+
+            int jqueryUi = emitted.indexOf("/library/jquery/jquery-ui-1.14.2.min.js");
+            assertThat(jqueryUi).as("%s must load jQuery UI", hostPage).isNotNegative();
+            assertThat(emitted.indexOf("/eform/eformFloatingToolbar/eform_page_jquery.js"))
+                    .as("%s: the jQuery keeper must be the head script right after jQuery UI; emitted order is %s",
+                            hostPage, emitted)
+                    .isEqualTo(jqueryUi + 1);
+        }
+    }
+
     /**
      * The context-relative head scripts a renderer registers, in the order the browser loads them:
      * {@code EForm.addHeadJavascript} inserts each one ahead of those already added, so document

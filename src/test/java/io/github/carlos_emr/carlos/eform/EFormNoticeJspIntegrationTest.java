@@ -68,6 +68,7 @@ class EFormNoticeJspIntegrationTest {
                 .document();
 
         assertThat(html.title()).isEqualTo(asElementText(bundle.getString("eform.openByName.title")));
+        assertThat(html.selectFirst("html").attr("lang")).isEqualTo(language);
         assertThat(html.selectFirst("#eformNotice .alert-heading").text())
                 .isEqualTo(asElementText(bundle.getString("eform.openByName.title")));
         assertThat(html.selectFirst("#eformNoticeMessage").text())
@@ -81,6 +82,44 @@ class EFormNoticeJspIntegrationTest {
         if (bundle.getString("eform.openByName.notInstalled").indexOf(NO_BREAK_SPACE) >= 0) {
             assertThat(html.selectFirst("#eformNoticeMessage").wholeText()).contains(String.valueOf(NO_BREAK_SPACE));
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"de-DE, fr-CA;q=0.8", "zz, es;q=0.5"})
+    @DisplayName("should declare the language the text is in when the browser's first choice has no wording")
+    void shouldDeclareTextLanguage_whenFirstBrowserLanguageIsUnsupported(String acceptLanguage) throws Exception {
+        // The page used to take lang from the browser's first language while JSTL picked the text
+        // from the first one with wording: French text under lang="de".
+        String served = acceptLanguage.startsWith("de") ? "fr-CA" : "es";
+        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(served));
+
+        Document html = server.request(EFormNotice.VIEW)
+                .header("Accept-Language", acceptLanguage)
+                .render(request -> {
+                    request.setAttribute(EFormNotice.TITLE_KEY, "eform.openByName.title");
+                    request.setAttribute(EFormNotice.MESSAGE_KEY, "eform.openByName.notInstalled");
+                })
+                .assertOk()
+                .document();
+
+        assertThat(html.selectFirst("html").attr("lang")).isEqualTo(served);
+        assertThat(html.selectFirst("#eformNoticeMessage").text())
+                .isEqualTo(asElementText(bundle.getString("eform.openByName.notInstalled")));
+    }
+
+    @Test
+    @DisplayName("should declare English and show English text when the browser names no language")
+    void shouldUseEnglish_whenBrowserNamesNoLanguage() throws Exception {
+        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", Locale.ENGLISH);
+
+        Document html = server.render(EFormNotice.VIEW, request -> {
+            request.setAttribute(EFormNotice.TITLE_KEY, "eform.openByName.title");
+            request.setAttribute(EFormNotice.MESSAGE_KEY, "eform.openByName.notInstalled");
+        }).assertOk().document();
+
+        assertThat(html.selectFirst("html").attr("lang")).isEqualTo("en");
+        assertThat(html.selectFirst("#eformNoticeMessage").text())
+                .isEqualTo(asElementText(bundle.getString("eform.openByName.notInstalled")));
     }
 
     /**

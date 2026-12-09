@@ -14,6 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.FilterChain;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -113,6 +114,27 @@ class LegacyPageRedirectFilterUnitTest {
         filter.doFilter(request, response, chain);
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/prevention/ViewPreventionIndex?demographic_no=42");
+    }
+
+    @Test
+    @DisplayName("should answer 400 without a redirect when the container cannot decode the query")
+    void shouldRefuseWithBadRequest_whenQueryCannotBeDecoded() throws Exception {
+        // Tomcat 11 throws on the first parameter read of a query with a stray "%"
+        // (fid=1&x=%zz); the filter must answer it, not let it escape as a 500.
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/oscarPrevention/index.jsp") {
+            @Override
+            public java.util.Map<String, String[]> getParameterMap() {
+                throw new InvalidParameterException("synthetic undecodable query");
+            }
+        };
+        request.setContextPath("/carlos");
+        request.setServletPath("/oscarPrevention/index.jsp");
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getRedirectedUrl()).isNull();
+        verifyNoInteractions(chain);
     }
 
     @Test

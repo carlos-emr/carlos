@@ -14,6 +14,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.tomcat.util.http.InvalidParameterException;
 
 /**
  * Sends the OSCAR 19 page addresses that installed eForms still open to the CARLOS routes that
@@ -71,7 +72,17 @@ public class LegacyPageRedirectFilter extends HttpFilter {
             chain.doFilter(request, response);
             return;
         }
-        response.sendRedirect(ContainerRequestPath.localPath(request, route) + queryString(request));
+        String query;
+        try {
+            query = queryString(request);
+        } catch (InvalidParameterException malformed) {
+            // Tomcat 11 refuses to decode a query with a stray "%" (a bookmarked or hand-edited
+            // link) on the first parameter read. Answer it as the filters before this one do: a
+            // 400 for this request, the session untouched, nothing of the query logged (#6991).
+            MalformedRequestParameters.refuse(malformed, request, response);
+            return;
+        }
+        response.sendRedirect(ContainerRequestPath.localPath(request, route) + query);
     }
 
     /**
@@ -81,6 +92,7 @@ public class LegacyPageRedirectFilter extends HttpFilter {
      * @param request HttpServletRequest the legacy page request
      * @return String {@code ""} when there are no parameters, otherwise {@code ?name=value&...} in
      *         the order the container reports them
+     * @throws InvalidParameterException when the container cannot decode the request's parameters
      */
     static String queryString(HttpServletRequest request) {
         StringBuilder query = new StringBuilder();
