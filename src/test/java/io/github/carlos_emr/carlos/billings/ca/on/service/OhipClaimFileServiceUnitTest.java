@@ -62,6 +62,7 @@ import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -594,6 +595,42 @@ class OhipClaimFileServiceUnitTest {
         assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
         assertThat(service.getHtmlCode())
                 .contains("<td colspan='9'><font color='red'>The billing no:12345679 has no service item");
+    }
+
+    @Test
+    void shouldStillWriteTheSiteFile_whenAClaimNamesASiteThatNoLongerExists() throws Exception {
+        // A claim stores its site by name, and a site can be renamed afterwards. Such a claim
+        // used to abort the whole site-grouped file with a NullPointerException.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 renamedSite = hcpHeader();
+        renamedSite.setClinic("Former Site Name");
+        BillingONCHeader1 knownSite = hcpHeader();
+        setEntityId(knownSite, 12345679);
+        knownSite.setClinic("Main");
+        BillingONItem knownSiteItem = hcpItem();
+        knownSiteItem.setCh1Id(12345679);
+        Site main = new Site();
+        main.setName("Main");
+        main.setBgColor("#C0FFEE");
+        when(siteDao.getByLocation("Former Site Name")).thenReturn(null);
+        when(siteDao.getByLocation("Main")).thenReturn(main);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(renamedSite, knownSite));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678, 12345679)))
+                .thenReturn(List.of(hcpItem(), knownSiteItem));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue())
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEH1234567890AB1980010112345679HCPP");
+        assertThat(service.getOhipClaim()).isEqualTo("2");
+        assertThat(service.getHtmlCode())
+                .contains("<td bgcolor='FFFFFF'>")
+                .contains("<td bgcolor='#C0FFEE'>");
     }
 
     /** Claim 12345679, every item of it deleted or settled, listed before claim 12345678 and its one item. */

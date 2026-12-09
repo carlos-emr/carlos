@@ -457,7 +457,12 @@ them when changing the code around them.
 - **A claim with no item to send stays out of the claim file.** The Ministry
   rejects the whole batch when a claim header has no item record after it, so
   `OhipClaimFileService` leaves such a claim (every item deleted or settled)
-  out of the file, reports it, and leaves it unbilled.
+  out of the file, reports it, and leaves it unbilled. The per-provider file
+  (real run and simulation) and the site-grouped file follow the same rule.
+- **A site that no longer exists does not stop the site-grouped file.** A
+  claim stores its site by name, and a site can be renamed afterwards. The
+  site-grouped file colours each claim's row from its site; a claim whose site
+  is blank or no longer exists gets a plain row.
 - **A changed unit count is priced from the unit fee.** The correction page
   shows each line's stored total. When only the units change,
   `BillingCorrectionService.lineTotalForChangedUnits` prices the line as stored

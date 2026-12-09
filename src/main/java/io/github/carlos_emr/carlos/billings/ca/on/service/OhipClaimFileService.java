@@ -980,11 +980,16 @@ public class OhipClaimFileService {
 
                 patientCount++;
                 currentClaimHeader = buildClaimHeaderDto(b, bNo, true);
-                if (currentClaimHeader.getClinic() == null || currentClaimHeader.getClinic().equalsIgnoreCase("null")) {
+                String clinic = currentClaimHeader.getClinic();
+                if (clinic == null || clinic.isBlank() || clinic.equalsIgnoreCase("null")) {
                     currentClaimHeader = currentClaimHeader.withClinic("");
                     clinicBgColor = "FFFFFF";
                 } else {
-                    clinicBgColor = siteDao.getByLocation(currentClaimHeader.getClinic()).getBgColor();
+                    // The claim stores the site's name, and a site can be renamed afterwards. A
+                    // name no site has now only loses the row its colour: it must not abort the
+                    // whole file.
+                    Site site = siteDao.getByLocation(clinic);
+                    clinicBgColor = site == null ? null : site.getBgColor();
                     clinicBgColor = (clinicBgColor == null || clinicBgColor.equalsIgnoreCase("null") ? "FFFFFF" : clinicBgColor);
                 }
 
