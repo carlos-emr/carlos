@@ -320,7 +320,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldAnswerServerErrorBeforeReturningAStream_whenThePrintReadBoundaryCannotBeChecked() {
+    void shouldAnswerServerErrorBeforeReturningAStream_whenThePrintReadBoundaryCannotBeChecked() throws Exception {
         grantPrintRead();
         IllegalStateException failure = new IllegalStateException("FAKE note lookup failure");
         try (var logs = LogCapture.forLogger(RecordUxService.class);
