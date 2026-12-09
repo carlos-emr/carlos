@@ -67,6 +67,11 @@ public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAwa
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     public String execute() {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
 
         EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
         if (uploadValidationError != null) {
@@ -207,6 +212,9 @@ public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAwa
 
     @Override
     public void validate() {
+        if (!"POST".equals(request.getMethod())) {
+            return;
+        }
         EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
         if (formName == null || formName.isEmpty()) {
             addFieldError("formName", "Form name is required.");

@@ -112,19 +112,12 @@ public class MfaManagerImpl implements MfaManager {
 
     @Override
     public void saveMfaSecret(LoggedInInfo loggedInInfo, Security security, String mfaSecret) throws Exception {
-        security.setMfaSecret(EncryptionUtils.encrypt(mfaSecret));
-        this.securityManager.updateSecurityRecord(loggedInInfo, security);
+        this.securityManager.enrollMfaSecretIfUnregistered(loggedInInfo, security, EncryptionUtils.encrypt(mfaSecret));
     }
 
     @Override
     public String getMfaSecret(Security security) throws Exception {
         return EncryptionUtils.decrypt(security.getMfaSecret());
-    }
-
-    @Override
-    public void resetMfaSecret(LoggedInInfo loggedInInfo, Security security) {
-        security.setMfaSecret(null);
-        this.securityManager.updateSecurityRecord(loggedInInfo, security);
     }
 
     private byte[] addLogoToQR(String logoFilePath, byte[] qrCodeImageData) {

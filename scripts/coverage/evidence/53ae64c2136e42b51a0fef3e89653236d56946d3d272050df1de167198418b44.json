@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "40032182a156ce3f6170954d9b5fa6c943b5fd97",
+  "comparisonSha256": "6fa46c2832cb77f40df08deaa8b49853243eef22cd04f46ef2805f53ece338bd",
+  "baselineCommit": "8f7301966acee23524c5201c528884cea47df86e",
+  "baselineSourceTree": "40032182a156ce3f6170954d9b5fa6c943b5fd97",
+  "baselineReportSha256": "5f8519ce1f71cfdec9f518bc9b6dfc73e450ff750ab4f6f08920f57d9e7e9893",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 404,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.clinical.gate.ViewClinical2ActionTest",
+    "io.github.carlos_emr.carlos.clinical.gate.ViewClinicalPatientLockUnitTest",
+    "io.github.carlos_emr.carlos.clinical.gate.ViewFlowSheetPrint2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomTemplateUnitTest",
+    "io.github.carlos_emr.carlos.flowsheet.Flowsheet2ActionTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/clinical/gate/ViewClinical2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "42e3f0c248929ed6a332cbfbf6768b6f26be0e99"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b53e0b076ac7dfbaa6d87e13c7a5441ce1dca73d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/flowsheet/Flowsheet2Action.java": {
+      "lines": 85.98130841121495,
+      "instructions": 84.1845140032949,
+      "branches": 100.0,
+      "sourceBlob": "c50ffc25ee785f2e2ab5faa4bb6769e3119ebb9e"
+    }
+  },
+  "exclusions": {}
+}

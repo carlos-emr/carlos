@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.login.LoginCheckLogin;
 import io.github.carlos_emr.carlos.login.LoginList;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.HashMap;
 import java.util.Map;
@@ -73,6 +74,9 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
         passwords = mock(SecurityManager.class);
         registerMock(SecurityManager.class, passwords);
         registerMock(SoapTokenService.class, mock(SoapTokenService.class));
+        AccountLivenessResolver liveness = mock(AccountLivenessResolver.class);
+        when(liveness.isLoginLive(51)).thenReturn(true);
+        registerMock(AccountLivenessResolver.class, liveness);
 
         account = new Security();
         account.setId(51);
@@ -89,6 +93,7 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
         provider.setStatus("1");
         when(providers.getProvider("51")).thenReturn(provider);
         when(passwords.validatePassword(PASSWORD, account)).thenReturn(true);
+        when(passwords.matchesPassword(PASSWORD, account.getPassword())).thenReturn(true);
     }
 
     @AfterEach
@@ -178,5 +183,37 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
         }
 
         assertThat(new LoginCheckLogin().isBlock(WAN_IP, "anyOtherUser")).isTrue();
+    }
+
+    @Test
+    void shouldLeaveBrowserLoginUnlocked_whenSoapIntegrationRetriesExpiredCt1Tokens() {
+        // Task 14 / Review Focus #6: retrying expired/revoked ct1. bearer tokens must never lock
+        // the account or client IP out of web login or subsequent password auth.
+        String expiredToken = "ct1." + "Z".repeat(43);
+        for (int attempt = 0; attempt < 50; attempt++) {
+            assertThat(soap(WAN_IP, expiredToken)).isFalse();
+        }
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, USER)).isFalse();
+        assertThat(soap(WAN_IP, PASSWORD)).isTrue();
+    }
+
+    @Test
+    void shouldLogABusyRefusal_asBusyRatherThanLockedOut() {
+        // Other attempts from the address still in flight when the wait ran out: refused without a
+        // password check, and logged as busy so an operator does not look for a lockout.
+        try (var lockouts = org.mockito.Mockito.mockConstruction(LoginCheckLogin.class, (lockout, context) -> {
+                 when(lockout.isBlockAndReserve(any(), any())).thenReturn(true);
+                 when(lockout.wasRefusedAsBusy()).thenReturn(true);
+             });
+             var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(WsUtils.class)) {
+            assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+
+            assertThat(lockouts.constructed()).hasSize(1);
+            assertThat(log.messages()).anySatisfy(message -> assertThat(message)
+                    .contains("reason=busy", "securityId=51").doesNotContain("locked out", USER, PASSWORD));
+        }
+        verify(passwords, never()).validatePassword(PASSWORD, account);
+        verify(passwords, never()).matchesPassword(any(), any());
     }
 }

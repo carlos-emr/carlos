@@ -57,7 +57,9 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.support.AssignableRoles" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -73,11 +75,13 @@
 
     WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(application);
     ProgramProviderService programProviderService = (ProgramProviderService) ctx.getBean("programProviderService");
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    ProviderRoleUpdateService roleUpdates = SpringUtils.getBean(ProviderRoleUpdateService.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     String curUser_no = (String) session.getAttribute("user");
 
-    boolean isSiteAccessPrivacy = false;
     boolean authed = true;
 %>
 
@@ -90,8 +94,6 @@
         return;
     }
 %>
-
-<security:oscarSec objectName="_site_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false"><%isSiteAccessPrivacy=true; %></security:oscarSec>
 
 <%!
     ProgramDao programDao = SpringUtils.getBean(ProgramDao.class);
@@ -124,64 +126,66 @@
         Program p = programDao.getProgramByName("OSCAR");
         if (p != null) {
             caisiProgram = String.valueOf(p.getId());
+        } else {
+            newCaseManagement = false;
         }
     }
 
-// get role from database
-    Vector vecRoleName = new Vector();
-
-    List<String> allRoleNames = new ArrayList<String>();
-    for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
-        allRoleNames.add(secRole.getName());
-    }
-
-    // Withholding the multisite super-root role is a multisite concern only. The seeded
-    // `admin` role itself holds `_site_access_privacy`, so without the multisites gate a
-    // standalone install drops `admin` from this dropdown and the last administrator can
-    // never hand the role over before being deactivated.
-    vecRoleName.addAll(AssignableRoles.filter(
-            allRoleNames,
-            isSiteAccessPrivacy,
-            IsPropertiesOn.isMultisitesEnable(),
-            CarlosProperties.getInstance().getProperty("multioffice.admin.role.name", "")));
+// get role from database (enforcing both multisite super-root and delegated privilege ceiling)
+    Vector<String> vecRoleName = new Vector<String>();
+    vecRoleName.addAll(targetValidator.assignableRoleNames(loggedInInfo));
 
     java.util.ResourceBundle oscarRec = ResourceBundle.getBundle("oscarResources", request.getLocale());
-//set the primary role
-    if (request.getParameter("buttonSetPrimaryRole") != null && request.getParameter("buttonSetPrimaryRole").length() > 0) {
+    String add = oscarRec.getString("global.btnAdd");
+    String delete = oscarRec.getString("global.btnDelete");
+    final boolean syncProgram = newCaseManagement && caisiProgram != null;
+    final String program = caisiProgram;
+//set the primary role (mutually exclusive mutation blocks with defense-in-depth target re-validation)
+    if (request.getParameter("buttonSetPrimaryRole") != null && request.getParameter("buttonSetPrimaryRole").trim().length() > 0) {
         String providerNo = request.getParameter("primaryRoleProvider");
         String roleName = request.getParameter("primaryRoleRole");
-        SecRole secRole = secRoleDao.findByName(roleName);
-        Long roleId = secRole.getId().longValue();
-
-        ProgramProvider pp = programProviderDao.getProgramProvider(providerNo, Long.valueOf(caisiProgram));
-        if (pp != null) {
-            pp.setRoleId(roleId);
-            programProviderDao.saveProgramProvider(pp);
-        } else {
-            pp = new ProgramProvider();
-            pp.setProgramId(Long.valueOf(caisiProgram));
-            pp.setProviderNo(providerNo);
-            pp.setRoleId(roleId);
-            programProviderDao.saveProgramProvider(pp);
+        if (!newCaseManagement || caisiProgram == null) {
+            // The primary role lives on the OSCAR program membership; without it there is nothing to set.
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
         }
-    }
+        final Long programId = Long.valueOf(caisiProgram);
+        // changeStaffRole takes the role-administration lock, re-reads the actor's authority and
+        // re-checks target and role scope inside the same transaction as the membership write.
+        targetValidator.changeStaffRole(loggedInInfo, providerNo, roleName, null, formerRole -> {
+            SecRole secRole = secRoleDao.findByName(roleName);
+            Long roleId = secRole.getId().longValue();
 
-
+            ProgramProvider pp = programProviderDao.getProgramProvider(providerNo, programId);
+            if (pp != null) {
+                pp.setRoleId(roleId);
+                programProviderDao.saveProgramProvider(pp);
+            } else {
+                pp = new ProgramProvider();
+                pp.setProgramId(programId);
+                pp.setProviderNo(providerNo);
+                pp.setRoleId(roleId);
+                programProviderDao.saveProgramProvider(pp);
+            }
+            return null;
+        });
+    } else if (request.getParameter("buttonUpdate") != null && request.getParameter("buttonUpdate").trim().length() > 0) {
 // update the role
-    if (request.getParameter("buttonUpdate") != null && request.getParameter("buttonUpdate").length() > 0) {
-    String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
+        String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
         String roleId = request.getParameter("roleId");
         String roleOld = request.getParameter("roleOld");
         String roleNew = request.getParameter("roleNew");
         String encodedRoleNew = SafeEncode.forHtml(roleNew);
 
         if (!"-".equals(roleNew)) {
-            Secuserrole secUserRole = secUserRoleDao.findById(Integer.parseInt(roleId));
-            if (secUserRole != null) {
-                secUserRole.setRoleName(roleNew);
-                secUserRoleDao.updateRoleName(Integer.parseInt(roleId), roleNew);
-                msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
-
+            // One transaction under the role-administration lock: the role row, its recycle-bin copy,
+            // the program membership and the audit row are written together or not at all. The audits
+            // in these callbacks use addLogStrict, which joins this transaction, so no audit survives
+            // a rolled-back change and no committed change goes unaudited.
+            msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
+                if (!roleUpdates.replace(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld, roleNew)) {
+                    return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
+                }
                 RecycleBin recycleBin = new RecycleBin();
                 recycleBin.setProviderNo(curUser_no);
                 recycleBin.setUpdateDateTime(new java.util.Date());
@@ -190,78 +194,56 @@
                 recycleBin.setTableContent("<provider_no>" + number + "</provider_no>" + "<role_name>" + roleOld + "</role_name>" + "<role_id>" + roleId + "</role_id>");
                 recycleBinDao.persist(recycleBin);
 
-                LogAction.addLog(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, number + "|" + roleOld + ">" + roleNew, ip);
+                LogAction.addLogStrict(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, number + "|" + roleOld + ">" + roleNew, ip, null, null);
 
-			if( newCaseManagement && caisiProgram != null) {
-                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(caisiProgram));
+                if (syncProgram) {
+                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(program));
                     if (programProvider == null) {
                         programProvider = new ProgramProvider();
                     }
 
-                    programProvider.setProgramId(Long.valueOf(caisiProgram));
+                    programProvider.setProgramId(Long.valueOf(program));
                     programProvider.setProviderNo(number);
                     programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
                     programProviderDao.saveProgramProvider(programProvider);
                 }
-
-            } else {
-                msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
-            }
+                return MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
+            });
         }
-
-    }
-
+    } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(add)) {
 // add the role
-    String add = oscarRec.getString("global.btnAdd");
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(add)) {
         String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
         String roleNew = request.getParameter("roleNew");
         String encodedRoleNew = SafeEncode.forHtml(roleNew);
         if (!"-".equals(roleNew)) {
-            Secuserrole secUserRole = new Secuserrole();
-            secUserRole.setProviderNo(number);
-            secUserRole.setRoleName(roleNew);
-            secUserRole.setActiveyn(1);
-            secUserRoleDao.save(secUserRole);
-            msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgAdded"), encodedRoleNew, SafeEncode.forHtml(number));
-            LogAction.addLog(curUser_no, LogConst.ADD, LogConst.CON_ROLE, number + "|" + roleNew, ip);
-	    if( newCaseManagement && caisiProgram != null) {
-                ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(caisiProgram));
-                if (programProvider == null) {
-                    programProvider = new ProgramProvider();
+            msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
+                roleUpdates.add(loggedInInfo, number, roleNew);
+                LogAction.addLogStrict(curUser_no, LogConst.ADD, LogConst.CON_ROLE, number + "|" + roleNew, ip, null, null);
+                if (syncProgram) {
+                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(program));
+                    if (programProvider == null) {
+                        programProvider = new ProgramProvider();
+                    }
+                    programProvider.setProgramId(Long.valueOf(program));
+                    programProvider.setProviderNo(number);
+                    programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
+                    programProviderDao.saveProgramProvider(programProvider);
                 }
-                programProvider.setProgramId(Long.valueOf(caisiProgram));
-                programProvider.setProviderNo(number);
-                programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
-                programProviderDao.saveProgramProvider(programProvider);
-            }
+                return MessageFormat.format(oscarRec.getString("admin.providerrole.msgAdded"), encodedRoleNew, SafeEncode.forHtml(number));
+            });
         } else {
             msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotAdded"), encodedRoleNew, SafeEncode.forHtml(number));
         }
-
-    }
-
-// delete the role
-    String delete = oscarRec.getString("global.btnDelete");
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(delete)) {
-    String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
+    } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(delete)) {
+        String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
         String roleId = request.getParameter("roleId");
         String roleOld = request.getParameter("roleOld");
-        String roleNew = request.getParameter("roleNew");
         String encodedRoleOld = SafeEncode.forHtml(roleOld);
 
-	List secUserRoles = secUserRoleDao.findByProviderNo(number);
-
-    if(secUserRoles != null) {
-		Iterator listIterator = secUserRoles.iterator();
-		while(listIterator.hasNext()) {
-            Secuserrole secUserRole = (Secuserrole) listIterator.next();
-            if(secUserRole.getId() == Integer.parseInt(roleId)) {
-
-            secUserRoleDao.deleteById(secUserRole.getId());
-            msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
-                listIterator.remove();
-
+        msg = targetValidator.changeStaffRole(loggedInInfo, number, null, null, formerRole -> {
+            if (!roleUpdates.delete(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld)) {
+                return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
+            }
             RecycleBin recycleBin = new RecycleBin();
             recycleBin.setProviderNo(curUser_no);
             recycleBin.setUpdateDateTime(new java.util.Date());
@@ -270,47 +252,30 @@
             recycleBin.setTableContent("<provider_no>" + number + "</provider_no>" + "<role_name>" + roleOld + "</role_name>");
             recycleBinDao.persist(recycleBin);
 
-            LogAction.addLog(curUser_no, LogConst.DELETE, LogConst.CON_ROLE, number + "|" + roleOld, ip);
+            LogAction.addLogStrict(curUser_no, LogConst.DELETE, LogConst.CON_ROLE, number + "|" + roleOld, ip, null, null);
 
-                if( newCaseManagement && caisiProgram != null) {
-
-                    // get the role identifier
-                    String roleName = secUserRole.getRoleName();
-                    Long roleIdentifier = Long.valueOf(secRoleDao.findByName(roleName).getId());
-                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(caisiProgram), roleIdentifier);
-
-                    /* Try to assign a new primary role in programProvider if the role being deleted is a primary role
-                     * AND a single role remains after deletion.
-                     */
-                    if(programProvider != null && ! secUserRoles.isEmpty()) {
-						// select the next user role in the list to set as primary
-                        secUserRole = (Secuserrole) secUserRoles.get(0);
-                        roleName = secUserRole.getRoleName();
-                        roleIdentifier = Long.valueOf(secRoleDao.findByName(roleName).getId());
-						programProvider.setRoleId(roleIdentifier);
-                        programProviderDao.saveProgramProvider(programProvider);
+            // A super-administrator may remove a legacy role that is no longer configured; such a
+            // role cannot be the membership's role, and an unconfigured remaining role is skipped.
+            SecRole deletedRole = syncProgram ? secRoleDao.findByName(roleOld) : null;
+            ProgramProvider programProvider = deletedRole == null ? null
+                    : programProviderDao.getProgramProvider(number, Long.valueOf(program), Long.valueOf(deletedRole.getId()));
+            if (programProvider != null) {
+                SecRole nextRole = null;
+                for (Secuserrole remaining : (List<Secuserrole>) secUserRoleDao.findByProviderNo(number)) {
+                    nextRole = secRoleDao.findByName(remaining.getRoleName());
+                    if (nextRole != null) {
+                        break;
                     }
-
-					/* delete the primary role only, then let the primary role
-                     * detector prompt the user for a new primary role if there
-                     * are multiple roles remaining.
-                     */
-                    else if(programProvider != null) {
-                        programProviderDao.deleteProgramProvider(programProvider.getId());
                 }
-
-					else {
-						// do nothing
-                    }
+                if (nextRole == null) {
+                    programProviderDao.deleteProgramProvider(programProvider.getId());
+                } else {
+                    programProvider.setRoleId(Long.valueOf(nextRole.getId()));
+                    programProviderDao.saveProgramProvider(programProvider);
+                }
             }
-
-            }
-        }
-
-        } else {
-            msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
-        }
-
+            return MessageFormat.format(oscarRec.getString("admin.providerrole.msgDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
+        });
     }
 
     String keyword = request.getParameter("keyword") != null ? request.getParameter("keyword") : "";
@@ -330,6 +295,16 @@
     List<Object[]> providerList = null;
     providerList = providerDao.findProviderSecUserRoles(lastName, firstName);
 
+    boolean filterTargets = !targetValidator.isSuperAdmin(loggedInInfo);
+    Set<String> allowedProviderNos = null;
+    if (filterTargets && providerList != null) {
+        List<String> candidateNos = new ArrayList<String>(providerList.size());
+        for (Object[] row : providerList) {
+            String rawNo = String.valueOf(row[2]);
+            candidateNos.add("null".equals(rawNo) ? "" : rawNo);
+        }
+        allowedProviderNos = targetValidator.filterAdministrableProviderNos(loggedInInfo, candidateNos);
+    }
     Vector<Properties> vec = new Vector<Properties>();
     for (Object[] providerSecUser : providerList) {
 
@@ -338,13 +313,17 @@
         String provider_no = String.valueOf(providerSecUser[2]);
         String first_name = String.valueOf(providerSecUser[3]);
         String last_name = String.valueOf(providerSecUser[4]);
+        String normalizedProviderNo = "null".equals(provider_no) ? "" : provider_no;
+        if (filterTargets && (allowedProviderNos == null || !allowedProviderNos.contains(normalizedProviderNo))) {
+            continue;
+        }
 
         Properties prop = new Properties();
-        prop.setProperty("provider_no", provider_no == "null" ? "" : provider_no);
+        prop.setProperty("provider_no", normalizedProviderNo);
         prop.setProperty("first_name", first_name);
         prop.setProperty("last_name", last_name);
-        prop.setProperty("role_id", id != "null" ? id : "");
-        prop.setProperty("role_name", role_name != "null" ? role_name : "");
+        prop.setProperty("role_id", !"null".equals(id) ? id : "");
+        prop.setProperty("role_name", !"null".equals(role_name) ? role_name : "");
         vec.add(prop);
     }
 
@@ -368,6 +347,9 @@
         // check if the primary is set for each user role
         if(! activeUsers.isEmpty()) {
             for(String user : activeUsers) {
+                if (filterTargets && !targetValidator.mayAdministerProvider(loggedInInfo, user)) {
+                    continue;
+                }
 
                 List programProvider = programProviderDao.getProgramProvidersByProvider(user);
 

@@ -339,14 +339,16 @@ class TestSchemaManifest(unittest.TestCase):
         self.assertNotIn("'_admin.pmm'", exclude)  # seeded by CARLOS
 
     def test_prevention_map_case_collisions_are_the_known_ones(self):
-        # 'dTaP'/'dTap' -> 'Tdap' collide case-insensitively with the valid
+        # 'dTap' -> 'Tdap' collides case-insensitively with the valid
         # pediatric code 'DTaP'; the importer and preflight compare BINARY,
         # so the collision is harmless — pin it so a new one is noticed
         known = {k.casefold(): k for k in o19map_schema.KNOWN_PREVENTION_TYPES}
         case_only = sorted(k for k in o19map_schema.PREVENTION_TYPE_MAP
                            if k.casefold() in known and known[k.casefold()]
                            != k)
-        self.assertEqual(case_only, ["dTaP", "dTap"])
+        self.assertEqual(case_only, ["dTap"])
+        for ambiguous in ("Pneumococcus", "Pneu", "dTaP", "Pneu-C-7"):
+            self.assertNotIn(ambiguous, o19map_schema.PREVENTION_TYPE_MAP)
         self.assertEqual(o19map_schema.PREVENTION_TYPE_MAP["Flu"], "Inf")
 
     def test_startup_created_rows_name_copy_tables(self):
@@ -508,8 +510,11 @@ class TestPreflightDriftLock(unittest.TestCase):
             {t: e["charset_scan"] for t, e in schema["TABLES"].items()
              if e.get("charset_scan")})
         self.assertEqual(pf.STOCK_ROLE_NAMES, schema["STOCK_ROLE_NAMES"])
-        self.assertEqual(pf.LEGACY_PREVENTION_TYPES,
-                         sorted(schema["PREVENTION_TYPE_MAP"]))
+        generator = load_generator()
+        historical = generator.parse_prevention_type_map(generator.read_sql(generator.PREVENTION_TYPE_SCRIPT))
+        self.assertEqual(pf.LEGACY_PREVENTION_TYPES, sorted(historical))
+        self.assertEqual(schema["PREVENTION_TYPE_MAP"], {old: new for old, new in historical.items()
+                         if generator.EQUIVALENT_PREVENTION_CODES.get(old) == new})
 
     def _assert_all_profiles(self, pf, schema):
         default = schema["O19_PROFILE"]
@@ -1217,6 +1222,48 @@ class TestTheBritishColumbiaProfile(unittest.TestCase):
         for table in ("billingreferral", "pharmacyInfo",
                       "professionalSpecialists"):
             self.assertTrue(self.tables[table].get("replace_seed"), table)
+
+    def test_the_bc_billing_reference_seed_gives_way_to_the_clinics_rows(self):
+        """The eight lists bc/V1.0.59.70 seeds for a fresh install (#6997).
+
+        They used to be empty on a Flyway-built target, so a plain copy
+        carried the clinic's rows in. Seeded and still plain `copy`, P0
+        would refuse every BC host ("16 row(s), expected 0") and an
+        id-intact copy would collide on the primary key. Counted and
+        replace_seed keeps both the gate and the import's result: the
+        clinic's own lists, whole. A merge is deliberately not used:
+        OSCAR 19's seed differs (fewer time and age rules, 281
+        explanatory codes worded differently), so merging would change
+        how an imported clinic's claims validate.
+
+        The counts are the rows the migration writes as literal VALUES,
+        which is what a fresh BC install holds."""
+        seeded = {
+            "billingstatus_types": 16,
+            "billingtypes": 4,
+            "billing_msp_servicecode_times": 47,
+            "billing_service_code_conditions": 8,
+            "billing_cdm_service_codes": 3,
+            "ctl_billingservice_age_rules": 149,
+            "teleplan_adj_codes": 70,
+            "teleplan_refusal_code": 698,
+        }
+        tolerated = self.data["PRISTINE_TOLERATED_TABLES"]
+        for table, rows in seeded.items():
+            with self.subTest(table=table):
+                self.assertEqual(self.tables[table]["class"], "copy")
+                self.assertTrue(self.tables[table].get("replace_seed"))
+                self.assertEqual(self.data["SEED_ROW_COUNTS"].get(table), rows)
+                # counted exactly, so P0 still tells a used table from a
+                # fresh one, and a dump without the table keeps the seed
+                self.assertNotIn(table, tolerated)
+        # Ontario has no such tables to seed: the ruling is BC's alone.
+        on = profile_data("on")
+        for table in seeded:
+            with self.subTest(table=table, province="on"):
+                self.assertNotIn(table, on["SEED_ROW_COUNTS"])
+                self.assertFalse(
+                    on["TABLES"].get(table, {}).get("replace_seed"))
 
     def test_privilege_seed_floor_is_counted_from_the_bc_migrations(self):
         # The release BC baseline seeds two more grants and one more object.

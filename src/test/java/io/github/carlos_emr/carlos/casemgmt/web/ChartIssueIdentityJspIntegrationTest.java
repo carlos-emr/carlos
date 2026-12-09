@@ -13,9 +13,10 @@ import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -88,10 +89,13 @@ class ChartIssueIdentityJspIntegrationTest {
     static void startServer() throws Exception {
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, CHART_NOTES, ISSUE_SEARCH)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .grantRole("doctor", "x")
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
+                // ChartNotes.jsp's Calculators drop-down; EchartCalculatorsJspIntegrationTest covers it.
+                .bean(EchartCalculatorResolver.class,
+                        new EchartCalculatorResolver(mock(SystemPreferencesDao.class)))
                 .start();
     }
 
@@ -297,7 +301,7 @@ class ChartIssueIdentityJspIntegrationTest {
 
     /** The session and request state CaseManagementEntry2Action.edit() leaves before its view result. */
     private static void openClassicEditor(HttpServletRequest request) {
-        signIn(request);
+        signInToChart(request);
         CaseManagementEntryFormBean form = new CaseManagementEntryFormBean();
         List<CheckBoxBean> checklist = new ArrayList<>();
         checklist.add(issue(5101L, 41L, "FAKE Asthma", "local", false, false));

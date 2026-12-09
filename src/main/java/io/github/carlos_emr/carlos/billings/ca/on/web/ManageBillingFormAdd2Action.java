@@ -62,10 +62,33 @@ public class ManageBillingFormAdd2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private CtlBillingServiceDao ctlBillingServiceDao = SpringUtils.getBean(CtlBillingServiceDao.class);
-    private BillingFormConfigurationService billingFormConfigurationService =
-            SpringUtils.getBean(BillingFormConfigurationService.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient CtlBillingServiceDao ctlBillingServiceDao;
+    private final transient BillingFormConfigurationService billingFormConfigurationService;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ManageBillingFormAdd2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(CtlBillingServiceDao.class),
+                SpringUtils.getBean(BillingFormConfigurationService.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param ctlBillingServiceDao CtlBillingServiceDao the injected collaborator
+     * @param billingFormConfigurationService BillingFormConfigurationService the injected collaborator
+     */
+    public ManageBillingFormAdd2Action(SecurityInfoManager securityInfoManager,
+            CtlBillingServiceDao ctlBillingServiceDao,
+            BillingFormConfigurationService billingFormConfigurationService) {
+        this.securityInfoManager = securityInfoManager;
+        this.ctlBillingServiceDao = ctlBillingServiceDao;
+        this.billingFormConfigurationService = billingFormConfigurationService;
+    }
 
     /**
      * Creates a new Ontario billing service type with three groups, a diagnostic code

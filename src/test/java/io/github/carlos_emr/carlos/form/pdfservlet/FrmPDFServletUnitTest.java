@@ -110,12 +110,16 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = authenticatedRequest("123");
         when(securityInfoManager.hasPrivilege(
                 nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThatCode(() -> servlet.doPost(request, response))
                 .doesNotThrowAnyException();
         verify(securityInfoManager).hasPrivilege(
                 nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"));
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123));
     }
 
     @Test
@@ -165,6 +169,8 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(securityInfoManager.hasPrivilege(
                 nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(true);
 
         servlet.doPost(request, response);
 
@@ -172,6 +178,66 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
         logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should reject non-canonical demographic_no aliases and patient-record lockouts")
+    void shouldRejectNonCanonicalAliasOrLockedPatient_whenGeneratingFormPdf() throws Exception {
+        FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
+        servlet.init(new MockServletConfig()); // the canonical render below reads the servlet context
+        // Every downstream check allows, so an alias can only be refused by canonicalization itself.
+        when(securityInfoManager.hasPrivilege(
+                nullable(LoggedInInfo.class), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+
+        for (String alias : java.util.List.of("00123", "+123", " 123", "123,_form")) {
+            MockHttpServletResponse aliasResp = new MockHttpServletResponse();
+            assertThatThrownBy(() -> servlet.doPost(authenticatedRequest(alias), aliasResp))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(aliasResp.getContentAsByteArray()).isEmpty();
+        }
+        verify(securityInfoManager, org.mockito.Mockito.never())
+                .isAllowedAccessToPatientRecord(nullable(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt());
+
+        // The canonical identifier is served while the patient is accessible.
+        MockHttpServletResponse canonicalResp = new MockHttpServletResponse();
+        try {
+            servlet.doPost(authenticatedRequest("123"), canonicalResp);
+        } catch (Exception e) {
+            throw new AssertionError("canonical demographic_no must be served", e);
+        }
+        assertThat(canonicalResp.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(canonicalResp.getContentAsByteArray()).containsExactly(1, 2, 3, 4);
+
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(false);
+
+        MockHttpServletResponse lockedResp = new MockHttpServletResponse();
+        assertThatThrownBy(() -> servlet.doPost(authenticatedRequest("123"), lockedResp))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+        assertThat(lockedResp.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should enforce general _form privilege when demographic_no is omitted or empty")
+    void shouldEnforceGeneralFormPrivilege_whenDemographicNoOmittedOrEmpty() throws Exception {
+        FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
+        MockHttpServletRequest omittedDenied = new MockHttpServletRequest("POST", "/form/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(omittedDenied.getSession(), new LoggedInInfo());
+        assertThatThrownBy(() -> servlet.doPost(omittedDenied, new MockHttpServletResponse()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_form");
+
+        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn(true);
+        MockHttpServletRequest emptyAllowed = authenticatedRequest("");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        assertThatCode(() -> servlet.doPost(emptyAllowed, resp)).doesNotThrowAnyException();
+        verify(securityInfoManager, org.mockito.Mockito.times(2))
+                .hasPrivilege(nullable(LoggedInInfo.class), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.isNull());
     }
 
     /**

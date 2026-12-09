@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -132,7 +133,18 @@ public class HttpMethodGuardFilter implements Filter {
             "forward",                // ReportReassign2Action (lab/MDS forwarding — same mutator class, 4 URLs)
             "rxinteractionwarninglevel",
             "demographicextservice",
-            "redisplaymessages"
+            "redisplaymessages",
+            "enableconrequestresponse",
+            "updateservicespecialists",
+            "updateinstitutiondepartment",
+            "uploadhtml",
+            "imageupload",
+            "restoreeform",
+            "unremoveeform",
+            "mergerecords",
+            "unlinkdemographic",
+            "clientimage",
+            "seteligibility"
     );
 
     /**
@@ -202,12 +214,23 @@ public class HttpMethodGuardFilter implements Filter {
                     "numerator6", "numerator7", "numerator8", "numerator9", "numerator10")),
             Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
-            Map.entry("/EditAddress", Set.of("address", "city", "province", "postal"))
+            Map.entry("/EditAddress", Set.of("address", "city", "province", "postal")),
+            Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
+            Map.entry("/encounter/EditSpecialists", Set.of("delete")),
+            Map.entry("/encounter/EditInstitutions", Set.of("delete")),
+            Map.entry("/encounter/EditDepartments", Set.of("delete")),
+            Map.entry("/report/ViewReportFormConfig", Set.of("submit")),
+            Map.entry("/report/ViewReportFormDemoConfig", Set.of("submit")),
+            Map.entry("/report/ViewReportFormCaption", Set.of("submit")),
+            Map.entry("/report/ViewReportFormOrder", Set.of("submit")),
+            Map.entry("/report/ViewReportFormRecord", Set.of("submit"))
     );
 
     /** Action routes whose write methods are identified by their exact dispatch values. */
     public static final Map<String, Set<String>> MUTATOR_METHOD_VALUES_BY_ROUTE = Map.of(
-            "/admin/Flowsheet", Flowsheet2Action.MUTATING_METHODS
+            "/admin/Flowsheet", Flowsheet2Action.MUTATING_METHODS,
+            "/lookupListManagerAction", Set.of("order", "add", "remove"),
+            "/eform/manageEForm", Set.of("importEForm")
     );
 
     private static final Map<String, Set<String>> MUTATOR_METHOD_LOOKUP =
@@ -377,11 +400,6 @@ public class HttpMethodGuardFilter implements Filter {
             // Decision support forms
             "checklistedit.jsp",
             "riskedit.jsp",
-            // Report forms
-            "reportformconfig.jsp",
-            "reportformdemoconfig.jsp",
-            "reportformorder.jsp",
-            "reportformrecord.jsp",
             // Other dual-purpose forms
             "patientlettermanager.jsp",
             "managepharmacy.jsp",
@@ -491,12 +509,18 @@ public class HttpMethodGuardFilter implements Filter {
         }
         path = normalizePath(path);
 
-        if (path.endsWith(".jsp")) {
-            if (isMutatorJsp(path, httpRequest)) {
-                blockRequest(httpRequest, httpResponse, path);
-                return;
-            }
-        } else if (isActionPath(path) && isMutatorAction(path, httpRequest)) {
+        boolean mutator;
+        try {
+            mutator = path.endsWith(".jsp")
+                    ? isMutatorJsp(path, httpRequest)
+                    : isActionPath(path) && isMutatorAction(path, httpRequest);
+        } catch (InvalidParameterException malformed) {
+            // Judging the route reads the request's parameters, and the container refuses to
+            // decode a stray "%". The request is answered here; nothing downstream runs (#6991).
+            MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+            return;
+        }
+        if (mutator) {
             blockRequest(httpRequest, httpResponse, path);
             return;
         }

@@ -178,6 +178,19 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         return demographic;
     }
 
+    @Test
+    void partialEditPreservesExistingEmailConsentUntilExplicitlyCleared() {
+        Demographic patient = stored("555-0100");
+        patient.setConsentToUseEmailForCare(Boolean.FALSE);
+        var action = new DemographicUpdate2Action();
+        org.springframework.test.util.ReflectionTestUtils.setField(action, "request", request);
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "applyForm", patient, "999998");
+        assertThat(patient.getConsentToUseEmailForCare()).isFalse();
+        request.setParameter("consentToUseEmailForCare", "unset");
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "applyForm", patient, "999998");
+        assertThat(patient.getConsentToUseEmailForCare()).isNull();
+    }
+
     private static Map<String, String> storedExtensions() {
         Map<String, String> rows = new HashMap<>();
         rows.put("demo_cell", "555-0100");

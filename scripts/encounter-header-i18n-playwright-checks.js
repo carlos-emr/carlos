@@ -42,8 +42,9 @@
  *      browser's language.
  *   2. The <fmt:message> labels around them are in the SAME language -- the
  *      header is not half translated.
- *   3. The header offers exactly ONE calculators control, and clicking it opens
- *      the calculators.
+ *   3. The chart offers exactly ONE calculators control -- the drop-down beside
+ *      the notes' Filter button, which replaced the header link; the header link
+ *      must not return beside it -- and clicking it lists the calculators.
  *   4. The Quick Open legend, its input placeholder and the shortcut overlay's
  *      empty state are in the configured bundle (new translations remain marked
  *      English placeholders until verified), and the input is named by its legend.
@@ -63,8 +64,8 @@
  * beside them, and the diagnostics quote only label text. demographic_no is not
  * printed; the messages say "the selected patient".
  *
- * READ-ONLY: it opens the chart and a popup and closes them. Nothing is typed
- * into the note editor, nothing is saved.
+ * READ-ONLY: it opens the chart, opens and closes the calculators drop-down.
+ * Nothing is typed into the note editor, nothing is saved.
  *
  * Defaults are for the local devcontainer:
  *   npm run test:encounter-header-i18n-playwright
@@ -79,7 +80,7 @@ const {
   assert, assertStrictPage, createRecorder, launchBrowser, login, newContext, readConfig, runCheck,
 } = require('./lib/playwright-harness');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
-const { clickOpensPopup, clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
+const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 
 /*
@@ -125,7 +126,7 @@ const LANGUAGES = [
     expectedLanguage: 'en',
     // demographic.demographicaddrecordhtm.formSex / global.age  (Java-rendered)
     javaLabels: ENGLISH_LABELS,
-    // encounter.Index.calculators  (JSP-rendered, same header)
+    // encounter.calculators.button  (JSP-rendered, the drop-down beside the notes' Filter button)
     calculators: 'calculators',
     // encounter.templateSearch.legend / .namePlaceholder / .noMatches (overlay empty state)
     templateLegend: 'Quick Open',
@@ -166,22 +167,31 @@ const LANGUAGES = [
 
 /** The identity block the Java half of the header renders. */
 const IDENTITY_LABELS = '#header #patient-label .label';
-/** Every control in the header that leads to the calculators, whatever its label. */
-const CALCULATOR_LINKS = '#header a[onclick*="ViewCalculators"], #header a[href*="ViewCalculators"]';
+/** The chart's calculators control: the drop-down toggle ChartNotes.jsp renders beside Filter. */
+const CALCULATOR_TOGGLE = '#chartCalculatorsToggle';
+/**
+ * Every control on the chart that leads to the calculators, whatever its label: the drop-down
+ * toggle, and the header links it replaced. Counting both is what catches the header link coming
+ * back beside the drop-down -- the duplicate this check exists to refuse.
+ */
+const CALCULATOR_CONTROLS = `${CALCULATOR_TOGGLE}, #header a[onclick*="ViewCalculators"], #header a[href*="ViewCalculators"]`;
 /** The note-template search box, rendered into the chart by ChartNotes.jsp. */
 const TEMPLATE_INPUT = '#enTemplate';
 
-/** Parse the actual navigation response without executing any of its scripts. */
+/**
+ * Parse the actual navigation response without executing any of its scripts.
+ *
+ * The calculators control is not part of this document: it lives in the notes panel
+ * (ChartNotes.jsp), which the chart fetches after its own load, so it is read from the settled
+ * chart only (readHeader).
+ */
 function parseInitialHeader(html) {
   const document = new DOMParser().parseFromString(html, 'text/html');
   const header = document.getElementById('header-top-row');
-  const calculators = document.querySelectorAll('#header a[onclick*="ViewCalculators"], #header a[href*="ViewCalculators"]');
   const labels = [...document.querySelectorAll('#header #patient-label .label')];
-  if (!header || !labels.length || !calculators.length || !calculators[0].textContent.trim()) return null;
+  if (!header || !labels.length) return null;
   return {
     identityLabelsById: Object.fromEntries(labels.map(label => [label.parentElement.id, label.textContent.trim()])),
-    calculatorCount: calculators.length,
-    calculatorText: calculators[0].textContent.trim(),
     lang: { page: document.documentElement.getAttribute('lang') || '', header: header.getAttribute('lang') || '' },
   };
 }
@@ -205,9 +215,8 @@ async function readInitialChartHeader(requests, chartPage) {
 
 function assertInitialHeader(language, initial, settled) {
   assert(initial, 'The initial server-rendered chart header is missing');
-  assert(JSON.stringify(initial.identityLabelsById) === JSON.stringify(settled.identityLabelsById)
-    && initial.calculatorCount === settled.calculatorCount && initial.calculatorText === settled.calculatorText,
-  `The ${language.tag} header changed after its initial render (before reload)`);
+  assert(JSON.stringify(initial.identityLabelsById) === JSON.stringify(settled.identityLabelsById),
+    `The ${language.tag} header changed after its initial render (before reload)`);
   assert(initial.lang.page === initial.lang.header
     && initial.lang.page.split('-')[0].toLowerCase() === language.expectedLanguage,
   `The ${language.tag} initial render negotiated ${JSON.stringify(initial.lang)}`);
@@ -252,12 +261,6 @@ async function readHeader(chartPage, timeout) {
     .map((text) => text.trim())
     .filter(Boolean);
 
-  const calculators = chartPage.locator(CALCULATOR_LINKS);
-  const calculatorCount = await calculators.count();
-  const calculatorText = calculatorCount > 0
-    ? (await calculators.first().innerText()).trim()
-    : '';
-
   // ChartNotes.jsp is fetched AFTER the chart's own load (viewFullChart POSTs to
   // CaseManagementEntry and renders it into #notCPP), so the template search has
   // to be waited for rather than merely counted.
@@ -265,6 +268,14 @@ async function readHeader(chartPage, timeout) {
   await templateInput.waitFor({ state: 'attached', timeout }).catch(() => {});
   assert(await templateInput.count() > 0,
     'The chart rendered no note-template search box, so its label and placeholder cannot be checked');
+
+  // The calculators drop-down arrives in that same fragment, so it is counted only now. The
+  // toggle reads "<label> \u25BE"; the arrow is decoration, not part of the translated label.
+  const calculators = chartPage.locator(CALCULATOR_CONTROLS);
+  const calculatorCount = await calculators.count();
+  const calculatorText = calculatorCount > 0
+    ? (await calculators.first().innerText()).replace(/\s*\u25BE\s*$/, '').trim()
+    : '';
   const placeholder = (await templateInput.getAttribute('placeholder') || '').trim();
 
   // The legend is read through the input's own <fieldset> rather than by
@@ -323,13 +334,15 @@ function assertLanguage(language, header) {
   }
 
   assert(header.calculatorCount === 1,
-    `The ${language.tag} chart header offers ${header.calculatorCount} calculators control(s); it must offer exactly `
-    + 'one. Two identically labelled links to the same page is the duplicate phc007 reported.');
+    `The ${language.tag} chart offers ${header.calculatorCount} calculators control(s); it must offer exactly `
+    + 'one, the drop-down beside Filter. Two is the duplicate phc007 reported (the header link came back beside the '
+    + 'drop-down); none means the drop-down is missing, which is also what a clinic that switched every calculator '
+    + 'off under eChart Display Settings sees.');
 
   assert(header.calculatorText.toLowerCase() === language.calculators.toLowerCase(),
     `The ${language.tag} calculators control reads ${JSON.stringify(header.calculatorText)}, not `
-    + `${JSON.stringify(language.calculators)}: the JSP half of the header is in a different language than the browser `
-    + 'asked for');
+    + `${JSON.stringify(language.calculators)}: the JSP-rendered chart text is in a different language than the `
+    + 'browser asked for');
 
   assert(header.legend === language.templateLegend,
     `The ${language.tag} note-template search legend reads ${JSON.stringify(header.legend)}, not `
@@ -443,14 +456,19 @@ async function walkInLanguage(browser, config, language, options) {
       + `${JSON.stringify(language.templateNoMatches)}`);
     await overlayInput.press('Escape');
 
-    // The one control must actually work, not merely be the only one present.
-    const popup = await clickOpensPopup(chartPage, chartPage.locator(CALCULATOR_LINKS).first(), {
-      context, label: `calculators:${language.tag}`, recorder, timeout,
-    });
-    const popupText = await popup.locator('body').innerText({ timeout }).catch(() => '');
-    assert(/calcul|risk|BMI|body mass|masse|Framingham/i.test(popupText),
-      `The ${language.tag} calculators control opened something that is not the calculators index`);
-    await popup.close().catch(() => {});
+    // The one control must actually work, not merely be the only one present. The entries are
+    // read, not clicked: several open an outside website.
+    const toggle = chartPage.locator(CALCULATOR_TOGGLE);
+    await toggle.click({ timeout });
+    const entries = chartPage.locator('#chartCalculatorsMenu [role="menuitem"]');
+    await entries.first().waitFor({ state: 'visible', timeout });
+    assert(await toggle.getAttribute('aria-expanded') === 'true',
+      `The ${language.tag} calculators control did not report its list as open`);
+    assert(/calcul|risk|BMI|body mass|masse/i.test((await entries.allInnerTexts()).join('\n')),
+      `The ${language.tag} calculators control opened something that is not the list of calculators`);
+    await chartPage.keyboard.press('Escape');
+    assert(await chartPage.locator('#chartCalculatorsMenu').isHidden(),
+      `Escape left the ${language.tag} calculators list open`);
 
     assertStrictPage(recorder);
     return header;
@@ -490,7 +508,7 @@ async function main() {
     'The French and English charts rendered identical identity labels, so the header is not following the browser '
     + 'locale at all -- it is answering in one fixed language (the server\'s) to every clinician');
   assert(english.calculatorText !== french.calculatorText,
-    'The calculators control reads the same in both languages, so the header labels are not being translated');
+    'The calculators control reads the same in both languages, so the chart labels are not being translated');
 
   return `header locale negotiation verified for ${LANGUAGES.map((language) => language.tag + (language.nativeLanguage ? ' (native)' : '')).join(', ')}; `
     + 'first fresh session render, settled header and reload agree; one calculators control in each; '
@@ -501,5 +519,5 @@ if (require.main === module) {
   runCheck({ name: 'encounter-header-i18n', run: main });
 }
 
-module.exports = { CALCULATOR_LINKS, IDENTITY_LABELS, LANGUAGES, TEMPLATE_INPUT, assertLanguage,
+module.exports = { CALCULATOR_CONTROLS, CALCULATOR_TOGGLE, IDENTITY_LABELS, LANGUAGES, TEMPLATE_INPUT, assertLanguage,
   parseInitialHeader, readInitialChartHeader, assertInitialHeader, readChartRequestLanguage, main };

@@ -92,6 +92,11 @@ public class ManageEForm2Action extends ActionSupport implements UploadedFilesAw
     }
 
     public String importEForm() throws Exception {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
 
         EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 

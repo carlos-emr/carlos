@@ -647,3 +647,138 @@ zero, and no waiver was added. The 69 unreviewed zero floors on other sources ar
 unchanged. This is a focused measurement, not the release-lane union, and it does
 not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae.json)
+
+## PR #6971 ExcellerisON coverage
+
+The focused measurement at `d8989657930b` covers the 22 Java sources changed by
+PR #6971 (ExcellerisON uploads, mapping and corrections, continuing #6965).
+Six of them had no floor, and 16 had floors bound to earlier source blobs. One JDK 25
+Maven run with JaCoCo 0.8.16 ran the 220 lab, HL7, measurement and lab-upload test
+classes: 2,784 cases, no failures or errors, and 64 skips. Against the fixed comparison
+base, the 22 sources have 749 changed executable lines. The run covered 678 of them
+(90.52%), with 90.31% of their instructions and 82.66% of their branches.
+
+This measurement has no zero floor. The upload `ExcellerisOntarioHandler` record
+was a seed zero floor; it is now 91.67% of lines. The importer raised floors on
+`ExcellerisOntarioHandler` (parser), `LabUploadWs` and `LabService`. It kept 10
+sources' earlier floors, which exceed this focused run. Most of the shortfall is
+in lines that other merged PRs changed in the same comparison, for example the
+CDS export reads in `MeasurementsExtDaoImpl` and `Hl7TextInfoDaoImpl`. Those floors
+still have to be met by the release-lane union. No waiver was added. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/f197956e3371f7b8fd02cf3cd3225743137f8885773e13a4531d7e36840cc711.json)
+
+## 2026.08.0 pre-release fixes coverage
+
+The measurement at `946cc878cc65` covers the 33 Java sources changed by the PR
+that fixes the issues from the 2026.08.0 pre-release review (#6986 to #6997
+except #6998, #6999 to #7004, #3423 and #6976). Thirteen of them had no floor,
+and 20 had floors bound to earlier source blobs. The measured commit has
+`release/2026.08` at `5cc14fe639` merged in. One local JDK 25 Maven run with
+JaCoCo 0.8.16 ran the complete Java suite: 51,504 cases, no failures or errors,
+and 553 skips. Of the skips, 496 are in the `*MariaDb*` test classes, which need
+a MariaDB server this run did not provide. Against the fixed comparison base,
+the 33 sources have 1,342 changed executable lines. The run executed 1,328 of
+them (98.96%).
+
+This measurement has no zero floor. The importer raised floors on
+`OhipClaimFileService`, `HRMModifyDocument2Action`, `HRMReportAccess`,
+`LabDataController` and `PreventionData` (instructions and branches). It kept
+four earlier floors that exceed this run: `CaseManagementEntry2Action`
+(instructions and branches), `CommonLabResultData`, `LogAction` and
+`PreventionData` (lines). The 14 lines the run did not execute, in
+`OhipClaimFileService`, `CommonLabResultData`, `LogAction`, `PreventionData`,
+`ChildImmunizationReport` and `FluReport`, were all written by earlier merged PRs
+in the same comparison; every line this PR wrote in the 33 sources was executed.
+The kept floors still have to be met by the release-lane union. No waiver was
+added. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/1fd4cd91797df4303bb4dd2429b65c8f69d0dd7a790a927d809e000fcf28341d.json)
+
+The changes made in review were measured again at `8b84c743e662`, in the same
+way. The PR now changes 36 Java sources: `NoteLockLostException` is new, and
+`CaseManagementManager` and `CaseManagementManagerImpl` had floors bound to
+earlier source blobs. The complete Java suite ran 51,561 cases, with no failures
+or errors and the same 553 skips. Against the fixed comparison base, the 36
+sources have 1,456 changed executable lines. The run executed 1,442 of them
+(99.04%).
+
+The importer bound the floors of the 15 sources changed in review to their
+current blobs. It gave `NoteLockLostException` a floor of 100% on all three
+metrics and raised `HRMReportAccess` (instructions and branches). It kept three
+earlier floors that exceed this run: `CaseManagementEntry2Action` (instructions
+and branches), `CommonLabResultData` and `LogAction`. The `PreventionData` floor
+from the first measurement is unchanged. The 14 lines the run did not execute
+are the same 14 as before, all written by earlier merged PRs; every line this PR
+wrote in the 36 sources was executed. The kept floors still have to be met by
+the release-lane union. No waiver was added. This measurement does not qualify
+the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/935decaa9fd32e7d07ed4cf68c0295d4805056f0ae189f604e7c191f65e611bb.json)
+
+The second round of review changes was measured again at `02a7e17c3761`, in
+the same way, with every class compiled from that commit's tree. Five sources
+changed in that round: `OhipClaimFileService` (the regeneration of a filed
+bonus claim), `EForm`, `HRMReportAccess`, `CommonLabResultData` and
+`SendMostResponProv2Action`. The complete Java suite ran 51,576 cases, with no
+failures or errors and the same 553 skips. Against the fixed comparison base,
+the 36 sources have 1,485 changed executable lines. The run executed 1,471 of
+them (99.06%).
+
+The importer bound the floors of the five sources to their current blobs. It
+raised `OhipClaimFileService` (lines and instructions) and `HRMReportAccess`
+(instructions and branches). It kept two earlier floors that exceed this run.
+The first is the 100% branch floor of `OhipClaimFileService`: three conditions
+of the new bonus-claim check had no test in this run (a header with no name
+that still stores a health number, one that still stores a date of birth, and
+NULL identity columns). Two unit tests added after the run reach them, and a
+JaCoCo run of `OhipClaimFileServiceUnitTest` alone covers every branch of the
+check. The second is `CommonLabResultData`, kept as before. The 14 lines the
+run did not execute are the same 14 as before, all written by earlier merged
+PRs; every line this PR wrote in the 36 sources was executed. The kept floors
+still have to be met by the release-lane union. No waiver was added. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/78f0c9d02e0f76f0caa05440596d1445a51916290ddacd3ed489bd5890299eee.json)
+
+The third round of review changes was measured again at `8cb1f8d395`, in the
+same way, with every class compiled from that commit's tree. Three sources
+changed in that round: `CommonLabResultData` (a routing commit that fails after
+every write is reported as unconfirmed), `ReportReassign2Action` (a Forward to
+a number no provider has is refused) and `SendMostResponProv2Action`. The
+complete Java suite ran 51,589 cases, with no failures or errors and the same
+553 skips. Against the fixed comparison base, the 36 sources have 1,525 changed
+executable lines. The run executed 1,509 of them (98.95%).
+
+The importer bound the floors of the three sources to their current blobs and
+kept the earlier floors of `CommonLabResultData`, which exceed this run. Of the
+16 lines the run did not execute, 14 are the same as before, all written by
+earlier merged PRs. The other two are in `CommonLabResultData`: they remove a
+lab's unassigned (`0`) routing row when the lab is forwarded. #4670 wrote them;
+they count as changed here because this round indented them inside the new
+commit check. An integration test added after the run forwards an unassigned
+lab and checks that the row is removed, and a JaCoCo run of
+`ReportReassign2ActionIntegrationTest` alone executes both lines. The kept
+floors still have to be met by the release-lane union. No waiver was added.
+This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/2e1c192ae7392017b091d135d4093f67ae4edf5844a727570084bc73414c34c0.json)
+
+`CommonLabResultData` changed once more after that run, in its Javadoc only, so
+its floor was measured again at `6fc6b814ef`, in the same way. The complete Java
+suite ran 51,590 cases, with no failures or errors and the same 553 skips; that
+run includes the integration test added after the previous one. The 36 sources
+have 1,525 changed executable lines, and the run executed 1,511 of them
+(99.08%). The two lines that removal test covers are executed; the 14 lines the
+run did not execute are the same 14 as before, all written by earlier merged
+PRs. The importer bound the floor of `CommonLabResultData` to its current blob
+and kept its earlier floors, which exceed this run. No waiver was added. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/af685dce5344f106b4b42c3c3621eb989c3becee7cc25ff24ccd4e19b2686fd6.json)
+
+`SendMostResponProv2Action` then gained a refusal of an MRP number that names no
+provider, so its floor was measured again at `ab21f5cd27`. This was a focused
+run, not the complete suite: the three test classes that name the action
+(`SendMostResponProv2ActionUnitTest`, `HrmInboxBulkActionIntegrationTest` and
+`MutatorActionGetRejectionContractUnitTest`) ran 330 cases with no failures,
+errors or skips. The run executed all 31 changed executable lines of that
+source and all of their instructions and branches, so its floor stays at 100%
+and is now bound to the new blob. No other floor changed and no waiver was
+added. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/3cdece52624cd53b3c496e84a8c1b9e542cd8807b95736ad423a78dccc5cbd54.json)

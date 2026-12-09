@@ -51,32 +51,45 @@
     <bean id="xmlProfileInInterceptor" class="io.github.carlos_emr.carlos.webserv.XmlProfileInInterceptor"/>
     <bean id="xmlProfileOutInterceptor" class="io.github.carlos_emr.carlos.webserv.XmlProfileOutInterceptor"/>
     <bean id="legacyDrugOrderOutInterceptor" class="io.github.carlos_emr.carlos.webserv.LegacyDrugOrderOutInterceptor"/>
+    <bean id="cxfAttachmentDirectory" class="io.github.carlos_emr.carlos.webserv.SoapAttachmentSpillDirectory" factory-method="resolveOrCreate"/>
     <cxf:bus>
         <cxf:inInterceptors><ref bean="xmlProfileInInterceptor"/></cxf:inInterceptors>
         <cxf:outInterceptors><ref bean="xmlProfileOutInterceptor"/><ref bean="legacyDrugOrderOutInterceptor"/></cxf:outInterceptors>
         <cxf:outFaultInterceptors><ref bean="xmlProfileOutInterceptor"/><ref bean="legacyDrugOrderOutInterceptor"/></cxf:outFaultInterceptors>
 		<cxf:properties>
 			<!-- Resource limits for every message on this bus (SOAP /ws/services and /ws/*, session REST /ws/rs).
-			     SOAP envelopes are parsed (for WS-Security, built into a DOM) and /ws/rs bodies unmarshalled before
-			     the caller is authenticated, so these bound what an anonymous request can make the server do.
+			     SOAP envelopes are parsed (for WS-Security, built into a DOM) before the caller is
+			     authenticated, so these bound what an anonymous request can make the server do.
+			     On /ws/rs, AuthenticationInInterceptor runs in Phase.READ before JAXRSInInterceptor unmarshalling.
 			     The size limits sit above the 50 MB body the front door admits (nginx client_max_body_size,
 			     ModSecurity SecRequestBodyLimit), so they only bind traffic that reaches Tomcat
 			     directly; the shape limits stay far above any message CARLOS or MCEDT/HCV exchange.
-			     Depth, children per element, attribute count and attribute size restate the CXF 4.1 defaults so an
-			     upgrade cannot silently loosen them. Element count is tightened from 5,000,000 to 1,000,000 (a 50 MB
-			     body of empty elements could otherwise make a WS-Security DOM of several million nodes), a single
-			     text node from 128 MiB to 64 MiB and a whole document from 256 MiB to 64 MiB of characters.
-			     bus.io.CachedOutputStream.MaxSize (CXF default: unlimited) caps any one message CXF caches at 64 MiB;
-			     MTOM/SwA attachments are already capped at 50 MB each by CXF's attachment-max-size, and the MCEDT
-			     DynamicWSS4JInInterceptor sets its own larger cap for its replay cache. -->
+			     Depth, attribute count and attribute size restate the CXF 4.1 defaults so an upgrade cannot
+			     silently loosen them. Element count is tightened to 50,000 and child elements per element to
+			     10,000 (issues #6592 / #6854) so pre-auth SAAJ DOM amplification stays bounded while still
+			     covering every clinical SOAP payload; a single text node and whole document stay at 64 MiB
+			     for base64 lab/document uploads.
+			     bus.io.CachedOutputStream.MaxSize caps any one message CXF caches at 64 MiB, and
+			     bus.io.CachedOutputStreamCleaner.Delay shortens delayed spill cleanup from 30 minutes to 60s.
+			     Defense-in-depth attachment limits (attachment-max-count=0, attachment-max-size=1 MiB,
+			     attachment-memory-threshold=64 KiB, dedicated attachment-directory) protect the inbound bus
+			     even if a multipart request were to bypass SoapRequestGuardInInterceptor; outbound MCEDT
+			     clients set their own endpoint-scoped attachment limits in EdtClientBuilder. -->
 			<entry key="org.apache.cxf.stax.maxElementDepth" value="100"/>
-			<entry key="org.apache.cxf.stax.maxChildElements" value="50000"/>
-			<entry key="org.apache.cxf.stax.maxElementCount" value="1000000"/>
+			<entry key="org.apache.cxf.stax.maxChildElements" value="10000"/>
+			<entry key="org.apache.cxf.stax.maxElementCount" value="50000"/>
 			<entry key="org.apache.cxf.stax.maxAttributeCount" value="500"/>
 			<entry key="org.apache.cxf.stax.maxAttributeSize" value="65536"/>
 			<entry key="org.apache.cxf.stax.maxTextLength" value="67108864"/>
 			<entry key="org.apache.cxf.stax.maxXMLCharacters" value="67108864"/>
 			<entry key="bus.io.CachedOutputStream.MaxSize" value="67108864"/>
+			<entry key="bus.io.CachedOutputStreamCleaner.Delay">
+				<value type="java.lang.Long">60000</value>
+			</entry>
+			<entry key="attachment-max-count" value="0"/>
+			<entry key="attachment-max-size" value="1048576"/>
+			<entry key="attachment-memory-threshold" value="65536"/>
+			<entry key="attachment-directory" value-ref="cxfAttachmentDirectory"/>
 			<entry key="jaxb-reader-validation-event-handler" value-ref="strictXmlValidationHandler"/>
 			<entry key="ws-security.ut.validator" value-ref="oscarUsernameTokenValidator" />
 		</cxf:properties>
@@ -99,6 +112,10 @@
 		 
     </cxf:bus>
 
+    <!-- EBS responses can still be writing a spill file after the inbound bus's cleanup delay. -->
+    <bean id="ebsOutboundBus" class="org.apache.cxf.bus.extension.ExtensionManagerBus"
+          depends-on="cxf" init-method="initialize" destroy-method="shutdown"/>
+
 	<!-- Managed WS Beans -->
 	<!-- The WS classes are turned into spring beans to allow autowiring etc, then the endpoints reference them -->
  	<context:component-scan base-package="io.github.carlos_emr.carlos.webserv"/>
@@ -109,6 +126,7 @@
 	      class="org.apache.cxf.jaxws.context.WebServiceContextImpl"/>
 	
 	<bean id="soapEndpointSwitchInInterceptor" class="io.github.carlos_emr.carlos.webserv.SoapEndpointSwitchInInterceptor" />
+	<bean id="soapRequestGuardInInterceptor" class="io.github.carlos_emr.carlos.webserv.SoapRequestGuardInInterceptor" />
 
 	<!-- Annotated injection avoids autowiring WSS4J's Map<String, Object> setter,
 	     which would instantiate unrelated request actions during startup. -->
@@ -137,6 +155,7 @@
 	<jaxws:endpoint implementor="#systemInfoWs" address="/SystemInfoService" wsdlLocation="classpath:wsdl/published/SystemInfoService.wsdl">
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="loopbackOnlyInInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>
@@ -153,12 +172,14 @@
 	<jaxws:endpoint implementor="#loginWs" address="/LoginService" wsdlLocation="classpath:wsdl/published/LoginService.wsdl">
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>
 	
 	<jaxws:endpoint implementor="#scheduleWs" address="/ScheduleService" wsdlLocation="classpath:wsdl/published/ScheduleService.wsdl">
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>	
@@ -166,6 +187,7 @@
 	<jaxws:endpoint implementor="#bookingWs" address="/BookingService" wsdlLocation="classpath:wsdl/published/BookingService.wsdl">
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>	
@@ -173,6 +195,7 @@
 	<jaxws:endpoint implementor="#providerWs" address="/ProviderService" wsdlLocation="classpath:wsdl/published/ProviderService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>	
@@ -180,6 +203,7 @@
 	<jaxws:endpoint implementor="#demographicWs" address="/DemographicService" wsdlLocation="classpath:wsdl/published/DemographicService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>
@@ -187,6 +211,7 @@
 	<jaxws:endpoint implementor="#facilityWs" address="/FacilityService" wsdlLocation="classpath:wsdl/published/FacilityService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>	
@@ -194,6 +219,7 @@
 	<jaxws:endpoint implementor="#programWs" address="/ProgramService" wsdlLocation="classpath:wsdl/published/ProgramService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>	
@@ -201,6 +227,7 @@
 	<jaxws:endpoint implementor="#allergyWs" address="/AllergyService" wsdlLocation="classpath:wsdl/published/AllergyService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>	
@@ -208,6 +235,7 @@
 	<jaxws:endpoint implementor="#preventionWs" address="/PreventionService" wsdlLocation="classpath:wsdl/published/PreventionService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>	
@@ -215,6 +243,7 @@
 	<jaxws:endpoint implementor="#measurementWs" address="/MeasurementService" wsdlLocation="classpath:wsdl/published/MeasurementService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>	
@@ -222,6 +251,7 @@
 	<jaxws:endpoint implementor="#documentWs" address="/DocumentService" wsdlLocation="classpath:wsdl/published/DocumentService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>	
@@ -229,6 +259,7 @@
 	<jaxws:endpoint implementor="#prescriptionWs" address="/PrescriptionService" wsdlLocation="classpath:wsdl/published/PrescriptionService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>	
@@ -236,6 +267,7 @@
 	<jaxws:endpoint implementor="#labUploadWs" address="/LabUploadService" wsdlLocation="classpath:wsdl/published/LabUploadService.wsdl" >
 		<jaxws:inInterceptors>
 			<ref bean="soapEndpointSwitchInInterceptor"/>
+			<ref bean="soapRequestGuardInInterceptor"/>
 			<ref bean="authenticationInWSS4JInterceptor"/>
 		</jaxws:inInterceptors>
 		<jaxws:properties>
@@ -266,7 +298,9 @@
             <bean class="io.github.carlos_emr.carlos.webserv.rest.util.CdsTemporalPrecisionExceptionMapper"/>
 		    <ref bean="jaxb"/>
 			<ref bean="jsonProvider"/>
-			<bean class="com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider"/>
+			<!-- CSRF protection for session-authenticated state-changing /ws/rs/* calls (#6862, #6567).
+			     OAuth calls use /ws/services in applicationContextREST.xml and are not affected. -->
+			<bean class="io.github.carlos_emr.carlos.webserv.rest.util.RestCsrfRequestFilter"/>
 			<!-- A privilege refusal escaping a resource is HTTP 403, not the generic 500 error
 			     page (#2798). Keep in step with the OAuth surface in applicationContextREST.xml. -->
 			<bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper"/>
