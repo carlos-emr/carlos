@@ -104,6 +104,16 @@
         does not reflect the file you just attempted to import.
     </div>
 </c:if>
+<%-- DocumentUploadServlet sets `raInboxCopyFailed=true` when an uploaded file was
+     stored for import but its copy for Ministry file management (ONEDT_INBOX)
+     could not be made. The import is unaffected, so this is a warning. --%>
+<c:if test="${raInboxCopyFailed}">
+    <div class="alert alert-warning" role="alert">
+        The uploaded file was stored for import, but it could not be copied to the
+        Ministry inbox folder used by MOH file management &#8212; see server log for
+        details. Copy it there yourself if you manage Ministry files in CARLOS.
+    </div>
+</c:if>
 
 <div class="container-fluid card card-body bg-body-tertiary report-print-plain">
     <button class="btn btn-primary float-end d-print-none report-print-hide" type='button' name='print' value='Print'

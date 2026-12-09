@@ -199,6 +199,9 @@
     <form name="editPayment" id="editPayment" method="POST" action="${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPayments">
         <input type="hidden" name="method" value="savePayment"/>
         <input type="hidden" name="billingNo" value="<carlos:encode value='${paymentsViewModel.billingNo}' context='htmlAttribute'/>"/>
+        <%-- One save per rendering (issue #4225): the action issues this token, and the window
+             reloads after every answer, so each save is sent with a fresh one. --%>
+        <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
         <input type="hidden" name="id" id="paymentId" value=""/>
         <table border=0 cellspacing=0 cellpadding=0 width="100%">
             <tr bgcolor="#CCCCFF">

@@ -62,6 +62,7 @@ import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -513,6 +514,150 @@ class OhipClaimFileServiceUnitTest {
         assertThat(service.getHtmlValue()).contains("Pass").contains("A001A");
         verify(itemDao).findByCh1IdsExcludingDeletedAndSettled(List.of(12345678));
         verify(itemDao, never()).findByCh1Id(12345678);
+    }
+
+    @Test
+    void shouldLeaveClaimOutOfTheFileAndUnbilled_whenItHasNoItemToSend() throws Exception {
+        // The Ministry rejects the whole batch when a claim header record is followed by no item
+        // record ("CLM HDR1 NOT AFTER REC TYPE B, OR T"). Every item of claim 12345679 is
+        // deleted or settled, so the item query returns none for it.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 withoutItems = hcpHeader();
+        setEntityId(withoutItems, 12345679);
+        BillingONCHeader1 withItem = hcpHeader();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(withoutItems, withItem));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679, 12345678)))
+                .thenReturn(List.of(hcpItem()));
+        var batch = new io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto();
+        batch.setId("42");
+        service.stageRegeneratedBatchHeader(batch, () -> { });
+        prepare(service);
+        service.setEFlag("1");
+
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"O"}, true, "P", false);
+
+        assertThat(service.getValue())
+                .doesNotContain("12345679")
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEE0001000000001");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getOhipRecord()).isEqualTo("1");
+        assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
+
+        when(cheaderDao.find(12345678)).thenReturn(withItem);
+        when(headerDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader());
+        service.finalizeGeneratedDisk();
+
+        assertThat(withItem.getStatus()).isEqualTo("B");
+        assertThat(withoutItems.getStatus()).isEqualTo("O");
+        verify(cheaderDao, never()).find(12345679);
+    }
+
+    @Test
+    void shouldLeaveClaimOutAndShowWhyInThePreview_whenARealFileHoldsAClaimWithNoItemToSend() throws Exception {
+        // The same rule on the real (non-simulation) run, whose preview prints each claim's
+        // problem in its own row instead of a summary at the end.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        stubClaimWithoutItemsBesideClaim12345678(loggedInInfo);
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"O"}, false, "P", false);
+
+        assertThat(service.getValue())
+                .doesNotContain("12345679")
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEE0001000000001");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='11'><font color='red'>The billing no:12345679 has no service item");
+    }
+
+    @Test
+    void shouldLeaveClaimOutOfTheSiteFile_whenItHasNoItemToSend() throws Exception {
+        // The site-grouped file follows the same rule as the per-provider file.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        stubClaimWithoutItemsBesideClaim12345678(loggedInInfo);
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue())
+                .doesNotContain("12345679")
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEE0001000000001");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getOhipRecord()).isEqualTo("1");
+        assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='9'><font color='red'>The billing no:12345679 has no service item");
+    }
+
+    @Test
+    void shouldStillWriteTheSiteFile_whenAClaimNamesASiteThatNoLongerExists() throws Exception {
+        // A claim stores its site by name, and a site can be renamed afterwards. Such a claim
+        // used to abort the whole site-grouped file with a NullPointerException.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 renamedSite = hcpHeader();
+        renamedSite.setClinic("Former Site Name");
+        BillingONCHeader1 knownSite = hcpHeader();
+        setEntityId(knownSite, 12345679);
+        knownSite.setClinic("Main");
+        BillingONItem knownSiteItem = hcpItem();
+        knownSiteItem.setCh1Id(12345679);
+        Site main = new Site();
+        main.setName("Main");
+        main.setBgColor("#C0FFEE");
+        when(siteDao.getByLocation("Former Site Name")).thenReturn(null);
+        when(siteDao.getByLocation("Main")).thenReturn(main);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(renamedSite, knownSite));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678, 12345679)))
+                .thenReturn(List.of(hcpItem(), knownSiteItem));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue())
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEH1234567890AB1980010112345679HCPP");
+        assertThat(service.getOhipClaim()).isEqualTo("2");
+        assertThat(service.getHtmlCode())
+                .contains("<td bgcolor='FFFFFF'>")
+                .contains("<td bgcolor='#C0FFEE'>");
+    }
+
+    /** Claim 12345679, every item of it deleted or settled, listed before claim 12345678 and its one item. */
+    private void stubClaimWithoutItemsBesideClaim12345678(LoggedInInfo loggedInInfo) throws Exception {
+        BillingONCHeader1 withoutItems = hcpHeader();
+        setEntityId(withoutItems, 12345679);
+        BillingONCHeader1 withItem = hcpHeader();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(withoutItems, withItem));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679, 12345678)))
+                .thenReturn(List.of(hcpItem()));
+    }
+
+    /** A batch header whose fields all have the lengths the batch header record needs. */
+    private static io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto completeBatchHeader() {
+        var batch = new io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto();
+        batch.setId("42");
+        batch.setTranscId("HE");
+        batch.setRecId("B");
+        batch.setSpecId("V03");
+        batch.setMohOffice("P");
+        batch.setBatchId("202604300001");
+        batch.setGroupNum("0000");
+        batch.setProviderRegNum("123456");
+        batch.setSpecialty("00");
+        return batch;
     }
 
 

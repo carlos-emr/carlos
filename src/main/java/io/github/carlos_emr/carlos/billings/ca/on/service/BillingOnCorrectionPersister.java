@@ -233,9 +233,16 @@ public class BillingOnCorrectionPersister {
     }
 
 
+    /**
+     * @param id {@code billing_on_cheader1.id}
+     * @return the claim's id and status, or an empty list when no claim has that id
+     */
     public List<String> getBillingCH1NoStatusByBillNo(String id) {
         List<String> obj = new ArrayList<String>();
         BillingONCHeader1 header = billingHeaderDao.find(Integer.parseInt(id));
+        if (header == null) {
+            return obj;
+        }
         obj.add(header.getId().toString());
         obj.add(header.getStatus());
 

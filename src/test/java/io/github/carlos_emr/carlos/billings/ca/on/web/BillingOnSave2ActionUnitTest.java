@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -58,6 +59,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -204,6 +206,40 @@ class BillingOnSave2ActionUnitTest extends CarlosUnitTestBase {
                 any(), anyString(), any());
         verify(mockSaveService, times(1)).updateApptStatus(eq("880"), any(), eq("999998"));
         assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @Test
+    void shouldLockTheAppointmentBeforeInsertingItsClaim_whenTheBillIsForAnAppointment() {
+        reviewFor("42");
+        mockRequest.setParameter("appointment_no", "880");
+        claimSavesAs4321();
+        when(mockSaveService.getApptStatus("880")).thenReturn("t");
+        when(mockSaveService.updateApptStatus(eq("880"), any(), eq("999998"))).thenReturn(true);
+
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // The schedule unbill takes the same lock before it reads the appointment's claims, so it
+        // cannot miss this claim and reopen the appointment this save bills.
+        InOrder order = inOrder(mockSaveService);
+        order.verify(mockSaveService).lockAppointment("880");
+        order.verify(mockSaveService).saveBillingWithExtAndPayee(any(BillingClaimSubmissionService.BillingClaimSubmission.class),
+                any(), anyString(), any());
+        order.verify(mockSaveService).getApptStatus("880");
+        order.verify(mockSaveService).updateApptStatus(eq("880"), any(), eq("999998"));
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "0"})
+    void shouldLockNoAppointment_whenTheBillIsNotForOne(String appointmentNo) {
+        reviewFor("42");
+        mockRequest.setParameter("appointment_no", appointmentNo);
+        claimSavesAs4321();
+
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(mockSaveService, never()).lockAppointment(anyString());
+        verify(mockSaveService, never()).updateApptStatus(anyString(), any(), anyString());
     }
 
     /** The save service stores the reviewed claim as invoice 4321. */
@@ -609,7 +645,8 @@ class BillingOnSave2ActionUnitTest extends CarlosUnitTestBase {
         when(mockSaveService.saveBillingWithExtAndPayee(any(BillingClaimSubmissionService.BillingClaimSubmission.class),
                 any(),anyString(),any())).thenReturn(new BillingClaimSubmissionService.SaveResult(true,4321));
         when(mockCorrectionRecordService.getBillingNoStatusByBillNo("9")).thenReturn(java.util.List.of("9","O"));
-        when(mockCorrectionRecordService.deleteBilling("9","D","999998")).thenReturn(false,true);
+        when(mockCorrectionRecordService.unbillClaim(9,"999998")).thenReturn(
+                BillingCorrectionRecordService.UnbillOutcome.NOT_FOUND,BillingCorrectionRecordService.UnbillOutcome.DELETED);
         var props=org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
         when(props.getProperty("isNewONbilling","")).thenReturn("true");
         try(var singleton=mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
@@ -617,7 +654,7 @@ class BillingOnSave2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(newAction().execute()).isEqualTo("failure");assertThat(transactions.rollbacks).isEqualTo(1);
             repeatOf(mockRequest);assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(transactions.commits).isEqualTo(1);
-            verify(mockCorrectionRecordService,times(2)).deleteBilling("9","D","999998");
+            verify(mockCorrectionRecordService,times(2)).unbillClaim(9,"999998");
         }
     }
 

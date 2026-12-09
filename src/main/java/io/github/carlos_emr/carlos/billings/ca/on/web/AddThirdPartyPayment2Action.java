@@ -25,10 +25,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
@@ -51,19 +54,29 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * AJAX callers can post directly without the hidden-method-input legacy
  * convention.</p>
  *
+ * <p>No page posts here yet. A caller must render a
+ * {@link FormSubmissionGuard.Scope#BILLING_ON_THIRD_PARTY_PAYMENT} token, bound to the
+ * invoice, into its form: each rendering then records its payment once, and a resend, a
+ * double click or a reload of the result writes nothing more. A post without a token is
+ * refused (HTTP 409), because a retried request would otherwise record the payment and raise
+ * the invoice's paid total a second time (issue #7028).</p>
+ *
  * @since 2026-04-25
  */
 public class AddThirdPartyPayment2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager;
     private final BillingOnCorrectionViewModelAssembler assembler;
     private final BillingCorrectionService service;
+    private final PlatformTransactionManager transactionManager;
 
     public AddThirdPartyPayment2Action(SecurityInfoManager securityInfoManager,
                               BillingOnCorrectionViewModelAssembler assembler,
-                              BillingCorrectionService service) {
+                              BillingCorrectionService service,
+                              PlatformTransactionManager transactionManager) {
         this.securityInfoManager = securityInfoManager;
         this.assembler = assembler;
         this.service = service;
+        this.transactionManager = transactionManager;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -92,10 +105,39 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
             return NONE;
         }
 
+        String invoiceNo = request.getParameter("billing_no");
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                request.getParameter(FormSubmissionGuard.PARAMETER),
+                FormSubmissionGuard.Scope.BILLING_ON_THIRD_PARTY_PAYMENT, invoiceNo,
+                FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case PROCEED -> { }
+            case ALREADY_SAVED -> {
+                // This rendering's payment is recorded: end on the same page, writing nothing.
+                request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
+                return SUCCESS;
+            }
+            case ABSENT -> {
+                // No rendering to tie the payment to, so a retry could not be told apart.
+                return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.STALE);
+            }
+            default -> {
+                return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+            }
+        }
+
         // Build the view model up front so re-render results see a populated
         // correctionModel (mirrors UpdateBillingOnCorrection2Action).
         request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
 
-        return service.addThirdPartyPayment(loggedInInfo, request);
+        // A rejected payment rolls back and frees the token for the corrected retry.
+        try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+            String result = new TransactionTemplate(transactionManager).execute(status -> {
+                claim.storageStarted();
+                return service.addThirdPartyPayment(loggedInInfo, request);
+            });
+            claim.saved(invoiceNo);
+            return result;
+        }
     }
 }
