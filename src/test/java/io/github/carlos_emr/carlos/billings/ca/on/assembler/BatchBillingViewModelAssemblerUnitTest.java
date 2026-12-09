@@ -191,6 +191,28 @@ class BatchBillingViewModelAssemblerUnitTest {
                 .containsExactly(true, false, false);
     }
 
+    /** Lists already showing all, which show every ticked row, come back as they were sent. */
+    @Test
+    @DisplayName("a refused submit showing all codes and providers comes back showing all, its ticks kept")
+    void shouldKeepShowingAll_whenTheSubmittedFiltersShowAll() {
+        request.setParameter("providers", "all");
+        request.setParameter("service_code", "all");
+        when(batchBillingDao.findAll()).thenReturn(List.of(row(41), row(42), row(43)));
+
+        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
+                new BatchBillingViewModelAssembler.Refusal("Nothing in this batch was billed.",
+                        Set.of(FIRST, THIRD), Set.of(THIRD), "billing.batchbilling.rowAlreadyBilled"));
+
+        assertThat(model.getServiceCode()).isEqualTo("all");
+        assertThat(model.getProviderView()).isEqualTo("all");
+        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
+                        BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(FIRST, true, false),
+                        org.assertj.core.groups.Tuple.tuple(SECOND, false, false),
+                        org.assertj.core.groups.Tuple.tuple(THIRD, false, true));
+    }
+
     /** A posted value that is not a row's checkbox value matches no row whatever the filter, so it widens nothing. */
     @Test
     @DisplayName("a refused submit keeps its filters when a posted value is not a row's")
