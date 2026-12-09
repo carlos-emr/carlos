@@ -105,6 +105,9 @@ REQUIRED_CASES = {
     },
     "BillingOnInvoiceBalanceMariaDbIntegrationTest": {
         "shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents",
+        # #7052: invoice-level rows hold running totals; OSCAR 19's linked rows are summed.
+        "shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain",
+        "shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow",
     },
     "LegacyBcTeleplanExportMariaDbIntegrationTest": {
         "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
@@ -468,7 +471,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "BillingOnFileAccessServiceIntegrationTest": 3,
                        "BillingOnOutputFilenamesIntegrationTest": 3,
                        "BillingOnSiteVisibilityIntegrationTest": 8,
-                       "BillingOnInvoiceBalanceMariaDbIntegrationTest": 1,
+                       "BillingOnInvoiceBalanceMariaDbIntegrationTest": len(REQUIRED_CASES["BillingOnInvoiceBalanceMariaDbIntegrationTest"]),
                        "IncomingDocumentQueuePreferenceIntegrationTest": 9,
                        "ScheduleDateOverrideServiceIntegrationTest": 19,
                        "ConsultationListProjectionIntegrationTest": 17,

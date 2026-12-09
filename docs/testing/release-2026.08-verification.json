@@ -5350,6 +5350,14 @@
             {
               "name": "shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents",
               "container": ""
+            },
+            {
+              "name": "shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain",
+              "container": ""
+            },
+            {
+              "name": "shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow",
+              "container": ""
             }
           ]
         },
@@ -5587,7 +5595,7 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 311,
+      "minimumCases": 313,
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
@@ -5629,7 +5637,7 @@
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "BillingOnSiteVisibilityIntegrationTest": 8,
-        "BillingOnInvoiceBalanceMariaDbIntegrationTest": 1,
+        "BillingOnInvoiceBalanceMariaDbIntegrationTest": 3,
         "BillingOnFileAccessServiceIntegrationTest": 3,
         "BillingOnOutputFilenamesIntegrationTest": 3,
         "LabMeasurementFilingQueueDaoIntegrationTest": 6,

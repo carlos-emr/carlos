@@ -9,9 +9,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -170,6 +173,62 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("newer remittance");
         assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001-2");
         assertThat(request.getAttribute("raImportFailed")).isNull();
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
+    }
+
+    @Test
+    @DisplayName("should spool an upload to an owner-only temporary file and delete it once stored")
+    void shouldSpoolThroughTheOwnerOnlyTempFileAndDeleteIt_whenStoringAnUpload() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Path spool = Files.createFile(tempDir.resolve("spool.tmp"));
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "remittance".getBytes(StandardCharsets.UTF_8)));
+
+        // The default temp directory may be shared, so the spool comes from the owner-only (0600)
+        // helper; every other path check runs for real.
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, invocation ->
+                "createSecureTempFile".equals(invocation.getMethod().getName())
+                        ? spool.toFile() : invocation.callRealMethod())) {
+            serviceWithDirectories(request, documentDir);
+
+            paths.verify(() -> PathValidationUtils.createSecureTempFile("carlos-moh-upload-", ".tmp"));
+        }
+
+        assertThat(Files.readString(documentDir.resolve("PA1234.001"), StandardCharsets.UTF_8)).isEqualTo("remittance");
+        assertThat(spool).doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should delete the spool and flag the import when the upload cannot be read")
+    void shouldDeleteTheSpoolAndFlagTheImport_whenTheUploadCannotBeRead(boolean readFailsWithIoException)
+            throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Path spool = Files.createFile(tempDir.resolve("spool.tmp"));
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", new byte[0]) {
+            @Override
+            public InputStream getInputStream() throws IOException {
+                if (readFailsWithIoException) {
+                    throw new IOException("synthetic read failure");
+                }
+                throw new IllegalStateException("synthetic read failure");
+            }
+        });
+
+        MockHttpServletResponse response;
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, invocation ->
+                "createSecureTempFile".equals(invocation.getMethod().getName())
+                        ? spool.toFile() : invocation.callRealMethod())) {
+            response = serviceWithDirectories(request, documentDir);
+        }
+
+        assertThat(spool).doesNotExist();
+        try (var stored = Files.list(documentDir)) {
+            assertThat(stored).isEmpty();
+        }
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEmpty();
+        assertThat(request.getAttribute("raImportFailed")).isEqualTo(Boolean.TRUE);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
     }
 
