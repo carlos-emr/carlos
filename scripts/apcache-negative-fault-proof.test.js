@@ -131,6 +131,13 @@ test('actual proof-mode wrapper cannot turn internal workflow or cleanup exit1 i
  for(const code of [undefined,1]){let options;const sandbox={process:{env:{APCACHE_NEGATIVE_FAULT_ARTIFACT_DIR:'/tmp/private'},exitCode:code},h:{runCheck:o=>{options=o}},main:async()=>{},assert};vm.createContext(sandbox);vm.runInContext(tail,sandbox);assert.equal(options.name,'eform-apcache-renderer');if(code)await assert.rejects(()=>options.run());else await options.run();}
 });
 
+test('suite runs write the structured result through runCheck, standalone runs call main directly',async()=>{
+ const vm=require('node:vm');const source=fs.readFileSync(path.join(__dirname,'eform-apcache-renderer-playwright-checks.js'),'utf8');const tail=source.slice(source.lastIndexOf("if (process.env.APCACHE_NEGATIVE_FAULT_ARTIFACT_DIR)"));
+ for(const [env,wrapped] of [[{RESULT_JSON:'/tmp/private/result.json'},true],[{},false]]){let options;let direct=0;const sandbox={process:{env,exitCode:undefined},h:{runCheck:o=>{options=o}},main:async()=>{direct++},assert};vm.createContext(sandbox);vm.runInContext(tail,sandbox);
+  if(wrapped){assert.equal(direct,0);assert.equal(options.name,'eform-apcache-renderer');await options.run();assert.equal(direct,1);sandbox.process.exitCode=1;await assert.rejects(()=>options.run());}
+  else{assert.equal(options,undefined);assert.equal(direct,1);}}
+});
+
 test('actual generated positive and negative forms include two shipped literal lookups without changing source fixture',t=>{
  const vm=require('node:vm');const source=fs.readFileSync(path.join(__dirname,'eform-apcache-renderer-playwright-checks.js'),'utf8');
  const constants=source.slice(source.indexOf('const LITERAL_LOOKUPS = ['),source.indexOf('\n];',source.indexOf('const LITERAL_LOOKUPS = ['))+3);
