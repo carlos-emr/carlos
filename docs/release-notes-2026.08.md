@@ -345,9 +345,14 @@ corrected by the upgrade.
 - A message linked to a patient opens from the chart's Messages panel for a provider who is
   not its sender or a recipient; it used to open as "not found".
   [#6934](https://github.com/carlos-emr/carlos/issues/6934)
-- Printing labs from the chart now needs lab read permission (`_lab`). A user without it no
-  longer sees the Labs print option, and a print that asks for labs is refused ("missing
-  required sec object (_lab)") instead of printing the reports. The chart print offered over
+- Each section of the chart's print now needs the permission its chart panel needs:
+  Medications `_rx`, Labs `_lab`, Preventions `_prevention` and Allergies `_allergy`. A user
+  without one no longer sees that print option. A print that asks for the section anyway is
+  refused, for example "missing required sec object (_rx)", and prints nothing. Notes and the
+  other sections print as before. Before, such a print included medications and allergies the
+  user's chart does not show them, and a print with preventions failed part way. With the
+  seeded roles, a role that opens charts without these permissions, such as the nurse role,
+  no longer has those three options or Labs; check custom roles before upgrading. The chart print offered over
   REST (`/ws/rs/recordUX/{id}/print`) follows the same rule and, like the encounter's print,
   refuses a print that the patient's imported CDS record cannot fill. A print that includes
   notes now also checks the imported history entries, which print among the notes when the
