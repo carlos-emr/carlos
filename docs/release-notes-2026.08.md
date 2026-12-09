@@ -503,10 +503,14 @@ corrected by the upgrade.
   (in those cases nothing is sent). Going back to an earlier release: an earlier release does
   not read these upload records. It shows a batch with the warning as an ordinary unsent batch
   with Send, and sends it again if asked; it does the same with a batch shown as under way.
-  Before going back, note every batch that shows the warning or is shown as under way, and every
-  batch with a `teleplan.unconfirmedSend.` record in the `property` table, and do not send any
-  of them from the earlier release until MSP has confirmed that its claims did not arrive. The records stay in the database (the `property` table, names
-  starting `teleplan.unconfirmedSend.`) and take effect again after upgrading.
+  Before going back, stop CARLOS, so that no Send can start after the list below is taken. Then
+  list every batch with a `teleplan.unconfirmedSend.` record in the `property` table
+  (`SELECT name, value FROM property WHERE name LIKE 'teleplan.unconfirmedSend.%'`; the name
+  ends with the batch's `billactivity` id). Every Send records its upload there before the upload
+  starts, so the list holds every batch shown with the warning or as under way, including one
+  whose upload stopping CARLOS cut short. Do not send any of them from the earlier release until
+  MSP has confirmed that its claims did not arrive. The records stay in the database and take
+  effect again after upgrading.
   [#7011](https://github.com/carlos-emr/carlos/issues/7011)
 - British Columbia: a service time picked with the mouse reaches the bill.
   [#6937](https://github.com/carlos-emr/carlos/issues/6937)
