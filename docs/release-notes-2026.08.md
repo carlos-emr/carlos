@@ -340,7 +340,7 @@ corrected by the upgrade.
   edited by another user and no editor opens that could not save. After "continue in this
   window", saving the note is no longer refused as if the lock had been lost. A server that
   does not answer that check gets "This note could not be opened for editing.  Try again.",
-  not the "another window" refusal.
+  not the "another window" refusal, and so does one that has not answered within twenty seconds.
   [#6916](https://github.com/carlos-emr/carlos/issues/6916)
 - A message linked to a patient opens from the chart's Messages panel for a provider who is
   not its sender or a recipient; it used to open as "not found".

@@ -148,12 +148,16 @@
     //   lock is settling (noteLockIsSettling): saves of the note wait (whenNoteLockSettled), their controls showing
     //   the save, and autosave skips its turns. A release still unanswered a minute after it went late is not
     //   waited for any longer: the page checks the lock itself, and the saves go.
-    // - A save of the note refused as a lost lock while a release of it is late, or after it was sent while one
-    //   was, is sent once more after the lock has been checked again (retryNoteSaveAfterLockCheck). A second
-    //   refusal is the lock lost while editing, as in OSCAR 19, and so is a first one after which the lock is
-    //   still settling a minute later; the text stays in the editor.
+    // - A background save of the note (Save, the note-switch save; a draft save, once, on its next turn) refused as
+    //   a lost lock while a release of it is late, or after it was sent while one was, is sent once more after the
+    //   lock has been checked again (retryNoteSaveAfterLockCheck). A second refusal is the lock lost while editing,
+    //   as in OSCAR 19, and so is a first one after which the lock is still settling a minute later; the text stays
+    //   in the editor. Sign & Save submits the whole page and is not sent again: the server's refusal of it keeps
+    //   the typed text on the page it returns (docs/chart-note-locks.md).
     // A check gets a minute to answer; then it counts as done, so that nothing waits for it longer.
     var NOTE_LOCK_SETTLING_MAX_MS = 60000;
+    // How long a question whether this window holds a note's lock (confirmNoteLockHeld) may go unanswered.
+    var NOTE_LOCK_CHECK_TIMEOUT_MS = 20000;
     var noteLockLateReleases = {};
 
     // Records that a release of note `nId`'s lock has gone late. Returns the function to call once it is answered:
@@ -2316,12 +2320,15 @@ function updateCPPNote() {
      * renewNoteLock answers 204 only for a lock this session holds, and 200 otherwise. A lock this window took when
      * the user clicked Edit can be lost before the editor opens, while the note open before is saved or a question
      * waits for an answer: an idle lock is handed to whoever asks for that note (docs/chart-note-locks.md).
+     * A question unanswered after {@link NOTE_LOCK_CHECK_TIMEOUT_MS} is given up and answered null, so an Edit
+     * waiting for it says the note could not be opened rather than nothing at all.
      */
     function confirmNoteLockHeld(nId, done) {
         jQuery.ajax({
             type: "POST",
             url: chartActionUrl("/CaseManagementEntry"),
             data: "method=renewNoteLock&demographicNo=" + demographicNo + "&noteId=" + nId,
+            timeout: NOTE_LOCK_CHECK_TIMEOUT_MS,
             complete: function (xhr) {
                 var status = xhr ? xhr.status : 0;
                 done(status === 204 ? true : status === 200 ? false : null);
@@ -4832,6 +4839,12 @@ function autoSave() {
     var submittedText = $F(caseNote);
     var params = "method=autosave&demographicNo=" + demoNo + "&programId=" + programId + "&note_id=" + nId + "&note=" + encodeURIComponent(submittedText);
     var editor = document.getElementById(caseNote);
+    // Whether this draft save is the one sent again after a refusal taken for a late release's
+    // (autosaveRefusalMayBeLateRelease). Kept with the draft, not with the late release, which is forgotten once it
+    // is answered and the lock checked: a refusal of this save is then the lock lost, whatever became of the release.
+    var pendingDraft = acknowledgedDrafts.get(editor);
+    var resentAfterLateRelease = !!(pendingDraft && pendingDraft.noteId === String(nId)
+        && pendingDraft.resentAfterLateRelease);
     var operation = { cancelled: false };
     autoSaveOperation = operation;
     function currentEditor() {
@@ -4843,12 +4856,13 @@ function autoSave() {
         if (!currentEditor()) return;
         if (req.status == 409 && !unexpectedResponse
                 && req.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
-            if (autosaveRefusalMayBeLateRelease(editorNoteId(), lateWhenSent)) {
+            if (!resentAfterLateRelease && autosaveRefusalMayBeLateRelease(editorNoteId(), lateWhenSent)) {
                 // A late release of the note's lock may have removed it: it is checked again, and the next turn
-                // sends the draft, which is still unsaved.
+                // sends the draft, which is still unsaved. Once: that send's own refusal is the lock lost.
                 var unsaved = acknowledgedDrafts.get(editor);
                 if (!unsaved || unsaved.noteId !== String(nId)) unsaved = { noteId: String(nId) };
                 unsaved.needsRetry = true;
+                unsaved.resentAfterLateRelease = true;
                 acknowledgedDrafts.set(editor, unsaved);
                 return;
             }

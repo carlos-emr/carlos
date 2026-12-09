@@ -898,6 +898,22 @@ test('a confirmation that gets no answer opens nothing, says to try again and gi
   assert.equal(p.context.noteEditTarget, null, 'the Edit is over');
 });
 
+test('a confirmation is given up after twenty seconds: a question left unanswered ends as no answer', () => {
+  // CodeRabbit on #7019: jQuery answers a request past its timeout through complete with status 0, which the Edit
+  // reports as "could not be opened" (the case above). Without a timeout a request the server never answers would
+  // leave the Edit waiting with nothing said.
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  const confirmation = p.pendingAjax.shift();
+  assert.match(confirmation.data, /method=renewNoteLock/);
+  assert.equal(confirmation.timeout, 20000, 'the confirmation has a time limit');
+  confirmation.complete({ status: 0, statusText: 'timeout' });
+  assert.deepEqual(p.alerts, ['This note could not be opened for editing.  Try again.']);
+  assert.deepEqual(p.opened, []);
+});
+
 test('a confirmation that gets no answer after a move here does not say the note is open in another window', () => {
   // The move succeeded, so the lock is this session's: taken as lost, the note would be asked about again, found
   // as this login's, and refused as open in another window, with the lock left held.
