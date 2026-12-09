@@ -368,7 +368,8 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithConflictBeforeReturningAStream_whenAPrintedCategoryHoldsUnprintableCdsData() {
         grantPrintRead();
         CdsLegacyProjectionException unsupported = new CdsLegacyProjectionException();
-        doThrow(unsupported).when(mockCdsProjection).requireSupported(DEMOGRAPHIC_NO, Set.of("ClinicalNotes"));
+        doThrow(unsupported).when(mockCdsProjection).requireSupported(DEMOGRAPHIC_NO, Set.of("ClinicalNotes",
+                "PersonalHistory", "FamilyHistory", "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds"));
         MockHttpServletRequest request = new MockHttpServletRequest();
         try (var logs = LogCapture.forLogger(RecordUxService.class);
              var printers = mockConstruction(CaseManagementPrint.class)) {
