@@ -562,9 +562,9 @@ class TeleplanApiSendFailureUnitTest {
                     out.write('#');
                     out.flush();
                 }
-            } catch (IOException e) {
+            } catch (IOException _) {
                 // The client cancelled and closed the connection.
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             } finally {
                 exchange.close();
