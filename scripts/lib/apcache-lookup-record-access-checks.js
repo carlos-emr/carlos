@@ -10,8 +10,10 @@
  * Three owned patients: Open (no lock), Record (|o| on _demographic$N) and Eform (|o| on
  * _eform$N), each with one saved form row. One throwaway doctor login holds the locks. For each
  * patient the lookup is asked by demographic_no and by fdid; Open must be served its own name
- * and the other two refused by CARLOS (403) without the name. A lookup that names no patient
- * (the provider and date keys a blank form uses) must still be served.
+ * and the other two refused by CARLOS (403) without the name. An fdid that names no saved form must
+ * be refused the same way, so the answer does not say whether a saved form exists for an fdid the
+ * login may not read. A lookup that names no patient (the provider and date keys a blank form uses)
+ * must still be served.
  */
 const h = require('./playwright-harness');
 const { signIn, classify, forbiddenByApp, probe } = require('./authz-read-probe');
@@ -86,6 +88,24 @@ async function checkApCacheLookupRecordAccess(s, { fixture }) {
       }
     }
     h.assert(open.length === 0, `The APCache lookup answered for a locked-out patient: ${open.join('; ')}`);
+  });
+
+  await s.step('an fdid that names no saved form is refused as a locked-out patient\'s is', async () => {
+    // Told apart (it used to be 400 "Invalid fid" against 403), the answers would say which fdids name a saved
+    // form, for patients the login may not open.
+    const missing = Number(sql.value('SELECT COALESCE(MAX(fdid), 0) FROM eform_data')) + 1000;
+    const answers = {};
+    for (const [label, fdid] of [['locked', fdids.Record], ['missing', missing]]) {
+      const reader = await signIn(s, login);
+      try {
+        answers[label] = await probe(reader.context, address({ fdid }), { needles: [cap(owner)] });
+      } finally { await reader.context.close(); }
+    }
+    const { locked, missing: absent } = answers;
+    h.assert(forbiddenByApp(absent) && classify(absent) === 'refused' && absent.found.length === 0,
+      `An fdid that names no saved form was not refused by CARLOS (HTTP ${absent.status})`);
+    h.assert(absent.status === locked.status && absent.lead === locked.lead,
+      `A missing saved form can be told from a locked-out patient: HTTP ${absent.status} "${absent.lead}" against HTTP ${locked.status} "${locked.lead}"`);
   });
 
   await s.step('an APCache lookup that names no patient is still served', async () => {
