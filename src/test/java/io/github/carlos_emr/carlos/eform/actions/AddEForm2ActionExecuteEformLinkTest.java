@@ -125,8 +125,9 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
 
         // Mock EFormLoader for getOpenerNames() — with empty formHtml the loop body is unreachable,
         // but getInstance() is still called
+        EFormLoader eFormLoader = mock(EFormLoader.class);
         eFormLoaderMock = mockStatic(EFormLoader.class);
-        eFormLoaderMock.when(EFormLoader::getInstance).thenReturn(mock(EFormLoader.class));
+        eFormLoaderMock.when(EFormLoader::getInstance).thenReturn(eFormLoader);
         eFormLoaderMock.when(EFormLoader::getOpener).thenReturn("oscarOPEN=");
 
         // Allow eform write privilege
@@ -486,7 +487,7 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepImageFailuresAndRejectedLinkValuesOutOfDiagnostics() throws Exception {
+    void shouldKeepImageFailuresAndRejectedLinkValuesOutOfDiagnostics() {
         mockRequest.setParameter("carlos-image-link", "PRIVATE_IMAGE_CONTENT");
         mockRequest.setParameter("eform_link", "PRIVATE_LINK_VALUE");
         var failure = new IllegalArgumentException("PRIVATE_IMAGE_MESSAGE",

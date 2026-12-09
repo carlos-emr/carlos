@@ -15,9 +15,12 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -28,11 +31,14 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.TeleplanUnconfirmedSendDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.Outcome;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.SendResult;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.UnconfirmedSend;
+import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -63,7 +69,11 @@ import static org.mockito.Mockito.when;
  * Before the fix both read the batch as unsent and both uploaded it.</p>
  *
  * <p>An upload is recorded and committed before it starts, so its warning outlives a restart of CARLOS during the
- * upload and a failed commit after Teleplan accepted it.</p>
+ * upload and a failed commit after Teleplan accepted it. Until it is marked ended, or fifteen minutes have passed, no
+ * Send of the batch is accepted, Send again included.</p>
+ *
+ * <p>A group export writes one claim file for several batches. A Send of any of them holds them all: it is refused
+ * while another Send of the file uploads, and an accepted upload marks them all sent.</p>
  *
  * @since 2026-12-08
  */
@@ -89,7 +99,8 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
         var firstUploads = new AtomicInteger();
         var secondUploads = new AtomicInteger();
         try {
-            SendResult first = secondSendWhileFirstUploads(sender, id, firstUploads, reply("SUCCESS"), secondUploads);
+            SendResult first = secondSendWhileFirstUploads(sender, id, id, firstUploads, reply("SUCCESS"),
+                    secondUploads);
 
             assertThat(first.outcome()).isEqualTo(Outcome.SENT);
             assertThat(firstUploads).hasValue(1);
@@ -120,7 +131,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
         try {
             // Teleplan gives no readable reply to the first upload, so the batch stays unsent. A second Send queued
             // behind it would then have read the batch as unsent and uploaded the claims again.
-            SendResult first = secondSendWhileFirstUploads(sender, id, firstUploads, null, secondUploads);
+            SendResult first = secondSendWhileFirstUploads(sender, id, id, firstUploads, null, secondUploads);
 
             assertThat(first.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
             assertThat(firstUploads).hasValue(1);
@@ -132,15 +143,15 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
     }
 
     /**
-     * Starts a first Send of the batch whose upload waits for Teleplan, so it holds the batch's row; makes a second
-     * Send of the batch meanwhile and asserts it is refused at once; then lets Teleplan answer {@code answer} and
-     * returns the first Send's result.
+     * Starts a first Send of batch {@code id} whose upload waits for Teleplan, so it holds the batch's row and those
+     * of the batches naming its claim file; makes a second Send, of batch {@code secondId}, meanwhile and asserts it
+     * is refused at once; then lets Teleplan answer {@code answer} and returns the first Send's result.
      *
      * <p>A lock wait is made to outlast the test first (H2 otherwise gives up after one second), so a second Send
      * that queued behind the first cannot pass for one that was refused.</p>
      */
-    private SendResult secondSendWhileFirstUploads(TeleplanBatchSendService sender, int id, AtomicInteger firstUploads,
-            TeleplanResponse answer, AtomicInteger secondUploads) throws Exception {
+    private SendResult secondSendWhileFirstUploads(TeleplanBatchSendService sender, int id, int secondId,
+            AtomicInteger firstUploads, TeleplanResponse answer, AtomicInteger secondUploads) throws Exception {
         var uploading = new CountDownLatch(1);
         var teleplanAnswers = new CountDownLatch(1);
         try (var _ = lockWaitOutlastingTheTest(); var threads = Executors.newFixedThreadPool(2)) {
@@ -152,9 +163,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             }));
             try {
                 await(uploading);
-                // A page opened now shows the batch as being sent, not as an upload of unknown outcome.
-                assertThat(sender.batchesBeingSent()).contains(id);
-                var second = threads.submit(() -> sender.sendOnce(id, null, () -> {
+                var second = threads.submit(() -> sender.sendOnce(secondId, null, () -> {
                     secondUploads.incrementAndGet();
                     return reply("SUCCESS");
                 }));
@@ -171,10 +180,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             } finally {
                 teleplanAnswers.countDown();
             }
-            SendResult result = first.get(10, TimeUnit.SECONDS);
-            // Taken off when the first Send's transaction ended, whatever its outcome.
-            assertThat(sender.batchesBeingSent()).doesNotContain(id);
-            return result;
+            return first.get(10, TimeUnit.SECONDS);
         }
     }
 
@@ -274,15 +280,27 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
         try {
             // An Error is not an upload failure the send settles: the transaction rolls back with nothing settled,
             // as when CARLOS stops while the upload is on its way.
-            assertThatThrownBy(() -> newSender().sendOnce(id, null, () -> {
+            var sender = newSender();
+            assertThatThrownBy(() -> sender.sendOnce(id, null, () -> {
                 uploads.incrementAndGet();
                 throw new AssertionError("synthetic: CARLOS stops during the upload");
             })).isInstanceOf(AssertionError.class);
 
-            // A new service, as after the restart, with nothing kept in memory.
+            // A new service, as after the restart, with nothing kept in memory. The upload was never marked ended,
+            // so for now it may still be on its way: no Send of the batch is accepted, Send again included.
             var restarted = newSender();
-            TeleplanBatchSendService.UnconfirmedSend unconfirmed = restarted.unconfirmedSends().get(id);
+            UnconfirmedSend unconfirmed = restarted.unconfirmedSends().get(id);
             assertThat(unconfirmed).isNotNull();
+            assertThat(unconfirmed.ended()).isFalse();
+            assertThat(restarted.sendOnce(id, unconfirmed.attempt(), () -> {
+                uploads.incrementAndGet();
+                return reply("SUCCESS");
+            }).outcome()).isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
+
+            // Fifteen minutes on, the upload is taken to have ended: the page warns and only Send again uploads.
+            startedAgo(tx, id, TeleplanBatchSendService.ENDED_AFTER);
+            unconfirmed = restarted.unconfirmedSends().get(id);
+            assertThat(unconfirmed.ended()).isTrue();
             assertThat(restarted.sendOnce(id, null, () -> {
                 uploads.incrementAndGet();
                 return reply("SUCCESS");
@@ -327,9 +345,21 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             assertThat(sender.sendOnce(id, null, () -> {
                 uploads.incrementAndGet();
                 return reply("SUCCESS");
+            }).outcome()).isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
+            assertThat(uploads).hasValue(1);
+            assertThat(sender.unconfirmedSends().get(id).ended()).isFalse();
+
+            // The action marks the upload ended once the Send has failed: then the page offers Send again for it.
+            sender.endUnsettledUploads(id);
+            UnconfirmedSend unconfirmed = sender.unconfirmedSends().get(id);
+            assertThat(unconfirmed.ended()).isTrue();
+            assertThat(sender.sendOnce(id, null, () -> {
+                uploads.incrementAndGet();
+                return reply("SUCCESS");
             }).outcome()).isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
             assertThat(uploads).hasValue(1);
-            assertThat(sender.unconfirmedSends()).containsKey(id);
+            assertThat(sender.sendOnce(id, unconfirmed.attempt(), () -> reply("SUCCESS")).outcome())
+                    .isEqualTo(Outcome.SENT);
         } finally {
             delete(tx, id);
         }
@@ -377,7 +407,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
                 assertThat(duringCommit.get()).as("a Send while the commit fails")
                         .isInstanceOf(RuntimeException.class);
                 assertThat(afterRollback.get()).as("a Send right after the rollback")
-                        .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+                        .isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
                 assertThat(uploads).hasValue(1);
                 assertThat(secondUploads).hasValue(0);
                 assertThat(tx.execute(status -> entityManager.find(BillActivity.class, id)).getStatus())
@@ -408,39 +438,203 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
      */
     private TeleplanBatchSendService newSender() {
         var factory = applicationContext.getAutowireCapableBeanFactory();
-        var sender = new TeleplanBatchSendService(factory.createBean(TeleplanUnconfirmedSendDao.class));
+        var sender = new TeleplanBatchSendService(factory.createBean(TeleplanUnconfirmedSendDao.class),
+                applicationContext.getBean(BillActivityDao.class));
         factory.autowireBean(sender);
         return (TeleplanBatchSendService) factory.initializeBean(sender,
                 "teleplanBatchSendServiceUnderTest" + senders.incrementAndGet());
     }
 
     private int insertUnsentBatch(TransactionTemplate tx) {
-        return tx.execute(status -> {
+        return insertBatch(tx, "H0000001_000000_001", "A", new Date());
+    }
+
+    private int insertBatch(TransactionTemplate tx, String claimFile, String status, Date written) {
+        return tx.execute(state -> {
             BillActivity batch = new BillActivity();
             batch.setMonthCode("L");
             batch.setBatchCount(1);
-            batch.setOhipFilename("H0000001_000000_001");
-            batch.setHtmlFilename("H0000001_000000_001.html");
+            batch.setOhipFilename(claimFile);
+            batch.setHtmlFilename(claimFile + ".html");
             batch.setProviderOhipNo("00001");
             batch.setGroupNo("0000");
             batch.setCreator("999998");
-            batch.setUpdateDateTime(new Date());
-            batch.setStatus("A");
+            batch.setUpdateDateTime(written);
+            batch.setStatus(status);
             batch.setTotal("0.00");
             entityManager.persist(batch);
             return batch.getId();
         });
     }
 
-    private void delete(TransactionTemplate tx, int id) {
-        var records = applicationContext.getAutowireCapableBeanFactory().createBean(TeleplanUnconfirmedSendDao.class);
+    /** Moves the start of the batch's recorded uploads {@code ago} into the past, as if that much time had gone by. */
+    private void startedAgo(TransactionTemplate tx, int id, Duration ago) {
         tx.executeWithoutResult(status -> {
-            records.delete(records.findByBatch(id).stream().map(TeleplanUnconfirmedSendDao.Row::id).toList());
-            BillActivity batch = entityManager.find(BillActivity.class, id);
-            if (batch != null) {
-                entityManager.remove(batch);
+            for (Property property : entityManager.createQuery("select p from Property p where p.name = :name",
+                    Property.class).setParameter("name", "teleplan.unconfirmedSend." + id).getResultList()) {
+                String attempt = property.getValue().substring(0, property.getValue().indexOf('@'));
+                property.setValue(attempt + "@" + Instant.now().minus(ago).toEpochMilli());
             }
         });
+    }
+
+    private void delete(TransactionTemplate tx, int... ids) {
+        var records = applicationContext.getAutowireCapableBeanFactory().createBean(TeleplanUnconfirmedSendDao.class);
+        tx.executeWithoutResult(status -> {
+            for (int id : ids) {
+                records.delete(records.findByBatch(id).stream().map(TeleplanUnconfirmedSendDao.Row::id).toList());
+                BillActivity batch = entityManager.find(BillActivity.class, id);
+                if (batch != null) {
+                    entityManager.remove(batch);
+                }
+            }
+        });
+    }
+
+    private BillActivity stored(TransactionTemplate tx, int id) {
+        return tx.execute(status -> entityManager.find(BillActivity.class, id));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("an accepted upload of a group's claim file marks every batch of that export sent, and no other")
+    void shouldMarkEveryBatchOfTheExportSent_whenTheSharedClaimFileIsAccepted() {
+        var tx = new TransactionTemplate(transactions);
+        String file = "H0000001_000000_701";
+        Date now = new Date();
+        int first = insertBatch(tx, file, "A", now);
+        int second = insertBatch(tx, file, "A", new Date(now.getTime() + 2_000L));
+        int third = insertBatch(tx, file, "A", new Date(now.getTime() - 2_000L));
+        // The same name a year earlier (legacy names omit the year), a deleted batch, and another file.
+        int lastYear = insertBatch(tx, file, "A", new Date(now.getTime() - Duration.ofDays(365).toMillis()));
+        int deleted = insertBatch(tx, file, "D", now);
+        int otherFile = insertBatch(tx, "H0000001_000000_702", "A", now);
+        var uploads = new AtomicInteger();
+        try {
+            assertThat(applicationContext.getBean(BillActivityDao.class)
+                    .findSameExportClaimFileIds(stored(tx, second))).containsExactly(first, third);
+
+            assertThat(newSender().sendOnce(second, null, () -> {
+                uploads.incrementAndGet();
+                return reply("SUCCESS");
+            }).outcome()).isEqualTo(Outcome.SENT);
+
+            assertThat(uploads).hasValue(1);
+            Date sentDate = stored(tx, second).getSentDate();
+            assertThat(sentDate).isNotNull();
+            for (int id : new int[] {first, second, third}) {
+                assertThat(stored(tx, id)).satisfies(batch -> {
+                    assertThat(batch.getStatus()).isEqualTo("S");
+                    assertThat(batch.getSentDate()).isEqualTo(sentDate);
+                });
+            }
+            assertThat(stored(tx, lastYear).getStatus()).isEqualTo("A");
+            assertThat(stored(tx, deleted).getStatus()).isEqualTo("D");
+            assertThat(stored(tx, otherFile).getStatus()).isEqualTo("A");
+            // Sending another batch of the export now finds the file sent.
+            assertThat(newSender().sendOnce(first, null, () -> {
+                uploads.incrementAndGet();
+                return reply("SUCCESS");
+            }).outcome()).isEqualTo(Outcome.ALREADY_SENT);
+            assertThat(uploads).hasValue(1);
+        } finally {
+            delete(tx, first, second, third, lastYear, deleted, otherFile);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("a Send of another batch naming the claim file while it uploads is refused at once")
+    void shouldRefuseASendOfAnotherBatch_whileTheSharedClaimFileUploads() throws Exception {
+        var tx = new TransactionTemplate(transactions);
+        String file = "H0000001_000000_703";
+        Date now = new Date();
+        int first = insertBatch(tx, file, "A", now);
+        int second = insertBatch(tx, file, "A", now);
+        var firstUploads = new AtomicInteger();
+        var secondUploads = new AtomicInteger();
+        try {
+            // The second Send names the higher batch, whose row the first Send locked after its own.
+            SendResult result = secondSendWhileFirstUploads(newSender(), first, second, firstUploads, null,
+                    secondUploads);
+
+            assertThat(result.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+            assertThat(firstUploads).hasValue(1);
+            assertThat(secondUploads).hasValue(0);
+            assertThat(stored(tx, second).getStatus()).isEqualTo("A");
+        } finally {
+            delete(tx, first, second);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("an unconfirmed upload of a group's claim file warns beside each batch and is sent again only once")
+    void shouldWarnBesideEachBatch_andSendAgainOnce_whenTheSharedClaimFilesOutcomeIsUnknown() {
+        var tx = new TransactionTemplate(transactions);
+        String file = "H0000001_000000_704";
+        Date now = new Date();
+        int first = insertBatch(tx, file, "A", now);
+        int second = insertBatch(tx, file, "A", now);
+        var sender = newSender();
+        var uploads = new AtomicInteger();
+        try {
+            assertThat(sender.sendOnce(first, null, () -> {
+                uploads.incrementAndGet();
+                return null;
+            }).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+
+            Map<Integer, UnconfirmedSend> warnings = sender.unconfirmedSends();
+            assertThat(warnings.get(first)).isNotNull().isEqualTo(warnings.get(second));
+            assertThat(warnings.get(second).ended()).isTrue();
+
+            // The other batch's plain Send uploads nothing; its Send again uploads the file once and settles both.
+            assertThat(sender.sendOnce(second, null, () -> {
+                uploads.incrementAndGet();
+                return reply("SUCCESS");
+            }).outcome()).isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+            assertThat(sender.sendOnce(second, warnings.get(second).attempt(), () -> {
+                uploads.incrementAndGet();
+                return reply("SUCCESS");
+            }).outcome()).isEqualTo(Outcome.SENT);
+
+            assertThat(uploads).hasValue(2);
+            assertThat(stored(tx, first).getStatus()).isEqualTo("S");
+            assertThat(stored(tx, second).getStatus()).isEqualTo("S");
+            assertThat(sender.unconfirmedSends()).doesNotContainKeys(first, second);
+        } finally {
+            delete(tx, first, second);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("a batch whose claim file went with another batch of its export is found sent, not uploaded again")
+    void shouldFindTheBatchSent_whenAnotherBatchOfItsExportWasSent() {
+        var tx = new TransactionTemplate(transactions);
+        String file = "H0000001_000000_705";
+        Date now = new Date();
+        int sent = insertBatch(tx, file, "A", now);
+        int unsent = insertBatch(tx, file, "A", now);
+        Date sentBefore = new Date(now.getTime() - 60_000L);
+        tx.executeWithoutResult(status -> {
+            BillActivity batch = entityManager.find(BillActivity.class, sent);
+            batch.setStatus("S");
+            batch.setSentDate(sentBefore);
+        });
+        var uploads = new AtomicInteger();
+        try {
+            assertThat(newSender().sendOnce(unsent, null, () -> {
+                uploads.incrementAndGet();
+                return reply("SUCCESS");
+            }).outcome()).isEqualTo(Outcome.ALREADY_SENT);
+
+            assertThat(uploads).hasValue(0);
+            assertThat(stored(tx, unsent).getStatus()).isEqualTo("S");
+            assertThat(stored(tx, unsent).getSentDate()).isCloseTo(sentBefore, 1_000L);
+        } finally {
+            delete(tx, sent, unsent);
+        }
     }
 
     private static TeleplanResponse reply(String result) {

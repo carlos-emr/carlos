@@ -29,8 +29,9 @@ class DisplayLabValueJspRegressionTest {
     void shouldReadRowsAsMaps_forHashtableBackedBcpResults() throws IOException {
         String source = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp"), StandardCharsets.UTF_8);
 
-        assertThat(source).doesNotContainPattern("\\(\\s*HashMap\\s*\\)\\s*list\\.get");
-        assertThat(source).contains("ArrayList<Map<String, Serializable>> list = CommonLabTestValues.findValuesForTest(");
-        assertThat(source).contains("Map<String, Serializable> hMap = list.get(k);");
+        assertThat(source)
+                .doesNotContainPattern("\\(\\s*HashMap\\s*\\)\\s*list\\.get")
+                .contains("ArrayList<Map<String, Serializable>> list = CommonLabTestValues.findValuesForTest(")
+                .contains("Map<String, Serializable> hMap = list.get(k);");
     }
 }

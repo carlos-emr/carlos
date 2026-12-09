@@ -52,6 +52,7 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
   const lockChecks = [];
   const pendingSaves = [];
   const pendingAjax = [];
+  const released = [];
   // Notes this provider has open in another window: their lock is this provider's but not this window's.
   const elsewhere = new Set(Object.keys(locks).filter((id) => locks[id] === 'this window'));
   const answerAjax = (request) => {
@@ -76,7 +77,7 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
     fields.caseNote_note7 = { value: typed, parentNode: { id: 'n7' }, focus() {} };
   }
   const context = {
-    caseNote: 'caseNote_note7', noteEditRequest: 0, demographicNo: '123', providerNo: '999998',
+    caseNote: 'caseNote_note7', noteEditRequest: 0, noteEditTarget: null, demographicNo: '123', providerNo: '999998',
     origCaseNote: 'stored text of note 7', origObservationDate: '2026-12-08', noteIssuesChanged: false,
     unsavedNoteWarning: UNSAVED,
     $: (id) => fields[id],
@@ -104,7 +105,10 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
       locks[nId] = 'this window';
       return 'unlocked';
     },
-    removeLock: (id) => { delete locks[/\d+/.exec(id)[0]]; },
+    removeLock: (id) => {
+      released.push(/\d+/.exec(id)[0]);
+      delete locks[/\d+/.exec(id)[0]];
+    },
     // A save refused before it is sent (a future observation date, say) returns false and never calls back.
     ajaxSaveNote: (sig, nId, text, done) => {
       if (saveRefused) return false;
@@ -128,8 +132,13 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
   const clickEdit = () => context.editNote({ target: { id: 'edit42' } });
   const finishSave = () => pendingSaves.shift()();
   const answerNext = () => answerAjax(pendingAjax.shift());
+  // A request elsewhere on the page, as editNote, fetchNote and newNote count one: another note, or New Note (null).
+  const requestElsewhere = (target) => {
+    context.noteEditRequest++;
+    context.noteEditTarget = target;
+  };
   return { context, prompts, alerts, posts, opened, lockChecks, locks, elsewhere, fields, clickEdit, finishSave,
-    answerNext, pendingAjax };
+    answerNext, pendingAjax, released, requestElsewhere };
 }
 
 test('switching away from unsaved text asks once, saves, and opens the note without "another window"', () => {
@@ -397,10 +406,67 @@ test('going on to another note while the move is answered gives the moved lock b
   const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
 
   p.clickEdit();
-  p.context.noteEditRequest++; // the user clicks another note, or New Note, meanwhile
+  p.requestElsewhere('43'); // the user clicks another note meanwhile
   p.answerNext();
   p.answerNext();
 
   assert.deepEqual(p.opened, []);
   assert.equal(p.locks['42'], undefined, 'the lock moved here for note 42 is released');
+  assert.deepEqual(p.released, ['42']);
+});
+
+test('going on to New Note while the move is answered gives the moved lock back', () => {
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit();
+  p.requestElsewhere(null);
+  p.answerNext();
+  p.answerNext();
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, ['42']);
+});
+
+test('a second click on the same note while the move is answered keeps the lock that click opens with', () => {
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit();
+  p.clickEdit(); // asked again, since the first move is not answered yet
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW, ANOTHER_WINDOW]);
+  p.answerNext(); // the first click's move
+  p.answerNext(); // the second click's move
+  p.answerNext(); // the first click's check: this window's, but stale
+  assert.deepEqual(p.released, [], 'the stale answer does not release the lock the second click is using');
+  p.answerNext(); // the second click's check
+
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.locks['42'], 'this window');
+  assert.deepEqual(p.released, []);
+});
+
+test('a failed save gives back the lock the click took even after a click on another note', () => {
+  const p = page({ saveSucceeds: false });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+  p.requestElsewhere('43');
+  p.finishSave();
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, ['42']);
+  assert.equal(p.locks['7'], 'this window');
+});
+
+test('a failed save keeps the lock the click took when a newer click on the same note is using it', () => {
+  const p = page({ saveSucceeds: false });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+  p.requestElsewhere('42'); // a newer request for note 42 in this window, relying on the same lock
+  p.finishSave();
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, [], 'the abandoned click does not release the lock the newer one is using');
+  assert.equal(p.locks['42'], 'this window');
+  assert.equal(p.locks['7'], 'this window');
 });

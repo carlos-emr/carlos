@@ -239,7 +239,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
         legacyBatch.setOhipfilename("H1201231_120000_001");
 
-        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> _ =
+        try (var _ =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
              MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
@@ -279,9 +279,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(TeleplanUserPassDAO.class,
+             var _ = mockConstruction(TeleplanUserPassDAO.class,
                      (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> _ = mockConstruction(TeleplanService.class,
+             var _ = mockConstruction(TeleplanService.class,
                      (client, context) -> when(client.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
             assertThat(postAs("999998", null, "sendFile", "42", "7")).isEqualTo("submission");
 
@@ -372,7 +372,8 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             "NOT_FOUND           | false | This batch could not be found. Nothing was sent to Teleplan.",
             "NOT_SENT            | true  | CARLOS could not reach Teleplan, so nothing was sent. The batch is still shown as not sent and can be sent again.",
             "OUTCOME_UNKNOWN     | true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice.",
-            "REFUSED_BY_TELEPLAN | true  | Teleplan did not accept this batch and gave no reason. It is still shown as not sent."
+            "REFUSED_BY_TELEPLAN | true  | Teleplan did not accept this batch and gave no reason. It is still shown as not sent.",
+            "UPLOAD_IN_PROGRESS  | false | An earlier upload of this batch's claim file may still be on its way to Teleplan, so this Send sent nothing. Open the Teleplan submission page again in a few minutes: the batch will show as sent or, if CARLOS could not confirm that upload, with a warning beside it."
     })
     @DisplayName("should say what happened when a Send does not mark the batch sent")
     void shouldSayWhatHappened_whenSendDoesNotMarkTheBatchSent(TeleplanBatchSendService.Outcome outcome,
@@ -440,7 +441,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "busy     | Another Send of this batch is still under way, so this one sent nothing. Wait for it to finish, then open the Teleplan submission page again: the batch will show as sent or, if CARLOS could not confirm that upload, with a warning beside it.",
+            "busy     | Another Send of this batch, or of a batch sharing its claim file, is still under way, so this one sent nothing. Wait for it to finish, then open the Teleplan submission page again: the batch will show as sent or, if CARLOS could not confirm that upload, with a warning beside it.",
             "broken   | CARLOS could not start sending this batch, so nothing was sent to Teleplan. The batch is still shown as not sent and can be sent again. If this keeps happening, ask your CARLOS administrator to check the server log.",
             "settling | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice."
     })
@@ -466,9 +467,34 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("error")).isEqualTo(message);
         verify(teleplanApi, times(uploadStarted ? 1 : 0)).putMSPFileForSend(any(File.class));
         assertThat(teleplanLogins).isEqualTo(uploadStarted ? 1 : 0);
-        // The send service records an upload before it starts; the page itself records nothing.
+        // The send service records an upload before it starts; the page itself records nothing. Once an upload
+        // started, the page has the service mark it ended, so the warning offers Send again at once.
         verify(sender).sendOnce(eq(7), any(), any());
+        verify(sender, times(uploadStarted ? 1 : 0)).endUnsettledUploads(7);
         org.mockito.Mockito.verifyNoMoreInteractions(sender);
+    }
+
+    /**
+     * Marking the failed Send's upload ended can fail too (the database is down). The user is still told to check
+     * with MSP; the page then shows the upload as under way until it is taken to have ended.
+     */
+    @Test
+    void shouldStillAskTheUserToCheckWithMsp_whenTheUploadCannotBeMarkedEnded(@TempDir Path homeDir)
+            throws Exception {
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
+        when(sender.sendOnce(eq(7), any(), any())).thenAnswer(invocation -> {
+            invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
+            throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
+        });
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"))
+                .when(sender).endUnsettledUploads(7);
+
+        assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
+
+        assertThat(request.getAttribute("error")).isEqualTo("CARLOS could not confirm that Teleplan received this "
+                + "batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending "
+                + "the batch again, so they are not submitted twice.");
+        verify(sender).endUnsettledUploads(7);
     }
 
     /**
@@ -500,7 +526,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
 
-        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> _ =
+        try (var _ =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID(anyString())).thenReturn(List.of()));
              MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
@@ -582,7 +608,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(TeleplanUserPassDAO.class,
+             var _ = mockConstruction(TeleplanUserPassDAO.class,
                      (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
              MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
                      (client, context) -> {

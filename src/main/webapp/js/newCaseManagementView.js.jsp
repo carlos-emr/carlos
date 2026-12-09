@@ -60,6 +60,10 @@
     var noteEditorLabel = "${carlos:forJavaScriptBlock(noteEditorLabel)}";
     var noteLoadError = "${carlos:forJavaScriptBlock(noteLoadErrorLabel)}";
     var noteEditRequest = 0;
+    // The note the latest edit request is for (null for New Note). The server knows a lock only by this
+    // window's session, not by the click that took it, so a stale or abandoned request gives a lock back only
+    // when no newer request is for the same note: that newer request is using the lock.
+    var noteEditTarget = null;
 
     var ctx;        //url context
     var providerNo;
@@ -2417,6 +2421,7 @@ function updateCPPNote() {
 
     function fetchNote(nId, target, openEditor) {
         const attempt = ++noteEditRequest;
+        noteEditTarget = nId;
         const patient = String(demographicNo);
         const previousEditor = $(caseNote);
         const current = () => attempt === noteEditRequest && target.isConnected
@@ -2645,9 +2650,14 @@ function updateCPPNote() {
             fetchNote(nId, el, function (text) { editNote(e, text, lockHeld, afterFailedMove); });
             return false;
         }
-        ++noteEditRequest;
+        var clickRequest = ++noteEditRequest;
+        noteEditTarget = nId;
         var txt = "n" + nId;
         var xpandId = "xpImg" + nId;
+        // Whether a newer request than this click is for this same note, and so is using its lock.
+        var supersededOnThisNote = function () {
+            return clickRequest !== noteEditRequest && noteEditTarget === nId;
+        };
 
         // Whether this click took a free lock, which it gives back if the note it is leaving is kept open.
         var tookFreeLock = false;
@@ -2699,11 +2709,12 @@ function updateCPPNote() {
                 return;
             }
             // A click on another note, or a new note, while the server is asked makes this answer stale; a
-            // lock moved or kept here for this note is then given back.
+            // lock moved or kept here for this note is then given back. A newer click on this same note makes it
+            // stale too, but keeps the lock, which that click is using.
             var ticket = noteEditRequest;
             var openIfHeld = function (held) {
                 if (ticket !== noteEditRequest) {
-                    if (held) removeLock(txt);
+                    if (held && noteEditTarget !== nId) removeLock(txt);
                     return;
                 }
                 if (held) editNote(e, undefined, nId);
@@ -2718,7 +2729,7 @@ function updateCPPNote() {
         // lock this click took is given back so the note is not shown as being edited.
         if ($(caseNote) != null && $(caseNote).parentNode.id != $(txt).id) {
             var releaseTakenLock = tookFreeLock && nId.charAt(0) !== "0"
-                ? function () { removeLock(txt); }
+                ? function () { if (!supersededOnThisNote()) removeLock(txt); }
                 : null;
             if (!changeToView(caseNote, openWhenLockHeld, releaseTakenLock)) {
                 if ($(caseNote) != null) $(caseNote).focus();
@@ -4247,6 +4258,7 @@ function updateCPPNote() {
      */
     function newNote(e) {
         ++noteEditRequest;
+        noteEditTarget = null;
         if (e != null)
             Event.stop(e);
 

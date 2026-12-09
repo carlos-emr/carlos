@@ -28,6 +28,7 @@ import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.NoRouteToHostException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
@@ -39,6 +40,7 @@ import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLHandshakeException;
@@ -47,11 +49,15 @@ import com.sun.net.httpserver.HttpServer;
 
 import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.HttpHostConnectException;
+import org.apache.hc.client5.http.UnsupportedSchemeException;
+import org.apache.hc.core5.http.ConnectionRequestTimeoutException;
 import org.apache.hc.core5.http.NoHttpResponseException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -68,26 +74,42 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("billing")
 class TeleplanApiSendFailureUnitTest {
 
-    @Test
-    @DisplayName("should count only connection-phase failures as nothing sent")
-    void shouldClassifyOnlyConnectionPhaseFailures_asNothingSent() {
-        assertThat(TeleplanAPI.failedBeforeSending(new UnknownHostException("synthetic.invalid"))).isTrue();
-        assertThat(TeleplanAPI.failedBeforeSending(new ConnectException("refused"))).isTrue();
-        assertThat(TeleplanAPI.failedBeforeSending(new HttpHostConnectException("refused"))).isTrue();
-        assertThat(TeleplanAPI.failedBeforeSending(new ConnectTimeoutException("connect timed out"))).isTrue();
-        assertThat(TeleplanAPI.failedBeforeSending(new SSLHandshakeException("bad certificate"))).isTrue();
-        assertThat(TeleplanAPI.failedBeforeSending(new java.net.NoRouteToHostException("no route"))).isTrue();
-        assertThat(TeleplanAPI.failedBeforeSending(
-                new org.apache.hc.client5.http.UnsupportedSchemeException("ftp not supported"))).isTrue();
-        assertThat(TeleplanAPI.failedBeforeSending(
-                new org.apache.hc.core5.http.ConnectionRequestTimeoutException("no pooled connection"))).isTrue();
+    /** Failures raised while connecting: the request was never written, so nothing reached Teleplan. */
+    static Stream<Exception> connectionPhaseFailures() {
+        return Stream.of(
+                new UnknownHostException("synthetic.invalid"),
+                new ConnectException("refused"),
+                new HttpHostConnectException("refused"),
+                new ConnectTimeoutException("connect timed out"),
+                new SSLHandshakeException("bad certificate"),
+                new NoRouteToHostException("no route"),
+                new UnsupportedSchemeException("ftp not supported"),
+                new ConnectionRequestTimeoutException("no pooled connection"));
+    }
 
-        assertThat(TeleplanAPI.failedBeforeSending(new SocketTimeoutException("read timed out"))).isFalse();
-        assertThat(TeleplanAPI.failedBeforeSending(new NoHttpResponseException("no reply"))).isFalse();
-        assertThat(TeleplanAPI.failedBeforeSending(new SocketException("Connection reset"))).isFalse();
-        assertThat(TeleplanAPI.failedBeforeSending(new SSLException("closed mid-stream"))).isFalse();
-        assertThat(TeleplanAPI.failedBeforeSending(new IOException("unknown"))).isFalse();
-        assertThat(TeleplanAPI.failedBeforeSending(new IllegalStateException("unknown"))).isFalse();
+    /** Failures that may come after the request was written, or whose phase is unknown: it may have arrived. */
+    static Stream<Exception> laterOrUnknownFailures() {
+        return Stream.of(
+                new SocketTimeoutException("read timed out"),
+                new NoHttpResponseException("no reply"),
+                new SocketException("Connection reset"),
+                new SSLException("closed mid-stream"),
+                new IOException("unknown"),
+                new IllegalStateException("unknown"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("connectionPhaseFailures")
+    @DisplayName("should count a connection-phase failure as nothing sent")
+    void shouldCountAsNothingSent_forConnectionPhaseFailure(Exception failure) {
+        assertThat(TeleplanAPI.failedBeforeSending(failure)).isTrue();
+    }
+
+    @ParameterizedTest
+    @MethodSource("laterOrUnknownFailures")
+    @DisplayName("should not count a failure that may follow the request as nothing sent")
+    void shouldNotCountAsNothingSent_forLaterOrUnknownFailure(Exception failure) {
+        assertThat(TeleplanAPI.failedBeforeSending(failure)).isFalse();
     }
 
     @Test

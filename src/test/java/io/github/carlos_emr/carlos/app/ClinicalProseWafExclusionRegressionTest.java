@@ -179,7 +179,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 // The other GET: the tickler list's DataTables search term rides the query string.
                 Arguments.of("1141", "/carlos/tickler/ListTicklers", "GET", List.of("search[value]")),
                 // Back to POST: the provider encounter-note template body, note prose by construction.
-                Arguments.of("1142", "/carlos/admin/ProviderTemplate", "POST", List.of("value", "name")),
+                Arguments.of("1142", "/carlos/admin/ProviderTemplate", "POST", List.of("value")),
                 Arguments.of("1143", "/carlos/casemgmt/ViewForward", "GET", List.of("reason")),
                 Arguments.of("1144", "/carlos/CaseManagementEntry", "GET", List.of("reason")),
                 // 2026.08.0 second-pass sweep: the clinical pages, then (1169 on) the
@@ -228,7 +228,9 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1181", "/carlos/billing/CA/ON/AddEditServiceCode", "POST", List.of("description")),
                 // Save posts the Active and Inactive lists, each line as "text:" + the line.
                 Arguments.of("1182", "/carlos/tickler/EditTicklerTextSuggest", "POST",
-                        List.of("newTextSuggest", "activeText", "inactiveText")));
+                        List.of("newTextSuggest", "activeText", "inactiveText")),
+                // The provider template's name, on every operation that posts it (keyed like 1142).
+                Arguments.of("1183", "/carlos/admin/ProviderTemplate", "POST", List.of("name")));
     }
 
     /** Routes whose prose rides a GET query string; everything else must chain to POST. */
@@ -301,8 +303,8 @@ class ClinicalProseWafExclusionRegressionTest {
     void shouldMatchTable_forSurveyRuleIds() throws IOException {
         String exclusions = read();
         long rulesInFile = Stream.of(exclusions.split("\n"))
-                // Route-only rules are phase 1; a rule keyed on a body argument as well (1142
-                // on dboperation) is phase 2, like the form_class rules in the generated file.
+                // Route-only rules are phase 1; a rule keyed on a body argument as well (1142 and
+                // 1183 on dboperation) is phase 2, like the form_class rules in the generated file.
                 .filter(line -> line.matches("\\s*\"id:11\\d\\d,phase:[12],pass,nolog,chain\""))
                 .count();
         long rulesInTable = exemptedProseRoutes().count();
@@ -313,26 +315,35 @@ class ClinicalProseWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("the provider template rule should apply only to a unique Save operation")
-    void shouldChainOnSaveOperation_forProviderTemplateRule() throws IOException {
-        // ProviderTemplate2Action stores ARGS:value on exactly one branch, dboperation=Save
-        // (posted as " Save " and trimmed). Edit and Delete ignore the argument, so the
-        // exemption must not reach them: require cardinality 1 and \A...\z with horizontal
-        // whitespace only so duplicate or multiline dboperation values cannot widen 1142.
-        String rule = readExclusionRule("1142");
-        assertThat(rule)
-                .contains("\"id:1142,phase:2,pass,nolog,chain\"")
-                .contains("SecRule &ARGS:dboperation \"@eq 1\" \"t:none,chain\"")
-                .contains("SecRule ARGS:/\\A(?-i:dboperation)\\z/ \"@rx \\A[ \\t]*[Ss][Aa][Vv][Ee][ \\t]*\\z\"");
-        int cardinalityClause = rule.indexOf("SecRule &ARGS:dboperation");
-        int operationClause = rule.indexOf("SecRule ARGS:/\\A(?-i:dboperation)\\z/");
-        int firstRemoval = rule.indexOf("ctl:ruleRemoveTargetByTag");
-        assertThat(cardinalityClause).as("the cardinality check precedes the Save match").isLessThan(operationClause);
-        assertThat(operationClause).as("the Save match precedes every target removal").isLessThan(firstRemoval);
+    @DisplayName("the provider template rules should apply only to a unique operation that posts the argument")
+    void shouldChainOnTemplateOperation_forProviderTemplateRules() throws IOException {
+        // ProviderTemplate2Action stores ARGS:value on one branch, dboperation=Save (posted as " Save "
+        // and trimmed). Delete is the Save form's other button and posts the same body, which it
+        // ignores; the Edit form posts no body, so the body stays inspected on Edit. The name is
+        // posted by Save, Edit and Delete alike. Cardinality 1 and \A...\z with horizontal
+        // whitespace only, so duplicate or multiline dboperation values cannot widen either rule.
+        assertOperationKeyedRule("1142", "\\A[ \\t]*(?:[Ss][Aa][Vv][Ee]|[Dd][Ee][Ll][Ee][Tt][Ee])[ \\t]*\\z");
+        assertOperationKeyedRule("1183",
+                "\\A[ \\t]*(?:[Ss][Aa][Vv][Ee]|[Ee][Dd][Ii][Tt]|[Dd][Ee][Ll][Ee][Tt][Ee])[ \\t]*\\z");
         // Every other survey rule stays route-and-method only: no other body-argument key.
         String exclusions = read();
         String survey = exclusions.substring(exclusions.indexOf("Clinician free text on the rest of the application"));
-        assertThat(survey.split("SecRule &ARGS:dboperation", -1)).as("one operation-keyed rule in the survey block").hasSize(2);
+        assertThat(survey.split("SecRule &ARGS:dboperation", -1)).as("two operation-keyed rules in the survey block").hasSize(3);
+    }
+
+    private void assertOperationKeyedRule(String ruleId, String operationPattern) throws IOException {
+        String rule = readExclusionRule(ruleId);
+        assertThat(rule)
+                .contains("\"id:" + ruleId + ",phase:2,pass,nolog,chain\"")
+                .contains("SecRule &ARGS:dboperation \"@eq 1\" \"t:none,chain\"")
+                .contains("SecRule ARGS:/\\A(?-i:dboperation)\\z/ \"@rx " + operationPattern + "\"");
+        int cardinalityClause = rule.indexOf("SecRule &ARGS:dboperation");
+        int operationClause = rule.indexOf("SecRule ARGS:/\\A(?-i:dboperation)\\z/");
+        int firstRemoval = rule.indexOf("ctl:ruleRemoveTargetByTag");
+        assertThat(cardinalityClause).as("rule %s: the cardinality check precedes the operation match", ruleId)
+                .isLessThan(operationClause);
+        assertThat(operationClause).as("rule %s: the operation match precedes every target removal", ruleId)
+                .isLessThan(firstRemoval);
     }
 
     @Test

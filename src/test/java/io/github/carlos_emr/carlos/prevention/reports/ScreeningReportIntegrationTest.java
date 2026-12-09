@@ -42,7 +42,12 @@ class ScreeningReportIntegrationTest extends CarlosTestBase {
         "PAP,2025-09-01,2,normal,Ineligible,grey,N,----",
         "MAM,2025-09-01,0,pending,Pending,pink,N,Follow Up",
         "MAM,2027-01-01,0,normal,No Info,Magenta,N,L1",
-        "PAP,2027-01-01,0,normal,No Info,Magenta,N,L1"
+        "PAP,2027-01-01,0,normal,No Info,Magenta,N,L1",
+        "FOBT,2025-09-01,0,normal,Up to date,green,Y,----",
+        "FOBT,2024-08-01,0,normal,due,yellow,Y,L1",
+        "FOBT,2020-01-01,0,normal,Overdue,red,N,L1",
+        "FOBT,2025-09-01,1,normal,Refused,orange,N,----",
+        "FOBT,2025-09-01,0,pending,Pending,pink,N,Follow Up"
     })
     void shouldClassifyScreening_whenHistoryHasKnownState(String type, String date, String refused,
             String result, String state, String color, String bonus, String next) throws Exception {
