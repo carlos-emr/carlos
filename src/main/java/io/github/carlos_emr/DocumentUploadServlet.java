@@ -100,6 +100,16 @@ public class DocumentUploadServlet extends HttpServlet {
     private static final int MAX_NUMBERED_NAMES = 999;
 
     /**
+     * Serialises storing, so a request that finds a name taken compares against a complete
+     * file. An exclusive create makes a name visible before its bytes are written: without
+     * this, a second upload of the same RA could read the first one half-written, take the
+     * two for different files, and store a copy that the RA import would load a second time.
+     * The lock covers one CARLOS server; the exclusive create still stops another server
+     * sharing the folder from overwriting a stored file.
+     */
+    private static final Object STORE_LOCK = new Object();
+
+    /**
      * Request attribute the RA page ({@code onGenRA.jsp}) reads to warn that the file
      * was not imported. Set here when an uploaded file could not be stored, so the
      * operator is not shown the RA list as if the import had run.
@@ -261,7 +271,9 @@ public class DocumentUploadServlet extends HttpServlet {
      * <p>A name that already holds the same bytes is reused and nothing is written, so a
      * repeated upload keeps its name. Each name is claimed by an exclusive create
      * ({@link Files#copy(Path, Path, java.nio.file.CopyOption...)} without
-     * {@code REPLACE_EXISTING}), so two uploads at once cannot both take it.</p>
+     * {@code REPLACE_EXISTING}), so two uploads at once cannot both take it, and the whole
+     * store runs under {@link #STORE_LOCK}, so a taken name is only ever compared once its
+     * file is complete.</p>
      *
      * @param source the file to store
      * @param requestedName the validated file name the upload asked for
@@ -271,23 +283,25 @@ public class DocumentUploadServlet extends HttpServlet {
      * @throws SecurityException if a numbered name would leave {@code directory}
      */
     static String storeWithoutOverwriting(Path source, String requestedName, File directory) throws IOException {
-        for (int number = 1; number <= MAX_NUMBERED_NAMES; number++) {
-            Path target = PathValidationUtils.validatePath(numberedName(requestedName, number), directory).toPath();
-            // The name of the file actually written: validation may have normalised the one asked for.
-            String storedName = target.getFileName().toString();
-            if (source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
-                return storedName;
-            }
-            try {
-                Files.copy(source, target);
-                return storedName;
-            } catch (FileAlreadyExistsException taken) {
-                if (Files.isRegularFile(target) && Files.mismatch(source, target) == -1L) {
+        synchronized (STORE_LOCK) {
+            for (int number = 1; number <= MAX_NUMBERED_NAMES; number++) {
+                Path target = PathValidationUtils.validatePath(numberedName(requestedName, number), directory).toPath();
+                // The name of the file actually written: validation may have normalised the one asked for.
+                String storedName = target.getFileName().toString();
+                if (source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
                     return storedName;
                 }
+                try {
+                    Files.copy(source, target);
+                    return storedName;
+                } catch (FileAlreadyExistsException taken) {
+                    if (Files.isRegularFile(target) && Files.mismatch(source, target) == -1L) {
+                        return storedName;
+                    }
+                }
             }
+            throw new IOException("No free name left for the uploaded file");
         }
-        throw new IOException("No free name left for the uploaded file");
     }
 
     /**

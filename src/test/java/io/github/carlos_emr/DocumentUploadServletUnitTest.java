@@ -220,6 +220,38 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should store one copy when the same file is stored by several requests at once")
+    void shouldStoreOneCopy_whenTheSameFileIsStoredConcurrently() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Path upload = tempDir.resolve("upload.tmp");
+        byte[] content = new byte[8 * 1024 * 1024];
+        new java.util.Random(7).nextBytes(content);
+        Files.write(upload, content);
+        int requests = 8;
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(requests);
+        try {
+            java.util.List<java.util.concurrent.Future<String>> stored = new java.util.ArrayList<>();
+            for (int i = 0; i < requests; i++) {
+                stored.add(pool.submit(() -> {
+                    start.await();
+                    return DocumentUploadServlet.storeWithoutOverwriting(upload, "PA1234.001", documentDir.toFile());
+                }));
+            }
+            start.countDown();
+            for (java.util.concurrent.Future<String> name : stored) {
+                assertThat(name.get(60, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo("PA1234.001");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        try (var files = Files.list(documentDir)) {
+            assertThat(files.map(path -> path.getFileName().toString())).containsExactly("PA1234.001");
+        }
+        assertThat(Files.mismatch(upload, documentDir.resolve("PA1234.001"))).isEqualTo(-1L);
+    }
+
+    @Test
     @DisplayName("should keep a numbered name within the stored RA file name width")
     void shouldKeepNumberedName_withinTheStoredFileNameWidth() {
         String longName = "P" + "x".repeat(29);
