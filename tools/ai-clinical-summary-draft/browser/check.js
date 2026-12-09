@@ -26,6 +26,7 @@ function copy(relative) {
 }
 for (const file of ['WEB-INF/jsp/documentManager/aiChartUpdates.jsp', 'WEB-INF/jspf/bootstrap-css.jspf',
   'WEB-INF/carlos-tag.tld', 'css/ai-chart-updates.css', 'share/css/global.css', 'js/ai-chart-updates.js', 'js/ai-chart-updates-matching.js', 'js/ai-chart-updates-evidence.js', 'js/ai-chart-updates-navigation.js', 'js/ai-chart-updates-modal.js', 'WEB-INF/jspf/chart-update-workflow-dialog.jspf', 'css/ai-chart-updates-navigation.css', 'WEB-INF/jspf/chart-update-error-dialog.jspf', 'library/bootstrap/5.3.8/css/bootstrap.min.css']) copy(file);
+// nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- the template is a fixed test page; `path` and `webroot` only place the file in this run's scratch folder and are not part of what is written
 fs.writeFileSync(path.join(webroot, 'fixture-picker.jsp'), `<%@ page contentType="text/html; charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %><%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
@@ -39,6 +40,7 @@ fs.writeFileSync(path.join(webroot, 'fixture-picker.jsp'), `<%@ page contentType
 <%@ include file="/WEB-INF/jspf/chart-update-workflow-dialog.jspf" %>
 <script src="/carlos/js/ai-chart-updates-navigation.js"></script>
 <script src="/carlos/js/ai-chart-updates-modal.js"></script></body></html>`);
+// nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- the template is a fixed test page; `path` and `webroot` only place the file in this run's scratch folder and are not part of what is written
 fs.writeFileSync(path.join(webroot, 'fixture-echart.jsp'), `<%@ page contentType="text/html; charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %><%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/><!doctype html><html><head><title>Synthetic eChart</title>
@@ -118,6 +120,7 @@ async function run() {
     assert.match(page.url(), /\/AiChartUpdates\?documentId=42$/, 'Generation must redirect to a refresh-safe GET');
   };
   // Every card, shown or not: one suggestion is on screen at a time.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- `kind` is one of the fixed card titles this file passes (e.g. 'Chart entry'), never input; the pattern only makes the title match whole
   const card = (page, kind) => page.locator('article.proposal').filter({ has: page.locator('h3', { hasText: new RegExp(`^${kind}$`) }) });
   // Opens a card from the progress strip, as a clinician would, before it is used.
   const go = async (page, target) => {

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.clinical.summary;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -45,6 +46,8 @@ public final class ChartUpdateSuggestions {
 
     public record Suggestion(ChartUpdateReview.Draft draft, String dateBasis, String anchor) implements Serializable { }
 
+    // FindSecBugs IMPROPER_UNICODE: lower-casing (Locale.ROOT) of the evidence only to look for keywords that pick a suggested section and date; not a security or authorization decision.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Locale.ROOT lower-casing of quoted evidence to look for keywords that pick a suggested chart section and date; the clinician reviews and edits every suggestion before anything is saved, and it is not a security or authorization decision")
     public static Suggestion suggest(ChartUpdateProposals.Proposal proposal, String documentDate, String assignee) {
         String evidence = proposal.evidence();
         String lower = evidence.toLowerCase(Locale.ROOT);
