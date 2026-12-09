@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "31dc748ed9ec26cdf30348686cf2e244d0564d6a059dd3794a003006a6a74e13"
+      "physicalContractSha256": "32f7eb234a44df8ec57cc60b8cf6304c0f6239a1ad34034d50a91f16749b5cd6"
     },
     "bc": {
-      "physicalContractSha256": "7409d72405634b43c87dc9152c686eff8188351f6e23d15758822119dc1992ba"
+      "physicalContractSha256": "4c0bd48b0c30ec67cd54e09d0c50ef1bd4418debbd998439dcd9c32d6e44e2eb"
     }
   },
   "tables": {
@@ -94,6 +94,7 @@
     "appointmentArchive": "MAPPED_SOURCE",
     "appointmentType": "REFERENCE",
     "appointment_status": "MAPPED_SOURCE",
+    "appointment_reminder": "OPERATIONAL",
     "batchEligibility": "REFERENCE",
     "batch_billing": "OPERATIONAL",
     "bcpEligibleCodes": "OPERATIONAL",
@@ -179,6 +180,8 @@
     "clinic": "REFERENCE",
     "clinic_location": "REFERENCE",
     "clinic_nbr": "REFERENCE",
+    "cms_context_log": "OPERATIONAL",
+    "cms_context_session": "OPERATIONAL",
     "config_Immunization": "REFERENCE",
     "consentType": "REFERENCE",
     "consultResponseDoc": "DOCUMENT",
@@ -228,6 +231,10 @@
     "demographicstudy": "LISTED",
     "desannualreviewplan": "DOCUMENT",
     "desaprisk": "DOCUMENT",
+    "dhdr_config": "OPERATIONAL",
+    "dhdr_consent_override": "OPERATIONAL",
+    "dhdr_transaction_log": "OPERATIONAL",
+    "dhdr_viewlet_attempt": "OPERATIONAL",
     "diagnosticcode": "REFERENCE",
     "diseases": "LISTED",
     "document": "MAPPED_SOURCE",
@@ -1236,6 +1243,7 @@
     "ProviderPreferenceAppointmentScreenQuickLink": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
     "admission": "Exported as a CARLOS data-summary Report (program admission) for each admission row with a stored clinical remainder (admission_notes, discharge_notes or radioDischargeReason, the clinicalRemainders): every column of that row is rendered with its exact value. A row without one is program-membership metadata and is not exported. Program membership still gates access in the application (CdsExportNoteAccessDao, SecurityInfoManager), which reads the table directly and independently of this ruling.",
     "appointmentType": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
+    "appointment_reminder": "Appointment reminder choices: one row per booking and channel with the staff's Email Reminder choice, the lease a running reminder job holds, and the delivery history (which patient and start a reminder was sent for, the last status and attempt, the email log or SMS transaction it produced). Delivery workflow state, not clinical content: the booking itself is exported through appointment, and the sent message, which also records that a reminder went to the patient for the visit, through emailLog.",
     "batch_billing": "Financial claim/insurance/billing data are outside patient XML under guide 18.1.4.2; no clinical diagnosis is inferred from a billing code.",
     "bcpEligibleCodes": "Financial claim/insurance/billing data are outside patient XML under guide 18.1.4.2; no clinical diagnosis is inferred from a billing code.",
     "bed": "Provider/system configuration, access/resource scheduling, secret or concurrency metadata; not a patient clinical occurrence.",

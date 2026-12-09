@@ -100,7 +100,7 @@
       "check": "appointment-email-option",
       "finding": 329,
       "step": "requested reminder has an implemented and visible persisted outcome",
-      "disposition": "Source fix for #5887 removes the option until appointment reminder delivery is implemented. The updated installed check exercises Add and Edit with the legacy setting enabled and verifies the appointment writes. A fresh installed PASS is still required."
+      "disposition": "Source fix for #5887 (#6160) implements appointment reminder delivery, so the Email Reminder box is offered again when emailApptReminder is on and its choice is stored per appointment. The updated installed check exercises Add and Edit with the setting enabled: the unticked and ticked posts, the stored choice and status line on Edit, a repeated Save and the withdrawal. A fresh installed PASS is still required."
     },
     {
       "check": "echart-forms-list-paging",

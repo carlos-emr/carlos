@@ -646,6 +646,20 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     }
 
     @Override
+    public boolean isLastNameStartingWith(Integer demographicNo, String lastNameStart) {
+        if (demographicNo == null || lastNameStart == null) {
+            return false;
+        }
+        // The same comparison as searchDemographicByNameAndStatus: the database's LIKE and collation.
+        Long matches = entityManager().createQuery("select count(d) from Demographic d"
+                        + " where d.demographicNo = :demographicNo and d.lastName like :lastName", Long.class)
+                .setParameter("demographicNo", demographicNo)
+                .setParameter("lastName", lastNameStart.trim() + "%")
+                .getSingleResult();
+        return matches != null && matches > 0;
+    }
+
+    @Override
     public List<Demographic> searchDemographicByNameAndNotStatus(String searchStr, List<String> statuses, int limit,
                                                                  int offset, String providerNo, boolean outOfDomain) {
         return searchDemographicByNameAndStatus(searchStr, statuses, limit, offset, null, providerNo, outOfDomain,

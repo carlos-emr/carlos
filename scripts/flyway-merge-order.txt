@@ -143,6 +143,8 @@ common/V1.0.59.59__widen_medication_favorites.sql forward-merge
 common/V1.0.59.60__widen_bpmh_note.sql forward-merge
 common/V1.0.59.61__widen_prescription_method.sql forward-merge
 common/V1.0.59.62__queue_lab_measurement_filing.sql forward-merge
-common/V1.0.84__mycarlos_accepted_device_approval.sql
-common/V1.0.85__mycarlos_sender_outbox.sql
-common/V1.0.86__mycarlos_device_approval_code.sql
+on/V1.0.84__dhdr_integration.sql
+common/V1.0.85__mycarlos_accepted_device_approval.sql
+common/V1.0.86__mycarlos_sender_outbox.sql
+common/V1.0.87__mycarlos_device_approval_code.sql
+common/V1.0.88__appointment_reminder.sql
