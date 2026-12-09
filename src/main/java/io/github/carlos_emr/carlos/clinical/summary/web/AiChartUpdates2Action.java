@@ -308,10 +308,11 @@ public final class AiChartUpdates2Action extends ActionSupport {
         return WebUtils.getSessionMutex(session);
     }
 
-    // The value written is a map of booleans and the exception messages ChartUpdateContext raises, which are fixed sentences
-    // (no document, chart or request text), serialized by Jackson into a JSON string. The response is application/json with
-    // nosniff, so a browser never parses it as HTML.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "JSON from Jackson over booleans and fixed sentences; served as application/json with nosniff, never as HTML")
+    // The value written is a map of two booleans and the message of the IllegalStateException load() raised: the sentences
+    // ChartUpdateContext throws are fixed (no document, chart or request text), but the catch takes any IllegalStateException,
+    // so the safety here does not rest on that. Jackson escapes the text into a JSON string and the response is
+    // application/json with nosniff, so a browser never parses it as HTML whatever the message holds.
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "JSON string written by Jackson (escaped) and served as application/json with nosniff, never as HTML; the message is the text of an IllegalStateException from load()")
     private static void writeAvailability(HttpServletResponse response, Map<String, Object> availability) throws IOException {
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
