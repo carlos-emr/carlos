@@ -144,12 +144,13 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.89`
-(`common/V1.0.88` and `common/V1.0.89`, the AI summary's receipts and reading aid approvals, above
-`on/V1.0.84`). Open pull requests hold provisional numbers from `V1.0.85` to `V1.0.92` (#5292, #5410
-and #6160, the AI summary's saved summaries, #6427 and #6430); when two of them hold the same number,
-the one that merges second renumbers above the highest version on this line. The next free number for
-ANY location — shared or province — is `V1.0.93`. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
+`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.90`
+(`common/V1.0.88` to `common/V1.0.90`, the AI summary's receipts, reading aid approvals and saved
+summaries, above `on/V1.0.84`). Open pull requests hold provisional numbers from `V1.0.85` to `V1.0.92`
+(#5292, #5410 and #6160, #6427 and #6430); when two migrations hold the same number, the one that merges
+second renumbers above develop's highest at that moment. The next free number for ANY location — shared
+or province — is `V1.0.93`.
+Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
 this line reached `V1.0.78`; they must be renumbered above the high-water mark when they merge.
 
 `release/2026.08` and this line allocated versions independently. The 2026.08.0-alpha19 forward merge
@@ -183,8 +184,8 @@ renumbered or not merged. Apply the present migrations in version order;
 do not enable `outOfOrder` to fill gaps. The version line is global:
 the shared `common/` line is in EVERY database's path, and on an **already-migrated database**
 Flyway (no `outOfOrder`) never applies a new migration numbered below the highest it has already
-run — `V1.0.82` on BC and `V1.0.84` on Ontario before the AI summary's `common/V1.0.88` and
-`V1.0.89`, and `V1.0.89` on both once a database has run them. A hypothetical new `bc/V1.0.11` would
+run — `V1.0.82` on BC and `V1.0.84` on Ontario before the AI summary's `common/V1.0.88` to
+`V1.0.90`, and `V1.0.90` on both once a database has run them. A hypothetical new `bc/V1.0.11` would
 apply fine on a fresh install (version order places it before `common/V1.0.81`) but would silently
 never run on existing BC databases and would fail `flyway validate` there — so never number a new
 migration at or below the global high-water mark, even if that number was only ever used under the

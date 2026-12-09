@@ -316,6 +316,45 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void shouldWithdrawTheFormerPatientsSavedSummaries_whenADocumentMovesInTheSameTransaction(String route) {
+        prepareMetadata();
+        var saved = Mockito.mock(io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService.class);
+        registerMock(io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService.class, saved);
+        request.setParameter("demog", "20");
+        boolean reachedChartNote = moveReachesChartNote(route);
+        var order = Mockito.inOrder(ctlDocumentDao, saved);
+        order.verify(ctlDocumentDao).remove(any(CtlDocumentPK.class));
+        order.verify(saved).withdrawDocumentIfEnabled(42, 10,
+                io.github.carlos_emr.carlos.clinical.summary.SavedSummaryWithdrawalListener.Reason.DOCUMENT_MOVED);
+        // The move goes on to its chart note after the withdrawal. (That note needs a web application context this unit
+        // test does not build, so the transaction ends there; the commit itself is covered by the other metadata tests.)
+        assertThat(reachedChartNote).isTrue();
+    }
+
+    /** Runs the metadata route and tells whether the move got as far as writing its chart note. */
+    private boolean moveReachesChartNote(String route) {
+        try (MockedStatic<EDocUtil> edoc = mockStatic(EDocUtil.class)) {
+            if ("ajax".equals(route)) action.documentUpdateAjax();
+            else action.documentUpdate();
+            return Mockito.mockingDetails(EDocUtil.class).getInvocations().stream()
+                    .anyMatch(call -> "getDmsDateTimeAsDate".equals(call.getMethod().getName()));
+        }
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void shouldRollTheMoveBack_whenTheSavedSummaryWithdrawalFails(String route) {
+        prepareMetadata();
+        var saved = Mockito.mock(io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService.class);
+        when(saved.withdrawDocumentIfEnabled(anyInt(), anyInt(), any())).thenThrow(new IllegalStateException("FAKE table missing"));
+        registerMock(io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService.class, saved);
+        request.setParameter("demog", "20");
+        assertThat(moveReachesChartNote(route)).isFalse();
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(metadataTransactions.commits).isZero();
+        assertThat(metadataTransactions.rollbacks).isEqualTo(1);
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
     void routingFailureRollsBackAndUnknownCommitNeverClaimsUnaccepted(String route) throws Exception {
         prepareMetadata(); request.setParameter("flagproviders", "999998");
         doThrow(new IllegalStateException("routing failed")).when(providerInboxRoutingDao).addToProviderInboxStrict("999998", 42, "DOC");

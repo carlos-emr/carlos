@@ -40,7 +40,15 @@ import static io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryAgentP
 /** Reusable host boundary for a draft summary of one caller-authorized text extract. */
 public final class DocumentSummaryService {
     public static final String ENABLED_PROPERTY = "clinical.ai_document_summary.enabled";
-    private static final Semaphore CAPACITY = new Semaphore(1);
+    /**
+     * Document summaries in progress, per lane. The model itself is shared through {@link SummaryLaneGate}, one call at a
+     * time with clinicians first, so a second clinician's request waits its turn there instead of being refused here. This
+     * limit only bounds the request threads and document text held at once. Prepared (background) work has its own single
+     * slot, so it can never take a clinician's.
+     */
+    static final int INTERACTIVE_GENERATIONS = 4;
+    private static final Semaphore INTERACTIVE_CAPACITY = new Semaphore(INTERACTIVE_GENERATIONS);
+    private static final Semaphore BACKGROUND_CAPACITY = new Semaphore(1);
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
     /**
      * Words that assert an action status. A point may use one only when one of its own excerpts uses a
@@ -131,6 +139,19 @@ public final class DocumentSummaryService {
         this.requirePrescreen = requirePrescreen;
     }
 
+    /**
+     * The saved-summary key for a summary this service would make of the document now: built from this service's own
+     * agent, so a saved row always names the model that actually writes the summaries.
+     *
+     * @param originalSha256 SHA-256 of the document's original bytes, read before summarizing
+     * @param patientNoticeLanguage the patient's notice language ({@link DocumentSummaryKey#of})
+     * @return empty when the agent cannot name its model; such a summary is shown but not saved
+     */
+    public java.util.Optional<DocumentSummaryKey> savedSummaryKey(int documentNo, String originalSha256,
+            String patientNoticeLanguage) throws IOException {
+        return DocumentSummaryKey.of(documentNo, originalSha256, agent, patientNoticeLanguage);
+    }
+
     // Fixed, document-free texts shown to the clinician when the pre-screen is required and not proven (never "agent unavailable").
     static final String NO_PRESCREEN = "No summary was made: this AI setup cannot run the safety check that screens a document for "
             + "instructions to the AI before it is summarised. Ask your administrator. The document is unchanged.";
@@ -171,8 +192,11 @@ public final class DocumentSummaryService {
                     + "to use the gateway, or require_prescreen=false to run without the proof.");
             throw new ClinicalSummaryGenerationException(NO_PRESCREEN);
         }
-        if (!CAPACITY.tryAcquire()) {
-            throw new ClinicalSummaryGenerationException("A document summary is already being generated. Try again when it finishes.");
+        Semaphore capacity = SummaryLaneGate.currentLane() == SummaryLaneGate.Lane.BACKGROUND
+                ? BACKGROUND_CAPACITY : INTERACTIVE_CAPACITY;
+        if (!capacity.tryAcquire()) {
+            // A second background job finding the background slot taken is "later", not a failure, as at the gate.
+            throw BackgroundServerBusyException.forCurrentLane("Several document summaries are already being generated. Try again when one finishes.");
         }
         try {
             ObjectNode source = JSON.createObjectNode().put("id", "document")
@@ -197,11 +221,13 @@ public final class DocumentSummaryService {
             // that is refused visibly before any model is asked; otherwise a point resting on such text is replaced by one visible notice.
             String instructionOnly = DocumentSummaryInstructionResolver.refusal(text);
             if (instructionOnly != null) throw new ClinicalSummaryGenerationException(instructionOnly);
-            JsonNode answered = DocumentSummaryInstructionResolver.apply(agent.generate(request), text);
+            // The guard's sentences are read once and shared by the notice rule and the steering marker (#6514's C1).
+            List<String> flagged = DocumentSummaryInstructionResolver.flaggedIn(text);
+            JsonNode answered = DocumentSummaryInstructionResolver.apply(agent.generate(request), text, flagged);
             DocumentSummaryRepair.Result repaired = DocumentSummaryRepair.repair(answered, text);
             validate(repaired.output(), text);
             reportRepairs(repaired.repairs());
-            return new DocumentSummary(repaired.output());
+            return new DocumentSummary(repaired.output(), text, flagged);
         } catch (ClinicalSummaryGenerationException expected) {
             throw expected;
         } catch (ClinicalSummaryAgentRefusedException refused) {
@@ -209,17 +235,34 @@ public final class DocumentSummaryService {
             throw new ClinicalSummaryGenerationException(refusalText(refused));
         } catch (ClinicalSummaryOutputLimitException truncated) {
             throw new ClinicalSummaryGenerationException("The model could not finish this document within its output limit. No partial summary was generated.");
+        } catch (SummaryLaneGate.ModelServerBusyException busy) {
+            // Before the generic IOException: other clinicians' requests held the model for the whole wait.
+            throw BackgroundServerBusyException.forCurrentLane(busy.getMessage());
+        } catch (SummaryLaneGate.ModelCallCancelledException cancelled) {
+            // Before the generic IOException: a background call gave way to a clinician; the worker retries it later.
+            throw new BackgroundCallCancelledException();
         } catch (SocketTimeoutException timeout) {
-            throw new ClinicalSummaryGenerationException("Document summarization timed out. The original document is unchanged.");
+            String message = "Document summarization timed out. The original document is unchanged.";
+            // In the background lane a CONNECT timeout is "later": the worker backs off instead of failing the day's list.
+            // A read timeout is a failure: the agent was reached and was still generating (review of #6506).
+            if (BackgroundAgentUnavailableException.isTransport(timeout)) {
+                throw BackgroundAgentUnavailableException.forCurrentLane(message);
+            }
+            throw new ClinicalSummaryGenerationException(message);
         } catch (IOException unavailable) {
-            throw new ClinicalSummaryGenerationException("The configured agent is unavailable or returned an unreadable response. The original document is unchanged.");
+            String message = "The configured agent is unavailable or returned an unreadable response. The original document is unchanged.";
+            // A refused or reset connection is "later" in the background lane; an answer that came back unreadable is not.
+            if (BackgroundAgentUnavailableException.isTransport(unavailable)) {
+                throw BackgroundAgentUnavailableException.forCurrentLane(message);
+            }
+            throw new ClinicalSummaryGenerationException(message);
         } catch (RuleRefusal refused) {
             throw new ClinicalSummaryGenerationException("The agent response failed validation (rule: " + refused.rule()
                     + "). The original document is unchanged.");
         } catch (RuntimeException invalid) {
             throw new ClinicalSummaryGenerationException("The agent response failed validation. The original document is unchanged.");
         } finally {
-            CAPACITY.release();
+            capacity.release();
         }
     }
 

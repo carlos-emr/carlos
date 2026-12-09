@@ -54,6 +54,9 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
     private transient DocumentSummaryReviewBinding.Draft draft;
     private transient DocumentSummaryReviewBinding.Approval approval;
     private transient boolean closed;
+    // The saved background (SCHEDULED) summary this review's first draft came from, or null when the model wrote it here
+    // (S4). It stays through revisions, since a revised draft still started from it, so the approval row can say so.
+    private transient String preparedFrom;
 
     /** What a serialized review turns into: no fields, so nothing of the document can be written or read back. */
     private static final class Unavailable implements Serializable {
@@ -131,6 +134,34 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
     static DocumentSummaryReviewSession generate(DocumentSummaryReviewBinding.Scope scope,
             DocumentSummaryReviewBinding.Metadata metadata, SourceLoader loader, DocumentSummaryService generator,
             String modelIdentity, LoggedInInfo actor, String noticeLanguage, Clock clock) throws IOException, ClinicalSummaryGenerationException {
+        Objects.requireNonNull(generator);
+        return generate(scope, metadata, loader, (originalSha256, text) -> generator.summarize(text), modelIdentity, actor,
+                noticeLanguage, clock);
+    }
+
+    /**
+     * Makes the draft for the captured source: a model call, or a summary already saved for exactly these bytes (S4).
+     * Whatever it returns goes through the same {@link DocumentSummaryReviewBinding#prepare} source check.
+     */
+    @FunctionalInterface
+    public interface DraftMaker {
+        /**
+         * @param originalSha256 the hash of the exact bytes this review captured (the S2 key's byte identity)
+         * @param text the text extracted from those bytes
+         */
+        DocumentSummary make(String originalSha256, String text) throws ClinicalSummaryGenerationException;
+    }
+
+    /** As above, with the draft made by {@code maker} (patient notice in {@code noticeLanguage}). */
+    public static DocumentSummaryReviewSession generate(DocumentSummaryReviewBinding.Scope scope,
+            DocumentSummaryReviewBinding.Metadata metadata, SourceLoader loader, DraftMaker maker,
+            String modelIdentity, LoggedInInfo actor, String noticeLanguage) throws IOException, ClinicalSummaryGenerationException {
+        return generate(scope, metadata, loader, maker, modelIdentity, actor, noticeLanguage, Clock.systemUTC());
+    }
+
+    static DocumentSummaryReviewSession generate(DocumentSummaryReviewBinding.Scope scope,
+            DocumentSummaryReviewBinding.Metadata metadata, SourceLoader loader, DraftMaker generator,
+            String modelIdentity, LoggedInInfo actor, String noticeLanguage, Clock clock) throws IOException, ClinicalSummaryGenerationException {
         requireActor(actor);
         String provider = actor.getLoggedInProvider().getProviderNo();
         int securityId = actor.getLoggedInSecurity().getSecurityNo();
@@ -152,7 +183,7 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
             var binding = new DocumentSummaryReviewBinding(clock);
             String text = capture.source().extraction().text();
             if (text.isBlank()) throw new IllegalStateException("Readable source text is required for review.");
-            var summary = generator.summarize(text);
+            var summary = generator.make(capture.source().originalSha256(), text);
             var draft = binding.prepare(capture.source(), summary, modelIdentity, noticeLanguage);
             var review = new DocumentSummaryReviewSession(scope, provider, securityId, capture, draft, binding, clock);
             synchronized (LOCK) { ACTIVE.add(review); }
@@ -238,6 +269,29 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
             var recorded = binding.approve(draft, displayedDraftId, currentSource, actor, affirmativeReview);
             // A duplicate form submission keeps the original server-recorded review time.
             if (approval == null) approval = recorded;
+        }
+    }
+
+    /**
+     * Records that this review's first draft is the saved background summary {@code savedSummaryId} rather than one the
+     * model wrote for this request (S4). Set once, by the route that opened it, before the review is installed.
+     *
+     * @throws IllegalStateException when a different saved summary was already recorded
+     */
+    public void markPrepared(String savedSummaryId) {
+        java.util.Objects.requireNonNull(savedSummaryId);
+        synchronized (LOCK) {
+            if (preparedFrom != null && !preparedFrom.equals(savedSummaryId)) {
+                throw new IllegalStateException("This review already came from another prepared summary.");
+            }
+            preparedFrom = savedSummaryId;
+        }
+    }
+
+    /** The saved background summary the first draft came from, if any; kept through revisions. */
+    public java.util.Optional<String> preparedFrom() {
+        synchronized (LOCK) {
+            return java.util.Optional.ofNullable(preparedFrom);
         }
     }
 

@@ -424,6 +424,11 @@ public class ManageDocument2Action extends ActionSupport {
                 ctlDocumentDao.persist(replacement);
             }
             ctlDocumentDao.remove(primary.getId());
+            // A summary saved for the former patient must not follow the document (S2). Same transaction: if the
+            // withdrawal fails, the move rolls back with it.
+            SpringUtils.getBean(io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService.class)
+                    .withdrawDocumentIfEnabled(Integer.parseInt(sourceId), primary.getId().getModuleId(),
+                            io.github.carlos_emr.carlos.clinical.summary.SavedSummaryWithdrawalListener.Reason.DOCUMENT_MOVED);
             saveDocNote(request, document.getDocdesc(), patient, sourceId);
         }
     }

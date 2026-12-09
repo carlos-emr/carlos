@@ -268,6 +268,18 @@
     boolean aiDocumentSummaryEnabled = "true".equals(CarlosProperties.getInstance()
         .getProperty("clinical.ai_document_summary.enabled", "false"))
         && "true".equals(CarlosProperties.getInstance().getProperty("clinical.ai_summary_generation.enabled", "false"));
+    // Background summaries (S4): null unless they are on and this document is in today's list. The resolver never
+    // throws; an unfiled document (module id not a positive patient number) gets no label.
+    io.github.carlos_emr.carlos.clinical.summary.ScheduledSummaryStatusResolver.DocumentLabel aiScheduledLabel = null;
+    if (aiDocumentSummaryEnabled && "demographic".equals(curdoc.getModule())
+            && demographicID != null && demographicID.matches("[1-9][0-9]{0,9}")) {
+        try {
+            aiScheduledLabel = SpringUtils.getBean(io.github.carlos_emr.carlos.clinical.summary.ScheduledSummaryStatusResolver.class)
+                    .forDocument(loggedInInfo, Integer.parseInt(docId), Integer.parseInt(demographicID)).orElse(null);
+        } catch (RuntimeException noLabel) {
+            aiScheduledLabel = null;
+        }
+    }
 
     Set<Integer> docFiledQueues = new HashSet<>();
 
@@ -496,6 +508,19 @@
         <%if (aiDocumentSummaryEnabled) {%>
         <input type="button" class="btn btn-outline-secondary btn-sm" id="summarizeBtn_<carlos:encode value='<%= docId %>' context="htmlAttribute"/>" value="<fmt:message key="documentSummary.summarize"/>"
                onClick="popup(760,960,'${pageContext.servletContext.contextPath}/documentManager/AiDocumentSummary?documentId=<carlos:encode value='<%= docId %>' context="uriComponent"/>','document summary')">
+        <%
+            // Background summaries (S4): a state label only, never summary text. A prepared summary opens on the
+            // reviewed route's GET view, which keeps its unreviewed-draft warning first; never on the plain route.
+            if (aiScheduledLabel != null) {
+                // The label's message key reaches fmt:message through EL, not raw scriptlet output.
+                pageContext.setAttribute("aiScheduledLabelKey", aiScheduledLabel.messageKey());
+        %>
+        <span class="small text-body-secondary ms-1" id="aiScheduledLabel_<carlos:encode value='<%= docId %>' context="htmlAttribute"/>" role="status"><fmt:message key="${aiScheduledLabelKey}"/><%
+            if (aiScheduledLabel.reviewLink()) {
+        %> <a href="#" onClick="popup(760,960,'${pageContext.servletContext.contextPath}/documentManager/ReviewAiDocumentSummary?documentId=<carlos:encode value='<%= docId %>' context="uriComponent"/>','document summary review'); return false;"><fmt:message key="documentSummary.scheduled.openForReview"/></a><%
+            }
+        %></span>
+        <%  } %>
         <%}%>
         <%if (faxEnabled) {%>
         <input type="button" class="btn btn-outline-secondary btn-sm" id="faxBtn_<%=docId%>"

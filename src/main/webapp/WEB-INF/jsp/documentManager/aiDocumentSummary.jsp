@@ -43,12 +43,23 @@
     </section>
     <p><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/ManageDocument?method=display&amp;doc_no=${carlos:forHtmlAttribute(documentSummaryId)}"><fmt:message key="documentSummary.review.openOriginal"/></a></p>
 </c:if>
-<p class="alert alert-info"><carlos:encode value="${documentSummaryExtraction}"/></p>
+<c:if test="${not empty documentSummaryExtraction}"><p class="alert alert-info"><carlos:encode value="${documentSummaryExtraction}"/></p></c:if>
 <c:if test="${not empty documentSummaryError}">
     <p class="alert alert-danger" role="alert"><carlos:encode value="${documentSummaryError}"/></p>
 </c:if>
+<c:if test="${documentSummaryOptedOut}">
+    <p class="alert alert-secondary" role="status"><fmt:message key="documentSummary.optedOut"/></p>
+</c:if>
+<%-- Background summaries (S4): a state line only, no summary text until the clinician presses the button below. --%>
+<c:if test="${documentSummaryPrepared and not documentSummaryGenerated}">
+    <p class="alert alert-info" role="status"><fmt:message key="documentSummary.scheduled.preparedReady"/></p>
+</c:if>
 <c:choose>
     <c:when test="${documentSummaryGenerated}">
+        <%-- A summary reused from an earlier save says so and when; it is still an unverified draft. --%>
+        <c:if test="${not empty documentSummarySavedAt}">
+            <p role="status"><fmt:message key="documentSummary.saved"><fmt:param><carlos:encode value="${documentSummarySavedAt}"/></fmt:param></fmt:message></p>
+        </c:if>
         <c:if test="${documentSummaryReviewWorkflow}">
             <p><fmt:message key="documentSummary.review.generatedAt"><fmt:param><carlos:encode value="${documentSummaryGeneratedAt}"/></fmt:param></fmt:message></p>
             <c:if test="${not empty documentSummaryRevisedAt}">
@@ -67,8 +78,11 @@
             <c:if test="${documentSummaryLeftOut gt 0}">
                 <p class="alert alert-warning" role="status"><fmt:message key="documentSummary.leftOut"><fmt:param value="${documentSummaryLeftOut}"/></fmt:message></p>
             </c:if>
-            <c:forEach items="${documentSummaryPoints}" var="point">
+            <c:forEach items="${documentSummaryPoints}" var="point" varStatus="shown">
                 <article class="card mb-3"><div class="card-body">
+                    <%-- A point that repeats what instruction-like text in the document asked the AI to say: marked, never
+                         refused (DocumentSummarySteeringResolver). The host sets the index set; a model cannot. --%>
+                    <c:if test="${documentSummarySteeringMatches != null && documentSummarySteeringMatches.contains(shown.index)}"><span class="badge text-bg-danger mb-2 me-1"><fmt:message key="documentSummary.steeringMatch"/></span></c:if>
                     <%-- A point the model wrote that its own quote did not support, shown as the document's words: the flag is set
                          by the host only (a model cannot set it), never read from the point's wording. --%>
                     <c:if test="${point.repaired}"><span class="badge text-bg-warning mb-2"><fmt:message key="documentSummary.quotedPoint"/></span></c:if>

@@ -176,6 +176,16 @@ class AiReviewedDocumentSummaryActionUnitTest {
         verify(request).setAttribute(eq("documentSummaryError"), contains("Original-only delivery remains available"));
         verify(request).setAttribute("documentSummaryError", message(AiReviewedDocumentSummary2Action.REVIEW_UNAVAILABLE_KEY));
     }
+    @Test void shouldShowTheOptOutWording_notUnavailable_whenThePatientOptedOut() throws Exception {
+        when(context.load(any(LoggedInInfo.class), eq(11))).thenThrow(new SavedDocumentSummaryService.SummariesRefusedException());
+        when(request.getMethod()).thenReturn("POST");
+        assertThat(action.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(request).setAttribute("documentSummaryOptedOut", true);
+        verify(request).setAttribute("documentSummaryAllowed", false);
+        verify(request, never()).setAttribute(eq("documentSummaryError"), any());
+        verifyNoInteractions(generator);
+        assertThat(current()).isNull();
+    }
     @Test void staleGenerationFailureDoesNotRemoveNewerSessionsDraft() throws Exception {
         final DocumentSummaryReviewSession[] winner = new DocumentSummaryReviewSession[1];
         var winnerGenerator = mock(DocumentSummaryService.class);
@@ -359,6 +369,7 @@ class AiReviewedDocumentSummaryActionUnitTest {
     @Test void everyAuditRowNamesTheDocumentAndThePatientWithoutSummaryText() throws Exception {
         var review = generate();
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewSummarize", AUDIT, "11", 7, "documentId=11"));
         approve(review);
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewApproved", AUDIT, "11", 7, "documentId=11"));
         correction(review, "FAKE blood work document.", "Blood work was planned.");
@@ -634,4 +645,105 @@ class AiReviewedDocumentSummaryActionUnitTest {
         assertThat(review.view(actor, SCOPE, source()).approved()).isFalse();
     }
 
+    // S4: a summary prepared in the background opens here, for exactly the captured bytes, without a model call.
+    private static final String PREPARED_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    private static final DocumentSummaryKey PREPARED_KEY = new DocumentSummaryKey(11, "a".repeat(64),
+            "single-document-summary/1", "b".repeat(64), "ollama/fake@sha256:01", "en");
+    private final SavedDocumentSummaryService saved = mock(SavedDocumentSummaryService.class);
+    private final ScheduledSummaryStatusResolver preparation = mock(ScheduledSummaryStatusResolver.class);
+
+    private AiReviewedDocumentSummary2Action preparedAction(boolean savedOn) throws Exception {
+        when(generator.savedSummaryKey(eq(11), anyString(), eq("en"))).thenReturn(java.util.Optional.of(PREPARED_KEY));
+        return new AiReviewedDocumentSummary2Action(context, generator, "FAKE-model@r1", saved, preparation, () -> savedOn);
+    }
+
+    private static SavedDocumentSummary preparedRow() {
+        return new SavedDocumentSummary(PREPARED_ID, PREPARED_KEY, 7, Origin.SCHEDULED, null,
+                new DraftPayload("{\"overview\":\"FAKE prepared overview.\",\"points\":[{\"text\":\"Repeat blood work was planned.\","
+                        + "\"evidence\":[\"Repeat blood work was planned.\"]}]}"),
+                java.util.Optional.empty(), null, null, TraceCounts.NONE, java.time.Instant.parse("2026-12-03T12:00:00Z"), 0);
+    }
+
+    @Test void shouldOpenThePreparedDraftWithoutAModelCall_whenAScheduledSummaryMatchesTheCapturedBytes() throws Exception {
+        action = preparedAction(true);
+        when(saved.findCurrent(actor, PREPARED_KEY, java.util.EnumSet.of(Origin.SCHEDULED))).thenReturn(java.util.Optional.of(preparedRow()));
+        var review = generate();
+        assertThat(review.view(actor, SCOPE, source()).summary().overview()).isEqualTo("FAKE prepared overview.");
+        assertThat(review.view(actor, SCOPE, source()).approved()).isFalse();
+        verify(generator, never()).summarize(anyString());
+        // The key is built from the hash of exactly the bytes this review captured.
+        verify(generator).savedSummaryKey(11, source().originalSha256(), "en");
+        audit.verify(() -> LogAction.addLogSynchronous(eq(actor), eq("DocumentSummary.reviewOpenPrepared"), eq(AUDIT), eq("11"),
+                eq(7), eq("documentId=11;savedSummary=" + PREPARED_ID + ";origin=SCHEDULED")));
+        // Nothing went to a model, so the trail has the admitted request and the reuse, and no model-call row.
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewSummarize"), anyString(), anyString(),
+                nullable(Integer.class), anyString()), never());
+    }
+
+    @Test void shouldNameTheScheduledDraftOnTheApprovalRow_whenTheReviewStartedFromAPreparedSummary() throws Exception {
+        action = preparedAction(true);
+        when(saved.findCurrent(actor, PREPARED_KEY, java.util.EnumSet.of(Origin.SCHEDULED))).thenReturn(java.util.Optional.of(preparedRow()));
+        var review = generate();
+        assertThat(review.preparedFrom()).contains(PREPARED_ID);
+        approve(review);
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewApproved", AUDIT, "11", 7,
+                "documentId=11;savedSummary=" + PREPARED_ID + ";origin=SCHEDULED"));
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewApproved", AUDIT, "11", 7, "documentId=11"), never());
+    }
+
+    @Test void shouldSummariseNow_whenNoPreparedSummaryMatches() throws Exception {
+        action = preparedAction(true);
+        when(saved.findCurrent(any(), any(), any())).thenReturn(java.util.Optional.empty());
+        var review = generate();
+        assertThat(review.view(actor, SCOPE, source()).summary().overview()).isEqualTo("FAKE document.");
+        verify(generator).summarize(TEXT);
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewOpenPrepared"), any(), any(), anyInt(), any()), never());
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewSummarize", AUDIT, "11", 7, "documentId=11"), times(1));
+        assertThat(review.preparedFrom()).isEmpty();
+    }
+
+    @Test void shouldNotLookForAPreparedSummary_whenSavedSummariesAreOff() throws Exception {
+        action = preparedAction(false);
+        generate();
+        verifyNoInteractions(saved);
+        verify(generator).summarize(TEXT);
+    }
+
+    @Test void shouldSummariseNow_whenThePreparedLookupFails() throws Exception {
+        action = preparedAction(true);
+        when(saved.findCurrent(any(), any(), any())).thenThrow(new IllegalStateException("FAKE database outage"));
+        var review = generate();
+        assertThat(review).isNotNull();
+        verify(generator).summarize(TEXT);
+    }
+
+    @Test void shouldStopWithoutAModelCall_whenThePreparedLookupIsDenied() throws Exception {
+        action = preparedAction(true);
+        when(saved.findCurrent(any(), any(), any())).thenThrow(new SecurityException("missing required sec object (_edoc)"));
+        when(request.getMethod()).thenReturn("POST");
+        assertThatThrownBy(() -> action.generate()).isInstanceOf(SecurityException.class);
+        verify(generator, never()).summarize(anyString());
+        assertThat(current()).isNull();
+    }
+
+    @Test void shouldSayAPreparedSummaryIsReady_onlyOnTheGetViewOfAPreparedDocument() throws Exception {
+        action = preparedAction(true);
+        when(preparation.forDocument(actor, 11, 7)).thenReturn(java.util.Optional.of(ScheduledSummaryStatusResolver.DocumentLabel.PREPARED));
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(request).setAttribute("documentSummaryPrepared", true);
+        when(preparation.forDocument(actor, 11, 7)).thenReturn(java.util.Optional.of(ScheduledSummaryStatusResolver.DocumentLabel.WAITING));
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(request).setAttribute("documentSummaryPrepared", false);
+        verifyNoInteractions(saved);
+        verify(generator, never()).summarize(anyString());
+    }
+
+    @Test void shouldHaveEveryBackgroundLabelMessage_inEnglish() {
+        for (String key : List.of("documentSummary.scheduled.prepared", "documentSummary.scheduled.waiting",
+                "documentSummary.scheduled.openForReview", "documentSummary.scheduled.scheduleMarker",
+                "documentSummary.scheduled.scheduleMarkerTitle", "documentSummary.scheduled.preparedReady")) {
+            assertThat(message(key)).isNotBlank();
+        }
+    }
 }

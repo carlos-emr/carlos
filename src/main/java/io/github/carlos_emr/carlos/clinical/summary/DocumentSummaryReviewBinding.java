@@ -285,7 +285,7 @@ public final class DocumentSummaryReviewBinding {
         if (summary.leftOut() > 0) value.put("leftOut", summary.leftOut());
         DocumentSummaryService.validate(value, source.extraction.text());
         Instant generatedAt = now();
-        return new Draft(source, new DocumentSummary(value), modelIdentity, language, generatedAt, null);
+        return new Draft(source, new DocumentSummary(value, source.extraction.text()), modelIdentity, language, generatedAt, null);
     }
 
     /**
@@ -321,7 +321,8 @@ public final class DocumentSummaryReviewBinding {
         Instant revisedAt = now();
         if (revisedAt.isBefore(prior.generatedAt)
                 || (prior.revisedAt != null && revisedAt.isBefore(prior.revisedAt))) throw changed();
-        return new Draft(prior.source, new DocumentSummary(value), prior.modelIdentity, prior.language,
+        // The marks are worked out again on the corrected words: a clinician's rewording can add or remove a match.
+        return new Draft(prior.source, new DocumentSummary(value, prior.source.extraction.text()), prior.modelIdentity, prior.language,
                 prior.generatedAt, revisedAt);
     }
 

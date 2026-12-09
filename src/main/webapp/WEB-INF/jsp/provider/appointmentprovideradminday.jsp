@@ -402,6 +402,23 @@
 
     String strDate = year + "-" + month + "-" + day;
     String monthDay = String.format("%02d", month) + "-" + String.format("%02d", day);
+
+    // Background summaries (S4): one lookup per page, from the worker's memory, for the one day it has planned.
+    // Empty unless they are on, the reviewed route is on and this user holds its rights; never the opt-out state
+    // (reception sees this page). aiMarkerDate uses strDate's own unpadded "y-M-d" form, compared per row.
+    java.util.Map<Integer, io.github.carlos_emr.carlos.clinical.summary.ScheduledSummaryStatusResolver.ScheduleMarker> aiMarkers =
+            java.util.Map.of();
+    String aiMarkerDate = "";
+    try {
+        var aiStatus = SpringUtils.getBean(io.github.carlos_emr.carlos.clinical.summary.ScheduledSummaryStatusResolver.class);
+        var aiDay = aiStatus.plannedDay();
+        if (aiDay.isPresent()) {
+            aiMarkers = aiStatus.forSchedule(loggedInInfo1, aiDay.get());
+            aiMarkerDate = aiDay.get().getYear() + "-" + aiDay.get().getMonthValue() + "-" + aiDay.get().getDayOfMonth();
+        }
+    } catch (RuntimeException noMarkers) {
+        aiMarkers = java.util.Map.of();
+    }
     SimpleDateFormat inform = new SimpleDateFormat("yyyy-MM-dd", request.getLocale());
     String formatDate;
     try {
@@ -2466,6 +2483,16 @@
                                                             </jsp:include>
 
                                                         </oscar:oscarPropertiesCheck>
+                                                        <%
+                                                            // Background summaries (S4): counts only, this row's patient, the planned day only.
+                                                            var aiMarker = demographic_no > 0 && strDate.equals(aiMarkerDate)
+                                                                    ? aiMarkers.get(demographic_no) : null;
+                                                            if (aiMarker != null) {
+                                                                // The two counts reach the message through EL, not raw scriptlet output.
+                                                                pageContext.setAttribute("aiMarkerPrepared", aiMarker.prepared());
+                                                                pageContext.setAttribute("aiMarkerWaiting", aiMarker.waiting());
+                                                        %>|<span class="ai-scheduled-marker small" title="<fmt:message key="documentSummary.scheduled.scheduleMarkerTitle"/>"><fmt:message key="documentSummary.scheduled.scheduleMarker"><fmt:param value="${aiMarkerPrepared}"/><fmt:param value="${aiMarkerWaiting}"/></fmt:message></span>
+                                                        <%  } %>
 
                                                         <% }
                                                         } %>
