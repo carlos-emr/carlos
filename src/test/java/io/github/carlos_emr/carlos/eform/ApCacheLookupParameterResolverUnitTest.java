@@ -175,6 +175,31 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
     }
 
     /**
+     * A saved row with no form id gives no form id, so the page refuses the lookup; one with no
+     * patient runs as a lookup for no patient, never for a patient named alongside it in the query.
+     */
+    @Test
+    @DisplayName("should give no form id or patient when the saved row has none")
+    void shouldGiveNoFormOrPatient_whenTheSavedRowHasNone() {
+        EFormDataDao savedForms = createAndRegisterMock(EFormDataDao.class);
+        EFormData noForm = new EFormData();
+        noForm.setDemographicId(101);
+        EFormData noPatient = new EFormData();
+        noPatient.setFormId(12);
+        when(savedForms.find((Object) 345)).thenReturn(noForm);
+        when(savedForms.find((Object) 346)).thenReturn(noPatient);
+        MockHttpServletRequest withoutForm = new MockHttpServletRequest();
+        withoutForm.setParameter("fdid", "345");
+        MockHttpServletRequest withoutPatient = new MockHttpServletRequest();
+        withoutPatient.setParameter("fdid", "346");
+        withoutPatient.setParameter("demographic_no", "202");
+
+        assertThat(ApCacheLookupParameterResolver.resolveFid(withoutForm)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveFid(withoutPatient)).isEqualTo("12");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(withoutPatient)).isNull();
+    }
+
+    /**
      * The page refuses a missing form id as a refused patient (403) when the request names a saved
      * form by a numeric fdid, so a saved form that does not exist cannot be told apart from one
      * whose patient this user may not read.
