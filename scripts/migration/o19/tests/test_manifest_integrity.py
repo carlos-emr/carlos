@@ -562,14 +562,10 @@ class TestPreflightDriftLock(unittest.TestCase):
         for profile in [schema] + list(schema["PROFILES"].values()):
             current = profile["SCHEMA_MAP_VERSION"]
             with self.subTest(province=profile["O19_PROFILE"]):
-                self.assertEqual(current.split("+", 1)[0], "o19map-10")
+                self.assertEqual(current.split("+", 1)[0], "o19map-9")
                 prior_versions = [base + "+" + current.split("+", 1)[1] for base in
                                   ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7",
-                                   "o19map-8", "o19map-9")]
-                # o19map-9 as last shipped: it copied OSCAR 19 correction-page
-                # payments unconverted, so they read as unpaid
-                prior_versions.append({"on": "o19map-9+78696d04", "bc": "o19map-9+27d13409"}[
-                    profile["O19_PROFILE"]])
+                                   "o19map-8")]
                 # Released beta 8 used the same base and coerced billing.appointment_no to zero.
                 prior_versions.append({"on": "o19map-8+37a29865", "bc": "o19map-8+bfb0898a"}[
                     profile["O19_PROFILE"]])

@@ -2,7 +2,7 @@
  "format": 4,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-10+463977c7",
+ "SCHEMA_MAP_VERSION": "o19map-9+78696d04",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -1515,12 +1515,7 @@
     "date_time",
     "status",
     "payment_id"
-   ],
-   "value_exprs": {
-    "key_val": "COALESCE((SELECT h.`key_val` FROM {archive}.`billing_on_ext__o19payments` h WHERE h.`row_id` = s.`id`), s.`key_val`)",
-    "value": "COALESCE((SELECT h.`value` FROM {archive}.`billing_on_ext__o19payments` h WHERE h.`row_id` = s.`id`), s.`value`)",
-    "status": "COALESCE((SELECT h.`status` FROM {archive}.`billing_on_ext__o19payments` h WHERE h.`row_id` = s.`id`), s.`status`)"
-   }
+   ]
   },
   "billing_on_favourite": {
    "class": "copy",
@@ -1621,13 +1616,7 @@
     "total_discount",
     "total_refund",
     "total_credit"
-   ],
-   "value_exprs": {
-    "total_payment": "COALESCE((SELECT h.`total_payment` FROM {archive}.`billing_on_payment__o19payments` h WHERE h.`row_id` = s.`payment_id`), s.`total_payment`)",
-    "total_refund": "COALESCE((SELECT h.`total_refund` FROM {archive}.`billing_on_payment__o19payments` h WHERE h.`row_id` = s.`payment_id`), s.`total_refund`)",
-    "paymentTypeId": "COALESCE((SELECT h.`paymentTypeId` FROM {archive}.`billing_on_payment__o19payments` h WHERE h.`row_id` = s.`payment_id`), s.`paymentTypeId`)",
-    "creator": "COALESCE((SELECT h.`creator` FROM {archive}.`billing_on_payment__o19payments` h WHERE h.`row_id` = s.`payment_id`), s.`creator`)"
-   }
+   ]
   },
   "billing_on_premium": {
    "class": "copy",
@@ -25376,7 +25365,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-10+27d13409",
+   "SCHEMA_MAP_VERSION": "o19map-9+27d13409",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
