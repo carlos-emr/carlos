@@ -363,7 +363,8 @@ public class DocumentUploadServlet extends HttpServlet {
      * again under another name, and the inbox copy is made from it too.
      */
     private static Path spool(Part part) throws IOException {
-        Path spool = Files.createTempFile("carlos-moh-upload-", ".tmp");
+        // Owner-only (0600) on POSIX: the spool holds an uploaded Ministry file until it is stored.
+        Path spool = PathValidationUtils.createSecureTempFile("carlos-moh-upload-", ".tmp").toPath();
         try (InputStream in = part.getInputStream()) {
             Files.copy(in, spool, StandardCopyOption.REPLACE_EXISTING);
             return spool;
