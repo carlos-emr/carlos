@@ -38,6 +38,7 @@ import java.util.Date;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map.Entry;
+import java.util.OptionalInt;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -136,6 +137,13 @@ public class ManageTeleplan2Action extends ActionSupport {
     static final String NO_PASSWORD_CHANGE_ANSWER = "Teleplan did not confirm the password change, so the password "
             + "stored here was not changed. Teleplan may still have changed it: if the next connection is refused, "
             + "set the password here to the new one.";
+
+    /**
+     * Shown when Get Sequence # got no reply with a result. The sequence stored here is kept: Teleplan named no
+     * number to store.
+     */
+    static final String NO_SEQUENCE_ANSWER = "Teleplan did not answer, so the sequence number stored here was not "
+            + "changed. Please try again or contact support.";
 
     /**
      * Creates a new instance of ManageTeleplan2Action
@@ -438,10 +446,14 @@ public class ManageTeleplan2Action extends ActionSupport {
         }
 
 
-        int sequenceNumber = tService.getSequenceNumber(tAPI, datacenter);
+        OptionalInt sequenceNumber = tService.getSequenceNumber(tAPI, datacenter);
+        if (sequenceNumber.isEmpty()) {
+            request.setAttribute("error", NO_SEQUENCE_ANSWER);
+            return SUCCESS;
+        }
 
         TeleplanSequenceDAO seq = new TeleplanSequenceDAO();
-        seq.saveUpdateSequence(sequenceNumber);
+        seq.saveUpdateSequence(sequenceNumber.getAsInt());
         return SUCCESS;
     }
 

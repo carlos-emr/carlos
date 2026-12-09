@@ -43,6 +43,7 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.OptionalInt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -931,5 +932,58 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             verify(sequenceDao.constructed().get(0)).saveUpdateSequence(number);
         }
         assertThat(request.getAttribute("error")).isNull();
+    }
+
+    /**
+     * Get Sequence # whose probe Teleplan does not answer (no reply with a result, here as the service reports it)
+     * keeps the stored sequence and says so, rather than failing with an error page.
+     */
+    @Test
+    @DisplayName("should keep the stored sequence and say so when Teleplan does not answer the sequence probe")
+    void shouldKeepTheStoredSequence_whenTeleplanDoesNotAnswerTheSequenceProbe() throws Exception {
+        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = fetchSequence(OptionalInt.empty())) {
+            assertThat(sequenceDao.constructed()).isEmpty();
+        }
+        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplan2Action.NO_SEQUENCE_ANSWER);
+    }
+
+    /** The other side: a sequence Teleplan names (0 when it accepted the probe) is stored, with no message. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 262112})
+    @DisplayName("should store the sequence Teleplan names when it answers the sequence probe")
+    void shouldStoreTheSequence_whenTeleplanAnswersTheSequenceProbe(int number) throws Exception {
+        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = fetchSequence(OptionalInt.of(number))) {
+            assertThat(sequenceDao.constructed()).singleElement()
+                    .satisfies(dao -> verify(dao).saveUpdateSequence(number));
+        }
+        assertThat(request.getAttribute("error")).isNull();
+    }
+
+    /**
+     * Posts Get Sequence # as the billing superuser, with a five-character dataCenterId, the service logged on and
+     * answering the probe with {@code answer}. Returns the sequence DAO's constructions, still open for checking.
+     */
+    private MockedConstruction<TeleplanSequenceDAO> fetchSequence(OptionalInt answer) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        String previousDataCenter = CarlosProperties.getInstance().getProperty("dataCenterId");
+        CarlosProperties.getInstance().setProperty("dataCenterId", "T0000");
+        MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class);
+        try (MockedConstruction<TeleplanUserPassDAO> ignoredDao = mockConstruction(TeleplanUserPassDAO.class,
+                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
+                     (teleplan, context) -> {
+                         when(teleplan.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi);
+                         when(teleplan.getSequenceNumber(teleplanApi, "T0000")).thenReturn(answer);
+                     })) {
+            assertThat(postAs("999998", "999998", "getSequenceNumber")).isEqualTo(ActionSupport.SUCCESS);
+            verify(service.constructed().getFirst()).getSequenceNumber(teleplanApi, "T0000");
+            return sequenceDao;
+        } catch (Exception | AssertionError e) {
+            sequenceDao.close();
+            throw e;
+        } finally {
+            if (previousDataCenter == null) CarlosProperties.getInstance().remove("dataCenterId");
+            else CarlosProperties.getInstance().setProperty("dataCenterId", previousDataCenter);
+        }
     }
 }
