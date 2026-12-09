@@ -34,6 +34,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -142,6 +144,66 @@ class BatchBillingViewModelAssemblerUnitTest {
                         Set.of(FIRST), Set.of(), null));
 
         assertThat(model.getDefaultBillDate()).matches("\\d{4}-\\d{1,2}-\\d{1,2}");
+    }
+
+    /**
+     * The service code list changes no rows until the page reloads: rows ticked under one code, then the list set to
+     * another and the batch submitted, came back filtered by the other code, the ticked rows gone and unbilled on the
+     * next submit although the page said they were kept (CodeRabbit on #7019). The list shows all codes instead.
+     */
+    @Test
+    @DisplayName("a refused submit whose service code list no longer shows its ticked rows comes back showing all codes")
+    void shouldShowEveryServiceCode_whenTheSubmittedCodeLeavesOutATickedRow() {
+        request.setParameter("providers", "999998");
+        request.setParameter("service_code", "K005A");
+        when(batchBillingDao.findByProvider("999998")).thenReturn(List.of(row(41), row(42), row(43)));
+
+        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
+                new BatchBillingViewModelAssembler.Refusal("Nothing in this batch was billed.",
+                        Set.of(FIRST, SECOND), Set.of(SECOND), "billing.batchbilling.rowAlreadyBilled"));
+
+        assertThat(model.getServiceCode()).isEqualTo("all");
+        assertThat(model.getProviderView()).isEqualTo("999998");
+        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
+                        BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(FIRST, true, false),
+                        org.assertj.core.groups.Tuple.tuple(SECOND, false, true),
+                        org.assertj.core.groups.Tuple.tuple(THIRD, false, false));
+    }
+
+    /** The provider list's "Provider" heading reloads nothing either: chosen after rows were ticked, all show. */
+    @ParameterizedTest(name = "provider filter \"{0}\"")
+    @ValueSource(strings = {"#", "999997"})
+    @DisplayName("a refused submit whose provider filter no longer shows its ticked rows comes back showing all")
+    void shouldShowEveryProvider_whenTheSubmittedProviderLeavesOutATickedRow(String provider) {
+        request.setParameter("providers", provider);
+        request.setParameter("service_code", "A007A");
+        when(batchBillingDao.findByServiceCode("A007A")).thenReturn(List.of(row(41), row(42), row(43)));
+
+        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
+                new BatchBillingViewModelAssembler.Refusal("The batch could not be billed.",
+                        Set.of(FIRST), Set.of(), null));
+
+        assertThat(model.getProviderView()).isEqualTo("all");
+        assertThat(model.getServiceCode()).isEqualTo("A007A");
+        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::isChecked)
+                .containsExactly(true, false, false);
+    }
+
+    /** A posted value that is not a row's checkbox value matches no row whatever the filter, so it widens nothing. */
+    @Test
+    @DisplayName("a refused submit keeps its filters when a posted value is not a row's")
+    void shouldKeepTheFilters_whenAPostedValueIsNotARows() {
+        request.setParameter("providers", "999998");
+        request.setParameter("service_code", "A007A");
+
+        BatchBillingViewModel model = assembler.assembleAfterRefusal(request,
+                new BatchBillingViewModelAssembler.Refusal("Nothing in this batch was billed.",
+                        Set.of(FIRST, "not-a-row"), Set.of("not-a-row"), "billing.batchbilling.rowNotFound"));
+
+        assertThat(model.getServiceCode()).isEqualTo("A007A");
+        assertThat(model.getProviderView()).isEqualTo("999998");
     }
 
     private static BatchBilling row(int demographicNo) {

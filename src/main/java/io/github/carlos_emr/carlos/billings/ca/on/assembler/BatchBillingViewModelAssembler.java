@@ -146,6 +146,13 @@ public final class BatchBillingViewModelAssembler {
         String serviceCodeParam = request.getParameter("service_code");
         String providerView = providerParam;
         if (providerView == null) providerView = "";
+        if (refusal != null) {
+            // The service code list, and the provider list's "Provider" heading, change no rows until the page
+            // reloads, so a refused batch can hold ticked rows its submitted filters leave out. Each such filter shows
+            // all, so every ticked row is ticked again and the lists say which rows are shown.
+            if (!filterShowsEveryRow(serviceCodeParam, refusal.selected(), SERVICE_CODE_FIELD)) serviceCodeParam = "all";
+            if (!filterShowsEveryRow(providerView.trim(), refusal.selected(), PROVIDER_FIELD)) providerView = "all";
+        }
         b.providerView(providerView);
         b.serviceCode(nullToEmpty(serviceCodeParam));
 
@@ -229,6 +236,24 @@ public final class BatchBillingViewModelAssembler {
         }
 
         return b.build();
+    }
+
+    /** A row checkbox's fields: service code, diagnosis code, patient and billing provider, separated by ';'. */
+    private static final int SERVICE_CODE_FIELD = 0;
+    private static final int PROVIDER_FIELD = 3;
+
+    /**
+     * Whether a row filter set to {@code filter} ({@code all}, or one value) shows each of the ticked rows
+     * {@code selected}, by field {@code field} of their checkbox value. A value that is not a row's checkbox value
+     * matches no row whatever the filter, so it is passed over.
+     */
+    private static boolean filterShowsEveryRow(String filter, Set<String> selected, int field) {
+        if ("all".equals(filter)) return true;
+        for (String row : selected) {
+            String[] fields = row.split(";", -1);
+            if (fields.length == 4 && !fields[field].equals(filter)) return false;
+        }
+        return true;
     }
 
     private static String nullToEmpty(String s) { return s == null ? "" : s; }
