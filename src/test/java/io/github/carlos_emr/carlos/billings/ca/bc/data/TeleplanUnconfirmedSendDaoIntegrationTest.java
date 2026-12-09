@@ -12,7 +12,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 
 import jakarta.persistence.EntityManager;
@@ -54,14 +54,14 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
     void shouldSkipUnreadableRows_andReturnTheReadableOnes() {
         TeleplanUnconfirmedSendDao records =
                 applicationContext.getAutowireCapableBeanFactory().createBean(TeleplanUnconfirmedSendDao.class);
-        Date at = new Date(1_765_000_000_000L);
-        int readable = persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "41@" + at.getTime());
+        Instant at = Instant.ofEpochMilli(1_765_000_000_000L);
+        int readable = persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "41@" + at.toEpochMilli());
         List<Integer> unreadable = List.of(
                 persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, null),
                 persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "synthetic-hand-edit"),
-                persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "@" + at.getTime()),
+                persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "@" + at.toEpochMilli()),
                 persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "42@not-a-time"),
-                persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + "not-a-batch", "43@" + at.getTime()));
+                persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + "not-a-batch", "43@" + at.toEpochMilli()));
         entityManager.flush();
         entityManager.clear();
 

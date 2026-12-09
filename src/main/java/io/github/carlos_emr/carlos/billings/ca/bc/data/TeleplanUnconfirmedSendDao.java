@@ -12,10 +12,12 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -60,14 +62,9 @@ public class TeleplanUnconfirmedSendDao {
      * @param attempt the upload's number
      * @param at when the upload started
      */
-    public record Row(int id, int batchId, long attempt, Date at) {
+    public record Row(int id, int batchId, long attempt, Instant at) {
         public Row {
-            at = new Date(at.getTime());
-        }
-
-        @Override
-        public Date at() {
-            return new Date(at.getTime());
+            Objects.requireNonNull(at, "at");
         }
     }
 
@@ -104,16 +101,17 @@ public class TeleplanUnconfirmedSendDao {
      *
      * @param batchId the batch's {@code billactivity} id
      * @param attempt the upload's number
-     * @param at when the upload starts
-     * @return the committed record
+     * @param at when the upload starts; kept to the millisecond, as it is stored
+     * @return the committed record, equal to the one a later read returns
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Row addCommitted(int batchId, long attempt, Date at) {
+    public Row addCommitted(int batchId, long attempt, Instant at) {
+        Instant stored = at.truncatedTo(ChronoUnit.MILLIS);
         Property property = new Property(NAME_PREFIX + batchId);
-        property.setValue(attempt + "@" + at.getTime());
+        property.setValue(attempt + "@" + stored.toEpochMilli());
         entityManager.persist(property);
         entityManager.flush();
-        return new Row(property.getId(), batchId, attempt, at);
+        return new Row(property.getId(), batchId, attempt, stored);
     }
 
     /**
@@ -152,7 +150,7 @@ public class TeleplanUnconfirmedSendDao {
                 return new Row(property.getId(),
                         Integer.parseInt(property.getName().substring(NAME_PREFIX.length())),
                         Long.parseLong(value.substring(0, at)),
-                        new Date(Long.parseLong(value.substring(at + 1))));
+                        Instant.ofEpochMilli(Long.parseLong(value.substring(at + 1))));
             }
         } catch (NumberFormatException | IndexOutOfBoundsException _) {
             // Reported below.

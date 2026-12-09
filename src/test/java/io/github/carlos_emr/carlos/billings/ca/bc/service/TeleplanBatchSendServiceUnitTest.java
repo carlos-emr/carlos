@@ -13,9 +13,9 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -227,10 +227,10 @@ class TeleplanBatchSendServiceUnitTest {
         when(entityManager.find(BillActivity.class, 8, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
                 .thenReturn(other);
 
-        records.addCommitted(7, 42L, new Date(1_000L));
+        records.addCommitted(7, 42L, Instant.ofEpochMilli(1_000L));
 
         assertThat(service.unconfirmedSends()).containsOnlyKeys(7)
-                .containsEntry(7, new TeleplanBatchSendService.UnconfirmedSend(42L, new Date(1_000L)));
+                .containsEntry(7, new TeleplanBatchSendService.UnconfirmedSend(42L, Instant.ofEpochMilli(1_000L)));
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
                 .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
         assertThat(service.sendOnce(8, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.SENT);
@@ -240,12 +240,12 @@ class TeleplanBatchSendServiceUnitTest {
     @Test
     @DisplayName("a batch found sent or gone drops its warning")
     void shouldDropTheWarning_whenTheBatchIsAlreadySentOrGone() {
-        records.addCommitted(7, 42L, new Date());
+        records.addCommitted(7, 42L, Instant.now());
         batch.setStatus("S");
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.ALREADY_SENT);
         assertThat(service.unconfirmedSends()).isEmpty();
 
-        records.addCommitted(7, 43L, new Date());
+        records.addCommitted(7, 43L, Instant.now());
         batch.setStatus("D");
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.NOT_FOUND);
         assertThat(service.unconfirmedSends()).isEmpty();
@@ -313,15 +313,12 @@ class TeleplanBatchSendServiceUnitTest {
     }
 
     @Test
-    @DisplayName("an unconfirmed upload's time cannot be changed through the record")
-    void shouldCopyTheTime_forAnUnconfirmedUpload() {
-        java.util.Date at = new java.util.Date(1_000L);
-        TeleplanBatchSendService.UnconfirmedSend unconfirmed = new TeleplanBatchSendService.UnconfirmedSend(5L, at);
-
-        at.setTime(2_000L);
-        unconfirmed.at().setTime(3_000L);
-
-        assertThat(unconfirmed.at()).hasTime(1_000L);
+    @DisplayName("an unconfirmed upload always has a time")
+    void shouldRefuseARecord_withoutATime() {
+        assertThatThrownBy(() -> new TeleplanBatchSendService.UnconfirmedSend(5L, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new TeleplanUnconfirmedSendDao.Row(1, 7, 5L, null))
+                .isInstanceOf(NullPointerException.class);
     }
 
     @Test
@@ -351,7 +348,7 @@ class TeleplanBatchSendServiceUnitTest {
         }
 
         @Override
-        public Row addCommitted(int batchId, long attempt, Date at) {
+        public Row addCommitted(int batchId, long attempt, Instant at) {
             Row row = new Row(nextId++, batchId, attempt, at);
             rows.add(row);
             return row;

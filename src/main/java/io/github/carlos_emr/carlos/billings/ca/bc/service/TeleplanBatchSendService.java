@@ -14,11 +14,13 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.io.IOException;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.TeleplanUnconfirmedSendDao;
@@ -131,14 +133,9 @@ public class TeleplanBatchSendService {
      *        reconciling a later one
      * @param at when the upload started
      */
-    public record UnconfirmedSend(long attempt, Date at) {
+    public record UnconfirmedSend(long attempt, Instant at) {
         public UnconfirmedSend {
-            at = new Date(at.getTime());
-        }
-
-        @Override
-        public Date at() {
-            return new Date(at.getTime());
+            Objects.requireNonNull(at, "at");
         }
     }
 
@@ -216,7 +213,7 @@ public class TeleplanBatchSendService {
         // transaction that fails after Teleplan accepted the claims, leaves the batch unsent with this record in
         // place, so the next Send of the batch is refused until the user has seen the warning.
         TeleplanUnconfirmedSendDao.Row thisUpload = records.addCommitted(batchId,
-                attempts.nextLong(1, ATTEMPT_BOUND), new Date());
+                attempts.nextLong(1, ATTEMPT_BOUND), Instant.now());
 
         TeleplanResponse response;
         try {

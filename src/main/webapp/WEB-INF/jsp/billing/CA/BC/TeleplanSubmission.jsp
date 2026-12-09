@@ -157,7 +157,8 @@
     // that never showed this warning cannot upload the claims a second time.
     Map<Integer, String> unconfirmedAttempt = new HashMap<Integer, String>();
     Map<Integer, String> unconfirmedAt = new HashMap<Integer, String>();
-    java.text.SimpleDateFormat unconfirmedTime = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm");
+    java.time.format.DateTimeFormatter unconfirmedTime = java.time.format.DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneId.systemDefault());
     for (Map.Entry<Integer, TeleplanBatchSendService.UnconfirmedSend> unconfirmed
             : SpringUtils.getBean(TeleplanBatchSendService.class).unconfirmedSends().entrySet()) {
         unconfirmedAttempt.put(unconfirmed.getKey(), String.valueOf(unconfirmed.getValue().attempt()));
