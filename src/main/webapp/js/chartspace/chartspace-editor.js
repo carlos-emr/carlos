@@ -379,6 +379,9 @@
     // ---- Drag and drop --------------------------------------------------------------------
 
     var dragId = null;
+    // How far above a side column a drop still counts as that column's top: the gap below the
+    // patient bar, and a little of the bar's edge.
+    var SIDE_REACH_PX = 24;
     var body = doc.body;
 
     function sourceOf(target) {
@@ -407,8 +410,9 @@
       }
       var host = target.closest('#cs-top, #cs-left, #cs-right');
       if (!host) {
-        // The empty space under a side column's last box belongs to that column.
-        var side = target.closest('.cs-side-left, .cs-side-right');
+        // The empty space under a side column's last box belongs to that column, and so does the
+        // strip between the patient bar and the column's top, where a box is dropped to go first.
+        var side = target.closest('.cs-side-left, .cs-side-right') || sideAbove(event);
         host = side ? side.querySelector('#cs-left, #cs-right') : null;
       }
       if (!host) {
@@ -420,21 +424,35 @@
         var rect = card.getBoundingClientRect();
         return { region: region, host: host, card: card, after: event.clientY > rect.top + rect.height / 2 };
       }
-      // Above a column's first box (its top edge, or the drop strip an empty column shows while
-      // dragging, above "More boxes"): the box goes first, not to the end.
-      var first = firstCard(host);
-      if (first && event.clientY < first.getBoundingClientRect().top) {
-        return { region: region, host: host, card: first, after: false };
+      // Not over a box (a box's very edge, the gap between two boxes, above the first): in a side
+      // column, the box goes before the first box whose middle is below the pointer, so aiming at
+      // the top puts it first; the end only below the last box. Above the notes, the boxes sit side
+      // by side: only above the first one is first.
+      var cards = shownCards(host);
+      for (var i = 0; i < cards.length; i++) {
+        var r = cards[i].getBoundingClientRect();
+        if (region === 'top' ? (i === 0 && event.clientY < r.top) : event.clientY < r.top + r.height / 2) {
+          return { region: region, host: host, card: cards[i], after: false };
+        }
       }
       return { region: region, host: host };
     }
 
-    /** The first box shown in a region, other than the one being dragged. */
-    function firstCard(host) {
-      var cards = host.querySelectorAll('.cs-block');
-      for (var i = 0; i < cards.length; i++) {
-        if (cards[i].offsetParent && cards[i].getAttribute('data-block') !== dragId) {
-          return cards[i];
+    /** The boxes shown in a region, in order, other than the one being dragged. */
+    function shownCards(host) {
+      return Array.prototype.filter.call(host.querySelectorAll('.cs-block'), function (card) {
+        return card.offsetParent && card.getAttribute('data-block') !== dragId;
+      });
+    }
+
+    /** The side column whose top the pointer is just above, between it and the patient bar. */
+    function sideAbove(event) {
+      var sides = doc.querySelectorAll('.cs-side-left, .cs-side-right');
+      for (var i = 0; i < sides.length; i++) {
+        var r = sides[i].offsetParent ? sides[i].getBoundingClientRect() : null;
+        if (r && event.clientX >= r.left && event.clientX <= r.right && event.clientY < r.top
+            && event.clientY >= r.top - SIDE_REACH_PX) {
+          return sides[i];
         }
       }
       return null;
