@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.clinical.summary;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -76,6 +77,8 @@ final class DocumentSummaryFidelityValidator {
             "\\b(?:his|her|their|my|your|sa|son|ses|leurs?|ma|mon|mes)\\s+(?:\\p{L}+\\s+)?$");
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
 
+    // FindSecBugs IMPROPER_UNICODE: NFKC and Locale.ROOT lower-casing, the same on both sides of every comparison; not a security or authorization decision.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFKC and Locale.ROOT lower-casing applied identically to the statement and its source before they are compared, so letter case or composed form never decides whether a claim is supported; the clinician reviews the output, and it is not a security or authorization decision")
     private static String fold(String value) {
         return Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
     }
