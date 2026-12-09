@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -171,6 +172,28 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
         assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001-2");
         assertThat(request.getAttribute("raImportFailed")).isNull();
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
+    }
+
+    @Test
+    @DisplayName("should spool an upload to an owner-only temporary file and delete it once stored")
+    void shouldSpoolThroughTheOwnerOnlyTempFileAndDeleteIt_whenStoringAnUpload() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        Path spool = Files.createFile(tempDir.resolve("spool.tmp"));
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "remittance".getBytes(StandardCharsets.UTF_8)));
+
+        // The default temp directory may be shared, so the spool comes from the owner-only (0600)
+        // helper; every other path check runs for real.
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, invocation ->
+                "createSecureTempFile".equals(invocation.getMethod().getName())
+                        ? spool.toFile() : invocation.callRealMethod())) {
+            serviceWithDirectories(request, documentDir);
+
+            paths.verify(() -> PathValidationUtils.createSecureTempFile("carlos-moh-upload-", ".tmp"));
+        }
+
+        assertThat(Files.readString(documentDir.resolve("PA1234.001"), StandardCharsets.UTF_8)).isEqualTo("remittance");
+        assertThat(spool).doesNotExist();
     }
 
     @Test

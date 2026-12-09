@@ -830,6 +830,8 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                  id='imgPrintCPP'
                                  alt="<fmt:message key="encounter.togglePrintCPP.title"/>"
                                  onclick="return printInfo(this,'printCPP');"
+                                 role="button" tabindex="0"
+                                 onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
                                  src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.cpp.title"/>
                         </security:oscarSec>
                     </td>
@@ -847,6 +849,8 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                  id='imgPrintRx'
                                  alt="<fmt:message key="encounter.togglePrintRx.title"/>"
                                  onclick="return printInfo(this, 'printRx');"
+                                 role="button" tabindex="0"
+                                 onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
                                  src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Rx.title"/>
                         </security:oscarSec>
                     </td>
@@ -862,6 +866,8 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                  id='imgPrintLabs'
                                  alt="<fmt:message key="encounter.togglePrintLabs.title"/>"
                                  onclick="return printInfo(this, 'printLabs');"
+                                 role="button" tabindex="0"
+                                 onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
                                  src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Labs.title"/>
                         </security:oscarSec>
                     </td>
@@ -877,6 +883,8 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                  id='imgPrintPreventions'
                                  alt="<fmt:message key="encounter.togglePrintPreventions.title"/>"
                                  onclick="return printInfo(this, 'printPreventions');"
+                                 role="button" tabindex="0"
+                                 onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
                                  src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Preventions.title"/>
                         </security:oscarSec>
                     </td>
@@ -892,6 +900,8 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                                  id='imgPrintAllergies'
                                  alt="<fmt:message key="encounter.togglePrintAllergies.title"/>"
                                  onclick="return printInfo(this, 'printAllergies');"
+                                 role="button" tabindex="0"
+                                 onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
                                  src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Allergies.title"/>
                         </security:oscarSec>
                     </td>
