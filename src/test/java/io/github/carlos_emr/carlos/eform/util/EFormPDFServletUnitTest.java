@@ -598,19 +598,20 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should fail without writing a PDF when the template in the image directory is not a readable PDF")
-    void shouldFailWithoutPdf_whenTemplateFileIsNotReadablePdf() throws Exception {
+    @DisplayName("should answer with a server error and no PDF when the template is not a readable PDF")
+    void shouldAnswerServerError_whenTemplateFileIsNotReadablePdf() throws Exception {
         Path images = imageDirectoryWithTemplate("consult");
         Files.writeString(images.resolve("damaged.pdf"), "FAKE: not a PDF");
         allowRead("123");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        // The container answers the exception with its error page; the reader's own complaint is
-        // kept as the cause, for the log, and nothing of it is written to the response.
-        assertThatThrownBy(() -> postAsProvider(templateRequest("damaged"), response))
-                .isInstanceOf(IOException.class)
-                .hasMessage("Cannot load PDF template.")
-                .satisfies(failure -> assertThat(failure.getCause()).isNotNull());
+        postAsProvider(templateRequest("damaged"), response);
+
+        // The file is there, so this is not the "upload the file" notice: the reader's complaint
+        // goes to the log, and the response carries neither it nor any part of a PDF.
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(response.getErrorMessage()).doesNotContain("damaged").doesNotContain("PDF header");
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
