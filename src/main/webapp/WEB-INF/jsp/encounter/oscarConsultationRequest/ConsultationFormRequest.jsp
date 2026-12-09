@@ -1678,10 +1678,10 @@
                     document.getElementById('consult-disclaimer').style.display = 'inline';
                 }
 
-                // Load additional specialist data (annotation, eform)
+                // Load additional specialist data (annotation, eform). Through the selection check:
+                // the clinician may choose another specialist before this answer arrives.
                 jQuery.post(ctx + '/getProfessionalSpecialist', {id: savedSpecialist}, function(xml) {
-                    document.getElementById('annotation').value = xml.annotation || '';
-                    updateEFormLink(xml.eformId);
+                    applySpecialistDetails(savedSpecialist, xml);
                 });
             }
         }

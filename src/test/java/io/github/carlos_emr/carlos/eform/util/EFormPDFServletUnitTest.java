@@ -618,6 +618,21 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
+    @ParameterizedTest(name = "layout \"{0}\"")
+    @ValueSource(strings = {"../", "***", "..\\.."})
+    @DisplayName("should refuse a graph layout name that leaves no file name once cleaned")
+    void shouldRefuseRequest_whenLayoutNameHasNoUsableFileName(String layout) throws Exception {
+        // Not a blank slot: drawing it as one would return a chart with that graph silently missing.
+        MockHttpServletRequest request = graphRequest("oscar.form.graphic.FrmPdfGraphicRourke");
+        request.setParameter("__cfgGraphicFile", "FakeGrowthChartGraphic", layout);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
     @Test
     @DisplayName("should plot the named layouts and skip the slots a form posts empty")
     void shouldSkipBlankLayoutSlot_whenFormPostsUnusedSlotsEmpty() throws Exception {

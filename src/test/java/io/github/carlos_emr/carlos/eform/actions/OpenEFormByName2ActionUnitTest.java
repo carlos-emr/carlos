@@ -141,8 +141,8 @@ class OpenEFormByName2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "demographic_no \"{0}\"")
     @NullAndEmptySource
-    @ValueSource(strings = {"abc", "12x", "4 2", "99999999999"})
-    @DisplayName("should answer 400 with the page when the patient is missing or not a number")
+    @ValueSource(strings = {"abc", "12x", "4 2", "99999999999", "0", "-3", "042", "+42"})
+    @DisplayName("should answer 400 with the page when the patient is missing or not a positive whole number")
     void shouldAnswerBadRequestPage_whenPatientIsMissingOrNotANumber(String demographicNo) throws Exception {
         installForm("NDDS 4 Months", 7);
         request.setParameter("eform_name", "NDDS 4 Months");

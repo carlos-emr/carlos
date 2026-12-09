@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -102,18 +103,18 @@ public class OpenEFormByName2Action extends ActionSupport {
             return unavailable(HttpServletResponse.SC_NOT_FOUND, NOT_INSTALLED_KEY, eform_name);
         }
 
-        int demoNo;
-        try {
-            demoNo = Integer.parseInt(demographic_no);
-        } catch (NumberFormatException e) {
-            // Covers a missing demographic_no as well: parseInt(null) is a NumberFormatException.
+        // A positive whole number in canonical form, or the notice: missing, non-numeric, zero and
+        // negative values name no patient. Whether the number is on file is decided by the add
+        // page this redirects to, which checks the caller's access to that record.
+        String demoNo = PatientRecordAccess.canonicalizePositiveDemographicNo(demographic_no);
+        if (demoNo == null) {
             return unavailable(HttpServletResponse.SC_BAD_REQUEST, NO_PATIENT_KEY, eform_name);
         }
 
         // Use context path only — avoids host-header spoofing via getRequestURL()
         response.sendRedirect(request.getContextPath()
                 + "/eform/efmformadd_data?fid=" + SafeEncode.forUriComponent(eform.getId().toString())
-                + "&demographic_no=" + SafeEncode.forUriComponent(Integer.toString(demoNo)));
+                + "&demographic_no=" + SafeEncode.forUriComponent(demoNo));
         // The redirect is the whole response: a null or named result here could let Struts write a
         // page after it (see "Direct Response Actions" in CLAUDE.md).
         return NONE;

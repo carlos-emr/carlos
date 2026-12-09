@@ -600,6 +600,12 @@ public class EFormPDFServlet extends HttpServlet {
                         }
                     }
                     
+                    // A value that names something but leaves no usable file name once cleaned
+                    // ("../", "***") is not a blank slot: refuse it as a bad request instead of
+                    // returning a chart with that graph silently missing.
+                    if (safeFilename == null && userInput != null && !userInput.isBlank()) {
+                        throw new FileValidationException("Invalid graph layout name.");
+                    }
                     // A blank slot stays an empty layout (the Rourke form posts its unused slots
                     // empty) and plots nothing. A named layout that cannot be loaded has nowhere
                     // to put the graph's points: that used to be a NullPointerException and a 500.
