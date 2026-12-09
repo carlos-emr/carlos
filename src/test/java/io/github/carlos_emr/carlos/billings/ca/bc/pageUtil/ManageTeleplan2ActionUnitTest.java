@@ -52,6 +52,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -231,7 +233,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
         scopeCallerToPractitioner("999998", "12345");
-        var batch = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billing.CA.model.BillActivity.class);
+        var batch = mock(io.github.carlos_emr.carlos.billing.CA.model.BillActivity.class);
         when(batch.getOhipFilename()).thenReturn("H1201231_120000_001");
         when(batch.getTeleplanMspPractitioners()).thenReturn(List.of("54321"));
         when(createAndRegisterMock(io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao.class)
@@ -263,7 +265,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), nullable(String.class)))
                 .thenReturn(true);
         scopeCallerToPractitioner("999998", "12345");
-        var batch = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billing.CA.model.BillActivity.class);
+        var batch = mock(io.github.carlos_emr.carlos.billing.CA.model.BillActivity.class);
         when(batch.getOhipFilename()).thenReturn("H1201231_120000_001");
         when(batch.getTeleplanMspPractitioners()).thenReturn(List.of("12345"));
         when(createAndRegisterMock(io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao.class)
@@ -498,7 +500,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
             throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
         });
-        org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"))
+        doThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"))
                 .when(sender).settleFailedSend(7, 42L, true);
 
         assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
@@ -534,7 +536,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSendNothingAndSaySo_whenTheBatchsClaimFileCannotBeRead(@TempDir Path homeDir) throws Exception {
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        File unreadable = org.mockito.Mockito.mock(File.class);
+        File unreadable = mock(File.class);
         when(unreadable.isFile()).thenReturn(true);
         when(unreadable.canRead()).thenReturn(false);
 

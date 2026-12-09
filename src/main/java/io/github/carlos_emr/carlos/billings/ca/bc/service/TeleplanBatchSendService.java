@@ -277,14 +277,9 @@ public class TeleplanBatchSendService {
             records.delete(ids(earlier));
             return SendResult.of(Outcome.ALREADY_SENT);
         }
-        if (!earlier.isEmpty()) {
-            TeleplanUnconfirmedSendDao.Row latest = earlier.getLast();
-            if (!ended(latest, Instant.now())) {
-                return SendResult.of(Outcome.UPLOAD_IN_PROGRESS);
-            }
-            if (reconciledAttempt == null || reconciledAttempt.longValue() != latest.attempt()) {
-                return SendResult.of(Outcome.EARLIER_SEND_UNCONFIRMED);
-            }
+        Outcome refused = earlierUploadRefusal(earlier, reconciledAttempt, Instant.now());
+        if (refused != null) {
+            return SendResult.of(refused);
         }
 
         // Committed before anything is uploaded: a restart of CARLOS during the upload, or a commit of this
@@ -329,6 +324,31 @@ public class TeleplanBatchSendService {
         settled.addAll(ids(thisUpload));
         records.delete(settled);
         return SendResult.of(Outcome.SENT);
+    }
+
+    /**
+     * Why an earlier upload of the claim file that CARLOS could not confirm refuses this Send: one still under way
+     * ({@link Outcome#UPLOAD_IN_PROGRESS}), or one that has ended and that the user has not reconciled by naming it
+     * ({@link Outcome#EARLIER_SEND_UNCONFIRMED}).
+     *
+     * @param earlier the claim file's unconfirmed upload records, oldest first
+     * @param reconciledAttempt the attempt the user confirmed MSP did not receive, or {@code null} for a plain Send
+     * @param now the time to judge whether the latest upload has ended
+     * @return the refusal, or {@code null} when nothing refuses the Send
+     */
+    private static Outcome earlierUploadRefusal(List<TeleplanUnconfirmedSendDao.Row> earlier, Long reconciledAttempt,
+            Instant now) {
+        if (earlier.isEmpty()) {
+            return null;
+        }
+        TeleplanUnconfirmedSendDao.Row latest = earlier.getLast();
+        if (!ended(latest, now)) {
+            return Outcome.UPLOAD_IN_PROGRESS;
+        }
+        if (reconciledAttempt == null || reconciledAttempt.longValue() != latest.attempt()) {
+            return Outcome.EARLIER_SEND_UNCONFIRMED;
+        }
+        return null;
     }
 
     /**

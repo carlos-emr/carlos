@@ -51,7 +51,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -654,8 +653,7 @@ class TeleplanBatchSendServiceUnitTest {
 
             assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.NOT_FOUND);
             verify(batches, never()).findSameExportClaimFileIds(batch);
-            verify(entityManager, never()).find(eq(BillActivity.class), eq(8), eq(LockModeType.PESSIMISTIC_WRITE),
-                    eq(Timeouts.NO_WAIT));
+            verify(entityManager, never()).find(BillActivity.class, 8, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
             assertThat(records.rows).extracting(TeleplanUnconfirmedSendDao.Row::batchId).containsExactly(8);
         }
     }
@@ -671,7 +669,7 @@ class TeleplanBatchSendServiceUnitTest {
                 now.minus(TeleplanBatchSendService.ENDED_AFTER)), now)).isTrue();
         assertThat(TeleplanBatchSendService.ended(new TeleplanUnconfirmedSendDao.Row(1, 7, 1L, now, now), now))
                 .isTrue();
-        assertThat(TeleplanBatchSendService.ENDED_AFTER).isEqualTo(Duration.ofMinutes(15));
+        assertThat(TeleplanBatchSendService.ENDED_AFTER.toMinutes()).isEqualTo(15);
     }
 
     /**

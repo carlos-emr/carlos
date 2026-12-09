@@ -62,6 +62,9 @@ public class DxAssociationRebuildService {
 
     // applicationContext.xml defines some of these DAOs twice (CaseManagementIssueDAO and caseManagementIssueDAO, and
     // the XML beans beside their scanned @Repository classes): name the ones the rest of the application uses.
+    // java:S6830 (bean names should start lower case) does not apply: these are the existing bean names, defined in
+    // applicationContext.xml and used across the application, not names this class declares.
+    @SuppressWarnings("java:S6830")
     public DxAssociationRebuildService(@Qualifier("CaseManagementIssueDAO") CaseManagementIssueDAO caseManagementIssueDao,
             @Qualifier("IssueDAO") IssueDAO issueDao, @Qualifier("DxDao") DxDao dxDao,
             @Qualifier("DxresearchDAO") DxresearchDAO dxresearchDao,

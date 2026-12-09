@@ -522,7 +522,7 @@ public class ManageTeleplan2Action extends ActionSupport {
         try {
             sent = sender.sendOnce(batchId, parseAttempt(request.getParameter("reconciledAttempt")),
                     loginAndUpload(f, loginFailed, uploadStarted), recordedAttempt::set);
-        } catch (TeleplanBatchSendService.BatchBusyException e) {
+        } catch (TeleplanBatchSendService.BatchBusyException _) {
             // Another Send holds the batch or another batch naming its claim file (a double click, another window):
             // nothing went to Teleplan, and the other Send's page says what happened to the file.
             log.info("Teleplan send refused: another Send of the batch or its claim file holds it");
