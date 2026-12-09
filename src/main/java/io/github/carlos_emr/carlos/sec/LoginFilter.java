@@ -221,10 +221,11 @@ public class LoginFilter implements Filter {
             "/share/calendar/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
-            // Prototype.js compatibility shim (static, no PHI). Legacy eForms that load
-            // ../share/javascript/prototype.js are aliased to it by EForm, and the session-less
-            // browser-PDF renderer must fetch it like the calendar assets above.
-            "/share/javascript/prototype-compat.js",
+            // Not /share/javascript/prototype-compat.js: legacy eForms that load
+            // ../share/javascript/prototype.js are aliased to it by EForm in a static <script src>,
+            // which the session-less browser-PDF renderer's per-render grant already covers
+            // (EFormRendererRequestAuthorization.authorizeReferencedStaticResources). Unlike
+            // flatpickr above, nothing injects it at run time, so it needs no global exemption.
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -273,7 +274,6 @@ public class LoginFilter implements Filter {
             "/share/calendar/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
-            "/share/javascript/prototype-compat.js",
             "/css/fontawesome-all.min.css",
             "/css/Roboto.css",
             "/css/font/Roboto",
