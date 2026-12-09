@@ -38,8 +38,9 @@ import java.io.InputStream;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.StringJoiner;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -70,59 +71,71 @@ public class IHAPOIHandler implements MessageHandler {
     private final String XML_PATTERN = "<";
     private final String MESSAGE_ID_NODE_NAME = "msgId";
     private final String SUCCESS = "success:";
-    private final String FAILED = "fail:";
+
+    /** Names the part of the file that was refused; fixed text, never message content. */
+    private String rejectionReason;
 
     @Override
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    /**
+     * Imports every message of an IHAPOI file, or none of them.
+     *
+     * <p>Every upload entry point runs this inside {@code FileUploadCheck.storeIfNew}'s transaction,
+     * which commits the file's checksum with whatever the handler stored and rolls both back when the
+     * handler returns {@code null}. A file whose second message failed used to come back as
+     * {@code "success:a,fail:b"}: the caller committed it, so the first message was filed, the checksum
+     * was recorded and a re-send of the corrected file was refused as already uploaded, while the
+     * failed message was never stored (#7113). Any failed message now rejects the whole file, so a
+     * corrected re-send imports it in full; {@link #getRejectionReason()} names the message by its
+     * position in the file.</p>
+     *
+     * @return {@code "success:<msgId>"} for each message, comma separated, when every message was
+     *         stored; {@code null} when the file could not be read or any message failed
+     */
+    @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        rejectionReason = "Invalid IHAPOI file.";
 
-        Map<String, String> hl7BodyMap = null;
-        String messageId = "0";
-        StringBuilder result = new StringBuilder(FAILED + messageId + ",");
-
+        Map<String, String> hl7BodyMap;
         try {
             // Validate the file path to prevent path traversal attacks
             File file = validateAndGetFile(fileName);
-            
             try (FileInputStream is = new FileInputStream(file)) {
                 hl7BodyMap = parse(is);
             }
-            Iterator<String> keySetIterator = null;
+        } catch (ExceptionInInitializerError | Exception e) {
+            logger.error("Could not read IHAPOI file: {}", LogSafe.exceptionTrace(e));
+            return null;
+        }
+        if (hl7BodyMap == null || hl7BodyMap.isEmpty()) {
+            logger.error("IHAPOI file holds no messages");
+            return null;
+        }
 
-            if (hl7BodyMap != null && hl7BodyMap.size() > 0) {
-                keySetIterator = hl7BodyMap.keySet().iterator();
-            }
-
-            if (keySetIterator != null) {
-                result = new StringBuilder("");
-                while (keySetIterator.hasNext()) {
-                    messageId = keySetIterator.next();
-                    if (!MessageUploader.routeReport(loggedInInfo, serviceName, HL7_FORMAT, hl7BodyMap.get(messageId), fileId).isEmpty()) {
-                        result.append(SUCCESS + messageId + ",");
-                    } else {
-                        result.append(FAILED + messageId + ",");
-                    }
+        StringJoiner result = new StringJoiner(",");
+        int count = 0;
+        try {
+            for (Map.Entry<String, String> message : hl7BodyMap.entrySet()) {
+                count++;
+                rejectionReason = "IHAPOI message " + count + " could not be imported.";
+                String audit = MessageUploader.routeReport(loggedInInfo, serviceName, HL7_FORMAT, message.getValue(), fileId);
+                if (audit == null || audit.isEmpty()) {
+                    logger.error("IHAPOI message {} was not stored; rejecting the file", count);
+                    return null;
                 }
+                result.add(SUCCESS + message.getKey());
             }
-
-        } catch (ExceptionInInitializerError e) {
-            result = new StringBuilder(FAILED + messageId + ",");
-            logger.error("Internal error while importing IHAPOI message: {}", LogSafe.exceptionTrace(e));
-        } catch (Exception e) {
-            result = new StringBuilder(FAILED + messageId + ",");
-            logger.error("Could not import IHAPOI message: {}", LogSafe.exceptionTrace(e));
-        } finally {
-            if (FAILED.equals(result.toString().split(":")[0] + ":")) {
-                logger.error("Cleaning up MessageUploader file.");
-                MessageUploader.clean(fileId);
-            }
+        } catch (ExceptionInInitializerError | Exception e) {
+            // The enclosing upload transaction rolls back the messages already stored and the checksum.
+            logger.error("Could not import IHAPOI message {}: {}", count, LogSafe.exceptionTrace(e));
+            return null;
         }
 
-        if (result.length() > 1) {
-            result = result.deleteCharAt(result.length() - 1);
-        }
-
+        rejectionReason = null;
         return result.toString();
-
     }
 
     public Map<String, String> parse(InputStream is) throws ParserConfigurationException, SAXException, IOException {
@@ -196,7 +209,8 @@ public class IHAPOIHandler implements MessageHandler {
             for (int i = 0; i < messagesNode.getLength(); i++) {
 
                 if (hl7BodyMap == null) {
-                    hl7BodyMap = new HashMap<String, String>();
+                    // Insertion order, so a rejection names the message by its place in the file.
+                    hl7BodyMap = new LinkedHashMap<String, String>();
                 }
 
                 if (messagesNode.item(i) instanceof Element) {

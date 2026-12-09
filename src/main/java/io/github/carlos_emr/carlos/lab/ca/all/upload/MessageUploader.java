@@ -494,9 +494,9 @@ public final class MessageUploader {
      * handler before it logged the real cause (#4436). Nothing a rollback-only transaction wrote can
      * commit, so there is nothing to clean: this returns without touching the session.</p>
      *
-     * <p>A transaction that is still healthy is cleaned as before, because {@code IHAPOIHandler}
-     * returns a per-message failure string, which the caller commits, and relies on this to undo its
-     * rows first; so is a call with no transaction at all. A failing cleanup is logged at WARN rather
+     * <p>A transaction that is still healthy is cleaned as before, and so is a call with no transaction
+     * at all. ({@code IHAPOIHandler} no longer relies on this: since #7113 it rejects the whole file when
+     * any message fails, and the enclosing transaction's rollback removes its rows.) A failing cleanup is logged at WARN rather
      * than thrown, so it cannot replace the failure that brought the caller here. It does mark the
      * enclosing transaction rollback-only, because a half-finished cleanup that the caller then commits
      * would leave some rows removed and others stored; only if the transaction cannot be marked is the
