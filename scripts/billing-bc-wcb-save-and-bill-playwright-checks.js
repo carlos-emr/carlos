@@ -29,9 +29,10 @@
  *   6. Choosing the first physician again, who bills MSP, makes that bill MSP again: a Private type the
  *      page set from a physician's default is not carried to the next physician.
  *
- * Fixtures: two owned billing physicians (bc.createBillingPhysician), the second with its own
- * default_billing_form property set to PRI. Cleanup deletes the patient's wcb rows and any BC billing
- * rows, the property, then the physicians, and asserts each is gone. No bill is saved: the check
+ * Fixtures: two owned billing physicians (bc.createBillingPhysician), each with its own
+ * default_billing_form property: the first an MSP form (GP when installed), so a clinic whose default
+ * billing form is PRI does not make it bill privately; the second PRI. Cleanup deletes the patient's
+ * wcb rows and any BC billing rows, the properties, then the physicians, and asserts each is gone. No bill is saved: the check
  * stops at the review. BC installs only (billregion=BC, with the seeded PRI form).
  *
  * Expected: PASS. Without the fix step 1 fails: the bill form opens as Bill MSP with empty code boxes.
@@ -51,10 +52,17 @@ async function preflight({ sql }) {
   bc.requireBcBillingSchema(sql);
   h.assert(Number(sql.value("SELECT COUNT(*) FROM ctl_billingservice WHERE servicetype='PRI' AND status='A'")) > 0,
     'This install has no private (PRI) billing form');
+  h.assert(mspForm(sql), 'This install has no billing form other than the private (PRI) one');
 }
 
-/** A physician whose own default billing form is the private (PRI) one, removed by cleanup. */
-function createPrivatePhysician(s) {
+/** An installed billing form other than the private (PRI) one, for a physician who bills MSP: GP when installed. */
+function mspForm(sql) {
+  return sql.value(`SELECT servicetype FROM ctl_billingservice WHERE status='A' AND servicetype<>'PRI'
+    ORDER BY servicetype<>'GP', servicetype LIMIT 1`);
+}
+
+/** A physician whose own default billing form is `form`, removed by cleanup with that preference. */
+function createPhysicianWithForm(s, form) {
   const { sql } = s;
   const q = h.sqlString;
   const physician = bc.createBillingPhysician(s);
@@ -63,7 +71,7 @@ function createPrivatePhysician(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM property WHERE provider_no=${q(physician.providerNo)}`) === '0',
       'The owned physician\'s default billing form was not removed');
   });
-  sql.execute(`INSERT INTO property (name, value, provider_no) VALUES ('default_billing_form', 'PRI', ${q(physician.providerNo)})`);
+  sql.execute(`INSERT INTO property (name, value, provider_no) VALUES ('default_billing_form', ${q(form)}, ${q(physician.providerNo)})`);
   return physician;
 }
 
@@ -73,8 +81,9 @@ async function workflow(s) {
     sql.execute(`DELETE FROM wcb WHERE demographic_no=${patient}`);
     h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE demographic_no=${patient}`) === '0', 'The owned WCB forms were not removed');
   });
-  const physician = bc.createBillingPhysician(s);
-  const privatePhysician = createPrivatePhysician(s);
+  // Its own MSP form, so a clinic whose default billing form is PRI does not make it bill privately.
+  const physician = createPhysicianWithForm(s, mspForm(sql));
+  const privatePhysician = createPhysicianWithForm(s, 'PRI');
   bc.makeBcPatient(s);
   bc.registerOwnedBcBillCleanup(s);
 

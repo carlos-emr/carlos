@@ -25,6 +25,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -156,7 +157,9 @@ public class TeleplanUnconfirmedSendDao {
      * @param ids the records to mark, by row id; nothing is done when empty
      * @param endedAt when the upload ended; kept to the millisecond, as it is stored
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    // Read committed: a record changed between this read and its update is updated, not refused as changed since
+    // the snapshot (MariaDB 11.8's innodb_snapshot_isolation, under repeatable read).
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public void markEnded(Collection<Integer> ids, Instant endedAt) {
         if (ids.isEmpty()) {
             return;
@@ -177,7 +180,9 @@ public class TeleplanUnconfirmedSendDao {
     /**
      * Removes the records with these row ids, in the caller's transaction. By id, and as a statement rather than
      * through loaded rows, so that a record committed after the caller's transaction first read the table is
-     * removed too, and only those rows are locked.
+     * removed too, and only those rows are locked. Such a caller's transaction runs at read committed: under
+     * repeatable read, MariaDB 11.8 ({@code innodb_snapshot_isolation=ON}) refuses to remove a row committed after
+     * its snapshot.
      *
      * @param ids the rows to remove; nothing is done when empty
      */

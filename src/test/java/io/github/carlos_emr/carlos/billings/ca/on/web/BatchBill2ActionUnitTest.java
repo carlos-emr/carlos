@@ -26,9 +26,11 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BatchBillingViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingRemovalService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnHeaderCreationService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingSubmissionService;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BatchBillingViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BatchBillingDAO;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -88,7 +90,7 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
     private BatchBillingRemovalService batchBillingRemovalService;
 
     @Mock
-    private io.github.carlos_emr.carlos.billings.ca.on.assembler.BatchBillingViewModelAssembler batchBillingAssembler;
+    private BatchBillingViewModelAssembler batchBillingAssembler;
 
     @Mock
     private LoggedInInfo loggedInInfo;
@@ -241,17 +243,44 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnError_whenBatchSubmissionServiceRollsBack() {
+    void shouldShowTheFormAgainWithTheSelectionsKept_whenBatchSubmissionServiceRollsBack() {
+        // A failed save bills nothing: the user gets the form back with every row still ticked, to try again.
+        request.setMethod("POST");
+        request.setParameter("bill", new String[] {"A007A;250;42;999998", "A007A;250;43;999998"});
+        doThrow(new RuntimeException("DB outage simulation"))
+                .when(batchBillingSubmissionService)
+                .submitAll(any(), any(), any(), any());
+        BatchBillingViewModel shown = BatchBillingViewModel.builder().build();
+        when(batchBillingAssembler.assembleAfterRefusal(any(), any())).thenReturn(shown);
+
+        String result = action().doBatchBill();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("batchModel")).isSameAs(shown);
+        BatchBillingViewModelAssembler.Refusal refusal = refusalShown();
+        assertThat(refusal.message()).isEqualTo(bundle().getString("billing.batchbilling.notBilled"))
+                .isEqualTo(request.getAttribute("error"));
+        assertThat(refusal.selected()).containsExactlyInAnyOrder("A007A;250;42;999998", "A007A;250;43;999998");
+        assertThat(refusal.refused()).isEmpty();
+        assertThat(refusal.refusedRowLabelKey()).isNull();
+    }
+
+    @Test
+    void shouldFallBackToTheErrorPage_whenTheFormCannotBeShownAgain() {
+        // The database is down for the form too: the plain error page still says nothing was billed.
         request.setMethod("POST");
         request.setParameter("bill", "A007A;250;42;999998");
         doThrow(new RuntimeException("DB outage simulation"))
                 .when(batchBillingSubmissionService)
                 .submitAll(any(), any(), any(), any());
+        when(batchBillingAssembler.assembleAfterRefusal(any(), any()))
+                .thenThrow(new RuntimeException("DB outage simulation"));
 
         String result = action().doBatchBill();
 
         assertThat(result).isEqualTo(ActionSupport.ERROR);
-        assertThat(request.getAttribute("error")).isNotNull();
+        assertThat(request.getAttribute("error")).isEqualTo(bundle().getString("billing.batchbilling.notBilled"));
+        assertThat(request.getAttribute("batchModel")).isNull();
     }
 
     @Test
@@ -267,31 +296,81 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().doBatchBill();
 
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         assertThat((String) request.getAttribute("error"))
-                .isEqualTo(java.util.ResourceBundle.getBundle("oscarResources", request.getLocale())
-                        .getString("billing.batchbilling.alreadyBilled"))
+                .isEqualTo(bundle().getString("billing.batchbilling.alreadyBilled"))
                 .contains("already billed")
                 .contains("Nothing in this batch was billed");
+        BatchBillingViewModelAssembler.Refusal refusal = refusalShown();
+        assertThat(refusal.message()).isEqualTo(request.getAttribute("error"));
+        assertThat(refusal.selected()).containsExactly("A007A;250;42;999998");
+        assertThat(refusal.refused()).isEmpty();
     }
 
     @Test
-    void shouldNameTheRowsToUntick_whenSubmissionHasRowsAlreadyBilled() {
-        // The refusal names the selected rows by their place, so the user can untick them; never by patient.
+    void shouldMarkAndUntickTheRowsAlreadyBilled_whenSubmissionHasRowsAlreadyBilled() {
+        // The refusal counts the rows and the form marks them; it never names a patient.
         request.setMethod("POST");
-        request.setParameter("bill", "A007A;250;42;999998");
-        doThrow(new BatchBillingSubmissionService.AlreadyBilledException(java.util.List.of(2, 5), 7))
+        request.setParameter("bill", new String[] {
+                "A007A;250;41;999998", "A007A;250;42;999998", "A007A;250;43;999998", "A007A;250;44;999998"});
+        doThrow(new BatchBillingSubmissionService.AlreadyBilledException(java.util.List.of(2, 4), 4))
                 .when(batchBillingSubmissionService)
                 .submitAll(any(), any(), any(), any());
 
         String result = action().doBatchBill();
 
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
-        java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         assertThat((String) request.getAttribute("error"))
-                .startsWith(bundle.getString("billing.batchbilling.alreadyBilled"))
-                .contains("Selected rows already billed: 2, 5 (of 7 selected).")
+                .startsWith(bundle().getString("billing.batchbilling.alreadyBilled"))
+                .contains("2 of the 4 selected rows already have a bill on this service date.")
+                .contains("marked below and have been unticked")
                 .doesNotContain("42");
+        BatchBillingViewModelAssembler.Refusal refusal = refusalShown();
+        assertThat(refusal.selected()).hasSize(4);
+        assertThat(refusal.refused()).containsExactlyInAnyOrder("A007A;250;42;999998", "A007A;250;44;999998");
+        assertThat(refusal.refusedRowLabelKey()).isEqualTo("billing.batchbilling.rowAlreadyBilled");
+        assertThat(bundle().getString(refusal.refusedRowLabelKey())).isEqualTo("Already billed on this date");
+    }
+
+    @Test
+    void shouldMarkTheRowsWhosePatientIsGone_whenSubmissionFailsValidation() {
+        request.setMethod("POST");
+        request.setParameter("bill", new String[] {"A007A;250;41;999998", "A007A;250;42;999998"});
+        when(batchBillingSubmissionService.submitAll(any(), any(), any(), any()))
+                .thenReturn(new BatchBillingSubmissionService.SubmitResult(0, java.util.List.of(
+                        new BatchBillingSubmissionService.RowFailure(1,
+                                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"),
+                                "Cannot create batch bill: demographic not found for demographicNo=42"))));
+
+        String result = action().doBatchBill();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        BatchBillingViewModelAssembler.Refusal refusal = refusalShown();
+        assertThat(refusal.message())
+                .isEqualTo("1 of the 2 selected rows name a patient record that could not be found. They are marked"
+                        + " below and have been unticked. Nothing in this batch was billed.")
+                .doesNotContain("42");
+        assertThat(refusal.refused()).containsExactly("A007A;250;42;999998");
+        assertThat(refusal.refusedRowLabelKey()).isEqualTo("billing.batchbilling.rowNotFound");
+    }
+
+    @Test
+    void shouldSkipPlacesOutsideTheSubmission_whenNamingRefusedRows() {
+        String[] submitted = {"a", "b", "c"};
+
+        assertThat(BatchBill2Action.rowsAt(submitted, java.util.Arrays.asList(0, 1, 3, 4, null)))
+                .containsExactly("a", "c");
+    }
+
+    private BatchBillingViewModelAssembler.Refusal refusalShown() {
+        org.mockito.ArgumentCaptor<BatchBillingViewModelAssembler.Refusal> refusal =
+                org.mockito.ArgumentCaptor.forClass(BatchBillingViewModelAssembler.Refusal.class);
+        verify(batchBillingAssembler).assembleAfterRefusal(eq(request), refusal.capture());
+        return refusal.getValue();
+    }
+
+    private java.util.ResourceBundle bundle() {
+        return java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
     }
 
     @Test

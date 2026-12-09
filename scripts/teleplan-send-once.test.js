@@ -19,12 +19,19 @@ const ROOT = path.join(__dirname, '..');
 const PAGE = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp'),
   'utf8');
 
-// The inline script that defines sendTeleplanFile, with its one scriptlet replaced by a context path.
+// The year of the archive the page shows. A Send names it, so the page that comes back after the
+// Send shows the same year's batches rather than the current year's (CodeRabbit review of #7019).
+const SHOWN_YEAR = '2025';
+const YEAR_EL = '${carlos:forJavaScript(thisYear)}';
+
+// The inline script that defines sendTeleplanFile, with its context-path scriptlet and the
+// encoded year of the shown archive replaced by fixed values.
 function sendScript() {
   const blocks = [...PAGE.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)].map((m) => m[1]);
   const script = blocks.find((block) => block.includes('function sendTeleplanFile('));
   assert.ok(script, 'the page defines sendTeleplanFile in an inline script');
-  return script.replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos');
+  assert.ok(script.includes(YEAR_EL), 'a Send names the shown year through the null-safe JavaScript encoder');
+  return script.replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos').split(YEAR_EL).join(SHOWN_YEAR);
 }
 
 class FakeElement {
@@ -95,7 +102,7 @@ test('a double click on Send posts one Send', async () => {
   assert.deepEqual(page.submitted[0], {
     action: '/carlos/billing/CA/BC/ManageTeleplan',
     method: 'post',
-    fields: { id: '7', method: 'sendFile' },
+    fields: { id: '7', method: 'sendFile', year: SHOWN_YEAR },
   });
   assert.equal(link.textContent, 'Sending…');
   assert.equal(link.getAttribute('aria-disabled'), 'true');
@@ -165,7 +172,8 @@ test('Send again names the unconfirmed upload once the user confirms', async () 
 
   assert.deepEqual(page.asked, ['Send it again now?']);
   assert.equal(page.submitted.length, 1);
-  assert.deepEqual(page.submitted[0].fields, { id: '7', method: 'sendFile', reconciledAttempt: '1765000000123' });
+  assert.deepEqual(page.submitted[0].fields,
+    { id: '7', method: 'sendFile', year: SHOWN_YEAR, reconciledAttempt: '1765000000123' });
 });
 
 test('Send again posts nothing when the user does not confirm, and stays usable', () => {
@@ -188,7 +196,7 @@ test('a plain Send asks nothing and names no upload', () => {
   page.context.sendTeleplanFile('7', page.newLink());
 
   assert.deepEqual(page.asked, []);
-  assert.deepEqual(page.submitted[0].fields, { id: '7', method: 'sendFile' });
+  assert.deepEqual(page.submitted[0].fields, { id: '7', method: 'sendFile', year: SHOWN_YEAR });
 });
 
 test('the Send again link asks first and names the upload the page warns about', () => {

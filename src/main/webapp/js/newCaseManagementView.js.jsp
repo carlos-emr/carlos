@@ -94,6 +94,35 @@
         if (kept !== null && !editorOpenOn("n" + kept)) removeLock("n" + kept);
     }
 
+    // Releases of a note's lock that this window has sent and the server has not answered yet, by note id. Until
+    // one is answered the server may still have the lock as this window's, and the release, arriving after a newer
+    // Edit of the note took the lock again, would take it from that Edit's editor (its save is then refused).
+    var noteLockReleases = {};
+
+    // Records a release of note `nId`'s lock as sent. Returns the function to call once it is answered, or given
+    // up on; when no release of the note is left unanswered, that runs the Edits waiting for one (whenNoteLockReleased).
+    function noteLockReleaseSent(nId) {
+        var release = noteLockReleases[nId] || (noteLockReleases[nId] = {unanswered: 0, waiting: []});
+        release.unanswered++;
+        var answered = false;
+        return function () {
+            if (answered) return;
+            answered = true;
+            if (--release.unanswered > 0) return;
+            delete noteLockReleases[nId];
+            release.waiting.forEach(function (next) { next(); });
+        };
+    }
+
+    // Runs `next` once every release of note `nId`'s lock sent from here has been answered, and says whether it
+    // waits; when none is unanswered it returns false and `next` is not run.
+    function whenNoteLockReleased(nId, next) {
+        var release = noteLockReleases[nId];
+        if (!release) return false;
+        release.waiting.push(next);
+        return true;
+    }
+
     // Whether this window's editor is open on note element `txt` ("n" + note id), and so is using its lock.
     function editorOpenOn(txt) {
         return $(caseNote) != null && $(caseNote).parentNode.id === txt;
@@ -2021,11 +2050,18 @@ function updateCPPNote() {
         var url = chartActionUrl("/CaseManagementEntry");
         params = "method=releaseNoteLock&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&noteId=" + nId + "&force=true";
 
+        // An Edit of this note waits for the answer (editNote); one that never comes holds it up for ten seconds.
+        var answered = noteLockReleaseSent(String(nId));
+        var givenUp = setTimeout(answered, 10000);
         CarlosAjax.request(
             url,
             {
                 method: 'post',
-                postBody: params
+                postBody: params,
+                onComplete: function () {
+                    clearTimeout(givenUp);
+                    answered();
+                }
             }
         );
     }
@@ -2685,6 +2721,10 @@ function updateCPPNote() {
         var el = Event.element(e);
         var nId = /\d+/.exec(el.id)[0];
         if (nId.charAt(0) !== "0" && typeof storedText !== "string") {
+            // A lock the server has just confirmed is this window's is kept for the read that follows, so it is
+            // given back if that read fails or is abandoned and no editor here is open on the note
+            // (endEditRequest, startEditRequest), rather than left to block other users until it goes idle.
+            if (lockHeld === nId) noteLockKeptForRequest = nId;
             // Keep the current editor and its autosave intact until this note has been read.
             fetchNote(nId, el, function (text) { editNote(e, text, lockHeld, afterFailedMove); });
             return false;
@@ -2705,6 +2745,15 @@ function updateCPPNote() {
         // who keeps the open note leaves the other window's lock where it is.
         var moveLockHere = false;
         if (lockHeld !== nId) {
+            // A release of this note's lock sent earlier from here (the note closed, an Edit given up) may not have
+            // reached the server yet. Asked now, the server could still have the lock as this window's, and the
+            // release arriving afterwards would take it from the editor this click opens. This click starts again
+            // once that release is answered.
+            if (nId.charAt(0) !== "0"
+                    && whenNoteLockReleased(nId, function () { editNote(e, storedText, lockHeld, afterFailedMove); })) {
+                endEditRequest(clickRequest);
+                return false;
+            }
             var noteLockStatus = NoteisLocked(nId);
             if (noteLockStatus == "user" && afterFailedMove) {
                 Event.stop(e);
@@ -2725,8 +2774,16 @@ function updateCPPNote() {
                 endEditRequest(clickRequest);
                 alert("This note is being edited by another user.  Try again later");
                 return false;
-            } else {
-                tookFreeLock = noteLockStatus == "unlocked";
+            } else if (noteLockStatus == "unlocked") {
+                tookFreeLock = true;
+            } else if (nId.charAt(0) !== "0") {
+                // No answer (the request failed or was refused): whether another user is editing the note is not
+                // known, and an editor opened without its lock could not save. Nothing opens, and an open editor
+                // stays as it is.
+                Event.stop(e);
+                endEditRequest(clickRequest);
+                alert("This note could not be opened for editing.  Try again.");
+                return false;
             }
         }
 

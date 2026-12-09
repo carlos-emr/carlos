@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -77,9 +78,46 @@ public final class BatchBillingViewModelAssembler {
      *                parameters and the {@code user} session attribute
      * @return populated view model
      */
+    public BatchBillingViewModel assemble(HttpServletRequest request) {
+        return assemble(request, request.getParameter("provider_no"), null, null, null);
+    }
+
+    /**
+     * A submitted batch refused, nothing in it billed: the rows the refusal is about, by the value of their
+     * checkbox, and what the page says about them.
+     *
+     * @param message            why the batch was refused; names rows by count only, never by patient or fee code
+     * @param selected           every row ticked in the refused batch
+     * @param refused            the rows it was refused for, marked and left unticked; empty when it was refused
+     *                           as a whole
+     * @param refusedRowLabelKey the message key of the label beside each refused row; {@code null} when none are
+     */
+    public record Refusal(String message, Set<String> selected, Set<String> refused, String refusedRowLabelKey) {
+        public Refusal {
+            selected = Set.copyOf(selected);
+            refused = Set.copyOf(refused);
+        }
+    }
+
+    /**
+     * The form again after a submitted batch was refused and nothing in it billed, so the user can bill the rest
+     * without choosing them all again: filtered, dated and located as it was submitted (the form posts its
+     * provider filter as {@code providers}), with the refusal's message, its rows ticked again, and the rows it was
+     * refused for marked and left unticked.
+     *
+     * @param request the refused submit
+     * @param refusal what was refused and why
+     * @return populated view model
+     */
+    public BatchBillingViewModel assembleAfterRefusal(HttpServletRequest request, Refusal refusal) {
+        return assemble(request, request.getParameter("providers"), request.getParameter("BillDate"),
+                request.getParameter("clinic_view"), refusal);
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public BatchBillingViewModel assemble(HttpServletRequest request) {
+    private BatchBillingViewModel assemble(HttpServletRequest request, String providerParam, String submittedBillDate,
+                                           String submittedClinicView, Refusal refusal) {
         BatchBillingViewModel.Builder b = BatchBillingViewModel.builder();
 
         String userNo = (String) request.getSession().getAttribute("user");
@@ -96,14 +134,17 @@ public final class BatchBillingViewModelAssembler {
         b.nowDate(nowDate).nowTime(nowTime);
         // The visible BillDate input pre-fills with today in "YYYY-MM-DD"
         // (no zero-padding either, matching legacy).
-        b.defaultBillDate(curYear + "-" + curMonth + "-" + curDay);
+        // After a refusal, the service date the batch was submitted with, so a second submit bills the same day.
+        b.defaultBillDate(submittedBillDate == null || submittedBillDate.isBlank()
+                ? curYear + "-" + curMonth + "-" + curDay : submittedBillDate);
 
-        String clinicView = CarlosProperties.getInstance().getProperty("clinic_view");
+        String clinicView = submittedClinicView != null ? submittedClinicView
+                : CarlosProperties.getInstance().getProperty("clinic_view");
         if (clinicView == null) clinicView = "";
         b.clinicView(clinicView);
 
         String serviceCodeParam = request.getParameter("service_code");
-        String providerView = request.getParameter("provider_no");
+        String providerView = providerParam;
         if (providerView == null) providerView = "";
         b.providerView(providerView);
         b.serviceCode(nullToEmpty(serviceCodeParam));
@@ -177,10 +218,15 @@ public final class BatchBillingViewModelAssembler {
                         bb.getServiceCode(),
                         billingAmount,
                         bb.getDxcode(),
-                        billDate));
+                        billDate,
+                        refusal != null && refusal.selected().contains(checkboxValue),
+                        refusal != null && refusal.refused().contains(checkboxValue)));
             }
         }
         b.rows(rows).rowsAvailable(!rows.isEmpty());
+        if (refusal != null) {
+            b.refusalMessage(refusal.message()).refusedRowLabelKey(refusal.refusedRowLabelKey());
+        }
 
         return b.build();
     }

@@ -128,12 +128,17 @@ public class TeleplanAPI {
         // POST included when the body can be replayed, as a claim file can: one Send could then upload the claims
         // twice, or report "nothing sent" for a retry that failed to connect after the first attempt reached
         // Teleplan. Every Teleplan request is made once; a user sends again from the page.
+        // No redirects either, as with the HttpClient 3 client of OSCAR 19, which never followed one for a POST.
+        // HttpClient 5 follows them by default: a 307 or 308 would post the claim file a second time, and a failure
+        // to connect to a 302's target would read as "nothing sent" although the claim file had reached Teleplan.
+        // A redirect is answered as a reply without a result, which the Send reports as an unknown outcome.
         httpclient = HttpClients.custom()
                 .setConnectionManager(connManager)
                 .setDefaultCookieStore(cookieStore)
                 .setDefaultRequestConfig(requestConfig)
                 .setUserAgent("TeleplanPerl 1.0")
                 .disableAutomaticRetries()
+                .disableRedirectHandling()
                 .build();
     }
 
@@ -143,6 +148,9 @@ public class TeleplanAPI {
             HttpPost post = new HttpPost(url);
             post.setEntity(new UrlEncodedFormEntity(data));
             try (CloseableHttpResponse response = httpclient.execute(post)) {
+                if (isRedirect(response)) {
+                    return null;
+                }
                 InputStream in = response.getEntity().getContent();
                 tr = new TeleplanResponse();
                 tr.processResponseStream(in);
@@ -190,6 +198,10 @@ public class TeleplanAPI {
             post.setEntity(builder.build());
 
             try (CloseableHttpResponse response = httpclient.execute(post)) {
+                if (isRedirect(response)) {
+                    // The request reached the server that answered: never "not sent".
+                    return null;
+                }
                 InputStream in = response.getEntity().getContent();
                 tr = new TeleplanResponse();
                 tr.processResponseStream(in);
@@ -202,6 +214,20 @@ public class TeleplanAPI {
             MiscUtils.getLogger().error("Error", e);
         }
         return tr;
+    }
+
+    /**
+     * Whether Teleplan answered with a redirect, which the client does not follow ({@link #getClient()}). It is logged
+     * and answered like a reply without a result: an upload's outcome is then unknown.
+     */
+    private static boolean isRedirect(CloseableHttpResponse response) {
+        int code = response.getCode();
+        if (code >= 300 && code < 400) {
+            log.warn("Teleplan answered HTTP {}, a redirect, which is not followed; the request is treated as unanswered",
+                    code);
+            return true;
+        }
+        return false;
     }
 
     /**

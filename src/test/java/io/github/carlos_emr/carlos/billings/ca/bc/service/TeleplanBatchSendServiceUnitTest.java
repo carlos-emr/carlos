@@ -338,7 +338,7 @@ class TeleplanBatchSendServiceUnitTest {
                 .isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
 
         // The action marks it ended, as it does when settling an upload failed: then only Send again uploads.
-        service.endUnsettledUploads(7);
+        service.settleFailedSend(7, attempt, true);
         assertThat(service.unconfirmedSends().get(7).ended()).isTrue();
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
                 .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
@@ -457,39 +457,79 @@ class TeleplanBatchSendServiceUnitTest {
         }
 
         @Test
-        @DisplayName("ending unsettled uploads marks only those not yet marked, of every batch naming the file")
-        void shouldMarkOnlyUnmarkedUploads_whenEndingUnsettledUploads() {
+        @DisplayName("settling a failed Send's started upload marks only that upload's records, of every batch naming the file")
+        void shouldMarkOnlyTheFailedSendsUpload_whenItsUploadStarted() {
             BillActivity stored = new BillActivity();
             ReflectionTestUtils.setField(stored, "id", 7);
             when(entityManager.find(BillActivity.class, 7)).thenReturn(stored);
             when(batches.findSameExportClaimFileIds(stored)).thenReturn(List.of(8));
             Instant earlierEnd = Instant.ofEpochMilli(5_000L);
-            records.add(7, 41L, Instant.ofEpochMilli(1_000L));
+            records.add(7, 42L, Instant.ofEpochMilli(1_000L));
             records.markEnded(List.of(1), earlierEnd);
             records.add(7, 42L, Instant.now());
             records.add(8, 42L, Instant.now());
-            records.add(9, 50L, Instant.now());
+            // Another Send's upload of the same file, not yet ended: this Send's failure says nothing about it.
+            records.add(7, 43L, Instant.now());
+            records.add(9, 42L, Instant.now());
 
-            service.endUnsettledUploads(7);
+            service.settleFailedSend(7, 42L, true);
 
             assertThat(records.rows).extracting(TeleplanUnconfirmedSendDao.Row::batchId,
-                            row -> row.endedAt() != null)
-                    .containsExactly(org.assertj.core.groups.Tuple.tuple(7, true),
-                            org.assertj.core.groups.Tuple.tuple(7, true),
-                            org.assertj.core.groups.Tuple.tuple(8, true),
-                            org.assertj.core.groups.Tuple.tuple(9, false));
+                            TeleplanUnconfirmedSendDao.Row::attempt, row -> row.endedAt() != null)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(7, 42L, true),
+                            org.assertj.core.groups.Tuple.tuple(7, 42L, true),
+                            org.assertj.core.groups.Tuple.tuple(8, 42L, true),
+                            org.assertj.core.groups.Tuple.tuple(7, 43L, false),
+                            org.assertj.core.groups.Tuple.tuple(9, 42L, false));
             assertThat(records.rows.getFirst().endedAt()).isEqualTo(earlierEnd);
         }
 
         @Test
-        @DisplayName("ending unsettled uploads of a batch that is gone marks its own records only")
+        @DisplayName("settling a failed Send whose upload never started removes that upload's records only")
+        void shouldRemoveOnlyTheFailedSendsRecords_whenItsUploadNeverStarted() {
+            BillActivity stored = new BillActivity();
+            ReflectionTestUtils.setField(stored, "id", 7);
+            when(entityManager.find(BillActivity.class, 7)).thenReturn(stored);
+            when(batches.findSameExportClaimFileIds(stored)).thenReturn(List.of(8));
+            records.add(7, 42L, Instant.now());
+            records.add(8, 42L, Instant.now());
+            records.add(7, 43L, Instant.now());
+
+            service.settleFailedSend(7, 42L, false);
+
+            assertThat(records.rows).extracting(TeleplanUnconfirmedSendDao.Row::batchId,
+                            TeleplanUnconfirmedSendDao.Row::attempt, row -> row.endedAt() != null)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(7, 43L, false));
+            assertThat(service.unconfirmedSends().get(7).attempt()).isEqualTo(43L);
+        }
+
+        @Test
+        @DisplayName("settling a failed Send of a batch that is gone settles its own records only")
         void shouldMarkOnlyItsOwnRecords_whenTheBatchIsGone() {
             records.add(7, 42L, Instant.now());
 
-            service.endUnsettledUploads(7);
+            service.settleFailedSend(7, 42L, true);
 
             assertThat(records.rows.getFirst().endedAt()).isNotNull();
             verify(batches, never()).findSameExportClaimFileIds(org.mockito.ArgumentMatchers.any());
+        }
+
+        @Test
+        @DisplayName("the page is told the upload number once its records are committed, before the upload starts")
+        void shouldReportTheRecordedAttempt_beforeTheUploadStarts() {
+            var reported = new java.util.concurrent.atomic.AtomicLong();
+            var seenAtUpload = new java.util.concurrent.atomic.AtomicLong();
+            var answer = replying("SUCCESS", null);
+
+            SendResult result = service.sendOnce(7, null, () -> {
+                seenAtUpload.set(reported.get());
+                assertThat(records.rows).extracting(TeleplanUnconfirmedSendDao.Row::attempt)
+                        .containsExactly(reported.get());
+                return answer.upload();
+            }, reported::set);
+
+            assertThat(result.outcome()).isEqualTo(Outcome.SENT);
+            assertThat(seenAtUpload.get()).isNotZero().isEqualTo(reported.get());
         }
     }
 

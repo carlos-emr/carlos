@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -463,11 +464,24 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
      * {@code dxresearch} until the caller's transaction ends: while the association rebuild ran, every diagnosis
      * saved from a chart waited on it. Deleting by key locks only the rows deleted. The {@code association}
      * condition is kept on the delete, so a row changed since the read is left alone.</p>
+     *
+     * <p>The association rebuild reads the ids with its matches instead ({@link #findAssociationEntryIds()}) and
+     * deletes those ({@link #removeAssociationEntries}), so an entry a chart adds after it read them is kept.</p>
      */
     public void removeAllAssociationEntries() {
+        removeAssociationEntries(findAssociationEntryIds());
+    }
+
+    @Override
+    public List<Integer> findAssociationEntryIds() {
         // association is a numeric flag: Hibernate 6+ refuses to compare it with the text '1'.
-        List<Integer> ids = entityManager.createQuery(
+        return entityManager.createQuery(
                 "select dx.dxresearchNo from Dxresearch dx where dx.association = 1", Integer.class).getResultList();
+    }
+
+    @Override
+    public void removeAssociationEntries(Collection<Integer> entryIds) {
+        List<Integer> ids = new ArrayList<>(entryIds);
         for (int from = 0; from < ids.size(); from += ASSOCIATION_DELETE_CHUNK) {
             List<Integer> chunk = ids.subList(from, Math.min(ids.size(), from + ASSOCIATION_DELETE_CHUNK));
             entityManager.createQuery("delete from Dxresearch dx where dx.dxresearchNo in (:ids) and dx.association = 1")

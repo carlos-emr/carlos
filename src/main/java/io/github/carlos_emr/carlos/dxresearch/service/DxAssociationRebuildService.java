@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.DxAssociation;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -41,9 +42,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * entries in place.</p>
  *
  * <p>That write transaction is kept short, because the registry is used from every chart while it runs. The
- * matching (every certain issue, its issue and its association) is read first, in a read-only transaction, and the
- * write transaction only deletes the generated entries by key ({@link DxresearchDAO#removeAllAssociationEntries()})
- * and adds one entry per patient and diagnosis.</p>
+ * matching (every certain issue, its issue and its association) and the ids of the generated entries are read first,
+ * in a read-only transaction, and the write transaction only deletes those entries by key
+ * ({@link DxresearchDAO#removeAssociationEntries}) and adds one entry per patient and diagnosis. A chart that saves a
+ * certain issue between the two adds its generated entry after the ids were read, so the rebuild keeps it: deleting
+ * every generated entry at write time removed it, and the matches read before could not add it back.</p>
  *
  * @since 2026-12-08
  */
@@ -87,7 +90,7 @@ public class DxAssociationRebuildService {
         Matches matches = java.util.Objects.requireNonNull(read.execute(status -> findMatches()));
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            dxresearchDao.removeAllAssociationEntries();
+            dxresearchDao.removeAssociationEntries(matches.generated());
             for (Entry entry : matches.entries()) {
                 caseManagementManager.saveToDx(loggedInInfo, entry.demographicNo(), entry.dxCode(), entry.codingSystem(),
                         true);
@@ -97,10 +100,13 @@ public class DxAssociationRebuildService {
     }
 
     /**
-     * Every certain issue an association matches, as the entry it gives. Several issues of one patient can give the
-     * same entry; {@code saveToDx} adds it once either way, so it is listed once.
+     * Every certain issue an association matches, as the entry it gives, and the generated entries already there.
+     * Several issues of one patient can give the same entry; {@code saveToDx} adds it once either way, so it is listed
+     * once. The generated entries are read first: an issue saved, with its entry, after that read is either among the
+     * issues read here or not, and its entry is kept either way.
      */
     private Matches findMatches() {
+        List<Integer> generated = List.copyOf(dxresearchDao.findAssociationEntryIds());
         Set<Entry> entries = new LinkedHashSet<>();
         int matched = 0;
         for (CaseManagementIssue certain : caseManagementIssueDao.getAllCertainIssues()) {
@@ -112,14 +118,14 @@ public class DxAssociationRebuildService {
                 matched++;
             }
         }
-        return new Matches(entries, matched);
+        return new Matches(entries, matched, generated);
     }
 
     /** One registry entry to add: the patient, the diagnosis code and its coding system. */
     private record Entry(String demographicNo, String dxCode, String codingSystem) {
     }
 
-    /** The entries to add, and how many certain issues matched an association. */
-    private record Matches(Set<Entry> entries, int matched) {
+    /** The entries to add, how many certain issues matched an association, and the generated entries to replace. */
+    private record Matches(Set<Entry> entries, int matched, List<Integer> generated) {
     }
 }

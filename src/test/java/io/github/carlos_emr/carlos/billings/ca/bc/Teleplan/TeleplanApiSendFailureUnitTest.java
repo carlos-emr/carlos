@@ -58,6 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -193,6 +194,56 @@ class TeleplanApiSendFailureUnitTest {
             api.putMSPFileForSend(claimFile(dir));
 
             assertThat(posts.get()).isEqualTo(1);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    /**
+     * HttpClient 5 follows redirects by default: a 307 or 308 would post the claim file to the new address as well,
+     * and a 302 whose target refuses the connection would read as "nothing sent" although the claim file reached
+     * Teleplan. The client follows none, as OSCAR 19's did not, and a redirect leaves the outcome unknown.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {301, 302, 303, 307, 308})
+    @DisplayName("should post the claim file once and leave the outcome unknown when Teleplan answers a redirect")
+    void shouldPostOnceAndAnswerNull_whenTeleplanAnswersARedirect(int status, @TempDir Path dir) throws Exception {
+        int closedPort;
+        try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closedPort = probe.getLocalPort();
+        }
+        AtomicInteger posts = new AtomicInteger();
+        AtomicInteger moved = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/TeleplanBroker", exchange -> {
+            posts.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            // 307 and 308 point back at this server, where a replayed POST would be counted; the others at a port
+            // nothing listens on, where following them would fail to connect.
+            String location = status >= 307
+                    ? "http://127.0.0.1:" + exchange.getLocalAddress().getPort() + "/moved"
+                    : "http://127.0.0.1:" + closedPort + "/moved";
+            exchange.getResponseHeaders().add("Location", location);
+            exchange.sendResponseHeaders(status, -1);
+            exchange.close();
+        });
+        server.createContext("/moved", exchange -> {
+            moved.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            byte[] body = "#TID00001\n#RESULT=SUCCESS\n".getBytes(StandardCharsets.US_ASCII);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        server.start();
+        try {
+            TeleplanAPI api = new TeleplanAPI();
+            api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
+
+            assertThat(api.putMSPFileForSend(claimFile(dir))).isNull();
+            assertThat(posts.get()).isEqualTo(1);
+            assertThat(moved.get()).isZero();
         } finally {
             server.stop(0);
         }

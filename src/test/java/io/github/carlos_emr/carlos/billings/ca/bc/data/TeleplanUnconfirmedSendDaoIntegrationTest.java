@@ -12,7 +12,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import java.net.ConnectException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 
 import jakarta.persistence.EntityManager;
@@ -21,6 +24,8 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -28,11 +33,20 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
+import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.Outcome;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.SendResult;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Reading the records of Teleplan uploads whose outcome CARLOS could not confirm (issue #7011).
@@ -158,6 +172,78 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
         } finally {
             tx.executeWithoutResult(status -> records.delete(List.of(id)));
         }
+    }
+
+    /**
+     * A Send reads the claim file's records, commits its own upload's record in a transaction of its own, uploads,
+     * then removes that record once the outcome is settled. On MariaDB 11.8 ({@code innodb_snapshot_isolation=ON},
+     * as in the CI MariaDB lane and on an installed server), a Send at repeatable read was refused that removal with
+     * error 1020, "Record has changed since last read": an accepted upload then read as one of unknown outcome and
+     * left the batch unsent, and a refused login read as a Send that could not start. The Send runs at read
+     * committed; on H2 this passes either way.
+     */
+    @ParameterizedTest
+    @EnumSource(value = Outcome.class, names = {"SENT", "REFUSED_BY_TELEPLAN", "NOT_SENT"})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should remove a Send's own record, committed after its first read, once the upload is settled")
+    void shouldRemoveTheSendsOwnRecord_whenTheUploadIsSettled(Outcome outcome) {
+        var factory = applicationContext.getAutowireCapableBeanFactory();
+        TeleplanUnconfirmedSendDao records = factory.createBean(TeleplanUnconfirmedSendDao.class);
+        var sender = new TeleplanBatchSendService(records, applicationContext.getBean(BillActivityDao.class));
+        factory.autowireBean(sender);
+        sender = (TeleplanBatchSendService) factory.initializeBean(sender,
+                "teleplanBatchSendServiceSettling" + outcome.name());
+        var tx = new TransactionTemplate(transactions);
+        String claimFile = "H0000007_000000_" + (100 + outcome.ordinal());
+        int batch = tx.execute(status -> {
+            BillActivity created = new BillActivity();
+            created.setMonthCode("L");
+            created.setBatchCount(1);
+            created.setOhipFilename(claimFile);
+            created.setHtmlFilename(claimFile + ".html");
+            created.setProviderOhipNo("00001");
+            created.setGroupNo("0000");
+            created.setCreator("999998");
+            created.setUpdateDateTime(new Date());
+            created.setStatus("A");
+            created.setTotal("0.00");
+            entityManager.persist(created);
+            return created.getId();
+        });
+        List<Integer> seenDuringUpload = new ArrayList<>();
+        try {
+            SendResult result = sender.sendOnce(batch, null, () -> {
+                // The upload's record is committed before the upload: another transaction reads it.
+                seenDuringUpload.addAll(tx.execute(status -> records.findByBatch(batch)).stream()
+                        .map(TeleplanUnconfirmedSendDao.Row::id).toList());
+                return switch (outcome) {
+                    case SENT -> reply("SUCCESS");
+                    case REFUSED_BY_TELEPLAN -> reply("FAILURE");
+                    default -> throw new TeleplanNotSentException(new ConnectException("synthetic refusal"));
+                };
+            });
+
+            assertThat(result.outcome()).isEqualTo(outcome);
+            assertThat(seenDuringUpload).hasSize(1);
+            List<TeleplanUnconfirmedSendDao.Row> left = tx.execute(status -> records.findByBatch(batch));
+            assertThat(left).isEmpty();
+            BillActivity stored = tx.execute(status -> entityManager.find(BillActivity.class, batch));
+            assertThat(stored.getStatus()).isEqualTo(outcome == Outcome.SENT ? "S" : "A");
+        } finally {
+            tx.executeWithoutResult(status -> {
+                records.delete(records.findByBatch(batch).stream().map(TeleplanUnconfirmedSendDao.Row::id).toList());
+                BillActivity created = entityManager.find(BillActivity.class, batch);
+                if (created != null) {
+                    entityManager.remove(created);
+                }
+            });
+        }
+    }
+
+    private static TeleplanResponse reply(String result) {
+        TeleplanResponse response = mock(TeleplanResponse.class);
+        when(response.getResult()).thenReturn(result);
+        return response;
     }
 
     private int persist(String name, String value) {

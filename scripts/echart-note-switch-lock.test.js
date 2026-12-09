@@ -43,8 +43,11 @@ const UNSAVED = 'unsaved changes will be lost - save?';
 // The page with note 7 open for editing (unless `open` is false) and note 42 shown read-only.
 // `locks` stands in for the server: note id -> 'this window' or 'other'.
 // The server answers the lock requests at once unless `deferAjax` is set; `moveFails` refuses every move.
+// `probeFails` and `fetchFails` list the lock checks and note reads (counted from 1) that get no answer.
+// A lock release is answered at once unless `deferRelease` is set: as the page sends it, it does not wait.
 function page({ open = true, typed = 'typed text for the visit', answers = {}, saveSucceeds = true,
-  saveRefused = false, locks = {}, moveFails = false, deferAjax = false } = {}) {
+  saveRefused = false, locks = {}, moveFails = false, deferAjax = false, probeFails = [], fetchFails = [],
+  deferRelease = false } = {}) {
   const prompts = [];
   const alerts = [];
   const posts = [];
@@ -53,6 +56,8 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
   const pendingSaves = [];
   const pendingAjax = [];
   const released = [];
+  const pendingReleases = [];
+  const fetches = [];
   // Notes this provider has open in another window: their lock is this provider's but not this window's.
   const elsewhere = new Set(Object.keys(locks).filter((id) => locks[id] === 'this window'));
   const answerAjax = (request) => {
@@ -97,17 +102,37 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
       },
     },
     deferNoteSaveUntilIssues: () => false,
-    fetchNote: (nId, el, openEditor) => openEditor(`stored text of note ${nId}`),
+    // As the page's fetchNote: a request of its own, ended when the note cannot be read.
+    fetchNote: (nId, el, openEditor) => {
+      const attempt = context.startEditRequest(nId);
+      fetches.push(nId);
+      if (fetchFails.includes(fetches.length)) {
+        context.endEditRequest(attempt);
+        alerts.push('note could not be read');
+        return;
+      }
+      openEditor(`stored text of note ${nId}`);
+    },
     NoteisLocked: (nId) => {
       lockChecks.push(nId);
+      // NoteisLocked answers "" when the request fails or is refused.
+      if (probeFails.includes(lockChecks.length)) return '';
       if (locks[nId] === 'other') return 'other';
       if (locks[nId] === 'this window') return 'user';
       locks[nId] = 'this window';
       return 'unlocked';
     },
+    // As the page's removeLock: the release is recorded as on its way until the server answers it.
     removeLock: (id) => {
-      released.push(/\d+/.exec(id)[0]);
-      delete locks[/\d+/.exec(id)[0]];
+      const nId = /\d+/.exec(id)[0];
+      released.push(nId);
+      const answered = context.noteLockReleaseSent(nId);
+      const answer = () => {
+        delete locks[nId];
+        answered();
+      };
+      if (deferRelease) pendingReleases.push(answer);
+      else answer();
     },
     // A save refused before it is sent (a future observation date, say) returns false and never calls back.
     ajaxSaveNote: (sig, nId, text, done) => {
@@ -134,11 +159,12 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
   const clickEdit = () => context.editNote({ target: { id: 'edit42' } });
   const finishSave = () => pendingSaves.shift()();
   const answerNext = () => answerAjax(pendingAjax.shift());
+  const answerRelease = () => pendingReleases.shift()();
   // A request elsewhere on the page, started as editNote, fetchNote and newNote start one: another note, or New
   // Note (null).
   const requestElsewhere = (target) => context.startEditRequest(target);
   return { context, prompts, alerts, posts, opened, lockChecks, locks, elsewhere, fields, clickEdit, finishSave,
-    answerNext, pendingAjax, released, requestElsewhere };
+    answerNext, pendingAjax, released, requestElsewhere, fetches, answerRelease, pendingReleases };
 }
 
 test('switching away from unsaved text asks once, saves, and opens the note without "another window"', () => {
@@ -622,4 +648,105 @@ test('a request for another note leaves a kept lock alone while this window\'s e
 
   assert.deepEqual(p.released, [], 'the open editor keeps its lock');
   assert.equal(p.context.noteLockKeptForRequest, null);
+});
+
+test('a lock check that gets no answer opens nothing, keeps the open note and asks the user to try again', () => {
+  const p = page({ probeFails: [1] });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.prompts, [], 'the open note is not offered for saving');
+  assert.deepEqual(p.alerts, ['This note could not be opened for editing.  Try again.']);
+  assert.ok(p.fields.caseNote_note7, 'the open note stays open');
+  assert.equal(p.locks['7'], 'this window', 'the open note keeps its lock');
+  assert.equal(p.locks['42'], undefined);
+  assert.deepEqual(p.released, [], 'no lock is given back for a note this window never held');
+  assert.equal(p.context.noteEditTarget, null, 'the click is over');
+});
+
+test('a lock check that gets no answer after a refused move opens nothing and says so', () => {
+  const p = page({ locks: { 42: 'this window' }, moveFails: true, probeFails: [2] });
+
+  p.clickEdit();
+  p.finishSave();
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.alerts, ['This note could not be opened for editing.  Try again.']);
+  assert.equal(p.context.noteEditTarget, null);
+});
+
+test('a lock confirmed after the save is given back when the note cannot be read again', () => {
+  const p = page({ fetchFails: [2] });
+
+  p.clickEdit();
+  p.finishSave();
+
+  assert.deepEqual(p.fetches, ['42', '42'], 'the note is read again once its lock is confirmed');
+  assert.deepEqual(p.opened, []);
+  assert.equal(p.fields.caseNote_note7, undefined, 'the saved note was closed');
+  assert.equal(p.locks['42'], undefined, 'nobody else is told note 42 is being edited');
+  assert.deepEqual(p.released, ['42']);
+  assert.equal(p.context.noteLockKeptForRequest, null);
+});
+
+test('a lock confirmed after the save stays with the editor the second read opens', () => {
+  const p = page();
+
+  p.clickEdit();
+  p.finishSave();
+
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.locks['42'], 'this window');
+  assert.deepEqual(p.released, []);
+  assert.equal(p.context.noteLockKeptForRequest, null, 'the opened editor holds the lock, not a pending request');
+});
+
+test('an Edit of a note whose lock release is still on its way waits for it, and its editor keeps the lock', () => {
+  // The user keeps the open note, which gives back the lock the click took, and clicks Edit on the same note again
+  // before the server has answered that release. Asked at once, the server would still have the lock as this
+  // window's; the release arriving afterwards would then take it from the editor this click opens, and its save
+  // would be refused.
+  const answers = { [UNSAVED]: false };
+  const p = page({ answers, deferRelease: true });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+  assert.deepEqual(p.released, ['42'], 'the lock the click took is given back');
+  assert.equal(p.pendingReleases.length, 1);
+
+  answers[UNSAVED] = true;
+  p.clickEdit();
+  assert.deepEqual(p.lockChecks, ['42'], 'the lock is not asked about while its release is on its way');
+  assert.deepEqual(p.prompts, [UNSAVED], 'nothing is asked while the release is on its way');
+  assert.deepEqual(p.opened, []);
+
+  p.answerRelease();
+  assert.deepEqual(p.lockChecks, ['42', '42'], 'the click goes on once the release is answered');
+  assert.deepEqual(p.prompts, [UNSAVED, UNSAVED], 'the open note is offered for saving, once');
+  p.finishSave();
+
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.locks['42'], 'this window', 'the editor holds the lock, so its save is accepted');
+  assert.deepEqual(p.pendingReleases, [], 'no release is left to take the lock from the editor');
+  assert.deepEqual(p.released, ['42'], 'no other release of the note was sent');
+  assert.deepEqual(p.alerts, []);
+});
+
+test('an Edit of a note whose lock release was answered goes on at once', () => {
+  const answers = { [UNSAVED]: false };
+  const p = page({ answers, deferRelease: true });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+  p.answerRelease();
+  assert.equal(p.locks['42'], undefined, 'the lock the click took was given back');
+
+  answers[UNSAVED] = true;
+  p.clickEdit();
+  assert.deepEqual(p.lockChecks, ['42', '42'], 'no release is on its way, so the lock is asked about at once');
+  p.finishSave();
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.locks['42'], 'this window');
 });

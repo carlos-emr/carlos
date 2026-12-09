@@ -78,6 +78,11 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   another user's is refused, and another window's is the "continue?" question, which is not
   offered a second time after a move the server did not confirm. A lock this window still holds
   is never asked about again.
+- **A release is answered before the note's lock is asked for again.** Closing a note, or giving
+  up an Edit, sends a release of its lock without waiting for it. An Edit of that same note from
+  the same window waits for the answer (at most ten seconds) before it asks for the lock: asked
+  first, the server could still report the lock as this window's, and the release arriving
+  afterwards would take it from the new editor, whose save would then be refused.
 - **New notes.** A note that has not been saved has no id, so each provider writing one holds a
   lock on note id 0 of the patient. Those rows are looked up per provider
   (`findNewNoteLocks`): the session's own row, else one another session of the same provider

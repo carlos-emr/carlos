@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -76,6 +77,17 @@ public interface DxresearchDAO extends AbstractDao<Dxresearch>, CdsExportPatient
     Integer persistActiveIfAbsent(Dxresearch diagnosis);
 
     void removeAllAssociationEntries();
+
+    /** The ids of the registry entries an issue association added ({@code association = 1}). */
+    List<Integer> findAssociationEntryIds();
+
+    /**
+     * Deletes the entries with these ids that an issue association added ({@code association = 1}); an entry that
+     * is no longer one is left alone.
+     *
+     * @param ids entry ids, as {@link #findAssociationEntryIds()} returned them; nothing is done when empty
+     */
+    void removeAssociationEntries(Collection<Integer> ids);
 
     List<Object[]> findResearchAndCodingSystemByDemographicAndCondingSystem(String codingSystem, String demographicNo);
 

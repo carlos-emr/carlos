@@ -349,8 +349,8 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             assertThat(uploads).hasValue(1);
             assertThat(sender.unconfirmedSends().get(id).ended()).isFalse();
 
-            // The action marks the upload ended once the Send has failed: then the page offers Send again for it.
-            sender.endUnsettledUploads(id);
+            // The action marks the failed Send's upload ended: then the page offers Send again for it.
+            sender.settleFailedSend(id, sender.unconfirmedSends().get(id).attempt(), true);
             UnconfirmedSend unconfirmed = sender.unconfirmedSends().get(id);
             assertThat(unconfirmed.ended()).isTrue();
             assertThat(sender.sendOnce(id, null, () -> {

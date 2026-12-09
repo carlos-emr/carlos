@@ -289,7 +289,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             verify(teleplanApi).putMSPFileForSend(sent.capture());
             assertThat(sent.getValue().toPath().toAbsolutePath().normalize())
                     .isEqualTo(homeDir.resolve("H1201231_120000_001").toAbsolutePath().normalize());
-            verify(sender).sendOnce(eq(7), any(), any());
+            verify(sender).sendOnce(eq(7), any(), any(), any());
             verify(legacyDao.constructed().getFirst(), never()).setStatusToSent(any());
             assertThat(request.getAttribute("error")).isNull();
             assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
@@ -315,7 +315,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                 + "sent. The batch is still shown as not sent and can be sent again. If this keeps happening, check "
                 + "the Teleplan user name and password set up in CARLOS.");
         assertThat(teleplanLogins).isEqualTo(1);
-        verify(sender).sendOnce(eq(7), isNull(), any());
+        verify(sender).sendOnce(eq(7), isNull(), any(), any());
         verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
@@ -358,7 +358,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
 
         sendAsClinicBillingAdmin(homeDir);
 
-        verify(sender).sendOnce(eq(7), eq(expected), any());
+        verify(sender).sendOnce(eq(7), eq(expected), any(), any());
     }
 
     /**
@@ -373,7 +373,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             "NOT_SENT            | true  | CARLOS could not reach Teleplan, so nothing was sent. The batch is still shown as not sent and can be sent again.",
             "OUTCOME_UNKNOWN     | true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice.",
             "REFUSED_BY_TELEPLAN | true  | Teleplan did not accept this batch and gave no reason. It is still shown as not sent.",
-            "UPLOAD_IN_PROGRESS  | false | An earlier upload of this batch's claim file may still be on its way to Teleplan, so this Send sent nothing. Open the Teleplan submission page again in a few minutes: the batch will show as sent or, if CARLOS could not confirm that upload, with a warning beside it."
+            "UPLOAD_IN_PROGRESS  | false | An earlier upload of this batch's claim file may still be on its way to Teleplan, so this Send sent nothing. Open the Teleplan submission page again in a few minutes to see how it ended: the batch will show as sent; as not sent, with Send offered again, if that upload did not go through; or with a warning beside it, if CARLOS could not confirm that upload."
     })
     @DisplayName("should say what happened when a Send does not mark the batch sent")
     void shouldSayWhatHappened_whenSendDoesNotMarkTheBatchSent(TeleplanBatchSendService.Outcome outcome,
@@ -384,7 +384,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         sendAsClinicBillingAdmin(homeDir);
 
         assertThat(request.getAttribute("error")).isEqualTo(message);
-        verify(sender).sendOnce(eq(7), any(), any());
+        verify(sender).sendOnce(eq(7), any(), any(), any());
         verify(teleplanApi, times(uploads ? 1 : 0)).putMSPFileForSend(any(File.class));
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
@@ -441,21 +441,31 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "busy     | Another Send of this batch, or of a batch sharing its claim file, is still under way, so this one sent nothing. Wait for it to finish, then open the Teleplan submission page again: the batch will show as sent or, if CARLOS could not confirm that upload, with a warning beside it.",
+            "busy     | Another Send of this batch, or of a batch sharing its claim file, is still under way, so this one sent nothing. Wait for it to finish, then open the Teleplan submission page again to see how it ended: the batch will show as sent; as not sent, with Send offered again, if that Send did not go through; or with a warning beside it, if CARLOS could not confirm that upload.",
             "broken   | CARLOS could not start sending this batch, so nothing was sent to Teleplan. The batch is still shown as not sent and can be sent again. If this keeps happening, ask your CARLOS administrator to check the server log.",
-            "settling | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice."
+            "settling | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice.",
+            "recorded | CARLOS could not start sending this batch, so nothing was sent to Teleplan. The batch is still shown as not sent and can be sent again. If this keeps happening, ask your CARLOS administrator to check the server log."
     })
     @DisplayName("should tell the user whether anything may have been sent when the send fails")
     void shouldSayWhetherAnythingWasSent_whenTheSendServiceThrows(String failure, String message,
             @TempDir Path homeDir) throws Exception {
         boolean uploadStarted = "settling".equals(failure);
+        // Whether the failed Send had committed its upload's records, and told the page its upload number.
+        boolean recorded = uploadStarted || "recorded".equals(failure);
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any(), any())).thenAnswer(invocation -> {
+        when(sender.sendOnce(eq(7), any(), any(), any())).thenAnswer(invocation -> {
             switch (failure) {
                 case "busy" -> throw new TeleplanBatchSendService.BatchBusyException(
                         new jakarta.persistence.PessimisticLockException("synthetic lock held"));
                 case "broken" -> throw new jakarta.persistence.PersistenceException("synthetic: database unavailable");
+                case "recorded" -> {
+                    // Records committed, then a failure before the upload started (removing them after a refused
+                    // login, say): nothing went out.
+                    invocation.<java.util.function.LongConsumer>getArgument(3).accept(42L);
+                    throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
+                }
                 default -> {
+                    invocation.<java.util.function.LongConsumer>getArgument(3).accept(42L);
                     invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
                     throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
                 }
@@ -467,10 +477,11 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("error")).isEqualTo(message);
         verify(teleplanApi, times(uploadStarted ? 1 : 0)).putMSPFileForSend(any(File.class));
         assertThat(teleplanLogins).isEqualTo(uploadStarted ? 1 : 0);
-        // The send service records an upload before it starts; the page itself records nothing. Once an upload
-        // started, the page has the service mark it ended, so the warning offers Send again at once.
-        verify(sender).sendOnce(eq(7), any(), any());
-        verify(sender, times(uploadStarted ? 1 : 0)).endUnsettledUploads(7);
+        // The send service records an upload before it starts; the page itself records nothing. Once the records were
+        // committed, the page has the service settle that upload, and only it: marked ended once it may have gone
+        // out, so the warning offers Send again at once, and removed when it never did.
+        verify(sender).sendOnce(eq(7), any(), any(), any());
+        verify(sender, times(recorded ? 1 : 0)).settleFailedSend(7, 42L, uploadStarted);
         org.mockito.Mockito.verifyNoMoreInteractions(sender);
     }
 
@@ -482,19 +493,20 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     void shouldStillAskTheUserToCheckWithMsp_whenTheUploadCannotBeMarkedEnded(@TempDir Path homeDir)
             throws Exception {
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any(), any())).thenAnswer(invocation -> {
+        when(sender.sendOnce(eq(7), any(), any(), any())).thenAnswer(invocation -> {
+            invocation.<java.util.function.LongConsumer>getArgument(3).accept(42L);
             invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
             throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
         });
         org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"))
-                .when(sender).endUnsettledUploads(7);
+                .when(sender).settleFailedSend(7, 42L, true);
 
         assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
 
         assertThat(request.getAttribute("error")).isEqualTo("CARLOS could not confirm that Teleplan received this "
                 + "batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending "
                 + "the batch again, so they are not submitted twice.");
-        verify(sender).endUnsettledUploads(7);
+        verify(sender).settleFailedSend(7, 42L, true);
     }
 
     /**
@@ -571,7 +583,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     /** Registers a send service that runs the upload it is given once and then reports {@code outcome}. */
     private TeleplanBatchSendService uploadingSender(TeleplanBatchSendService.Outcome outcome) {
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any(), any())).thenAnswer(invocation -> {
+        when(sender.sendOnce(eq(7), any(), any(), any())).thenAnswer(invocation -> {
             invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
             return new TeleplanBatchSendService.SendResult(outcome, null);
         });
@@ -584,7 +596,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
      */
     private TeleplanBatchSendService runningSender() {
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any(), any())).thenAnswer(invocation -> {
+        when(sender.sendOnce(eq(7), any(), any(), any())).thenAnswer(invocation -> {
             try {
                 invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
             } catch (io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException _) {
@@ -598,7 +610,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     /** Registers a send service that answers {@code result} without uploading anything. */
     private TeleplanBatchSendService answeringSender(TeleplanBatchSendService.SendResult result) {
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any(), any())).thenReturn(result);
+        when(sender.sendOnce(eq(7), any(), any(), any())).thenReturn(result);
         return sender;
     }
 

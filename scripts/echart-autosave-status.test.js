@@ -623,7 +623,7 @@ function editorAfterLostLock(kind, accepted) {
     createNoteTextarea: (id, value) => ({id, value: value || 'FAKE later note', focus() {}}),
     setCaretPosition() {},
     newNoteCounter: 0, reason: 'FAKE later note',
-    NoteisLocked: () => 'none',
+    NoteisLocked: () => 'unlocked',
     Element: {remove: id => {delete h.elements[id];}, stopObserving() {}, observe() {}},
     fullView() {}, fetchNote: (_id, _target, openEditor) => openEditor('FAKE later note'),
     notePrintButton: () => '', noteIsQeued: () => -1,

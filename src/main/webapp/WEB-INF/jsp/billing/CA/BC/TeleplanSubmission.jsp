@@ -74,7 +74,11 @@
 
 
     String[] yearArray = new String[5];
-    String thisyear = (request.getParameter("year") == null || request.getParameter("year").compareTo("") == 0) ? String.valueOf(curYear) : request.getParameter("year");
+    // The year the Activity List shows: a Show Archive link's, or the one a Send from that year's list posts back, so
+    // the batch and its Send again stay on the page that reports the Send. Anything but a four-digit year shows this
+    // year's list, as no year does.
+    String requestedYear = request.getParameter("year");
+    String thisyear = requestedYear != null && requestedYear.matches("\\d{4}") ? requestedYear : String.valueOf(curYear);
 
     pageContext.setAttribute("thisYear", thisyear);
 
@@ -254,7 +258,8 @@
             var form = document.createElement('form');
             form.method = 'post';
             form.action = '<%= request.getContextPath() %>/billing/CA/BC/ManageTeleplan';
-            var fields = {id: id, method: 'sendFile'};
+            // The list's year, so the page that reports the Send shows the same list, the batch and its Send again on it.
+            var fields = {id: id, method: 'sendFile', year: '${carlos:forJavaScript(thisYear)}'};
             if (reconciledAttempt) {
                 fields.reconciledAttempt = reconciledAttempt;
             }

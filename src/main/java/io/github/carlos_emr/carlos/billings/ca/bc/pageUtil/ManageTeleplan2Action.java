@@ -41,6 +41,7 @@ import java.util.Map.Entry;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -515,10 +516,12 @@ public class ManageTeleplan2Action extends ActionSupport {
         TeleplanBatchSendService sender = SpringUtils.getBean(TeleplanBatchSendService.class);
         AtomicBoolean loginFailed = new AtomicBoolean(false);
         AtomicBoolean uploadStarted = new AtomicBoolean(false);
+        // This Send's upload number, once its records are committed: a failure after that settles this upload only.
+        AtomicReference<Long> recordedAttempt = new AtomicReference<>();
         TeleplanBatchSendService.SendResult sent;
         try {
             sent = sender.sendOnce(batchId, parseAttempt(request.getParameter("reconciledAttempt")),
-                    loginAndUpload(f, loginFailed, uploadStarted));
+                    loginAndUpload(f, loginFailed, uploadStarted), recordedAttempt::set);
         } catch (TeleplanBatchSendService.BatchBusyException e) {
             // Another Send holds the batch or another batch naming its claim file (a double click, another window):
             // nothing went to Teleplan, and the other Send's page says what happened to the file.
@@ -532,8 +535,11 @@ public class ManageTeleplan2Action extends ActionSupport {
             // stays, so the page warns beside the batch and refuses a plain Send of it.
             log.warn("Teleplan send did not finish (upload started: {}): {}", uploadStarted.get(),
                     LogSafe.exceptionTrace(e));
+            Long attempt = recordedAttempt.get();
+            if (attempt != null) {
+                settleFailedSend(sender, batchId, attempt, uploadStarted.get());
+            }
             if (uploadStarted.get()) {
-                endUnsettledUploads(sender, batchId);
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
             }
             return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendFailedBeforeUpload");
@@ -546,15 +552,18 @@ public class ManageTeleplan2Action extends ActionSupport {
     }
 
     /**
-     * Marks the failed Send's upload ended, so the page shows the warning and Send again at once rather than the
-     * upload as under way. A failure here is logged and left: the page then shows the upload as under way until
-     * {@link TeleplanBatchSendService#ENDED_AFTER} has passed, and refuses every Send of the file until then.
+     * Settles the failed Send's own upload ({@link TeleplanBatchSendService#settleFailedSend}): marked ended when the
+     * claim file may have gone out, so the page shows the warning and Send again at once rather than the upload as
+     * under way, and removed when it never went out. A failure here is logged and left: the page then shows the upload
+     * as under way until {@link TeleplanBatchSendService#ENDED_AFTER} has passed, and refuses every Send of the file
+     * until then.
      */
-    private static void endUnsettledUploads(TeleplanBatchSendService sender, int batchId) {
+    private static void settleFailedSend(TeleplanBatchSendService sender, int batchId, long attempt,
+            boolean uploadStarted) {
         try {
-            sender.endUnsettledUploads(batchId);
+            sender.settleFailedSend(batchId, attempt, uploadStarted);
         } catch (RuntimeException e) {
-            log.warn("Could not mark the unsettled Teleplan upload ended: {}", LogSafe.exceptionTrace(e));
+            log.warn("Could not settle the failed Teleplan upload: {}", LogSafe.exceptionTrace(e));
         }
     }
 
