@@ -4,7 +4,7 @@
 // (the answers a running install gives) is the check itself.
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { detector, maskedContext, originOf, readAnswer, describeRoute, FAMILIES } = require('./phi-in-error-pages-playwright-checks');
+const { detector, maskedContext, originOf, readAnswer, describeRoute, csrfTokenCarrier, FAMILIES } = require('./phi-in-error-pages-playwright-checks');
 const { APPLICATION_HEADER } = require('./lib/playwright-harness');
 
 // Fictitious fixture: a 10-digit HIN, FAKE- names and a four-digit demographic_no.
@@ -123,6 +123,20 @@ test('shouldSendTheCsrfTokenOnlyWithAProbeMeantToFailBeforeItWrites', () => {
       assert.ok(refusesFirst, `${family.name} ${probe.path}: a POST that carries the CSRF token must be one that cannot write`);
     }
   }
+});
+
+test('shouldCarryTheRestToken_inTheHeaderTheRestCsrfFilterReads', () => {
+  // RestCsrfRequestFilter refuses a form-encoded REST POST whose token is only in the body (403 before the
+  // resource is matched), so a REST probe that put it there would never see the 405 it is for.
+  assert.equal(csrfTokenCarrier('ws/rs/demographics/{N}'), 'header');
+  assert.equal(csrfTokenCarrier('ws/rs/nosuchresource/{N}'), 'header');
+  // CSRFGuard reads a classic form POST's token from the body.
+  assert.equal(csrfTokenCarrier('demographic/printDemoLabelAction'), 'form');
+  assert.equal(csrfTokenCarrier('wsx/rs/demographics/{N}'), 'form');
+  const rest = FAMILIES.find(family => family.name === 'rest');
+  const tokened = rest.probes.filter(probe => (probe.method || 'GET') === 'POST' && probe.token);
+  assert.ok(tokened.length > 0, 'the REST family must keep its tokened POST probe');
+  for (const probe of tokened) assert.equal(csrfTokenCarrier(probe.path), 'header', `${probe.path} must send its token as a header`);
 });
 
 test('shouldMaskEveryFixtureValue_inTheContextItPrintsForADeveloper', () => {
