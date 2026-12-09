@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BatchBillingViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "12306d33726bf31812cd997ce10c452bdede40fb"
+  },
+  "evidenceSha256": "717f48df104110e3427492d139338284bab60155dd8ba4903f4bb637a7610bb4"
+}

@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Properties;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,7 +51,7 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnRefundTotalResolver;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -75,6 +76,7 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
 
     private final BillingONCHeader1Dao bCh1Dao;
     private final BillingONExtDao bExtDao;
+    private final BillingONPaymentDao bPaymentDao;
     private final BillingServiceDao billingServiceDao;
     private final ClinicDAO clinicDao;
     private final DemographicDao demographicDao;
@@ -90,10 +92,10 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
                                  DemographicDao demographicDao,
                                  ProviderDao providerDao,
                                  SiteDao siteDao,
-                                 BillingOnInvoiceTotalsService totalsService,
                                  BillingThirdPartyRecordService thirdPartyRecordService) {
         this.bCh1Dao = bCh1Dao;
         this.bExtDao = bExtDao;
+        this.bPaymentDao = bPaymentDao;
         this.billingServiceDao = billingServiceDao;
         this.clinicDao = clinicDao;
         this.demographicDao = demographicDao;
@@ -218,9 +220,19 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         // matches the math the legacy JSP did inline (line 435).
         BigDecimal total = bCh1.getTotal() == null ? ZERO : bCh1.getTotal().setScale(2, RoundingMode.HALF_UP);
         UnreadableTracker tracker = new UnreadableTracker();
-        BigDecimal payment = parseScale(prop3rdPart.getProperty("payment", "0.00"), tracker);
+        // The header's paid is what the invoice's payment row stores in CARLOS, and the only
+        // current figure on an OSCAR 19 invoice whose correction-page payments never updated it.
+        BigDecimal payment = bCh1.getPaid() != null
+                ? bCh1.getPaid().setScale(2, RoundingMode.HALF_UP)
+                : parseScale(prop3rdPart.getProperty("payment", "0.00"), tracker);
         BigDecimal discount = parseScale(prop3rdPart.getProperty("discount", "0.00"), tracker);
-        BigDecimal refund = parseScale(prop3rdPart.getProperty("refund", "0.00"), tracker);
+        // An imported OSCAR 19 invoice may hold one refund row per refund and no invoice-level
+        // row; the property map then shows only the last refund (see BillingOnRefundTotalResolver).
+        Optional<BigDecimal> linkedRefunds = bCh1.getId() == null ? Optional.empty()
+                : BillingOnRefundTotalResolver.fromLinkedRefunds(bCh1.getId(), bCh1, bExtDao, bPaymentDao);
+        BigDecimal refund = linkedRefunds
+                .map(value -> value.setScale(2, RoundingMode.HALF_UP))
+                .orElseGet(() -> parseScale(prop3rdPart.getProperty("refund", "0.00"), tracker));
         BigDecimal credit = parseScale(prop3rdPart.getProperty("credit", "0.00"), tracker);
         BigDecimal balance = total.subtract(payment).subtract(discount).add(credit);
 

@@ -82,6 +82,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -437,6 +438,58 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(manager, notes, demographics, allergies);
         verify(security).hasPrivilege(login, "_eChart", "r", "101");
         verify(security).hasPrivilege(login, "_casemgmt.notes", "r", "101");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"printRx,_rx", "printLabs,_lab", "printPreventions,_prevention", "printAllergies,_allergy"})
+    void shouldRefuseASectionBeforeTheCdsCheckOrThePdf_whenTheReaderMayNotReadIt(String section, String object)
+            throws Exception {
+        request.setParameter(section, "true");
+        try (var renderer = mockConstruction(CaseManagementPrint.class)) {
+            entry.print();
+            assertThat(renderer.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getErrorMessage()).isEqualTo("missing required sec object (" + object + ")");
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        verify(security).hasPrivilege(login, object, "r", "101");
+        // The CDS check would tell a reader without the section's object whether imported data exists there.
+        verifyNoInteractions(projections);
+    }
+
+    @Test
+    void shouldCheckEverySectionAndItsCategory_whenTheReaderMayReadEverySection() throws Exception {
+        for (String section : List.of("printRx", "printLabs", "printPreventions", "printAllergies")) {
+            request.setParameter(section, "true");
+        }
+        for (String object : List.of("_rx", "_lab", "_prevention", "_allergy")) {
+            when(security.hasPrivilege(login, object, "r", "101")).thenReturn(true);
+        }
+        try (var renderer = mockConstruction(CaseManagementPrint.class)) {
+            entry.print();
+            assertThat(renderer.constructed()).hasSize(1);
+        }
+        for (String object : List.of("_rx", "_lab", "_prevention", "_allergy")) {
+            verify(security).hasPrivilege(login, object, "r", "101");
+        }
+        verify(projections).requireSupported(101, Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory",
+                "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds", "MedicationsAndTreatments",
+                "LaboratoryResults", "Immunizations", "AllergiesAndAdverseReactions"));
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+    }
+
+    @Test
+    void shouldCheckTheHistoryAndLabCategories_whenSelectedNotesPrintWithLabsWithoutTheCpp() throws Exception {
+        request.setParameter("printLabs", "true");
+        when(security.hasPrivilege(login, "_lab", "r", "101")).thenReturn(true);
+        try (var renderer = mockConstruction(CaseManagementPrint.class)) {
+            entry.print();
+            assertThat(renderer.constructed()).hasSize(1);
+        }
+        // Without the CPP sections, history entries among the selected notes print in the notes body.
+        verify(projections).requireSupported(101, Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory",
+                "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds", "LaboratoryResults"));
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
     }
 
     @Test

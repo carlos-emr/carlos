@@ -20,6 +20,15 @@
         return;
     }
 
+    // Captured before any stored form code runs. Date libraries the corpus ships replace
+    // Date.now: the Datejs build in several imaging requisitions (datecalculator.js) defines
+    // Date.now = function () { return new Date(); }, so "Date.now() + 4000" became string
+    // concatenation and whenIdle() below never computed a usable deadline.
+    var NativeDate = window.Date;
+    var nativeGetTime = NativeDate.prototype.getTime;
+    function nowMillis() {
+        return nativeGetTime.call(new NativeDate());
+    }
     var nativeSetTimeout = window.setTimeout;
     var nativeClearTimeout = window.clearTimeout;
     var nativeSetInterval = window.setInterval;
@@ -307,10 +316,10 @@
      * @return {Promise<boolean>} true when the queue drained, false when the wait was capped
      */
     status.whenIdle = function whenIdle(maxWaitMillis) {
-        var deadline = Date.now() + (maxWaitMillis > 0 ? maxWaitMillis : 3000);
+        var deadline = nowMillis() + (maxWaitMillis > 0 ? maxWaitMillis : 3000);
         return new Promise(function settleWhenDrained(resolve) {
             (function poll() {
-                var now = Date.now();
+                var now = nowMillis();
                 if (now >= deadline) {
                     resolve(false);
                 } else if (status.pending <= 0 && excludedSelfReschedulePending.size === 0) {

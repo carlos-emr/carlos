@@ -37,14 +37,9 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
-import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
-import io.github.carlos_emr.carlos.casemgmt.model.Issue;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
-import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.DxAssociation;
+import io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -242,29 +237,9 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
     public String autoPopulateAssociations() throws IOException {
         checkPrivilege(request, PRIVILEGE_WRITE);
 
-        int recordsAdded = 0;
-        CaseManagementIssueDAO cmiDao = (CaseManagementIssueDAO) SpringUtils.getBean(CaseManagementIssueDAO.class);
-        CaseManagementManager cmMgr = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
-        IssueDAO issueDao = (IssueDAO) SpringUtils.getBean(IssueDAO.class);
-        DxresearchDAO dxrDao = (DxresearchDAO) SpringUtils.getBean(DxresearchDAO.class);
-
-        //clear existing entries
-        dxrDao.removeAllAssociationEntries();
-
-        //get all certain issues
-        List<CaseManagementIssue> certainIssues = cmiDao.getAllCertainIssues();
-        MiscUtils.getLogger().debug("certain issues found=" + certainIssues.size());
-        for (CaseManagementIssue issue : certainIssues) {
-            Issue iss = issueDao.getIssue(issue.getIssue().getId());
-            MiscUtils.getLogger().debug("checking " + iss.getType() + "," + iss.getCode());
-            DxAssociation assoc = dxDao.findAssociation(iss.getType(), iss.getCode());
-            if (assoc != null) {
-                MiscUtils.getLogger().debug("match");
-                //we now have a certain issue which matches an association.
-                cmMgr.saveToDx(LoggedInInfo.getLoggedInInfoFromSession(request), issue.getDemographic_no().toString(), assoc.getDxCode(), assoc.getDxCodeType(), true);
-                recordsAdded++;
-            }
-        }
+        // Delete and rebuild in one transaction: a failure part way leaves the earlier entries in place.
+        int recordsAdded = SpringUtils.getBean(DxAssociationRebuildService.class)
+                .rebuildAssociatedDiagnoses(LoggedInInfo.getLoggedInInfoFromSession(request));
 
         Map<String, Integer> map = new HashMap<String, Integer>();
         map.put("recordsAdded", recordsAdded);

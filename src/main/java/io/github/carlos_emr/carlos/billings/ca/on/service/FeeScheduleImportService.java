@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleSelectedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleValidationError;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -107,9 +108,10 @@ public class FeeScheduleImportService {
     public FeeScheduleApplyResult applyAll(List<FeeScheduleChange> changes) {
         List<FeeScheduleAppliedChange> applied = new ArrayList<>();
         for (FeeScheduleChange change : changes) {
-            persistBillingCode(change.feeCode(), change.newPrice(), change.effectiveDate(), change.terminationDate(),
-                    change.description());
-            applied.add(new FeeScheduleAppliedChange(change.feeCode(), change.newPrice()));
+            if (persistBillingCode(change.feeCode(), change.newPrice(), change.effectiveDate(),
+                    change.terminationDate(), change.description())) {
+                applied.add(new FeeScheduleAppliedChange(change.feeCode(), change.newPrice()));
+            }
         }
         return new FeeScheduleApplyResult(applied, List.of());
     }
@@ -119,9 +121,10 @@ public class FeeScheduleImportService {
     public FeeScheduleApplyResult applySelected(List<FeeScheduleSelectedChange> changes) {
         List<FeeScheduleAppliedChange> applied = new ArrayList<>();
         for (FeeScheduleSelectedChange change : changes) {
-            persistBillingCode(change.feeCode(), change.newPrice(), change.effectiveDate(), change.terminationDate(),
-                    change.description());
-            applied.add(new FeeScheduleAppliedChange(change.feeCode(), change.newPrice()));
+            if (persistBillingCode(change.feeCode(), change.newPrice(), change.effectiveDate(),
+                    change.terminationDate(), change.description())) {
+                applied.add(new FeeScheduleAppliedChange(change.feeCode(), change.newPrice()));
+            }
         }
         return new FeeScheduleApplyResult(applied, List.of());
     }
@@ -166,6 +169,11 @@ public class FeeScheduleImportService {
         if (existing != null && !request.forceUpdate() && !request.addChangedCodes()) {
             return null;
         }
+        if (isPercentageCode(existing)) {
+            // The Ministry file lists percentage premiums (E409, E410) at a $0.01 placeholder;
+            // their rate comes from the Schedule of Benefits text, not from this file.
+            return null;
+        }
 
         BigDecimal oldPrice = existing == null ? null : parseExistingPrice(existing, serviceCode, line, errors);
         if (existing != null && oldPrice == null) {
@@ -200,26 +208,74 @@ public class FeeScheduleImportService {
         }
     }
 
-    private void persistBillingCode(String code, BigDecimal value, String effectiveDate, String terminationDate,
-                                    String description) {
+    /**
+     * Writes a new {@code billingservice} row for one code: the new price from the Ministry file,
+     * effective from its effective date.
+     *
+     * <p>The Ministry file carries only prices and dates. Everything else about the code is
+     * CARLOS's own setting and is carried forward from the code's current row: the percentage
+     * (premium rate), whether a service location indicator is required (SLI), whether GST
+     * applies, the anaesthesia, specialty and composite-code fields and the display style. The
+     * bill form reads them from the latest row, so writing defaults here would quietly drop an
+     * SLI requirement or a GST flag the day a new price takes effect. A code with no current row
+     * gets the defaults.</p>
+     *
+     * <p>A percentage premium is never written: its rate is not in the Ministry file, which lists
+     * it at a $0.01 placeholder, and a row with that price would turn it into a $0.01 flat-fee
+     * code. The preview leaves such codes out; this also refuses one posted back by hand.</p>
+     *
+     * @return {@code true} when a row was written
+     */
+    private boolean persistBillingCode(String code, BigDecimal value, String effectiveDate, String terminationDate,
+                                       String description) {
+        BillingService current = latest(billingServiceDao.findMostRecentByServiceCode(code));
+        if (isPercentageCode(current)) {
+            MiscUtils.getLogger().warn("Schedule of Benefits update left percentage code {} unchanged",
+                    () -> LogSafe.sanitize(code));
+            return false;
+        }
         LocalDate today = LocalDate.now(clock);
         String serviceDate = BillingDates.ohipEffectiveDate(effectiveDate, today);
         String termDate = OhipScheduleDates.terminationDate(terminationDate);
 
         BillingService billingService = new BillingService();
-        billingService.setServiceCompositecode("");
         billingService.setServiceCode(code);
         billingService.setDescription(description);
         billingService.setValue(BillingMoney.format(value));
-        billingService.setPercentage("");
         billingService.setBillingserviceDate(BillingDates.serviceDate(serviceDate));
-        billingService.setSpecialty("");
         billingService.setRegion(REGION_ON);
-        billingService.setAnaesthesia("00");
         billingService.setTerminationDate(BillingDates.serviceDate(termDate));
-        billingService.setGstFlag(false);
-        billingService.setSliFlag(false);
+        if (current == null) {
+            billingService.setServiceCompositecode("");
+            billingService.setPercentage("");
+            billingService.setSpecialty("");
+            billingService.setAnaesthesia("00");
+            billingService.setGstFlag(false);
+            billingService.setSliFlag(false);
+        } else {
+            billingService.setServiceCompositecode(nullToEmpty(current.getServiceCompositecode()));
+            billingService.setPercentage(nullToEmpty(current.getPercentage()));
+            billingService.setSpecialty(nullToEmpty(current.getSpecialty()));
+            billingService.setAnaesthesia(current.getAnaesthesia() == null ? "00" : current.getAnaesthesia());
+            billingService.setDisplayStyle(current.getDisplayStyle());
+            billingService.setGstFlag(Boolean.TRUE.equals(current.getGstFlag()));
+            billingService.setSliFlag(Boolean.TRUE.equals(current.getSliFlag()));
+        }
         billingServiceDao.persist(billingService);
+        return true;
+    }
+
+    /**
+     * Whether a {@code billingservice} row is a percentage premium (E409A, E410A): stored with no
+     * price, its rate in the percentage column. This is the test the bill review uses to price
+     * such a code as a share of the other codes ({@code BillingReviewLoader}).
+     */
+    static boolean isPercentageCode(BillingService service) {
+        if (service == null) {
+            return false;
+        }
+        String value = service.getValue();
+        return ".00".equals(value) || "".equals(value);
     }
 
     private FeeScheduleLine parseLine(String rawLine, int lineNumber, List<FeeScheduleValidationError> errors) {

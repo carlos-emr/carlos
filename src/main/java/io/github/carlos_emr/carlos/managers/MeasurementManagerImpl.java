@@ -246,11 +246,11 @@ public class MeasurementManagerImpl implements MeasurementManager {
     @Override
     public void removeMeasurementGroupDS(String propKey) {
         PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-        // Looked up once: a remove that overlapped another one finds nothing left, and the removal is already done.
-        Property p = propertyDao.checkByName(propKey);
-        if (p != null) {
-            propertyDao.remove(p.getId());
-        }
+        // Every row of the key goes: property.name is not unique, and two overlapping first saves of a group's
+        // decision support can leave two rows. Removing only the row checkByName reads left the other behind, so
+        // the group still showed decision support after Remove (#6738). A remove that overlaps another finds
+        // nothing left to delete.
+        propertyDao.removeByName(propKey);
     }
 
 }

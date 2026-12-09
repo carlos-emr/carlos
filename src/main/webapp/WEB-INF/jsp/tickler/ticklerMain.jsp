@@ -1034,6 +1034,9 @@
                 </div>
             </c:if>
         </form>
+        <%-- The search box ends with its form. It used to stay open around the results, so print, which
+             hides the search box, printed an empty tickler list (#6945). --%>
+        </div>
 
         <form name="ticklerform" method="post" action="DbTicklerMain">
             <input type="hidden" name="parentAjaxId" value="${carlos:forHtmlAttribute(param.parentAjaxId)}"/>
@@ -1091,7 +1094,6 @@
                     </td>
                 </tr>
             </table>
-            </div>
         </form>
 
         <div id="note-form" title="<fmt:message key='tickler.ticklerMain.noteDialogTitle'/>" style="display:none;">

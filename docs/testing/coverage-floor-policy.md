@@ -782,3 +782,403 @@ source and all of their instructions and branches, so its floor stays at 100%
 and is now bound to the new blob. No other floor changed and no waiver was
 added. This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/3cdece52624cd53b3c496e84a8c1b9e542cd8807b95736ad423a78dccc5cbd54.json)
+
+## 2026.08.0 second pre-release review coverage
+
+The measurement at `ff91903bac` covers the 47 Java sources changed by PR #7019,
+which fixes the issues from the second 2026.08.0 pre-release review (#6910,
+#6911, #6915, #6916, #6925, #6935, #6946, #7011 and the related umbrella
+issues), after its review and SonarCloud changes. Twenty-one of them had no
+floor. Fifteen had source records bound to earlier source blobs, and 11 had only
+the seed's floors, which were measured on earlier blobs. One local JDK 25 Maven
+run with JaCoCo 0.8.16 ran the complete Java suite on classes compiled from that
+commit's tree. In that run the private CDS export document directory was named
+below `/tmp`, which the document-storage rule refuses because `/tmp` is writable
+by everyone, and one schedule test timed out on an H2 lock. Those 11 classes
+were run again alone, from the same classes, with the directory under `/root`
+and JaCoCo appending to the same data, and passed. With their reports in place,
+the complete suite ran 51,714 cases, with no failures or errors and 553 skips,
+496 of them in the `*MariaDb*` test classes, which need a MariaDB server this
+run did not provide.
+
+That run left lines this PR wrote in five sources unexecuted. Tests for them were
+added in `66911e22ed` and `e29fd9d6be` (test sources only). The six test classes
+those commits add or change were then run against the same production classes,
+appending to the same execution data: 107 cases with no failures, errors or
+skips, recorded as an additional test run in the evidence. Against the fixed
+comparison base, the 47 sources have 1,244 changed executable lines, and the
+combined run executed 1,189 of them (95.58%).
+
+Of the 55 lines not executed, 53 were written by earlier merged PRs in the same
+comparison. Most are native MariaDB reads and writes in `DxresearchDAOImpl`,
+`Hl7TextInfoDaoImpl` and `PatientLabRoutingDaoImpl` (the CDS export reads and a
+`LOW_PRIORITY` update), which the H2 lane does not reach. The other two are the
+`catch` block in `TeleplanAPI` that lets the legacy uploads call the shared
+request method: that method throws its not-sent exception only when asked to, and
+those uploads never ask, so the block cannot run. Every other line this PR wrote
+in the 47 sources was executed.
+
+This measurement has no zero line floor. The importer recorded all 47 sources
+against it: the 21 without a floor got their first, and the other 26 were bound
+to their current blobs. It raised `ManageTeleplan2Action` (lines and
+instructions), `InboxResultsDaoImpl` (instructions and branches),
+`Contact2Action` (lines and instructions), `AddEForm2Action` (branches),
+`EctDisplayHRM2Action` (lines and instructions) and `LabPDFCreator` (all
+three). It kept 12 earlier floors that exceed this run. Seven came from source
+records: `ManageTeleplan2Action` (branches), `CaseManagementEntry2Action`,
+`AddEditDocument2Action` and `RxRePrescribe2Action` (instructions and branches),
+`PreventionManagerImpl` (branches), and `Hl7TextInfoDaoImpl` and
+`PatientLabRoutingDaoImpl` (all three). Five came from the seed, so these new
+source records carry figures measured on earlier blobs rather than in this run:
+`BillingClaimSubmissionService`, `FOBTReport`, `MammogramReport` and `PapReport`
+(branches), and `DxresearchDAOImpl` (lines and instructions). The kept floors
+still have to be met by the release-lane union, whose native lanes run the
+MariaDB reads above. No waiver was added. This measurement does not qualify the
+release coverage.
+[Measured evidence](../../scripts/coverage/evidence/dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94.json)
+
+The review fixes in `f7e88b5`..`e213b93` changed eight of the Java sources
+again, and they were measured at `94d847a6cc`. This was a focused run, not the
+complete suite: the 18 test classes that name one of the eight ran 545 cases,
+with no failures or errors and 5 skips (the MariaDB-only
+`CdsExportProblemRegistryReadMariaDbIntegrationTest`). The importer bound the
+eight floors to their new blobs. Each source measured at or above its figure in
+the complete run. `PreventionManagerImpl` measured 100% on all three metrics, so
+its floor no longer exceeds its evidence. Two floors exceed this run and were
+kept: `ManageTeleplan2Action` branches (98.25%, as in the complete run) and
+`DxresearchDAOImpl` lines and instructions (36.84% and 29.57%, against the
+seed's 41.67% and 35.80%; the misses are the MariaDB-only CDS export reads and
+`findActiveCdmPatients`). No waiver was added. This measurement does not qualify
+the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/47204caa52ca647f4cd69664e519a25646fda5c381ed0017489de36fdcb8b872.json)
+
+Merging `release/2026.08` in at `95a9d916` left 29 sources failing the
+freshness check: 11 with no floor and 18 whose floors were bound to other
+blobs. Nineteen are sources #7031 changed on the release branch, which recorded
+no floors for them, so the release branch fails the same check. The other ten
+are the Teleplan send-once, prevention report and inbox sources this PR changed
+in review. They were measured at `a2c4e88df1` in a focused run, not the
+complete suite: the 131 test classes that name one of the 29 sources ran 2,407
+cases, with no failures or errors and 55 skips, all in MariaDB-only classes.
+Two more runs appended to the same JaCoCo data from the same production
+classes: the 31 test classes that reach the sources only through an interface
+or a factory (627 cases, 8 MariaDB-only skips), and the three test classes
+`a2c4e88df1` changes (78 cases). That commit adds tests for three guards of the
+Teleplan send-once change that the first run left unexecuted. Against the fixed
+comparison base the 29 sources have 775 changed executable lines, and the
+combined run executed 735 of them (94.84%). Every line this PR wrote in them was
+executed, with every branch. The 40 lines not executed were all written by
+commits already on the release branch: #7031 and PRs merged before it. Eleven
+of them are `Hl7TextInfoDaoImpl`'s CDS export reads and `LOW_PRIORITY` update,
+native MariaDB statements the H2 lane does not run.
+
+The importer gave the 11 sources their first floors and bound the other 18 to
+their current blobs. `BillingClaimSubmissionService`, `FOBTReport`,
+`MammogramReport` and `PapReport` now measure 100% on all three metrics, so the
+seed figures they had kept are met, and `ManageTeleplan2Action` measures 100%
+branches. Two floors exceed this run and were kept: `OhipClaimFileService`
+branches (95.83%; the missed branch is #7031's) and `Hl7TextInfoDaoImpl` (all
+three; besides those native statements, it misses branches of the recent lab
+status read and the ExcellerisON label history, all written before this PR).
+This measurement has no zero line floor and no waiver was added. It does not
+qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/a12dba53fd0759d0c1c2f5da682683e2f1ed40e4e1637671899ed4fb0e251e70.json)
+
+After these runs, seven floors this PR records exceed their own evidence:
+`OhipClaimFileService` (branches), `CaseManagementEntry2Action`,
+`AddEditDocument2Action` and `RxRePrescribe2Action` (instructions and branches),
+`DxresearchDAOImpl` (lines and instructions), and `Hl7TextInfoDaoImpl` and
+`PatientLabRoutingDaoImpl` (all three). A JaCoCo run of the 146 test classes
+that name one of the last five found their gaps unchanged since the complete
+run, and all but one in code written by commits already on the release branch:
+branches in the three actions, and native MariaDB reads (the CDS export reads
+among them) in the two DAOs. The one branch this PR wrote, the case where a
+newer editor's cached lock replaces a stale copy while `CaseManagementEntry2Action`
+reads the row, has a unit test added after these runs
+(`CaseManagementNoteRevisionConflictUnitTest`). The kept floors still have
+to be met by the release-lane union, whose native lanes run the MariaDB reads.
+
+The CodeRabbit fixes in `bf7ab404` changed ten of the Java sources again, and
+gave `BatchBillingViewModelAssembler` and `BatchBillingViewModel` their first
+changes in this PR. They were measured at `01b9fa0c81`, whose Java sources are
+those of `acf749d9`, in a focused run, not the complete suite: the 25 test
+classes that name one of the ten ran 626 cases, with no failures or errors and
+5 skips (the MariaDB-only `CdsExportProblemRegistryReadMariaDbIntegrationTest`).
+The first run left code the fixes wrote unexecuted: `TeleplanAPI`'s redirect
+check, because no test answered its plain requests (log on, log off and the
+rest) at all, or its claim upload with an ordinary reply, and
+`BatchBillingViewModelAssembler`'s blank service date after a refusal.
+`285ef7f3` and `01b9fa0c81` add tests for them. Against the fixed comparison
+base the ten sources have 441 changed executable lines, and the run executed 418
+of them (94.78%). Every line and branch the fixes wrote was executed. Of the 23
+lines not executed, 21 were written by commits already on the release branch:
+`DxresearchDAOImpl`'s MariaDB-only CDS export reads and `findActiveCdmPatients`,
+eight debug log lines in `ManageTeleplan2Action`'s other Teleplan actions, and
+the `CdmPatientRow` record in `DxresearchDAO`. The other two are `TeleplanAPI`'s
+catch of a `TeleplanNotSentException` that its caller never asks for, which the
+compiler requires.
+
+The importer gave `BatchBillingViewModelAssembler` and `BatchBillingViewModel`
+their first floors, 100% on all three metrics, and bound the other eight to
+their new blobs. Every floor rose or held. `TeleplanAPI` now measures 91.67%
+lines, 97.17% instructions and 100% branches, and `DxresearchDAOImpl` 45.45%
+lines, above the seed's 41.67%. One floor exceeds this run and was kept:
+`DxresearchDAOImpl` instructions (35.80%, against 35.20% measured). `DxresearchDAO`
+keeps the seed's 0% line floor: its one executable line is the `CdmPatientRow`
+record, which only `CDMReminderHlp` builds, and no test reaches either. It stays
+among the 60 unreviewed zero floors, and no waiver was added. This measurement
+does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/717f48df104110e3427492d139338284bab60155dd8ba4903f4bb637a7610bb4.json)
+
+The SonarCloud cleanups in `d287a69eb9`, the Teleplan Send deadline in
+`672c3fbdbe` and the CodeRabbit fixes in `28f9e95433` changed six recorded
+sources again and gave `TeleplanResponse` and `TeleplanService` their first
+changes in this PR; merging release/2026.08 at `173079c1fa` (#7059) brought
+in `EFormBase`, `EFormAssetReferences` and `EFormRenderPdfHtmlComposer`. They
+were measured at `64e41a8c61`, whose Java sources are those of `f48b432d3b`,
+in a focused run, not the complete suite: the 75 test classes that name one
+of the eleven sources, `Hl7TextInfoDao` or `EFormBase.setImagePath`, plus the
+`AddEForm2Action` tests, ran 1,644 cases, with no failures or errors and 27
+skips (the MariaDB-only `LegacyLabNativeMariaDbIntegrationTest`,
+`CdsExportLaboratoryReadMariaDbIntegrationTest` and
+`CdsExportLaboratoryWindowMariaDbIntegrationTest`).
+
+The first runs left code this PR wrote unexecuted, and two of the kept floors
+out of reach. Only the failure path of the log on that `672c3fbdbe` moved into
+`TeleplanService` was tested, and neither null-safe result check that
+`28f9e95433` gave `TeleplanResponse`. Each Teleplan download was tested only
+for a reply without a result, never one that was answered. `TeleplanAPI`
+returned from inside a try-with-resources on a redirect. JaCoCo cannot filter
+the null check javac emits before closing the response on such a path, and
+`HttpClient` never returns a null response. So no run could take that branch
+both ways, and the kept 100% branch floor could never be met (a scratch class
+showed the same for every try-with-resources with an early return, with or
+without a `finally`). `f48b432d3b` reads the reply only when it is not a
+redirect, which leaves the reply null exactly as the return did.
+`86aab28877`, `f48b432d3b` and `64e41a8c61` add `TeleplanServiceUnitTest`,
+`TeleplanApiClientUnitTest` (the legacy `(username, password)` constructor
+to which `672c3fbdbe` added a line), `TeleplanResponseUnitTest` and an
+answered-download case in `ManageTeleplan2ActionUnitTest`.
+
+Against the fixed comparison base the eleven sources have 461 changed
+executable lines, and the run executed 443 of them (96.10%). Of the 18 lines
+not executed, 16 were written by commits already on the release branch:
+`Hl7TextInfoDaoImpl`'s MariaDB-only CDS export reads and native low-priority
+status update, four `ManageTeleplan2Action` debug log lines for a failed
+Teleplan connection, and one line of #7059's `EFormAssetReferences`. The other
+two are `TeleplanAPI`'s catch that the compiler requires. Every branch this PR
+wrote was taken both ways. The nine missed branches are release-branch code
+(`Hl7TextInfoDaoImpl`'s `findRecentLabStatuses` and `findLabelHistory`, and
+#7059's `EFormAssetReferences`).
+
+The importer gave the five new sources their first floors. All are 100% on
+all three metrics except `EFormAssetReferences`, at 97.73% lines, 99.56%
+instructions and 90% branches. It bound the other six to their new blobs.
+`TeleplanAPI` rose to 96.00% lines and 98.50% instructions, and
+`ManageTeleplan2Action` to 96.61% and 96.28%. Both keep 100% branches. One
+source keeps floors above this run: `Hl7TextInfoDaoImpl` holds 90.91% lines,
+80.88% instructions and 100% branches, against 71.05%, 71.56% and 83.33%
+measured. Its floors come from an earlier, smaller diff, and all its misses
+here are release-branch code that the native lanes run. This measurement does
+not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/7881c674c88aa9f548c0c46885afb1b32c7b0d78940b10f2be0611bc32d1b3c7.json)
+
+The fixes for CodeRabbit review 6255419654 changed ten recorded sources again:
+- `94965ec401d`: Teleplan replies, results and the Send deadline.
+- `7e8554b1398`: the Ontario batch refusal form.
+- `84775c2fa8f`: the disease registry rebuild.
+- `cb17a8b9e0c`: Get Sequence #.
+- `36031a94b00`: the APCache saved-form lookup.
+- `4440eaf6511`: the log on's result check.
+
+They were measured at `f586b0d987` in a focused run, not the complete suite.
+The run used 92 test classes: those of the two earlier focused runs, and every
+test class that names one of the ten sources or the action that runs
+`DxAssociationRebuildService`. It ran 1,847 cases, with no failures or errors
+and 32 skips (the four MariaDB-only integration classes).
+
+The first run at `36031a94b00` left two kept floors out of reach:
+- `TeleplanService`'s log on still checked for a reply with a null result.
+  `TeleplanAPI` now answers such a reply as no reply, so that half of the
+  check could not be taken. `4440eaf6511` removes it.
+- No refusal test submitted with both lists at All, so the early return of
+  `BatchBillingViewModelAssembler`'s new filter check never ran.
+  `f586b0d987` adds that test.
+
+Against the fixed comparison base the ten sources have 481 changed executable
+lines, and the run executed 462 of them (96.05%). Every line and branch the
+review fixes wrote was executed. Of the 19 lines not executed, 17 were written
+by commits already on the release branch:
+- `DxresearchDAOImpl`'s MariaDB-only CDS export reads and
+  `findActiveCdmPatients`;
+- four `ManageTeleplan2Action` debug log lines for a failed Teleplan
+  connection;
+- the `CdmPatientRow` record in `DxresearchDAO`.
+
+The other two are the catch that `TeleplanAPI` must have for the compiler.
+
+Four branches were missed:
+- two in `findActiveCdmPatients`, which is release-branch code;
+- two in `ApCacheLookupParameterResolver`, for a saved form row with no form
+  id or no patient (#6922, earlier in this PR).
+
+The importer bound all ten sources to their new blobs. Every floor rose or
+held, and none is kept above this run:
+- `DxresearchDAO` rises from the seed's 0% to 50% lines, because the new
+  `AssociationEntry` record is executed. It is no longer a zero floor.
+- `DxresearchDAOImpl` rises to 58.62% lines, 53.18% instructions and 66.67%
+  branches.
+- `ApCacheLookupParameterResolver` rises to 98.67% instructions and 93.75%
+  branches.
+
+This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/ab52b1815a9efdbb9d2a0c30ee13805f24ed7124cc9ce7c53a826beeada16231.json)
+
+CodeRabbit's review of `a97f8ba258` found that an APCache lookup for a form
+opened without a patient (`demographic_no=null`, as `APCache.js` sends it)
+blanked every key. `fc895ebb344` changed one recorded source for it,
+`ApCacheLookupParameterResolver`. It was measured at `fc895ebb344` in a focused run
+of the two test classes that name it, `ApCacheLookupParameterResolverUnitTest`
+and `ApCacheLookupPatientContextIntegrationTest`: 26 cases, with no failures,
+errors or skips. The lookup JSP that calls it does not run in these tests.
+
+Against the fixed comparison base the source has 28 changed executable lines.
+The run executed all of them and every branch on them, including the two
+branches for a saved form row with no form id or no patient that the previous
+run missed. Its floor rises to 100% lines, instructions and branches. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/4a531bd2d89997ea2cedea5b6b1cf394b961ef7455672182d0c677d2f11d6fa7.json)
+
+SonarCloud's analysis of `b0e70c8120` flagged two recorded sources, and
+`5cb5a65ffc3` changed both:
+- `TeleplanService`: the sequence probe's writer was closed only after a
+  successful write (S2093). It is now a try-with-resources.
+- `ApCacheLookupParameterResolver`: the `fid`/`efmfid` pair was named three
+  times (S1192). It is now read through one helper.
+
+Both were measured at `5cb5a65ffc3` in a focused run of the six test classes that name
+either source: 162 cases, with no failures, errors or skips. Against the fixed
+comparison base the two sources have 43 changed executable lines, 14 in
+`TeleplanService` and 29 in `ApCacheLookupParameterResolver`. The run executed
+all of them and every branch on them. Both floors stay at 100% lines,
+instructions and branches and are bound to the new blobs. This measurement does
+not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/931aacee507e370922c62ef02f3ffa7f7657886e17e230df95940deb6b8f694a.json)
+
+The packaged Ontario server-log audit found one unexplained `ERROR
+utils.JAXRSUtils` line. It came from every refused REST chart print
+(`GET /ws/rs/recordUX/{n}/print`). The print made its chart-context and
+selected-note read decisions inside its `StreamingOutput`. CXF logs any
+exception a stream throws while it writes as a failed write, then answers
+with the mapped 403. Two sources changed to refuse before the stream starts:
+- `CaseManagementPrint`: `f3e37e5cd86` added `requirePrintable`, which shares
+  `doPrint`'s read checks through three helpers. `f9c5deb1189` dropped an
+  unreachable null check on a note id: `fromLongString` never returns null.
+- `RecordUxService`: `print` calls `requirePrintable` before returning the
+  stream.
+
+Both were measured at `f9c5deb1189` in a focused run of the 19 test classes that
+name either source: 330 cases, with no failures, errors or skips. Against the
+fixed comparison base `CaseManagementPrint` has 65 changed executable lines, and
+the run executed all of them and every branch on them.
+
+`RecordUxService` has 34 changed executable lines. The run executed 27,
+including all 10 that these commits changed and both branches on them. The 7 it
+did not execute are the left-hand summary checks in `getSummary`. No test in
+this run calls that summary, and these commits did not change those lines. The
+importer keeps both sources' earlier 100% floors and binds them to the new
+blobs. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/0c56fcd5087506b47d74d04c998a28c365e4cf5a394c5f66be3a00b097fa1784.json)
+
+The same REST chart print had two other gaps, which `f34bf321420` closed in
+`RecordUxService`:
+- The encounter's chart print and Messenger's chart PDF refuse a print when
+  the patient's imported CDS record holds data the legacy print cannot show.
+  The REST print did not check, so it streamed a PDF with that data missing.
+  It now asks `CdsLegacyProjectionService` about the categories it prints and
+  answers 409 before the stream starts.
+- `getRecordMenu` logged every call at ERROR with the raw demographic number.
+  It now logs at DEBUG with no identifier.
+
+It was measured at `f34bf321420` in the same focused run of 19 test classes:
+342 cases, with no failures, errors or skips. Against the fixed comparison base
+the source has 51 changed executable lines. The run executed 44, including all
+27 that `f3e37e5cd86` and `f34bf321420` changed and all 20 branches on them. The
+7 it did not execute are still the left-hand summary checks in `getSummary`.
+The importer keeps the earlier 100% floor and binds it to the new blob. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/2c2815f763c1607b3235ef538f768613899b16fced32473598946629f5537719.json)
+
+CodeRabbit's review of `77b698e011` found two more gaps in the chart prints,
+which `2d8ba17f582` closed:
+- Both prints asked `CdsLegacyProjectionService` about the history categories
+  only when the CPP was printed. Without the CPP sections, history entries
+  among the printed notes print in the notes body by their narrative alone, so
+  their imported fields were left out without a word. `CaseManagementPrint`
+  now names the print's categories for both prints, the history ones whenever
+  notes print.
+- Neither print checked `_lab` read before printing labs, and the CDS check
+  then told a reader without it whether imported results exist. Both now
+  refuse labs with 403 before the CDS check or any output.
+
+They were measured at `30d0cf27d96` in a focused run of 42 test classes, the
+19 of the earlier runs and every other class that names
+`CaseManagementEntry2Action`: 1309 cases, with no failures, errors or skips.
+Against the fixed comparison base the run executed all 75 changed executable
+lines of `CaseManagementPrint` and every branch on them, and all 340 of
+`CaseManagementEntry2Action` (instructions 98.83%, branches 89.43%; the missed
+branches are on lines earlier commits wrote, none on lines these commits
+changed). Of `RecordUxService`'s 46 it executed 39, including every line and
+branch these commits changed; the 7 it did not execute are still the
+left-hand summary checks in `getSummary`. The importer keeps the earlier
+floors and binds them to the new blobs. This measurement does not qualify the
+release coverage.
+[Measured evidence](../../scripts/coverage/evidence/468fffe89e6b459cc43c5d5ae7bfc4a9922c5685a3f17bd35e294adbff03aa8d.json)
+
+SonarCloud then flagged the new `RecordUxService` dependency as field
+injection (S6813). `38112a8c3a7` sets it through an `@Autowired` setter, as
+`LabService` and `AllergyService` set theirs; runtime behaviour is unchanged.
+It was measured at `38112a8c3a7` in the earlier 19-class run: 346 cases, with
+no failures, errors or skips. Of the source's 48 changed executable lines the
+run executed 41, including the new setter and every line and branch the
+chart print commits changed; the 7 it did not execute are still the left-hand
+summary checks in `getSummary`. The importer keeps the earlier floor and binds
+it to the new blob. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/cff68fccec597cbe69d681d06f8996421c0214bc9a8d3276e9d1f705117a5f70.json)
+
+release/2026.08 moved to `cc9de630b4` while this pull request was open.
+`#7052` (Ontario payment history read from OSCAR 19 data in place, RA files
+copied under their stored name) changed 18 Java sources there without
+coverage records, so the freshness check failed on the release branch and on
+this pull request's merge with it. `9b7ac7fca53` merges release/2026.08 into
+this branch, and the 18 sources were measured there in a focused run of the 51
+test classes that name one of them or that `#7052` added or changed under
+billing: 656 cases, with no failures or errors and 3 skips (the MariaDB-only
+`BillingOnInvoiceBalanceMariaDbIntegrationTest`). The importer keeps the
+floors recorded before `#7052`, and three sources measured below them:
+`BillingOnPayments2Action` (lines 81.58% against 100%, branches 62.22%
+against 88.89%; the OSCAR 19 payment amounts on `viewPayment_ext` and the
+unlisted-payment row of the payment list did not run), `DocumentUploadServlet`
+(lines 91.49% against 92.21%) and `BillingONPaymentDaoImpl` (branches 83.33%
+against 87.5%). `BillingOnCorrectionRenderComposer` executed none of its 6
+changed lines, the multisite payment block, so its floor is zero without a
+review. The release coverage ratchet will report these four until tests reach
+those paths. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/b3041567a4d39fe694f2f0897a81f5369ed6af5843494ae3f0642a889ae8966e.json)
+
+CodeRabbit then found that both selected chart prints read sections the
+reader may not read: medications and allergies printed without `_rx` or
+`_allergy`, and a preventions print without `_prevention` failed part-way
+through the PDF. `b1deaec550e` refuses such a section with 403 before the CDS
+legacy-projection check and before any PDF is built. Medications need `_rx`,
+labs `_lab`, preventions `_prevention` and allergies `_allergy`, the reads
+their chart panels need. One rule, `CaseManagementPrint.unreadablePrintedSection`,
+serves the encounter print and the REST record print. The three sources were
+measured at `b1deaec550e` in a focused run of 42 test classes: 1317 cases,
+with no failures, errors or skips. The run executed every changed line of
+`CaseManagementPrint` and `CaseManagementEntry2Action`, including each of the
+four refusals in both prints, and 43 of `RecordUxService`'s 50. The 7 it did
+not execute are still the left-hand summary checks in `getSummary`. The
+importer keeps the earlier floors and binds them to the new blobs. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/40055b45de7683708d48ef6bcc4d94bea1a9bf942c89cd6a507ec7781a04ec04.json)

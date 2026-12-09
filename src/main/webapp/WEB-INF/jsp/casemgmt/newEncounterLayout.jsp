@@ -825,12 +825,14 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                     <td>
                         <security:oscarSec roleName="<%=roleName%>"
                                            objectName="_newCasemgmt.cpp" rights="r" reverse="false">
-                            <img style="cursor: pointer;"
+                            <button type="button"
                                  title="<fmt:message key="encounter.print.title"/>"
                                  id='imgPrintCPP'
-                                 alt="<fmt:message key="encounter.togglePrintCPP.title"/>"
-                                 onclick="return printInfo(this,'printCPP');"
-                                 src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.cpp.title"/>
+                                 aria-label="<fmt:message key="encounter.togglePrintCPP.title"/>" aria-pressed="false"
+                                 onclick="return printInfo(this, 'printCPP');"
+                                 style="border:0; padding:0; background:transparent; cursor:pointer; line-height:0; vertical-align:middle;">
+                                <img alt="" src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>
+                            </button>&nbsp;<fmt:message key="encounter.cpp.title"/>
                         </security:oscarSec>
                     </td>
                 </tr>
@@ -838,39 +840,71 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                     <td><input type="radio" id="printopAll" name="printop"
                                value="all">
                         <fmt:message key="encounter.Index.PrintAll"/></td>
-                    <td><img style="cursor: pointer;"
-                             title="<fmt:message key="encounter.print.title"/>"
-                             id='imgPrintRx'
-                             alt="<fmt:message key="encounter.togglePrintRx.title"/>"
-                             onclick="return printInfo(this, 'printRx');"
-                             src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Rx.title"/></td>
+                    <td>
+                        <%-- The print refuses prescriptions to a reader without _rx read (CaseManagementPrint.unreadablePrintedSection). --%>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
+                                           objectName="_rx" rights="r" reverse="false">
+                            <button type="button"
+                                 title="<fmt:message key="encounter.print.title"/>"
+                                 id='imgPrintRx'
+                                 aria-label="<fmt:message key="encounter.togglePrintRx.title"/>" aria-pressed="false"
+                                 onclick="return printInfo(this, 'printRx');"
+                                 style="border:0; padding:0; background:transparent; cursor:pointer; line-height:0; vertical-align:middle;">
+                                <img alt="" src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>
+                            </button>&nbsp;<fmt:message key="encounter.Rx.title"/>
+                        </security:oscarSec>
+                    </td>
                 </tr>
                 <tr>
                     <td></td>
-                    <td><img style="cursor: pointer;"
-                             title="<fmt:message key="encounter.print.title"/>"
-                             id='imgPrintLabs'
-                             alt="<fmt:message key="encounter.togglePrintLabs.title"/>"
-                             onclick="return printInfo(this, 'printLabs');"
-                             src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Labs.title"/></td>
+                    <td>
+                        <%-- The print refuses labs to a reader without _lab read (CaseManagementPrint.unreadablePrintedSection). --%>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
+                                           objectName="_lab" rights="r" reverse="false">
+                            <button type="button"
+                                 title="<fmt:message key="encounter.print.title"/>"
+                                 id='imgPrintLabs'
+                                 aria-label="<fmt:message key="encounter.togglePrintLabs.title"/>" aria-pressed="false"
+                                 onclick="return printInfo(this, 'printLabs');"
+                                 style="border:0; padding:0; background:transparent; cursor:pointer; line-height:0; vertical-align:middle;">
+                                <img alt="" src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>
+                            </button>&nbsp;<fmt:message key="encounter.Labs.title"/>
+                        </security:oscarSec>
+                    </td>
                 </tr>
                 <tr>
                     <td></td>
-                    <td><img style="cursor: pointer;"
-                             title="<fmt:message key="encounter.print.title"/>"
-                             id='imgPrintPreventions'
-                             alt="<fmt:message key="encounter.togglePrintPreventions.title"/>"
-                             onclick="return printInfo(this, 'printPreventions');"
-                             src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Preventions.title"/></td>
+                    <td>
+                        <%-- The print refuses preventions to a reader without _prevention read (CaseManagementPrint.unreadablePrintedSection). --%>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
+                                           objectName="_prevention" rights="r" reverse="false">
+                            <button type="button"
+                                 title="<fmt:message key="encounter.print.title"/>"
+                                 id='imgPrintPreventions'
+                                 aria-label="<fmt:message key="encounter.togglePrintPreventions.title"/>" aria-pressed="false"
+                                 onclick="return printInfo(this, 'printPreventions');"
+                                 style="border:0; padding:0; background:transparent; cursor:pointer; line-height:0; vertical-align:middle;">
+                                <img alt="" src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>
+                            </button>&nbsp;<fmt:message key="encounter.Preventions.title"/>
+                        </security:oscarSec>
+                    </td>
                 </tr>
                 <tr>
                     <td></td>
-                    <td><img style="cursor: pointer;"
-                             title="<fmt:message key="encounter.print.title"/>"
-                             id='imgPrintAllergies'
-                             alt="<fmt:message key="encounter.togglePrintAllergies.title"/>"
-                             onclick="return printInfo(this, 'printAllergies');"
-                             src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Allergies.title"/></td>
+                    <td>
+                        <%-- The print refuses allergies to a reader without _allergy read (CaseManagementPrint.unreadablePrintedSection). --%>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
+                                           objectName="_allergy" rights="r" reverse="false">
+                            <button type="button"
+                                 title="<fmt:message key="encounter.print.title"/>"
+                                 id='imgPrintAllergies'
+                                 aria-label="<fmt:message key="encounter.togglePrintAllergies.title"/>" aria-pressed="false"
+                                 onclick="return printInfo(this, 'printAllergies');"
+                                 style="border:0; padding:0; background:transparent; cursor:pointer; line-height:0; vertical-align:middle;">
+                                <img alt="" src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>
+                            </button>&nbsp;<fmt:message key="encounter.Allergies.title"/>
+                        </security:oscarSec>
+                    </td>
                 </tr>
                 <!--  extension point -->
                 <tr id="printDateRow">

@@ -609,6 +609,7 @@
              method=add3rdPartyPayment dispatch on /BillingONCorrection. -->
         <action name="billing/CA/ON/Add3rdPartyPayment" class="io.github.carlos_emr.carlos.billings.ca.on.web.AddThirdPartyPayment2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
         </action>
 
         <action name="billing/CA/ON/billingON3rdPayments" class="io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action" method="execute">
