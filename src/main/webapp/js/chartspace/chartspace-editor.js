@@ -65,6 +65,12 @@
     var titles = i18n.titles || {};
     var edit = root.ChartSpace.edit;
     var url = options.contextPath + '/encounter/chartspace/layout';
+    // The template editor (ViewChartSpaceTemplate2Action). Opened from a chart (from=echart), its
+    // changes are for that chart only: the server checks each one (method=check) and stores nothing,
+    // the chart shows it (its ChartSpace.applyLayout) until it opens another patient, and "Save"
+    // stores it as the provider's own layout.
+    var template = options.template && typeof options.template === 'object' ? options.template : null;
+    var forChart = !!(template && template.from === 'echart');
 
     function el(tag, className, content) {
       var node = doc.createElement(tag);
@@ -142,6 +148,37 @@
       });
     }
 
+    /**
+     * The chart that opened the template editor, told of a layout: for it alone, or saved. Nothing
+     * when that chart has closed (or this editor was opened from Preferences).
+     */
+    function tellChart(layout, saved) {
+      try {
+        var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
+        if (forChart && chart && typeof chart.applyLayout === 'function') {
+          chart.applyLayout(JSON.stringify(layout), saved);
+        }
+      } catch (e) {
+        // The chart has gone: the change stays in this editor until it is saved.
+      }
+    }
+
+    /**
+     * Where a changed layout goes: saved as the provider's own, or, opened from a chart, checked by
+     * the server (nothing stored) and shown on that chart only.
+     *
+     * @return {Promise<object>} the server's answer, whose layout the page then shows
+     */
+    function store(layout) {
+      if (!forChart) {
+        return post({ method: 'save', scope: 'provider', layout: JSON.stringify(layout) });
+      }
+      return post({ method: 'check', scope: 'provider', layout: JSON.stringify(layout) }).then(function (answer) {
+        tellChart(answer.layout, false);
+        return answer;
+      });
+    }
+
     function save() {
       if (saving) {
         pending = true;
@@ -150,16 +187,18 @@
       saving = true;
       pending = false;
       say(t.saving);
-      post({ method: 'save', scope: 'provider', layout: JSON.stringify(page.layout()) }).then(function (answer) {
+      store(page.layout()).then(function (answer) {
         saving = false;
-        showSource(answer.source, answer.customised);
+        if (!forChart) {
+          showSource(answer.source, answer.customised);
+        }
         if (pending) {
           save();
           return;
         }
         // The server's copy wins: it may have dropped something this page could not check.
         page.relayout(answer.layout);
-        say(t.saved);
+        say(forChart ? t.forChartOnly : t.saved);
       }).catch(function () {
         saving = false;
         say(t.saveFailed);
@@ -177,6 +216,60 @@
       page.relayout(next);
       root.clearTimeout(saveTimer);
       saveTimer = root.setTimeout(save, SAVE_DELAY_MS);
+    }
+
+    // From a chart, "Reset my layout" would change the saved layout behind the chart's back: the
+    // chart editor offers Save and Discard instead, and Preferences keeps Reset.
+    if (resetButton && forChart) {
+      resetButton.remove();
+      resetButton = null;
+    }
+    var keepButton = doc.getElementById('cs-layout-keep');
+    var discardButton = doc.getElementById('cs-layout-discard');
+    [keepButton, discardButton].forEach(function (button) {
+      if (button) {
+        button.hidden = !forChart;
+      }
+    });
+    // The layout the provider has saved, which Discard goes back to.
+    var savedLayout = options.layout || {};
+
+    /** Shows a layout here; a reload when its widgets differ from this page's (they need boxes). */
+    function showHere(layout) {
+      if (JSON.stringify(layout.widgets || {}) !== JSON.stringify(page.layout().widgets || {})) {
+        try {
+          root.sessionStorage.setItem(REOPEN_KEY, '1');
+        } catch (e) {
+          // The template editor opens editing anyway.
+        }
+        root.location.reload();
+        return;
+      }
+      page.relayout(layout);
+    }
+
+    if (forChart && keepButton) {
+      keepButton.addEventListener('click', function () {
+        root.clearTimeout(saveTimer);
+        say(t.saving);
+        post({ method: 'save', scope: 'provider', layout: JSON.stringify(page.layout()) }).then(function (answer) {
+          savedLayout = answer.layout;
+          tellChart(answer.layout, true);
+          page.relayout(answer.layout);
+          showSource(answer.source, answer.customised);
+          say(t.keptSaved);
+        }).catch(function () {
+          say(t.saveFailed);
+        });
+      });
+    }
+    if (forChart && discardButton) {
+      discardButton.addEventListener('click', function () {
+        root.clearTimeout(saveTimer);
+        tellChart(savedLayout, true);
+        say(t.discarded);
+        showHere(savedLayout);
+      });
     }
 
     if (resetButton) {
@@ -230,7 +323,13 @@
         root.clearTimeout(saveTimer);
         presetSelect.disabled = true;
         say(t.saving);
-        post({ method: 'preset', scope: 'provider', preset: next }).then(function () {
+        // From a chart, the preset is for that chart only until saved: checked, not switched to.
+        var asked = forChart
+          ? post({ method: 'check', scope: 'provider', preset: next }).then(function (answer) {
+            tellChart(answer.layout, false);
+          })
+          : post({ method: 'preset', scope: 'provider', preset: next });
+        asked.then(function () {
           say(fmt(t.presetDone, [name]));
           try {
             root.sessionStorage.setItem(REOPEN_KEY, '1');
@@ -895,7 +994,7 @@
         root.clearTimeout(saveTimer);
         message.textContent = t.saving || '';
         // A new widget needs its own card and data, so the page reloads once it is saved.
-        post({ method: 'save', scope: 'provider', layout: JSON.stringify(added.layout) }).then(function () {
+        store(added.layout).then(function () {
           try {
             root.sessionStorage.setItem(REOPEN_KEY, '1');
           } catch (e) {
@@ -1313,7 +1412,7 @@
         use.disabled = true;
         status.textContent = t.saving || '';
         var widgetsBefore = JSON.stringify(page.layout().widgets || {});
-        post({ method: 'save', scope: 'provider', layout: JSON.stringify(parsed) }).then(function (answer) {
+        store(parsed).then(function (answer) {
           if (JSON.stringify((answer.layout && answer.layout.widgets) || {}) !== widgetsBefore) {
             // A widget added, taken out or changed needs its own card and data, as when one is
             // added: the page reloads, with the editor open again.
@@ -1326,11 +1425,13 @@
             return;
           }
           use.disabled = false;
-          showSource(answer.source, answer.customised);
+          if (!forChart) {
+            showSource(answer.source, answer.customised);
+          }
           page.relayout(answer.layout);
           area.value = layoutText();
           status.textContent = t.textUsed || '';
-          say(t.saved);
+          say(forChart ? t.forChartOnly : t.saved);
         }).catch(function () {
           use.disabled = false;
           status.textContent = t.textRefused || '';
@@ -1604,7 +1705,7 @@
           addButton2.disabled = true;
           root.clearTimeout(saveTimer);
           message.textContent = t.saving || '';
-          post({ method: 'save', scope: 'provider', layout: JSON.stringify(next) }).then(function () {
+          store(next).then(function () {
             try {
               root.sessionStorage.setItem(REOPEN_KEY, '1');
             } catch (e) {
@@ -1693,9 +1794,8 @@
       placeHandles();
     }
 
-    // The template editor (ViewChartSpaceTemplate2Action) is for editing only: Done leaves it, closing
-    // the window it was opened in, or going back where it was opened from.
-    var template = options.template && typeof options.template === 'object' ? options.template : null;
+    // The template editor is for editing only: Done leaves it, closing the window it was opened in,
+    // or going back where it was opened from.
 
     if (doneButton) {
       doneButton.addEventListener('click', function () {

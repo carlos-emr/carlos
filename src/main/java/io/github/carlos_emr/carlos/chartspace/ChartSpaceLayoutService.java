@@ -229,6 +229,28 @@ public class ChartSpaceLayoutService {
     }
 
     /**
+     * Checks a layout as {@link #saveProviderLayout} would, without storing it: the template editor
+     * opened from a chart changes that chart's layout for as long as it is open, until the provider
+     * saves.
+     *
+     * @param json the submitted layout document
+     * @return the layout a save would store, or empty when it would be refused
+     */
+    public Optional<ChartSpaceLayout> checkLayout(String json) {
+        return validator.parseSubmitted(json);
+    }
+
+    /**
+     * A preset as {@link #applyProviderPreset} would show it, without storing the choice.
+     *
+     * @param preset the preset
+     * @return its layout, checked
+     */
+    public ChartSpaceLayout presetLayout(ChartSpacePreset preset) {
+        return validator.normalise(Objects.requireNonNull(preset, "A preset is required").layout());
+    }
+
+    /**
      * Saves the clinic's customised default.
      *
      * @param json      the submitted layout document

@@ -298,4 +298,71 @@ class ChartSpaceLayout2ActionUnitTest {
         assertThat(response.getStatus()).isEqualTo(400);
         verify(layoutService, never()).applyProviderPreset(anyString(), any());
     }
+
+    @Test
+    @DisplayName("should answer the checked layout of a check, storing nothing")
+    void shouldAnswerCheckedLayout_withoutStoring() throws Exception {
+        grant("_pref");
+        ask("check", "provider");
+        when(layoutService.checkLayout(LAYOUT)).thenReturn(Optional.of(ChartSpacePreset.CARDIOLOGY.layout()));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        JsonNode answer = JSON.readTree(response.getContentAsString());
+        assertThat(answer.get("checked").asBoolean()).isTrue();
+        assertThat(answer.get("layout").get("preset").asText()).isEqualTo("cardiology");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        verify(layoutService, never()).saveProviderLayout(anyString(), anyString());
+        verify(layoutService, never()).resolve(anyString());
+    }
+
+    @Test
+    @DisplayName("should answer a preset's layout to a check of a preset, without switching to it")
+    void shouldAnswerPresetLayout_withoutSwitching() throws Exception {
+        grant("_pref");
+        request.setParameter("method", "check");
+        request.setParameter("scope", "provider");
+        request.setParameter("preset", "eyeCare");
+        when(layoutService.presetLayout(ChartSpacePreset.EYE_CARE)).thenReturn(ChartSpacePreset.EYE_CARE.layout());
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(JSON.readTree(response.getContentAsString()).get("layout").get("preset").asText()).isEqualTo("eyeCare");
+        verify(layoutService, never()).applyProviderPreset(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("should answer 400 to a check the server would refuse, to both a layout and a preset, and to the clinic scope")
+    void shouldRefuseCheck_whenInvalid() throws Exception {
+        grant("_pref");
+        grant("_admin");
+        ask("check", "provider");
+        when(layoutService.checkLayout(LAYOUT)).thenReturn(Optional.empty());
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(400);
+
+        response = new MockHttpServletResponse();
+        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        request.setParameter("preset", "cardiology");
+        action.execute();
+        assertThat(response.getStatus()).as("a layout and a preset").isEqualTo(400);
+
+        response = new MockHttpServletResponse();
+        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        ask("check", "clinic");
+        request.removeParameter("preset");
+        action.execute();
+        assertThat(response.getStatus()).as("no clinic check").isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("should refuse a check without _pref w")
+    void shouldRefuseCheck_withoutPrefPrivilege() {
+        ask("check", "provider");
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_pref)");
+        verify(layoutService, never()).checkLayout(anyString());
+    }
 }

@@ -47,14 +47,18 @@ import java.util.Optional;
  * or {@code clinic} (the clinic default, {@code _admin w}); {@code layout} is the layout document
  * for a save. {@code preset} switches the provider to a built-in preset (the {@code preset}
  * parameter, a {@link ChartSpacePreset} id), dropping their customised layout; it has no clinic
- * scope, which is chosen on the administration page. A provider can only ever save their own layout: the owner comes from the session,
- * never from the request.</p>
+ * scope, which is chosen on the administration page. {@code check} (provider scope only) answers
+ * what a save of {@code layout}, or a switch to {@code preset}, would give, and stores nothing: the
+ * template editor opened from a chart uses it to change that chart's layout until the provider
+ * saves. A provider can only ever save their own layout: the owner comes from the session, never
+ * from the request.</p>
  *
  * <p>Check order is the contract: POST only (405 otherwise, before anything else), signed in,
  * known method and scope (400), privilege for the scope, then the work. A layout the validator
  * refuses is a 400 and nothing is stored. The answer is the layout the provider now sees, as JSON:
- * {@code {"layout": ..., "source": "PROVIDER", "customised": true}}. It never contains patient
- * data, and the request is not about a patient.</p>
+ * {@code {"layout": ..., "source": "PROVIDER", "customised": true}}; for {@code check}, the checked
+ * layout, with {@code "checked": true} and the provider's stored layout unchanged. It never
+ * contains patient data, and the request is not about a patient.</p>
  *
  * @since 2026-12-03
  */
@@ -107,7 +111,8 @@ public class ChartSpaceLayout2Action extends ActionSupport {
         String method = request.getParameter("method");
         String scope = request.getParameter("scope");
         boolean clinic = "clinic".equals(scope);
-        boolean known = "save".equals(method) || "reset".equals(method) || "preset".equals(method) && !clinic;
+        boolean known = "save".equals(method) || "reset".equals(method)
+                || ("preset".equals(method) || "check".equals(method)) && !clinic;
         if (!known || !(clinic || "provider".equals(scope))) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -122,6 +127,9 @@ public class ChartSpaceLayout2Action extends ActionSupport {
         }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
+        if ("check".equals(method)) {
+            return writeChecked(response, request.getParameter("layout"), request.getParameter("preset"));
+        }
         if ("save".equals(method)) {
             String submitted = request.getParameter("layout");
             Optional<ChartSpaceLayout> saved = clinic
@@ -152,6 +160,34 @@ public class ChartSpaceLayout2Action extends ActionSupport {
         answer.put("source", now.source().name());
         answer.put("customised", now.customised());
         // Serialize before touching the response so a failure still yields a clean error, not half a body.
+        byte[] body = JSON.writeValueAsBytes(answer);
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.getOutputStream().write(body);
+        return NONE;
+    }
+
+    /**
+     * Answers a check: the layout a save of {@code submitted}, or a switch to {@code presetId}, would
+     * give. Nothing is stored. Exactly one of the two must be sent, and be valid, else 400.
+     */
+    private String writeChecked(HttpServletResponse response, String submitted, String presetId) throws IOException {
+        Optional<ChartSpaceLayout> checked;
+        if (presetId != null && submitted == null) {
+            checked = ChartSpacePreset.fromId(presetId).map(layoutService::presetLayout);
+        } else if (submitted != null && presetId == null) {
+            checked = layoutService.checkLayout(submitted);
+        } else {
+            checked = Optional.empty();
+        }
+        if (checked.isEmpty()) {
+            // The submitted document is not echoed: it is caller-controlled text.
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("layout", checked.get());
+        answer.put("checked", true);
         byte[] body = JSON.writeValueAsBytes(answer);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");

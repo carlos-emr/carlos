@@ -620,3 +620,76 @@ test('a side column shows when it has boxes or the layout is edited, and never w
   assert.equal(none.$('cs-drawer').parentNode, none.$('cs-top').parentNode, 'above the notes when both are off');
   assert.equal(none.$('cs-top').nextSibling, none.$('cs-drawer'));
 });
+
+/** A sessionStorage of the chart window's own. */
+function fakeStorage(initial) {
+  const map = new Map(Object.entries(initial || {}));
+  return {
+    map,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k)
+  };
+}
+
+const TEMPORARY_KEY = 'chartspace.layout.temporary';
+const OWN = { version: 2, right: ['allergies'] };
+const MOVED = { version: 2, left: ['allergies'] };
+
+test('a chart shows the layout kept for it alone, and forgets one kept for another patient', async () => {
+  const same = fakeStorage({ [TEMPORARY_KEY]: JSON.stringify({ demographicNo: '2', layout: MOVED }) });
+  const kept = await startShell(OK_JSON, undefined, { layout: OWN, canEdit: true }, { sessionStorage: same }, (doc) => {
+    make(doc, doc.body, 'span', { id: 'cs-layout-temporary', hidden: true });
+  });
+  assert.equal(kept.card.parentNode, kept.$('cs-left'), 'the kept layout, not the saved one');
+  assert.equal(kept.$('cs-layout-temporary').hidden, false, 'marked as this chart only');
+
+  const other = fakeStorage({ [TEMPORARY_KEY]: JSON.stringify({ demographicNo: '9', layout: MOVED }) });
+  const fresh = await startShell(OK_JSON, undefined, { layout: OWN, canEdit: true }, { sessionStorage: other });
+  assert.equal(fresh.card.parentNode, fresh.$('cs-right'), 'the saved layout');
+  assert.equal(other.getItem(TEMPORARY_KEY), null, 'another patient opened: forgotten');
+});
+
+test('a chart applies what its template editor sends: for it alone, or saved, and offers a reload for a new widget', async () => {
+  const storage = fakeStorage();
+  const shell = await startShell(OK_JSON, undefined, { layout: OWN, canEdit: true }, { sessionStorage: storage }, (doc) => {
+    make(doc, doc.body, 'span', { id: 'cs-layout-temporary', hidden: true });
+    make(doc, doc.body, 'p', { id: 'cs-layout-reload', hidden: true });
+  });
+  const cs = shell.window.ChartSpace;
+  assert.deepEqual(JSON.parse(cs.chartLayout()), OWN, 'the template editor starts from what the chart shows');
+
+  cs.applyLayout(JSON.stringify(MOVED), false);
+  assert.equal(shell.card.parentNode, shell.$('cs-left'));
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)), { demographicNo: '2', layout: MOVED });
+  assert.equal(shell.$('cs-layout-temporary').hidden, false);
+  assert.equal(shell.$('cs-layout-reload').hidden, true, 'no new widget: no reload');
+
+  cs.applyLayout(JSON.stringify(Object.assign({}, MOVED, { widgets: { w1: { type: 'latestResult', title: 'FAKE', settings: {} } } })), true);
+  assert.equal(storage.getItem(TEMPORARY_KEY), null, 'saved: nothing kept for the chart alone');
+  assert.equal(shell.$('cs-layout-temporary').hidden, true);
+  assert.equal(shell.$('cs-layout-reload').hidden, false, 'a widget with no box yet: the page offers a reload');
+  cs.applyLayout('not json', false);
+  assert.equal(storage.getItem(TEMPORARY_KEY), null, 'unreadable: ignored');
+});
+
+test('"Edit layout" on a chart opens the template editor in its window, and loads no editor here', async () => {
+  const opened = [];
+  const shell = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, templateUrl: '/carlos/encounter/chartspace/template?from=echart', editorScript: '/editor.js' },
+    { sessionStorage: fakeStorage(), open: (url, name) => { opened.push([url, name]); return null; } },
+    (doc) => { make(doc, doc.body, 'button', { id: 'cs-layout-edit' }); });
+  shell.$('cs-layout-edit').dispatch('click');
+  assert.deepEqual(opened, [['/carlos/encounter/chartspace/template?from=echart', 'chartspaceTemplate']]);
+  assert.equal(shell.window.ChartSpace.editor, undefined, 'the in-place editor is not loaded on a chart');
+});
+
+test('the template editor opened from a chart starts from what that chart shows', async () => {
+  const opener = { closed: false, ChartSpace: { chartLayout: () => JSON.stringify(MOVED) } };
+  const shell = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' } }, { opener, sessionStorage: fakeStorage() });
+  assert.equal(shell.card.parentNode, shell.$('cs-left'));
+  const alone = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' } }, { opener: { closed: true }, sessionStorage: fakeStorage() });
+  assert.equal(alone.card.parentNode, alone.$('cs-right'), 'the chart has closed: the saved layout');
+});
