@@ -30,6 +30,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.util.Objects;
 
 /**
  * JPA entity mapped to {@code oneid_browser_grant}, storing browser-scoped authorization grants
@@ -107,6 +108,24 @@ public class OneIdBrowserGrant extends AbstractModel<Long> {
 
     @Column(name = "access_token_expires_at")
     private Instant accessTokenExpiresAt;
+
+    /**
+     * Sealed launch context of the access token: the toolbar values, {@code authzid} and the
+     * {@code rid} values that say where the token may be used. It has no use without the token,
+     * so it never outlives it (see {@link #setEncryptedAccessToken}).
+     */
+    @Column(name = "encrypted_launch_context", columnDefinition = "LONGTEXT")
+    private String encryptedLaunchContext;
+
+    /**
+     * The organisation ONE ID issued the access token for, as the token itself names it (its
+     * {@code uao} claim). Written once, when a grant is created with the gateway enabled; null
+     * when the gateway was off or the token named no organisation. A gateway call is refused
+     * unless it equals {@link #selectedUaoUpi}, so nothing is sent or logged under an
+     * organisation other than the token's.
+     */
+    @Column(name = "token_uao_upi", length = 128)
+    private String tokenUaoUpi;
 
     @Column(name = "upstream_idp", length = 255)
     private String upstreamIdp;
@@ -295,8 +314,47 @@ public class OneIdBrowserGrant extends AbstractModel<Long> {
         return encryptedAccessToken;
     }
 
+    /**
+     * Sets, replaces or clears the sealed access token. The sealed launch context belongs to
+     * one token, so clearing the token or putting another in its place also clears the launch
+     * context: no path that drops or swaps the token can leave the earlier token's launch
+     * context behind. Setting the token it already holds changes nothing.
+     *
+     * @param encryptedAccessToken String the sealed token, or null to clear it
+     */
     public void setEncryptedAccessToken(String encryptedAccessToken) {
+        if (!Objects.equals(this.encryptedAccessToken, encryptedAccessToken)) {
+            this.encryptedLaunchContext = null;
+        }
         this.encryptedAccessToken = encryptedAccessToken;
+    }
+
+    public String getEncryptedLaunchContext() {
+        return encryptedLaunchContext;
+    }
+
+    /**
+     * Sets the sealed launch context of the access token this grant holds. Call it after
+     * {@link #setEncryptedAccessToken}: a grant without a token keeps no launch context, and
+     * handing one to such a grant is a programming error, refused here so that the value is
+     * never dropped without notice.
+     *
+     * @param encryptedLaunchContext String the sealed launch context, or null to clear it
+     * @throws IllegalStateException if a launch context is given while the grant holds no token
+     */
+    public void setEncryptedLaunchContext(String encryptedLaunchContext) {
+        if (encryptedLaunchContext != null && encryptedAccessToken == null) {
+            throw new IllegalStateException("A launch context needs the access token it belongs to");
+        }
+        this.encryptedLaunchContext = encryptedLaunchContext;
+    }
+
+    public String getTokenUaoUpi() {
+        return tokenUaoUpi;
+    }
+
+    public void setTokenUaoUpi(String tokenUaoUpi) {
+        this.tokenUaoUpi = tokenUaoUpi;
     }
 
     public Instant getAccessTokenExpiresAt() {

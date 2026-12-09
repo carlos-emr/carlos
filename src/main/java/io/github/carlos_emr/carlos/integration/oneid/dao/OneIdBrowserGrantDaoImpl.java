@@ -137,6 +137,7 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.securityNo = :securityNo AND g.status <> :revoked")
                 .setParameter("revoked", STATUS_REVOKED)
@@ -153,6 +154,7 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.deploymentId = :deploymentId "
                                 + "AND g.securityNo = :securityNo AND g.status <> :revoked")
@@ -171,6 +173,7 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.deploymentId = :deploymentId AND g.status <> :revoked")
                 .setParameter("revoked", STATUS_REVOKED)
@@ -180,19 +183,24 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
     }
 
     @Override
-    public int revokeByDeploymentAndUao(byte[] deploymentId, String uaoUpi, Instant now) {
-        if (deploymentId == null || uaoUpi == null || uaoUpi.isBlank() || now == null) {
+    public int revokeByDeploymentProviderAndUao(
+            byte[] deploymentId, String providerNo, String uaoUpi, Instant now) {
+        if (deploymentId == null || providerNo == null || providerNo.isBlank()
+                || uaoUpi == null || uaoUpi.isBlank() || now == null) {
             return 0;
         }
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.deploymentId = :deploymentId "
+                                + "AND g.expectedProviderNo = :providerNo "
                                 + "AND g.selectedUaoUpi = :uaoUpi AND g.status <> :revoked")
                 .setParameter("revoked", STATUS_REVOKED)
                 .setParameter("now", now)
                 .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("providerNo", providerNo.trim())
                 .setParameter("uaoUpi", uaoUpi.trim())
                 .executeUpdate();
     }
@@ -219,14 +227,16 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         if (grantId == null || now == null) {
             return 0;
         }
+        // The grant has no facility column: the chosen facility lives in the HTTP session and
+        // in the caller's audit row. Naming an unmapped attribute here made Hibernate reject the
+        // statement, so no grant waiting for a facility could ever become active.
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
-                                + "SET g.status = :active, g.facilityId = :facilityId, g.updatedAt = :now "
+                                + "SET g.status = :active, g.updatedAt = :now "
                                 + "WHERE g.id = :id AND g.status = :pending "
                                 + "AND g.idleExpiresAt > :now AND g.absoluteExpiresAt > :now "
                                 + "AND (g.brokerExpiresAt IS NULL OR g.brokerExpiresAt > :now)")
                 .setParameter("active", STATUS_ACTIVE)
-                .setParameter("facilityId", facilityId)
                 .setParameter("now", now)
                 .setParameter("id", grantId)
                 .setParameter("pending", "PENDING_FACILITY")
@@ -241,6 +251,7 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.id = :id AND g.status = :pending")
                 .setParameter("revoked", STATUS_REVOKED)
@@ -273,8 +284,8 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         }
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
-                                + "SET g.encryptedAccessToken = NULL, g.accessTokenExpiresAt = NULL, "
-                                + "g.updatedAt = :now "
+                                + "SET g.encryptedAccessToken = NULL, g.encryptedLaunchContext = NULL, "
+                                + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.id = :id")
                 .setParameter("now", now)
                 .setParameter("id", grantId)
@@ -288,8 +299,8 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
         }
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
-                                + "SET g.encryptedAccessToken = NULL, g.accessTokenExpiresAt = NULL, "
-                                + "g.updatedAt = :now "
+                                + "SET g.encryptedAccessToken = NULL, g.encryptedLaunchContext = NULL, "
+                                + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.deploymentId = :deploymentId AND g.encryptedAccessToken IS NOT NULL")
                 .setParameter("now", now)
                 .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))

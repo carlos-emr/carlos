@@ -39,7 +39,8 @@ import java.util.Set;
 
 /**
  * Lazy JDBC metadata verifier confirming that all 12 Ontario {@code oneid_*} tables, required
- * key columns, and unique constraints from {@code V1.0.83} are present before ONE ID profile
+ * key columns, and unique constraints from {@code V1.0.83}, and the grant's launch-context
+ * and token-organisation columns from {@code V1.0.84}, are present before ONE ID profile
  * validation or activation proceeds.
  *
  * <p>This verifier is intentionally never invoked during application startup so BC deployments
@@ -79,7 +80,8 @@ public class OneIdSchemaReadinessVerifier {
                 "id", "deployment_id", "grant_handle_sha256", "assurance_cookie_sha256",
                 "flow_mode", "status", "security_no", "expected_provider_no",
                 "link_generation", "account_generation", "profile_generation", "mode_generation",
-                "gateway_generation", "encrypted_entitlements", "encrypted_access_token"));
+                "gateway_generation", "encrypted_entitlements", "encrypted_access_token",
+                "encrypted_launch_context", "token_uao_upi"));
         tables.put("oneid_consumed_token_jti", Set.of(
                 "id", "issuer_exact", "token_use", "jti_exact", "consumed_at", "expires_at"));
         tables.put("oneid_token_cleanup_queue", Set.of(
