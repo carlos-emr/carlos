@@ -4,13 +4,25 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
+import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
+import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -25,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Vector;
 import java.util.stream.Stream;
 import org.apache.struts2.ServletActionContext;
 import org.jsoup.Jsoup;
@@ -39,6 +52,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -48,6 +63,7 @@ import static org.mockito.Mockito.*;
 @Tag("security")
 @Tag("encounter")
 class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
+    private SecurityInfoManager security;
     private MockHttpServletRequest request;
     private LoggedInInfo user;
     private EctSessionBean bean;
@@ -55,7 +71,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        var security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         user = mock(LoggedInInfo.class);
         when(security.hasPrivilege(eq(user), anyString(), eq("r"), isNull())).thenReturn(true);
         request = new MockHttpServletRequest();
@@ -239,6 +255,135 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(description);
     }
 
+    @ParameterizedTest
+    @MethodSource("storedTexts")
+    void shouldEncodeIssueDescription_forResolvedIssues(String description) {
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        var manager = mock(CaseManagementManager.class);
+        var issue = new Issue();
+        issue.setId(9L);
+        issue.setCode("FAKE-CODE");
+        issue.setDescription(description);
+        var chartIssue = new CaseManagementIssue();
+        chartIssue.setId(3L);
+        chartIssue.setIssue(issue);
+        chartIssue.setIssue_id(9L);
+        chartIssue.setResolved(true);
+        when(manager.getIssues(101)).thenReturn(List.of(chartIssue));
+        when(manager.filterIssues(eq(user), eq("999998"), anyList(), any())).thenReturn(List.of(chartIssue));
+        when(bean.getDemographicNo()).thenReturn("101");
+        var action = spy(new EctDisplayResolvedIssues2Action());
+        action.setCaseManagementManager(manager);
+        doReturn("Resolved Issues").when(action).getText(anyString());
+        var panel = new NavBarDisplayDAO();
+
+        assertThat(action.getInfo(bean, request, panel)).isTrue();
+
+        assertRendersAsText(panel.getItem(0).getTitle(), description);
+        assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(description);
+    }
+
+    static Stream<Arguments> diseaseRegistryProducers() {
+        return storedTexts().flatMap(description -> Stream.of(
+                Arguments.of("EctDisplayDx2Action", description),
+                Arguments.of("EctDisplayDxAction", description)));
+    }
+
+    @ParameterizedTest(name = "{0}: {1}")
+    @MethodSource("diseaseRegistryProducers")
+    void shouldEncodeDiagnosisDescription_forActiveRegistryEntries(String producer, String description) {
+        // dxResearchBean reads its PartialDateDao once, when the class loads.
+        var partialDates = createAndRegisterMock(PartialDateDao.class);
+        when(partialDates.getDatePartial(eq("2026-01-02"), any(), any(), any())).thenReturn("2026-01-02");
+        var entry = new dxResearchBean();
+        entry.setDescription(description);
+        entry.setDxResearchNo("5");
+        entry.setStatus("A");
+        entry.setStart_date("2026-01-02");
+        entry.setEnd_date("2026-01-03");
+        EctDisplayAction action = "EctDisplayDx2Action".equals(producer)
+                ? spy(new EctDisplayDx2Action(security, partialDates))
+                : spy(new EctDisplayDxAction(security, partialDates));
+        doReturn("Disease Registry").when(action).getText(anyString());
+        var panel = new NavBarDisplayDAO();
+
+        try (var registry = mockConstruction(dxResearchBeanHandler.class,
+                (handler, context) -> when(handler.getDxResearchBeanVector()).thenReturn(new Vector<>(List.of(entry))))) {
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+        }
+
+        assertRendersAsText(panel.getItem(0).getTitle(), description);
+        assertThat(panel.getItem(0).getLinkTitle()).startsWith(description + " ");
+    }
+
+    @ParameterizedTest
+    @MethodSource("storedTexts")
+    void shouldEncodeGuidelineTitle_forDecisionSupportWarnings(String title) throws Exception {
+        when(security.hasPrivilege(user, "_newCasemgmt.decisionSupportAlerts", "r", "101")).thenReturn(true);
+        var consequence = new DSConsequence();
+        consequence.setConsequenceType(DSConsequence.ConsequenceType.warning);
+        consequence.setConsequenceStrength(DSConsequence.ConsequenceStrength.warning);
+        consequence.setText("Review the plan");
+        var guideline = mock(DSGuideline.class);
+        when(guideline.getTitle()).thenReturn(title);
+        when(guideline.getId()).thenReturn(4);
+        when(guideline.evaluate(user, "101")).thenReturn(List.of(consequence));
+        var guidelines = mock(DSService.class);
+        when(guidelines.getDsGuidelinesByProvider(any())).thenReturn(List.of(guideline));
+        var context = mock(WebApplicationContext.class);
+        when(context.getBean(DSService.class)).thenReturn(guidelines);
+        var servletContext = new MockServletContext();
+        servletContext.setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
+        servlet.when(ServletActionContext::getServletContext).thenReturn(servletContext);
+        var action = spy(new EctDisplayDecisionSupportAlerts2Action());
+        doReturn("Decision Support Alerts").when(action).getText(anyString());
+        var panel = new NavBarDisplayDAO();
+
+        assertThat(action.getInfo(bean, request, panel)).isTrue();
+
+        assertRendersAsText(panel.getItem(0).getTitle(), title);
+        assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(title);
+    }
+
+    @ParameterizedTest
+    @MethodSource("storedTexts")
+    void shouldEncodeMeasurementTypeName_insideItsColumn(String typeName) {
+        registerMock(MeasurementGroupStyleDao.class, mock(MeasurementGroupStyleDao.class));
+        var admissions = mock(AdmissionDao.class);
+        when(admissions.getCurrentAdmissions(101)).thenReturn(List.of());
+        registerMock(AdmissionDao.class, admissions);
+        when(bean.getDemographicNo()).thenReturn("101");
+        var type = new EctMeasurementsDataBean();
+        type.setType("FAKE");
+        type.setTypeDisplayName(typeName);
+        var latest = new EctMeasurementsDataBean();
+        latest.setType("FAKE");
+        latest.setDataField("42");
+        latest.setDateObservedAsDate(new Date(1000));
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getUniveralFlowsheets()).thenReturn(new ArrayList<>());
+        when(config.getFlowsheetsFromDxCodes(any())).thenReturn(new ArrayList<>());
+        when(config.getFlowsheetsFromPrograms(any())).thenReturn(new ArrayList<>());
+        var action = spy(new EctDisplayMeasurements2Action(security,
+                mock(FlowsheetDao.class)));
+        doReturn("Measurements").when(action).getText(anyString());
+        var panel = new NavBarDisplayDAO();
+
+        try (var flowsheets = mockStatic(MeasurementTemplateFlowSheetConfig.class);
+             var registry = mockConstruction(dxResearchBeanHandler.class,
+                     (handler, context) -> when(handler.getActiveCodeListWithCodingSystem()).thenReturn(new Vector<>()));
+             var measurements = mockConstruction(EctMeasurementsDataBeanHandler.class,
+                     (handler, context) -> when(handler.getMeasurementsDataVector()).thenReturn(
+                             context.arguments().size() == 1 ? new Vector<>(List.of(type)) : new Vector<>(List.of(latest))))) {
+            flowsheets.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+        }
+
+        var rendered = Jsoup.parseBodyFragment(panel.getItem(0).getTitle());
+        assertThat(rendered.select("img, script, b, i")).isEmpty();
+        assertThat(rendered.select("span.measureCol1").text()).startsWith(typeName);
+    }
+
     /**
      * Producers whose data sources are awkward to stage in a unit test: each must hand its stored text to
      * the encoder in the line that sets the title, because the navbar prints titles as HTML (#7107).
@@ -248,13 +393,8 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         return Stream.of(
                 Arguments.of(root + "EctDisplayLabAction2.java", "item.setTitle(labRead + SafeEncode.forHtmlContent(labDisplayName) + labRead);"),
                 Arguments.of(root + "EctDisplayLabAction22Action.java", "item.setTitle(labRead + SafeEncode.forHtmlContent(labDisplayName) + labRead);"),
-                Arguments.of(root + "EctDisplayDxAction.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle));"),
-                Arguments.of(root + "EctDisplayDx2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle));"),
-                Arguments.of(root + "EctDisplayResolvedIssues2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle));"),
                 Arguments.of(root + "EctDisplayForm2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle.toString()));"),
-                Arguments.of(root + "EctDisplayDecisionSupportAlerts2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle));"),
                 Arguments.of(root + "EctDisplayPrevention2Action.java", "item.setTitle(prefix + SafeEncode.forHtmlContent(title));"),
-                Arguments.of(root + "EctDisplayMeasurements2Action.java", "SafeEncode.forHtmlContent(title) + \"</span>\""),
                 Arguments.of(root + "EctDisplayDocs2Action.java", "title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp", "out.println(SafeEncode.forHtmlContent(item.getValue()));"));
     }

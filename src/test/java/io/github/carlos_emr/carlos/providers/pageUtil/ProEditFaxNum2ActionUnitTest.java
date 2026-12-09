@@ -72,6 +72,10 @@ class ProEditFaxNum2ActionUnitTest {
     }
 
     private static Run run(String method, String value, boolean asParameter) throws Exception {
+        return run(method, value, asParameter, true);
+    }
+
+    private static Run run(String method, String value, boolean asParameter, boolean loggedIn) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod(method);
         if (asParameter && value != null) {
@@ -99,7 +103,7 @@ class ProEditFaxNum2ActionUnitTest {
             });
             LoggedInInfo user = mock(LoggedInInfo.class);
             when(user.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
-            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(user);
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(loggedIn ? user : null);
             when(security.hasPrivilege(any(LoggedInInfo.class), eq("_pref"), eq("w"), nullable(String.class)))
                     .thenReturn(true);
 
@@ -151,6 +155,15 @@ class ProEditFaxNum2ActionUnitTest {
         assertThat(run.result()).isEqualTo(ActionSupport.ERROR);
         assertThat(run.request().getAttribute("status")).isNull();
         verifyNoInteractions(run.properties());
+    }
+
+    @Test
+    @DisplayName("should send a request without a logged-in user to the login page and write nothing")
+    void shouldEjectAndWriteNothing_whenNoUserIsLoggedIn() throws Exception {
+        Run run = run("POST", "905-555-0100", true, false);
+
+        assertThat(run.result()).isEqualTo("eject");
+        verifyNoInteractions(run.properties(), run.security());
     }
 
     @ParameterizedTest

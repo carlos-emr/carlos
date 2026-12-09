@@ -29,6 +29,7 @@ package io.github.carlos_emr.carlos.oscarLab.ca.all.upload.handlers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -249,6 +250,18 @@ class IHAPOIUploadHandlerUnitTest {
             assertThat(handler.getRejectionReason()).isEqualTo("IHAPOI message 1 could not be imported.");
             route.verify(() -> MessageUploader.routeReport(isNull(), anyString(), anyString(), anyString(), anyInt()), times(1));
             route.verify(() -> MessageUploader.clean(anyInt()), never());
+        }
+    }
+
+    @Test
+    @DisplayName("should reject a file that cannot be read as an IHAPOI batch, storing nothing")
+    void shouldRejectTheFile_whenItIsNotAnIhapoiBatch() throws Exception {
+        IHAPOIHandler handler = new IHAPOIHandler();
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
+                MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
+            assertThat(upload(handler, "<messageSpec><messages><message msgId=", route)).isNull();
+            assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
+            route.verify(() -> MessageUploader.routeReport(any(), anyString(), anyString(), anyString(), anyInt()), never());
         }
     }
 

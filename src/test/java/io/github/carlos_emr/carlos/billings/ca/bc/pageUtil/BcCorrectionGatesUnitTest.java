@@ -142,6 +142,18 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRecordNoState_whenThePostedInvoiceNumberIsNotANumber() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("xml_billing_no", "FAKE-NUMBER");
+
+        assertThat(new ViewBillingCorrectionValid2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // No state: the submit refuses the correction as stale instead of applying it unchecked.
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isNull();
+        verify(submitService, never()).rowState(anyInt());
+    }
+
+    @Test
     void shouldReadTheStateNow_whenThePostedPageCarriedNone() throws Exception {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "4242");

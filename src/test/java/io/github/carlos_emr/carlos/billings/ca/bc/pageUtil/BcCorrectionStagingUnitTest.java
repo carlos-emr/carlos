@@ -87,6 +87,20 @@ class BcCorrectionStagingUnitTest {
         assertThat(find(other).data().getBilling_no()).isEqualTo("202");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "not-a-key", "AAAAAAAAAAAAAAAAAAAAAA"})
+    void shouldRemoveNothing_whenTheRequestNamesNoStagedCorrection(String key) {
+        String staged = stage("101");
+
+        BcCorrectionStaging.remove(request(key));
+        // A request without a session has nothing to remove either.
+        MockHttpServletRequest sessionless = new MockHttpServletRequest();
+        sessionless.setParameter(BcCorrectionStaging.KEY_PARAMETER, staged);
+        BcCorrectionStaging.remove(sessionless);
+
+        assertThat(find(staged).data().getBilling_no()).isEqualTo("101");
+    }
+
     @Test
     void shouldDropTheOldestCorrection_whenMoreAreStagedThanTheCap() {
         List<String> keys = new ArrayList<>();

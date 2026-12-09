@@ -36,12 +36,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -224,6 +226,25 @@ class BillingCorrectionSubmit2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(ActionSupport.ERROR);
         assertThat(mockRequest.getAttribute(BillingCorrectionSubmit2Action.STALE_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
         assertThat(BcCorrectionStaging.find(mockRequest)).isNull();
+    }
+
+    static Stream<RuntimeException> malformedCorrections() {
+        return Stream.of(new NumberFormatException("synthetic billing number"),
+                new ArrayIndexOutOfBoundsException("synthetic service line"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedCorrections")
+    void shouldReportTheCorrectionError_whenTheCorrectionCannotBeApplied(RuntimeException malformed) throws Exception {
+        String key = stage("101");
+        post(key, review(key));
+        doThrow(malformed).when(mockSubmitService).submit(anyString(), any(), any(), any(), any());
+
+        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(ActionSupport.ERROR);
+
+        assertThat(mockRequest.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
+        assertThat(mockRequest.getAttribute(BillingCorrectionSubmit2Action.STALE_ATTRIBUTE)).isNull();
+        assertThat(mockRequest.getAttribute(BillingCorrectionSubmit2Action.EXPIRED_ATTRIBUTE)).isNull();
     }
 
     @Test

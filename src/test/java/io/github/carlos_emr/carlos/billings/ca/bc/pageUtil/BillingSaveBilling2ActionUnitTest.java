@@ -1012,6 +1012,22 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should report the bill expired when an Another Bill save is repeated after the bill was dropped")
+    void shouldReportTheBillExpired_whenAnAnotherBillRepeatFindsNoBill() throws Exception {
+        stageSavableBill(1);
+        reviewToken();
+        assertThat(saveAs("Another Bill")).isEqualTo("anotherBill");
+
+        // The session dropped the open bill meanwhile (BcBillStaging's cap, or the user logged out).
+        nextRequest();
+        request.getSession().removeAttribute(BcBillStaging.class.getName() + ".bills");
+        assertThat(saveAs("Another Bill")).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verify(billingmasterDAO, times(1)).save(any(Billing.class));
+    }
+
+    @Test
     @DisplayName("should store nothing and allow a retry when a later line fails")
     void shouldStoreNothingAndAllowARetry_whenALaterLineFails() throws Exception {
         stageSavableBill(2);
