@@ -57,7 +57,8 @@ public class ChartUpdateReceipt {
         this.kind = kind;
         this.target = target;
         this.sourceHash = sourceHash;
-        acceptedAt = LocalDateTime.now();
+        // The server's own zone, as every other CARLOS timestamp column is written (Hibernate stores a Date in the JVM zone).
+        acceptedAt = LocalDateTime.now(java.time.ZoneId.systemDefault());
     }
     public String getKey() { return key; }
     public String getSourceHash() { return sourceHash; }

@@ -194,6 +194,49 @@ class ReadingAidArtifactUnitTest {
         assertThat(aidClaim).containsEntry("language", "fr").containsEntry("notice_version", "carlos-5537-fr-1").containsEntry("sha256", artifact.sha256());
     }
 
+    /**
+     * True when {@code of} refuses an approval carrying this language tag as invalid data. A draft can only be made in one
+     * of five notice languages, so the tag is stubbed on the approval to reach the shape check with any value.
+     */
+    private static boolean refusedAsInvalidLanguage(String tag) {
+        var approval = mock(DocumentSummaryReviewBinding.Approval.class);
+        when(approval.sourceSha256()).thenReturn(ReadingAidArtifact.sha256Hex(ORIGINAL));
+        when(approval.reviewerId()).thenReturn(null);
+        when(approval.language()).thenReturn(tag);
+        try {
+            ReadingAidArtifact.of(approval, ORIGINAL, "apr-FAKE0004-xx");
+            return false;
+        } catch (IllegalArgumentException refused) {
+            return "Reading-aid artifact data is invalid.".equals(refused.getMessage());
+        } catch (RuntimeException later) {
+            return false;   // got past the shape check and failed on something after it
+        }
+    }
+
+    /** The language tag's shape is checked before anything else: each of these must be refused as invalid data. */
+    @Test
+    void shouldRefuseALanguageTagOfTheWrongShape_asInvalidData() {
+        for (String tag : new String[]{"", "e", "english", "EN", "En", "en-", "-en", "en--CA", "en-C", "en-123456789", "en_CA",
+                "en-CA-", "en-CA--US", "en-x-ab", "en CA", "e1", "en-C!", "fr-éé", "en-CA\n", null}) {
+            assertThat(refusedAsInvalidLanguage(tag)).as("language '" + tag + "'").isTrue();
+        }
+    }
+
+    /** A well-formed tag passes the shape check, however many subtags it has; the notice language then decides. */
+    @Test
+    void shouldPassTheShapeCheck_forAWellFormedTagOfAnyLength() {
+        for (String tag : new String[]{"en", "fr", "pt-BR", "en-CA", "en-xx-ab", "zh-Hant-TW", "en-12", "eng", "en-abcdefgh",
+                "en" + "-ab1".repeat(3), "en" + "-ab1".repeat(200)}) {
+            assertThat(refusedAsInvalidLanguage(tag)).as("language '" + tag + "'").isFalse();
+        }
+    }
+
+    /** A hostile tag of a million characters is answered like any other; it must not throw a StackOverflowError. */
+    @Test
+    void shouldNotOverflowTheStack_onAVeryLongLanguageTag() {
+        assertThat(refusedAsInvalidLanguage("en" + "-abcd".repeat(200_000))).isFalse();
+    }
+
     @Test
     void spanishPolishAndPortugueseApprovalsGiveTheirOwnNoticeAndVersion() throws Exception {
         for (String[] c : new String[][]{{"es", "carlos-5537-es-1"}, {"pl", "carlos-5537-pl-1"}, {"pt-BR", "carlos-5537-pt-BR-1"}}) {

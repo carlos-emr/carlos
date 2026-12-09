@@ -38,7 +38,11 @@ public final class ReadingAidArtifact {
     private static final int MAX_LABEL = 240;
     private static final Pattern UUID_V4 = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
     private static final Pattern HEX64 = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[A-Za-z0-9]{2,8})*");
+    // A language tag is a lower-case primary subtag and any number of 2-8 character subtags joined by "-". It is checked a
+    // subtag at a time: one pattern repeating the subtag group would recurse once per subtag and overflow the stack on a
+    // hostile tag of a few hundred thousand subtags.
+    private static final Pattern LANGUAGE_PRIMARY = Pattern.compile("[a-z]{2,3}");
+    private static final Pattern LANGUAGE_SUBTAG = Pattern.compile("[A-Za-z0-9]{2,8}");
     /**
      * A notice version is {@code <scheme>-<language>-<n>}; the language tag (the lower-case primary
      * subtag, before an upper-case two-letter region such as {@code carlos-5537-pt-BR-1}) must be the
@@ -117,7 +121,7 @@ public final class ReadingAidArtifact {
         String reviewerId = approval.reviewerId();
         if (reviewerId != null && !reviewerId.isBlank() && approvalId.contains(reviewerId)) throw invalid();
         String language = approval.language();
-        if (language == null || !LANGUAGE.matcher(language).matches()) throw invalid();
+        if (language == null || !wellFormedLanguageTag(language)) throw invalid();
         if (!language.split("-", 2)[0].equals(noticeLanguage(DocumentSummaryReviewBinding.noticeVersion(language)))) {
             throw new IllegalArgumentException("No patient notice exists in the summary's language.");
         }
@@ -334,5 +338,13 @@ public final class ReadingAidArtifact {
         }
     }
 
+    private static boolean wellFormedLanguageTag(String tag) {
+        String[] subtags = tag.split("-", -1);
+        if (!LANGUAGE_PRIMARY.matcher(subtags[0]).matches()) return false;
+        for (int i = 1; i < subtags.length; i++) {
+            if (!LANGUAGE_SUBTAG.matcher(subtags[i]).matches()) return false;
+        }
+        return true;
+    }
     private static IllegalArgumentException invalid() { return new IllegalArgumentException("Reading-aid artifact data is invalid."); }
 }
