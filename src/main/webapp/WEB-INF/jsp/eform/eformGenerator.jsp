@@ -68,7 +68,13 @@ and other liscences (MIT, LGPL etc) as indicated
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormLoader" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "charger l'image"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="eFormGenerator.loadFileAgain" var="loadImageAgainMessage"/>
+<fmt:message key="eFormGenerator.Again" var="loadImageAgainSuffix"/>
 <%
     boolean eformGeneratorIndivicaPrintEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_print_enabled");
     boolean eformGeneratorIndivicaFaxEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_fax_enabled");
@@ -273,7 +279,7 @@ and other liscences (MIT, LGPL etc) as indicated
                 return;
             }
             if (bg.src.indexOf(encodeURIComponent(img.value)) > 0) {
-                var r = confirm('<fmt:message key="eFormGenerator.loadFileAgain"/> ' + img.value + ' <fmt:message key="eFormGenerator.Again"/>');
+                var r = confirm('${carlos:forJavaScript(loadImageAgainMessage)} ' + img.value + ' ${carlos:forJavaScript(loadImageAgainSuffix)}');
                 if (r != true) {
                     return;
                 }
