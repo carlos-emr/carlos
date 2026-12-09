@@ -26,6 +26,13 @@
  *    the same (CodeRabbit on #7019: Send again is offered only once an upload has ended); the first then marks
  *    both batches sent;
  *  - the page then shows both batches Sent, with no warning and no upload record left.
+ * With TELEPLAN_SLOW_SEND_CHECK=1 the unconfirmed upload is the slowest Send can be, not a dropped connection
+ * (CodeRabbit on #7019): the login is answered only after LOGIN_SLOW_MS, and the upload never is, so the server
+ * cancels it at its two-minute deadline (TeleplanAPI.SEND_EXCHANGE_DEADLINE). The broker keeps each request alive
+ * meanwhile with an interim 102 reply every KEEP_ALIVE_MS, as a reply that trickles in would, so the server's
+ * 30-second wait between bytes does not end it first. The Send's page must still reach the browser, through the
+ * packaged nginx (proxy_read_timeout 300 s) when the check runs on an install, as the unknown-outcome page, not a
+ * gateway timeout. The step then takes about four minutes; without the variable it takes seconds.
  * Needs TELEPLAN_FAKE_BROKER_PORT: the broker listens on 127.0.0.1 at that port, and the server's
  * TELEPLAN_URL must be http://127.0.0.1:<port>/TeleplanBroker (SKIP without the variable; FAIL when the
  * server does not call the broker). SKIP when a Teleplan account is configured (property teleplan_username):
@@ -57,6 +64,19 @@ const bc = require('./lib/bc-billing-fixture');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const TIMEOUT = 60000;
+/** With TELEPLAN_SLOW_SEND_CHECK=1, the unconfirmed upload reaches the server's deadline instead of being dropped. */
+const SLOW_SEND = process.env.TELEPLAN_SLOW_SEND_CHECK === '1';
+/** The server cancels each Teleplan request of a Send after this long (TeleplanAPI.SEND_EXCHANGE_DEADLINE). */
+const SEND_EXCHANGE_DEADLINE_MS = 120000;
+/** A slow login is answered after this long: inside its own deadline, so the upload still goes. */
+const LOGIN_SLOW_MS = 110000;
+/** An interim reply this often keeps a slow request inside the server's 30-second wait between bytes. */
+const KEEP_ALIVE_MS = 15000;
+/**
+ * How long the slow Send's page may take to arrive. Longer than the packaged nginx waits (300 s), so a gateway timeout
+ * is seen and reported as one rather than as this check giving up first.
+ */
+const SLOW_SEND_TIMEOUT = 330000;
 const GEN_ROUTE = 'billing/CA/BC/GenerateTeleplanFile';
 const SEND_ROUTE = '/billing/CA/BC/ManageTeleplan';
 const ACCOUNT = ['teleplan_username', 'teleplan_password'];
@@ -100,17 +120,44 @@ function brokerPort() {
 /**
  * A fake TeleplanBroker on 127.0.0.1. It answers the logon (ExternalAction=AsignOn) and the claim upload
  * (ExternalAction=AputRemit) in the line format TeleplanResponse reads, and counts both. It never keeps what
- * it is sent. `mode.login` is 'accept' or 'refuse'; `mode.upload` is 'accept', 'drop' (read the upload, then
- * close the connection without a reply) or 'hold' (answer only when released).
+ * it is sent. `mode.login` is 'accept', 'refuse' or 'slow' (accept after LOGIN_SLOW_MS); `mode.upload` is
+ * 'accept', 'drop' (read the upload, then close the connection without a reply), 'hold' (answer only when
+ * released) or 'stall' (never answer; the server must give up). A slow or stalled request is sent an interim
+ * 102 Processing every KEEP_ALIVE_MS until it is answered or the server closes it; `slow` records, for each, how
+ * long after it was read it was answered or closed, and whether it was answered.
  */
 function startBroker(port) {
   // fileMarker: named as each reply's Filename, so the response file the server writes for it, and its log row, are
   // known to be this run's (the server reads a reply's Filename only on the remittance and eligibility pages).
-  const broker = { logins: 0, uploads: 0, other: 0, mode: { login: 'accept', upload: 'accept' }, held: [],
+  const broker = { logins: 0, uploads: 0, other: 0, mode: { login: 'accept', upload: 'accept' }, held: [], slow: [],
     fileMarker: `sendoncecheck${crypto.randomBytes(8).toString('hex')}` };
   const reply = (res, result, msgs) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end(`#TID=1;Result=${result};Filename=${broker.fileMarker};Msgs=${msgs};\n`);
+  };
+  // Keeps `res` waiting with interim replies, then calls `answer` after `answerAfter` ms (never when Infinity).
+  // Stops when the server closes the connection, and records what happened to the request.
+  const keepWaiting = (kind, res, answerAfter, answer) => {
+    const started = Date.now();
+    const entry = { kind, answered: false, after: null };
+    broker.slow.push(entry);
+    const timer = setInterval(() => {
+      if (Date.now() - started + KEEP_ALIVE_MS > answerAfter) {
+        clearInterval(timer);
+        setTimeout(() => {
+          if (res.destroyed || res.writableEnded) return;
+          entry.answered = true;
+          entry.after = Date.now() - started;
+          answer();
+        }, Math.max(0, answerAfter - (Date.now() - started)));
+        return;
+      }
+      if (!res.destroyed) res.writeProcessing();
+    }, KEEP_ALIVE_MS);
+    res.on('close', () => {
+      clearInterval(timer);
+      if (!entry.answered && entry.after === null) entry.after = Date.now() - started;
+    });
   };
   broker.server = http.createServer((req, res) => {
     const chunks = [];
@@ -120,11 +167,14 @@ function startBroker(port) {
       if (/(^|&)ExternalAction=AsignOn(&|$)/.test(body)) {
         broker.logins++;
         if (broker.mode.login === 'refuse') reply(res, 'FAILURE', 'Synthetic logon refused');
-        else reply(res, 'SUCCESS', 'Synthetic logon');
+        else if (broker.mode.login === 'slow') {
+          keepWaiting('login', res, LOGIN_SLOW_MS, () => reply(res, 'SUCCESS', 'Synthetic slow logon'));
+        } else reply(res, 'SUCCESS', 'Synthetic logon');
       } else if (body.includes('AputRemit') && body.includes('name="submitFile"')) {
         broker.uploads++;
         if (broker.mode.upload === 'drop') req.socket.destroy();
         else if (broker.mode.upload === 'hold') broker.held.push(() => reply(res, 'SUCCESS', 'Synthetic upload accepted'));
+        else if (broker.mode.upload === 'stall') keepWaiting('upload', res, Infinity, () => {});
         else reply(res, 'SUCCESS', 'Synthetic upload accepted');
       } else {
         broker.other++;
@@ -348,20 +398,26 @@ async function sendOnceChecks(s, onBrokerStarted) {
    * one that sent it, and waitForLoadState answers at once for the old page, which is already loaded; reading the
    * body then reads the page from before the Send (seen on the installed server, behind its proxy).
    */
-  const nextDocument = page => {
+  const nextDocument = (page, timeout = TIMEOUT) => {
     const navigated = page.waitForEvent('framenavigated',
-      { predicate: frame => frame === page.mainFrame(), timeout: TIMEOUT });
+      { predicate: frame => frame === page.mainFrame(), timeout });
     navigated.catch(() => {});
     return navigated;
   };
-  /** Press a Send link and wait for the page the POST returns. */
-  const send = async (page, link, label) => {
-    const navigated = nextDocument(page);
+  /**
+   * Press a Send link and wait for the page the POST returns. A slow Send waits up to `timeout`, and its click does
+   * not wait for the navigation it starts, which ends only when the page comes.
+   */
+  const send = async (page, link, label, timeout = TIMEOUT) => {
+    const slow = timeout > TIMEOUT;
+    const navigated = nextDocument(page, timeout);
     const [response] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(SEND_ROUTE),
-        { timeout: TIMEOUT }),
-      link.click(),
+        { timeout }),
+      link.click(slow ? { noWaitAfter: true } : {}),
     ]);
+    h.assert(!GATEWAY_STATUSES.has(response.status()),
+      `${label} answered HTTP ${response.status()}: the proxy in front of CARLOS stopped waiting for the Send's page`);
     h.assert(response.status() === 200, `${label} answered HTTP ${response.status()}`);
     await navigated;
     await page.waitForLoadState('domcontentloaded');
@@ -404,10 +460,32 @@ async function sendOnceChecks(s, onBrokerStarted) {
   });
 
   await s.step(STEP.unknown, async () => {
-    broker.mode.login = 'accept';
-    broker.mode.upload = 'drop';
-    const text = await send(first, sendLink(first), 'Send with no reply to the upload');
+    broker.mode.login = SLOW_SEND ? 'slow' : 'accept';
+    broker.mode.upload = SLOW_SEND ? 'stall' : 'drop';
+    const started = Date.now();
+    let text;
+    try {
+      text = await send(first, sendLink(first), SLOW_SEND ? 'Send with a slow login and an upload that reaches its deadline'
+        : 'Send with no reply to the upload', SLOW_SEND ? SLOW_SEND_TIMEOUT : TIMEOUT);
+    } catch (error) {
+      // The server may still be writing the batches' upload records when the browser stops waiting (a gateway's
+      // answer, or this check's own timeout). Cleanup would delete what it writes, so the fixtures are kept.
+      if (SLOW_SEND) uncertainWrites.retainFixtures(s.context);
+      throw error;
+    }
     h.assert(broker.logins === 2 && broker.uploads === 1, `Expected one more login and one upload; got ${counts()}`);
+    if (SLOW_SEND) {
+      // The slow path was the one taken: the login answered late, and the server held the upload until its deadline
+      // and then gave up on it, rather than ending it early.
+      const [login, upload] = broker.slow;
+      h.assert(broker.slow.length === 2 && login.kind === 'login' && login.answered && upload.kind === 'upload'
+          && !upload.answered, `The slow login and stalled upload did not both happen: ${JSON.stringify(broker.slow)}`);
+      h.assert(upload.after >= SEND_EXCHANGE_DEADLINE_MS - 5000 && upload.after <= SEND_EXCHANGE_DEADLINE_MS + 15000,
+        `The server closed the stalled upload after ${upload.after} ms, not at its two-minute deadline`);
+      const took = Date.now() - started;
+      h.assert(took >= LOGIN_SLOW_MS + SEND_EXCHANGE_DEADLINE_MS - 5000,
+        `The slow Send's page came after ${took} ms, too soon for its login and upload to have run their course`);
+    }
     h.assert(text.includes(MESSAGE.unknown), 'The page does not say the upload could not be confirmed');
     h.assert(status() === 'A|-', `The batches are ${status()} after an unconfirmed upload, not unsent`);
     for (const other of [false, true]) {
@@ -429,6 +507,8 @@ async function sendOnceChecks(s, onBrokerStarted) {
   });
 
   await s.step(STEP.stale, async () => {
+    // A slow login (TELEPLAN_SLOW_SEND_CHECK) is for the unconfirmed upload only.
+    broker.mode.login = 'accept';
     broker.mode.upload = 'accept';
     // The other batch's Send uploads the same claim file, so it is refused like the clicked batch's would be.
     h.assert(await sendLink(second, true).count() === 1,
@@ -564,4 +644,4 @@ async function sendOnceChecks(s, onBrokerStarted) {
 }
 
 if (require.main === module) runWorkflow('billing-bc-teleplan-send-once', workflow, { openMaster: false, preflight });
-module.exports = { workflow, preflight, STEP };
+module.exports = { workflow, preflight, STEP, startBroker };
