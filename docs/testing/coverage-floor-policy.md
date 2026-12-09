@@ -1182,3 +1182,61 @@ not execute are still the left-hand summary checks in `getSummary`. The
 importer keeps the earlier floors and binds them to the new blobs. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/40055b45de7683708d48ef6bcc4d94bea1a9bf942c89cd6a507ec7781a04ec04.json)
+
+## PR #7138 pre-release audit fixes coverage
+
+The focused measurement at `c3570a064e` covers the 32 Java sources changed by
+PR #7138. That PR fixes the pre-release audit issues #7106 to #7110 and #7112
+to #7115:
+- encoding in the HRM viewer, the chart's left-navigation titles and the
+  legacy lab pages;
+- refusing GET writes to the provider fax number and colour;
+- routing uploaded labs only to active providers;
+- rejecting a whole IHAPOI file when any message fails, or when two of its
+  messages share a message id;
+- staging each BC billing correction per window, with a digest that sees
+  in-place edits to any detail field;
+- saving each BC bill review once: a review posted without its token is
+  refused, and only one review of a bill saves at a time, against the bill
+  revision it was rendered from.
+
+Nine of these sources had no floor, and 23 had floors bound to earlier source
+blobs. `release/2026.08` had not moved since the branch point.
+
+One local Temurin JDK 25.0.5.1 Maven run with JaCoCo 0.8.16 ran the 132 test
+classes that name those sources: 2,754 cases, with no failures or errors and
+52 skips. All the skips are in `LegacyBcTeleplanExportMariaDbIntegrationTest`
+and `BcBillingNativeMariaDbIntegrationTest`, which need a MariaDB server this
+run did not provide. Against the fixed comparison base, the 32 sources have
+891 changed executable lines. The run covered 683 of them (76.66%), with
+76.45% of their instructions and 71.36% of their branches.
+
+The first measurement found lines the PR changed that no test executed.
+Several were in sources whose retained floors the release-lane union would
+then have missed. These included:
+- the Disease Registry, resolved-issue, decision-support and measurement
+  titles, which had been pinned only by a source-text check;
+- `BillingDao.findForUpdate`;
+- the IHAPOI unreadable-file, empty-batch and missing-audit rejections.
+
+New tests drive them. Of the 374 executable lines the PR itself changed, the
+run executes all but four:
+- the two lines of the `NoSuchAlgorithmException` handler for SHA-256 in
+  `BillingCorrectionSubmitService.rowState`, which a conforming Java platform
+  cannot reach;
+- one title line each in `EctDisplayLabAction2` and
+  `EctDisplayLabAction22Action`, whose records are seed zero floors.
+
+The importer gave the nine sources their first floors and bound the other 23
+to their current blobs. It raised `BillingSaveBilling2Action` to 98.44% lines,
+97.73% instructions and 86.96% branches, and `MrpRoutingService` to 100% on
+all three. Seven sources keep floors above this run: `BillingmasterDAO` (lines
+and instructions), `BillingDaoImpl` (all three), `EctDisplayDxAction` and
+`EctDisplayHRM2Action` (lines and instructions), `EctDisplayPrevention2Action`
+(all three), `MessageUploader` (instructions and branches) and
+`IHAPOIHandler` (lines and instructions). Their shortfalls are all on lines
+that other release pull requests wrote; the kept floors still have to be met
+by the release-lane union. No waiver was added, and the 60 unreviewed zero
+floors are unchanged. This is a focused measurement, not the release-lane
+union, and it does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/183ccf1a44c9eaeb7974adae699271000b38df3f1cef30159826221ce045a437.json)
