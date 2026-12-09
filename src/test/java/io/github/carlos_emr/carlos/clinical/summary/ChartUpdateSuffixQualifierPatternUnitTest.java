@@ -29,9 +29,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins the possessive form of the qualifier pattern the passage-boundary code uses after a sentence end (SpotBugs REDOS
- * finding on the pull request): it must answer exactly as the original pattern did, and a hostile run of digits or blanks
- * must cost one pass, not one backtrack per character. The original text is copied here as the oracle.
+ * Pins the shipped form of the qualifier pattern the passage-boundary code uses after a sentence end (SpotBugs REDOS
+ * finding on the pull request): possessive repetitions, with the optional prefix written as a group whose last
+ * alternative is empty rather than as a quantified group (the first possessive form still drew the finding). It must
+ * answer exactly as the original pattern did, and a hostile run of digits or blanks must cost one pass, not one
+ * backtrack per character. The original text is copied here as the oracle.
  */
 @Tag("unit")
 class ChartUpdateSuffixQualifierPatternUnitTest {
@@ -57,6 +59,24 @@ class ChartUpdateSuffixQualifierPatternUnitTest {
         for (String text : corpus) {
             assertThat(shipped.matcher(text).lookingAt()).as("lookingAt on %.40s (%d chars)", text, text.length())
                     .isEqualTo(ORIGINAL.matcher(text).lookingAt());
+        }
+    }
+
+    /** The caller applies the pattern with a region inside the whole text, so prefix-like text sits mid-string. */
+    @Test
+    void shouldAnswerAsTheOriginalPatternDid_atEveryStartOffsetOfAWholeText() throws Exception {
+        Pattern shipped = shipped();
+        List<String> texts = List.of(
+                "Pneumonia. - ruled out on imaging. 2. resolved by May; 3) not confirmed. * if worse, call. • cancelled",
+                "Dose 12. 1. unless told otherwise, 10) when needed -  resolved -- if  1.2. cancelled",
+                "No prefix here: resolved, ruled out, if, unless, when. Only a prefix: - * • 1. 22) \t",
+                "ends on a prefix 1.", "ends on a bullet -", "1" + "0".repeat(300) + ". resolved " + "-" + " ".repeat(300) + "if");
+        for (String text : texts) {
+            for (int start = 0; start <= text.length(); start++) {
+                assertThat(shipped.matcher(text).region(start, text.length()).lookingAt())
+                        .as("region lookingAt at offset %d of %.30s", start, text)
+                        .isEqualTo(ORIGINAL.matcher(text).region(start, text.length()).lookingAt());
+            }
         }
     }
 
