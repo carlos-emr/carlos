@@ -173,7 +173,9 @@ public final class ChartUpdateProposals {
         private static final java.util.regex.Pattern NEXT_LIST = java.util.regex.Pattern.compile("(?:[-*•][ \\t]*|[0-9]+[.)][ \\t]+)");
         private static final java.util.regex.Pattern HEADING = java.util.regex.Pattern.compile("[A-Z][A-Za-z /-]{0,60}:");
         private static final java.util.regex.Pattern PLAIN_HEADING = java.util.regex.Pattern.compile("(?i)(?:impression|presenting complaint|diagnosis|diagnoses|issues|plan)");
-        private static final java.util.regex.Pattern END_ABBREVIATION = java.util.regex.Pattern.compile("\\b(?:Dr|Mr|Mrs|Ms|Prof|St)\\.(?:\\s+[A-Z]\\.)*$");
+        // The run of initials is possessive: nothing after it can need fewer of them (only the end of the text follows),
+        // and a possessive repetition loops instead of recursing, so a hostile run of "A. A. A. ..." cannot overflow the stack.
+        private static final java.util.regex.Pattern END_ABBREVIATION = java.util.regex.Pattern.compile("\\b(?:Dr|Mr|Mrs|Ms|Prof|St)\\.(?:\\s+[A-Z]\\.)*+$");
         private static final java.util.regex.Pattern ABBREVIATION = java.util.regex.Pattern.compile("\\b(?:Dr|Mr|Mrs|Ms|Prof|St|[A-Z]|[0-9]+)\\.$");
         private static final java.util.regex.Pattern PREFIX_QUALIFIER = java.util.regex.Pattern.compile("(?i)\\b(?:no|not|denies|without|if|unless|pending)\\b");
         private static final java.util.regex.Pattern SUFFIX_QUALIFIER = java.util.regex.Pattern.compile(

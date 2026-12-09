@@ -85,7 +85,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
         DocumentSummaryReviewSession installedReview = null;
         UUID ownedGeneration = null;
         try {
-            synchronized (session) {
+            synchronized (sessionLock(session)) {
                 // Principal lifecycle is independent of access to the requested document.
                 // Refresh the server actor before any reader or generation call.
                 actor = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -109,7 +109,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
             if ("generate".equals(operation)) {
                 UUID generation = UUID.randomUUID();
                 ownedGeneration = generation;
-                synchronized (session) {
+                synchronized (sessionLock(session)) {
                     removeReview(session);
                     session.setAttribute(GENERATION_KEY, generation);
                 }
@@ -137,7 +137,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 var fresh = context.load(freshActor, documentId);
                 var source = context.currentSource(fresh);
                 pending.view(freshActor, fresh.scope(), source);
-                synchronized (session) {
+                synchronized (sessionLock(session)) {
                     if (!generation.equals(session.getAttribute(GENERATION_KEY))) {
                         throw new IllegalStateException("A later generation replaced this request. Reopen the current draft.");
                     }
@@ -147,7 +147,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                     session.removeAttribute(GENERATION_KEY);
                 }
             }
-            synchronized (session) {
+            synchronized (sessionLock(session)) {
                 var current = session.getAttribute(DocumentSummaryReviewSession.SESSION_KEY);
                 if (!(current instanceof DocumentSummaryReviewSession review)) {
                     if ("original".equals(operation)) {
@@ -283,7 +283,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
     }
     private static void clearOwned(HttpSession session, UUID generation, DocumentSummaryReviewSession observed) {
         try {
-            synchronized (session) {
+            synchronized (sessionLock(session)) {
                 if (observed != null && session.getAttribute(DocumentSummaryReviewSession.SESSION_KEY) == observed) {
                     removeReview(session);
                 }
@@ -292,6 +292,14 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 }
             }
         } catch (IllegalStateException invalidated) { /* Session invalidation already invokes valueUnbound. */ }
+    }
+    /**
+     * The one lock every read-modify-write of this action's session attributes takes: Spring's session mutex, the same
+     * lock {@code BoundedSessionAttributes} and {@code FormSubmissionGuard} use (the container's session object is not
+     * guaranteed to be the same object on every request, so it is never locked directly).
+     */
+    private static Object sessionLock(HttpSession session) {
+        return org.springframework.web.util.WebUtils.getSessionMutex(session);
     }
     private static void removeReview(HttpSession session) {
         var current = session.getAttribute(DocumentSummaryReviewSession.SESSION_KEY);

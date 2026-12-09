@@ -194,6 +194,19 @@ class DocumentSummaryReviewSessionUnitTest {
         review.valueUnbound(mock(HttpSessionBindingEvent.class)); review.close();
         assertThatThrownBy(() -> view(review)).isInstanceOf(IllegalStateException.class);
     }
+    /** A container that persists or replicates sessions may serialize the attribute: it must carry no document, draft or approval. */
+    @Test void serializingAReviewWritesNoDocumentTextAndReadsBackAsNoReview() throws Exception {
+        var review = generate(); approve(review);
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var out = new java.io.ObjectOutputStream(bytes)) { out.writeObject(review); }
+        String written = new String(bytes.toByteArray(), StandardCharsets.ISO_8859_1);
+        assertThat(written).doesNotContain("FAKE document", "Repeat blood work", "FAKE-model", "FAKE-clinic", "FAKE-provider", "FAKE Clinician");
+        Object back;
+        try (var in = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()))) { back = in.readObject(); }
+        assertThat(back).isNotNull().isNotInstanceOf(DocumentSummaryReviewSession.class);
+        // The live review is untouched by having been written.
+        assertThat(view(review).approved()).isTrue();
+    }
     @Test void replacementCannotReuseAnIdenticalDraftsOldToken() throws Exception {
         var old = generate(); approve(old);
         UUID oldId = view(old).draftId(); old.close();

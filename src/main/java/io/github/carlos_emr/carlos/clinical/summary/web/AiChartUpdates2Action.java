@@ -226,7 +226,8 @@ public final class AiChartUpdates2Action extends ActionSupport {
             row.put("suggestedDestination", suggestion.draft().destination());
             row.put("suggestedAssignee", suggestion.draft().assignee());
             row.put("pastDue", !suggestion.draft().dueDate().isEmpty()
-                    && java.time.LocalDate.parse(suggestion.draft().dueDate()).isBefore(java.time.LocalDate.now()));
+                    // "Today" in the server's zone, the one a tickler's due date is read in.
+                    && java.time.LocalDate.parse(suggestion.draft().dueDate()).isBefore(java.time.LocalDate.now(java.time.ZoneId.systemDefault())));
             rows.add(row);
         });
         request.setAttribute("chartUpdateReview", review);
