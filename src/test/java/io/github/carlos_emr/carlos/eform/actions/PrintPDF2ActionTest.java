@@ -67,6 +67,9 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
     void setUp() {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         allowPrivilege("_eform", "r");
+        // The graph also needs the patient's record to be open to the caller (no lockout).
+        Mockito.when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123)))
+                .thenReturn(true);
         mockRequest.setMethod("POST");
         mockRequest.setRequestURI("/eform/efmPrintPDF");
         action = new PrintPDF2Action();
@@ -173,6 +176,8 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
                     .hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123"));
             Mockito.verify(mockSecurityInfoManager)
                     .hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"));
+            Mockito.verify(mockSecurityInfoManager, Mockito.atLeastOnce())
+                    .isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
         }
     }
 
@@ -191,6 +196,27 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
             assertThatThrownBy(() -> action.execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (" + secObject + ")");
+
+            eformPrintPdfUtilMock.verifyNoInteractions();
+            assertThat(mockResponse.getForwardedUrl()).isNull();
+            assertThat(mockResponse.getRedirectedUrl()).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("Should refuse the graph, loading nothing, when the patient's record is locked to the caller")
+    void shouldRefuseGraph_whenPatientRecordIsLockedOut() {
+        // Measurement and form read are not enough on their own: a _demographic$N or _eChart$N
+        // lockout closes the patient's record, and the measurement pages refuse it the same way.
+        Mockito.when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123)))
+                .thenReturn(false);
+        mockRequest.setParameter("submit", "graph");
+        mockRequest.setParameter("demographic_no", "123");
+
+        try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
+            assertThatThrownBy(() -> action.execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("Patient record access denied");
 
             eformPrintPdfUtilMock.verifyNoInteractions();
             assertThat(mockResponse.getForwardedUrl()).isNull();

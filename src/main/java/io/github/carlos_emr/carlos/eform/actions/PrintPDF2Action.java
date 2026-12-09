@@ -77,8 +77,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * ({@code EformDataManagerImpl.createEformPDF}) do not apply.</p>
  *
  * <p>Because that branch reads the patient's stored measurements and Growth 0-36 form, it also
- * requires {@code _measurement} and {@code _form} read for the named patient, and a
- * {@code demographic_no} in canonical form; eForm read alone does not open those records.</p>
+ * requires {@code _measurement} and {@code _form} read for the named patient, access to that
+ * patient's record (no {@code _demographic$N} or {@code _eChart$N} lockout), and a
+ * {@code demographic_no} in canonical form; eForm read alone does not open those records. These
+ * are the checks the measurement pages make, through {@link PatientRecordAccess#require}.</p>
  *
  * <p>The {@code printAll} branch still redirects and so still loses its data: it has no known
  * caller, carries no eForm identity ({@code newID} is never assigned, so it always sends
@@ -134,15 +136,19 @@ public final class PrintPDF2Action extends ActionSupport {
                 // The plot is drawn from the patient's stored height and weight measurements and
                 // their Growth 0-36 form, which the loader reads without asking who the caller is.
                 // The eForm privilege above does not cover either record, so both are required
-                // here, for the same patient the loader will read: a number that is missing or not
-                // in canonical form is refused before anything is loaded.
+                // here, with access to the patient's record itself, for the same patient the loader
+                // will read: a number that is missing or not in canonical form is refused before
+                // anything is loaded. A record lockout is checked here too, although the PDF
+                // servlet would refuse it, so that nothing is read for a locked-out caller.
                 String graphPatient = PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo);
                 if (graphPatient == null) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "A valid demographic_no is required");
                     return NONE;
                 }
-                requireGraphSource(loggedInInfo, "_measurement", graphPatient);
-                requireGraphSource(loggedInInfo, "_form", graphPatient);
+                PatientRecordAccess.require(securityInfoManager, loggedInInfo, graphPatient,
+                        "_measurement", SecurityInfoManager.READ);
+                PatientRecordAccess.require(securityInfoManager, loggedInInfo, graphPatient,
+                        "_form", SecurityInfoManager.READ);
 
                 props = EFormPrintPDFUtil.getFrmRourkeGraph(loggedInInfo, props);
 
@@ -191,20 +197,6 @@ public final class PrintPDF2Action extends ActionSupport {
             return Optional.of("printAll");
         } else {
             return Optional.empty();
-        }
-    }
-
-    /**
-     * Refuses the growth graph unless the caller may read one of the records it is drawn from.
-     *
-     * @param loggedInInfo LoggedInInfo the authenticated caller
-     * @param secObject String the security object guarding the record
-     * @param graphPatient String the canonical demographic number the graph is for
-     * @throws SecurityException if the caller lacks read access to that record for the patient
-     */
-    private void requireGraphSource(LoggedInInfo loggedInInfo, String secObject, String graphPatient) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, secObject, SecurityInfoManager.READ, graphPatient)) {
-            throw new SecurityException("missing required sec object (" + secObject + ")");
         }
     }
 
