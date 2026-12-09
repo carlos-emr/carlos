@@ -200,6 +200,9 @@
 			mfaNote.style.display = showMfaNote ? 'inline' : 'none';
 	}
 
+	<fmt:message key="admin.securityAddRecord.mfa.reset.failed" var="mfaResetFailedText"/>
+	var mfaResetFailedMessage = "${carlos:forJavaScript(mfaResetFailedText)}";
+
 	/**
 	 * Handles the reset MFA action for a given sec ID.
 	 *
@@ -224,10 +227,12 @@
 				if (response.ok) {
 					updateMfaElementsVisibility(true, false);
 				} else {
-					console.log("error resetting MFA");
+					// 409: the login changed after this page loaded; any other status: the reset
+					// and its grant revocation rolled back together. Either way nothing changed.
+					alert(mfaResetFailedMessage);
 				}
 			}).catch(function() {
-				console.log("error resetting MFA");
+				alert(mfaResetFailedMessage);
 			});
 		}
 	}
@@ -248,7 +253,7 @@
             <form method="post" action="${pageContext.request.contextPath}/admin/SecurityUpdate" name="updatearecord" onsubmit="return onsub()">
                 <%
                     SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
-                    Integer securityId = Integer.valueOf(request.getParameter("keyword"));
+                    Integer securityId = (Integer) request.getAttribute("securityEditId");
                     Security security = securityDao.find(securityId);
 
                     if (security == null) {

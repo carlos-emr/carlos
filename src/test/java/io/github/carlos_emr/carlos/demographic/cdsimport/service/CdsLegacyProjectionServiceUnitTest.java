@@ -36,6 +36,19 @@ class CdsLegacyProjectionServiceUnitTest {
     private final CdsLegacyProjectionService service=new CdsLegacyProjectionService(records);
 
     @Test
+    void shouldIdentifyRetainedMedicationFields_forTheRequestedPatientAndCategory() {
+        var category = Set.of("MedicationsAndTreatments");
+        when(records.hasSourceFields(51, category)).thenReturn(true);
+        assertThat(service.hasMedicationSourceFields(51)).isTrue();
+        assertThat(service.hasMedicationSourceFields(52)).isFalse();
+        assertThatThrownBy(() -> service.hasMedicationSourceFields(0))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(records, never()).hasSourceFields(0, category);
+        assertThatThrownBy(() -> service.requireRestSupported(51, category))
+                .isInstanceOf(WebApplicationException.class);
+    }
+
+    @Test
     void shouldKeepExistingProjectionAvailable_whenPatientHasNoImportedRepresentation() {
         assertThatCode(()->service.requireWholeChartSupported(51)).doesNotThrowAnyException();
         assertThatCode(()->service.requireSupported(51,Set.of("Immunizations"))).doesNotThrowAnyException();
@@ -67,4 +80,14 @@ class CdsLegacyProjectionServiceUnitTest {
         assertThat(refusal.getResponse().getHeaderString("Cache-Control")).isEqualTo("no-store");
         assertThat(refusal.getResponse().getEntity().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
     }
+    @Test
+    void shouldExplainAnUnavailableRetainedMedicationProjection_toDetailedRestClients() {
+        when(records.hasSourceFields(51, Set.of("MedicationsAndTreatments")))
+                .thenThrow(new io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException());
+        var refusal = catchThrowableOfType(() -> service.hasMedicationSourceFields(51), WebApplicationException.class);
+        assertThat(refusal.getResponse().getStatus()).isEqualTo(409);
+        assertThat(refusal.getResponse().getHeaderString("Cache-Control")).isEqualTo("no-store");
+        assertThat(refusal.getResponse().getEntity().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
+    }
+
 }

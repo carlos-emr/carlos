@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0b9268e613e68cc10e04d460e0e6f365ddab90dc",
+  "comparisonSha256": "ea5d7422971f9421375be1dd8df4db010d75d59465f9e8f02654b86dc94f4faa",
+  "baselineCommit": "647deab330e5a9aad972b341624f505a168cc5b6",
+  "baselineSourceTree": "0b9268e613e68cc10e04d460e0e6f365ddab90dc",
+  "baselineReportSha256": "9d9f5628b8619fdd2c8097ca40b206de6cdcb57e83eb94c0900f7b36ca192d3b",
+  "baselineLane": "Debian 13, OpenJDK 25, focused Maven H2 tickler DAO, JSP authorization, appointment clipboard and MCEDT mailbox tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 82,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentStaleEditFormUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EncounterIncludeFragmentsJspIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.ResourceRefreshUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadMailboxSessionUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2ActionOutboxReadUnitTest",
+    "io.github.carlos_emr.carlos.login.tld.SecurityTagIdentityUnitTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoAggregateIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoFindIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoQueryIntegrationTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoUnitTest",
+    "io.github.carlos_emr.carlos.tickler.dao.TicklerDaoWriteIntegrationTest",
+    "io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilegeCheckPrivilegeUnitTest"
+  ],
+  "baselineTestReportsSha256": "5ff88c8e026e0da3cd382137c101b40c4b5b2c1e2914851944cbaa081015842a",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/ca/ontario/health/edt/CommonResult.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f7cee82f1e41fb511605a26d8135c0591cc0dcbe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/ApptData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bdf2f090c2b86cc5ed8a50d8450862cc03e28d6f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoImpl.java": {
+      "lines": 64.93506493506493,
+      "instructions": 48.50498338870432,
+      "branches": 38.70967741935484,
+      "sourceBlob": "0dc8b1c706b6bc09660b571f5c8337b97c33790e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/DetailDataCustom.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d1d8fbb9d1794445c085fd482d2f929b3203fef9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java": {
+      "lines": 94.73684210526316,
+      "instructions": 97.3913043478261,
+      "branches": 83.33333333333333,
+      "sourceBlob": "64d2ceba3b0befc5ea3b921fbddcbf04b419ed87"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/tld/SecurityTag.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3a36dced38f21dbcb60e6aa9b7a890a815d1345c"
+    }
+  }
+}

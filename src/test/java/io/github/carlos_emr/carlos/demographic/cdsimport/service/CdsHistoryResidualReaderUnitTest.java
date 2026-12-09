@@ -316,7 +316,14 @@ class CdsHistoryResidualReaderUnitTest {
         assertThat(notices)
                 .extracting(CdsClinicalDiagnosticDto::code)
                 .containsExactly("CDS_PATIENT_ALERT_CARRIER_NOT_APPLIED");
-        // A carrier of another shape is reported the same way.
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "{\"version\":2,\"alert\":\"x\"}",
+        "{\"version\":1,\"alert\":\"other\",\"alert\":\"x\"}"
+    })
+    void shouldKeepTheStandardAlertAndReportARejectedCarrier(String carrier) throws Exception {
         var malformed =
                 parsed(
                         "AlertsAndSpecialNeeds",
@@ -324,9 +331,9 @@ class CdsHistoryResidualReaderUnitTest {
                                 + element(
                                         CdsNativeExtensionContract.PATIENT_ALERT,
                                         "string",
-                                        "{\"version\":2,\"alert\":\"x\"}")
+                                        carrier)
                                 + "</ResidualInfo><AlertDescription>x</AlertDescription>");
-        notices.clear();
+        var notices = new ArrayList<CdsClinicalDiagnosticDto>();
         assertThat(
                         persister()
                                 .carriedAlert(
@@ -336,7 +343,9 @@ class CdsHistoryResidualReaderUnitTest {
                                         262144,
                                         notices::add))
                 .isNull();
-        assertThat(notices).hasSize(1);
+        assertThat(notices).extracting(CdsClinicalDiagnosticDto::code)
+                .containsExactly("CDS_PATIENT_ALERT_CARRIER_NOT_APPLIED");
+        assertThat(fields.readLogicalText(malformed, alertDescription(malformed), 1000)).isEqualTo("x");
     }
 
     @Test

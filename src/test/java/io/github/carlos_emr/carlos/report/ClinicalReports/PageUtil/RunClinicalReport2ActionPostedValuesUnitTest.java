@@ -15,12 +15,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.Denominator;
 import io.github.carlos_emr.carlos.report.ClinicalReports.Numerator;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.util.Hashtable;
 import java.util.List;
+import java.util.Map;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
@@ -137,6 +140,50 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isNull();
         assertThat(request.getAttribute("max_numerator")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("should bind the posted report criteria and preserve selected measurement fields")
+    void shouldBindThePostedReportCriteria_andPreserveSelectedMeasurements() throws Exception {
+        var request = runnableRequest();
+        request.setParameter("denominator_provider_no", "FAKE-provider");
+        request.setParameter("denominator_patientSet", "FAKE-set-a", "FAKE-set-b");
+        request.setParameter("report_measurement0", "BP");
+        request.setParameter("report_measurement1", "-1");
+        var reports = listedReports();
+        var denominator = reports.getDenominatorById("d");
+        var criteria = new Hashtable<>(Map.of(
+                "provider_no", "FAKE-provider",
+                "patientSet0", "FAKE-set-a",
+                "patientSet1", "FAKE-set-b"));
+        when(denominator.hasReplaceableValues()).thenReturn(true);
+        when(denominator.getReplaceableKeys()).thenReturn(new String[]{"provider_no", "patientSet", "optional"});
+        when(denominator.getReplaceableValues()).thenReturn(criteria);
+        when(denominator.getDenominatorList()).thenReturn(List.of());
+        createAndRegisterMock(ProviderDao.class);
+
+        assertThat(run(request, reports)).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(denominator).setReplaceableValues(criteria);
+        assertThat(request.getAttribute("denominator_provider_no")).isEqualTo("FAKE-provider");
+        assertThat(request.getAttribute("denominator_optional")).isNull();
+        assertThat(request.getAttribute("extraValues")).isEqualTo(List.of(Map.entry("report_measurement0", "BP")));
+        assertThat(request.getAttribute("report_measurement0")).isEqualTo("BP");
+        assertThat(request.getAttribute("report_measurement1")).isNull();
+    }
+
+    @Test
+    @DisplayName("should pass empty criteria when a numerator supplies no replaceable keys")
+    void shouldPassEmptyCriteria_whenTheNumeratorSuppliesNoKeys() throws Exception {
+        var request = runnableRequest();
+        var reports = listedReports();
+        var numerator = reports.getNumeratorById("n");
+        when(numerator.hasReplaceableValues()).thenReturn(true);
+        when(numerator.getReplaceableKeys()).thenReturn(null);
+
+        assertThat(run(request, reports)).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(numerator).setReplaceableValues(new Hashtable<>());
     }
 
     @Test

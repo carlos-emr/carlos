@@ -10,7 +10,7 @@
     "ON",
     "BC"
   ],
-  "qualification": "Required on ON and BC: upgrade each published predecessor independently, including the reviewed beta6 main baseline, beta5 migration baseline and direct beta8 predecessor.",
+  "qualification": "Required on ON and BC: upgrade each published predecessor independently, including the reviewed beta6 main baseline, beta5 and beta8 historical baselines, and the direct beta10 predecessor.",
   "assets": [
     {
       "name": "carlos-2026.08.0-beta6.war",
@@ -108,19 +108,64 @@
       ],
       "packageVersion": "2026.08.0~beta8",
       "cliVersion": "1.3.5"
+    },
+    {
+      "tag": "2026.08.0-beta10",
+      "sourceCommit": "e82bfe3876f40800581c57d28b88adc8f1498d55",
+      "tagObject": "af8ec18c7e934e48c3633fdb10aad8e066365e0e",
+      "baselineRoles": [
+        "direct-predecessor"
+      ],
+      "provinces": [
+        "ON",
+        "BC"
+      ],
+      "purpose": "Qualify the direct beta10 upgrade and retained pre-copy OSCAR 19 import in separate installed systems.",
+      "assets": [
+        {
+          "name": "carlos-2026.08.0-beta10.war",
+          "bytes": 246074427,
+          "sha256": "ad0bfe75e2493e0f6f7e46c6646f2f3110744b201af0fe717383e5c956fb75b6",
+          "url": "https://github.com/carlos-emr/carlos/releases/download/2026.08.0-beta10/carlos-2026.08.0-beta10.war"
+        },
+        {
+          "name": "carlos-ctl_1.3.7_all.deb",
+          "bytes": 396560,
+          "sha256": "1c5b5d8b0a0a8f13a99bdfc89c4b7f10107a2f0ebcb3218f1fd4941a04be9129",
+          "url": "https://github.com/carlos-emr/carlos/releases/download/2026.08.0-beta10/carlos-ctl_1.3.7_all.deb"
+        },
+        {
+          "name": "carlos-emr-drugref_2026.08.0.beta10_all.deb",
+          "bytes": 35150098,
+          "sha256": "4fd8d6fb2782d3864f0f8bc15667d2d4d1b1e688148b8f7286aae4020840f0e6",
+          "url": "https://github.com/carlos-emr/carlos/releases/download/2026.08.0-beta10/carlos-emr-drugref_2026.08.0.beta10_all.deb"
+        },
+        {
+          "name": "carlos-emr_2026.08.0.beta10_amd64.deb",
+          "bytes": 399234556,
+          "sha256": "a03b832ce89b9adfe8b07e968f9f4dcfab5bb4aff765c52a3e09684bfad05a5d",
+          "url": "https://github.com/carlos-emr/carlos/releases/download/2026.08.0-beta10/carlos-emr_2026.08.0.beta10_amd64.deb"
+        }
+      ],
+      "packageVersion": "2026.08.0~beta10",
+      "cliVersion": "1.3.7",
+      "o19ContractSha256": {
+        "ON": "c91172a797fc9d165bdd62d752e4f7c7fae16d04d7513e06e90c1fa8998b62b2",
+        "BC": "a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087"
+      }
     }
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.3.6",
-    "version": "1.3.6",
-    "name": "carlos-ctl_1.3.6_all.deb",
-    "bytes": 386616,
-    "sha256": "5cbf9d36b380558b3991f88529093cb87101ebf14a0676a93f0935177eca12a4",
+    "tag": "1.4.0",
+    "version": "1.4.0",
+    "name": "carlos-ctl_1.4.0_all.deb",
+    "bytes": 426338,
+    "sha256": "1f4cb997d8d55f0b4dd3078e4ce5bd516b7e215f28522bcad45fc21399c530b0",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "c633932d73d134626f2af61a25e9eb078ca0ce12"
+    "sourceCommit": "19ab3f987024afd0abcbb979c222763e413836ba"
   },
   "candidateCliEvidence": {
-    "scope": "Two independent local dpkg-buildpackage builds from the pre-release candidate (0821d929978ea9f74a68dd108ec6015577692cd7) produced byte-identical packages in the Ubuntu 26.04 image pinned by CI. Each ran 2,100 tests with 216 explicit prerequisite skips. The 1.3.6 release merge has the same Git tree, and the published package matches the reviewed digest. CARLOS verifies that digest when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "Three independent dpkg-buildpackage builds of carlos-ctl 19ab3f987024afd0abcbb979c222763e413836ba in the Ubuntu 26.04 image pinned by CI produced byte-identical 1.4.0 packages, one with the companion build's package set and two with the release build's. Each build ran 2,285 tests with 247 prerequisite skips and passed lintian --fail-on error. The same procedure rebuilt the previous 1.3.9 candidate (4dd81079b63ff892dda18638e3569de3a8769d66) to its recorded digest. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
   }
 }

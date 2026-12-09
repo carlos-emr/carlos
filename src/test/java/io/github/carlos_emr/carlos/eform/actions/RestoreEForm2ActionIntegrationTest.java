@@ -71,7 +71,7 @@ class RestoreEForm2ActionIntegrationTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should restore eForm when fid is a positive integer and provider has _eform write")
     void shouldRestoreEForm_whenFidIsPositiveInteger() throws Exception {
-        allowPrivilege("_eform", SecurityInfoManager.WRITE);
+        allowPrivilege("_admin.eform", SecurityInfoManager.WRITE);
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
             assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
@@ -84,14 +84,14 @@ class RestoreEForm2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldRejectRestore_whenProviderLacksEFormPrivilege() {
         assertThatThrownBy(() -> action.execute())
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing required sec object (_eform)");
+                .hasMessageContaining("missing required sec object (_admin.eform or _admin)");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"abc", "4x", "0", "-5", "1.5", "9999999999999", "  "})
     @DisplayName("should return 400 and not restore when fid is invalid")
     void shouldReturn400_whenFidIsInvalid(String badFid) throws Exception {
-        allowPrivilege("_eform", SecurityInfoManager.WRITE);
+        allowPrivilege("_admin.eform", SecurityInfoManager.WRITE);
         mockRequest.setParameter("fid", badFid);
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
@@ -104,7 +104,7 @@ class RestoreEForm2ActionIntegrationTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should return 400 and not restore when fid is missing")
     void shouldReturn400_whenFidIsMissing() throws Exception {
-        allowPrivilege("_eform", SecurityInfoManager.WRITE);
+        allowPrivilege("_admin.eform", SecurityInfoManager.WRITE);
         mockRequest.removeParameter("fid");
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
@@ -117,7 +117,7 @@ class RestoreEForm2ActionIntegrationTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should reject GET with 405 and not restore")
     void shouldReturn405_whenMethodIsGet() throws Exception {
-        allowPrivilege("_eform", SecurityInfoManager.WRITE);
+        allowPrivilege("_admin.eform", SecurityInfoManager.WRITE);
         mockRequest.setMethod("GET");
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {

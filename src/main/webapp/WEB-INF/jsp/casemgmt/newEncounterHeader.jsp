@@ -156,23 +156,8 @@ function fallbackCopy(text) {
 </div>
 
 <div id="header-bottom-row">
-    <%-- The chart's single entry point to the clinical calculators. A second anchor to the
-         same route used to sit lower in this bar, labelled identically and differing only in
-         passing sex/age in the query string; phc007 reported the pair as two calculator links
-         in the header. This one is the form to keep: calculators.jsp resolves sex and age from
-         the record when given demo=, which keeps patient attributes out of navigation URLs
-         (asserted by scripts/admin-fragment-navigation.test.js).
-         The href is the real route, not javascript:void(0): the click opens the popup and
-         returns false, so a plain click behaves like the other header popups, while a
-         middle-click or keyboard follow still reaches the page (and the anchor is a link, not a
-         button dressed as one -- Sonar S6844). --%>
-    <div>
-        <fmt:message key="encounter.Index.calculators" var="calculatorsTitle"/>
-        <a href="${carlos:forHtmlAttribute(ctx)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(popupDemographicNo)}"
-           id="chartCalculatorsLink"
-           title="${carlos:forHtmlAttribute(calculatorsTitle)}"
-           onclick="window.open('${carlos:forJavaScriptAttribute(ctx)}/encounter/ViewCalculators?demo=${carlos:forUriComponent(popupDemographicNo)}', 'ClinicalCalculators', 'width=800,height=650,scrollbars=yes,resizable=yes'); return false;"><fmt:message key="encounter.Index.calculators"/></a>
-    </div>
+    <%-- The Calculators link that sat here moved to a drop-down beside the notes' Filter button
+         (ChartNotes.jsp), listing the calculators the clinic has switched on. --%>
     <% if (CarlosProperties.getInstance().hasProperty("ONTARIO_MD_INCOMINGREQUESTOR")) {%>
         <div>
         <button type="button" id="chartOmdButton" style="background: none; border: 0; padding: 0; font: inherit; color: #0000ee; text-decoration: underline; cursor: pointer;" onClick="popupPage(600,175,'Calculators','${carlos:forJavaScriptAttribute(ctx)}/common/omdDiseaseList?sex=${carlos:forUriComponent(popupPatientSex)}&amp;age=${carlos:forUriComponent(popupPatientAge)}'); return false;"><fmt:message key="encounter.Header.OntMD"/></button>

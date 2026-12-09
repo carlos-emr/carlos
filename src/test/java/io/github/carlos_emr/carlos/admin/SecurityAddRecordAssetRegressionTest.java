@@ -61,7 +61,8 @@ class SecurityAddRecordAssetRegressionTest {
                 // provider dropdown (2026.08 alpha regression).
                 .containsPattern("if \\(isSiteAccessPrivacy && IsPropertiesOn\\.isMultisitesEnable\\(\\)\\) \\{\\s+"
                         + "for \\(Provider p : providerSiteDao\\.findActiveProvidersBySharedSites\\(curProvider_no\\)\\) \\{\\s+"
-                        + "if \\(!providerNosWithLogin\\.contains\\(p\\.getProviderNo\\(\\)\\)\\) \\{")
+                        + "if \\(!providerNosWithLogin\\.contains\\(p\\.getProviderNo\\(\\)\\)\\s+"
+                        + "&& targetValidator\\.mayAdministerProvider\\(loggedInInfo, p\\.getProviderNo\\(\\)\\)\\) \\{")
                 .doesNotContain("securityDao.findByProviderNo(p.getProviderNo())")
                 .doesNotContain("providerSiteDao.findActiveProvidersWithSites(curProvider_no)")
                 .doesNotContainPattern("if \\(isSiteAccessPrivacy\\) \\{\\s+"
@@ -69,13 +70,14 @@ class SecurityAddRecordAssetRegressionTest {
     }
 
     @Test
-    @DisplayName("should keep all active providers without login records when site filtering does not apply")
+    @DisplayName("should offer active manageable providers without logins when site filtering does not apply")
     void shouldKeepAllActiveProviders_whenSiteFilteringDoesNotApply() throws IOException {
         String jsp = readSecurityAddRecordJsp();
 
         assertThat(jsp)
                 .containsPattern("\\} else \\{\\s+for \\(Provider p : providerDao\\.getActiveProviders\\(\\)\\) \\{\\s+"
-                        + "if \\(!providerNosWithLogin\\.contains\\(p\\.getProviderNo\\(\\)\\)\\) \\{");
+                        + "if \\(!providerNosWithLogin\\.contains\\(p\\.getProviderNo\\(\\)\\)\\s+"
+                        + "&& targetValidator\\.mayAdministerProvider\\(loggedInInfo, p\\.getProviderNo\\(\\)\\)\\) \\{");
     }
 
     private static String readSecurityAddRecordJsp() throws IOException {

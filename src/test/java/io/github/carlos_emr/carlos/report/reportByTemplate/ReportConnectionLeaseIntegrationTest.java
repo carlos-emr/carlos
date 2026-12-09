@@ -1,6 +1,10 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
+import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
 import java.nio.file.Files;
@@ -58,6 +62,24 @@ class ReportConnectionLeaseIntegrationTest {
     void cleanup() throws Exception {
         if (database != null) {
             database.close();
+        }
+    }
+
+    @Test
+    void shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(mariaDb);
+        var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> {
+            var connection = direct.getConnection();
+            try (var statement = connection.createStatement()) {
+                statement.execute("SET SESSION max_statement_time = 1");
+            }
+            return connection;
+        }, (sql, ignored) -> LegacyJdbcQuery.trustedReportSelectSql(sql), Properties::new);
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        try (var run = service.open(10);
+                var rows = run.query("SELECT @@SESSION.max_statement_time", new Object[0], 2, deadline)) {
+            assertTrue(rows.next());
+            assertEquals(10, rows.getInt(1));
         }
     }
 

@@ -4,18 +4,21 @@
     /**
      * Converts image paths with template style tag to URL format using 'cfg_isrc'
      */
-    $.fn.convertImagePaths = function (value) {
-        valNode = $("<div>").append(value);
-        valNode.find("img").each(function () {
+    $.fn.convertImageNodes = function () {
+        return this.each(function () {
             var that = $(this);
             var src = that.attr("src");
             if (src == undefined || src == "" || src.search(imagePathTag) == -1) {
                 return;
             }
-            ;
             that.attr("template", src);
             that.attr("src", src.replace(imagePathTag, cfg_isrc));
         });
+    };
+
+    $.fn.convertImagePaths = function (value) {
+        var valNode = $("<div>").append(value);
+        valNode.find("img").convertImageNodes();
         return valNode.html();
     };
 

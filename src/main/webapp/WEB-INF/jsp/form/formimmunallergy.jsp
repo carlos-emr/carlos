@@ -54,7 +54,7 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title><fmt:message key='form.immunAllergy.title'/></title>
         <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/form/arStyle.css">
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     </head>
 
     <script type="text/javascript" language="Javascript">

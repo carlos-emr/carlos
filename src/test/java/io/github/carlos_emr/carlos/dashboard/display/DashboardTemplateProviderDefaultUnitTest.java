@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.DashboardManagerImpl;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.StringReader;
@@ -36,6 +38,10 @@ import static org.mockito.Mockito.*;
 
 @Tag("unit")
 class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
+    private static final String ACTOR = "991101";
+    private static final String SELECTED = "991102";
+    private static final String OTHER_PROVIDER = "991103";
+
     private DashboardManager dashboard;
     private ProviderManager2 providers;
     private SecurityInfoManager security;
@@ -52,8 +58,8 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         actor = mock(LoggedInInfo.class);
         heading = mock(Provider.class);
         when(actor.getLoggedInProvider()).thenReturn(heading);
-        when(actor.getLoggedInProviderNo()).thenReturn("FAKE-login");
-        when(heading.getProviderNo()).thenReturn("FAKE-login");
+        when(actor.getLoggedInProviderNo()).thenReturn(ACTOR);
+        when(heading.getProviderNo()).thenReturn(ACTOR);
         when(security.hasPrivilege(eq(actor), anyString(), anyString(), isNull())).thenReturn(true);
         registerMock(DashboardManager.class, dashboard);
         registerMock(ProviderManager2.class, providers);
@@ -69,7 +75,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
     }
     static Stream<Arguments> scopes() {
         return Stream.of("all", "%", "loggedInProvider").flatMap(alias ->
-            Stream.of(Arguments.of(alias, null), Arguments.of(alias, "FAKE-selected")));
+            Stream.of(Arguments.of(alias, null), Arguments.of(alias, SELECTED)));
     }
     private void assertTemplateScope(String alias, String selection) throws Exception {
         assertSame(selection, request.getAttribute("dashboardProviderNo"));
@@ -83,7 +89,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         var template = new IndicatorTemplateXML(actor,
             factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml))));
         template.setProviderNo((String) request.getAttribute("dashboardProviderNo"));
-        String expected = selection != null ? selection : "loggedInProvider".equals(alias) ? "FAKE-login" : "%";
+        String expected = selection != null ? selection : "loggedInProvider".equals(alias) ? ACTOR : "%";
         assertArrayEquals(new String[]{expected}, template.getIndicatorParameters().get(0).getValue());
         assertArrayEquals(new String[]{expected}, template.getDrilldownParameters(null).get(0).getValue());
     }
@@ -112,6 +118,87 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         else verify(dashboard).getDrilldownData(actor, 0, selection, "null");
     }
 
+    @Test
+    void shouldNameTheReportLimit_whenTheDrilldownQueryIsStoppedByIt() throws Exception {
+        when(dashboard.getRequestedProviderNo(actor)).thenReturn(null);
+        when(dashboard.getDrilldownData(actor, 0, "null")).thenThrow(new RuntimeException(
+                "Dashboard query exceeded its configured_report.max_rows limit",
+                new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.ROWS, 10_000)));
+        var response = new MockHttpServletResponse();
+        DisplayDrilldown2Action action;
+        try (var servlet = mockStatic(ServletActionContext.class)) { action = new DisplayDrilldown2Action(); }
+        action.request = request;
+        action.response = response;
+
+        // A clinic with more charts than the row limit used to get a bare error page from the
+        // clinic-wide drilldowns; the error page now names the limit and the setting to raise.
+        assertEquals("none", action.execute());
+        assertEquals(500, response.getStatus());
+        assertEquals(ConfiguredReportQuery.Limit.ROWS.messageKey(), request.getAttribute(ReportLimitNotice.KEY_ATTRIBUTE));
+        assertEquals(10_000, request.getAttribute(ReportLimitNotice.VALUE_ATTRIBUTE));
+        assertEquals("configured_report.max_rows", request.getAttribute(ReportLimitNotice.SETTING_ATTRIBUTE));
+        assertNull(request.getAttribute("drilldown"));
+    }
+
+    @Test
+    void shouldPropagateOtherDrilldownFailures_toTheErrorMapping() {
+        when(dashboard.getRequestedProviderNo(actor)).thenReturn(null);
+        when(dashboard.getDrilldownData(actor, 0, "null")).thenThrow(new IllegalStateException("FAKE-broken"));
+        var response = new MockHttpServletResponse();
+        DisplayDrilldown2Action action;
+        try (var servlet = mockStatic(ServletActionContext.class)) { action = new DisplayDrilldown2Action(); }
+        action.request = request;
+        action.response = response;
+
+        assertThrows(IllegalStateException.class, action::execute);
+        assertNull(request.getAttribute(ReportLimitNotice.KEY_ATTRIBUTE));
+    }
+
+    @Test
+    void shouldPropagateTheErrorPagesFailure_whenTheLimitNoticeCannotBeSent() throws Exception {
+        when(dashboard.getRequestedProviderNo(actor)).thenReturn(null);
+        when(dashboard.getDrilldownData(actor, 0, "null")).thenThrow(new RuntimeException(
+                "Dashboard query exceeded its time limit",
+                new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.TIME, 30)));
+        var response = mock(jakarta.servlet.http.HttpServletResponse.class);
+        doThrow(new java.io.IOException("FAKE-connection-closed")).when(response).sendError(anyInt(), anyString());
+        DisplayDrilldown2Action action;
+        try (var servlet = mockStatic(ServletActionContext.class)) { action = new DisplayDrilldown2Action(); }
+        action.request = request;
+        action.response = response;
+
+        // The notice is published before the error page is asked for; a client that has gone
+        // away fails the request instead of answering with a page that never reached anyone.
+        var failure = assertThrows(java.io.UncheckedIOException.class, action::execute);
+        assertEquals("FAKE-connection-closed", failure.getCause().getMessage());
+        assertEquals(ConfiguredReportQuery.Limit.TIME.messageKey(), request.getAttribute(ReportLimitNotice.KEY_ATTRIBUTE));
+        assertNull(request.getAttribute("drilldown"));
+    }
+
+    @Test
+    void shouldNameTheReportLimit_whenASharedDrilldownQueryIsStoppedByIt() throws Exception {
+        var manager = prepareSharedDrilldown(SELECTED, true);
+        var response = new MockHttpServletResponse();
+        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        var template = mock(IndicatorTemplate.class);
+        when(template.getId()).thenReturn(19);
+        try (var fixture = getClass().getResourceAsStream("/indicatorXMLTemplates/influenza_test.xml")) {
+            assertNotNull(fixture);
+            when(template.getTemplate()).thenReturn(new String(fixture.readAllBytes(), StandardCharsets.UTF_8)
+                    .replace("</heading>", "<shared>true</shared><sharedMetricSetName>FAKE-shared</sharedMetricSetName></heading>"));
+        }
+        doReturn(List.of(template)).when(manager).getIndicatorLibrary(actor, true);
+        doThrow(new RuntimeException("Dashboard query exceeded its configured_report.max_rows limit",
+                new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.ROWS, 10_000)))
+                .when(manager).getDrilldownData(actor, 19, SELECTED, "null");
+
+        assertEquals("none", new DisplayDrilldown2Action().execute());
+        assertEquals(500, response.getStatus());
+        assertEquals("configured_report.max_rows", request.getAttribute(ReportLimitNotice.SETTING_ATTRIBUTE));
+        assertEquals(10_000, request.getAttribute(ReportLimitNotice.VALUE_ATTRIBUTE));
+        assertNull(request.getAttribute("drilldown"));
+    }
+
     private DashboardManagerImpl prepareSharedDrilldown(String provider, boolean exists) {
         var manager = spy(new DashboardManagerImpl());
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
@@ -128,9 +215,9 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepSharedProvider_whenDrilldownIsExported() throws Exception {
-        String selectedProvider = "FAKE-selected";
+        String selectedProvider = SELECTED;
         var manager = prepareSharedDrilldown(selectedProvider, true);
-        request.setParameter("dashboardProviderNo", "FAKE-other-window");
+        request.setParameter("dashboardProviderNo", OTHER_PROVIDER);
         var template = mock(IndicatorTemplate.class);
         when(template.getId()).thenReturn(19);
         try (var fixture = getClass().getResourceAsStream("/indicatorXMLTemplates/influenza_test.xml")) {
@@ -162,7 +249,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseSharedProvider_beforeFetchingRowsWithoutSwitchPermission() {
-        var manager = prepareSharedDrilldown("FAKE-other-provider", true);
+        var manager = prepareSharedDrilldown(OTHER_PROVIDER, true);
         when(security.hasPrivilege(actor, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(false);
 
         assertThrows(SecurityException.class, () -> new DisplayDrilldown2Action().execute());
@@ -172,7 +259,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = "FAKE-unknown-provider")
+    @ValueSource(strings = "991104")
     void shouldRejectSharedDrilldown_whenProviderIsMissingOrUnknown(String provider) {
         var manager = prepareSharedDrilldown(provider, false);
 

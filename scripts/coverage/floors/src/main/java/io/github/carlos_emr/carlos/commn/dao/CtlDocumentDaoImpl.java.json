@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CtlDocumentDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.5,
+    "instructions": 78.26086956521739,
+    "branches": 100.0,
+    "sourceBlob": "0060b7607ca916c96d149ee99216523cb2dfdde6"
+  },
+  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+}

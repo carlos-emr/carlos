@@ -28,8 +28,8 @@
         "scripts/server-table-page-playwright-checks.js"
       ],
       "source": "scripts/server-table-page-playwright-checks.js",
-      "sourceSha256": "0e9044cb73540afafd5275a2f9e54fc6b39d4d89e7a7f2c7e2255003e7a92abb",
-      "minimumAssertions": 52
+      "sourceSha256": "c5a5b6535272a4ed5f19bdbbe78f0494434a256d086006a7de3c68e48c34767f",
+      "minimumAssertions": 64
     },
     {
       "id": "navigation-cancellation-browser-checks",
@@ -77,7 +77,7 @@
         "scripts/rtl-measurement-browser-check.js"
       ],
       "source": "scripts/rtl-measurement-browser-check.js",
-      "sourceSha256": "c4f40caec250981165e96a9b886457455bffae80d1f928ac6316985dae9046b9",
+      "sourceSha256": "56b105440495989754cbdd25f84576e6870ddd5a952eda92083fae3fe1ca1c15",
       "minimumAssertions": 202
     },
     {
@@ -89,6 +89,16 @@
       "source": "scripts/eform-toolbar-browser-check.js",
       "sourceSha256": "85a7d84d9b9c1f2ef0a7ac447a2c821336161a5065b96cc1592245266f2e5890",
       "minimumAssertions": 1383
+    },
+    {
+      "id": "eform-select-prefill-fixture-check",
+      "command": [
+        "node",
+        "scripts/eform-select-prefill-fixture-check.js"
+      ],
+      "source": "scripts/eform-select-prefill-fixture-check.js",
+      "sourceSha256": "4df6caf619aae62aa43c28360207228479edd3d69d1e8c73acb61f031faecbf1",
+      "minimumAssertions": 87
     },
     {
       "id": "dashboard-tickler-picker-browser-check",
@@ -237,5 +247,5 @@
       ]
     }
   ],
-  "workflowSha256": "fb464d4f9cd7c6dbf1ccefdbedd236cdee1223d66a9e6b7cf631635757df8730"
+  "workflowSha256": "2d006c3ceb08642ca0bfc50352de90ea2df19bb67decd3aa518bd7e2d26b5ae7"
 }

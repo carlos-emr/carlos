@@ -44,9 +44,12 @@ import jakarta.servlet.http.HttpSession;
 
 import java.util.Map;
 import java.util.AbstractMap;
+import java.util.Arrays;
 import io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -61,6 +64,12 @@ import org.apache.struts2.ServletActionContext;
 import org.springframework.web.util.WebUtils;
 
 public class RunClinicalReport2Action extends ActionSupport {
+
+    /** Maximum number of {@code report_measurement*} columns accepted per clinical report run. */
+    public static final int MAX_MEASUREMENT_FIELDS = 20;
+    /** Maximum number of completed {@link ReportEvaluator} entries retained in the user's HTTP session. */
+    public static final int MAX_SESSION_HISTORY_ENTRIES = 20;
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -88,10 +97,25 @@ public class RunClinicalReport2Action extends ActionSupport {
 
         int maxNumerator = -1;
 
-        MiscUtils.getLogger().debug("numerator " + numeratorId + " denominator " + denominatorId);
-        if (!chosen(numeratorId) && !chosen(denominatorId)) {
-            // A plain open of the page (nothing posted yet): show the empty form, with no message.
+        if (!chosen(numeratorId) && !chosen(denominatorId) && Arrays.stream(numeratorIds).noneMatch(RunClinicalReport2Action::chosen)) {
             return SUCCESS;
+        }
+        if (!"POST".equals(request.getMethod())) {
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            response.setHeader("Allow", "POST");
+            return NONE;
+        }
+        int measurementFieldCount = 0;
+        for (Object paramKey : request.getParameterMap().keySet()) {
+            String requestParam = (String) paramKey;
+            if (requestParam.startsWith("report_measurement") && !"-1".equals(request.getParameter(requestParam))) {
+                measurementFieldCount++;
+                if (measurementFieldCount > MAX_MEASUREMENT_FIELDS) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST,
+                            "At most " + MAX_MEASUREMENT_FIELDS + " measurement fields may be requested");
+                    return NONE;
+                }
+            }
         }
         ClinicalReportManager reports = ClinicalReportManager.getInstance();
 
@@ -100,27 +124,7 @@ public class RunClinicalReport2Action extends ActionSupport {
             return unknownReport("denominator", denominatorId);
         }
         if (d.hasReplaceableValues()) {
-            String[] denomReplaceKeys = d.getReplaceableKeys();
-            Hashtable h = new Hashtable();
-            String keyValue;
-            if (denomReplaceKeys != null) {
-                for (int i = 0; i < denomReplaceKeys.length; i++) {
-                    String[] keyValues = request.getParameterValues("denominator_" + denomReplaceKeys[i]);
-                    if (keyValues == null) {
-                        keyValue = "";
-                    }
-                    if (keyValues.length == 1) {
-                        h.put(denomReplaceKeys[i], keyValues[0]);
-                        request.setAttribute("denominator_" + denomReplaceKeys[i], request.getParameter("denominator_" + denomReplaceKeys[i]));
-                    } else {
-                        for (int idx = 0; idx < keyValues.length; ++idx) {
-                            h.put(denomReplaceKeys[i] + String.valueOf(idx), keyValues[idx]);
-                        }
-                    }
-                }
-            }
-            MiscUtils.getLogger().debug("setting replaceable values with a size of " + h.size());
-            d.setReplaceableValues(h);
+            d.setReplaceableValues(readReplaceableValues("denominator", d.getReplaceableKeys()));
         }
 
 
@@ -134,32 +138,11 @@ public class RunClinicalReport2Action extends ActionSupport {
         if (n == null) {
             return unknownReport("numerator", numeratorId);
         }
-        MiscUtils.getLogger().debug("n" + n + " " + n.hasReplaceableValues());
-        if (n.hasReplaceableValues()) {
-            String[] denomReplaceKeys = n.getReplaceableKeys();
-            Hashtable h = new Hashtable();
-            String keyValue;
-            if (denomReplaceKeys != null) {
-                for (int i = 0; i < denomReplaceKeys.length; i++) {
-                    MiscUtils.getLogger().debug("The sought after key would be " + request.getParameterValues("numerator_" + denomReplaceKeys[i]));
-                    String[] keyValues = request.getParameterValues("numerator_" + denomReplaceKeys[i]);
-                    if (keyValues == null) {
-                        keyValue = "";
-                    }
-                    if (keyValues.length == 1) {
-                        h.put(denomReplaceKeys[i], keyValues[0]);
-                        request.setAttribute("numerator_" + denomReplaceKeys[i], request.getParameter("numerator_" + denomReplaceKeys[i]));
-                    } else {
-                        for (int idx = 0; idx < keyValues.length; ++idx) {
-                            h.put(denomReplaceKeys[i] + String.valueOf(idx), keyValues[idx]);
-                        }
-                    }
-                }
-            }
-            MiscUtils.getLogger().debug("setting replaceable values with a size of " + h.size());
-            n.setReplaceableValues(h);
+        request.setAttribute("numeratorId", numeratorId);
+        request.setAttribute("denominatorId", denominatorId);
+        if (!setNumeratorValues("numerator", n)) {
+            return SUCCESS;
         }
-
 
         for (int x = 0; x < 11; x++) {
             numerators[x] = reports.getNumeratorById(numeratorIds[x]);
@@ -169,42 +152,29 @@ public class RunClinicalReport2Action extends ActionSupport {
             }
             if (numerators[x] != null) {
                 maxNumerator = x;
-                MiscUtils.getLogger().debug("n" + x + numerators[x] + " " + numerators[x].hasReplaceableValues());
-                if (numerators[x].hasReplaceableValues()) {
-                    String[] denomReplaceKeys = numerators[x].getReplaceableKeys();
-                    Hashtable h = new Hashtable();
-                    String keyValue;
-                    if (denomReplaceKeys != null) {
-                        for (int i = 0; i < denomReplaceKeys.length; i++) {
-                            MiscUtils.getLogger().debug("The sought after key would be " + request.getParameterValues("numerator" + x + "_" + denomReplaceKeys[i]));
-                            String[] keyValues = request.getParameterValues("numerator" + x + "_" + denomReplaceKeys[i]);
-                            if (keyValues == null) {
-                                keyValue = "";
-                            }
-                            if (keyValues.length == 1) {
-                                h.put(denomReplaceKeys[i], keyValues[0]);
-                                request.setAttribute("numerator" + x + "_" + denomReplaceKeys[i], request.getParameter("numerator" + x + "_" + denomReplaceKeys[i]));
-                            } else {
-                                for (int idx = 0; idx < keyValues.length; ++idx) {
-                                    h.put(denomReplaceKeys[i] + String.valueOf(idx), keyValues[idx]);
-                                }
-                            }
-                        }
-                    }
-                    MiscUtils.getLogger().debug("setting replaceable values with a size of " + h.size());
-                    numerators[x].setReplaceableValues(h);
+                request.setAttribute("numerator" + x + "Id", numeratorIds[x]);
+                request.setAttribute("max_numerator", maxNumerator);
+                if (!setNumeratorValues("numerator" + x, numerators[x])) {
+                    return SUCCESS;
                 }
             }
 
         }
 
 
+        request.setAttribute("max_numerator", maxNumerator);
+
         List<Map.Entry<String, String>> extraVal = null;
         for (Object params : request.getParameterMap().keySet()) {
             String requestParam = (String) params;
-            if (requestParam.startsWith("report_measurement") && !request.getParameter(requestParam).equals("-1")) {
+            if (requestParam.startsWith("report_measurement") && !"-1".equals(request.getParameter(requestParam))) {
                 if (extraVal == null) {
-                    extraVal = new LinkedList();
+                    extraVal = new LinkedList<>();
+                }
+                if (extraVal.size() >= MAX_MEASUREMENT_FIELDS) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST,
+                            "At most " + MAX_MEASUREMENT_FIELDS + " measurement fields may be requested");
+                    return NONE;
                 }
                 Map.Entry<String, String> kv = new AbstractMap.SimpleEntry<>(requestParam, request.getParameter(requestParam));
                 extraVal.add(kv);
@@ -257,28 +227,61 @@ public class RunClinicalReport2Action extends ActionSupport {
         request.setAttribute("name", re.getName());
         request.setAttribute("numerator", Integer.toString(num));
         request.setAttribute("denominator", Integer.toString(denom));
-        request.setAttribute("numeratorId", numeratorId);
-
-        for (int x = 0; x < 11; x++) {
-            request.setAttribute("numerator" + x + "Id", numeratorIds[x]);
-        }
-        request.setAttribute("denominatorId", denominatorId);
         request.setAttribute("percentage", Integer.toString(Float.valueOf(percentage).intValue()));
         request.setAttribute("csv", re.getCSV());
         request.setAttribute("list", re.getReportResultList());
         request.setAttribute("outputfields", n.getOutputFields());
         request.setAttribute("includeNonPositiveResults", inclNonPositiveResults);
 
-        request.setAttribute("max_numerator", maxNumerator);
         return SUCCESS;
     }
 
-    /** Appends the completed report without modifying any history a page is already reading. */
+    private boolean setNumeratorValues(String prefix, Numerator numerator) {
+        if (numerator.hasReplaceableValues()) {
+            numerator.setReplaceableValues(readReplaceableValues(prefix, numerator.getReplaceableKeys()));
+        }
+        try {
+            numerator.validateReplaceableValues();
+            return true;
+        } catch (InvalidRuleDefinitionException e) {
+            request.setAttribute("clinicalReportInvalidValue", Boolean.TRUE);
+            MiscUtils.getLogger().warn("Invalid value for clinical report numerator {}", LogSafe.sanitize(numerator.getId()));
+            return false;
+        }
+    }
+
+    private Hashtable<String, String> readReplaceableValues(String prefix, String[] keys) {
+        Hashtable<String, String> values = new Hashtable<>();
+        if (keys == null) {
+            return values;
+        }
+        for (String key : keys) {
+            String parameter = prefix + "_" + key;
+            String[] posted = request.getParameterValues(parameter);
+            if (posted == null) {
+                continue;
+            }
+            if (posted.length == 1) {
+                values.put(key, posted[0]);
+                request.setAttribute(parameter, posted[0]);
+            } else {
+                for (int index = 0; index < posted.length; index++) {
+                    values.put(key + index, posted[index]);
+                }
+            }
+        }
+        return values;
+    }
+
+    /** Appends the completed report without modifying any history a page is already reading, bounded to MAX_SESSION_HISTORY_ENTRIES. */
     static void appendToHistory(HttpSession session, ReportEvaluator report) {
         synchronized (WebUtils.getSessionMutex(session)) {
             List<?> previous = (List<?>) session.getAttribute("ClinicalReports");
             ArrayList<Object> history = previous == null ? new ArrayList<>() : new ArrayList<>(previous);
             history.add(report);
+            while (history.size() > MAX_SESSION_HISTORY_ENTRIES) {
+                history.remove(0);
+            }
             session.setAttribute("ClinicalReports", history); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- completed report and previous entries are computed server-side
         }
     }
@@ -295,7 +298,7 @@ public class RunClinicalReport2Action extends ActionSupport {
      */
     private String unknownReport(String parameter, String id) {
         MiscUtils.getLogger().warn("Clinical report {} is not a usable entry of ClinicalReports.xml: {}", parameter,
-                io.github.carlos_emr.carlos.utility.LogSafe.sanitize(id));
+                LogSafe.sanitize(id));
         request.setAttribute("clinicalReportUnknown", Boolean.TRUE);
         return SUCCESS;
     }

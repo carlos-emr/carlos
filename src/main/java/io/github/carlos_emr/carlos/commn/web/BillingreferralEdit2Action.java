@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.commn.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.util.ArrayList;
+import org.springframework.web.util.WebUtils;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -104,44 +105,64 @@ public class BillingreferralEdit2Action extends ActionSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String modifyBatch() throws IOException {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing write)");
         }
-        String referralId = request.getParameter("id");
-        String checked = request.getParameter("checked");
-        String clear = request.getParameter("clear");
-
-        List<ProfessionalSpecialist> checkedSpecs = (List<ProfessionalSpecialist>) request.getSession().getAttribute("billingReferralAdminCheckList");
-        if (checkedSpecs == null) {
-            checkedSpecs = new ArrayList<ProfessionalSpecialist>();
-        }
-
-        if ("true".equals(clear)) {
-            //empty list
-            checkedSpecs.clear();
-        }
-
-        if ("true".equals(checked)) {
-            //add to list
-            ProfessionalSpecialist ps = psDao.find(Integer.parseInt(referralId));
-            if (ps != null && !checkedSpecs.contains(ps)) {
-                checkedSpecs.add(ps);
+        boolean clear = "true".equals(request.getParameter("clear"));
+        boolean checked = "true".equals(request.getParameter("checked"));
+        Integer id = null;
+        ProfessionalSpecialist specialist = null;
+        if (!clear) {
+            try {
+                id = Integer.valueOf(request.getParameter("id"));
+                if (id <= 0) throw new NumberFormatException();
+            } catch (NumberFormatException invalid) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
             }
-        } else {
-            //remove from list
-            ProfessionalSpecialist tmp = null;
-            for (ProfessionalSpecialist ps : checkedSpecs) {
-                if (ps.getId().intValue() == Integer.parseInt(referralId)) {
-                    tmp = ps;
-                    break;
+            if (checked) {
+                specialist = psDao.find(id.intValue());
+                if (specialist == null) {
+                    response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                    return NONE;
                 }
             }
-            if (tmp != null) {
-                checkedSpecs.remove(tmp);
-            }
         }
 
-        request.getSession().setAttribute("billingReferralAdminCheckList", checkedSpecs); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+        var session = request.getSession();
+        List<ProfessionalSpecialist> checkedSpecs;
+        synchronized (WebUtils.getSessionMutex(session)) {
+            // Published lists are never mutated. Other tabs and in-flight PDF renders
+            // can finish reading their snapshot while this request publishes the next one.
+            @SuppressWarnings("unchecked")
+            var previous = (List<ProfessionalSpecialist>) session.getAttribute(ReferralLabelChecklist.SELECTION);
+            checkedSpecs = previous == null ? List.of() : previous;
+            long revision = ReferralLabelChecklist.revision(session);
+            String expected = request.getParameter("revision");
+            final Integer referralId = id;
+            boolean adding = !clear && checked && checkedSpecs.stream().noneMatch(entry -> referralId.equals(entry.getId()));
+            if (expected != null && !Long.toString(revision).equals(expected)) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+            } else if (adding && checkedSpecs.size() >= PrintReferralLabel2Action.MAX_LABELS_PER_BATCH) {
+                // Return the unchanged selection and revision so the browser can undo just this addition.
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            } else {
+                checkedSpecs = clear ? new ArrayList<>() : new ArrayList<>(checkedSpecs);
+                if (adding) {
+                    checkedSpecs.add(specialist);
+                } else if (!clear && !checked) {
+                    checkedSpecs.removeIf(entry -> referralId.equals(entry.getId()));
+                }
+                // Advance even for a no-op: it supersedes an older request that may still arrive.
+                revision = ReferralLabelChecklist.publish(session, checkedSpecs);
+            }
+            response.setHeader(ReferralLabelChecklist.REVISION_HEADER, Long.toString(revision));
+        }
 
         ArrayNode arr = objectMapper.valueToTree(checkedSpecs);
         response.setContentType("application/json");
@@ -186,7 +207,13 @@ public class BillingreferralEdit2Action extends ActionSupport {
         var page = psDao.findDirectoryPage(referral, last, first, specialty, address, includeHidden, requestedPage);
         request.setAttribute("referrals", page.getRows());
         java.util.Set<Integer> selectedIds = new java.util.HashSet<>();
-        Object selected = request.getSession().getAttribute("billingReferralAdminCheckList");
+        var session = request.getSession();
+        Object selected;
+        synchronized (WebUtils.getSessionMutex(session)) {
+            selected = session.getAttribute(ReferralLabelChecklist.SELECTION);
+            request.setAttribute("labelChecklist", selected);
+            request.setAttribute("labelChecklistRevision", ReferralLabelChecklist.revision(session));
+        }
         if (selected instanceof List<?> rows) {
             for (Object row : rows) if (row instanceof ProfessionalSpecialist specialist) selectedIds.add(specialist.getId());
         }

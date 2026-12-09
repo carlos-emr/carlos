@@ -219,6 +219,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         request.setParameter("demoNo", "123");
         request.setParameter("typeList", "bp");
         request.setParameter("searchDate", "");
+        addLoggedInInfo(request);
         configureServletActionContext(request, response);
 
         MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
@@ -226,6 +227,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         Measurement measurement = newMeasurement("bp", "José 東京");
 
+        grantMeasurementRead(securityInfoManager);
         when(measurementDao.findMeasurementByTypeAndDate(eq(123), eq("bp"), any(), any()))
                 .thenReturn(List.of(measurement));
 
@@ -249,17 +251,20 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         response.setCharacterEncoding(StandardCharsets.ISO_8859_1.name());
         request.setParameter("demographicNo", "123");
         request.setParameter("measurementType", "bp");
+        addLoggedInInfo(request);
         configureServletActionContext(request, response);
 
         MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
         createAndRegisterMock(OscarAppointmentDao.class);
-        createAndRegisterMock(SecurityInfoManager.class);
+        SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         Measurement measurement = newMeasurement("bp", "José 東京");
 
+        grantMeasurementRead(securityInfoManager);
         when(measurementDao.findByType(eq(123), eq("bp"))).thenReturn(List.of(measurement));
 
         MeasurementData2Action action = new MeasurementData2Action();
         injectDependency(action, "measurementDao", measurementDao);
+        injectDependency(action, "securityInfoManager", securityInfoManager);
 
         action.getMeasurementsByType();
 
@@ -287,8 +292,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         HashMap<String, Measurement> measurements = new HashMap<>();
         measurements.put("bp", newMeasurement("bp", "José 東京"));
 
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("123")))
-                .thenReturn(true);
+        grantMeasurementRead(securityInfoManager);
         when(appointmentDao.getAppointmentHistory(123)).thenReturn(List.of());
         when(measurementDao.getMeasurements(eq(123), any(String[].class))).thenReturn(measurements);
 
@@ -303,6 +307,15 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isEqualTo("application/javascript; charset=UTF-8");
         assertThat(response.getCharacterEncoding()).isEqualTo(StandardCharsets.UTF_8.name());
         assertThat(body).contains("jQuery");
+    }
+
+    /** Patient 123's demographic and measurement read, and its chart, which the measurement reads all require. */
+    private static void grantMeasurementRead(SecurityInfoManager securityInfoManager) {
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("123")))
+                .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123")))
+                .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(true);
     }
 
     private void registerFlowsheetActionBeans(FlowSheetUserCreatedDao flowsheetUserCreatedDao,

@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.commn.dao.forms;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
+import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyEnrolment;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -47,6 +48,8 @@ public class RehabStudyFormDao {
         var query = builder.createQuery(type);
         var form = query.from(type);
         query.select(form).where(builder.equal(form.get("demographicNo"), patient), builder.equal(form.get("id"), id));
+        // Typed JPA CriteriaQuery (not a SQL string); patient and id are Criteria bind parameters.
+        // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep
         var rows = entityManager.createQuery(query).getResultList();
         return rows.isEmpty() ? null : rows.getFirst();
     }
@@ -90,8 +93,7 @@ public class RehabStudyFormDao {
      */
     @Transactional(readOnly = true)
     public Optional<String> findStudyId(int patient) {
-        return entityManager.createQuery("SELECT e.studyId FROM RehabStudyEnrolment e"
-                        + " WHERE e.demographicNo = :patient ORDER BY e.studyId", Integer.class)
+        return entityManager.createNamedQuery(RehabStudyEnrolment.FIND_STUDY_ID_BY_PATIENT, Integer.class)
                 .setParameter("patient", patient).setMaxResults(1).getResultList().stream()
                 .findFirst().map(String::valueOf);
     }

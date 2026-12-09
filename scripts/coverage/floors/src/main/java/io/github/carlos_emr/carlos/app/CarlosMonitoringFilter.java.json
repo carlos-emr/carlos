@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/app/CarlosMonitoringFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "3371b184eda3734683376fc21644953a6d3bbc09"
+  },
+  "evidenceSha256": "881ae6ff8c3d91abcd96c6bc549ebbfe64d74273ea381f578b1e2c8143f5e311"
+}

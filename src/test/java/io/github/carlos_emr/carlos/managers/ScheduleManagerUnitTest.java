@@ -355,34 +355,6 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
     }
 
-    // -----------------------------------------------------------------------
-    // updateAppointment
-    // -----------------------------------------------------------------------
-
-    /**
-     * Tests for {@link ScheduleManagerImpl#updateAppointment} covering
-     * archiving before save, and merge invocation.
-     */
-    @Nested
-    @DisplayName("updateAppointment")
-    @Tag("update")
-    class UpdateAppointment {
-
-        @Test
-        @DisplayName("should archive and merge appointment on update")
-        void shouldArchiveAndMerge_whenUpdatingAppointment() {
-            // Given
-            Appointment appointment = createTestAppointment(77, TEST_PROVIDER, new Date());
-
-            // When
-            scheduleManager.updateAppointment(mockLoggedInInfo, appointment);
-
-            // Then - verify archive happens before merge
-            var inOrder = inOrder(mockOscarAppointmentDao);
-            inOrder.verify(mockOscarAppointmentDao).archiveAppointment(77);
-            inOrder.verify(mockOscarAppointmentDao).merge(appointment);
-        }
-    }
 
     @Test
     @Tag("update")
@@ -407,6 +379,23 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         verifyNoInteractions(mockAppointmentArchiveDao);
         verify(mockOscarAppointmentDao, never()).merge(any());
         verify(mockOscarAppointmentDao, never()).flush();
+    }
+
+    @Test
+    @Tag("update")
+    void shouldRejectEditsForTheStoredPatient_whenChartAccessIsDenied() {
+        Appointment current = createTestAppointment(77, TEST_PROVIDER, new Date());
+        when(mockOscarAppointmentDao.findForUpdate(77)).thenReturn(current);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, TEST_DEMO_NO))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> scheduleManager.updateAppointment(mockLoggedInInfo, 77, null, row -> {
+            throw new AssertionError("Unauthorized edit callback ran");
+        })).isInstanceOf(jakarta.ws.rs.ForbiddenException.class)
+                .hasMessage("Patient record access denied");
+
+        verifyNoInteractions(mockAppointmentArchiveDao);
+        verify(mockOscarAppointmentDao, never()).merge(any());
     }
 
     @Test
@@ -525,6 +514,37 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(mockOscarAppointmentDao, mockAppointmentArchiveDao);
+    }
+
+    @Test
+    void shouldPrepareClipboardFromLockedSource_beforeArchivingAndRemoving() {
+        Appointment current = createTestAppointment(77, TEST_PROVIDER, new Date());
+        current.setUpdateDateTime(new Date(2000));
+        when(mockOscarAppointmentDao.findForUpdate(77)).thenReturn(current);
+        @SuppressWarnings("unchecked")
+        java.util.function.Consumer<Appointment> prepare = mock(java.util.function.Consumer.class);
+
+        scheduleManager.removeAppointment(mockLoggedInInfo, 77, "2000", prepare);
+
+        var ordered = inOrder(mockOscarAppointmentDao, prepare, mockAppointmentArchiveDao);
+        ordered.verify(mockOscarAppointmentDao).findForUpdate(77);
+        ordered.verify(prepare).accept(current);
+        ordered.verify(mockAppointmentArchiveDao).archiveAppointment(current);
+        ordered.verify(mockOscarAppointmentDao).remove(current);
+    }
+
+    @Test
+    void shouldKeepBookingAndArchiveUnchanged_whenClipboardPreparationFails() {
+        Appointment current = createTestAppointment(77, TEST_PROVIDER, new Date());
+        current.setUpdateDateTime(new Date(2000));
+        when(mockOscarAppointmentDao.findForUpdate(77)).thenReturn(current);
+
+        assertThatThrownBy(() -> scheduleManager.removeAppointment(mockLoggedInInfo, 77, "2000", source -> {
+            throw new io.github.carlos_emr.carlos.appt.AppointmentClipboardValidationException();
+        })).isInstanceOf(io.github.carlos_emr.carlos.appt.AppointmentClipboardValidationException.class);
+
+        verifyNoInteractions(mockAppointmentArchiveDao);
+        verify(mockOscarAppointmentDao, never()).remove(any(Appointment.class));
     }
 
     // -----------------------------------------------------------------------
@@ -686,6 +706,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                 createTestAppointment(1, TEST_PROVIDER, new Date()),
                 createTestAppointment(2, TEST_PROVIDER, new Date()));
 
+            grantSyncAppointmentRead();
             when(mockOscarAppointmentDao.findByProgramProviderDemographicDateAndId(
                 eq(programId), eq(TEST_PROVIDER), eq(demographicId), any(Date.class), eq(Integer.MAX_VALUE), eq(itemsToReturn+1)))
                 .thenReturn(expected);
@@ -880,14 +901,19 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
     class GetAppointmentUpdatedAfterDate {
 
         @Test
-        @DisplayName("should return appointments without filtering when privileged")
-        void shouldReturnAppointments_withoutFiltering_whenPrivileged() {
+        @DisplayName("should preserve chart restrictions when the caller may bypass consent")
+        void shouldFilterByChartAccess_whenCallerMayBypassConsent() {
             // Given
             Date afterDate = new Date(0);
-            List<Appointment> expected = Collections.singletonList(
-                createTestAppointment(1, TEST_PROVIDER, new Date()));
+            Appointment readable = createTestAppointment(1, TEST_PROVIDER, new Date());
+            Appointment restricted = createTestAppointment(2, TEST_PROVIDER, new Date());
+            restricted.setDemographicNo(TEST_DEMO_NO + 1);
 
-            when(mockOscarAppointmentDao.findByUpdateDateAndId(afterDate, Integer.MAX_VALUE, 11)).thenReturn(expected);
+            grantSyncAppointmentRead();
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo,
+                    "_appointment", "r", Integer.toString(TEST_DEMO_NO + 1))).thenReturn(true);
+            when(mockOscarAppointmentDao.findByUpdateDateAndId(afterDate, Integer.MAX_VALUE, 11))
+                .thenReturn(List.of(readable, restricted));
             when(mockSecurityInfoManager.hasPrivilege(
                 eq(mockLoggedInInfo), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull()))
                 .thenReturn(true);
@@ -897,7 +923,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                 mockLoggedInInfo, afterDate, 10);
 
             // Then
-            assertThat(result).hasSize(1);
+            assertThat(result).containsExactly(readable);
             verify(mockPatientConsentManager, never()).filterProviderSpecificConsent(any(), anyList());
         }
 
@@ -909,6 +935,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             List<Appointment> appointments = new ArrayList<>();
             appointments.add(createTestAppointment(1, TEST_PROVIDER, new Date()));
 
+            grantSyncAppointmentRead();
             when(mockOscarAppointmentDao.findByUpdateDateAndId(afterDate, Integer.MAX_VALUE, 11)).thenReturn(appointments);
             when(mockSecurityInfoManager.hasPrivilege(
                 eq(mockLoggedInInfo), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull()))
@@ -923,6 +950,15 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             verify(mockPatientConsentManager).filterProviderSpecificConsent(
                 eq(mockLoggedInInfo), eq(appointments));
         }
+    }
+
+    private void grantSyncAppointmentRead() {
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", null))
+            .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", TEST_DEMO_NO.toString()))
+            .thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, TEST_DEMO_NO))
+            .thenReturn(true);
     }
 
     // -----------------------------------------------------------------------
@@ -1010,6 +1046,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             archive.setUpdateDateTime(new Date(1000));
             List<AppointmentArchive> expected = Collections.singletonList(archive);
 
+            grantSyncAppointmentRead();
             when(mockAppointmentArchiveDao.findByUpdateDateAndId(afterDate, Integer.MAX_VALUE, 26))
                 .thenReturn(expected);
 

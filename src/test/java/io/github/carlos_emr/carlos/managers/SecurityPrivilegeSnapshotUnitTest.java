@@ -230,14 +230,18 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReadCombinedObjectsThroughTheLegacyLookup() {
+    void shouldEvaluateCombinedObjectsIndependentlyWithoutBroadeningAnIndividualPrivilege() {
         grant("_lab", "doctor", "r", 0);
         var snapshot = security.readOnlySnapshot(info, Arrays.asList(null, "", "_lab", "_lab,_rx"));
 
         assertThat(snapshot.hasPrivilege("_lab,_rx", "r", null)).isTrue();
 
+        // The granted first choice answers the menu question. Its grant does
+        // not carry over to reading prescriptions directly.
         verify(privileges).findByObjectNames(List.of("_lab"));
-        verify(privileges).findByObjectNames(List.of("_lab", "_rx"));
+        assertThat(snapshot.hasPrivilege("_rx", "r", null)).isFalse();
+        assertThat(snapshot.hasPrivilege("_rx,_lab", "r", null)).isTrue();
+        verify(privileges, never()).findByObjectNames(List.of("_lab", "_rx"));
     }
 
     @Test

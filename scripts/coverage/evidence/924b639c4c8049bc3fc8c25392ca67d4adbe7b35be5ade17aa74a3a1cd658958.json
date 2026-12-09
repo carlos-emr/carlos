@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "630856b7426c8dbbae5b1fc3ed9b81732ccea8ea",
+  "comparisonSha256": "74b4a3a73b90affa0ab1babad607b8a387312b9c4ea5454ce50c4e79ecae5f30",
+  "baselineCommit": "4aa3558299127bdd93758f1375f0cbf8a8ec4089",
+  "baselineSourceTree": "630856b7426c8dbbae5b1fc3ed9b81732ccea8ea",
+  "baselineReportSha256": "aecb40246727065c23cffda4f70e47e6a8ae57e7562bc0ac09483f73cb83c4d7",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25.0.5.1, focused Maven Surefire run with fresh JaCoCo 0.8.16 execution on revision 4aa3558299127bdd93758f1375f0cbf8a8ec4089: the 31 test classes that name ReportCohortAccessResolver or one of its callers (FixedDaySheetReportService, RptByExampleData, AbstractQueryHandler, DashboardManagerImpl, BulkPatientDashboard2Action, OutcomesDashboard2Action, DemographicWs, WLSetupDisplayWaitingList2Action); H2 only. A focused run that qualifies only ReportCohortAccessResolver.java and FixedDaySheetReportService.java.",
+  "baselineTestCounts": {
+    "tests": 861,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.admin.BulkPatientDashboard2ActionUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.display.DashboardTemplateProviderDefaultUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.display.SharedDashboardProviderContextUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.display.gate.ViewSharedOutcomesDashboard2ActionTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.AbstractQueryHandlerIntegrationTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.AbstractQueryHandlerSubstitutionUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DashboardQueryHandlerProxyContractTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DashboardQueryHandlerScopeUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DashboardQuerySecurityUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.IndicatorQueryHandlerUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.ShippedIndicatorTemplateSubstitutionUnitTest",
+    "io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboard2ActionUnitTest",
+    "io.github.carlos_emr.carlos.managers.DashboardManagerAdministrationUnitTest",
+    "io.github.carlos_emr.carlos.managers.DashboardManagerEncryptionUnitTest",
+    "io.github.carlos_emr.carlos.managers.DashboardProviderContextUnitTest",
+    "io.github.carlos_emr.carlos.report.FixedDaySheetReportServiceUnitTest",
+    "io.github.carlos_emr.carlos.report.PrintFixedDaySheetActionUnitTest",
+    "io.github.carlos_emr.carlos.report.ReportActionSecurityMigrationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolverUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptByExampleDataReportingAccountIntegrationTest",
+    "io.github.carlos_emr.carlos.report.data.RptByExampleDataUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptByExample2ActionAuditUnitTest",
+    "io.github.carlos_emr.carlos.security.InheritedHandlerLogPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLMutation2ActionsTest",
+    "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLWaitingListNoteLengthActionUnitTest",
+    "io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListNoteLimitJspRegressionTest",
+    "io.github.carlos_emr.carlos.webserv.AbstractWsPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.webserv.DemographicWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.SoapOperationAccessContractUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SpringWsBusLimitsUnitTest"
+  ],
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineTestReportsSha256": "d452319934be1bfbee500d4a4e40eb994de0d9d61e6e5932b11a1533c9ff2857",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/FixedDaySheetReportService.java": {
+      "lines": 100.0,
+      "instructions": 94.8905109489051,
+      "branches": 91.66666666666667,
+      "sourceBlob": "e615cbb9c3b5e5cea404d4c0c571756b7eb19181"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ReportCohortAccessResolver.java": {
+      "lines": 91.66666666666667,
+      "instructions": 93.32220367278798,
+      "branches": 78.33333333333333,
+      "sourceBlob": "af7f818dcbfce84cf4c2515ef4b36e5fbc1ab081"
+    }
+  },
+  "exclusions": {}
+}

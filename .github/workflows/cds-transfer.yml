@@ -42,13 +42,16 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           maven-cache: restore
+      # Maven runs through the dev-container wrapper: it caps Maven Central's 429 backoff,
+      # and when a 429 fails the build before any test starts, it retries once through the
+      # Google Cloud mirror of Central.
       - name: Verify source catalogue and compile application and tests once
         run: |
           python3 scripts/verify-cds-export-source-catalogue.py
-          docker exec carlos-tomcat-dev mvn -B -DskipTests test-compile
+          docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -DskipTests test-compile
       - name: Verify canonical web DAO and Struts action wiring
         if: matrix.shard == 'export'
-        run: docker exec carlos-tomcat-dev mvn -B -Dtest=CdsExportLegacyDaoWiringUnitTest,CdsTransferConstructorInjectionUnitTest,CdsTransferInjectionRegressionTest surefire:test
+        run: docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -Dtest=CdsExportLegacyDaoWiringUnitTest,CdsTransferConstructorInjectionUnitTest,CdsTransferInjectionRegressionTest surefire:test
       - name: Prepare harness workspace ownership
         run: sudo chown -R "$(id -u):$(id -g)" target
       - name: Install hash-pinned harness dependencies
@@ -60,13 +63,21 @@ jobs:
       - name: Verify inventory partition and non-skipping evidence checks
         run: python3 -m unittest discover -s scripts/ci -p test_run_cds_native_tier.py -v
       - name: Run the reviewed shard against newly migrated owned databases
-        run: python3 scripts/ci/run-cds-native-tier.py --coordinated-shard '${{ matrix.shard }}'
+        run: python3 scripts/ci/run-cds-native-tier.py --coordinated-shard '${{ matrix.shard }}' --maven /workspace/.github/actions/dev-container/bin/mvn
       - name: Preserve sanitized contract reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cds-transfer-${{ matrix.shard }}-reports
           path: target/cds-native-*/reports/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Preserve transfer coverage probes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cds-transfer-${{ matrix.shard }}-coverage
+          path: target/cds-native-*/jacoco.exec
           if-no-files-found: warn
           retention-days: 7
 
@@ -91,8 +102,11 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           maven-cache: restore
+      # Maven runs through the dev-container wrapper: it caps Maven Central's 429 backoff,
+      # and when a 429 fails the build before any test starts, it retries once through the
+      # Google Cloud mirror of Central.
       - name: Compile actual application and tests
-        run: docker exec carlos-tomcat-dev mvn -B -DskipTests test-compile
+        run: docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -DskipTests test-compile
       - name: Prepare harness workspace ownership
         run: sudo chown -R "$(id -u):$(id -g)" target
       - name: Install hash-pinned harness dependencies
@@ -103,10 +117,10 @@ jobs:
           echo "$RUNNER_TEMP/cds-compatibility-venv/bin" >> "$GITHUB_PATH"
       - name: Verify catalogue under actual case-folded MariaDB identifiers
         if: matrix.profile == 'case-folded-catalogue'
-        run: python3 scripts/ci/run-cds-native-tier.py --catalogue-case-folded
+        run: python3 scripts/ci/run-cds-native-tier.py --catalogue-case-folded --maven /workspace/.github/actions/dev-container/bin/mvn
       - name: Upgrade both provinces from release/2026.08 with retained clinical data
         if: matrix.profile == 'release-upgrade'
-        run: python3 scripts/ci/run-cds-native-tier.py --release-upgrade
+        run: python3 scripts/ci/run-cds-native-tier.py --release-upgrade --maven /workspace/.github/actions/dev-container/bin/mvn
       - name: Preserve sanitized compatibility evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

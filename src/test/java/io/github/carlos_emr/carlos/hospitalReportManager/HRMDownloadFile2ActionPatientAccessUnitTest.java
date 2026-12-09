@@ -104,7 +104,7 @@ class HRMDownloadFile2ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         HRMReport report = mock(HRMReport.class);
         when(report.isBinary()).thenReturn(true);
         when(report.getBinaryContent()).thenReturn(ATTACHMENT);
-        when(report.getFileExtension()).thenReturn(".pdf");
+        when(report.getFileExtension()).thenReturn(".PDF");
         when(report.getLegalLastName()).thenReturn("FAKE-Last");
         when(report.getLegalFirstName()).thenReturn("FAKE-First");
         when(report.getFirstReportClass()).thenReturn("FAKE-Class");

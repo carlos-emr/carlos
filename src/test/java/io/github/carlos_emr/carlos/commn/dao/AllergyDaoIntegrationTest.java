@@ -84,6 +84,19 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
         return allergy;
     }
 
+    @Test
+    void mergedAllergyChangesReadEachLinkedPatientsOwnRowsAfterTheCutoff() {
+        var first = createAllergy(DEMO_1, false);
+        var second = createAllergy(DEMO_2, false);
+        createAllergy(DEMO_3, false);
+        MergedClinicHistoryFixture.link(entityManager, DEMO_1, DEMO_2);
+        entityManager.flush();
+        var merged = new AllergyMergedDemographicDaoImpl();
+        merged.entityManager = entityManager;
+        assertThat(merged.findByDemographicIdUpdatedAfterDate(DEMO_1, new Date(0)))
+                .containsExactlyInAnyOrder(first, second);
+    }
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {
@@ -213,6 +226,8 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
             List<Allergy> results = allergyDao.findByUpdateDate(cal.getTime(), 99);
             assertThat(results).hasSizeGreaterThanOrEqualTo(1);
             assertThat(results).allMatch(a -> a.getDemographicNo() == DEMO_1);
+            assertThat(allergyDao.findByUpdateDateAndId(cal.getTime(), 0, 99))
+                    .containsExactlyInAnyOrderElementsOf(results);
         }
 
         @Test

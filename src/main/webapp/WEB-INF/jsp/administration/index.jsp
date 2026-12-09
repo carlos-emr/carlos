@@ -58,6 +58,10 @@
  *        for the earliest introduction date.
  */
 --%>
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -341,14 +345,14 @@
                     </div>
                 </security:oscarSec>
 
-                <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="r"
-                                   reverse="<%=false%>">
+                <% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
+                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
                     <div class="card card-body bg-body-tertiary quick-links">
                         <a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms"><i
                                 class="fa-solid fa-file fa-4x"></i>
                             <h5><fmt:message key="eform.showmyform.msgManageEFrm"/></h5></a>
                     </div>
-                </security:oscarSec>
+                <% } %>
 
                 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.schedule" rights="r"
                                    reverse="<%=false%>">

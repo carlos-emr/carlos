@@ -39,6 +39,8 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.Favorites" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.DoseText" %>
 <%
     // CopyFavorites2Action authorizes the source and prepares this model before rendering.
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
@@ -55,7 +57,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js"></script>
         <title><fmt:message key="SearchDrug.title.CopyFavorites"/></title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
 <%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
@@ -165,7 +167,7 @@
 
                                             <c:forEach var="fav" items="${copyFavorites}" varStatus="status">
                                                 <c:set var="i" value="${status.index}" />
-                                                <c:set var="isCustom" value="${fav.gcnSeqNo == 0}" />
+                                                <c:set var="isCustom" value="${empty fn:trim(fav.bn) and not empty fn:trim(fav.customName)}" />
                                                 
                                                 <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line1">
                                                     <td colspan="2">
@@ -181,7 +183,12 @@
                                                 </tr>
 
                                                 <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line3">
-                                                    <td><b>Take:</b> <c:out value="${fav.takeMin}"/> to <c:out value="${fav.takeMax}"/></td>
+                                                    <%-- EL prints a floating-point dose of 1 as "1.0": a trailing zero, which is
+                                                         read as ten times the dose (#6185). The favorites.takemin and takemax
+                                                         columns are single precision, so the entity's double is narrowed before
+                                                         it is written; a widened 0.1 would print as 0.10000000149011612. --%>
+                                                    <% Favorites copyFavorite = (Favorites) pageContext.getAttribute("fav"); %>
+                                                    <td><b>Take:</b> <carlos:encode value='<%= DoseText.of((float) copyFavorite.getTakeMin()) %>'/> to <carlos:encode value='<%= DoseText.of((float) copyFavorite.getTakeMax()) %>'/></td>
                                                     <td><b>Instructions:</b> <c:out value="${fav.special}"/></td>
                                                 </tr>
                                             </c:forEach>

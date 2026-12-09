@@ -708,7 +708,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                             boolean isLongText = false;
 
                             if ((handler.getMsgType().equals("ExcellerisON") || handler.getMsgType().equals("PATHL7")) && StringUtils.isEmpty(handler.getOBXReferenceRange(j, k))) {
-                                if ("FT".equals(handler.getOBXValueType(j, k)) && (StringUtils.isEmpty(handler.getOBXReferenceRange(j, k)) && StringUtils.isEmpty(handler.getOBXUnits(j, k)))) {
+                                if ("FT".equals(handler.getOBXValueType(j, k)) && StringUtils.isBlank(handler.getOBXAbnormalFlag(j, k)) && (StringUtils.isEmpty(handler.getOBXReferenceRange(j, k)) && StringUtils.isEmpty(handler.getOBXUnits(j, k)))) {
                                     isLongText = true;
                                 }
                             }
@@ -776,11 +776,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                 if (handler.getMsgType().equals("PATHL7")) {
                                     cell.setPhrase(PdfFonts.phrase(abnFlag, lineFont));
                                 } else if ("CLS".equals(handler.getMsgType())) {
-                                    cell.setPhrase(PdfFonts.phrase(
-                                            (handler.isOBXAbnormal(j, k) ?
-                                                    handler.getOBXAbnormalFlag(j, k) :
-                                                    ""),
-                                            lineFont));
+                                    cell.setPhrase(PdfFonts.phrase(StringUtils.trimToEmpty(abnFlag), lineFont));
                                 } else if ("ExcellerisON".equals(handler.getMsgType())) {
                                     cell.setPhrase(PdfFonts.phrase(StringUtils.trimToEmpty(abnFlag), lineFont));
                                 } else {

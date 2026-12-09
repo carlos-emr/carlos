@@ -256,12 +256,16 @@ def main() -> int:
                 ]
             )
             helper = "/workspace/target/" + base.name + "/bootstrap"
+            # Name the plugin by its coordinates, not its "dependency:" prefix. No lifecycle
+            # phase binds it, so this can be the run's first fetch of it. Quiet Maven reports
+            # a throttled prefix lookup only as "No plugin found for prefix", which the Maven
+            # wrapper cannot tell from a typo; by coordinates the 429 itself is the error, and
+            # the wrapper retries it through its mirror.
             build(
-                [
-                    "mvn",
-                    "-B",
+                maven
+                + [
                     "-q",
-                    "dependency:build-classpath",
+                    "org.apache.maven.plugins:maven-dependency-plugin:build-classpath",
                     "-Dmdep.outputFile=target/cds-export-installed-dependencies.txt",
                 ]
             )

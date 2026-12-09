@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "727d18becf92a8c8f849131999af5651dcca65b8",
+  "comparisonSha256": "f6fe458c4ed544b931207077388a4a11bbaa7ac9b3a3208deceae81c6315c387",
+  "baselineCommit": "0f2ccd721d6391a0ad5ccebb8fceccb4bb65340c",
+  "baselineSourceTree": "727d18becf92a8c8f849131999af5651dcca65b8",
+  "baselineReportSha256": "c6a86b99dab59c6a37ca77df91b93ce0d8752767278e0629423f9944e6026060",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25 focused REST and manager tests for CARLOS #6523",
+  "baselineTestCounts": {
+    "tests": 517,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "960cff05bfeea7cfe3ffa3b8010bb34f0a4aba114a389e258dcc07c7a07f0bb1",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted report filename, NUL, file SHA-256 hex and LF records",
+  "baselineSurefireSummaryTests": 523,
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9d647506ab361a72eb62b932bcf4176f177a401a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DocumentManagerImpl.java": {
+      "lines": 75.0,
+      "instructions": 76.0,
+      "branches": 100.0,
+      "sourceBlob": "d1a629b4985ef92523688a356054fb0eb90aa255"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DocumentService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33333333333333,
+      "sourceBlob": "a15babaaf2432ebdf1acaf2699fd431b926b272d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ScheduleService.java": {
+      "lines": 93.10344827586206,
+      "instructions": 91.62790697674419,
+      "branches": 84.68468468468468,
+      "sourceBlob": "1fa634f37191e368851536dbd6f510c807d7fdc5"
+    }
+  }
+}

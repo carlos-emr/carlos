@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5b8da7f44c278681f9aaede3413fa61294edf3a4",
+  "comparisonSha256": "458d9d9dd12147848911518303673f4ed1338cf66b4f23a079357986b1f1f51d",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/login/OscarOAuthDataProvider.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44444444444444,
+      "sourceBlob": "45a971f7eb2d75e73b5e17777b52f9d651cd855d"
+    }
+  },
+  "baselineCommit": "b75d1d210196ef642bd2ad619254197ddedf851e",
+  "baselineSourceTree": "5b8da7f44c278681f9aaede3413fa61294edf3a4",
+  "baselineReportSha256": "28af3d6dc69771535a6449a273c1b2fd19ceea1ffd48b1ff795fccbd0381feef",
+  "baselineLane": "Focused Java 25 OAuth finalization missing-token regression suite (#6854)",
+  "baselineTestCounts": {
+    "tests": 100,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "3fe479aca5142001df4df193f2c80ccdb518079754afd35b36be3f1675ced2e0",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}

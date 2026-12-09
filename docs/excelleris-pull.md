@@ -62,9 +62,12 @@ Excelleris --(mutual TLS GET)--> inbox/ --(AES + RSA + MD5withRSA multipart POST
                                    v
                                  done/*.xml.xz
 
-  400 / 403 / 406 (or 409 on OSCAR 19 without the same bytes in done/, or a file
-  too large for the EMR)                        -> failed/ at once
-  5xx, a login redirect, an unreadable reply     -> stays in inbox/, retried next
+  400 / 403 / 406 from the upload action itself
+  (or 409 on OSCAR 19 without the same bytes in
+  done/, or a file too large for the EMR)        -> failed/ at once
+  5xx, a login redirect, an unreadable reply, a
+  bare HTTP 403 on CARLOS (a firewall in front
+  of the upload action)                          -> stays in inbox/, retried next
                                                    run, failed/ after max_upload_attempts
   429 (rate limited)                             -> the pass stops; everything left
                                                    waits for the next run, nothing charged
@@ -208,7 +211,7 @@ INI format. Values are taken literally (`%` and `;` inside a value are fine). Do
 | `timeout_seconds` | no | Per-request timeout, default 120, minimum 5. |
 | `ca_file` | no | PEM bundle for an EMR served under a private CA. Must be a regular file owned by the service user or root and not writable by group or other. |
 | `pinned_cert_sha256` | no | Accept exactly one EMR certificate by its SHA-256 fingerprint, instead of checking its CA, expiry and hostname. Only accepted when `base_url` is `localhost`, `127.0.0.1` or `::1`, and not together with `ca_file`. For an EMR on the same host whose certificate cannot verify (self-signed, issued for another name, or expired), which the Mule bridge used to accept blindly. Paste the output of `openssl x509 -noout -fingerprint -sha256 -in cert.pem` (the `sha256 Fingerprint=` prefix and colons are optional). Any other certificate is refused during the handshake, before a request is sent, and the error names the fingerprint the server presented. See "An EMR whose certificate does not verify". |
-| `max_upload_attempts` | no | Runs with a transient upload failure (5xx, a redirect to the login page, an unreadable reply) tolerated for one file before it moves to `failed/`. Default 24, minimum 1. Permanent rejections (400, 403, 406) go to `failed/` at once. A 429 is not charged to any file (see Operations). |
+| `max_upload_attempts` | no | Runs with a transient upload failure (5xx, a redirect to the login page, an unreadable reply) tolerated for one file before it moves to `failed/`. Default 24, minimum 1. Permanent rejections by the upload action (400, 403, 406) go to `failed/` at once. CARLOS' upload action reports its answer in an HTTP 200 `<outcome>` document, so a bare HTTP 403 there came from something in front of it (usually the web application firewall) and is retried as transient. On OSCAR 19 the HTTP status is the action's answer, so a 403 from a proxy in front of it also goes to `failed/` at once (see Alert messages). A 429 is not charged to any file (see Operations). |
 
 ### `[paths]`
 
@@ -279,8 +282,9 @@ the pattern of the `carlos-emr-backup` units shipped by the Debian package.
   (keeping the rest for the next run) after two files in a row could not be sent.
 - **`done/`** holds `.xml.xz` copies of imported pulls until `retention_days` expires. An
   archive the purge cannot delete is alerted, since it keeps results on disk past retention.
-- **`failed/`** holds files the EMR rejected for a reason in the request itself (400, 403, a
-  406 signature failure), files that exhausted their transient-failure attempts, pulls too
+- **`failed/`** holds files the EMR's upload action rejected for a reason in the request itself
+  (400, an upload-source 403, a 406 signature failure; on CARLOS a bare HTTP 403 from the
+  firewall is retried instead, see Troubleshooting), files that exhausted their transient-failure attempts, pulls too
   large for the EMR's upload limit (see Known limits), and, on OSCAR 19, a `409` for a file
   `done/` holds no copy of. They are not retried. Fix the cause, then move the file back into
   `inbox/` or run it through the EMR's own upload page.
@@ -304,9 +308,9 @@ the pattern of the `carlos-emr-backup` units shipped by the Debian package.
   with an alert. Check the EMR inbox for the results; if they are missing, an administrator
   must delete the file's row from the `fileUploadCheck` table before the same bytes can be
   uploaded again. If they are there, delete the parked file.
-- **Rate limiting.** CARLOS' rate-limit filter, when it is enabled in enforce mode
-  (`WAF_RATE_LIMIT_ENABLED=true` and `WAF_RATE_LIMIT_MODE=enforce`; the shipped default is
-  off, and detect mode only logs), allows 30 requests a minute on the upload route and
+- **Rate limiting.** CARLOS' rate-limit filter, which is enforced by default
+  (`WAF_RATE_LIMIT_ENABLED=true`, `WAF_RATE_LIMIT_MODE=enforce`; loopback callers are
+  exempt, and detect mode only logs), allows 30 requests a minute on the upload route and
   answers `429` with a `Retry-After` header; a proxy may throttle too. A `429` is a
   signal about the queue, not the file, so the tool stops the upload pass at once, charges no
   file an attempt (on OSCAR 19 the in-flight marker is taken back), skips the second pass of
@@ -347,6 +351,8 @@ the pattern of the `carlos-emr-backup` units shipped by the Debian package.
 | `past retention could not be removed` | A `done/` archive older than `retention_days` could not be deleted, so imported results stayed on disk past their retention; see the log line for the error. |
 | `signature validation failed` (406) | `service` does not match the key name, or the client private key is not the one the EMR generated for it. |
 | `upload-source validation` (403, CARLOS) | CARLOS refused the upload before checking the signature; see the CARLOS log. |
+| `upload-source validation` (403, OSCAR 19) | OSCAR 19 answers with the HTTP status itself, so a 403 from a proxy or firewall in front of it cannot be told from the upload action's own refusal. The file moves to `failed/` at once and is not retried. Check the proxy or firewall for a refusal of that request; once it is fixed, move the file from `failed/` back into `inbox/`. |
+| `HTTP 403 (the upload action answers 200` (CARLOS) | Something in front of the upload action refused the request, usually the packaged web application firewall (`carlos-ctl waf tail` shows the rule). The file stays in `inbox/` and is tried again each run until `max_upload_attempts`, then moved to `failed/`. Builds without firewall rule 1085 (before 2026.08.0) refused about one correctly signed file in 400 this way, because the random Base64 of `key` or `signature` matched an attack pattern (#6976): after upgrading, move those files from `failed/` back into `inbox/`. |
 | `instead of an upload result` | The EMR answered HTTP 200 with a page, not a result: usually the multipart layer refused the request (size limit). The file stays in `inbox/`. |
 | `could not import the file` | The handler type on the key is wrong for the feed, or the EMR log has the parse error. |
 | `does not match [carlos] pinned_cert_sha256` | The EMR now serves a different certificate (renewed or replaced). Check it is the expected one, then paste the fingerprint the message names. |

@@ -31,6 +31,7 @@
 
 <%@ page language="java" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
@@ -42,7 +43,10 @@
     UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
 %>
 <%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logout.htm");
+    if (session.getAttribute("user") == null) {
+        response.sendRedirect(request.getContextPath() + "/logout.htm");
+        return;
+    }
     String curUser_no = (String) session.getAttribute("user");
 %>
 <html>
@@ -50,7 +54,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css"
               href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
 
@@ -191,16 +195,16 @@
 
 
                     <label for="address"><fmt:message key="provider.providerAddress.address"/></label>
-                    <input type="text" name="address" value="<%=address %>" />
+                    <input type="text" id="address" name="address" value="<carlos:encode value='<%= address %>' context="htmlAttribute"/>" />
                     <br/>
                     <label for="city"><fmt:message key="provider.providerAddress.city"/></label>
-                    <input type="text" name="city" value="<%=city %>" />
+                    <input type="text" id="city" name="city" value="<carlos:encode value='<%= city %>' context="htmlAttribute"/>" />
                     <br/>
                     <label for="province"><fmt:message key="provider.providerAddress.province"/></label>
-                    <input type="text" name="province" value="<%=province %>" />
+                    <input type="text" id="province" name="province" value="<carlos:encode value='<%= province %>' context="htmlAttribute"/>" />
                     <br/>
                     <label for="postal"><fmt:message key="provider.providerAddress.postal"/></label>
-                    <input type="text" name="postal" value="<%=postal %>" />
+                    <input type="text" id="postal" name="postal" value="<carlos:encode value='<%= postal %>' context="htmlAttribute"/>" />
                     <br/>
 
                     <input type="submit" onclick="return validate();"
@@ -208,7 +212,7 @@
                 </form> <%
             } else if (((String) request.getAttribute("status")).equals("complete")) {
             %> <fmt:message key="provider.editRxAddress.msgSuccess"/> <br>
-                <%=address%>, <%=city%>, <%=province%>, <%=postal%>  <%
+                <carlos:encode value='<%= address %>' context="html"/>, <carlos:encode value='<%= city %>' context="html"/>, <carlos:encode value='<%= province %>' context="html"/>, <carlos:encode value='<%= postal %>' context="html"/>  <%
                 }
             %>
             </td>

@@ -31,9 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 
-import org.apache.logging.log4j.Logger;
 import org.jdom2.Element;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Represents a colour-coded target range for a clinical measurement in the CARLOS EMR
@@ -81,13 +79,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * @since 2009-02-20
  */
 public class TargetColour {
-    private static final Logger log = MiscUtils.getLogger();
-
-    /**
-     * Optional additional DRL consequence code appended after the colour-setting statement.
-     * Allows flowsheet definitions to inject extra actions when the rule fires.
-     */
-    private String additionConsequence = null;
+    private boolean marksInRange;
 
     /**
      * The colour label to apply when all conditions match (e.g., "HIGH", "LOW", "NORMAL").
@@ -133,7 +125,7 @@ public class TargetColour {
     public TargetColour(Element recowarn) {
         indicationColor = recowarn.getAttributeValue("indicationColor");
         @SuppressWarnings("unchecked")
-        List<Element> cond = recowarn.getChildren("condition");
+        List<Element> cond = recowarn.getChildren("condition", recowarn.getNamespace());
         for (Element ele : cond) {
             targetConditions.add(new TargetCondition(ele));
         }
@@ -146,7 +138,7 @@ public class TargetColour {
      * <p>This method converts the flowsheet XML condition model into a DRL rule that
      * the Drools engine can evaluate against a {@link MeasurementDSHelper} fact object.
      * The generated rule, when fired, sets the indication colour on the measurement
-     * display and optionally executes additional consequence code.</p>
+     * display and can mark the measurement as in range.</p>
      *
      * <p><b>DRL generation process:</b></p>
      * <ol>
@@ -157,8 +149,7 @@ public class TargetColour {
      *       {@code isMale == true}) into DSCondition entries.</li>
      *   <li>Assembles the DRL consequence string: if {@link #indicationColor} is set,
      *       creates {@code m.setIndicationColor("HIGH");} (or whichever colour label).
-     *       If {@link #additionConsequence} is also set, it is appended to allow
-     *       additional actions when the rule fires.</li>
+     *       If {@link #marksInRange} is set, the rule also marks the value as in range.</li>
      *   <li>Delegates to {@link RuleBaseCreator#getRule(String, String, java.util.List, String)}
      *       with the fully qualified class name of {@link MeasurementDSHelper} as the
      *       fact class. The RuleBaseCreator produces the complete DRL rule text with
@@ -174,38 +165,24 @@ public class TargetColour {
      * @see MeasurementDSHelper
      */
     public String getRuleBaseElement(String ruleName) {
-
-        // Build the list of DSCondition objects from each TargetCondition.
-        // Each TargetCondition parses its type/value (e.g., "getDataAsDouble >= 2.0")
-        // and appends one or more DSCondition entries to the list.
-        ArrayList<DSCondition> list = new ArrayList<DSCondition>();
-
-        // Assemble the DRL consequence (the "then" block of the rule)
-        String consequence = "";
-        for (TargetCondition cond : getTargetConditions()) {
-            cond.getRuleBaseElement(list);
+        if (targetConditions.isEmpty()) {
+            throw new InvalidRuleDefinitionException("Missing target conditions");
+        }
+        if (!marksInRange && (indicationColor == null || indicationColor.isBlank())) {
+            throw new InvalidRuleDefinitionException("Missing target colour");
         }
 
-        // Primary consequence: set the indication colour on the MeasurementDSHelper fact
-        if (getIndicationColor() != null) {
-            consequence = "m.setIndicationColor(\"" + getIndicationColor() + "\");";
+        ArrayList<DSCondition> conditions = new ArrayList<>();
+        for (TargetCondition condition : getTargetConditions()) {
+            condition.getRuleBaseElement(conditions);
         }
 
-        // Append any additional consequence code (e.g., extra actions defined by the flowsheet)
-        if (getAdditionConsequence() != null) {
-            consequence += getAdditionConsequence();
+        String consequence = indicationColor == null ? "" : "m.setIndicationColor(" + DrlLiteral.string(indicationColor) + ");";
+        if (marksInRange) {
+            consequence += "m.setInRange(true);";
         }
-
-        log.debug("ruleName" + ruleName + " cond size " + getTargetConditions().size() + " list size " + list.size());
-
-        // Delegate to RuleBaseCreator to produce the full DRL rule text.
-        // Uses MeasurementDSHelper FQCN as the Drools fact type bound to variable "m".
-        RuleBaseCreator rcb = new RuleBaseCreator();
-        String ruleText = rcb.getRule(ruleName, "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper", list, consequence);
-
-        return ruleText;
+        return new RuleBaseCreator().getRule(ruleName, MeasurementDSHelper.class.getName(), conditions, consequence);
     }
-
 
     /**
      * Serializes this {@code TargetColour} back into a JDOM2 {@code <rule>} XML element
@@ -258,14 +235,8 @@ public class TargetColour {
         this.indicationColor = indicationColor;
     }
 
-    /**
-     * Returns any additional DRL consequence code to be appended after the
-     * colour-setting statement in the generated rule.
-     *
-     * @return String the additional consequence code, or {@code null} if none is set
-     */
-    public String getAdditionConsequence() {
-        return additionConsequence;
+    public boolean isMarksInRange() {
+        return marksInRange;
     }
 
     /**
@@ -290,14 +261,7 @@ public class TargetColour {
         this.targetConditions = targetConditions;
     }
 
-    /**
-     * Sets additional DRL consequence code to be appended after the colour-setting
-     * statement when the generated rule fires.
-     *
-     * @param additionConsequence String additional Java code for the DRL consequence block
-     */
-    public void setAdditionConsequence(String additionConsequence) {
-        this.additionConsequence = additionConsequence;
+    public void setMarksInRange(boolean marksInRange) {
+        this.marksInRange = marksInRange;
     }
-
 }

@@ -41,13 +41,21 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="java.nio.charset.StandardCharsets" %>
+<%@ page import="io.github.carlos_emr.carlos.share.gate.ViewShareCalendarPopup2Action" %>
 <%@ page
-        import="java.util.*, io.github.carlos_emr.*, java.lang.*, java.net.*"
+        import="java.util.*, io.github.carlos_emr.*, java.lang.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%
-    String urlfrom = request.getParameter("urlfrom") == null ? "" : request.getParameter("urlfrom");
-    String param = request.getParameter("param") == null ? "" : request.getParameter("param");
+    String rawUrlfrom = request.getParameter("urlfrom") == null ? "" : request.getParameter("urlfrom");
+    String urlfrom = ViewShareCalendarPopup2Action.isValidUrlFrom(rawUrlfrom) ? rawUrlfrom : "";
+    String rawParam = request.getParameter("param") == null ? "" : request.getParameter("param");
+    Object targetAttr = request.getAttribute("calendarFormDateBoxTarget");
+    Optional<ViewShareCalendarPopup2Action.FormDateBoxTarget> formDateBoxTarget =
+            targetAttr instanceof ViewShareCalendarPopup2Action.FormDateBoxTarget
+                    ? Optional.of((ViewShareCalendarPopup2Action.FormDateBoxTarget) targetAttr)
+                    : ViewShareCalendarPopup2Action.parseFormDateBoxTarget(rawParam);
+    String param = formDateBoxTarget.isPresent() || ViewShareCalendarPopup2Action.isValidQueryTail(rawParam)
+            ? rawParam : "";
 //to prepare calendar display
     int year = Integer.parseInt(request.getParameter("year"));
     int month = Integer.parseInt(request.getParameter("month"));
@@ -94,15 +102,24 @@
     </style>
     <script>
         function typeInDate(year1, month1, day1) {
-
+            var formattedDate = year1 + "-" + month1 + "-" + day1;
             <%
-                if (param.startsWith("&formdatebox=")) {
+                if (formDateBoxTarget.isPresent()) {
+                    ViewShareCalendarPopup2Action.FormDateBoxTarget target = formDateBoxTarget.get();
             %>
-            opener.<carlos:encode value='<%= param.substring("&formdatebox=".length()) %>' context="javaScript"/> = year1 + "-" + month1 + "-" + day1;
+            if (opener && opener.document && opener.document.forms) {
+                var targetForm = opener.document.forms[<%= target.formIndex() %>];
+                if (targetForm && targetForm.elements && typeof targetForm.elements.namedItem === 'function') {
+                    var targetField = targetForm.elements.namedItem("<carlos:encode value='<%= target.fieldName() %>' context="javaScriptBlock"/>");
+                    if (targetField && typeof targetField === 'object' && 'value' in targetField) {
+                        targetField.value = formattedDate;
+                    }
+                }
+            }
             <%
-                } else {
+                } else if (!urlfrom.isEmpty()) {
             %>
-            opener.location.href = "<carlos:encode value='<%= urlfrom %>' context="javaScriptBlock"/>" + "?year=" + year1 + "&month=" + month1 + "&day=" + day1 + "<carlos:encode value='<%= param %>' context="javaScriptBlock"/>";
+            opener.location.href = "<carlos:encode value='<%= urlfrom %>' context="javaScriptBlock"/>" + "?year=" + encodeURIComponent(year1) + "&month=" + encodeURIComponent(month1) + "&day=" + encodeURIComponent(day1) + "<carlos:encode value='<%= param %>' context="javaScriptBlock"/>";
             <%  }  %>
             self.close();
         }
@@ -139,16 +156,16 @@
             <h2>&nbsp;<%=arrayMonth[month-1]%>&nbsp;<%=year%>&nbsp;</h2>
         </td>
         <td style="text-align:right"><h2>
-            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="htmlAttribute"/>&year=<%=year%>&month=<%=month%>&param=<%=URLEncoder.encode(param, StandardCharsets.UTF_8)%>&delta=-12">
+            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="uriComponent"/>&amp;year=<%=year%>&amp;month=<%=month%>&amp;param=<carlos:encode value='<%= param %>' context="uriComponent"/>&amp;delta=-12">
                 <i class="fa-solid fa-angles-left" title="<fmt:message key="share.CalendarPopUp.msgLastYear"/>"></i>
             </a>
-            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="htmlAttribute"/>&year=<%=year%>&month=<%=month%>&param=<%=URLEncoder.encode(param, StandardCharsets.UTF_8)%>&delta=-1">
+            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="uriComponent"/>&amp;year=<%=year%>&amp;month=<%=month%>&amp;param=<carlos:encode value='<%= param %>' context="uriComponent"/>&amp;delta=-1">
                 <i class="fa-solid fa-angle-left" title="<fmt:message key="share.CalendarPopUp.msgViewLastMonth"/>"></i>
             </a>
-            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="htmlAttribute"/>&year=<%=year%>&month=<%=month%>&param=<%=URLEncoder.encode(param, StandardCharsets.UTF_8)%>&delta=1">
+            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="uriComponent"/>&amp;year=<%=year%>&amp;month=<%=month%>&amp;param=<carlos:encode value='<%= param %>' context="uriComponent"/>&amp;delta=1">
                 <i class="fa-solid fa-angle-right" title="<fmt:message key="share.CalendarPopUp.msgNextMonth"/>"></i>
             </a>
-            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="htmlAttribute"/>&year=<%=year%>&month=<%=month%>&param=<%=URLEncoder.encode(param, StandardCharsets.UTF_8)%>&delta=12">
+            <a href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="uriComponent"/>&amp;year=<%=year%>&amp;month=<%=month%>&amp;param=<carlos:encode value='<%= param %>' context="uriComponent"/>&amp;delta=12">
                 <i class="fa-solid fa-angles-right" title="<fmt:message key="share.CalendarPopUp.msgNextYear"/>"></i>
             </a>&nbsp;</h2>
         </td>
@@ -161,7 +178,7 @@
             <%
                 for (int i = 0; i < 12; i++) {
             %> <a
-                href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="htmlAttribute"/>&year=<%=year%>&month=<%=i+1%>&param=<%=URLEncoder.encode(param, StandardCharsets.UTF_8)%>"
+                href="<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<carlos:encode value='<%= urlfrom %>' context="uriComponent"/>&amp;year=<%=year%>&amp;month=<%=i+1%>&amp;param=<carlos:encode value='<%= param %>' context="uriComponent"/>"
                 <%=(i+1)==month?"style=\"color:red\"":""%>><span style="font-size:smaller"><%=arrayMonth[i]%></span>
         </a>
             <% } %>

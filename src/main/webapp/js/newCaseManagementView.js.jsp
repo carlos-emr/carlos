@@ -45,8 +45,12 @@
     <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:message key="encounter.sessionEndedNotSaved.msg" var="sessionEndedNotSavedText"/>
+<fmt:message key="encounter.facilitySelectionPendingNotSaved.msg" var="facilitySelectionPendingNotSavedText"/>
 <fmt:message var="noteSavingLabel" key="web.record.details.saving"/>
+<fmt:message var="noteChangedDuringSignLabel" key="oscarEncounter.signSave.noteChangedDuringCheck"/>
 <fmt:message var="noteEditorLabel" key="encounter.noteBrowser.encounterNote"/>
+<fmt:message var="noteLoadErrorLabel" key="tickler.ticklerMain.errorNoteLoadFailed"/>
 <fmt:message var="invalidObservationDateLabel" key="encounter.observationDateInvalid.msg"/>
 <fmt:message var="draftSavingLabel" key="encounter.draftSaving.msg"/>
 <fmt:message var="draftSaveFailedLabel" key="encounter.draftSaveFailed.msg"/>
@@ -54,6 +58,8 @@
     var invalidObservationDateError = "${carlos:forJavaScriptBlock(invalidObservationDateLabel)}";
 
     var noteEditorLabel = "${carlos:forJavaScriptBlock(noteEditorLabel)}";
+    var noteLoadError = "${carlos:forJavaScriptBlock(noteLoadErrorLabel)}";
+    var noteEditRequest = 0;
 
     var ctx;        //url context
     var providerNo;
@@ -197,8 +203,6 @@
     function measurementLoaded(name) {
         registerMeasurementWindow(openWindows[name]);
     }
-
-    var okToClose = false;
 
     function onClosing() {
         for (var idx = 0; idx < measurementWindows.length; ++idx) {
@@ -985,44 +989,70 @@
             if (element) element.textContent = div + " Error: " + request.status;
             updateNavbarLoadState(state);
         }
-        try {
-            var xhr = CarlosAjax.request(url, {
-                method: 'post', postBody: params, evalScripts: true,
-                onSuccess: function (request) {
-                    if (!current()) return;
-                    try {
-                        // Preferences may have intentionally removed the module.
-                        var element = $(div);
-                        if (element) element.update(request.responseText);
-                        module.status = "loaded";
-                        updateNavbarLoadState(state);
-                    } catch (error) {
-                        failed(request);
-                        throw error;
+        // Every encounter/display* navbar action renders a read-only fragment, even though it uses POST.
+        var displayPrefix = ctx + "/encounter/";
+        var path = typeof url === "string" ? url.split(/[?#]/)[0] : "";
+        var canRetry = path.indexOf(displayPrefix) === 0
+            && /^display(?:Prevention|Tickler|Messages|Documents|Labs|HRM|Measurements|Consultation|Econsultation|Forms|EForms|Disease|Allergy|Rx|Issues|ResolvedIssues|DecisionSupportAlerts|Episodes|Pregnancies|Contacts)$/
+                .test(path.slice(displayPrefix.length));
+        var retryTimeoutMs = 15000;
+
+        function send(retry) {
+            try {
+                var xhr = CarlosAjax.request(url, {
+                    method: 'post', postBody: params, evalScripts: true,
+                    onSuccess: function (request) {
+                        if (!current()) return;
+                        try {
+                            // Preferences may have intentionally removed the module.
+                            var element = $(div);
+                            if (element) element.update(request.responseText);
+                            module.status = "loaded";
+                            module.recovered = retry;
+                            updateNavbarLoadState(state);
+                        } catch (error) {
+                            failed(request);
+                            throw error;
+                        }
+                    },
+                    onComplete: function (request) {
+                        if (!current() || module.status !== "loading") return;
+                        if (request.networkError && canRetry && !retry) {
+                            // Let the browser retire the failed connection before trying again.
+                            setTimeout(function () {
+                                if (current() && module.status === "loading") send(true);
+                            }, 0);
+                        } else {
+                            failed(request);
+                        }
                     }
-                },
-                onFailure: failed,
-                onComplete: function (request) {
-                    // Keep failures/aborted callback paths from leaving a busy column.
-                    if (current() && module.status === "loading") failed(request);
+                });
+                if (xhr) {
+                    // Bound the replacement attempt so a stalled retry surfaces an error instead of
+                    // leaving module.status === "loading" and its column busy indefinitely.
+                    if (retry) xhr.timeout = retryTimeoutMs;
+                    if (typeof xhr.addEventListener === "function") {
+                        xhr.addEventListener("abort", function () {
+                            if (module.status === "loading") failed({status: 0});
+                        });
+                        xhr.addEventListener("timeout", function () {
+                            if (module.status === "loading") failed({status: 0});
+                        });
+                    }
                 }
-            });
-            if (xhr && typeof xhr.addEventListener === "function") {
-                xhr.addEventListener("abort", function () { failed({status: 0}); });
-                xhr.addEventListener("timeout", function () { failed({status: 0}); });
+                return xhr;
+            } catch (error) {
+                failed({status: 0});
+                // Continue scheduling the remaining modules after a synchronous send failure.
+                console.error("Navbar request failed:", error);
             }
-            return xhr;
-        } catch (error) {
-            failed({status: 0});
-            // Continue scheduling the remaining modules after a synchronous send failure.
-            console.error("Navbar request failed:", error);
         }
+
+        return send(false);
     }
 
     function navBarLoader() {
 
-        this.maxRightNumLines = Math.floor($("rightNavBar").getHeight() / 14);
-        this.maxLeftNumLines = Math.floor($("leftNavBar").getHeight() / 14);
         this.arrLeftDivs = new Array();
         this.arrRightDivs = new Array();
         this.rightTotal = 0;
@@ -1135,21 +1165,12 @@
                 arrDivs = this.arrRightDivs;
             }
 
-            if (reported == numDivs) {
-
-                /*
-                 * do we have more lines than permitted?
-                 * if so we need to reduce display
-                 */
-                var overflow = this.leftTotal - this.maxLeftNumLines;
-                if (navBar == "leftNavBar" && overflow > 0)
-                    this.adjust(this.arrLeftDivs, this.leftTotal, overflow);
-
-                overflow = this.rightTotal - this.maxRightNumLines;
-                if (navBar == "rightNavBar" && overflow > 0)
-                    this.adjust(this.arrRightDivs, this.rightTotal, overflow);
-
-            } //end if
+            if (arrDivs && reported == numDivs) {
+                // The provider's saved window size can take effect while modules load.
+                var total = navBar == "leftNavBar" ? this.leftTotal : this.rightTotal;
+                var overflow = total - Math.floor($(navBar).getHeight() / 14);
+                if (overflow > 0) this.adjust(arrDivs, total, overflow);
+            }
         };
 
         this.adjust = function (divs, total, overflow) {
@@ -1501,30 +1522,85 @@ function updateCPPNote() {
 
     function loadDiv(div, url, limit, complete) {
         var refreshed = false;
+        var completed = false;
+        var navKey = typeof div === 'string' ? div : (div && div.id);
+        var navState = typeof window !== 'undefined' ? window.carlosNavbarLoadState : null;
+        var navModule = null;
+        // Share navbar module ownership with requestNavbarColumn so a newer loadDiv
+        // refresh (such as onIssueUpdate) supersedes queued or in-flight navbar retries.
+        if (navKey && navState && navState.modules && Object.prototype.hasOwnProperty.call(navState.modules, navKey)) {
+            navModule = {column: navState.modules[navKey].column, status: 'loading'};
+            navState.modules[navKey] = navModule;
+            if (typeof updateNavbarLoadState === 'function') updateNavbarLoadState(navState);
+        }
+        function navCurrent() {
+            return !navModule || (typeof window !== 'undefined'
+                && window.carlosNavbarLoadState === navState
+                && navState.modules[navKey] === navModule);
+        }
+        function settleNav(status) {
+            if (!navModule || !navCurrent()) return;
+            navModule.status = status;
+            if (typeof updateNavbarLoadState === 'function') updateNavbarLoadState(navState);
+        }
+        function finish(ok) {
+            if (completed) return;
+            completed = true;
+            if (complete) complete(ok);
+        }
 
-        CarlosAjax.request(
-            url,
-            {
-                method: 'post',
-                // ChartNotes.jsp's standalone route loads this script without the chart layout's
-                // appointmentNo global; an undeclared name must mean "no appointment", not a ReferenceError.
-                postBody: 'demographicNo=' + encodeURIComponent(demographicNo)
-                    + '&appointmentNo=' + encodeURIComponent(typeof appointmentNo === 'undefined' || appointmentNo == null ? '0' : appointmentNo)
-                    + (chartContext ? '&chartContext=' + encodeURIComponent(chartContext) : ''),
-                evalScripts: true,
-                onSuccess: function (request) {
-                    $(div).update(request.responseText);
-                    if (typeof notifyDivLoaded === 'function') notifyDivLoaded($(div).id);
-                    refreshed = true;
-                },
-                onFailure: function (request) {
-                    showChartLoadError(div, request.status);
-                },
-                onComplete: function (request) {
-                    if (complete) complete(refreshed && request.status >= 200 && request.status < 300);
+        var xhr;
+        try {
+            xhr = CarlosAjax.request(
+                url,
+                {
+                    method: 'post',
+                    // ChartNotes.jsp's standalone route loads this script without the chart layout's
+                    // appointmentNo global; an undeclared name must mean "no appointment", not a ReferenceError.
+                    postBody: 'demographicNo=' + encodeURIComponent(demographicNo)
+                        + '&appointmentNo=' + encodeURIComponent(typeof appointmentNo === 'undefined' || appointmentNo == null ? '0' : appointmentNo)
+                        + (chartContext ? '&chartContext=' + encodeURIComponent(chartContext) : ''),
+                    evalScripts: true,
+                    onSuccess: function (request) {
+                        if (!navCurrent()) return;
+                        try {
+                            $(div).update(request.responseText);
+                            if (typeof notifyDivLoaded === 'function') notifyDivLoaded($(div).id);
+                            refreshed = true;
+                            settleNav('loaded');
+                        } catch (error) {
+                            settleNav('error');
+                            throw error;
+                        }
+                    },
+                    onFailure: function (request) {
+                        if (!navCurrent()) return;
+                        showChartLoadError(div, request.status);
+                        settleNav('error');
+                    },
+                    onComplete: function (request) {
+                        if (navModule && navCurrent() && navModule.status === 'loading') {
+                            settleNav('error');
+                        }
+                        finish(!navCurrent() || (refreshed && request.status >= 200 && request.status < 300));
+                    }
                 }
-            }
-        );
+            );
+        } catch (error) {
+            settleNav('error');
+            finish(false);
+            throw error;
+        }
+        if ((navModule || complete) && xhr && typeof xhr.addEventListener === 'function') {
+            xhr.addEventListener('abort', function () {
+                if (navModule && navModule.status === 'loading') settleNav('error');
+                finish(!navCurrent());
+            });
+            xhr.addEventListener('timeout', function () {
+                if (navModule && navModule.status === 'loading') settleNav('error');
+                finish(!navCurrent());
+            });
+        }
         return false;
 
     }
@@ -1738,25 +1814,50 @@ function updateCPPNote() {
 
     }
 
-    function pasteToEncounterNote(txt) {
-        let caseNoteElement = document.getElementById(caseNote);
-        if (caseNoteElement) {
-            caseNoteElement.value += "\n" + txt;
-            try {
-                adjustCaseNote();
-                setCaretPosition(caseNoteElement, caseNoteElement.value.length);
-            } catch (error) {
-                // Text is already inserted. Layout/focus failure is not a failed paste.
-                console.error('Encounter text inserted; could not update layout');
-            }
-            return true;
-        } else {
-            console.error('Element with ID caseNote element not found.');
-            return false;
+    // Text a template or a measurement window adds to the note while Sign & Save waits for the
+    // sign-in check. It is held back so the submission signs only what the user saw when they
+    // chose Sign & Save; it is put into the note once that save is refused, or before the user is
+    // asked to look again (see the Sign & Save preflight below).
+    var noteSignPreflightPending = false;
+    var heldNoteInsertions = [];
+    function holdNoteInsertion(apply, sourceWindow) {
+        if (!noteSignPreflightPending) return false;
+        // A calculator stays open during preflight. Keep its latest explicit Paste at its
+        // original position alongside other calculators and template insertions.
+        var pending = sourceWindow && heldNoteInsertions.find(function (entry) { return entry.sourceWindow === sourceWindow; });
+        if (pending) pending.insert = apply;
+        else heldNoteInsertions.push({insert: apply, sourceWindow: sourceWindow});
+        return true;
+    }
+    function releaseHeldNoteInsertions() {
+        noteSignPreflightPending = false;
+        var held = heldNoteInsertions;
+        heldNoteInsertions = [];
+        held.forEach(function (entry) { entry.insert(); });
+        return held.length;
+    }
+
+    function pasteToEncounterNote(txt, expectedEditor, onInserted, sourceWindow) {
+        var caseNoteElement = document.getElementById(caseNote);
+        if (!caseNoteElement || (expectedEditor && expectedEditor !== caseNoteElement) || caseNoteElement.readOnly) return false;
+        if (holdNoteInsertion(function () {
+            pasteToEncounterNote(txt, caseNoteElement, onInserted, sourceWindow);
+        }, sourceWindow)) return true;
+        if (caseNoteElement.disabled) return false;
+        caseNoteElement.value += "\n" + txt;
+        try {
+            adjustCaseNote();
+            setCaretPosition(caseNoteElement, caseNoteElement.value.length);
+        } catch (error) {
+            // Text is already inserted. Layout/focus failure is not a failed paste.
+            console.error('Encounter text inserted; could not update layout');
         }
+        if (onInserted) onInserted(caseNoteElement);
+        return true;
     }
 
     function writeToEncounterNote(request) {
+        if (holdNoteInsertion(function () { writeToEncounterNote(request); })) return;
 
         //$("templatejs").update(request.responseText);
         var text = request.responseText;
@@ -2266,29 +2367,35 @@ function updateCPPNote() {
 
     }
 
-    function fetchNote(nId) {
-        var url = chartActionUrl("/CaseManagementView");
-        var fullId = "full" + nId;
-        var params = "method=viewNote&raw=true&noteId=" + nId + "&demographicNo=" + encodeURIComponent(demographicNo);
-        var noteTxtArea = "caseNote_note" + nId;
+    function fetchNote(nId, target, openEditor) {
+        const attempt = ++noteEditRequest;
+        const patient = String(demographicNo);
+        const previousEditor = $(caseNote);
+        const current = () => attempt === noteEditRequest && target.isConnected
+            && String(demographicNo) === patient && $(caseNote) === previousEditor;
+        const failed = () => { if (current()) alert(noteLoadError); };
 
-        CarlosAjax.request(
-            url,
-            {
-                method: 'post',
-                postBody: params,
-                evalScripts: true,
-                onSuccess: function (response) {
-                    $(noteTxtArea).update(response.responseText);
-                    adjustCaseNote();
-                    $(noteTxtArea).focus();
-                    setCaretPosition($(noteTxtArea), $(noteTxtArea).value.length);
-                    origCaseNote = $F(noteTxtArea);
-                    $(fullId).value = "true";
+        CarlosAjax.request(chartActionUrl("/CaseManagementView"), {
+            method: 'post',
+            postBody: "method=viewNote&raw=true&format=json&noteId=" + encodeURIComponent(nId)
+                + "&demographicNo=" + encodeURIComponent(patient),
+            onFailure: failed,
+            onSuccess: function (response) {
+                if (!current()) return;
+                let note;
+                try {
+                    note = JSON.parse(response.responseText);
+                } catch (error) {
+                    failed();
+                    return;
                 }
+                if (!note || note.noteId !== nId || note.patient !== patient || typeof note.text !== 'string') {
+                    failed();
+                    return;
+                }
+                openEditor(note.text);
             }
-        );
-
+        });
     }
 
     function toggleFullViewForAll() {
@@ -2365,6 +2472,7 @@ function updateCPPNote() {
         const noteId = "n" + id;
         const noteTxtId = "txt" + id;
         const quitImgId = "quitImg" + id;
+        $("full" + id).value = "false";
         const line = $(noteTxtId).innerHTML.substr(0, 50).replace(/<br>/g, " ");
         $(noteTxtId).update(line);
         document.getElementById(quitImgId)?.remove();
@@ -2468,15 +2576,18 @@ function updateCPPNote() {
         return input;
     }
 
-    function editNote(e) {
+    function editNote(e, storedText) {
         Event.stop(e);
-        // Defer the entire switch, including locks and editor teardown, until issue fields settle.
         if (deferNoteSaveUntilIssues(function () { editNote(e); })) return false;
 
         var el = Event.element(e);
-        var payload;
-        var regEx = /\d+/;
-        var nId = regEx.exec(el.id);
+        var nId = /\d+/.exec(el.id)[0];
+        if (nId.charAt(0) !== "0" && typeof storedText !== "string") {
+            // Keep the current editor and its autosave intact until this note has been read.
+            fetchNote(nId, el, function (text) { editNote(e, text); });
+            return false;
+        }
+        ++noteEditRequest;
         var txt = "n" + nId;
         var xpandId = "xpImg" + nId;
 
@@ -2545,19 +2656,8 @@ function updateCPPNote() {
         }
 
         //place text in textarea for editing
-        var isFull = "full" + nId;
         var txtId = "txt" + nId;
-
-        if ($F(isFull) == "true") {
-            // Take the TEXT of the rendered note, not its innerHTML: the view HTML-escapes
-            // the note (escapeNoteText), and innerHTML would hand the entities back as
-            // literal "&amp;" / "&lt;" to be resaved corrupted. <br> elements become
-            // newlines first so line breaks survive the round trip.
-            payload = renderedNoteText($(txtId));
-            payload = payload.replace(/^\s+|\s+$/g, "");
-            payload += "\n";
-        } else
-            payload = "";
+        var payload = typeof storedText === "string" ? storedText : renderedNoteText($(txtId));
 
         Element.remove(txtId);
         caseNote = "caseNote_note" + nId;
@@ -2576,17 +2676,11 @@ function updateCPPNote() {
                     ctx + "/encounter/graphics/" + (selectedForPrint ? "printerGreen.png" : "printer.png"));
         }
 
-        if ($F(isFull) == "true") {
-            //position cursor at end of text
-            adjustCaseNote();
-            setCaretPosition($(caseNote), $(caseNote).value.length);
-            $(caseNote).focus();
-            origCaseNote = $F(caseNote);
-
-        } else {
-            fetchNote(nId);
-            Element.stopObserving(txt, 'click', fullView);
-        }
+        adjustCaseNote();
+        setCaretPosition(input, input.value.length);
+        input.focus();
+        origCaseNote = input.value;
+        Element.stopObserving(txt, 'click', fullView);
 
     jQuery('#' + caseNote).on('keyup', monitorCaseNote);
     jQuery('#' + caseNote).on('paste', function(e) {
@@ -3009,7 +3103,7 @@ function updateCPPNote() {
 
         updatedNoteId = -1;
         clearAutoSaveTimer();
-        var restoreControls = beginNoteSwitchSave();
+        var restoreControls = beginNoteSwitchSave(true);
         var saveConfirmed = false;
         CarlosAjax.request(
             url,
@@ -3137,7 +3231,7 @@ function updateCPPNote() {
 
         var url = chartActionUrl("/CaseManagementEntry");
 
-        var restoreControls = beginNoteSwitchSave();
+        var restoreControls = beginNoteSwitchSave(true);
         var noteLockConflict = false;
 
         CarlosAjax.request(
@@ -3182,11 +3276,12 @@ function updateCPPNote() {
         );
         return false;
     }
-    function savePage(method, chain, signIntent) {
+    function savePage(method, chain, click) {
         // Keep Sign, Verify and Bill with this particular click. Validation can reject
         // it, or a plain Save can replace it while the note's issues are refreshing.
         var form = document.forms["caseManagementEntryForm"];
-        if (!signIntent) signIntent = noteSignIntent(form);
+        var editor = document.getElementById(caseNote);
+        if (!click && editor) click = {editor: editor, text: editor.value, intent: noteSignIntent(form)};
         resetNoteSignIntent(form);
         if (lostNoteLock) {
             alert(noteLockLostError);
@@ -3194,16 +3289,11 @@ function updateCPPNote() {
         }
         // Opening/editing a note refreshes its issue fields asynchronously. Save only
         // after both fragments finish, so the form and its issue selection stay intact.
-        if (deferNoteSaveUntilIssues(function () { savePage(method, chain, signIntent); })) return false;
-
-        var noteStr;
-        noteStr = $F(caseNote);
-        /*
-    if( noteStr.replace(/^\s+|\s+$/g,"").length == 0 ) {
-        alert("Please enter a note before saving");
-        return false;
-    }
-    */
+        if (!click || click.editor !== editor || click.text !== editor.value) {
+            alert(noteChangedDuringSignMessage);
+            return false;
+        }
+        if (deferNoteSaveUntilIssues(function () { savePage(method, chain, click); })) return false;
 
         if ($("observationDate") != undefined && $("observationDate").value.length > 0 && !validDate()) {
             alert(pastObservationDateError);
@@ -3252,20 +3342,31 @@ function updateCPPNote() {
         // (the saving status shows, and Save, Sign and Bill wait), so the submission carries
         // the note as it was when Sign & Save was chosen and no other save starts meanwhile.
         clearAutoSaveTimer();
-        var restoreControls = beginNoteSwitchSave();
+        var restoreControls = beginNoteSwitchSave(true);
+        noteSignPreflightPending = true;
         whenStillSignedIn(function () {
             // A disabled control is left out of a form submission: restore them first. A key
             // press during the check (Ctrl+B) may have changed Sign, Verify or Bill; submit the
             // choices made when Sign & Save was chosen.
             restoreControls();
-            applyNoteSignIntent(form, signIntent);
+            if (releaseHeldNoteInsertions() > 0 || document.getElementById(caseNote) !== click.editor || click.editor.value !== click.text) {
+                // Text arrived during the check and is in the note now. The user has not seen
+                // it, so nothing is signed: they review the note and choose Sign & Save again.
+                resetNoteSignIntent(form);
+                setTimer();
+                alert(noteChangedDuringSignMessage);
+                return;
+            }
+            applyNoteSignIntent(form, click.intent);
             submitNotePage(method, chain);
-        }, function () {
+        }, function (reason) {
             restoreControls();
+            releaseHeldNoteInsertions();
             // A later plain Save must not sign, verify or bill the note.
             resetNoteSignIntent(form);
             setTimer();
-            alertSessionEndedNotSaved();
+            if (reason === FACILITY_SELECTION_PENDING) alertFacilitySelectionPendingNotSaved();
+            else alertSessionEndedNotSaved();
         });
         return false;
     }
@@ -3316,9 +3417,16 @@ function updateCPPNote() {
         origCaseNote = $F(caseNote);
         caseMgtEntryfrm.submit();
 
+        // A note add-on runs only if its page registered it here by name. The attribute used to be
+        // eval()'d, which let any markup reaching the note page name code to run; nothing in CARLOS
+        // renders span[note_addon], so add-ons must register in CARLOS_NOTE_ADDON_HANDLERS.
+        var noteAddonHandlers = window.CARLOS_NOTE_ADDON_HANDLERS || {};
         jQuery("span[note_addon]").each(function (i) {
             var func = jQuery(this).attr('note_addon');
-            eval(func + "()");
+            if (func && Object.prototype.hasOwnProperty.call(noteAddonHandlers, func)
+                    && typeof noteAddonHandlers[func] === 'function') {
+                noteAddonHandlers[func]();
+            }
         });
 
 
@@ -3351,6 +3459,11 @@ function updateCPPNote() {
     var closeWithoutSaveMsg;
     function closeEnc(e) {
         Event.stop(e);
+        // An unconfirmed save or incoming clinical text must settle before Close discards the editor.
+        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length) {
+            alert(noteSavingMessage);
+            return false;
+        }
         var editor = $(caseNote);
         var observationDate = $("observationDate");
         // Losing write authority never makes unsaved note changes safe to discard.
@@ -3525,8 +3638,11 @@ function updateCPPNote() {
     var pendingIssueDeletes = new Set();
     var queuedNoteSave = null;
     var noteSwitchSavePending = false;
+    var noteSaveAwaitingConfirmation = false;
     var noteSavingMessage = "${carlos:forJavaScriptBlock(noteSavingLabel)}";
-    var sessionEndedNotSavedError;
+    var noteChangedDuringSignMessage = "${carlos:forJavaScriptBlock(noteChangedDuringSignLabel)}";
+    var sessionEndedNotSavedError = "${carlos:forJavaScriptBlock(sessionEndedNotSavedText)}";
+    var facilitySelectionPendingNotSavedError = "${carlos:forJavaScriptBlock(facilitySelectionPendingNotSavedText)}";
 
     // A save counts only when the save action itself answered (#5868). Once the sign-in
     // has ended (the inactivity limit, or a facility still to be chosen), the login filter
@@ -3549,26 +3665,38 @@ function updateCPPNote() {
         alert(sessionEndedNotSavedError || savingNoteError);
     }
 
+    // The sign-in is live but still has to choose a facility: say that, not that it expired.
+    function alertFacilitySelectionPendingNotSaved() {
+        alert(facilitySelectionPendingNotSavedError || sessionEndedNotSavedError || savingNoteError);
+    }
+
     // Sign and Save leaves the chart with a full form submission, so a sign-in page in
     // its place would discard the note before any script could notice. Ask the session
-    // heartbeat first without following a redirect: a redirect, a 401/403 or
-    // {"valid":false} means the sign-in has ended (the inactivity limit), and the note
-    // stays on screen. Any other outcome, including no answer within the time limit,
-    // submits as before, so an unreachable heartbeat never blocks a save. autoRefresh
+    // heartbeat first without following a redirect: a redirect, a 401/403,
+    // {"valid":false} (the inactivity limit ended the sign-in) or
+    // {"facilitySelectionPending":true} (a sign-in still choosing its facility) means the
+    // submission would not be saved, and the note stays on screen. Any other outcome,
+    // including no answer within the time limit, submits as before, so an unreachable
+    // heartbeat never blocks a save. autoRefresh
     // keeps this check from counting as activity; the submission itself does. If the
     // limit passes in the moment between this answer and the submission, the submission
     // is redirected as before and only the autosave draft keeps the text.
     var SIGN_IN_CHECK_TIMEOUT_MS = 8000;
+    var FACILITY_SELECTION_PENDING = "facilitySelectionPending";
     function whenStillSignedIn(proceed, refuse) {
         var settled = false;
         var timer = null;
         // Exactly one of proceed or refuse runs, whichever way the check ends; both
         // release the held controls and autosave.
+        // signedIn is true to submit; otherwise refuse is told why ("facilitySelectionPending"
+        // for a live sign-in still choosing a facility, "signedOut" for anything else), so the
+        // message does not tell a signed-in user that their session has expired.
         function settle(signedIn) {
             if (settled) return;
             settled = true;
             if (timer) clearTimeout(timer);
-            if (signedIn) proceed(); else refuse();
+            if (signedIn === true) proceed();
+            else refuse(signedIn === FACILITY_SELECTION_PENDING ? FACILITY_SELECTION_PENDING : "signedOut");
         }
         if (typeof fetch !== "function") {
             settle(true);
@@ -3593,7 +3721,11 @@ function updateCPPNote() {
                 if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) return false;
                 if (!response.ok) return true;
                 return response.json().then(function (state) {
-                    return !(state && state.valid === false);
+                    if (state && state.valid === false) return false;
+                    // A signed-in session still choosing a facility is redirected on every
+                    // route but this one, so the submission would be lost as well.
+                    if (state && state.facilitySelectionPending === true) return FACILITY_SELECTION_PENDING;
+                    return true;
                 }, function () {
                     return true;
                 });
@@ -3606,11 +3738,12 @@ function updateCPPNote() {
             .then(settle);
     }
 
-    function beginNoteSwitchSave() {
+    function beginNoteSwitchSave(protectNoteOnClose) {
         noteSwitchSavePending = true;
         var form = document.forms["caseManagementEntryForm"];
         // The first chart load runs before the note form has been rendered.
         if (!form) return function () { noteSwitchSavePending = false; };
+        noteSaveAwaitingConfirmation = Boolean(protectNoteOnClose);
         // The toolbar's Save, Sign & Save, Sign, Bill and Attach are <input type="image">,
         // which form.elements leaves out: hold them too.
         var images = form.querySelectorAll ? Array.from(form.querySelectorAll('input[type="image"]')) : [];
@@ -3625,6 +3758,7 @@ function updateCPPNote() {
         form.setAttribute("aria-busy", "true");
         return function () {
             noteSwitchSavePending = false;
+            noteSaveAwaitingConfirmation = false;
             controls.forEach(function (entry) { entry.control.disabled = entry.disabled; });
             if (status) status.textContent = previousStatus;
             form.removeAttribute("aria-busy");
@@ -3888,6 +4022,79 @@ function updateCPPNote() {
         return false;
     }
 
+    /*
+     * Calculators drop-down beside Filter (ChartNotes.jsp). The notes panel is re-rendered by
+     * script, so the menu is looked up on every call rather than cached, and the document-level
+     * listeners below are registered once from here instead of in the panel's markup.
+     */
+    function setChartCalculatorsOpen(open) {
+        var menu = document.getElementById('chartCalculatorsMenu');
+        var toggle = document.getElementById('chartCalculatorsToggle');
+        if (!menu || !toggle) return;
+        if (open) bindChartCalculatorsListeners();
+        menu.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+        if (open) {
+            var first = menu.querySelector('[role="menuitem"]');
+            if (first) first.focus();
+        }
+    }
+
+    function toggleChartCalculators() {
+        var menu = document.getElementById('chartCalculatorsMenu');
+        if (menu) setChartCalculatorsOpen(menu.hidden);
+        return false;
+    }
+
+    // CARLOS's own calculators are opened from the chart window itself, so "paste to note" finds
+    // this chart through window.opener. An outside site has nothing to paste and gets no handle
+    // on the chart, with which its page could navigate the chart away. The application's
+    // Cross-Origin-Opener-Policy already cuts that link, but browsers honour that header only on
+    // HTTPS, so the popup is also opened with noopener (window.open then returns null).
+    function openChartCalculator(height, width, url, windowName, external) {
+        setChartCalculatorsOpen(false);
+        var features = 'height=' + height + ',width=' + width
+            + ',status=yes,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=100,left=100';
+        if (external) features += ',noopener,noreferrer';
+        var popup = window.open(url, windowName, features);
+        if (popup) popup.focus();
+        return false;
+    }
+
+    // Registered the first time the menu opens, not while this script loads: the chart script
+    // touches no DOM at load, and the checks that evaluate it without a document rely on that.
+    var chartCalculatorsListenersBound = false;
+
+    function bindChartCalculatorsListeners() {
+        if (chartCalculatorsListenersBound) return;
+        chartCalculatorsListenersBound = true;
+
+        document.addEventListener('click', function (event) {
+            var menu = document.getElementById('chartCalculatorsMenu');
+            if (!menu || menu.hidden) return;
+            var wrapper = menu.parentNode;
+            if (wrapper && !wrapper.contains(event.target)) setChartCalculatorsOpen(false);
+        });
+
+        document.addEventListener('keydown', function (event) {
+            var menu = document.getElementById('chartCalculatorsMenu');
+            if (!menu || menu.hidden) return;
+            var items = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'));
+            var index = items.indexOf(document.activeElement);
+            if (event.key === 'Escape') {
+                setChartCalculatorsOpen(false);
+                var toggle = document.getElementById('chartCalculatorsToggle');
+                if (toggle) toggle.focus();
+            } else if (event.key === 'ArrowDown' && items.length) {
+                event.preventDefault();
+                items[(index + 1) % items.length].focus();
+            } else if (event.key === 'ArrowUp' && items.length) {
+                event.preventDefault();
+                items[(index - 1 + items.length) % items.length].focus();
+            }
+        });
+    }
+
     function clearIssueFilter() {
         return filter(false, true);
     }
@@ -3942,6 +4149,7 @@ function updateCPPNote() {
      * @param {Event|null} e - The triggering event, or null if called programmatically
      */
     function newNote(e) {
+        ++noteEditRequest;
         if (e != null)
             Event.stop(e);
 
@@ -4147,6 +4355,59 @@ function autoSave() {
         }
     }
 
+
+    // An open editor reports about once a minute that it is still there, so that its note lock
+    // is not taken for one a closed window left behind (NoteLockLease, issue #3423). The report
+    // has its own timer: it must not stop when autosave does. It asks the session heartbeat
+    // first, which answers an ended sign-in without an error, and reports only to a live one,
+    // where a lock that is no longer this editor's is answered without an error as well. So the
+    // report never fails in the ordinary course, and it shows nothing: an editor that lost its
+    // note is told by its next save or draft save, as before. autoRefresh keeps both requests
+    // from counting as the clinician's own activity, so an untouched chart is still signed out
+    // on time.
+    var NOTE_LOCK_RENEWAL_MS = 45000;
+    var noteLockRenewedAt = Date.now();
+
+    /** The note this window is editing, as its lock names it, or null when no editor is open. */
+    function heldNoteReference() {
+        var form = document.forms["caseManagementEntryForm"];
+        if (lostNoteLock || !$(caseNote) || !form || !form.noteId) return null;
+        return form.noteId.value < 0 ? 0 : form.noteId.value;
+    }
+
+    function renewNoteLock() {
+        if (heldNoteReference() === null || typeof fetch !== "function"
+                || Date.now() - noteLockRenewedAt < NOTE_LOCK_RENEWAL_MS) return;
+        noteLockRenewedAt = Date.now();
+        var signedIn;
+        try {
+            signedIn = fetch(ctx + "/status/SessionHeartbeat?autoRefresh=true",
+                    {credentials: "same-origin", redirect: "manual", cache: "no-store"});
+        } catch (unavailable) {
+            return;
+        }
+        signedIn
+            .then(function (response) {
+                return response.ok ? response.json() : null;
+            })
+            .then(function (state) {
+                // The editor may have closed or moved to another note while the answer was awaited.
+                var noteId = heldNoteReference();
+                if (!state || state.valid !== true || state.facilitySelectionPending === true
+                        || noteId === null) return;
+                CarlosAjax.request(chartActionUrl("/CaseManagementEntry?autoRefresh=true"), {
+                    method: 'post',
+                    postBody: "method=renewNoteLock&demographicNo=" + demographicNo + "&noteId=" + noteId
+                });
+            })
+            .catch(function () {
+                // No usable answer. The next report asks again.
+            });
+    }
+
+    // Checked more often than it is due: a browser slows a hidden window's timers to about one a
+    // minute, and the report must still go out on each of those.
+    var noteLockRenewalTimer = setInterval(renewNoteLock, 15000);
 
     function backup() {
         var editor = $(caseNote);
@@ -4706,12 +4967,10 @@ function autoSave() {
         }
     }
 
-    function copyCppToCurrentNote() {
-        var currentNoteId = jQuery("input[name='noteId']").val();
-        var currentNoteText = jQuery("#caseNote_note" + currentNoteId).val();
-        currentNoteText += "\n";
-        currentNoteText += jQuery("#noteEditTxt").val();
-        jQuery("#caseNote_note" + currentNoteId).val(currentNoteText);
+    function copyCppToCurrentNote(cppText) {
+        // Read the CPP text now: the editor may be closed before a held copy is applied.
+        var copied = cppText !== undefined ? cppText : jQuery("#noteEditTxt").val();
+        return pasteToEncounterNote(copied);
     }
 
     function selectGroup(programId, demographicNo) {
@@ -4865,7 +5124,14 @@ function autoSave() {
 
     }
 
-    window.addEventListener("beforeunload", function () {
+    window.addEventListener("beforeunload", function (event) {
+        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length) {
+            event.preventDefault();
+            event.returnValue = true;
+        }
+    });
+
+    window.addEventListener("pagehide", function () {
         for (var x = 0; x < activeCCWindows.length; x++) {
             activeCCWindows[x].close();
         }

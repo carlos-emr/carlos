@@ -37,7 +37,7 @@
 
 package io.github.carlos_emr.carlos.report.data;
 
-import org.owasp.encoder.Encode;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -45,6 +45,8 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.List;
+import java.util.function.IntPredicate;
 
 public class RptResultStruct {
 
@@ -56,7 +58,72 @@ public class RptResultStruct {
     private static final String CELL_START = "<td>";
     private static final String CELL_END = "</td>";
 
-    public record StructuredResult(String html, int rowCount, boolean truncated, boolean rowLimitReached) {
+    /**
+     * One rendered result.
+     *
+     * @param html encoded table markup
+     * @param rowCount rows rendered
+     * @param truncated whether the output budget cut the table short
+     * @param rowLimitReached whether rows beyond the row limit were left out
+     * @param withheldRows rows the patient filter left out (always 0 for an unfiltered result)
+     */
+    public record StructuredResult(String html, int rowCount, boolean truncated, boolean rowLimitReached,
+            int withheldRows) {
+
+        /** An unfiltered result: no rows were withheld. */
+        public StructuredResult(String html, int rowCount, boolean truncated, boolean rowLimitReached) {
+            this(html, rowCount, truncated, rowLimitReached, 0);
+        }
+    }
+
+    /**
+     * Which rows of a result that carries a patient number column may be shown (issue #6628).
+     *
+     * <p>A row whose patient column holds a positive patient number is shown only when
+     * {@code allowedPatient} accepts that number. Every other row names no patient: the column is
+     * NULL or blank, holds CARLOS's "no patient" values 0 or a negative number (for example an
+     * appointment booked for no patient), or holds something that is not a patient number. Such a
+     * row is about no patient the caller could be locked out of, so it is shown when
+     * {@code showRowsWithoutPatient} is true; a caller with patient lockouts gets
+     * {@code false}, so their results fail closed.</p>
+     *
+     * @param patientColumn 1-based index of the patient number column
+     * @param allowedPatient accepts the positive patient numbers the caller may see
+     * @param showRowsWithoutPatient whether rows that name no patient are shown
+     */
+    record PatientRowFilter(int patientColumn, IntPredicate allowedPatient, boolean showRowsWithoutPatient) {
+
+        PatientRowFilter {
+            if (patientColumn <= 0 || allowedPatient == null) {
+                throw new IllegalArgumentException("A patient row filter needs a column and a predicate");
+            }
+        }
+
+        /**
+         * The positive patient number a row names, or {@code null} when it names none.
+         *
+         * @param raw the text of the patient column, {@code null} for SQL NULL
+         * @return the patient number, or {@code null} for NULL, blank, zero, negative or non-numeric text
+         */
+        static Integer patientNumber(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return null;
+            }
+            try {
+                int parsed = Integer.parseInt(raw.trim());
+                return parsed > 0 ? parsed : null;
+            } catch (NumberFormatException _) {
+                return null;
+            }
+        }
+
+        boolean permits(List<String> row) {
+            if (patientColumn > row.size()) {
+                return false;
+            }
+            Integer patient = patientNumber(row.get(patientColumn - 1));
+            return patient == null ? showRowsWithoutPatient : allowedPatient.test(patient);
+        }
     }
     
     public static String getStructure(ResultSet rs) throws SQLException {
@@ -97,6 +164,8 @@ public class RptResultStruct {
      */
     public static StructuredResult getStructureWithCount(ResultSet rs, int maxOutputCharacters, int maxRows)
             throws SQLException {
+        // Patient-filtered results never stream: they are buffered, the ResultSet is closed, and the
+        // patient numbers are checked in one batch (bufferRows/renderBufferedRows).
         validateLimits(maxOutputCharacters, maxRows);
         LimitedHtmlBuilder html = new LimitedHtmlBuilder(maxOutputCharacters);
         ResultSetMetaData rsmd = rs.getMetaData();
@@ -119,6 +188,161 @@ public class RptResultStruct {
         boolean rowLimitReached = !stopRendering && rowCount == maxRows && rs.next();
         html.appendClosingMarkup(TABLE_END);
         return new StructuredResult(html.toString(), rowCount, html.isTruncated(), rowLimitReached);
+    }
+
+    /**
+     * Bounded detached buffer of ResultSet headers and string cell rows used to close the
+     * ResultSet before running a single batch patient-access check.
+     */
+    record BufferedResult(List<String> headers, List<List<String>> rows, boolean extraRowsExist, boolean cellTruncated) {
+    }
+
+    /**
+     * Reads up to {@code maxRows + 1} rows from {@code rs} into a bounded memory buffer so the
+     * caller can close the ResultSet before invoking a single batch authorization check.
+     */
+    static BufferedResult bufferRows(ResultSet rs, int maxOutputCharacters, int maxRows) throws SQLException {
+        validateLimits(maxOutputCharacters, maxRows);
+        ResultSetMetaData rsmd = rs.getMetaData();
+        int columns = rsmd.getColumnCount();
+        int[] columnTypes = getColumnTypes(rsmd, columns);
+        List<String> headers = new java.util.ArrayList<>(columns);
+        for (int i = 1; i <= columns; i++) {
+            headers.add(rsmd.getColumnLabel(i));
+        }
+        List<List<String>> rows = new java.util.ArrayList<>();
+        boolean extraRowsExist = false;
+        boolean cellTruncated = false;
+        int bufferedChars = 0;
+        int maxBufferChars = Math.max(maxOutputCharacters, MAX_BUFFER_FALLBACK_CHARS);
+        rowsLoop:
+        while (rs.next()) {
+            if (rows.size() >= maxRows) {
+                extraRowsExist = true;
+                break;
+            }
+            List<String> row = new java.util.ArrayList<>(columns);
+            for (int i = 1; i <= columns; i++) {
+                String value = readCellValue(rs, i, columnTypes[i - 1], maxBufferChars - bufferedChars);
+                if (value == null) {
+                    cellTruncated = true;
+                    break rowsLoop;
+                }
+                bufferedChars += value.length();
+                row.add(value);
+            }
+            rows.add(row);
+        }
+        return new BufferedResult(headers, rows, extraRowsExist, cellTruncated);
+    }
+
+    private static final int MAX_BUFFER_FALLBACK_CHARS = 1_048_576;
+
+    private static String readCellValue(ResultSet rs, int column, int columnType, int budget) throws SQLException {
+        if (supportsCharacterStream(columnType)) {
+            try (Reader reader = rs.getCharacterStream(column)) {
+                if (reader == null) {
+                    return "";
+                }
+                StringBuilder sb = new StringBuilder();
+                char[] buf = new char[2_048];
+                while (true) {
+                    int remaining = budget - sb.length();
+                    int read = reader.read(buf, 0, remaining < buf.length ? remaining + 1 : buf.length);
+                    if (read < 0) {
+                        return sb.toString();
+                    }
+                    if (read > remaining) {
+                        return null;
+                    }
+                    sb.append(buf, 0, read);
+                }
+            } catch (IOException e) {
+                throw new SQLException("Could not render query result", e);
+            }
+        }
+        String value = rs.getString(column);
+        return value == null ? "" : (value.length() <= budget ? value : null);
+    }
+
+    /**
+     * Renders a {@link BufferedResult} into an HTML table, leaving out the rows {@code filter}
+     * does not permit and counting them.
+     *
+     * @param buffered the rows read from the closed ResultSet
+     * @param maxOutputCharacters maximum number of rendered HTML characters
+     * @param maxRows maximum number of rows to render
+     * @param filter which rows may be shown
+     * @return the table, its row count, truncation state and the number of rows withheld
+     */
+    static StructuredResult renderBufferedRows(BufferedResult buffered, int maxOutputCharacters, int maxRows,
+                                               PatientRowFilter filter) {
+        validateLimits(maxOutputCharacters, maxRows);
+        // Counted over every buffered row, not only those rendered before the output budget ran
+        // out, so the page can say how many rows the patient filter left out.
+        int withheldRows = 0;
+        for (List<String> row : buffered.rows()) {
+            if (!filter.permits(row)) {
+                withheldRows++;
+            }
+        }
+        LimitedHtmlBuilder html = new LimitedHtmlBuilder(maxOutputCharacters);
+        html.appendMarkup("<table id='results'>");
+        if (!appendBufferedHeaders(html, buffered.headers())) {
+            html.appendClosingMarkup(TABLE_END);
+            return new StructuredResult(html.toString(), 0, true, false, withheldRows);
+        }
+        int rowCount = 0;
+        boolean rowLimitReached = false;
+        String rowColor = "rowColor1";
+        for (List<String> row : buffered.rows()) {
+            if (!filter.permits(row)) {
+                continue;
+            }
+            if (rowCount >= maxRows) {
+                rowLimitReached = true;
+                break;
+            }
+            rowCount++;
+            if (!appendBufferedRow(html, row, rowColor)) {
+                break;
+            }
+            rowColor = rowColor.equals("rowColor1") ? "rowColor2" : "rowColor1";
+        }
+        if (buffered.extraRowsExist()) {
+            rowLimitReached = true;
+        }
+        html.appendClosingMarkup(TABLE_END);
+        return new StructuredResult(html.toString(), rowCount, html.isTruncated() || buffered.cellTruncated(),
+                rowLimitReached, withheldRows);
+    }
+
+    private static boolean appendBufferedHeaders(LimitedHtmlBuilder html, List<String> headers) {
+        if (!html.appendMarkup("<tr>")) {
+            return false;
+        }
+        for (String header : headers) {
+            if (!html.appendMarkup("<th class='headerColor'>")
+                    || !html.appendEncoded(header)
+                    || !html.appendMarkup("</th>")) {
+                return false;
+            }
+        }
+        return html.appendMarkup("</tr>");
+    }
+
+    private static boolean appendBufferedRow(LimitedHtmlBuilder html, List<String> row, String rowColor) {
+        if (!html.appendMarkup("<tr class='" + rowColor + "'>")) {
+            return false;
+        }
+        for (String cell : row) {
+            if (!html.appendMarkup("<td>")
+                    || !html.appendEncoded(cell)
+                    || !html.appendMarkup("</td>")) {
+                return false;
+            }
+        }
+        return html.appendMarkup("</tr>");
     }
 
     private static void validateLimits(int maxOutputCharacters, int maxRows) {
@@ -231,14 +455,14 @@ public class RptResultStruct {
         }
 
         boolean appendEncoded(String value) {
-            return appendEncodedChunk(Encode.forHtml(value == null ? "" : value));
+            return appendEncodedChunk(SafeEncode.forHtmlContent(value));
         }
 
         boolean appendEncoded(Reader value) throws IOException {
             char[] buffer = new char[READ_BUFFER_SIZE];
             int read;
             while ((read = value.read(buffer)) != -1) {
-                if (!appendEncodedChunk(Encode.forHtml(new String(buffer, 0, read)))) {
+                if (!appendEncodedChunk(SafeEncode.forHtmlContent(new String(buffer, 0, read)))) {
                     return false;
                 }
             }
@@ -327,7 +551,7 @@ CSS:
             // use i+1 or else you're going to get an exception
             //  insert headings for table
             sb.append("<th class=\"reportHeader\">");
-            sb.append(Encode.forHtml(columnNames[i]));
+            sb.append(SafeEncode.forHtmlContent(columnNames[i]));
             sb.append(HEADER_END);
         }
         sb.append("</tr></thead><tbody>");
@@ -341,7 +565,7 @@ CSS:
                 for (int j = 0; j < columns; j++) {
                     sb.append("<td>");
                     String value = rs.getString(j + 1);
-                    sb.append(Encode.forHtml(value == null ? "" : value));
+                    sb.append(SafeEncode.forHtmlContent(value));
                     sb.append(CELL_END);
 
                 }

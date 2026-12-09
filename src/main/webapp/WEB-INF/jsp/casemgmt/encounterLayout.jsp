@@ -50,7 +50,7 @@
               type="text/css">
         <link rel="stylesheet" type="text/css"
               href="${carlos:forHtmlAttribute(ctx)}/css/print.css" media="print"/>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title>Case Management</title>
         <%! String refresh = CarlosProperties.getInstance().getProperty("refresh.encounterLayout.jsp", "-1"); %>
         <%="-1".equals(refresh) ? "" : "<meta http-equiv=\"refresh\" content=\"" + refresh + ";\">"%>

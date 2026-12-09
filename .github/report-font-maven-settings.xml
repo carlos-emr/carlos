@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <profiles>
+    <profile>
+      <id>report-fonts-central</id>
+      <!-- Maven puts settings repositories first. Keep vendored artifacts first
+           and retain the Central ID used by the shared dependency cache. -->
+      <repositories>
+        <repository>
+          <id>local_repo</id>
+          <url>file://${user.dir}/local_repo</url>
+        </repository>
+        <repository>
+          <id>central</id>
+          <url>https://storage.googleapis.com/maven-central/maven2</url>
+          <releases><checksumPolicy>fail</checksumPolicy></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository>
+          <id>local_repo</id>
+          <url>file://${user.dir}/local_repo</url>
+        </pluginRepository>
+        <pluginRepository>
+          <id>central</id>
+          <url>https://storage.googleapis.com/maven-central/maven2</url>
+          <releases><checksumPolicy>fail</checksumPolicy></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+      </pluginRepositories>
+    </profile>
+  </profiles>
+  <activeProfiles>
+    <activeProfile>report-fonts-central</activeProfile>
+  </activeProfiles>
+</settings>

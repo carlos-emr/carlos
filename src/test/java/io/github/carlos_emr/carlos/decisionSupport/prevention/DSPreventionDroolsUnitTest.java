@@ -21,23 +21,40 @@
  */
 package io.github.carlos_emr.carlos.decisionSupport.prevention;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.ResourceBundle;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.kie.api.KieBase;
+import org.kie.api.runtime.KieSession;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
 import io.github.carlos_emr.carlos.drools.RuleBaseFactory;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DSCondition;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
+import io.github.carlos_emr.carlos.prevention.Prevention;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for the condition processing logic in {@link DSPreventionDrools}.
@@ -104,6 +121,95 @@ class DSPreventionDroolsUnitTest {
      */
     private String wrapForCompilation(String rule) {
         return "package test;\n" + rule;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRenderAndFirePreventionRules_forLiteralTextAndDateArguments(boolean debug) throws Exception {
+        String preventionType = "Patient's \"seasonal\" \\ vaccine";
+        String messageKey = "prevention.message.last.prevention.done";
+        String rules = """
+                <preventionSet>
+                  <recommendations for="Patient's &quot;seasonal&quot; \\ vaccine">
+                    <recommendation message="%s" reminder="%s">
+                      <condition type="todayIsInDateRange" value="2024-01-01,2025-01-01"/>
+                      <condition type="!todayIsInDateRange" value="2020-01-01,2021-01-01"/>
+                      <condition type="lastPreventionIsWithinRange" param="Flu" value="2023-01-01,2024-01-01"/>
+                      <condition type="!lastPreventionIsWithinRange" param="Flu" value="2020-01-01,2021-01-01"/>
+                    </recommendation>
+                  </recommendations>
+                </preventionSet>
+                """.formatted(messageKey, messageKey);
+        Prevention patient = spy(new Prevention());
+        when(patient.isTodayinDateRange("2024-01-01", "2025-01-01")).thenReturn(true);
+        when(patient.isTodayinDateRange("2020-01-01", "2021-01-01")).thenReturn(false);
+        when(patient.isLastPreventionWithinRange("Flu", "2023-01-01", "2024-01-01")).thenReturn(true);
+        when(patient.isLastPreventionWithinRange("Flu", "2020-01-01", "2021-01-01")).thenReturn(false);
+        when(patient.getHowManyMonthsSinceLast(preventionType)).thenReturn(3);
+
+        CarlosProperties properties = spy(CarlosProperties.getInstance());
+        doReturn(debug).when(properties).getBooleanProperty("DEBUG.PREVENTION", "yes");
+        KieBase ruleBase;
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            ruleBase = DSPreventionDrools.createRuleBase(rules.getBytes(StandardCharsets.UTF_8));
+        }
+        KieSession session = ruleBase.newKieSession();
+        try {
+            session.insert(patient);
+            assertThat(session.fireAllRules()).isEqualTo(1);
+        } finally {
+            session.dispose();
+        }
+
+        String expected = ResourceBundle.getBundle("oscarResources").getString(messageKey)
+                .replace("$PREVENTION_TYPE", preventionType).replace("$NUMMONTHS", "3");
+        assertThat(patient.getWarnings()).containsExactly(expected);
+        assertThat(patient.getReminder()).containsExactly(expected);
+        if (debug) {
+            verify(patient).log(preventionType + "-0");
+        } else {
+            verify(patient, never()).log(anyString());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2024-02-30,2025-01-01", "2024-01-01", "2025-01-01,2024-01-01"})
+    void shouldRejectInvalidDateRange_whenCompilingPreventionRules(String range) {
+        String rules = """
+                <preventionSet>
+                  <recommendations for="Flu">
+                    <recommendation>
+                      <condition type="todayIsInDateRange" value="%s"/>
+                    </recommendation>
+                  </recommendations>
+                </preventionSet>
+                """.formatted(range);
+        assertThatThrownBy(() -> DSPreventionDrools.createRuleBase(rules.getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(InvalidRuleDefinitionException.class)
+                .hasMessage("Invalid prevention date range");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "lastPreventionIsWithinRange, false", "lastPreventionIsWithinRange, true",
+            "!lastPreventionIsWithinRange, false", "!lastPreventionIsWithinRange, true"
+    })
+    void shouldRequirePreventionType_whenCheckingAPreviousPreventionRange(String type, boolean blankAttribute) {
+        String previousPrevention = blankAttribute ? " param=\"\"" : "";
+        String rules = """
+                <preventionSet>
+                  <recommendations for="Flu">
+                    <recommendation>
+                      <condition type="%s"%s value="2024-01-01,2025-01-01"/>
+                    </recommendation>
+                  </recommendations>
+                </preventionSet>
+                """.formatted(type, previousPrevention);
+
+        assertThatThrownBy(() -> DSPreventionDrools.createRuleBase(rules.getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(InvalidRuleDefinitionException.class)
+                .hasMessage("Missing prevention type");
     }
 
     /**
@@ -668,9 +774,8 @@ class DSPreventionDroolsUnitTest {
         @DisplayName("should generate isTodayinDateRange with multi-argument param")
         void shouldGenerateIsTodayInDateRange_withMultiArgumentParam() {
             // The processor assembles the param as: "2024-09-01","2025-04-30"
-            // which DSCondition.getType() wraps into: isTodayinDateRange("2024-09-01","2025-04-30")
-            String multiParam = "2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isTodayinDateRange", multiParam, "", "");
+            List<String> dates = List.of("2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isTodayinDateRange", dates, "", "");
 
             String rule = generateRule(Collections.singletonList(condition));
 
@@ -683,8 +788,8 @@ class DSPreventionDroolsUnitTest {
         @Test
         @DisplayName("should generate negated isTodayinDateRange with false comparison")
         void shouldGenerateNegatedIsTodayInDateRange_withFalseComparison() {
-            String multiParam = "2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isTodayinDateRange", multiParam, "==", "false");
+            List<String> dates = List.of("2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isTodayinDateRange", dates, "==", "false");
 
             String rule = generateRule(Collections.singletonList(condition));
 
@@ -697,8 +802,8 @@ class DSPreventionDroolsUnitTest {
         @Test
         @DisplayName("should produce compilable DRL from todayIsInDateRange condition")
         void shouldProduceCompilableDrl_fromTodayIsInDateRangeCondition() throws Exception {
-            String multiParam = "2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isTodayinDateRange", multiParam, "", "");
+            List<String> dates = List.of("2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isTodayinDateRange", dates, "", "");
 
             String rule = generateRule(Collections.singletonList(condition));
             KieBase kieBase = DroolsHelper.createKieBaseFromDrl(wrapForCompilation(rule));
@@ -732,8 +837,8 @@ class DSPreventionDroolsUnitTest {
             // The processor builds: param + '","' + startDate + '","' + endDate
             // For param="Flu" and value="2024-09-01,2025-04-30":
             // Result param string: Flu","2024-09-01","2025-04-30
-            String multiParam = "Flu\",\"2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isLastPreventionWithinRange", multiParam, "", "");
+            List<String> arguments = List.of("Flu", "2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isLastPreventionWithinRange", arguments, "", "");
 
             String rule = generateRule(Collections.singletonList(condition));
 
@@ -746,8 +851,8 @@ class DSPreventionDroolsUnitTest {
         @Test
         @DisplayName("should generate negated isLastPreventionWithinRange with false comparison")
         void shouldGenerateNegatedIsLastPreventionWithinRange_withFalseComparison() {
-            String multiParam = "Flu\",\"2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isLastPreventionWithinRange", multiParam, "==", "false");
+            List<String> arguments = List.of("Flu", "2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isLastPreventionWithinRange", arguments, "==", "false");
 
             String rule = generateRule(Collections.singletonList(condition));
 
@@ -760,8 +865,8 @@ class DSPreventionDroolsUnitTest {
         @Test
         @DisplayName("should produce compilable DRL from lastPreventionIsWithinRange condition")
         void shouldProduceCompilableDrl_fromLastPreventionIsWithinRangeCondition() throws Exception {
-            String multiParam = "Flu\",\"2024-09-01\",\"2025-04-30";
-            DSCondition condition = new DSCondition("isLastPreventionWithinRange", multiParam, "", "");
+            List<String> arguments = List.of("Flu", "2024-09-01", "2025-04-30");
+            DSCondition condition = DSCondition.withArguments("isLastPreventionWithinRange", arguments, "", "");
 
             String rule = generateRule(Collections.singletonList(condition));
             KieBase kieBase = DroolsHelper.createKieBaseFromDrl(wrapForCompilation(rule));
@@ -946,7 +1051,7 @@ class DSPreventionDroolsUnitTest {
             List<DSCondition> conditions = Arrays.asList(
                     new DSCondition("isFemale", null, "", ""),
                     new DSCondition("getAgeInYears", "", ">=", "65"),
-                    new DSCondition("isTodayinDateRange", "2024-09-01\",\"2025-04-30", "", ""),
+                    DSCondition.withArguments("isTodayinDateRange", List.of("2024-09-01", "2025-04-30"), "", ""),
                     new DSCondition("getNumberOfPreventionType", "Flu", "==", "0")
             );
 

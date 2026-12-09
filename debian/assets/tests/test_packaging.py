@@ -16,6 +16,7 @@ Run (from the repository root):
     python3 -m unittest discover -s debian/assets/tests
 """
 
+import ast
 import importlib.util
 import os
 import re
@@ -170,7 +171,9 @@ class TestTheDrugrefPin(unittest.TestCase):
     built from when no DRUGREF_SRC or DRUGREF_WAR is given. debian/rules
     reads it with sed and debian/fetch-drugref.sh checks that revision out,
     so a branch name would ship different code under one package version
-    and a short id can become ambiguous (#5006 moved it by hand)."""
+    and a short id can become ambiguous (#5006 moved it by hand). tag= names
+    the DrugRef release that commit is; test_drugref_release.py covers how
+    the build holds the two together."""
 
     PIN = ROOT / "debian" / "drugref.pin"
 
@@ -185,8 +188,17 @@ class TestTheDrugrefPin(unittest.TestCase):
 
     def test_the_ref_names_one_full_commit(self):
         fields = self._fields()
-        self.assertEqual(set(fields), {"ref"}, "debian/drugref.pin must hold exactly one ref= line")
+        self.assertIn("ref", fields, "debian/drugref.pin must hold exactly one ref= line")
+        self.assertEqual(set(fields) - {"ref", "tag"}, set(), "unknown key in debian/drugref.pin")
         self.assertRegex(fields["ref"], r"^[0-9a-f]{40}$")
+
+    def test_the_pin_names_a_drugref_release(self):
+        # Without tag= the build takes the ref as given and checks neither the
+        # release nor the WAR's stamp; drugref2026's release workflow
+        # publishes only these tag shapes.
+        fields = self._fields()
+        self.assertIn("tag", fields, "debian/drugref.pin must name the DrugRef release in tag=")
+        self.assertRegex(fields["tag"], r"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$")
 
     def test_the_build_reads_the_ref_the_way_the_pin_writes_it(self):
         rules = (ROOT / "debian" / "rules").read_text(encoding="utf-8")
@@ -335,6 +347,152 @@ class TestDebianPythonDependencyLock(unittest.TestCase):
         self.assertIn(f"--require-hashes --only-binary=:all: -r {lock.relative_to(ROOT)}", workflow)
         self.assertRegex(lock.read_text(encoding="utf-8"),
                          r"(?m)^bcrypt==[0-9.]+ \\\n    --hash=sha256:[0-9a-f]{64}$")
+
+
+class TestPostinstLintianBashismOverrides(unittest.TestCase):
+    """#6336: each possible-bashism override names text the postinst still has.
+
+    checkbashisms misreads embedded Python method calls as shell function
+    declarations. A stale override (for code since removed) or a wildcard one
+    silently widens the suppression, and lintian only runs in the package
+    workflows, so the pairing is pinned here.
+    """
+
+    OVERRIDES = ROOT / "debian" / "carlos-emr.lintian-overrides"
+    POSTINST = ROOT / "debian" / "carlos-emr.postinst"
+    TAG = "possible-bashism-in-maintainer-script"
+    NGINX_PATTERNS = (
+        "link.lstat()", "link.unlink()", "query.stdout.splitlines()",
+        "usedforsecurity=False).hexdigest()",
+    )
+
+    def bashism_overrides(self):
+        found = []
+        for number, line in enumerate(self.OVERRIDES.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith("#") or self.TAG not in line:
+                continue
+            match = re.fullmatch(self.TAG + r" '([^']*)' \[([^\]]+)\]", line.strip())
+            self.assertIsNotNone(match, f"line {number} is not '<tag> '<pattern>' [<scope>]': {line!r}")
+            found.append((number, match.group(1), match.group(2)))
+        return found
+
+    def nginx_heredoc(self):
+        text = self.POSTINST.read_text(encoding="utf-8")
+        match = re.search(r"<<'NGINX_DEFAULT_SITE'\n(.*?)\nNGINX_DEFAULT_SITE\n", text, re.S)
+        self.assertIsNotNone(match, "quoted NGINX_DEFAULT_SITE heredoc is missing from the postinst")
+        return match.group(1)
+
+    def test_each_override_matches_an_executable_python_call(self):
+        postinst = self.POSTINST.read_text(encoding="utf-8")
+        bind_ip = re.search(r'BIND_IP="\$\([^\n]*python3 -c \'\n(.*?)\n\' 2>/dev/null', postinst, re.S)
+        self.assertIsNotNone(bind_ip, "BIND_IP normalization command is missing")
+        calls = {
+            ast.get_source_segment(body, node)
+            for body in (self.nginx_heredoc(), bind_ip.group(1))
+            for node in ast.walk(ast.parse(body))
+            if isinstance(node, ast.Call)
+        }
+        for number, pattern, _scope in self.bashism_overrides():
+            with self.subTest(line=number, pattern=pattern):
+                self.assertTrue(any(call.endswith(pattern) for call in calls), pattern)
+
+    def test_overrides_are_scoped_to_the_postinst_and_never_bare_wildcards(self):
+        for number, pattern, scope in self.bashism_overrides():
+            with self.subTest(line=number, pattern=pattern):
+                self.assertEqual(scope, "postinst:*")
+                self.assertGreaterEqual(len(pattern.strip("*? ")), 8)
+                self.assertNotIn("*", pattern.replace("sys.stdin.read().strip()", ""))
+
+    def test_nginx_default_site_overrides_are_exactly_the_four_python_calls(self):
+        patterns = [pattern for _n, pattern, _s in self.bashism_overrides()]
+        heredoc = self.nginx_heredoc()
+        for pattern in self.NGINX_PATTERNS:
+            with self.subTest(pattern=pattern):
+                self.assertEqual(patterns.count(pattern), 1)
+                self.assertIn(pattern, heredoc)
+        self.assertNotIn("configuration.flush()", patterns)
+        self.assertEqual(sorted(patterns),
+                         sorted(list(self.NGINX_PATTERNS) + ["sys.stdin.read().strip()"]))
+
+
+class TestRulesShipTheConfigurationPreflight(unittest.TestCase):
+    """#6133 / #6336: debian/rules builds and installs both preflight artifacts.
+
+    The service unit runs the root wrapper before start and the JVM loads the
+    jar as an agent, so a package without either fails to start; only the
+    installed lifecycle lanes would otherwise notice a wrong rules line.
+    """
+
+    RULES = ROOT / "debian" / "rules"
+
+    def rules(self):
+        return self.RULES.read_text(encoding="utf-8")
+
+    def test_build_target_runs_the_preflight_jar_script_that_exists(self):
+        text = self.rules()
+        target = re.search(r"^override_dh_auto_build:.*?(?=^\S)", text, re.S | re.M)
+        self.assertIsNotNone(target)
+        self.assertIn("sh $(CURDIR)/debian/build-configuration-preflight.sh $(BUILDDIR)", target.group(0))
+        self.assertTrue((ROOT / "debian" / "build-configuration-preflight.sh").is_file())
+
+    def install_recipe(self):
+        target = re.search(r"^override_dh_auto_install:.*?(?=^\S|\Z)", self.rules(), re.S | re.M)
+        self.assertIsNotNone(target)
+        return "\n".join(line for line in target.group(0).splitlines()
+                         if line.startswith("\t") and not line.lstrip().startswith("#"))
+
+    def test_wrapper_is_installed_executable_from_a_source_that_exists(self):
+        self.assertIn("install -m 0755 debian/assets/bin/carlos-emr-config-preflight $(STAGE)/$(LIBDIR)/",
+                      self.install_recipe())
+        self.assertTrue((ROOT / "debian" / "assets" / "bin" / "carlos-emr-config-preflight").is_file())
+
+    def test_jar_is_installed_non_executable_under_the_shared_lib_directory(self):
+        self.assertIn(
+            "install -m 0644 $(BUILDDIR)/carlos-configuration-preflight.jar $(STAGE)/$(SHAREDIR)/lib/",
+            self.install_recipe())
+        script = (ROOT / "debian" / "build-configuration-preflight.sh").read_text(encoding="utf-8")
+        self.assertIn("carlos-configuration-preflight.jar", script)
+
+
+class TestControlDeclaresTheJvmFontLibraries(unittest.TestCase):
+    """#6485: the JVM font manager's native libraries stay explicit Depends.
+
+    libharfbuzz0b and libfreetype6 are only Recommends of openjdk-25-jre-headless,
+    so on a --no-install-recommends install they would arrive solely through the
+    renderer's libpango-1.0-0 chain. Without them libfontmanager.so cannot load
+    and every Jasper, OpenPDF and AWT font call fails.
+    """
+
+    CONTROL = ROOT / "debian" / "control"
+    LIBRARIES = ("libharfbuzz0b", "libfreetype6")
+
+    def carlos_emr_depends(self, control):
+        stanza = next(s for s in control.split("\n\n")
+                      if re.search(r"^Package: carlos-emr$", s, re.M))
+        block = re.search(r"^Depends:([^\n]*(?:\n[ \t#][^\n]*)*)", stanza, re.M)
+        self.assertIsNotNone(block)
+        relations = " ".join(line.strip() for line in block.group(1).splitlines()
+                             if not line.startswith("#"))
+        names = []
+        for relation in relations.split(","):
+            relation = relation.strip()
+            if relation and "|" not in relation:
+                names.append(relation.split()[0])
+        return names
+
+    def test_font_libraries_are_explicit_depends_of_carlos_emr(self):
+        depends = self.carlos_emr_depends(self.CONTROL.read_text(encoding="utf-8"))
+        for library in self.LIBRARIES:
+            with self.subTest(library=library):
+                self.assertIn(library, depends)
+
+    def test_wrapped_alternatives_do_not_count_as_required_dependencies(self):
+        control = """Package: carlos-emr
+Depends: libharfbuzz0b
+# This is still part of the same comma-separated dependency relation.
+ | replacement-library, libfreetype6 (>= 2)
+"""
+        self.assertEqual(self.carlos_emr_depends(control), ["libfreetype6"])
 
 
 if __name__ == "__main__":

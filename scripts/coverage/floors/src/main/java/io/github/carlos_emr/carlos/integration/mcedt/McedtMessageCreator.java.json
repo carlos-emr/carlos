@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/McedtMessageCreator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "75c4540e8f19568181f0bfb52f5634614d731b99"
+  },
+  "evidenceSha256": "9ab4241b3c115bd8bb8ffffb2ac15942e1a6733463405735e8b4d4133137ad13"
+}

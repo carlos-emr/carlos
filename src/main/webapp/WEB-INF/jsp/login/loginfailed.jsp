@@ -32,8 +32,9 @@
     Sign-in failure page for errors that are not a plain wrong username/password/PIN (those
     return to /index?login=failed): expired or locked accounts and in-action security failures.
     Uses the sign-in flow's shared frame (login-shell-head.jspf, login-brand-panel.jspf).
+    session="false": this page is reachable before sign-in and must not create a session.
 --%>
-<%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page session="false" contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>

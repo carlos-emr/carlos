@@ -1,0 +1,50 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "123fc60b1aeeb30ee5f748cf7ce232ac107003ea",
+  "baselineLane": "Focused Java 25 medication-history rendering, source restoration and clinical import tests. All 182 cases in five suites passed. The action and its nested classes were compiled independently and matched the tested classes. All three measured percentages meet or exceed the preceding requirements. The full release comparison uses 13 executions.",
+  "baselineReportSha256": "d33f816b3e0a9e29baeb72d05e8d8a429035190b776a246ff5544df8dfe63a77",
+  "baselineSourceTree": "d0240d6d20158335269457183617c6182d4b363b",
+  "baselineTestSourceTree": "c0817811aa7e7412c2e986ec27aa8c9bded7b152",
+  "comparisonSha256": "51dc84c4fd2ff75851c67c15272447a464ef81100800f8e904cc8a8b6ec5425c",
+  "exclusions": {},
+  "executionDataSha256": "a2cdb4a7adb8bc66d2c1b28301989b1ae66bb3c6aca5cfc925f43336098dc930",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "branches": 76.86567164179104,
+      "instructions": 87.53993610223642,
+      "lines": 88.95027624309392,
+      "sourceBlob": "1de8b32107d9921cc89abc2c271b3031b2e386c1"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "previousEvidenceSha256": "3d53c151eb628e62b49492870620c123a5162d55c42223895f16517cd0976239",
+      "previousSourceBlob": "830a72d5f25d2d705756a139683912574b0dbcb0",
+      "previouslyRequired": {
+        "branches": 71.09375,
+        "instructions": 83.26086956521739,
+        "lines": 86.23188405797102
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "d0240d6d20158335269457183617c6182d4b363b",
+  "verificationInputs": [
+    {
+      "name": "Medication history print, clinical normalization and source restoration",
+      "selectedProductionClassCount": 5,
+      "selectedProductionClassSetSha256": "d4a9f99eb79b5e185aab69dd265ab4417a92bc16736521d36cceb724e1e0dedd",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 182
+      },
+      "surefireReportSetSha256": "4e866a6f1d09d03115287ad6e886871bbd4c259ac8a88b05622c82ba809d11c7",
+      "surefireXmlFiles": 5
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

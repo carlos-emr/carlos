@@ -296,6 +296,8 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
             List<Prevention> results = preventionDao.findByUpdateDate(cal.getTime(), 99);
             assertThat(results).hasSize(1);
             assertThat(results.get(0).getDemographicId()).isEqualTo(DEMO_1);
+            assertThat(preventionDao.findByUpdateDateAndId(cal.getTime(), Integer.MAX_VALUE, 99))
+                    .containsExactlyElementsOf(results);
         }
 
         @Test

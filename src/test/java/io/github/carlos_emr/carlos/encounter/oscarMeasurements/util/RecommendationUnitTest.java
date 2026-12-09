@@ -363,6 +363,8 @@ class RecommendationUnitTest {
             recElement.setAttribute("strength", "recommendation");
             recElement.setAttribute("message", "Check BP");
 
+            recElement.addContent(new Element("condition").setAttribute("type", "monthrange").setAttribute("value", "-1"));
+
             // Construct with explicit rule name and measurement context
             Recommendation rec = new Recommendation(recElement, "BP_REC_1", "BP");
 
@@ -371,7 +373,7 @@ class RecommendationUnitTest {
 
             // The no-arg getRuleBaseElement() should use the stored rule name
             String drl = rec.getRuleBaseElement();
-            assertThat(drl).contains("rule \"BP_REC_1\"");
+            assertThat(drl).contains("rule \"BP_REC_1\"", "m.getLastDateRecordedInMonths(\"BP\")");
         }
     }
 }

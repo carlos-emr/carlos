@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEdit2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.47899159663865,
+    "branches": 91.37931034482759,
+    "sourceBlob": "a0b088cceb98039af4b5646e3f9ca0561df399b7"
+  },
+  "evidenceSha256": "8d78b81a9fe1e5ca3838a8f45ae762af2909ea29ba05b71eef3514f02c65adc0"
+}
