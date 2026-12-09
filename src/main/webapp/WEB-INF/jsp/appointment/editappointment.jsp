@@ -1571,7 +1571,9 @@
                 for (int i = 0; i < cheader1s.size(); i++) {
                     String payProgram = cheader1s.get(i).getPayProgram();
                     if (payProgram != null && payProgram.matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
-                        BigDecimal payment = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_PAYMENT);
+                        // The header's paid (payments less refunds) is current on OSCAR 19 invoices too,
+                        // whose correction-page payments never updated the invoice's payment row.
+                        BigDecimal payment = cheader1s.get(i).getPaid() == null ? BigDecimal.ZERO : cheader1s.get(i).getPaid();
                         BigDecimal discount = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_DISCOUNT);
                         BigDecimal credit = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_CREDIT);
                         BigDecimal total = cheader1s.get(i).getTotal();

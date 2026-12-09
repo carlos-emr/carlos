@@ -468,13 +468,77 @@ them when changing the code around them.
   `BillingCorrectionService.lineTotalForChangedUnits` prices the line as stored
   total ÷ stored units × new units, rounded half-up to cents. An amount the
   user typed is taken as given.
-- **Payment totals live in one `billing_on_ext` row per key.** The keys
-  `payment` (the header's paid amount), `refund` and `payMethod` hold running
-  totals, and the single-row lookups (`getAccountVal`, `getClaimExtItem`,
-  `setExtItem`) fail on duplicates. `BillingONPaymentDao.createPayment` writes
-  the `billing_on_payment` row (creator, payment type, payment or refund) and
-  adjusts the header's `paid`. `BillingCorrectionService.createPaymentAndMergeHeader`
-  then updates the totals with `setExtItem`. Never add ext rows for each payment.
+- **Payment totals live in the invoice-level `billing_on_ext` row of each key.** The
+  account keys (`BillingONExtDao.ACCOUNT_KEYS`: `payment`, the header's paid
+  amount, `refund`, `discount`, `credit`, `total`, `payDate`, `payMethod`) hold
+  running totals. Invoice creation (`BillingOnClaimPersister.add3rdBillExt`) links
+  its rows to the creation payment; the first later write adds an invoice-level row
+  (no `payment_id`) beside them, and later writes update it, so an invoice can hold
+  a linked and an invoice-level row of one key. `BillingONPaymentDao.createPayment`
+  writes the `billing_on_payment` row (creator, payment type, payment or refund)
+  and adjusts the header's `paid`. `BillingCorrectionService.createPaymentAndMergeHeader`
+  then updates the totals with `setExtItem`. Never add ext rows for each payment,
+  and never take the oldest row of a key, or the sum of its rows, as the invoice's
+  value.
+- **OSCAR 19 payment history is read in place.** OSCAR 19's correction page
+  recorded a payment as a zero-total `billing_on_payment` row with the amount on
+  `billing_on_ext` rows linked by `payment_id` (one set per payment), and still
+  added it to the header's `paid`; imported invoices keep that shape. So:
+  - Anything that sums an invoice's payments reads `BillingPaymentLedger`, built
+    from `find3rdPartyPaymentsByBillingNoWithExtItems`: settling, the
+    third-party-to-Ministry reversal, payment deletion, the payments list and
+    payment page, Billing History, the correction page and the payment report.
+    A zero-total row with a linked `payment` or `refund` amount counts that amount
+    when the invoice's payments, read that way, equal the header's `paid`, and no
+    zero-total row links both keys. OSCAR 19 rewrote linked amounts with running
+    totals on later saves. A correction-page save recorded a payment or a refund,
+    never both, whereas a creation payment whose `payment` and `refund` rows hold
+    running totals adds up to the header whenever the payments are twice the
+    refunds, so a row linking both is never read as amounts. When either test
+    fails the ledger lists those payments with no amount,
+    `netPaid()` falls back to the header's `paid`, and `paid()`/`refunds()` count
+    what those payments add up to, so balances stay right. Deleting such a payment
+    is then refused, since its amount is unknown; deleting another payment keeps
+    the invoice's own `refund` value less that payment's refund, never below zero
+    (`getAccountVal` refuses a negative value). The payment report
+    lists payments by date, so it cannot show those amounts; it reads every invoice
+    that needs the whole ledger in one query
+    (`find3rdPartyPaymentsByBillingNosWithExtItems`).
+  - The account-key reads (`getAccountVal`, `getClaimExtItem`) take the newest
+    invoice-level row, or the newest linked row when there is none, and never fail
+    on the repeated rows. The writes (`setExtItem`,
+    `BillingThirdPartyService.updateKeyValue`) change invoice-level rows only, adding
+    one when needed, and never rewrite a payment's linked rows. Active ext items
+    are listed with invoice-level rows last, so a map built from them shows the
+    invoice's value. Billing History's settle date
+    (`BillingOnClaimLoader.getBill`/`getBillWithSorting`) is the `payDate` row
+    `getClaimExtItem` returns.
+  - The refunds to date that a new refund is added to (the payments window, the
+    correction page's payment and the third-party-to-Ministry reversal) and that the
+    third-party invoice shows come from `BillingOnRefundTotalResolver`: the
+    invoice-level `refund` row when there is one, otherwise the ledger's `refunds()`
+    when it confirms the linked amounts (OSCAR 19 linked one `refund` row to each
+    correction-page refund, so the newest linked row is only the last refund), and
+    otherwise the newest linked row, which OSCAR 19 had rewritten with the running
+    total. Read it before recording the payment and moving the header's `paid`.
+    OSCAR 19 never linked `discount` or `credit` rows to a correction-page payment
+    (`addPaymentItems` linked `provider_no`, `payDate`, `payment`/`refund` and
+    `payMethod`), and it wrote those keys by rewriting every row with the running
+    total, so `getAccountVal` already reads them right.
+  - When the ledger cannot confirm some OSCAR 19 amounts, the payments list shows
+    those payments with no amount, takes what they add up to off the running
+    balance at the last of them, so the last row matches the page balance, and says
+    so under the list.
+  - The eForm database fields `payment_total`, `refund_total` and `balance_owing`
+    (`apconfig.xml`) take the newest invoice-level row of each key when there is
+    one, and otherwise sum the active rows, as before for OSCAR 19 invoices.
+  - A CARLOS invoice created unpaid and paid before this rule has a zero-total
+    creation payment whose linked `payment` holds the running total. The ledger
+    lists its payments with no amount and keeps the invoice totals right; deleting
+    that creation payment is refused.
+  - The third-party invoice and Edit Appointment show the header's `paid`, which
+    CARLOS keeps equal to the `payment` row and which is current on OSCAR 19
+    invoices too.
 - **A private bill saved from the review page records its typed payment.**
   The payment is recorded when `billingAction` is `SAVE`, `SAVE_ADD_ANOTHER` or
   `SAVE_PRINT`, or when the post carries a legacy submit label
