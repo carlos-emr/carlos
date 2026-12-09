@@ -176,15 +176,20 @@ public class DocumentUploadServlet extends HttpServlet {
                         File documentDir = new File(foldername);
                         String requestedName = PathValidationUtils.validatePath(submittedFilename, documentDir).getName();
 
-                        // The name is recorded only once the file is stored under it: naming a
-                        // file that was not written would import whatever older file has it.
-                        String storedName = storeWithoutOverwriting(part, requestedName, documentDir);
-                        fileheader = storedName;
+                        Path spool = spool(part);
+                        try {
+                            // The name is recorded only once the file is stored under it: naming a
+                            // file that was not written would import whatever older file has it.
+                            String storedName = storeWithoutOverwriting(spool, requestedName, documentDir);
+                            fileheader = storedName;
 
-                        if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")) {
-                            File inboxDir = new File(inboxFolder);
-                            File stored = PathValidationUtils.validateExistingPath(new File(documentDir, storedName), documentDir);
-                            storeWithoutOverwriting(stored.toPath(), storedName, inboxDir);
+                            if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")) {
+                                // Copied from the private spool, not read back from the document
+                                // directory, where the stored file could have been replaced.
+                                storeWithoutOverwriting(spool, storedName, new File(inboxFolder));
+                            }
+                        } finally {
+                            Files.deleteIfExists(spool);
                         }
                     } catch (SecurityException e) {
                         MiscUtils.getLogger().error("Invalid uploaded filename: {}", LogSafe.sanitize(submittedFilename), e);
@@ -264,20 +269,18 @@ public class DocumentUploadServlet extends HttpServlet {
     }
 
     /**
-     * Stores an uploaded part in {@code directory} without overwriting a stored file.
-     * The part is spooled to a private temporary file first, because a taken name means
-     * its bytes have to be compared and then written again under another name.
+     * Spools an uploaded part to a private temporary file, which the caller deletes. Storing
+     * reads it more than once: a taken name means its bytes are compared and then written
+     * again under another name, and the inbox copy is made from it too.
      */
-    private static String storeWithoutOverwriting(Part part, String requestedName, File directory)
-            throws IOException {
+    private static Path spool(Part part) throws IOException {
         Path spool = Files.createTempFile("carlos-moh-upload-", ".tmp");
-        try {
-            try (InputStream in = part.getInputStream()) {
-                Files.copy(in, spool, StandardCopyOption.REPLACE_EXISTING);
-            }
-            return storeWithoutOverwriting(spool, requestedName, directory);
-        } finally {
+        try (InputStream in = part.getInputStream()) {
+            Files.copy(in, spool, StandardCopyOption.REPLACE_EXISTING);
+            return spool;
+        } catch (IOException | RuntimeException e) {
             Files.deleteIfExists(spool);
+            throw e;
         }
     }
 
