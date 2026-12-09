@@ -50,6 +50,14 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
             "NTE|1||Fasting sample",
             "OBX|2|NM|K^Potassium^Potassium serum||4.1|mmol/L|3.5-5.0|N|||F|||20261001110000");
 
+    /** A delivery whose only result carries a note segment with no text. */
+    private static final String BLANK_NOTE = message("MSG3",
+            "OBR|1|PL6925|" + ACCESSION + "|CHEM^Chemistry^L^CHEM|R|20261001100000|20261001100000"
+                    + "|||||||20261001100000||99999^FAKE-ORDERING^DOC||||||20261001110000||CHEM|F",
+            "OBX|1|NM|NA^Sodium^Sodium serum||140|mmol/L|135-145|N|||F|||20261001110000",
+            "NTE|1||");
+
+    private Hl7TextInfoDao labLookup;
     private GDMLHandler handler;
 
     private static String message(String controlId, String... orderSegments) {
@@ -70,7 +78,7 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void openTheSecondDelivery() throws Exception {
-        Hl7TextInfoDao labLookup = createAndRegisterMock(Hl7TextInfoDao.class);
+        labLookup = createAndRegisterMock(Hl7TextInfoDao.class);
         when(labLookup.getMatchingLabsByAccessionNo(ACCESSION)).thenReturn(List.of(stored(1, FIRST), stored(2, SECOND)));
 
         handler = new GDMLHandler();
@@ -109,5 +117,27 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReportStatPriority_whenOnlyTheEarlierMessageIsStat() {
         assertThat(handler.getMsgPriority()).isEqualTo("S");
+    }
+
+    @Test
+    void shouldReportRoutinePriority_whenNoStoredMessageIsStat() throws Exception {
+        GDMLHandler routine = opened(SECOND);
+
+        assertThat(routine.getMsgPriority()).isEqualTo("R");
+    }
+
+    @Test
+    void shouldCountNoComments_whenTheOnlyNoteOfAResultIsBlank() throws Exception {
+        GDMLHandler blankNote = opened(BLANK_NOTE);
+
+        assertThat(blankNote.getOBXCommentCount(0, 0)).isZero();
+    }
+
+    /** A handler on an accession whose only stored message is the one given. */
+    private GDMLHandler opened(String onlyMessage) throws Exception {
+        when(labLookup.getMatchingLabsByAccessionNo(ACCESSION)).thenReturn(List.of(stored(3, onlyMessage)));
+        GDMLHandler single = new GDMLHandler();
+        single.init(onlyMessage);
+        return single;
     }
 }
