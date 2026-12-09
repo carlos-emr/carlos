@@ -339,3 +339,15 @@ test('sizesOf keeps a side column switched off, and stores nothing for one switc
   assert.deepEqual(closedOf({ rightColumn: false }), { left: false, right: true });
   assert.deepEqual(closedOf(null), { left: false, right: false });
 });
+
+test('chartSpace.jsp passes every label the layout editor uses', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.join(__dirname, '..', 'src', 'main', 'webapp');
+  const editor = fs.readFileSync(path.join(root, 'js', 'chartspace', 'chartspace-editor.js'), 'utf8');
+  const jsp = fs.readFileSync(path.join(root, 'WEB-INF', 'jsp', 'chartspace', 'chartSpace.jsp'), 'utf8');
+  const used = [...new Set(Array.from(editor.matchAll(/\bt\.(\w+)/g), (m) => m[1]))];
+  const passed = new Set(Array.from(jsp.matchAll(/^\s+(\w+): '\$\{carlos:forJavaScript\(csEdit_/gm), (m) => m[1]));
+  assert.ok(used.includes('asText') && used.includes('textRefused'));
+  assert.deepEqual(used.filter((key) => !passed.has(key)), [], 'a label the page never passes shows as nothing');
+});

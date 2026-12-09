@@ -1238,6 +1238,124 @@
       });
     }
 
+    // ---- Layout as text ---------------------------------------------------------------------
+
+    // The whole layout (columns, boxes, widgets, sizes, header) as JSON, to copy and keep or share,
+    // or to paste and use at once. Pasted text is never shown as it is: it goes to the server, which
+    // checks it as it checks any save (ChartSpaceLayoutValidator.parseSubmitted), and the page then
+    // shows what the server kept (reloading when the widgets changed). A refused or unreadable text
+    // changes nothing.
+    var textButton = doc.getElementById('cs-layout-text');
+    var texter = el('dialog', 'cs-dialog cs-texter');
+    texter.setAttribute('aria-labelledby', 'cs-texter-title');
+    body.appendChild(texter);
+
+    /** The layout as the text the dialog shows: indented, so it reads and diffs line by line. */
+    function layoutText() {
+      return JSON.stringify(page.layout(), null, 2);
+    }
+
+    function openTexter() {
+      while (texter.firstChild) {
+        texter.removeChild(texter.firstChild);
+      }
+      var heading = el('h2', 'cs-dialog-title', t.asText || '');
+      heading.id = 'cs-texter-title';
+      texter.appendChild(heading);
+      texter.appendChild(el('p', 'cs-field-help', t.asTextHelp || ''));
+      var area = el('textarea', 'form-control form-control-sm cs-layout-json');
+      area.id = 'cs-layout-json';
+      area.rows = 14;
+      area.spellcheck = false;
+      area.setAttribute('aria-labelledby', 'cs-texter-title');
+      area.value = layoutText();
+      texter.appendChild(area);
+      var status = el('p', 'cs-texter-status');
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+      texter.appendChild(status);
+
+      var actions = el('div', 'cs-dialog-actions');
+      var left = el('div', 'cs-dialog-actions-start');
+      var copy = el('button', 'btn btn-sm btn-outline-secondary', t.copy || '');
+      copy.setAttribute('type', 'button');
+      copy.addEventListener('click', function () {
+        area.focus();
+        area.select();
+        var clip = root.navigator && root.navigator.clipboard;
+        if (!clip || typeof clip.writeText !== 'function') {
+          status.textContent = t.copyFailed || '';
+          return;
+        }
+        clip.writeText(area.value).then(function () {
+          status.textContent = t.copied || '';
+        }, function () {
+          status.textContent = t.copyFailed || '';
+        });
+      });
+      left.appendChild(copy);
+      var use = el('button', 'btn btn-sm btn-outline-primary', t.useText || '');
+      use.setAttribute('type', 'button');
+      use.addEventListener('click', function () {
+        var parsed;
+        try {
+          parsed = JSON.parse(area.value);
+        } catch (e) {
+          parsed = null;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          status.textContent = t.notJson || '';
+          return;
+        }
+        // Whatever was waiting to be saved is replaced by the text.
+        root.clearTimeout(saveTimer);
+        pending = false;
+        use.disabled = true;
+        status.textContent = t.saving || '';
+        var widgetsBefore = JSON.stringify(page.layout().widgets || {});
+        post({ method: 'save', scope: 'provider', layout: JSON.stringify(parsed) }).then(function (answer) {
+          if (JSON.stringify((answer.layout && answer.layout.widgets) || {}) !== widgetsBefore) {
+            // A widget added, taken out or changed needs its own card and data, as when one is
+            // added: the page reloads, with the editor open again.
+            try {
+              root.sessionStorage.setItem(REOPEN_KEY, '1');
+            } catch (e) {
+              // Without storage the page simply opens with the editor off.
+            }
+            root.location.reload();
+            return;
+          }
+          use.disabled = false;
+          showSource(answer.source, answer.customised);
+          page.relayout(answer.layout);
+          area.value = layoutText();
+          status.textContent = t.textUsed || '';
+          say(t.saved);
+        }).catch(function () {
+          use.disabled = false;
+          status.textContent = t.textRefused || '';
+        });
+      });
+      left.appendChild(use);
+      actions.appendChild(left);
+      var close = el('button', 'btn btn-sm btn-primary', t.close || '');
+      close.setAttribute('type', 'button');
+      close.addEventListener('click', function () {
+        texter.close();
+      });
+      actions.appendChild(close);
+      texter.appendChild(actions);
+      texter.showModal();
+      area.focus();
+    }
+
+    if (textButton) {
+      textButton.addEventListener('click', openTexter);
+      texter.addEventListener('close', function () {
+        textButton.focus();
+      });
+    }
+
     // ---- Header rows --------------------------------------------------------------------------
 
     // The patient bar's items (chartspace-header.js), while editing: drag an item by its grip to
@@ -1557,7 +1675,7 @@
         }
       });
       if (!on) {
-        [dialog, adder, sizer, headerAdder].forEach(function (open) {
+        [dialog, adder, sizer, texter, headerAdder].forEach(function (open) {
           if (open.open) {
             open.close();
           }

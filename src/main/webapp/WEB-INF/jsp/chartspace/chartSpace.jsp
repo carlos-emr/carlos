@@ -192,6 +192,15 @@
 <fmt:message key="chartspace.edit.topColumns" var="csEdit_topColumns"/>
 <fmt:message key="chartspace.edit.topColumnsHelp" var="csEdit_topColumnsHelp"/>
 <fmt:message key="chartspace.edit.resetSizes" var="csEdit_resetSizes"/>
+<fmt:message key="chartspace.edit.asText" var="csEdit_asText"/>
+<fmt:message key="chartspace.edit.asTextHelp" var="csEdit_asTextHelp"/>
+<fmt:message key="chartspace.edit.copy" var="csEdit_copy"/>
+<fmt:message key="chartspace.edit.copied" var="csEdit_copied"/>
+<fmt:message key="chartspace.edit.copyFailed" var="csEdit_copyFailed"/>
+<fmt:message key="chartspace.edit.useText" var="csEdit_useText"/>
+<fmt:message key="chartspace.edit.notJson" var="csEdit_notJson"/>
+<fmt:message key="chartspace.edit.textRefused" var="csEdit_textRefused"/>
+<fmt:message key="chartspace.edit.textUsed" var="csEdit_textUsed"/>
 <fmt:message key="chartspace.edit.columnsShown" var="csEdit_columnsShown"/>
 <fmt:message key="chartspace.edit.columnsHelp" var="csEdit_columnsHelp"/>
 <fmt:message key="chartspace.edit.columnOff" var="csEdit_columnOff"/>
@@ -340,6 +349,7 @@
         </span>
         <button type="button" id="cs-layout-add-header" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_addToHeader}"/></button>
         <button type="button" id="cs-layout-sizes" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_sizes}"/></button>
+        <button type="button" id="cs-layout-text" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_asText}"/></button>
         <button type="button" id="cs-layout-add-widget" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_addWidget}"/></button>
         <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
         <c:if test="${csCanSaveClinicLayout}">
@@ -614,6 +624,15 @@
                     topColumns: '${carlos:forJavaScript(csEdit_topColumns)}',
                     topColumnsHelp: '${carlos:forJavaScript(csEdit_topColumnsHelp)}',
                     resetSizes: '${carlos:forJavaScript(csEdit_resetSizes)}',
+                    asText: '${carlos:forJavaScript(csEdit_asText)}',
+                    asTextHelp: '${carlos:forJavaScript(csEdit_asTextHelp)}',
+                    copy: '${carlos:forJavaScript(csEdit_copy)}',
+                    copied: '${carlos:forJavaScript(csEdit_copied)}',
+                    copyFailed: '${carlos:forJavaScript(csEdit_copyFailed)}',
+                    useText: '${carlos:forJavaScript(csEdit_useText)}',
+                    notJson: '${carlos:forJavaScript(csEdit_notJson)}',
+                    textRefused: '${carlos:forJavaScript(csEdit_textRefused)}',
+                    textUsed: '${carlos:forJavaScript(csEdit_textUsed)}',
                     columnsShown: '${carlos:forJavaScript(csEdit_columnsShown)}',
                     columnsHelp: '${carlos:forJavaScript(csEdit_columnsHelp)}',
                     columnOff: '${carlos:forJavaScript(csEdit_columnOff)}',
