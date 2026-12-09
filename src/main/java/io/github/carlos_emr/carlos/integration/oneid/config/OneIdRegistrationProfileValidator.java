@@ -23,11 +23,13 @@ package io.github.carlos_emr.carlos.integration.oneid.config;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Validates an {@link OneIdRegistrationProfile} against immutable {@link OneIdDeploymentTrustRoots}
@@ -49,6 +51,31 @@ public final class OneIdRegistrationProfileValidator {
 
     /** Four-part Gateway API product version pattern ({@code <Major>.<minor>.<revision>.<build>}). */
     private static final Pattern FOUR_PART_VERSION = Pattern.compile("^\\d+\\.\\d+\\.\\d+\\.\\d+$");
+
+    /** Most subscribed gateway products one registration can list. */
+    public static final int MAX_SUBSCRIBED_PRODUCTS = 32;
+
+    /** A gateway product name: the service code a gateway request is checked against. */
+    private static final Pattern PRODUCT_NAME = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$");
+
+    /** Most resource profile addresses one registration can request as {@code _profile}. */
+    public static final int MAX_RESOURCE_PROFILES = 8;
+
+    /** Longest resource profile address accepted. */
+    public static final int MAX_RESOURCE_PROFILE_LENGTH = 512;
+
+    /**
+     * An absolute {@code http} or {@code https} address made only of characters a URI may hold
+     * unescaped: no white space, quote, angle bracket or control character.
+     */
+    private static final Pattern RESOURCE_PROFILE_ADDRESS = resourceProfileAddressPattern();
+
+    // FindSecBugs REDOS: linear by construction. The host holds neither a colon nor a slash, and the port and the
+    // path each occur at most once, so nothing is repeated around a group; the address is at most 512 characters.
+    @SuppressFBWarnings(value = "REDOS", justification = "linear by construction: the host holds neither a colon nor a slash, and the port and the path each occur at most once, so nothing is repeated around a group; the address is at most 512 characters")
+    private static Pattern resourceProfileAddressPattern() {
+        return Pattern.compile("^https?://[A-Za-z0-9.-]+(?::\\d{1,5})?(?:/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$");
+    }
 
     /** Provisional field names specific to ONE Access Provider Gateway activation. */
     public static final Set<String> GATEWAY_PROVISIONAL_FIELDS = Set.of(
@@ -156,6 +183,7 @@ public final class OneIdRegistrationProfileValidator {
 
         validateScopes(profile.getApprovedIdentityScopes(), true, "approvedIdentityScopes", errors);
         validateScopes(profile.getApprovedGatewayScopes(), false, "approvedGatewayScopes", errors);
+        validateResourceProfiles(profile.getApprovedResourceProfiles(), errors);
 
         if (profile.getAccessTokenReplayMode() != OneIdAccessTokenReplayMode.JWT_JTI) {
             errors.add("accessTokenReplayMode must be JWT_JTI; OPAQUE activation is refused");
@@ -256,6 +284,13 @@ public final class OneIdRegistrationProfileValidator {
         if (isBlank(profile.getGatewayMtlsKeystorePath()) || isBlank(profile.getGatewayMtlsKeyAlias())) {
             errors.add("Dedicated gatewayMtlsKeystorePath and gatewayMtlsKeyAlias are required for Gateway mTLS");
         }
+        // With the gateway on CARLOS always makes the choice of organisation itself (OntarioMD
+        // SSO03.01 does not accept Ontario Health's picker), so a profile that registers the
+        // broker as the selection source would say one thing while CARLOS did another.
+        if (profile.getUaoSelectionSource() == OneIdUaoSelectionSource.BROKER) {
+            errors.add("uaoSelectionSource must be RP_PICKER to enable ONE Access Provider Gateway:"
+                    + " the organisation is chosen in CARLOS, not by the ONE ID picker");
+        }
         if (profile.getGatewayConnectTimeoutSeconds() < 1
                 || profile.getGatewayConnectTimeoutSeconds() > MAX_GATEWAY_CONNECT_TIMEOUT_SECONDS) {
             errors.add("gatewayConnectTimeoutSeconds must be between 1 and "
@@ -266,8 +301,17 @@ public final class OneIdRegistrationProfileValidator {
             errors.add("gatewayReadTimeoutSeconds must be between 5 and "
                     + MAX_GATEWAY_READ_TIMEOUT_SECONDS);
         }
+        if (profile.getGatewaySubscribedProductVersions().size() > MAX_SUBSCRIBED_PRODUCTS) {
+            errors.add("gatewaySubscribedProductVersions cannot exceed " + MAX_SUBSCRIBED_PRODUCTS + " entries");
+        }
         for (Map.Entry<String, String> entry : profile.getGatewaySubscribedProductVersions().entrySet()) {
-            if (isBlank(entry.getKey()) || entry.getValue() == null
+            if (isBlank(entry.getKey()) || !PRODUCT_NAME.matcher(entry.getKey()).matches()) {
+                // The name is not echoed: it is whatever was typed, and may be long.
+                errors.add("Gateway API product names must be 1 to 64 letters, digits, dots, hyphens"
+                        + " or underscores, starting with a letter or digit");
+                continue;
+            }
+            if (entry.getValue() == null
                     || !FOUR_PART_VERSION.matcher(entry.getValue().trim()).matches()) {
                 errors.add("Gateway API product version must match <Major>.<minor>.<revision>.<build> for "
                         + entry.getKey());
@@ -334,6 +378,34 @@ public final class OneIdRegistrationProfileValidator {
                 errors.add(fieldName + " must not contain blank scopes");
             } else if ("offline_access".equals(scope.trim().toLowerCase(java.util.Locale.ROOT))) {
                 errors.add(fieldName + " must not request 'offline_access' (refresh tokens forbidden)");
+            }
+        }
+    }
+
+    /**
+     * Checks the resource profile addresses sent as {@code _profile}. Each travels in the
+     * authorisation request's query string, so each must be one absolute {@code http} or
+     * {@code https} address with no white space, which is also what keeps several of them
+     * separable by a space.
+     */
+    private static void validateResourceProfiles(List<String> resourceProfiles, List<String> errors) {
+        if (resourceProfiles.size() > MAX_RESOURCE_PROFILES) {
+            errors.add("approvedResourceProfiles cannot exceed " + MAX_RESOURCE_PROFILES + " entries");
+        }
+        Set<String> seen = new HashSet<>();
+        for (String resourceProfile : resourceProfiles) {
+            if (resourceProfile == null || resourceProfile.isBlank()) {
+                errors.add("approvedResourceProfiles must not contain blank entries");
+                continue;
+            }
+            if (resourceProfile.length() > MAX_RESOURCE_PROFILE_LENGTH
+                    || !RESOURCE_PROFILE_ADDRESS.matcher(resourceProfile).matches()) {
+                errors.add("approvedResourceProfiles entries must be absolute http or https addresses"
+                        + " without white space, at most " + MAX_RESOURCE_PROFILE_LENGTH + " characters");
+                continue;
+            }
+            if (!seen.add(resourceProfile)) {
+                errors.add("approvedResourceProfiles must not repeat an entry");
             }
         }
     }

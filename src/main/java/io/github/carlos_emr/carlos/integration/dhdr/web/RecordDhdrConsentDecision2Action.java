@@ -1,0 +1,140 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.dhdr.web;
+
+import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrConsentStepViewModelAssembler;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentStep;
+import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrAvailabilityResolver;
+import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrConsentOverrideService;
+import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrSearchService;
+import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
+import io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrConsentDecisionValidator;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+
+import java.io.IOException;
+import java.util.Locale;
+import java.util.ResourceBundle;
+
+/**
+ * {@code POST dhdr/consentDecision}: records the user's answer to the consent prompt (DHDR09.04)
+ * and, for Continue, starts the consent step (plan section 6).
+ *
+ * <p>Parameters: {@code searchRef}, the blocked search the prompt answers; {@code decision},
+ * {@code CONTINUE}, {@code REFUSE} or {@code CANCEL}; and {@code reason}, optional, at most 512
+ * characters. The decision is recorded before anything else happens. The search must be this
+ * user's, for this patient, and must have recorded a consent block; otherwise the answer is 404.</p>
+ *
+ * <p>Requires {@code _rx} read for the patient the request names. The reply is JSON
+ * ({@code DhdrConsentStepViewModel}) with the step's HTTP status.</p>
+ *
+ * @since 2026-12-08
+ */
+public class RecordDhdrConsentDecision2Action extends ActionSupport {
+
+    private static final long serialVersionUID = 1L;
+    private static final Logger LOGGER = LogManager.getLogger(RecordDhdrConsentDecision2Action.class);
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient DhdrAvailabilityResolver availabilityResolver;
+    private final transient DhdrConsentDecisionValidator validator;
+    private final transient DhdrConsentOverrideService consentService;
+    private final transient DhdrSearchService searchService;
+    private final transient DhdrConsentStepViewModelAssembler assembler;
+
+    /**
+     * @param securityInfoManager  SecurityInfoManager checks the privileges
+     * @param availabilityResolver DhdrAvailabilityResolver reads DHDR's state
+     * @param validator            DhdrConsentDecisionValidator reads the posted decision
+     * @param consentService       DhdrConsentOverrideService records it and starts the step
+     * @param searchService        DhdrSearchService gives today's date at the clinic
+     * @param assembler            DhdrConsentStepViewModelAssembler builds the reply
+     */
+    public RecordDhdrConsentDecision2Action(SecurityInfoManager securityInfoManager,
+            DhdrAvailabilityResolver availabilityResolver,
+            DhdrConsentDecisionValidator validator,
+            DhdrConsentOverrideService consentService,
+            DhdrSearchService searchService,
+            DhdrConsentStepViewModelAssembler assembler) {
+        this.securityInfoManager = securityInfoManager;
+        this.availabilityResolver = availabilityResolver;
+        this.validator = validator;
+        this.consentService = consentService;
+        this.searchService = searchService;
+        this.assembler = assembler;
+    }
+
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        RxRequestedPatientAccess.require(securityInfoManager, loggedInInfo, request, "_rx", "r");
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        DhdrAvailability availability = availabilityResolver.resolve();
+        if (!availability.isEnabled()) {
+            DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+
+        int demographicNo = RxSessionBeanResolver.requestedDemographicNo(request);
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, locale);
+        try {
+            DhdrConsentDecisionValidator.Result posted = validator.parse(demographicNo,
+                    request.getParameter("searchRef"), request.getParameter("decision"),
+                    request.getParameter("reason"));
+            if (!posted.isValid()) {
+                DhdrConsentReplies.writeInvalid(response, bundle, posted.errors());
+                return NONE;
+            }
+            DhdrConsentStep step = consentService.decide(request, loggedInInfo.getLoggedInProviderNo(), locale,
+                    availability, posted.command());
+            // Codes only: the reason the user typed stays in the decision row.
+            LogAction.addLog(loggedInInfo, LogConst.ADD, LogConst.CON_DHDR, String.valueOf(demographicNo),
+                    String.valueOf(demographicNo), "consent decision " + posted.command().decision().name() + " "
+                            + step.status().name());
+            DhdrConsentReplies.writeStep(response, assembler, step, demographicNo, bundle, searchService.today());
+        } catch (SecurityException refused) {
+            throw refused;
+        } catch (RuntimeException unexpected) {
+            DhdrConsentReplies.writeInternalError(response, bundle, LOGGER, "consent decision", unexpected);
+        }
+        return NONE;
+    }
+}

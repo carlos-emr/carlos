@@ -13,12 +13,15 @@ Security-critical trust boundaries are read **exclusively** from server-owned co
 | `oneid.deployment.id` | Stable byte-exact deployment identifier bound into `{ONEID1}` AAD and `oneid_*` unique keys | `default` |
 | `oneid.trust.allowedOrigins` | Comma-separated HTTPS allowlist for ONE ID OIDC endpoints | `PROD` (`https://login.oneidfederation.ehealthontario.ca`) and `PST` (`https://login.pst.oneidfederation.ehealthontario.ca`) only |
 | `oneid.gateway.allowedOrigins` | Comma-separated HTTPS allowlist for ONE Access Provider Gateway endpoints | `PROD` (`https://provider.ehealthontario.ca`) and `PST` (`https://provider.pst.ehealthontario.ca`) only |
+| `oneid.viewlet.allowedOrigins` | Comma-separated HTTPS allowlist of the origins a provincial viewlet (for example the consent override viewlet DHDR uses) may be loaded from in the user's browser | unset: no viewlet can be opened |
 | `oneid.keystore.dir` | Server-owned directory outside the web root containing private signing, JWE decryption, and mTLS keystores (enforced via `PathValidationUtils`) | unset |
 | `oneid.keyring.file` / `oneid.keyring.dir` | Optional external numbered AES-256 keyring properties file for `{ONEID1}` envelopes (when omitted, key `1` is derived via HKDF-SHA256 from `encryption.util.secret.key`) | unset (HKDF fallback) |
 | `oneid.public.baseUrl` | Canonical public HTTPS base URL of this CARLOS EMR deployment | unset |
 | `oneid.public.dedicatedOriginConfirmed` | Operator attestation confirming CARLOS EMR runs on a dedicated HTTPS origin | `false` (mandatory `true` for `PROD`) |
 
 Non-production Ontario Health environments (`PPE :3443`, `QA :2443`, `DEV :1443`) are blocked by default and require explicit server-file opt-in in `oneid.trust.allowedOrigins` (and `oneid.gateway.allowedOrigins` when issued by Ontario Health onboarding).
+
+`oneid.viewlet.allowedOrigins` fails closed. Each entry must be a plain `https` origin (scheme, host and optional port; no path, query or wildcard). If any entry is not, CARLOS allows no viewlet origin at all and writes one error to the application log that names the property and never its value. The application still starts, because the other trust roots are read by parts that have nothing to do with viewlets; the features that need a viewlet report that they are not set up.
 
 ### Dedicated Origin Trust Boundary (RFC 6265 §8.5)
 
@@ -75,17 +78,64 @@ Must be confirmed and cleared from `provisionalFields` before setting `gatewayEn
 
 ---
 
-## 4. Three Distinct Timeout Layers
+## 4. Organizations (Under Authority Of)
+
+OntarioMD's Federation ID and SSO requirements (SSO03.01 to SSO03.05) make the choice of organization the EMR's own. CARLOS keeps each user's organizations, asks the user when there are several, and never relies on Ontario Health's organization picker.
+
+**Assigning organizations.** Administration > Ontario ONE ID > UAO Assignments (`admin/oneId/uao`, needs `_admin.oneid.config`) holds, for each provider, the organization identifiers the provider may act under and a friendly name for each. A provider may have none, one or several. Use **Deactivate** on a row to withdraw an assignment; saving the same provider and identifier again reactivates it and updates the friendly name. Deactivating an assignment ends that provider's ONE ID connections under that organization at once, including a session the provider opened with ONE ID under it, and queues the tokens of those connections for revocation at ONE ID. Other providers who hold the same organization are not affected: neither their connections nor their tokens are touched.
+
+**Two notations, one organization.** Ontario Health writes an organization either as its identifier alone or as the identifier after its OID and a colon (`2.16.840.1.113883.3.239.9:<identifier>`). CARLOS treats the two as the same organization wherever it compares them, and refuses a second row for one provider that differs from an existing row only in notation. The notation entered here is the one sent to ONE ID, so enter the identifier as Ontario Health's onboarding documents give it.
+
+**With the gateway on (`gatewayEnabled=true`), CARLOS chooses and the token confirms.**
+
+- A request for the gateway's token always names the organization. ONE ID shows its own picker only to a request that asks for a health service without naming one, so that picker is never shown.
+- **Connect ONE ID** from a password session: a provider with one organization is connected under it. A provider with several, who has not yet chosen, signs in to ONE ID first, chooses in CARLOS, and is then sent to ONE ID a second time for the gateway's token; ONE ID already has the session, so the second trip normally shows nothing. A provider with no organization is refused before ONE ID is contacted. A session that already holds a ONE ID connection, or was opened with ONE ID, is reconnected under the organization it is using, without being asked again.
+- A sign-in with ONE ID (Direct ONE ID Login) settles the organization in CARLOS but holds no gateway token: a sign-in cannot name an organization, because the user is not known until ONE ID has answered. The first use of a gateway service asks the user to **Connect ONE ID** once.
+- The access token's audience is checked against what was asked for. A request for the gateway's token must come back naming the registered gateway origin. A request for identity only (a sign-in, or the first of two trips) may name it or not, because the gateway is ONE ID's default audience. With the gateway off, a token naming the gateway origin is refused.
+- A connection is made only if the returned token names the organization CARLOS asked for. If it names another, or none, the user sees "Ontario ONE ID did not confirm the organization that was requested" with a support reference, and no connection is made. Check that the organization identifier in CARLOS is the one Ontario Health registered for that user.
+- The provider's ONE ID account page shows the organization in use and, for a provider with several, a **Switch organization** link. Switching does not log the user out. The page offers **Connect ONE ID** whenever the session holds no gateway token it can use, including after a connection's ten-minute token has expired. When a connection made with **Connect ONE ID** has ended, a session opened with ONE ID goes on under its sign-in, and the page and the picker both work from that.
+
+**Registration settings that matter here.**
+
+- `uaoSelectionSource` must be `RP_PICKER` (the default) to enable the gateway. `BROKER`, which leaves the choice to ONE ID, is refused by profile validation when `gatewayEnabled=true`.
+- `authorityMode` should stay `LOCAL_AUTHORIZATION` (the default) for gateway services such as DHDR: the organizations offered to a user are then the ones assigned in CARLOS, as OntarioMD's requirement words it. Under `FEDERATION_ENTITLEMENT` the list comes from the user's ONE ID token instead, every first connect takes the two trips described above, and whether that arrangement meets SSO03.03 has not been confirmed with OntarioMD.
+
+---
+
+## 5. Three Distinct Timeout Layers
 
 CARLOS EMR enforces three independent timeout layers and never conflates them:
 
 1. **Local CARLOS Session Inactivity (`INACTIVITY_LIMIT_MINS`)**: Governs the local Tomcat `HttpSession` lifetime across all clinical requests and heartbeats (`SessionHeartbeat2Action`). Applies uniformly to password, MFA, and Direct ONE ID sessions.
 2. **ONE ID Browser Grant Idle & Absolute Assurance Lifetime (`maxIdleSeconds`, `maxGrantLifetimeSeconds`)**: Stored on `oneid_browser_grant` (`idle_expires_at`, `absolute_expires_at`). Bounds how long a browser-scoped ONE ID assurance grant remains valid across nodes regardless of local session extensions.
-3. **Broker / IdP Token Expiry (`broker_expires_at`, `access_token_expires_at`)**: Derived dynamically from validated broker token timestamps (`exp`, `iat`, `expires_in`) per OIDC Spec Appendix E (nominal reference windows: `5m` authorization code, `10m` access token, `60m` ID token) rather than hardcoded fixed durations. Effective grant expiry is strictly `min(idle_expires_at, absolute_expires_at, broker_expires_at)`.
+3. **Broker / IdP Token Expiry (`broker_expires_at`, `access_token_expires_at`)**: Derived dynamically from validated broker token timestamps (`exp`, `iat`, `expires_in`) per OIDC Spec Appendix E (nominal reference windows: `5m` authorization code, `10m` access token, `60m` ID token) rather than hardcoded fixed durations. Effective grant expiry is strictly `min(idle_expires_at, absolute_expires_at, broker_expires_at)`. A gateway call additionally needs an unexpired access token, so a grant can be used for gateway services until the earliest of those three and `access_token_expires_at`. The idle limit of a Direct ONE ID Login grant moves forward with the user's own requests; a connection made with **Connect ONE ID** gets its idle limit once, when it is made, so a `maxIdleSeconds` under 600 ends such a connection before its ten-minute access token does.
 
 ---
 
-## 5. Key Rotation & Compromised Key Withdrawal
+## 6. Key Rotation & Compromised Key Withdrawal
 
 - **Routine Rotation**: Promote a new `activeSigningKeyAlias` (or `activeDecryptionKeyAlias`) while retaining up to 4 prior aliases in `previousPublicKeyAliases` (or `previousDecryptionKeyAliases`) for bounded overlap during `/oneId/jwks` propagation.
 - **Withdraw Compromised Key**: Immediately purges the compromised signing, decryption, or mTLS alias from both active and overlap slots and increments `profile_generation` atomically, invalidating active grants issued under the compromised profile generation.
+
+---
+
+## 7. Ontario DHDR
+
+DHDR (issue #3983) is the first gateway service that uses all of this profile. It needs:
+
+- `stepUpEnabled` and `gatewayEnabled` on. DHDR calls carry the user's own access token, and
+  only step-up can renew it after its ten minutes; until both are on, the DHDR pages say that
+  DHDR is not set up and send nothing.
+- The DHDR resource profile in `approvedResourceProfiles`, and entries for `DHDR` and `CMS` in
+  `gatewaySubscribedProductVersions`. Once a resource profile has been entered, the previous
+  release cannot read the profile: clear the field, save and activate before going back.
+- The Context Management origin in `oneid.gateway.allowedOrigins`, and the consent viewlet's
+  origin in `oneid.viewlet.allowedOrigins` (section 1).
+- A read timeout of at least 60 seconds: it is the one timeout for DHDR, Context Management and
+  the viewlet load.
+- `authorityMode` left at `LOCAL_AUTHORIZATION` (section 4).
+
+Each DHDR action reads the session's grant once and binds every gateway call of that action to
+it (`requireGrantId`), so an organisation switch or reconnect in another window cannot change
+the organisation in the middle of a search or a consent step. Setup, auditing and the known
+limits are in [the DHDR guide](dhdr-integration.md).

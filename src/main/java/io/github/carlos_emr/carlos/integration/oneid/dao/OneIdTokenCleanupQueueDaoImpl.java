@@ -44,6 +44,8 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
 
     private static final String HELD = "HELD_BY_ACTIVE_GRANT";
     private static final String PENDING = "PENDING_REVOKE";
+    /** The status of a revoked {@code oneid_browser_grant} row. */
+    private static final String GRANT_STATUS_REVOKED = "REVOKED";
 
     public OneIdTokenCleanupQueueDaoImpl() {
         super(OneIdTokenCleanupQueue.class);
@@ -132,6 +134,31 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
                 .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
                 .setParameter("securityNo", securityNo)
                 .setParameter("held", HELD)
+                .executeUpdate();
+    }
+
+    @Override
+    public int transitionHeldToPendingByRevokedProviderAndUao(
+            byte[] deploymentId, String providerNo, String uaoUpi, Instant now) {
+        if (deploymentId == null || providerNo == null || providerNo.isBlank()
+                || uaoUpi == null || uaoUpi.isBlank() || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdTokenCleanupQueue q "
+                                + "SET q.accessTokenStatus = :pending, q.nextRetryAt = :now, q.updatedAt = :now "
+                                + "WHERE q.deploymentId = :deploymentId AND q.accessTokenStatus = :held "
+                                + "AND q.grantId IN (SELECT g.id FROM OneIdBrowserGrant g "
+                                + "WHERE g.deploymentId = :deploymentId "
+                                + "AND g.expectedProviderNo = :providerNo "
+                                + "AND g.selectedUaoUpi = :uaoUpi AND g.status = :revoked)")
+                .setParameter("pending", PENDING)
+                .setParameter("now", now)
+                .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("held", HELD)
+                .setParameter("providerNo", providerNo.trim())
+                .setParameter("uaoUpi", uaoUpi.trim())
+                .setParameter("revoked", GRANT_STATUS_REVOKED)
                 .executeUpdate();
     }
 
