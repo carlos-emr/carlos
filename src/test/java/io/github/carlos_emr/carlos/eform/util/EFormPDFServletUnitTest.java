@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -53,6 +54,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
+import io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFPostValueProcessor;
+import io.github.carlos_emr.carlos.form.pdfservlet.PostProcessorRegistry;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -613,6 +616,76 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(curveSegments(response.getContentAsByteArray())).isPositive();
+    }
+
+    @Test
+    @DisplayName("should fail without writing a PDF when the template in the image directory is not a readable PDF")
+    void shouldFailWithoutPdf_whenTemplateFileIsNotReadablePdf() throws Exception {
+        Path images = imageDirectoryWithTemplate("consult");
+        Files.writeString(images.resolve("damaged.pdf"), "FAKE: not a PDF");
+        allowRead("123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        // The container answers the exception with its error page; the reader's own complaint is
+        // kept as the cause, for the log, and nothing of it is written to the response.
+        assertThatThrownBy(() -> postAsProvider(templateRequest("damaged"), response))
+                .isInstanceOf(IOException.class)
+                .hasMessage("Cannot load PDF template.")
+                .satisfies(failure -> assertThat(failure.getCause()).isNotNull());
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should load nothing for a layout name with characters outside the file-name set")
+    void shouldLoadNoLayout_whenNameHasCharactersOutsideFileNameSet() throws Exception {
+        Path images = imageDirectoryWithTemplate("consult");
+        Files.writeString(images.resolve("consult PrintCfg.txt"), "patientName=left, 50, 100, 0, BaseFont.HELVETICA, 12\n");
+
+        assertThat(new EFormPDFServlet().getCfgProp("consult PrintCfg.txt")).isEmpty();
+        assertThat(new EFormPDFServlet().getCfgProp("consult;PrintCfg.txt")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should end the request quietly when the refusal of an invalid template cannot be sent")
+    void shouldEndRequestQuietly_whenInvalidTemplateRefusalCannotBeSent() throws Exception {
+        imageDirectoryWithTemplate("consult");
+        allowRead("123");
+        MockHttpServletResponse response = new MockHttpServletResponse() {
+            @Override
+            public void sendError(int status, String errorMessage) throws IOException {
+                throw new IOException("FAKE: the client has gone");
+            }
+        };
+
+        postAsProvider(templateRequest("../other-patient/scan"), response);
+
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(response.getForwardedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("should render the form without post-processing when its post-processor fails")
+    void shouldRenderWithoutPostProcessing_whenPostProcessorFails() throws Exception {
+        imageDirectoryWithTemplate("consult");
+        allowRead("123");
+        MockHttpServletRequest request = templateRequest("consult");
+        request.setParameter("postProcessor", "FakeFailingProcessor");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FrmPDFPostValueProcessor failing = values -> {
+            throw new IllegalStateException("FAKE post-processor failure");
+        };
+
+        try (MockedStatic<PostProcessorRegistry> registry = mockStatic(PostProcessorRegistry.class)) {
+            registry.when(() -> PostProcessorRegistry.resolve("FakeFailingProcessor"))
+                    .thenReturn(Optional.of(failing));
+            postAsProvider(request, response);
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        try (PDDocument pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+        }
     }
 
     /** The real servlet, with a servlet context so it can run outside a container. */

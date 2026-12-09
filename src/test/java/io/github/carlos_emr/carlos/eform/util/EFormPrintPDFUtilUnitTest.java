@@ -155,6 +155,8 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
         when(growthDao.findHistory(PATIENT)).thenReturn(List.of());
         Properties request = graphRequest();
         request.setProperty("__graphType", "HEAD_CIRC");
+        // A chart the form could choose: the name carries "Boys" or "Girls".
+        request.setProperty("__template", "GrowthChartRourke2009Girlspg2");
         request.setProperty("headcirc_2m", "39.5");
 
         Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, request);
@@ -180,12 +182,19 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
     @DisplayName("should ask for a date of birth when the record has none or an incomplete one")
     void shouldRefuseGraph_whenRecordHasNoCompleteBirthDate() {
         Demographic noBirthDate = new Demographic();
+        // The entity's setters store a blank part as no part at all.
         Demographic blankBirthDate = new Demographic();
         blankBirthDate.setYearOfBirth("2026");
         blankBirthDate.setMonthOfBirth("");
         blankBirthDate.setDateOfBirth("");
+        // A part that is not a number, as legacy and imported rows can hold, is reported by
+        // Demographic.getBirthDay() as a NumberFormatException: the 500 this graph used to end in.
+        Demographic unreadableBirthDate = new Demographic();
+        unreadableBirthDate.setYearOfBirth("2026");
+        unreadableBirthDate.setMonthOfBirth("??");
+        unreadableBirthDate.setDateOfBirth("01");
 
-        for (Demographic patient : List.of(noBirthDate, blankBirthDate)) {
+        for (Demographic patient : List.of(noBirthDate, blankBirthDate, unreadableBirthDate)) {
             when(demographicManager.getDemographic(actor, Integer.valueOf(PATIENT))).thenReturn(patient);
 
             assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest()))
