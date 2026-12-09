@@ -869,6 +869,13 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
+                    // Program view and client management refuse GET for their write method values;
+                    // HttpMethodGuardFilter lists the same values per route, so
+                    // shouldRejectGetAndHead_forEveryFilterListedMethodValue drives each one, and
+                    // ProgramManagerView2ActionGetRejectionUnitTest / ClientManager2ActionGetRejectionUnitTest
+                    // cover the POST and read paths.
+                    "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManagerView2Action",
+                    "io.github.carlos_emr.carlos.PMmodule.web.ClientManager2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
                     // Provider fax number and colour editors (#7110): a bare GET renders the editor;
                     // faxNumber / colour saves and requires POST. Covered by ProEditFaxNum2ActionUnitTest
@@ -1280,6 +1287,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
+                    "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManagerView2Action",
+                    "io.github.carlos_emr.carlos.PMmodule.web.ClientManager2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
@@ -1822,7 +1831,12 @@ class MutatorActionGetRejectionContractUnitTest {
 
     private static final Map<String, String[]> FILTER_LISTED_METHOD_PRIVILEGES = Map.of(
             "io.github.carlos_emr.carlos.eform.actions.ManageEForm2Action",
-            new String[] {"_admin.eform", "w"});
+            new String[] {"_admin.eform", "w"},
+            // The program view checks read before it dispatches; each write method then checks write.
+            "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManagerView2Action",
+            new String[] {"_pmm_management", "r"},
+            "io.github.carlos_emr.carlos.PMmodule.web.ClientManager2Action",
+            new String[] {"_pmm_management", "w"});
 
     @ParameterizedTest
     @MethodSource("filterListedWriteMethods")
@@ -1974,7 +1988,13 @@ class MutatorActionGetRejectionContractUnitTest {
             Map<String, String> requestParams)
             throws Exception {
 
-        Class<?> actionClass = Class.forName(className);
+        // Load without initializing: an action whose static fields ask SpringUtils for a bean
+        // (ClientManager2Action) must first be initialized inside the mocked SpringUtils below.
+        Class<?> actionClass =
+                Class.forName(
+                        className,
+                        false,
+                        MutatorActionGetRejectionContractUnitTest.class.getClassLoader());
 
         // Mock SecurityInfoManager granting the declared privilege — we want the
         // GET rejection to land regardless of whether the class checks privilege

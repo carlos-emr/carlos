@@ -1303,6 +1303,52 @@ class HttpMethodGuardFilterUnitTest {
             verify(chain).doFilter(any(), any());
         }
 
+        @ParameterizedTest(name = "{0}?method={1} requires POST")
+        @CsvSource({
+                "/PMmodule/ProgramManagerView, admit",
+                "/PMmodule/ProgramManagerView, override_restriction",
+                "/PMmodule/ProgramManagerView, batch_discharge",
+                "/PMmodule/ClientManager, admit",
+                "/PMmodule/ClientManager, discharge",
+                "/PMmodule/ClientManager, discharge_community",
+                "/PMmodule/ClientManager, refer",
+                "/PMmodule/ClientManager, service_restrict",
+                "/PMmodule/ClientManager, terminate_early",
+                "/PMmodule/ClientManager, override_restriction"
+        })
+        void shouldRequirePost_forProgramManagementWritesWithoutAWriteVerb(String route, String method)
+                throws Exception {
+            for (String verb : java.util.List.of("GET", "HEAD")) {
+                var response = doFilter(verb, route, "method", method, "checked_1", "on");
+                assertThat(response.getStatus()).isEqualTo(405);
+                assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            }
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest(name = "{0}?method={1} stays open to GET")
+        @CsvSource({
+                "/PMmodule/ProgramManagerView, view",
+                "/PMmodule/ProgramManagerView, select_client_for_admit",
+                "/PMmodule/ProgramManagerView, select_client_for_reject",
+                "/PMmodule/ClientManager, edit",
+                "/PMmodule/ClientManager, admit_select_program",
+                "/PMmodule/ClientManager, discharge_select_program",
+                "/PMmodule/ClientManager, refer_select_program",
+                "/PMmodule/ClientManager, restrict_select_program",
+                "/PMmodule/ClientManager, view_admission"
+        })
+        void shouldAllowGet_forProgramManagementReads(String route, String method) throws Exception {
+            assertThat(doFilter("GET", route, "method", method).getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
+
+        @Test
+        void shouldAllowGet_whenOpeningTheProgramViewWithoutAMethod() throws Exception {
+            assertThat(doFilter("GET", "/PMmodule/ProgramManagerView", "id", "10").getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
+
         @ParameterizedTest
         @CsvSource({
                 "/oscarMDS/ForwardingRules, operation, update",

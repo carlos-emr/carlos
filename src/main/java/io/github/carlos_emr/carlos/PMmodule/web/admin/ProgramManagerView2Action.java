@@ -27,11 +27,13 @@
 
 package io.github.carlos_emr.carlos.PMmodule.web.admin;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -75,6 +77,15 @@ import org.owasp.encoder.Encode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class ProgramManagerView2Action extends ActionSupport {
+    /**
+     * The {@code method} values that write: admissions, discharges, team and status changes and
+     * queue rejections. Each is refused unless the request is a POST. The other values only show
+     * the program or select a client and stay open to GET.
+     */
+    static final Set<String> POST_ONLY_METHODS = Set.of(
+            "admit", "override_restriction", "assign_team_client", "assign_status_client",
+            "batch_discharge", "reject_from_queue");
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -108,6 +119,19 @@ public class ProgramManagerView2Action extends ActionSupport {
         }
 
         String method = request.getParameter("method");
+        // A write must arrive as a POST: CSRFGuard checks no token on GET or HEAD, so a GET that
+        // reached one of these methods could be sent from a link. HttpMethodGuardFilter lists the
+        // same values for this route as a backstop; the action refuses on its own regardless.
+        if (method != null && POST_ONLY_METHODS.contains(method) && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            try {
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            } catch (IOException e) {
+                logger.warn("Could not send 405 for a program view write sent as {}", LogSafe.sanitize(request.getMethod()));
+            }
+            return NONE;
+        }
+
         if ("admit".equals(method)) {
             return admit();
         } else if ("override_restriction".equals(method)) {
@@ -604,7 +628,7 @@ public class ProgramManagerView2Action extends ActionSupport {
         Tickler t = new Tickler();
         t.setCreator(creatorProviderNo);
         t.setDemographicNo(Integer.parseInt(clientId));
-        t.setMessage("Client=[" + d.getFormattedName() + "] rejected from vacancy=[" + vacancy.getName() + "]");
+        t.setMessage(String.format("Client=[%s] rejected from vacancy=[%s]", d.getFormattedName(), vacancy.getName()));
         t.setProgramId(vacancy.getWlProgramId());
         t.setServiceDate(new Date());
         t.setTaskAssignedTo(facility.getAssignRejectedVacancyApplicant());

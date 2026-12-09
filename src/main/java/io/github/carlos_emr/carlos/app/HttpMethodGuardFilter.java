@@ -233,7 +233,15 @@ public class HttpMethodGuardFilter implements Filter {
     public static final Map<String, Set<String>> MUTATOR_METHOD_VALUES_BY_ROUTE = Map.of(
             "/admin/Flowsheet", Flowsheet2Action.MUTATING_METHODS,
             "/lookupListManagerAction", Set.of("order", "add", "remove"),
-            "/eform/manageEForm", Set.of("importEForm")
+            "/eform/manageEForm", Set.of("importEForm"),
+            // Program management (CAISI): admissions, discharges, referrals and restrictions are
+            // dispatched by names that start with no write verb. Both actions refuse these on GET
+            // themselves (their POST_ONLY_METHODS); assign_* and reject_* are also caught above.
+            "/PMmodule/ProgramManagerView", Set.of("admit", "override_restriction", "assign_team_client",
+                    "assign_status_client", "batch_discharge", "reject_from_queue"),
+            "/PMmodule/ClientManager", Set.of("admit", "discharge", "discharge_community", "refer",
+                    "service_restrict", "terminate_early", "override_restriction", "save_joint_admission",
+                    "remove_joint_admission")
     );
 
     private static final Map<String, Set<String>> MUTATOR_METHOD_LOOKUP =

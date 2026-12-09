@@ -1,0 +1,183 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.PMmodule.web.admin;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.stream.Stream;
+
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
+import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramQueueManager;
+import io.github.carlos_emr.carlos.commn.model.Admission;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+/**
+ * The program view refuses each of its writes (admissions, discharges, team and status changes and
+ * queue rejections) unless the request is a POST, before any manager is touched, and still opens
+ * the page and its client pickers on GET. FAKE ids only.
+ *
+ * @since 2026-12-09
+ */
+@Tag("unit")
+@Tag("pmmodule")
+@Tag("security")
+@DisplayName("PMM program view: writes need POST")
+class ProgramManagerView2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
+
+    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+    private AdmissionManager admissionManager;
+    private ClientManager clientManager;
+    private ProgramManager programManager;
+    private ProgramQueueManager programQueueManager;
+
+    @BeforeEach
+    void setUp() {
+        // The action resolves its collaborators in field initializers; a plain mock of each is
+        // enough, and the four write-side managers are kept to prove nothing reached them.
+        springUtilsMock.when(() -> SpringUtils.getBean(any(Class.class)))
+                .thenAnswer(invocation -> mockedBeans.computeIfAbsent(invocation.getArgument(0),
+                        type -> mock((Class<?>) type)));
+        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        when(securityInfoManager.hasPrivilege(any(), eq("_pmm_management"), anyString(), any()))
+                .thenReturn(true);
+        registerMock(SecurityInfoManager.class, securityInfoManager);
+        admissionManager = createAndRegisterMock(AdmissionManager.class);
+        clientManager = createAndRegisterMock(ClientManager.class);
+        programManager = createAndRegisterMock(ProgramManager.class);
+        programQueueManager = createAndRegisterMock(ProgramQueueManager.class);
+
+        request = new MockHttpServletRequest("GET", "/carlos/PMmodule/ProgramManagerView");
+        request.setContextPath("/carlos");
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        request.getSession().setAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY, loggedInInfo);
+        response = new MockHttpServletResponse();
+        servletActionContextMock = mockStatic(ServletActionContext.class);
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+    }
+
+    @AfterEach
+    void tearDown() {
+        servletActionContextMock.close();
+    }
+
+    static Stream<String> writeMethods() {
+        return ProgramManagerView2Action.POST_ONLY_METHODS.stream().sorted();
+    }
+
+    @ParameterizedTest(name = "method={0} on GET and HEAD")
+    @MethodSource("writeMethods")
+    void shouldRefuseAWrite_whenTheRequestIsNotAPost(String method) throws Exception {
+        for (String verb : List.of("GET", "HEAD")) {
+            request.setMethod(verb);
+            request.setParameter("method", method);
+            // Everything each write would need, so only the request method can stop it.
+            request.setParameter("id", "10");
+            request.setParameter("clientId", "20");
+            request.setParameter("queueId", "30");
+            request.setParameter("admissionId", "40");
+            request.setParameter("teamId", "50");
+            request.setParameter("clientStatusId", "60");
+            request.setParameter("type", "community");
+            request.setParameter("batch_discharge_community_program", "10");
+            request.setParameter("checked_40", "on");
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            String result = new ProgramManagerView2Action().execute();
+
+            assertThat(result).as("%s method=%s", verb, method).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).as("%s method=%s", verb, method).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        }
+        verifyNoInteractions(admissionManager, clientManager, programManager, programQueueManager);
+    }
+
+    @Test
+    void shouldDischargeTheCheckedAdmission_whenTheBatchDischargeIsAPost() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("method", "batch_discharge");
+        request.setParameter("type", "service");
+        request.setParameter("checked_40", "on");
+        Admission admission = new Admission();
+        when(admissionManager.getAdmission(40L)).thenReturn(admission);
+        ProgramManagerView2Action action = spy(new ProgramManagerView2Action());
+        doReturn("").when(action).getText(anyString(), anyString());
+
+        String result = action.execute();
+
+        verify(admissionManager).saveAdmission(admission);
+        assertThat(admission.getAdmissionStatus()).isEqualTo(Admission.STATUS_DISCHARGED);
+        assertThat(response.getStatus()).isEqualTo(200);
+        // With no program id the page itself cannot be shown; the write before it is what counts.
+        assertThat(result).isEqualTo(ActionSupport.ERROR);
+    }
+
+    @ParameterizedTest(name = "method={0} opens on GET")
+    @ValueSource(strings = {"view", "select_client_for_admit", "select_client_for_reject"})
+    void shouldNotRefuse_whenAReadIsAGet(String method) {
+        request.setParameter("method", method);
+
+        // The read itself may stop on the bare mocks; only the method guard is under test here.
+        try {
+            new ProgramManagerView2Action().execute();
+        } catch (RuntimeException ignored) {
+            // past the guard
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Allow")).isNull();
+    }
+}
