@@ -50,8 +50,8 @@ import static org.mockito.Mockito.mockStatic;
 /**
  * Integration tests for {@link PrintPDF2Action}.
  *
- * <p>Focuses on submit value validation and authorization before the action
- * redirects or forwards to the eForm PDF generation servlet.</p>
+ * <p>Focuses on submit value validation and authorization before the action forwards to the
+ * eForm PDF generation servlet, and on which values become request attributes.</p>
  *
  * @since 2026-06-08
  */
@@ -134,19 +134,78 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("Should redirect to createpdf when submit is printAll")
-    void shouldRedirectToCreatePdf_whenSubmitIsPrintAll() throws Exception {
+    @DisplayName("Should forward printAll to createpdf with the posted form, reading nothing stored")
+    void shouldForwardToCreatePdf_whenSubmitIsPrintAll() throws Exception {
         mockRequest.setContextPath("/carlos");
         mockRequest.setParameter("submit", "PrInTaLl");
-        mockRequest.setParameter("demographic_no", "123&formId=999");
+        mockRequest.setParameter("demographic_no", "123");
+        mockRequest.setParameter("__template", "SomeForm");
+        mockRequest.setParameter("__cfgfile", "SomeFormCfg");
+        mockRequest.setParameter("patient_name", "Typed on screen");
 
-        String result = action.execute();
+        try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
+            String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
-        assertThat(mockResponse.getRedirectedUrl())
-                .isEqualTo("/carlos/eform/createpdf?demographic_no=123%26formId%3D999&formId=0");
-        assertThat(mockResponse.getErrorMessage()).isNull();
+            // It used to redirect with only demographic_no and formId=0, so the servlet never saw
+            // __template and every printAll ended in a 400. A forward keeps the posted form, which
+            // the servlet reads as parameters.
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getForwardedUrl()).isEqualTo(PrintPDF2Action.CREATE_PDF_PATH);
+            assertThat(mockResponse.getRedirectedUrl()).isNull();
+            assertThat(mockResponse.getErrorMessage()).isNull();
+            assertThat(mockRequest.getParameter("__template")).isEqualTo("SomeForm");
+            // Printing what is on screen reads no stored record: no graph loader, no measurement
+            // or form privilege, and no posted field copied into the request's attributes.
+            eformPrintPdfUtilMock.verifyNoInteractions();
+            Mockito.verify(mockSecurityInfoManager, Mockito.never())
+                    .hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), any(), any());
+            Mockito.verify(mockSecurityInfoManager, Mockito.never())
+                    .hasPrivilege(any(LoggedInInfo.class), eq("_form"), any(), any());
+            assertThat(mockRequest.getAttribute("patient_name")).isNull();
+            assertThat(mockRequest.getAttribute("__template")).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("Should make request attributes of the loader's answer only, never of posted field names")
+    void shouldSetOnlyLoaderProperties_asRequestAttributes() throws Exception {
+        mockRequest.setParameter("submit", "graph");
+        mockRequest.setParameter("demographic_no", "123");
+        // Names a filter or the container reads from request attributes. Posted as form fields they
+        // must stay parameters: the PDF servlet reads posted fields as parameters on its own.
+        mockRequest.setParameter("cspNonce", "posted-nonce");
+        mockRequest.setParameter("org.apache.tomcat.sendfile.filename", "/etc/passwd");
+        mockRequest.setParameter("xVal_0_1_0", "2020-01-01");
+        mockRequest.setParameter("birthday", "2024-01-02");
+
+        Properties plot = new Properties();
+        plot.setProperty("birthday", "2024-01-02");
+        plot.setProperty("c_Age", "700");
+        plot.setProperty("xVal_3_1_0", "2024-06-01");
+        plot.setProperty("yVal_3_1_0", "66");
+
+        try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
+            eformPrintPdfUtilMock.when(() -> EFormPrintPDFUtil.getFrmRourkeGraph(
+                    any(LoggedInInfo.class), any(Properties.class)))
+                    .thenReturn(plot);
+
+            action.execute();
+
+            assertThat(mockResponse.getForwardedUrl()).isEqualTo(PrintPDF2Action.CREATE_PDF_PATH);
+            assertThat(mockRequest.getAttribute("c_Age")).isEqualTo("700");
+            assertThat(mockRequest.getAttribute("xVal_3_1_0")).isEqualTo("2024-06-01");
+            assertThat(mockRequest.getAttribute("yVal_3_1_0")).isEqualTo("66");
+            assertThat(mockRequest.getAttribute("birthday")).isEqualTo("2024-01-02");
+            // A plot point the browser made up is not a plot point.
+            assertThat(mockRequest.getAttribute("xVal_0_1_0")).isNull();
+            assertThat(mockRequest.getAttribute("cspNonce")).isNull();
+            assertThat(mockRequest.getAttribute("org.apache.tomcat.sendfile.filename")).isNull();
+            // The loader is still handed the whole posted form: it reads __graphType, __template,
+            // demographic_no and the Rourke visit fields from it.
+            eformPrintPdfUtilMock.verify(() -> EFormPrintPDFUtil.getFrmRourkeGraph(any(LoggedInInfo.class),
+                    Mockito.argThat(posted -> "posted-nonce".equals(posted.getProperty("cspNonce"))
+                            && "123".equals(posted.getProperty("demographic_no")))));
+        }
     }
 
     @Test
@@ -168,7 +227,7 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
             // A redirect would drop both the posted __template/__cfgfile parameters and the plot
             // attributes; the OSCAR 19 Rourke Baby Record eForm's graph buttons depend on them.
             assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(mockResponse.getForwardedUrl()).isEqualTo("/eform/createpdf");
+            assertThat(mockResponse.getForwardedUrl()).isEqualTo(PrintPDF2Action.CREATE_PDF_PATH);
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             assertThat(mockRequest.getAttribute("graphScore")).isEqualTo("42");
             assertThat(mockResponse.getErrorMessage()).isNull();

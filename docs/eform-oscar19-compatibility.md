@@ -163,6 +163,17 @@ in the eForm image library. `EFormPDFServlet` reads them from that directory onl
   CARLOS ships for its own Rourke 2009 form, which the form's layouts
   (`…Graphic`, `…Graphic2`, `…Graphic5`, `…Graphic6`) were measured against.
 
+`PrintPDF2Action` forwards both of its branches to `/eform/createpdf`, which reads the
+posted fields as parameters:
+
+- `submit=graph` adds the plot as request attributes: only what
+  `EFormPrintPDFUtil.getFrmRourkeGraph` returns, which is a fixed list of Rourke field
+  names and the values it computes or loads. A posted field name never becomes a
+  request attribute.
+- `submit=printAll` prints the posted form onto its template, as OSCAR 19's did. It
+  reads nothing stored. No known form uses it. Before this change it redirected without
+  the form's fields and always ended in a 400.
+
 ## jQuery
 
 Both renderers (`efmformadd_data.jsp`, `efmshowform_data.jsp`) load

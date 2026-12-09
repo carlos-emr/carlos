@@ -52,7 +52,6 @@ import io.github.carlos_emr.carlos.eform.util.EFormPrintPDFUtil;
 import io.github.carlos_emr.carlos.eform.util.GrowthGraphUnavailableException;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -84,9 +83,18 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * {@code demographic_no} in canonical form; eForm read alone does not open those records. These
  * are the checks the measurement pages make, through {@link PatientRecordAccess#require}.</p>
  *
- * <p>The {@code printAll} branch still redirects and so still loses its data: it has no known
- * caller, carries no eForm identity ({@code newID} is never assigned, so it always sends
- * {@code formId=0}), and is left as found.</p>
+ * <p>Only what {@code getFrmRourkeGraph} returns becomes a request attribute: a fixed list of
+ * Rourke field names and the values it computes or loads ({@code c_Age}, {@code __startDate},
+ * {@code xVal_}/{@code yVal_} plot points, Growth 0-36 values). The servlet reads every posted
+ * field as a parameter on its own, so nothing the browser names is copied into the request's
+ * attributes, where filters and the container keep their own state.</p>
+ *
+ * <p>The {@code printAll} branch prints the posted form onto its template, as OSCAR 19's did: it
+ * forwards to {@code /eform/createpdf} with the request as posted. It used to redirect there with
+ * only {@code demographic_no} and a {@code formId} that was always {@code 0}, so the servlet never
+ * saw {@code __template} and every request ended in a 400. It reads nothing stored, so it needs
+ * no more than the eForm read checked here and again by the servlet: the same request posted to
+ * {@code /eform/createpdf} directly produces the same PDF. No known form calls it.</p>
  */
 public final class PrintPDF2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -96,8 +104,9 @@ public final class PrintPDF2Action extends ActionSupport {
     private Logger log = MiscUtils.getLogger();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    /** The servlet that draws the PDF; mapped in {@code web.xml}. */
+    static final String CREATE_PDF_PATH = "/eform/createpdf";
+
     public String execute() throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -114,15 +123,7 @@ public final class PrintPDF2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
-        int newID = 0;
         try {
-            Properties props = new Properties();
-
-            for (Enumeration<?> e = request.getParameterNames(); e.hasMoreElements(); ) {
-                String name = (String) e.nextElement();
-                props.setProperty(name, request.getParameter(name));
-            }
-
             String submit = request.getParameter("submit");
             log.info("SUBMIT {}", LogSafe.sanitize(submit)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
 
@@ -131,10 +132,9 @@ public final class PrintPDF2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unsupported submit action");
                 return NONE;
             }
-            String strAction = actionValue.get();
 
             //if we are graphing, we need to grab info from db and add it to request object
-            if ("graph".equals(strAction)) {
+            if ("graph".equals(actionValue.get())) {
                 // The plot is drawn from the patient's stored height and weight measurements and
                 // their Growth 0-36 form, which the loader reads without asking who the caller is.
                 // The eForm privilege above does not cover either record, so both are required
@@ -152,8 +152,15 @@ public final class PrintPDF2Action extends ActionSupport {
                 PatientRecordAccess.require(securityInfoManager, loggedInInfo, graphPatient,
                         "_form", SecurityInfoManager.READ);
 
+                Properties posted = new Properties();
+                for (Enumeration<?> e = request.getParameterNames(); e.hasMoreElements(); ) {
+                    String name = (String) e.nextElement();
+                    posted.setProperty(name, request.getParameter(name));
+                }
+
+                Properties plot;
                 try {
-                    props = EFormPrintPDFUtil.getFrmRourkeGraph(loggedInInfo, props);
+                    plot = EFormPrintPDFUtil.getFrmRourkeGraph(loggedInInfo, posted);
                 } catch (GrowthGraphUnavailableException unavailable) {
                     // A graph that cannot be drawn for a reason the clinician can act on (most
                     // often a record with no date of birth) is explained on a page, in the window
@@ -164,30 +171,21 @@ public final class PrintPDF2Action extends ActionSupport {
                     return NONE;
                 }
 
-                for (Enumeration<?> e = props.propertyNames(); e.hasMoreElements(); ) {
+                // Only the loader's answer, never the posted fields: the loader returns a new set
+                // holding its fixed Rourke field names and what it computed or loaded, and the
+                // servlet reads the posted fields as parameters on its own. A posted name copied
+                // here would sit beside the attributes filters and the container rely on.
+                for (Enumeration<?> e = plot.propertyNames(); e.hasMoreElements(); ) {
                     String name = (String) e.nextElement();
-                    request.setAttribute(name, props.getProperty(name));
-                }
-
-                // Forward, not redirect: EFormPDFServlet reads the posted chart parameters and the
-                // plot attributes set just above, and a redirect discards both (see class javadoc).
-                // The servlet writes the PDF itself, so Struts must not render a result afterwards.
-                request.getRequestDispatcher("/eform/createpdf").forward(request, response);
-                return NONE;
-            }
-            //if we are printing all pages of form, grab info from db and merge with current page info
-            else if ("printAll".equals(strAction)) {
-                String name;
-                for (Enumeration<?> e = props.propertyNames(); e.hasMoreElements(); ) {
-                    name = (String) e.nextElement();
-                    if (request.getParameter(name) == null)
-                        request.setAttribute(name, props.getProperty(name));
+                    request.setAttribute(name, plot.getProperty(name));
                 }
             }
 
-            String createPdfPath = request.getContextPath() + "/eform/createpdf";
-            String redirectUrl = createActionURL(createPdfPath, strAction, demographicNo, "" + newID);
-            response.sendRedirect(redirectUrl);
+            // Forward, not redirect, for both graph and printAll: EFormPDFServlet reads the posted
+            // chart and form fields (and, for a graph, the plot attributes set above), and a
+            // redirect discards both. The servlet writes the PDF, or its own error, itself, so
+            // Struts must not render a result afterwards.
+            request.getRequestDispatcher(CREATE_PDF_PATH).forward(request, response);
         } catch (SecurityException ex) {
             // A refusal stays a refusal: wrapped in a ServletException it would be reported as a
             // server error instead of reaching the SecurityException mapping.
@@ -210,20 +208,6 @@ public final class PrintPDF2Action extends ActionSupport {
         } else {
             return Optional.empty();
         }
-    }
-
-    private String createActionURL(String where, String action, String demoId, String formId) {
-        String temp = null;
-
-        if (action.equals("printAll")) {
-            temp = where
-                    + "?demographic_no=" + SafeEncode.forUriComponent(demoId)
-                    + "&formId=" + SafeEncode.forUriComponent(formId);
-        } else {
-            temp = where;
-        }
-
-        return temp;
     }
 
 }
