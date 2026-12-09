@@ -1048,3 +1048,19 @@ branches for a saved form row with no form id or no patient that the previous
 run missed. Its floor rises to 100% lines, instructions and branches. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/4a531bd2d89997ea2cedea5b6b1cf394b961ef7455672182d0c677d2f11d6fa7.json)
+
+SonarCloud's analysis of `b0e70c8120` flagged two recorded sources, and
+`5cb5a65ffc3` changed both:
+- `TeleplanService`: the sequence probe's writer was closed only after a
+  successful write (S2093). It is now a try-with-resources.
+- `ApCacheLookupParameterResolver`: the `fid`/`efmfid` pair was named three
+  times (S1192). It is now read through one helper.
+
+Both were measured at `5cb5a65ffc3` in a focused run of the six test classes that name
+either source: 162 cases, with no failures, errors or skips. Against the fixed
+comparison base the two sources have 43 changed executable lines, 14 in
+`TeleplanService` and 29 in `ApCacheLookupParameterResolver`. The run executed
+all of them and every branch on them. Both floors stay at 100% lines,
+instructions and branches and are bound to the new blobs. This measurement does
+not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/931aacee507e370922c62ef02f3ffa7f7657886e17e230df95940deb6b8f694a.json)
