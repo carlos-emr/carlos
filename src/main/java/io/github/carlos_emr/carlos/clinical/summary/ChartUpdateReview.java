@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.clinical.summary;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -28,22 +29,54 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Bounded session review state. Client input never supplies the source, patient, proposal kind or evidence. */
+/**
+ * Bounded session review state. Client input never supplies the source, patient, proposal kind or evidence.
+ *
+ * <p>The review holds text taken from a patient's chart and document (the evidence, the proposals and the clinician's
+ * drafts), so it must never reach a session store: a container that persists or replicates sessions writes every
+ * serializable attribute to disk or the network. Every field is therefore {@code transient}, and {@link #writeReplace}
+ * writes an empty marker in its place. A session that was restored from such a store holds the marker, which the action
+ * reads as "no current review": the clinician generates the proposals again.
+ */
 public final class ChartUpdateReview implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
     public static final String SESSION_KEY = ChartUpdateReview.class.getName();
-    private final String token = UUID.randomUUID().toString();
-    private final String provider;
-    private final int document;
-    private final int patient;
-    private final String sourceHash;
-    private final String agentName;
-    private final ChartUpdateCoverage coverage;
-    private final long expiresAt = Instant.now().plusSeconds(900).getEpochSecond();
-    private final Map<String, ChartUpdateProposals.Proposal> proposals = new LinkedHashMap<>();
-    private final Map<String, String> outcomes = new LinkedHashMap<>();
-    private final Map<String, ChartUpdateSuggestions.Suggestion> suggestions = new LinkedHashMap<>();
-    private final Map<String, Draft> drafts = new LinkedHashMap<>();
-    private String fingerprint;
+    private final transient String token = UUID.randomUUID().toString();
+    private final transient String provider;
+    private final transient int document;
+    private final transient int patient;
+    private final transient String sourceHash;
+    private final transient String agentName;
+    private final transient ChartUpdateCoverage coverage;
+    private final transient long expiresAt = Instant.now().plusSeconds(900).getEpochSecond();
+    private final transient Map<String, ChartUpdateProposals.Proposal> proposals = new LinkedHashMap<>();
+    private final transient Map<String, String> outcomes = new LinkedHashMap<>();
+    private final transient Map<String, ChartUpdateSuggestions.Suggestion> suggestions = new LinkedHashMap<>();
+    private final transient Map<String, Draft> drafts = new LinkedHashMap<>();
+    private transient String fingerprint;
+
+    /** What a serialized review becomes: nothing from the review, only the fact that there was one. */
+    private static final class Unavailable implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
+    }
+
+    @Serial
+    private Object writeReplace() {
+        return new Unavailable();
+    }
+
+    /**
+     * Reads a session attribute as the current review.
+     *
+     * @param attribute whatever the session holds under {@link #SESSION_KEY}: a review, the marker a restored session
+     *                  carries, or nothing
+     * @return the review, or {@code null} when the attribute is not one
+     */
+    public static ChartUpdateReview current(Object attribute) {
+        return attribute instanceof ChartUpdateReview review ? review : null;
+    }
 
     /** Clinician edits only; approval is deliberately never carried into a fresh response. */
     public record Draft(String text, String dueDate, String assignee, String destination) implements Serializable {
