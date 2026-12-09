@@ -570,7 +570,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("an unconfirmed upload of a group's claim file warns beside each batch and is sent again only once")
-    void shouldWarnBesideEachBatch_andSendAgainOnce_whenTheSharedClaimFilesOutcomeIsUnknown() {
+    void shouldWarnBesideEachBatchAndSendAgainOnce_whenTheSharedClaimFilesOutcomeIsUnknown() {
         var tx = new TransactionTemplate(transactions);
         String file = "H0000001_000000_704";
         Date now = new Date();
