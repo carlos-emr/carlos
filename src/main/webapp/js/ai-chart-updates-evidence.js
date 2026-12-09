@@ -109,7 +109,7 @@
             let start;
             // Render exact source text as text nodes, never as HTML. Repeated passages can
             // have several matches; cap marks to keep very repetitive documents responsive.
-            while (quote && count < 100 && (start = original.indexOf(quote, offset)) !== -1) {
+            while (quote && count < 100 && (start = original.indexOf(quote, offset)) !== -1) { // NOSONAR javascript:S2189 - ends: offset moves past each match and count is capped at 100; quote is the search text, not a loop variable
                 fragment.append(document.createTextNode(original.slice(offset, start)));
                 const mark = document.createElement('mark');
                 mark.className = 'source-highlight';

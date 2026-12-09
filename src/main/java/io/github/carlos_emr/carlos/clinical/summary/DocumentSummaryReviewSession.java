@@ -11,6 +11,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -21,8 +23,14 @@ import java.util.UUID;
  * custody to at most 80 MiB (the capture boundary also limits each original to 20 MiB).
  * Generation reserves a slot before loading bytes. Replacement, logout and expiry release custody.
  * Authorization, clinical privilege and CSRF remain enforced by each calling action.
+ * <p>
+ * It is {@link Serializable} only so that a container that persists or replicates sessions can hold it: what it
+ * writes is {@link #writeReplace} an empty marker, never the document, the draft or the approval, so no document text
+ * reaches a session store. After a restart or on another node the session attribute is that marker, which every
+ * caller treats as "no current review" (it is not a {@code DocumentSummaryReviewSession}).
  */
-public final class DocumentSummaryReviewSession implements HttpSessionBindingListener, AutoCloseable {
+public final class DocumentSummaryReviewSession implements HttpSessionBindingListener, AutoCloseable, Serializable {
+    private static final long serialVersionUID = 1L;
     public static final String SESSION_KEY = DocumentSummaryReviewSession.class.getName();
     public static final String ENABLED = "clinical.ai_document_summary.review.enabled";
     public static final String REGION = "clinical.ai_document_summary.review.region";
@@ -34,17 +42,28 @@ public final class DocumentSummaryReviewSession implements HttpSessionBindingLis
     private static final int MAX_REVIEWS = configuredCapacity(configuredValue());
     private static final Set<DocumentSummaryReviewSession> ACTIVE = new HashSet<>();
     private static int reserved;
-    private final Clock clock;
-    private final DocumentSummaryReviewBinding binding;
-    private final DocumentSummaryReviewBinding.Scope scope;
-    private final String provider;
-    private final int securityId;
-    private final Instant createdAt;
-    private final Instant expiresAt;
-    private DocumentSummaryReviewBinding.CapturedSource captured;
-    private DocumentSummaryReviewBinding.Draft draft;
-    private DocumentSummaryReviewBinding.Approval approval;
-    private boolean closed;
+    // Every field is transient: none is ever written, see writeReplace.
+    private final transient Clock clock;
+    private final transient DocumentSummaryReviewBinding binding;
+    private final transient DocumentSummaryReviewBinding.Scope scope;
+    private final transient String provider;
+    private final transient int securityId;
+    private final transient Instant createdAt;
+    private final transient Instant expiresAt;
+    private transient DocumentSummaryReviewBinding.CapturedSource captured;
+    private transient DocumentSummaryReviewBinding.Draft draft;
+    private transient DocumentSummaryReviewBinding.Approval approval;
+    private transient boolean closed;
+
+    /** What a serialized review turns into: no fields, so nothing of the document can be written or read back. */
+    private static final class Unavailable implements Serializable {
+        private static final long serialVersionUID = 1L;
+    }
+
+    @Serial
+    private Object writeReplace() {
+        return new Unavailable();
+    }
 
     @FunctionalInterface public interface SourceLoader { byte[] load() throws IOException; }
 

@@ -58,7 +58,7 @@ final class DocumentSummaryFidelityValidator {
     private DocumentSummaryFidelityValidator() {}
 
     private static final String KIN = "sisters?|brothers?|mothers?|fathers?|sons?|daughters?|spouses?|wives|wife|husbands?|partners?|parents?|"
-            + "children|child|siblings?|aunts?|uncles?|cousins?|grandmothers?|grandfathers?|"
+            + "children|child|siblings?|aunts?|uncles?|grandmothers?|grandfathers?|"
             + "s[oœ]e?urs?|frères?|freres?|mères?|meres?|pères?|peres?|fils|filles?|conjoint(?:e|s|es)?|époux|epoux|épouses?|epouses?|"
             + "enfants?|tantes?|oncles?|cousin(?:e|s|es)?|grand-mères?|grand-pères?";
     /** "the patient's sister", "the sister of the patient", "la sœur du patient / de la patiente". */
@@ -90,36 +90,46 @@ final class DocumentSummaryFidelityValidator {
      */
     static String possessorOfAnotherPerson(String statement, String reference) {
         // The claim first: almost no statement says "the patient's <kin>", and then the reference is never scanned.
-        Map<String, String> claims = new LinkedHashMap<>();
-        Matcher claim = PATIENT_KIN.matcher(fold(statement));
-        while (claim.find()) claims.putIfAbsent(stem(claim.group(1) != null ? claim.group(1) : claim.group(2)), claim.group());
+        Map<String, String> claims = patientKinClaims(statement);
         if (claims.isEmpty() || fold(reference).contains("patient")) return null;
         Set<String> kinOfSomeoneElse = new HashSet<>();
         // A title's full stop ("Dr. Lee") does not end a sentence.
-        String unabbreviated = reference.replaceAll("\\b(Drs?|Mrs?|Ms|Mme|Mlle|Mr|Pr)\\.", "$1");
-        for (String sentence : unabbreviated.split("(?<=[.!?])\\s+")) {
-            String folded = fold(sentence);
-            // Linear in the sentence (it was possessives x persons x length: 17 s for 5.5 KB of "his sister ", hours for a
-            // full request, while the one summary permit was held). A possessive belongs to someone else when ANY person
-            // the sentence names ends before it; the first such person ends first, so one pass finds where that is.
-            int firstOtherPersonEnd = Integer.MAX_VALUE;
-            Matcher person = OTHER_PERSON.matcher(folded);
-            while (person.find()) {
-                if (!ownedByPossessive(folded, person.start())) {
-                    firstOtherPersonEnd = person.end();
-                    break;
-                }
-            }
-            if (firstOtherPersonEnd == Integer.MAX_VALUE) continue;
-            Matcher possessive = POSSESSIVE_KIN.matcher(folded);
-            while (possessive.find()) {
-                if (firstOtherPersonEnd <= possessive.start()) kinOfSomeoneElse.add(stem(possessive.group(1)));
-            }
-        }
+        String unabbreviated = reference.replaceAll("\\b(Drs?|Mrs?|Ms|Mme|Mlle|Pr)\\.", "$1");
+        for (String sentence : unabbreviated.split("(?<=[.!?])\\s+")) addKinOfSomeoneElse(fold(sentence), kinOfSomeoneElse);
         for (Map.Entry<String, String> claimed : claims.entrySet()) {
             if (kinOfSomeoneElse.contains(claimed.getKey())) return claimed.getValue();
         }
         return null;
+    }
+
+    /** Each "patient's <kin>" phrase in the statement by kin stem; the first phrase for a stem is the one reported. */
+    private static Map<String, String> patientKinClaims(String statement) {
+        Map<String, String> claims = new LinkedHashMap<>();
+        Matcher claim = PATIENT_KIN.matcher(fold(statement));
+        while (claim.find()) claims.putIfAbsent(stem(claim.group(1) != null ? claim.group(1) : claim.group(2)), claim.group());
+        return claims;
+    }
+
+    /**
+     * Adds the stem of every kin word in one folded sentence that a possessive hands to someone other than the patient.
+     * Linear in the sentence (it was possessives x persons x length: 17 s for 5.5 KB of "his sister ", hours for a
+     * full request, while the one summary permit was held). A possessive belongs to someone else when ANY person
+     * the sentence names ends before it; the first such person ends first, so one pass finds where that is.
+     */
+    private static void addKinOfSomeoneElse(String folded, Set<String> kinOfSomeoneElse) {
+        int firstOtherPersonEnd = Integer.MAX_VALUE;
+        Matcher person = OTHER_PERSON.matcher(folded);
+        while (person.find()) {
+            if (!ownedByPossessive(folded, person.start())) {
+                firstOtherPersonEnd = person.end();
+                break;
+            }
+        }
+        if (firstOtherPersonEnd == Integer.MAX_VALUE) return;
+        Matcher possessive = POSSESSIVE_KIN.matcher(folded);
+        while (possessive.find()) {
+            if (firstOtherPersonEnd <= possessive.start()) kinOfSomeoneElse.add(stem(possessive.group(1)));
+        }
     }
 
     /** Longest look-back for "his family " before a role: a possessive, one word and the spaces between. */
