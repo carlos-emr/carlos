@@ -17,7 +17,7 @@
 # pass -- an unexplained ERROR is a finding first (report, don't encode).
 #
 # Provoked on purpose by checks that prove error handling or refusal:
-^ERROR eform\.efmformapconfig_005flookup_jsp \(efmformapconfig_005flookup_jsp\.java:353\) apcache-key=renderer_missing_ap_\{n\}$	the exact synthetic missing-key negative control in scripts/eform-apcache-renderer-playwright-checks.js on the installed Ubuntu 26.04 Tomcat; real unknown keys remain unexplained (#5625, #5582)
+^ERROR eform\.efmformapconfig_005flookup_jsp \(efmformapconfig_005flookup_jsp\.java:381\) apcache-key=renderer_missing_ap_\{n\}$	the exact synthetic missing-key negative control in scripts/eform-apcache-renderer-playwright-checks.js on the installed Ubuntu 26.04 Tomcat; real unknown keys remain unexplained (#5625, #5582)
 ^ERROR action\.EmailCompose2Action \(EmailCompose2Action\.java:314\) @EmailComposeManager\.patientAttachmentIds :: io\.github\.carlos_emr\.carlos\.utility\.PDFGenerationException$	the owned eForm attachment made unavailable by scripts/eform-email-error-playwright-checks.js (#4477), which asserts the saved letter, same-draft retry and zero email delivery
 ^ERROR pageUtil\.EctConsultationFormFax2Action \(EctConsultationFormFax2Action\.java:235\)$	the no-active-sender refusal of scripts/consultation-submit-and-fax-playwright-checks.js, which asserts the configured-account error dialog and zero queued fax jobs
 ^ERROR actions\.AddEditDocument2Action \(AddEditDocument2Action\.java:796\)$	the document deleted while its review save waits for the row, provoked by scripts/document-review-attestation-playwright-checks.js, which asserts the "no longer exists" popup and that nothing was stored
