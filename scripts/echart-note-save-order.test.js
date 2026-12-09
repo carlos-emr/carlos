@@ -197,6 +197,8 @@ for (const [name, argument, boundary] of [
       const from = source.indexOf(`    function ${name}(`);
       const to = source.indexOf(boundary, from);
       assert.ok(from > 0 && to > from);
+      // The edit request helpers that newNote and editNote start their request with.
+      vm.runInContext(source.slice(source.indexOf('    var noteLockKeptForRequest'), source.indexOf('    var ctx;')), h.context);
       vm.runInContext(`${source.slice(from, to)} teardown(); }`, h.context);
       h.context.ajaxUpdateIssues('edit', 'sig1');
       assert.equal(h.context[name](argument), false);

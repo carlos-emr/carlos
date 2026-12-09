@@ -134,11 +134,9 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
   const clickEdit = () => context.editNote({ target: { id: 'edit42' } });
   const finishSave = () => pendingSaves.shift()();
   const answerNext = () => answerAjax(pendingAjax.shift());
-  // A request elsewhere on the page, as editNote, fetchNote and newNote count one: another note, or New Note (null).
-  const requestElsewhere = (target) => {
-    context.noteEditRequest++;
-    context.noteEditTarget = target;
-  };
+  // A request elsewhere on the page, started as editNote, fetchNote and newNote start one: another note, or New
+  // Note (null).
+  const requestElsewhere = (target) => context.startEditRequest(target);
   return { context, prompts, alerts, posts, opened, lockChecks, locks, elsewhere, fields, clickEdit, finishSave,
     answerNext, pendingAjax, released, requestElsewhere };
 }
@@ -554,3 +552,74 @@ test('a cancelled switch away from a note open here keeps that note\'s lock agai
   assert.equal(p.locks['42'], 'this window');
 });
 
+test('a lock kept for a newer click stops being kept once that click opens its editor', () => {
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit(); // continues in this window; the move is not answered yet
+  p.clickEdit(); // continues again; this click is the latest
+  while (p.pendingAjax.length > 0) p.answerNext(); // the first click's answers are stale; the second's open it
+  assert.deepEqual(p.opened, ['42']);
+  assert.deepEqual(p.released, []);
+  assert.equal(p.context.noteLockKeptForRequest, null, 'the open editor uses the lock; nothing is kept for a request');
+
+  // Later the editor here has moved to note 43, and another window of this login is editing note 42 on the same
+  // lock. A click here that opens nothing must not give that lock back.
+  p.fields.caseNote_note43 = { value: 'stored text of note 43', parentNode: { id: 'n43' }, focus() {} };
+  p.context.caseNote = 'caseNote_note43';
+  p.locks['50'] = 'other';
+  p.context.editNote({ target: { id: 'edit50' } }); // refused: another user is editing note 50
+
+  assert.deepEqual(p.alerts, ['This note is being edited by another user.  Try again later']);
+  assert.deepEqual(p.released, [], 'note 42\'s lock stays with the window editing it');
+  assert.equal(p.locks['42'], 'this window');
+});
+
+test('a lock kept for a newer click is given back when a request for another note replaces that click', () => {
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit(); // continues in this window; the move is not answered yet
+  // Meanwhile note 7 is open here with unsaved text, and the second click on note 42 saves it first.
+  p.fields.caseNote_note7 = { value: 'typed text for the visit', parentNode: { id: 'n7' }, focus() {} };
+  p.clickEdit();
+  p.answerNext(); // the first click's move
+  p.answerNext(); // its check: stale, and kept for the second click
+  assert.equal(p.context.noteLockKeptForRequest, '42');
+  assert.deepEqual(p.released, []);
+
+  p.requestElsewhere('43'); // a request for note 43 replaces the second click
+
+  assert.deepEqual(p.released, ['42'], 'no request is left to use the kept lock, so it is given back');
+  assert.equal(p.context.noteLockKeptForRequest, null);
+  assert.equal(p.context.noteEditTarget, '43');
+});
+
+test('a request for the same note keeps a lock kept for the click it replaces', () => {
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit();
+  p.fields.caseNote_note7 = { value: 'typed text for the visit', parentNode: { id: 'n7' }, focus() {} };
+  p.clickEdit();
+  p.answerNext();
+  p.answerNext();
+  p.requestElsewhere('42'); // another request for note 42 will use the lock
+
+  assert.deepEqual(p.released, []);
+  assert.equal(p.context.noteLockKeptForRequest, '42');
+});
+
+test('a request for another note leaves a kept lock alone while this window\'s editor is open on that note', () => {
+  const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
+
+  p.clickEdit();
+  p.fields.caseNote_note7 = { value: 'typed text for the visit', parentNode: { id: 'n7' }, focus() {} };
+  p.clickEdit();
+  p.answerNext();
+  p.answerNext(); // kept for the second click
+  // However it came to be, the editor here is open on note 42 when a request for note 43 starts.
+  p.fields.caseNote_note42 = { value: 'stored text of note 42', parentNode: { id: 'n42' }, focus() {} };
+  p.context.caseNote = 'caseNote_note42';
+  p.requestElsewhere('43');
+
+  assert.deepEqual(p.released, [], 'the open editor keeps its lock');
+  assert.equal(p.context.noteLockKeptForRequest, null);
+});

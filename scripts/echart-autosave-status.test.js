@@ -653,6 +653,9 @@ function editorAfterLostLock(kind, accepted) {
   assert.ok(from > 0 && to > from);
   let body = modernSource.slice(from, to).replace(/<%--[\s\S]*?--%>/g, '');
   body += kind === 'newNote' ? '        } return false; }' : ' return false; }';
+  // The edit request helpers that newNote and editNote start their request with.
+  vm.runInContext(modernSource.slice(modernSource.indexOf('    var noteLockKeptForRequest'),
+    modernSource.indexOf('    var ctx;')), h.context);
   vm.runInContext(body, h.context);
   h.context[kind](kind === 'newNote' ? null : {});
   const noteId = kind === 'newNote' ? '0' : '42';

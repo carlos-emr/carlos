@@ -64,8 +64,23 @@
     // window's session, not by the click that took it, so a stale or abandoned request gives a lock back only
     // when no newer request is for the same note: that newer request is using the lock.
     var noteEditTarget = null;
-    // The note whose lock a stale answer kept because the latest request was for it (null for none).
+    // The note whose lock a stale answer kept because the latest request was for it (null for none). Cleared when
+    // that request opens its editor, ends, or is replaced by a request for another note, so a later request that
+    // opens nothing never gives back a lock this window, or another window of the same login, is using.
     var noteLockKeptForRequest = null;
+
+    // Starts an edit request for note `target` (null for New Note) and returns its number. A lock a stale answer
+    // kept for the request this one replaces is given back, unless this request is for the same note (it uses
+    // the lock) or an editor here is open on that note: no request is left to use it.
+    function startEditRequest(target) {
+        var kept = noteLockKeptForRequest;
+        if (kept !== null && kept !== target) {
+            noteLockKeptForRequest = null;
+            if (!editorOpenOn("n" + kept)) removeLock("n" + kept);
+        }
+        noteEditTarget = target;
+        return ++noteEditRequest;
+    }
 
     // Ends an edit request that opened nothing: its question was declined, a refusal was shown, its note could not
     // be read, or the user kept the note open here. Its note then stops being the latest request's target, so a
@@ -2439,8 +2454,7 @@ function updateCPPNote() {
     }
 
     function fetchNote(nId, target, openEditor) {
-        const attempt = ++noteEditRequest;
-        noteEditTarget = nId;
+        const attempt = startEditRequest(nId);
         const patient = String(demographicNo);
         const previousEditor = $(caseNote);
         const current = () => attempt === noteEditRequest && target.isConnected
@@ -2675,8 +2689,7 @@ function updateCPPNote() {
             fetchNote(nId, el, function (text) { editNote(e, text, lockHeld, afterFailedMove); });
             return false;
         }
-        var clickRequest = ++noteEditRequest;
-        noteEditTarget = nId;
+        var clickRequest = startEditRequest(nId);
         var txt = "n" + nId;
         var xpandId = "xpImg" + nId;
         // Whether a newer request than this click is for this same note, and so is using its lock.
@@ -2774,6 +2787,9 @@ function updateCPPNote() {
             openWhenLockHeld();
             return false;
         }
+
+        // This request opens its editor now, on the lock a stale answer may have kept for it.
+        if (noteLockKeptForRequest === nId) noteLockKeptForRequest = null;
 
         //get rid of minimize and print buttons
         var nodes = $(txt).getElementsBySelector('img, button[id^="print"]');
@@ -4290,8 +4306,7 @@ function updateCPPNote() {
      * @param {Event|null} e - The triggering event, or null if called programmatically
      */
     function newNote(e) {
-        ++noteEditRequest;
-        noteEditTarget = null;
+        startEditRequest(null);
         if (e != null)
             Event.stop(e);
 
