@@ -375,9 +375,12 @@ public final class MessageUploader {
     /**
      * Routes an uploaded HL7 lab to the providers matched from the message.
      *
-     * <p>Only active providers count as matched: a provider whose record is inactive never opens
-     * the inbox, so a result routed only to them was seen by nobody (#7112). When nothing in the
-     * message matched an active provider, the lab goes to the matched patient's
+     * <p>A matched provider counts only when routing to them reaches an inbox someone opens: their
+     * record is active, or their forwarding rules lead to a provider whose record is
+     * ({@link MrpRoutingService#reachesActiveInbox}). A deactivated provider with no such rule never
+     * opens the inbox, so a result routed only to them was seen by nobody (#7112); one whose rule
+     * forwards to a covering physician is still routed, because the router applies that rule only
+     * when the lab is routed to them. When no matched provider counts, the lab goes to the matched patient's
      * MRP ({@code altProviderNo}), or to the unassigned inbox ({@code 0}) when no patient matched
      * either. When providers did match and the clinic has Provider Linking Rules on, the lab goes
      * to the MRP as well, so the family physician sees a result a specialist or locum ordered.
@@ -396,12 +399,12 @@ public final class MessageUploader {
                                  String uploaderProviderNo) throws SQLException {
         Set<String> activeProviders = new LinkedHashSet<>();
         for (String providerNo : providerNums) {
-            if (mrpRouting.isRoutableProvider(providerNo)) {
+            if (mrpRouting.reachesActiveInbox(providerNo, "HL7")) {
                 activeProviders.add(providerNo);
             }
         }
         if (activeProviders.size() < providerNums.size()) {
-            logger.info("Lab {} matched {} provider(s) who are not active; they are not routed",
+            logger.info("Lab {} matched {} provider(s) who are not active and forward to no active provider; they are not routed",
                     LogSafe.sanitize(labId), providerNums.size() - activeProviders.size());
         }
         if (!activeProviders.isEmpty()) {

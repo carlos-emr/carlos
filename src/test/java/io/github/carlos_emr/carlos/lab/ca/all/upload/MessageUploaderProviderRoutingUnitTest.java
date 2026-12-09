@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.lab.ca.all.upload;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -79,8 +80,10 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(DemographicManager.class);
         routing = mock(ProviderLabRouting.class);
         mrpRouting = mock(MrpRoutingService.class);
-        // Matched providers are active unless a test says otherwise; FAKE-INACTIVE-* numbers are not.
-        when(mrpRouting.isRoutableProvider(anyString()))
+        // Matched providers reach an active inbox unless a test says otherwise; FAKE-INACTIVE-* numbers
+        // are deactivated with no forwarding rule, FAKE-FORWARDING-* are deactivated but forward to
+        // an active covering provider.
+        when(mrpRouting.reachesActiveInbox(anyString(), eq("HL7")))
                 .thenAnswer(call -> !((String) call.getArgument(0)).startsWith("FAKE-INACTIVE"));
     }
 
@@ -189,6 +192,30 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
         MessageUploader.routeToProviders("555", providers("FAKE-INACTIVE-1", "201"), "101", routing, mrpRouting, null);
 
         verify(routing).route("555", "201", "HL7");
+        verifyNoMoreInteractions(routing);
+        verify(mrpRouting, never()).routeUploadedFallbackToMrp(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("should route to an inactive provider whose forwarding rule reaches an active provider")
+    void shouldRouteToInactiveProvider_whenTheyForwardToAnActiveProvider() throws Exception {
+        MessageUploader.routeToProviders("555", providers("FAKE-FORWARDING-1"), "101", routing, mrpRouting, "999998");
+
+        // The router applies the forwarding rule; the MRP fallback is not needed.
+        verify(routing).route("555", "FAKE-FORWARDING-1", "HL7");
+        verifyNoMoreInteractions(routing);
+        verify(mrpRouting, never()).routeUploadedFallbackToMrp(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("should keep a forwarding inactive provider beside an active one and drop one with no rule")
+    void shouldKeepForwardingProvider_whenMatchedBesideActiveAndUnforwardedProviders() throws Exception {
+        MessageUploader.routeToProviders("555", providers("FAKE-INACTIVE-1", "FAKE-FORWARDING-1", "201"), "101",
+                routing, mrpRouting, null);
+
+        InOrder order = inOrder(routing);
+        order.verify(routing).route("555", "FAKE-FORWARDING-1", "HL7");
+        order.verify(routing).route("555", "201", "HL7");
         verifyNoMoreInteractions(routing);
         verify(mrpRouting, never()).routeUploadedFallbackToMrp(anyString(), any());
     }
