@@ -649,6 +649,22 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should treat a null layout slot as blank rather than refuse it")
+    void shouldSkipNullLayoutSlot_whenRequestHoldsNullValue() throws Exception {
+        // Tomcat never puts null in getParameterValues, but a request wrapper may: the refusal of
+        // an unusable layout name must not be reached for a slot that names nothing at all.
+        MockHttpServletRequest request = graphRequest("oscar.form.graphic.FrmPdfGraphicRourke");
+        request.setParameter("__cfgGraphicFile", "FakeGrowthChartGraphic", null);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(curveSegments(response.getContentAsByteArray())).isPositive();
+    }
+
+    @Test
     @DisplayName("should answer with a server error and no PDF when the template is not a readable PDF")
     void shouldAnswerServerError_whenTemplateFileIsNotReadablePdf() throws Exception {
         Path images = imageDirectoryWithTemplate("consult");
