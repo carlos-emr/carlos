@@ -265,5 +265,26 @@ public class DxresearchDaoIntegrationTest extends CarlosTestBase {
             assertThat(dao.findNonDeletedByDemographicNo(952)).extracting(Dxresearch::getDxresearchCode)
                     .containsExactlyInAnyOrder("AS5", "AS6");
         }
+
+        @Test
+        @Tag("read")
+        @DisplayName("should list each generated row with its patient and diagnosis, and no charted row")
+        void shouldListEachGeneratedRowWithItsPatientAndDiagnosis_forTheAssociationRebuild() throws Exception {
+            Dxresearch generated = createDxresearch(953, "AS7", "ICD9", 'A');
+            generated.setAssociation((byte) 1);
+            Dxresearch charted = createDxresearch(953, "AS8", "ICD9", 'A');
+            charted.setAssociation((byte) 0);
+            dao.merge(generated);
+            dao.merge(charted);
+            hibernateTemplate.flush();
+
+            List<DxresearchDAO.AssociationEntry> entries = dao.findAssociationEntries();
+
+            assertThat(entries).filteredOn(entry -> Integer.valueOf(953).equals(entry.demographicNo()))
+                    .extracting(DxresearchDAO.AssociationEntry::code, DxresearchDAO.AssociationEntry::codingSystem)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple("AS7", "ICD9"));
+            assertThat(entries).extracting(DxresearchDAO.AssociationEntry::id)
+                    .containsExactlyInAnyOrderElementsOf(dao.findAssociationEntryIds());
+        }
     }
 }

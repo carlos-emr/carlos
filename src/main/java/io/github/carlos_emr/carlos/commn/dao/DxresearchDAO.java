@@ -81,6 +81,16 @@ public interface DxresearchDAO extends AbstractDao<Dxresearch>, CdsExportPatient
     /** The ids of the registry entries an issue association added ({@code association = 1}). */
     List<Integer> findAssociationEntryIds();
 
+    /** A registry entry an issue association added: its id, patient, diagnosis code and coding system. */
+    record AssociationEntry(Integer id, Integer demographicNo, String code, String codingSystem) {
+    }
+
+    /**
+     * The registry entries an issue association added ({@code association = 1}), with the patient and diagnosis of
+     * each, so the association rebuild can tell whose entries it deletes and does not add again.
+     */
+    List<AssociationEntry> findAssociationEntries();
+
     /**
      * Deletes the entries with these ids that an issue association added ({@code association = 1}); an entry that
      * is no longer one is left alone.

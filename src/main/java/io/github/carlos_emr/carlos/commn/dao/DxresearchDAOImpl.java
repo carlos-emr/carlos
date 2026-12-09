@@ -480,6 +480,18 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     }
 
     @Override
+    public List<AssociationEntry> findAssociationEntries() {
+        List<Object[]> rows = entityManager.createQuery(
+                "select dx.dxresearchNo, dx.demographicNo, dx.dxresearchCode, dx.codingSystem from Dxresearch dx"
+                        + " where dx.association = 1 order by dx.dxresearchNo", Object[].class).getResultList();
+        List<AssociationEntry> entries = new ArrayList<>(rows.size());
+        for (Object[] row : rows) {
+            entries.add(new AssociationEntry((Integer) row[0], (Integer) row[1], (String) row[2], (String) row[3]));
+        }
+        return entries;
+    }
+
+    @Override
     public void removeAssociationEntries(Collection<Integer> entryIds) {
         List<Integer> ids = new ArrayList<>(entryIds);
         for (int from = 0; from < ids.size(); from += ASSOCIATION_DELETE_CHUNK) {
