@@ -580,9 +580,9 @@ public class CaseManagementPrint {
     private List<CaseManagementNote> patientNotes(String demono, String[] noteIds) {
         List<CaseManagementNote> notes = new ArrayList<>();
         for (String noteIdStr : noteIds) {
-            Long noteId = ConversionUtils.fromLongString(noteIdStr);
-            if (noteId != null && noteId > 0) {
-                CaseManagementNote note = this.caseManagementMgr.getNote(noteId.toString());
+            long noteId = ConversionUtils.fromLongString(noteIdStr); // 0 for a blank or non-numeric id
+            if (noteId > 0) {
+                CaseManagementNote note = this.caseManagementMgr.getNote(Long.toString(noteId));
                 if (note != null && demono.equals(note.getDemographic_no()) && note.getProviderNo() != null
                         && (note.getProviderNo().isEmpty() || Integer.parseInt(note.getProviderNo()) != -1)) {
                     notes.add(note);
