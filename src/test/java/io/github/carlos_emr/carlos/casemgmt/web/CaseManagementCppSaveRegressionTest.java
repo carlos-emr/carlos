@@ -245,7 +245,7 @@ class CaseManagementCppSaveRegressionTest {
                 .contains("function renderedNoteText(el)")
                 // Every editor the read opens gets the fetched text: the lock check after the read only
                 // decides which lock it opens on.
-                .contains("fetchNote(nId, el, function (text) {")
+                .contains("fetchNote(nId, el, function (text, stillCurrent) {")
                 .contains("editNote(e, text, lockHeld, afterFailedMove);")
                 .contains("editNote(e, text, nId, afterFailedMove);")
                 .contains("editNote(e, text, undefined, afterFailedMove);")

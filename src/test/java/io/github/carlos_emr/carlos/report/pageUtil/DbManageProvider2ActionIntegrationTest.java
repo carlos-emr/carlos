@@ -43,7 +43,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("DbManageProvider2Action - privilege contract")
 @Tag("integration")
 @Tag("report")
-class DbManageProvider2ActionTest extends CarlosWebTestBase {
+class DbManageProvider2ActionIntegrationTest extends CarlosWebTestBase {
 
     @Mock
     private ReportProviderDao mockReportProviderDao;
