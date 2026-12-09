@@ -104,8 +104,13 @@ public class RecordUxService extends AbstractServiceImpl {
     @Autowired
     private PreferenceManager preferenceManager;
 
-    @Autowired
     private CdsLegacyProjectionService cdsLegacyProjectionService;
+
+    /** Sets the imported CDS record check the chart print makes before it returns its stream. */
+    @Autowired
+    public void setCdsLegacyProjectionService(CdsLegacyProjectionService cdsLegacyProjectionService) {
+        this.cdsLegacyProjectionService = cdsLegacyProjectionService;
+    }
 
     /**
      * $scope.recordtabs2 = [

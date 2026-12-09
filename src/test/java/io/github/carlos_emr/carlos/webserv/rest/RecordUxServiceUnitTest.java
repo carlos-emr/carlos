@@ -127,7 +127,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         };
 
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
-        injectDependency(service, "cdsLegacyProjectionService", mockCdsProjection);
+        service.setCdsLegacyProjectionService(mockCdsProjection);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
     }
 
@@ -308,9 +308,10 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         PreventionManager preventions = createAndRegisterMock(PreventionManager.class);
         AllergyDao allergies = createAndRegisterMock(AllergyDao.class);
         RetainedDraft retained = retainedDraft();
+        MockHttpServletRequest request = retained.request();
 
         assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO,
-                "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", retained.request()))
+                "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", request))
                 .isInstanceOf(ForbiddenException.class)
                 .satisfies(thrown -> {
                     assertThat(((ForbiddenException) thrown).getResponse().getStatus()).isEqualTo(403);
@@ -348,8 +349,9 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         try (var logs = LogCapture.forLogger(RecordUxService.class);
              var printers = mockConstruction(CaseManagementPrint.class, (printer, context) ->
                      doThrow(failure).when(printer).requirePrintable(any(), any(), anyBoolean(), any(), any()))) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
             assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO,
-                    "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", new MockHttpServletRequest()))
+                    "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", request))
                     .isInstanceOf(WebApplicationException.class)
                     .isNotInstanceOf(ForbiddenException.class)
                     .satisfies(thrown -> {
@@ -434,9 +436,10 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseLabsBeforeTheCdsCheckOrAStream_whenTheReaderMayNotReadLabs() {
         grantPrintRead();
+        MockHttpServletRequest request = new MockHttpServletRequest();
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
             assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO,
-                    "{\"printType\":\"all\",\"selectedList\":[],\"labs\":true}", new MockHttpServletRequest()))
+                    "{\"printType\":\"all\",\"selectedList\":[],\"labs\":true}", request))
                     .isInstanceOf(ForbiddenException.class)
                     .hasMessage("missing required sec object (_lab)");
             assertThat(printers.constructed()).isEmpty();

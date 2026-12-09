@@ -101,7 +101,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "consultationManager", mockConsultationManager);
         injectDependency(service, "encounterTemplateDao", mockEncounterTemplateDao);
         injectDependency(service, "preferenceManager", mockPreferenceManager);
-        injectDependency(service, "cdsLegacyProjectionService", mockCdsProjection);
+        service.setCdsLegacyProjectionService(mockCdsProjection);
         return service;
     }
 
