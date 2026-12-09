@@ -53,6 +53,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Reloads authorized evidence and chart comparison locally. None of the chart is sent to an agent. */
 @Service
 public class ChartUpdateContext {
+    /** The security object that guards the eChart's signed notes (read for the comparison pane, write for a history entry). */
+    private static final String NOTES_OBJECT = "_casemgmt.notes";
     /** The source file is absent and the native viewer has no stored HTML fallback. */
     public static final class OriginalDocumentMissingException extends IllegalStateException {
         public OriginalDocumentMissingException() {
@@ -134,7 +136,7 @@ public class ChartUpdateContext {
         }
         // The comparison pane shows signed note text, which the eChart only shows with
         // _casemgmt.notes r (CaseManagementEntry2Action's note views).
-        requireObject(user, "_casemgmt.notes", "r", patient);
+        requireObject(user, NOTES_OBJECT, "r", patient);
         if (!security.isAllowedAccessToPatientRecord(user, patient)) deny();
         // Proposals made from a document are an AI summary of it: a patient's opt-out refuses them too (Ben: the opt-out
         // covers every summary), before the chart or the document is read.
@@ -226,7 +228,7 @@ public class ChartUpdateContext {
         if (!security.hasPrivilege(user, "tickler".equals(kind) ? "_tickler" : "_eChart", "w", patient)) deny();
         // A history entry is a signed casemgmt note: the eChart's own note save needs _eChart w
         // AND _casemgmt.notes w, so this route must not be a way around a read-only notes right.
-        if ("history".equals(kind)) requireObject(user, "_casemgmt.notes", "w", patient);
+        if ("history".equals(kind)) requireObject(user, NOTES_OBJECT, "w", patient);
     }
 
     /**
@@ -247,7 +249,7 @@ public class ChartUpdateContext {
 
     public List<String> writableSections(LoggedInInfo user, int patient) {
         // No history destination is offered that requireWrite("history") would then refuse.
-        if (!security.hasPrivilege(user, "_casemgmt.notes", "w", patient)) return List.of();
+        if (!security.hasPrivilege(user, NOTES_OBJECT, "w", patient)) return List.of();
         return ChartUpdateSections.CODES.stream().filter(code -> ChartUpdateSections.accessible(security, user, patient, code, "w")).toList();
     }
 
