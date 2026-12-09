@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -51,9 +52,13 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -135,7 +140,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo("cannotDelete");
         assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
-        verifyNoInteractions(mockAppointmentArchiveDao, mockAppointmentDao);
+        assertAppointmentLeftAsItWas();
     }
 
     @Test
@@ -143,7 +148,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         Appointment appointment = new Appointment();
         when(mockCorrectionRecordService.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO))
                 .thenReturn(UnbillOutcome.DELETED);
-        when(mockAppointmentDao.find(APPOINTMENT_NO)).thenReturn(appointment);
+        when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(appointment);
 
         String result = newAction().execute();
 
@@ -151,6 +156,57 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockAppointmentArchiveDao).archiveAppointment(appointment);
         verify(mockAppointmentDao).merge(appointment);
         assertThat(appointment.getLastUpdateUser()).isEqualTo(PROVIDER_NO);
+        // The stored status is empty here, so the one the schedule posted ("B") is reopened.
+        assertThat(appointment.getStatus()).isEqualTo("P");
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @Test
+    void shouldLockTheAppointmentBeforeReadingItsClaims_whenUnbilling() {
+        when(mockCorrectionRecordService.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO))
+                .thenReturn(UnbillOutcome.DELETED);
+        when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(new Appointment());
+
+        newAction().execute();
+
+        // The bill save takes this lock before it inserts a claim, so this unbill cannot miss a
+        // claim being saved and reopen the appointment that save bills.
+        InOrder order = inOrder(mockAppointmentDao, mockBillingDao, mockCorrectionRecordService);
+        order.verify(mockAppointmentDao).findForUpdate(APPOINTMENT_NO);
+        order.verify(mockBillingDao).findByAppointmentNo(APPOINTMENT_NO);
+        order.verify(mockCorrectionRecordService).unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO);
+        order.verify(mockAppointmentDao).merge(any(Appointment.class));
+        verify(mockAppointmentDao, never()).find(anyInt());
+    }
+
+    @Test
+    void shouldReopenFromTheStoredStatus_whenTheSchedulePostedAnOlderOne() {
+        Appointment appointment = new Appointment();
+        appointment.setStatus("BS");
+        when(mockCorrectionRecordService.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO))
+                .thenReturn(UnbillOutcome.DELETED);
+        when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(appointment);
+
+        newAction().execute();
+
+        // The schedule posted "B" when it was drawn; the appointment read under the lock says "BS".
+        assertThat(appointment.getStatus()).isEqualTo("PS");
+    }
+
+    @Test
+    void shouldRollTheUnbilledClaimsBack_whenTheAppointmentCannotBeReopened() {
+        Appointment appointment = new Appointment();
+        when(mockCorrectionRecordService.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO))
+                .thenReturn(UnbillOutcome.DELETED);
+        when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(appointment);
+        doThrow(new IllegalStateException("Synthetic appointment write failure")).when(mockAppointmentDao).merge(appointment);
+
+        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(IllegalStateException.class);
+
+        // The claims and the appointment commit together: a claim is never left unbilled while
+        // its appointment still shows as billed.
+        assertThat(transactions.rollbacks).isEqualTo(1);
+        assertThat(transactions.commits).isZero();
     }
 
     @Test
@@ -161,7 +217,15 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         String result = newAction().execute();
 
         assertThat(result).isEqualTo(ActionSupport.ERROR);
-        verifyNoInteractions(mockAppointmentArchiveDao, mockAppointmentDao);
+        assertAppointmentLeftAsItWas();
+    }
+
+    /** Only the lock touched the appointment, and the transaction rolled back. */
+    private void assertAppointmentLeftAsItWas() {
+        verifyNoInteractions(mockAppointmentArchiveDao);
+        verify(mockAppointmentDao, never()).merge(any(Appointment.class));
+        assertThat(transactions.rollbacks).isEqualTo(1);
+        assertThat(transactions.commits).isZero();
     }
 
     @ParameterizedTest
@@ -176,8 +240,11 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo("cannotDelete");
         verify(mockCorrectionRecordService, never()).unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO);
-        verifyNoInteractions(mockAppointmentArchiveDao, mockAppointmentDao);
+        assertAppointmentLeftAsItWas();
     }
+
+    private final BillingOnSave2ActionUnitTest.RecordingTransactionManager transactions =
+            new BillingOnSave2ActionUnitTest.RecordingTransactionManager();
 
     private BillingDeleteWithoutNo2Action newAction() {
         return new BillingDeleteWithoutNo2Action(
@@ -185,7 +252,8 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
                 mockBillingDao,
                 mockAppointmentArchiveDao,
                 mockAppointmentDao,
-                mockCorrectionRecordService);
+                mockCorrectionRecordService,
+                transactions);
     }
 
     private static Billing legacyBilling(int id, String status) {

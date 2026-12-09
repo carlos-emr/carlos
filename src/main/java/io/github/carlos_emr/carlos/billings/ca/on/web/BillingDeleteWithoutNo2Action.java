@@ -38,6 +38,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
@@ -53,6 +55,11 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecor
  * last one the database returns: deleting a submitted or settled claim would reopen its
  * appointment for billing, and the visit could be sent to the Ministry a second time.</p>
  *
+ * <p>The appointment row is locked first, and the claims and the appointment's status change
+ * commit together in that one transaction. The bill save takes the same lock before it inserts a
+ * claim for the appointment, so an unbill and a save of one appointment run one after the other:
+ * the unbill can no longer miss a claim being saved and reopen the appointment it bills.</p>
+ *
  * <p>Migrated from {@code billing/CA/ON/billingDeleteWithoutNo.jsp}.
  *
  * @since 2026-04-08
@@ -67,17 +74,20 @@ public class BillingDeleteWithoutNo2Action extends ActionSupport {
     private final AppointmentArchiveDao appointmentArchiveDao;
     private final OscarAppointmentDao appointmentDao;
     private final BillingCorrectionRecordService correctionPrep;
+    private final PlatformTransactionManager transactionManager;
 
     public BillingDeleteWithoutNo2Action(SecurityInfoManager securityInfoManager,
                                          BillingDao billingDao,
                                          AppointmentArchiveDao appointmentArchiveDao,
                                          OscarAppointmentDao appointmentDao,
-                                         BillingCorrectionRecordService correctionPrep) {
+                                         BillingCorrectionRecordService correctionPrep,
+                                         PlatformTransactionManager transactionManager) {
         this.securityInfoManager = securityInfoManager;
         this.billingDao = billingDao;
         this.appointmentArchiveDao = appointmentArchiveDao;
         this.appointmentDao = appointmentDao;
         this.correctionPrep = correctionPrep;
+        this.transactionManager = transactionManager;
     }
     @Override
     public String execute() {
@@ -101,6 +111,22 @@ public class BillingDeleteWithoutNo2Action extends ActionSupport {
             MiscUtils.getLogger().error("Invalid appointment_no: {}", LogSafe.sanitize(apptNoStr), e);
             return ERROR;
         }
+
+        return new TransactionTemplate(transactionManager).execute(tx -> {
+            String result = unbill(request, apptNo, curUserNo);
+            if (!SUCCESS.equals(result)) {
+                // Nothing is meant to change on a refusal; make sure nothing does.
+                tx.setRollbackOnly();
+            }
+            return result;
+        });
+    }
+
+    /** Runs inside the unbill's transaction: lock the appointment, unbill its claims, reopen it. */
+    private String unbill(HttpServletRequest request, int apptNo, String curUserNo) {
+        // First, before any claim is read: see the class comment. Null when the appointment is gone;
+        // its claims are still unbilled, as before.
+        Appointment appt = appointmentDao.findForUpdate(apptNo);
 
         // Legacy `billing` table rows for the appointment. Every row is checked, not only the
         // last one returned: an appointment can carry several, in no set order.
@@ -146,10 +172,11 @@ public class BillingDeleteWithoutNo2Action extends ActionSupport {
         }
 
         if (rowsAffected > 0) {
-            ApptStatusData as = new ApptStatusData();
-            String unbillStatus = as.unbillStatus(request.getParameter("status"));
-            Appointment appt = appointmentDao.find(apptNo);
             if (appt != null) {
+                // Reopen from the status the appointment has now, read under the lock; the status the
+                // schedule posted is only what that page showed when it was drawn.
+                String current = appt.getStatus() != null ? appt.getStatus() : request.getParameter("status");
+                String unbillStatus = new ApptStatusData().unbillStatus(current);
                 appointmentArchiveDao.archiveAppointment(appt);
                 appt.setStatus(unbillStatus);
                 appt.setLastUpdateUser(curUserNo);

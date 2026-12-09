@@ -222,4 +222,11 @@ class BillingOnLookupServiceUnitTest {
         assertThat(updated).isFalse();
         org.mockito.Mockito.verifyNoInteractions(appointmentArchiveDao);
     }
+
+    @Test
+    void shouldLockTheAppointmentRow_whenLockingAnAppointment() {
+        service.lockAppointment("77");
+
+        verify(appointmentDao).findForUpdate(Integer.valueOf(77));
+    }
 }

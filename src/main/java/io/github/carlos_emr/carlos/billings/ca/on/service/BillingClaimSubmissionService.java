@@ -314,6 +314,18 @@ public class BillingClaimSubmissionService {
         return lookupService.updateApptStatus(apptNo, status, userNo);
     }
 
+    /**
+     * Locks appointment {@code apptNo}'s row for the caller's transaction, before a claim for it
+     * is saved; see {@link BillingOnLookupService#lockAppointment(String)}.
+     *
+     * @param apptNo the appointment number
+     */
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockAppointment(String apptNo) {
+        lookupService.lockAppointment(apptNo);
+    }
+
     // get appt status
     public String getApptStatus(String apptNo) {
         return lookupService.getApptStatus(apptNo);

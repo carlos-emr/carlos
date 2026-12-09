@@ -418,6 +418,17 @@ under the same lock and writes nothing, so a repeated Unbill or a replace of a
 claim unbilled since the form was opened adds no second audit row; both callers
 treat it as success.
 
+The bill save and the schedule's "-B" unbill both lock the appointment row
+(`BillingOnLookupService.lockAppointment`, `OscarAppointmentDao.findForUpdate`)
+before they touch its claims. The save takes it before it inserts the claim;
+the unbill takes it before it reads the appointment's claims, and deletes them
+and reopens the appointment in that one transaction, from the status the
+appointment has under the lock. A save and an unbill of one appointment
+therefore run one after the other: the unbill can no longer miss a claim
+being saved and reopen the appointment it bills. Lock the appointment before
+any claim header, as both do, so the two never wait on each other in opposite
+order.
+
 ### 5.4 Cross-aggregate calculations
 
 Calculations that need data beyond a single entity live in a service:
