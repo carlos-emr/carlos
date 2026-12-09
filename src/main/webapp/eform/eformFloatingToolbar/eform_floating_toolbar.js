@@ -109,9 +109,21 @@ function getEForm() {
         return form instanceof HTMLFormElement && !!form.querySelector('input[name="carlosEformSubmission"]');
     }
 
+    // Only a submission that replaces this page is guarded. One aimed at another window (the
+    // OSCAR 19 Rourke form's growth charts post the whole form to target="_blank") leaves this page
+    // in place, so no navigation ever releases the guard: marking it locked the form until a reload,
+    // and the next chart, the form's own Save Draft and the toolbar's Save did nothing. Repeated
+    // saves are still refused by the server's single-use carlosEformSubmission token.
+    function replacesThisPage(form, submitter) {
+        const target = String((submitter && submitter.formTarget) || form.target || "").trim();
+        const keyword = target.toLowerCase();
+        if (target === "" || keyword === "_self" || keyword === "_parent" || keyword === "_top") return true;
+        return keyword !== "_blank" && target === window.name;
+    }
+
     const eformNativeSubmit = HTMLFormElement.prototype.submit;
     HTMLFormElement.prototype.submit = function () {
-        if (!isGuardedEForm(this)) return eformNativeSubmit.apply(this, arguments);
+        if (!isGuardedEForm(this) || !replacesThisPage(this, null)) return eformNativeSubmit.apply(this, arguments);
         if (submittingEForms.has(this)) {
             const pending = pendingEFormSubmits.get(this);
             if (!pending) return;
@@ -131,7 +143,7 @@ function getEForm() {
 
     window.addEventListener("submit", function (event) {
         const form = event.target;
-        if (!isGuardedEForm(form)) return;
+        if (!isGuardedEForm(form) || !replacesThisPage(form, event.submitter)) return;
         if (submittingEForms.has(form)) {
             event.preventDefault();
             return;
@@ -553,6 +565,13 @@ const eformDataUriCarrier = (function () {
 function submitEForm() {
 	const ef = getEForm();
 	if (!ef) {
+		// Nothing will be submitted. This happens when a template's own script points the form
+		// elsewhere, as the Rourke form's growth chart buttons do until its Save Draft or Sign & Save
+		// puts the form back. The abandoned action's flag must go, or the form's own Save Draft
+		// would carry it into the download, fax or email workflow; and the locked spinner Download
+		// and Fax raise must come down, or it covers the form until a reload loses what was entered.
+		clearWorkflowFlags();
+		HideSpin();
 		showErrorAlert();
 		return false;
 	}

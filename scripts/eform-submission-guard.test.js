@@ -31,7 +31,7 @@ const start = source.indexOf('// Guard the actual submission');
 const end = source.indexOf('/*\n * The server adds a hidden newForm', start);
 assert.ok(start >= 0 && end > start);
 
-function setup({ navigation = true, templateBindings = "" } = {}) {
+function setup({ navigation = true, templateBindings = "", windowName = "" } = {}) {
   const listeners = {};
   const nextTasks = [];
   const button = { disabled: false };
@@ -49,6 +49,7 @@ function setup({ navigation = true, templateBindings = "" } = {}) {
     HideSpin: () => spinnerHidden++,
     document: { getElementById: () => button },
     window: {
+      name: windowName,
       addEventListener: (type, listener) => { listeners[type] = listener; },
       navigation: navigation ? { addEventListener: (type, listener) => { listeners[type] = listener; } } : undefined,
     },
@@ -135,4 +136,43 @@ test('legacy unload cancellation recovers while ordinary navigation remains guar
   s.listeners.beforeunload({ defaultPrevented: true, returnValue: '' }); s.flush();
   assert.equal(s.button.disabled, false);
   s.form.submit(); assert.equal(s.submitted(), 2);
+});
+
+test('a submission into another window neither locks the form nor disables Save', () => {
+  // The OSCAR 19 Rourke form posts the whole form to target="_blank" for each growth chart; this
+  // page never navigates, so a guard taken here was never released.
+  const s = setup();
+  s.form.target = '_blank';
+  s.form.submit(); s.form.submit();
+  assert.equal(s.submitted(), 2);
+  assert.equal(s.button.disabled, false);
+  s.form.target = 'growthChartWindow';
+  s.form.submit();
+  assert.equal(s.submitted(), 3);
+  assert.equal(s.button.disabled, false);
+  // The form puts its target back before saving, and that save is guarded as before.
+  s.form.target = '_self';
+  s.form.submit(); s.form.submit();
+  assert.equal(s.submitted(), 4);
+  assert.equal(s.button.disabled, true);
+});
+test('a submit button aimed at another window does not reserve the form', () => {
+  const s = setup(); const chart = submitEvent(s.form);
+  chart.submitter = { formTarget: '_BLANK' };
+  s.listeners.submit(chart); s.flush();
+  assert.equal(chart.defaultPrevented, false);
+  assert.equal(s.button.disabled, false);
+  const save = submitEvent(s.form); save.submitter = { formTarget: '' };
+  s.listeners.submit(save); s.flush();
+  assert.equal(save.defaultPrevented, false);
+  assert.equal(s.button.disabled, true);
+});
+test('a target naming this window, its parent or the top window is still guarded', () => {
+  for (const target of ['eformWindow', '_parent', '_top', ' _SELF ']) {
+    const s = setup({ windowName: 'eformWindow' });
+    s.form.target = target;
+    s.form.submit(); s.form.submit();
+    assert.equal(s.submitted(), 1, target);
+    assert.equal(s.button.disabled, true, target);
+  }
 });
