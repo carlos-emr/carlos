@@ -469,7 +469,9 @@ public class ManageTeleplan2Action extends ActionSupport {
      * then shows that warning beside the batch and offers Send again, which posts the upload's number as
      * {@code reconciledAttempt}; every other Send of the batch is refused until it is sent. A batch whose claim file
      * cannot be read, or whose upload never reached Teleplan (the login failed, or Teleplan could not be reached), is
-     * not sent, and the page says so rather than asking the user to check with MSP.</p>
+     * not sent, and the page says so rather than asking the user to check with MSP. So is a Send that could not start
+     * for any reason but another Send of the batch (the database unavailable, say): the page says nothing was sent,
+     * not that another Send is under way.</p>
      */
     public String sendFile()
             throws Exception {
@@ -529,18 +531,23 @@ public class ManageTeleplan2Action extends ActionSupport {
                 log.info("sending file");
                 return teleplan.putMSPFileForSend(f);
             });
+        } catch (TeleplanBatchSendService.BatchBusyException e) {
+            // Another Send of the batch holds it (a double click, another window): nothing went to Teleplan, and the
+            // other Send's page says what happened to the batch.
+            log.info("Teleplan send refused: another Send of the batch holds it");
+            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
         } catch (RuntimeException e) {
-            // Thrown before the upload: the batch's lock could not be had (another Send of it still running, or the
-            // database unavailable) and nothing went to Teleplan. Thrown after it: settling the upload failed (the
-            // commit that marks the batch sent, say), so Teleplan may hold the claims while the batch still reads
-            // unsent. The upload's record was committed before it started and stays, so the page warns beside the
-            // batch and refuses a plain Send of it.
+            // Thrown before the upload: the send could not start (the database unavailable, say) and nothing went to
+            // Teleplan; no other Send is involved, so the page does not tell the user to wait for one. Thrown after
+            // it: settling the upload failed (the commit that marks the batch sent, say), so Teleplan may hold the
+            // claims while the batch still reads unsent. The upload's record was committed before it started and
+            // stays, so the page warns beside the batch and refuses a plain Send of it.
             log.warn("Teleplan send did not finish (upload started: {}): {}", uploadStarted.get(),
                     LogSafe.exceptionTrace(e));
             if (uploadStarted.get()) {
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
             }
-            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
+            return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendFailedBeforeUpload");
         }
         if (log.isDebugEnabled()) {
             log.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));

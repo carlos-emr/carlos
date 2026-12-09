@@ -13,11 +13,14 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
@@ -27,15 +30,23 @@ import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendServi
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.SendResult;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.PessimisticLockException;
 import org.hibernate.Timeouts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -321,6 +332,117 @@ class TeleplanBatchSendServiceUnitTest {
         unconfirmed.at().setTime(3_000L);
 
         assertThat(unconfirmed.at()).hasTime(1_000L);
+    }
+
+    @Test
+    @DisplayName("a batch another Send holds is refused as busy, before anything is recorded or uploaded")
+    void shouldRefuseAsBusy_whenAnotherSendHoldsTheBatch() {
+        when(entityManager.find(BillActivity.class, 7, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
+                .thenThrow(new PessimisticLockException("synthetic lock held"));
+
+        assertThatThrownBy(() -> service.sendOnce(7, null, replying("SUCCESS", null)))
+                .isInstanceOf(TeleplanBatchSendService.BatchBusyException.class)
+                .hasCauseInstanceOf(PessimisticLockException.class);
+        assertThat(uploads).hasValue(0);
+        assertThat(records.rows).isEmpty();
+    }
+
+    @Test
+    @DisplayName("any other failure to read the batch is thrown as it is, not as busy")
+    void shouldThrowTheFailureAsItIs_whenTheBatchCannotBeRead() {
+        PersistenceException unavailable = new PersistenceException("synthetic: database unavailable");
+        when(entityManager.find(BillActivity.class, 7, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
+                .thenThrow(unavailable);
+
+        assertThatThrownBy(() -> service.sendOnce(7, null, replying("SUCCESS", null))).isSameAs(unavailable);
+        assertThat(uploads).hasValue(0);
+        assertThat(records.rows).isEmpty();
+    }
+
+    static Stream<Arguments> lockFailures() {
+        SQLException nowait = new SQLException("synthetic lock wait timeout", "HY000", 1205);
+        return Stream.of(
+                Arguments.of(new PessimisticLockException("synthetic"), true),
+                Arguments.of(new LockTimeoutException("synthetic"), true),
+                Arguments.of(new PersistenceException(
+                        new org.hibernate.PessimisticLockException("synthetic", nowait, "select")), true),
+                Arguments.of(new org.hibernate.exception.LockTimeoutException("synthetic", nowait, "select"), true),
+                Arguments.of(new CannotAcquireLockException("synthetic"), true),
+                Arguments.of(new PersistenceException("synthetic", nowait), false),
+                Arguments.of(new IllegalStateException("synthetic"), false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("lockFailures")
+    @DisplayName("only a lock failure, however it is wrapped, counts as another Send holding the batch")
+    void shouldTellALockConflict_fromOtherFailures(RuntimeException failure, boolean conflict) {
+        assertThat(TeleplanBatchSendService.isLockConflict(failure)).isEqualTo(conflict);
+    }
+
+    @Test
+    @DisplayName("a batch is listed as being sent from just before its upload until its transaction ends")
+    void shouldListTheBatchAsBeingSent_untilItsTransactionEnds() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            List<Set<Integer>> duringUpload = new ArrayList<>();
+            TeleplanBatchSendService.BatchUpload accepted = replying("SUCCESS", null);
+            SendResult result = service.sendOnce(7, null, () -> {
+                duringUpload.add(service.batchesBeingSent());
+                return accepted.upload();
+            });
+
+            assertThat(result.outcome()).isEqualTo(Outcome.SENT);
+            assertThat(duringUpload).containsExactly(Set.of(7));
+            // Until the commit the batch still reads unsent elsewhere, so it is still being sent.
+            assertThat(service.batchesBeingSent()).containsExactly(7);
+
+            for (TransactionSynchronization synchronization
+                    : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCompletion(
+                        TransactionSynchronization.STATUS_COMMITTED);
+            }
+            assertThat(service.batchesBeingSent()).isEmpty();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("an upload whose transaction rolls back is no longer listed as being sent; its record stays")
+    void shouldStopListingTheBatchAsBeingSent_whenItsTransactionRollsBack() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            SendResult result = service.sendOnce(7, null, () -> {
+                uploads.incrementAndGet();
+                throw new IOException("synthetic read timeout");
+            });
+            assertThat(result.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+
+            for (TransactionSynchronization synchronization
+                    : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCompletion(
+                        TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+
+            assertThat(service.batchesBeingSent()).isEmpty();
+            assertThat(service.unconfirmedSends()).containsOnlyKeys(7);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("outside a transaction nothing is listed as being sent, since nothing would take it off again")
+    void shouldListNothingAsBeingSent_outsideATransaction() {
+        List<Set<Integer>> duringUpload = new ArrayList<>();
+        TeleplanBatchSendService.BatchUpload accepted = replying("SUCCESS", null);
+        service.sendOnce(7, null, () -> {
+            duringUpload.add(service.batchesBeingSent());
+            return accepted.upload();
+        });
+
+        assertThat(duringUpload).containsExactly(Set.of());
+        assertThat(service.batchesBeingSent()).isEmpty();
     }
 
     @Test

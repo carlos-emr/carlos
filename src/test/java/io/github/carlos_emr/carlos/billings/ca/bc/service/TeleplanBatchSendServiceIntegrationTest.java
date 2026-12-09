@@ -152,6 +152,8 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
             }));
             try {
                 await(uploading);
+                // A page opened now shows the batch as being sent, not as an upload of unknown outcome.
+                assertThat(sender.batchesBeingSent()).contains(id);
                 var second = threads.submit(() -> sender.sendOnce(id, null, () -> {
                     secondUploads.incrementAndGet();
                     return reply("SUCCESS");
@@ -162,12 +164,17 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
                 } catch (TimeoutException waited) {
                     throw new AssertionError("the second Send waited for the first instead of being refused", waited);
                 } catch (ExecutionException refused) {
-                    assertThat(refused.getCause()).isInstanceOf(RuntimeException.class);
+                    // Refused as busy, so the page tells the user to wait for the other Send; any other failure
+                    // would tell them nothing was sent and the batch can be sent again.
+                    assertThat(refused.getCause()).isInstanceOf(TeleplanBatchSendService.BatchBusyException.class);
                 }
             } finally {
                 teleplanAnswers.countDown();
             }
-            return first.get(10, TimeUnit.SECONDS);
+            SendResult result = first.get(10, TimeUnit.SECONDS);
+            // Taken off when the first Send's transaction ended, whatever its outcome.
+            assertThat(sender.batchesBeingSent()).doesNotContain(id);
+            return result;
         }
     }
 

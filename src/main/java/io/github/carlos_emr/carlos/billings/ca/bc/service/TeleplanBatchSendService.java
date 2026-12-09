@@ -19,6 +19,8 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.TeleplanUnconfirmedSendDao;
@@ -29,11 +31,16 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.PessimisticLockException;
 import org.apache.logging.log4j.Logger;
 import org.hibernate.Timeouts;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Sends one Teleplan claim batch to MSP at most once (issue #7011).
@@ -65,6 +72,12 @@ import org.springframework.transaction.annotation.Transactional;
  * Send again offered for an earlier unconfirmed upload. Nothing that has not shown the user the warning can upload
  * the claims a second time.</p>
  *
+ * <p>An upload still on its way has a record too, and its outcome is not known yet either; but it is not unconfirmed,
+ * and a page opened meanwhile must not ask the user to check with MSP and offer Send again for it.
+ * {@link #batchesBeingSent()} names the batches this CARLOS is uploading until each upload's transaction ends, so the
+ * page shows them as being sent instead. It is kept in memory on purpose: after a restart of CARLOS nothing is being
+ * sent, and the record left behind is an upload whose outcome is unknown.</p>
+ *
  * @since 2026-12-08
  */
 @Service
@@ -92,6 +105,12 @@ public class TeleplanBatchSendService {
      * CARLOS restarted.
      */
     private final SecureRandom attempts = new SecureRandom();
+
+    /**
+     * The uploads under way in this CARLOS: batch id to upload number, from just before the upload starts until its
+     * transaction ends. Only the lock holder of a batch adds to it, so a batch has at most one entry.
+     */
+    private final Map<Integer, Long> uploading = new ConcurrentHashMap<>();
 
     public TeleplanBatchSendService(TeleplanUnconfirmedSendDao records) {
         this.records = records;
@@ -143,6 +162,19 @@ public class TeleplanBatchSendService {
     }
 
     /**
+     * Thrown by {@link TeleplanBatchSendService#sendOnce} when another Send of the same batch holds it: nothing was
+     * uploaded, and the other Send's own page reports what happened to the batch. Any other failure before the upload
+     * (the database unavailable, say) is thrown as it is, so the page does not blame a Send that is not there.
+     */
+    public static final class BatchBusyException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public BatchBusyException(Throwable cause) {
+            super("Another Send of this Teleplan batch holds it", cause);
+        }
+    }
+
+    /**
      * The result of one Send.
      *
      * @param outcome what happened
@@ -168,9 +200,9 @@ public class TeleplanBatchSendService {
      * Uploads batch {@code batchId} unless it is already sent, and marks it sent when Teleplan accepts it.
      *
      * <p>The row lock is taken before the status is read and released when this transaction ends. It is taken
-     * without waiting: a second call for the same batch while the first holds it fails at once. A failure before
-     * {@code upload} is called (the batch held by another Send, the database unavailable) is thrown, and nothing was
-     * uploaded. A failure of the upload
+     * without waiting: a second call for the same batch while the first holds it fails at once with
+     * {@link BatchBusyException}. Any other failure before {@code upload} is called (the database unavailable, say) is
+     * thrown as it is; in both cases nothing was uploaded. A failure of the upload
      * itself is never thrown: it is {@link Outcome#NOT_SENT} when the upload says nothing reached Teleplan
      * ({@link TeleplanNotSentException}), and {@link Outcome#OUTCOME_UNKNOWN} otherwise, because the request may have
      * reached Teleplan. An exception thrown once the upload started comes from settling it (removing its record,
@@ -187,13 +219,21 @@ public class TeleplanBatchSendService {
      *        again, or {@code null} for a plain Send
      * @param upload sends the claim file; called at most once, and only for an unsent batch
      * @return what happened; never {@code null}
+     * @throws BatchBusyException when another Send of the batch holds it; nothing was uploaded
      */
     @Transactional
     public SendResult sendOnce(int batchId, Long reconciledAttempt, BatchUpload upload) {
         // NO_WAIT: a Send queued behind one whose upload ends with an unknown outcome would find the batch unsent and
         // upload it again (for update nowait, accepted by MariaDB and MySQL 8).
-        BillActivity batch = entityManager.find(BillActivity.class, batchId, LockModeType.PESSIMISTIC_WRITE,
-                Timeouts.NO_WAIT);
+        BillActivity batch;
+        try {
+            batch = entityManager.find(BillActivity.class, batchId, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
+        } catch (RuntimeException e) {
+            if (isLockConflict(e)) {
+                throw new BatchBusyException(e);
+            }
+            throw e;
+        }
         // Read under the row lock, so every record another Send of this batch added is already committed.
         List<TeleplanUnconfirmedSendDao.Row> earlier = records.findByBatch(batchId);
         if (batch != null && Billactivity.SENT.equals(batch.getStatus())) {
@@ -217,6 +257,7 @@ public class TeleplanBatchSendService {
         // place, so the next Send of the batch is refused until the user has seen the warning.
         TeleplanUnconfirmedSendDao.Row thisUpload = records.addCommitted(batchId,
                 attempts.nextLong(1, ATTEMPT_BOUND), new Date());
+        markUploadingUntilTransactionEnds(batchId, thisUpload.attempt());
 
         TeleplanResponse response;
         try {
@@ -256,6 +297,39 @@ public class TeleplanBatchSendService {
         return SendResult.of(Outcome.SENT);
     }
 
+    /**
+     * Whether {@code e} says the row lock is held by another transaction. Hibernate reports a refused
+     * {@code for update nowait} as a pessimistic lock failure or a lock timeout, depending on the database and its
+     * error code; Spring's translation of either is accepted too, should this ever be called through it.
+     */
+    static boolean isLockConflict(Throwable e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof PessimisticLockException || cause instanceof LockTimeoutException
+                    || cause instanceof org.hibernate.PessimisticLockException
+                    || cause instanceof PessimisticLockingFailureException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Lists the batch in {@link #batchesBeingSent()} until this transaction ends, committed or rolled back. Outside a
+     * transaction (never the case through Spring's proxy) nothing is listed, since nothing would take it off again.
+     */
+    private void markUploadingUntilTransactionEnds(int batchId, long attempt) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        uploading.put(batchId, attempt);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                uploading.remove(batchId, attempt);
+            }
+        });
+    }
+
     /** Keeps this upload's record as the batch's warning; the earlier ones it replaces are removed. */
     private SendResult unknown(List<TeleplanUnconfirmedSendDao.Row> earlier) {
         records.delete(ids(earlier));
@@ -272,7 +346,8 @@ public class TeleplanBatchSendService {
 
     /**
      * The batches with an upload not yet settled, for the submission page's warnings: the newest upload of each.
-     * An upload still on its way is listed too; its outcome is not known yet either.
+     * An upload still on its way is listed too, since its record is the same; the page checks
+     * {@link #batchesBeingSent()} first and shows those batches as being sent instead.
      *
      * @return by batch id; empty when there are none
      */
@@ -283,5 +358,16 @@ public class TeleplanBatchSendService {
             latest.put(row.batchId(), new UnconfirmedSend(row.attempt(), row.at()));
         }
         return Map.copyOf(latest);
+    }
+
+    /**
+     * The batches this CARLOS is uploading to Teleplan right now, until each upload's transaction ends. Their records
+     * are in {@link #unconfirmedSends()} too, but their outcome is not unknown yet: the page shows them as being sent,
+     * without a warning or Send again (a Send of a batch in this set is refused as busy anyway).
+     *
+     * @return the batch ids; empty when none is being sent
+     */
+    public Set<Integer> batchesBeingSent() {
+        return Set.copyOf(uploading.keySet());
     }
 }

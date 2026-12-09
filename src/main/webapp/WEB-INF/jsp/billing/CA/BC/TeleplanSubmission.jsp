@@ -165,6 +165,9 @@
     }
     pageContext.setAttribute("unconfirmedAttempt", unconfirmedAttempt);
     pageContext.setAttribute("unconfirmedAt", unconfirmedAt);
+    // An upload still on its way has a record too, but its outcome is not unknown yet: the batch is shown as being
+    // sent, with no warning and no Send again, until that upload's transaction ends.
+    pageContext.setAttribute("beingSent", SpringUtils.getBean(TeleplanBatchSendService.class).batchesBeingSent());
 
 %>
 <html>
@@ -369,6 +372,11 @@
             <td>${carlos:forHtml(billAct.updatedatetime)}&nbsp;</td>
             <td>${carlos:forHtml(billAct.claimrecord)}&nbsp;</td>
             <td><c:choose>
+                <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)
+                        && beingSent.contains(billAct.id)}">
+                    <span class="teleplan-being-sent"><fmt:message
+                            key="billing.bc.manageTeleplan.uploadInProgress"/></span>
+                </c:when>
                 <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)
                         && not empty unconfirmedAttempt[billAct.id]}">
                     <fmt:message key="billing.bc.manageTeleplan.sendAgainConfirm" var="sendAgainConfirm"/>

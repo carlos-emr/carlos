@@ -16,8 +16,9 @@
  *    never saw the first one's warning);
  *  - Send again asks first, and a dismissed question posts nothing;
  *  - while one window's Send again is uploading (the broker holds the reply), that upload is already
- *    recorded in the database, the other's Send again is refused at once without logging in, and the first
- *    then marks the batch sent;
+ *    recorded in the database, a page opened meanwhile shows the batch as being sent (no warning, no Send
+ *    or Send again: the upload's outcome is not unknown yet), the other's Send again is refused at once
+ *    without logging in, and the first then marks the batch sent;
  *  - the page then shows the batch Sent, with no warning and no upload record left.
  * Needs TELEPLAN_FAKE_BROKER_PORT: the broker listens on 127.0.0.1 at that port, and the server's
  * TELEPLAN_URL must be http://127.0.0.1:<port>/TeleplanBroker (SKIP without the variable; FAIL when the
@@ -50,6 +51,7 @@ const MESSAGE = {
   unknown: 'CARLOS could not confirm that Teleplan received this batch',
   earlier: 'CARLOS could not confirm an earlier upload of this batch, so this Send sent nothing.',
   busy: 'Another Send of this batch is still under way, so this one sent nothing.',
+  sending: 'Being sent to Teleplan now.',
 };
 
 /** The step labels; one place, so the script and the manifest agree. */
@@ -59,7 +61,7 @@ const STEP = {
   unknown: 'an upload with no reply leaves the batch unsent, says to check with MSP, keeps the upload in the database and shows the warning with Send again',
   stale: 'Send from the window opened before that upload uploads nothing and says an earlier upload is unconfirmed',
   dismissed: 'Send again asks first, and a dismissed question posts nothing',
-  busy: 'while one window\'s Send again uploads, already recorded, the other\'s is refused at once, and the first marks the batch sent',
+  busy: 'while one window\'s Send again uploads, already recorded and shown as being sent, the other\'s is refused at once, and the first marks the batch sent',
   sent: 'the page then shows the batch Sent, with no warning and no upload record left',
 };
 
@@ -202,6 +204,7 @@ async function workflow(s) {
   const sendLink = page => row(page).locator('button').filter({ hasText: /^\s*Send\s*$/ });
   const sendAgainLink = page => row(page).locator('button.teleplan-send-again');
   const warning = page => row(page).locator('.teleplan-unconfirmed');
+  const beingSent = page => row(page).locator('.teleplan-being-sent');
   /** The upload number the row's Send again posts. */
   const sendAgainNumber = async page => {
     const onclick = await sendAgainLink(page).getAttribute('onclick');
@@ -236,6 +239,7 @@ async function workflow(s) {
       h.assert(await row(page).count() === 1, 'The Activity List does not list the run\'s batch once');
       h.assert(await sendLink(page).count() === 1, 'The run\'s batch is not offered Send');
       h.assert(await warning(page).count() === 0, 'The run\'s batch shows an unconfirmed-upload warning before any Send');
+      h.assert(await beingSent(page).count() === 0, 'The run\'s batch shows as being sent before any Send');
     }
   });
 
@@ -315,6 +319,21 @@ async function workflow(s) {
     h.assert(during.length === 2 && during[0] !== during[1],
       `The upload on its way is not recorded in the database: ${JSON.stringify(during)}`);
 
+    // A page opened meanwhile shows the batch as being sent: its outcome is not unknown yet, so no warning to check
+    // with MSP and no Send again (before, the record on its way read as an unconfirmed upload).
+    const third = await s.context.newPage();
+    try {
+      await openPage(third);
+      h.assert(await beingSent(third).count() === 1 && (await beingSent(third).innerText()).includes(MESSAGE.sending),
+        'A page opened during the upload does not show the batch as being sent');
+      h.assert(await warning(third).count() === 0 && await sendAgainLink(third).count() === 0
+        && await sendLink(third).count() === 0,
+        'A page opened during the upload shows the unconfirmed-upload warning, Send or Send again');
+    } finally {
+      await third.close().catch(() => {});
+    }
+    h.assert(broker.logins === 3 && broker.uploads === 2, `Opening the page reached Teleplan (${counts()})`);
+
     // The first window's Send again, meanwhile, is refused at once and does not log in.
     let text;
     const dialogs = await h.withExpectedDialogs(first, async () => {
@@ -340,8 +359,9 @@ async function workflow(s) {
     await openPage(first);
     const cell = (await row(first).locator('td').nth(4).innerText()).trim();
     h.assert(cell === 'Sent', `The batch's Teleplan cell reads ${JSON.stringify(cell)}, not Sent`);
-    h.assert(await warning(first).count() === 0 && await sendAgainLink(first).count() === 0,
-      'The sent batch still shows the unconfirmed-upload warning or Send again');
+    h.assert(await warning(first).count() === 0 && await sendAgainLink(first).count() === 0
+      && await beingSent(first).count() === 0,
+      'The sent batch still shows the unconfirmed-upload warning, Send again or being sent');
     h.assert(records().length === 0, `The sent batch still has upload records: ${JSON.stringify(records())}`);
     h.assert(broker.logins === 3 && broker.uploads === 2 && broker.other === 0,
       `The run made ${counts()} and ${broker.other} other request(s); expected 3 logins and 2 uploads`);
