@@ -400,6 +400,37 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("error")).isEqualTo("Invalid file: synthetic reason");
     }
 
+    /** Teleplan refusing the batch with a blank reason reads as a refusal with no reason, not as an empty error. */
+    @Test
+    void shouldSayTeleplanGaveNoReason_whenItsReasonIsBlank(@TempDir Path homeDir) throws Exception {
+        answeringSender(new TeleplanBatchSendService.SendResult(
+                TeleplanBatchSendService.Outcome.REFUSED_BY_TELEPLAN, " \t "));
+
+        sendAsClinicBillingAdmin(homeDir);
+
+        assertThat(request.getAttribute("error"))
+                .isEqualTo("Teleplan did not accept this batch and gave no reason. It is still shown as not sent.");
+    }
+
+    /** With debug logging on, the end of a Send logs its outcome, and the page still reports a plain success. */
+    @Test
+    void shouldLogTheOutcome_whenDebugLoggingIsOn(@TempDir Path homeDir) throws Exception {
+        answeringSender(new TeleplanBatchSendService.SendResult(TeleplanBatchSendService.Outcome.SENT, null));
+        String logger = ManageTeleplan2Action.class.getName();
+        org.apache.logging.log4j.Level previous = org.apache.logging.log4j.LogManager.getLogger(logger).getLevel();
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture capture =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(logger)) {
+            org.apache.logging.log4j.core.config.Configurator.setLevel(logger, org.apache.logging.log4j.Level.DEBUG);
+
+            assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
+
+            assertThat(capture.messages()).contains("sendFile End SENT");
+        } finally {
+            org.apache.logging.log4j.core.config.Configurator.setLevel(logger, previous);
+        }
+        assertThat(request.getAttribute("error")).isNull();
+    }
+
     /**
      * The send service throws when it cannot start (another Send of the batch holds its lock, the database is
      * unavailable): nothing went to Teleplan. Thrown after the upload started, it comes from settling the upload (the
@@ -452,6 +483,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
 
     /** A missing or malformed batch id used to end on an error page; now nothing is sent and the page says so. */
     @ParameterizedTest
+    @NullSource
     @ValueSource(strings = {"", "abc", "99"})
     @DisplayName("should send nothing and say so when the batch cannot be found")
     void shouldSendNothing_whenTheBatchCannotBeFound(String id) throws Exception {

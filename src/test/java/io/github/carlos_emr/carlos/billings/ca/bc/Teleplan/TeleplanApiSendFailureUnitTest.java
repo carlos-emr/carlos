@@ -71,6 +71,11 @@ class TeleplanApiSendFailureUnitTest {
         assertThat(TeleplanAPI.failedBeforeSending(new HttpHostConnectException("refused"))).isTrue();
         assertThat(TeleplanAPI.failedBeforeSending(new ConnectTimeoutException("connect timed out"))).isTrue();
         assertThat(TeleplanAPI.failedBeforeSending(new SSLHandshakeException("bad certificate"))).isTrue();
+        assertThat(TeleplanAPI.failedBeforeSending(new java.net.NoRouteToHostException("no route"))).isTrue();
+        assertThat(TeleplanAPI.failedBeforeSending(
+                new org.apache.hc.client5.http.UnsupportedSchemeException("ftp not supported"))).isTrue();
+        assertThat(TeleplanAPI.failedBeforeSending(
+                new org.apache.hc.core5.http.ConnectionRequestTimeoutException("no pooled connection"))).isTrue();
 
         assertThat(TeleplanAPI.failedBeforeSending(new SocketTimeoutException("read timed out"))).isFalse();
         assertThat(TeleplanAPI.failedBeforeSending(new NoHttpResponseException("no reply"))).isFalse();
@@ -93,6 +98,23 @@ class TeleplanApiSendFailureUnitTest {
         assertThatThrownBy(() -> api.putMSPFileForSend(claimFile(dir)))
                 .isInstanceOf(TeleplanNotSentException.class)
                 .hasCauseInstanceOf(ConnectException.class);
+    }
+
+    /**
+     * The other uploads (remittance and eligibility files) keep their old contract: any failure, including one
+     * before the request was written, is logged and answered with {@code null}, never thrown.
+     */
+    @Test
+    @DisplayName("should answer null for a remittance upload when the connection is refused")
+    void shouldReturnNull_whenARemittanceUploadCannotConnect(@TempDir Path dir) throws Exception {
+        int closedPort;
+        try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closedPort = probe.getLocalPort();
+        }
+        TeleplanAPI api = new TeleplanAPI();
+        api.CONTACT_URL = "http://127.0.0.1:" + closedPort + "/TeleplanBroker";
+
+        assertThat(api.putMSPFile(claimFile(dir))).isNull();
     }
 
     @Test

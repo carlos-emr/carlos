@@ -48,13 +48,14 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private ProviderPreference preference;
     private ProviderPreferenceDao preferenceDao;
+    private EFormDao eFormDao;
     private URLClassLoader beanLoader;
     private Class<?> beanClass;
 
     @BeforeEach
     void setUp() throws Exception {
         preferenceDao = createAndRegisterMock(ProviderPreferenceDao.class);
-        createAndRegisterMock(EFormDao.class);
+        eFormDao = createAndRegisterMock(EFormDao.class);
         createAndRegisterMock(EncounterFormDao.class);
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
 
@@ -187,6 +188,32 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
         assertThat(preference.isPrintQrCodeOnPrescriptions()).isFalse();
         assertThat(preference.getAppointmentScreenForms()).containsExactly("BCAR2020");
         assertThat(preference.getAppointmentScreenEForms()).isEmpty();
+        verify(preferenceDao).merge(preference);
+    }
+
+    /**
+     * The full form saves the ticked appointment-screen eForms by id with their current names, skipping an id that
+     * no longer names an eForm or is not a number rather than failing the save.
+     */
+    @org.junit.jupiter.api.Test
+    void shouldSaveOnlyEFormsThatExist_whenFullFormPostsEFormIds() throws Exception {
+        io.github.carlos_emr.carlos.commn.model.EForm labRequisition = new io.github.carlos_emr.carlos.commn.model.EForm();
+        labRequisition.setFormName("Lab Requisition");
+        when(eFormDao.find((Object) Integer.valueOf(7))).thenReturn(labRequisition);
+        preference.getAppointmentScreenEForms().add(new ProviderPreference.EformLink(3, "Removed by this save"));
+        request.setParameter(io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter("eformId", "7", "8", "not-a-number");
+
+        try (LogCapture capture = LogCapture.forLogger(beanClass)) {
+            savePreferences();
+
+            assertThat(capture.messages()).anySatisfy(message -> assertThat(message).contains("EForm not found"))
+                    .anySatisfy(message -> assertThat(message).contains("Invalid eForm ID value"));
+        }
+
+        assertThat(preference.getAppointmentScreenEForms())
+                .extracting(ProviderPreference.EformLink::getAppointmentScreenEForm, ProviderPreference.EformLink::geteFormName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(7, "Lab Requisition"));
         verify(preferenceDao).merge(preference);
     }
 
