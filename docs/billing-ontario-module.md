@@ -90,6 +90,9 @@ claims for Ontario-resident patients. It implements:
   each name with an exclusive create, and passes the import the name it used.
   A stored RA file is never overwritten. An upload that cannot be stored
   names no file, and the RA page shows its import-failed warning (issue #7028).
+  With Ministry file management on, the upload is also copied to `ONEDT_INBOX`;
+  when that copy fails (or no inbox is set) the import still runs and the RA
+  page shows a separate warning (`raInboxCopyFailed`).
 - **Service-code admin** — manage the `billing_service` table, including the
   underscore-prefixed "private" billing codes.
 

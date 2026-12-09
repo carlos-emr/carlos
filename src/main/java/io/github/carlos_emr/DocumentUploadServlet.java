@@ -117,6 +117,14 @@ public class DocumentUploadServlet extends HttpServlet {
     static final String IMPORT_FAILED_ATTRIBUTE = "raImportFailed";
 
     /**
+     * Request attribute the RA page reads to warn that an upload was stored for import but its
+     * copy for Ministry file management (the {@code ONEDT_INBOX} folder the MOH files page
+     * lists) could not be made. The import itself is not affected, so it is reported apart
+     * from {@link #IMPORT_FAILED_ATTRIBUTE}.
+     */
+    static final String INBOX_COPY_FAILED_ATTRIBUTE = "raInboxCopyFailed";
+
+    /**
      * Handles HTTP requests for document uploads.
      * Processes multipart form data and stores uploaded files securely.
      *
@@ -183,10 +191,10 @@ public class DocumentUploadServlet extends HttpServlet {
                             String storedName = storeWithoutOverwriting(spool, requestedName, documentDir);
                             fileheader = storedName;
 
-                            if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")) {
-                                // Copied from the private spool, not read back from the document
-                                // directory, where the stored file could have been replaced.
-                                storeWithoutOverwriting(spool, storedName, new File(inboxFolder));
+                            if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")
+                                    && !copyToInbox(spool, storedName, inboxFolder)) {
+                                // The file is stored and will import; only its inbox copy is missing.
+                                request.setAttribute(INBOX_COPY_FAILED_ATTRIBUTE, Boolean.TRUE);
                             }
                         } finally {
                             Files.deleteIfExists(spool);
@@ -265,6 +273,30 @@ public class DocumentUploadServlet extends HttpServlet {
         } catch (IOException e) {
             MiscUtils.getLogger().error("Error processing file: {}", LogSafe.sanitize(sanitizedFilename), e);
             return "";
+        }
+    }
+
+    /**
+     * Copies an upload already stored in the document directory into the Ministry inbox, for
+     * Ministry file management. The copy is made from the private spool, not read back from the
+     * document directory, where the stored file could have been replaced.
+     *
+     * @return whether the copy was made; the reason it was not is logged
+     */
+    // FindSecBugs PATH_TRAVERSAL_IN: the inbox directory is configuration; the stored name was validated for containment and is validated again by storeWithoutOverwriting
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The inbox directory is configuration; the stored name was validated for containment and is validated again by storeWithoutOverwriting")
+    private static boolean copyToInbox(Path spool, String storedName, String inboxFolder) {
+        if (inboxFolder == null || inboxFolder.isBlank()) {
+            MiscUtils.getLogger().error("Ministry file management is on but ONEDT_INBOX is not set; the upload was not copied to the inbox");
+            return false;
+        }
+        try {
+            storeWithoutOverwriting(spool, storedName, new File(inboxFolder));
+            return true;
+        } catch (IOException | SecurityException e) {
+            MiscUtils.getLogger().error("Could not copy the stored upload {} to the Ministry inbox", // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                    LogSafe.sanitize(storedName), e);
+            return false;
         }
     }
 

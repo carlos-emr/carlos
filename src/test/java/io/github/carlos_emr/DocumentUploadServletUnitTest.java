@@ -267,6 +267,48 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
         assertThat(Files.readString(inboxDir.resolve("PA1234.001-2"), StandardCharsets.UTF_8))
                 .isEqualTo("newer remittance");
         assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001-2");
+        assertThat(request.getAttribute("raInboxCopyFailed")).isNull();
+    }
+
+    @Test
+    @DisplayName("should store and import the upload but warn when its inbox copy cannot be made")
+    void shouldImportTheStoredUploadAndWarn_whenTheInboxCopyFails() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        // The configured inbox folder does not exist, so the copy cannot be written.
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "newer remittance".getBytes(StandardCharsets.UTF_8)));
+
+        MockHttpServletResponse response = serviceWithDirectories(request, documentDir, true);
+
+        assertThat(Files.readString(documentDir.resolve("PA1234.001"), StandardCharsets.UTF_8))
+                .isEqualTo("newer remittance");
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001");
+        assertThat(request.getAttribute("raImportFailed")).isNull();
+        assertThat(request.getAttribute("raInboxCopyFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
+    }
+
+    @Test
+    @DisplayName("should store and import the upload but warn when no inbox folder is configured")
+    void shouldImportTheStoredUploadAndWarn_whenNoInboxIsConfigured() throws Exception {
+        Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA1234.001", "newer remittance".getBytes(StandardCharsets.UTF_8)));
+
+        serviceWithDirectories(request, documentDir, true, null);
+
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEqualTo("PA1234.001");
+        assertThat(request.getAttribute("raImportFailed")).isNull();
+        assertThat(request.getAttribute("raInboxCopyFailed")).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    void shouldShowTheInboxCopyWarning_onTheRaPage() throws Exception {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/ON/onGenRA.jsp"),
+                StandardCharsets.UTF_8);
+
+        assertThat(page).contains("<c:if test=\"${" + DocumentUploadServlet.IMPORT_FAILED_ATTRIBUTE + "}\">",
+                "<c:if test=\"${" + DocumentUploadServlet.INBOX_COPY_FAILED_ATTRIBUTE + "}\">");
     }
 
     @Test
@@ -338,6 +380,12 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletResponse serviceWithDirectories(MockHttpServletRequest request, Path documentDir,
                                                            boolean mohFileManagement) throws Exception {
+        return serviceWithDirectories(request, documentDir, mohFileManagement, tempDir.resolve("inbox").toString());
+    }
+
+    /** As above, with {@code ONEDT_INBOX} set to {@code inbox}, or not set when it is null. */
+    private MockHttpServletResponse serviceWithDirectories(MockHttpServletRequest request, Path documentDir,
+                                                           boolean mohFileManagement, String inbox) throws Exception {
         String[] keys = {"RA_FORWORD", "DOCUMENT_DIR", "ONEDT_INBOX", "ONEDT_ARCHIVE", "moh_file_management_enabled"};
         String[] previous = new String[keys.length];
         for (int i = 0; i < keys.length; i++) {
@@ -349,7 +397,11 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
         try {
             CarlosProperties.getInstance().setProperty("RA_FORWORD", "/WEB-INF/jsp/billing/ra-upload.jsp");
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
-            CarlosProperties.getInstance().setProperty("ONEDT_INBOX", tempDir.resolve("inbox").toString());
+            if (inbox == null) {
+                CarlosProperties.getInstance().remove("ONEDT_INBOX");
+            } else {
+                CarlosProperties.getInstance().setProperty("ONEDT_INBOX", inbox);
+            }
             CarlosProperties.getInstance().setProperty("ONEDT_ARCHIVE", tempDir.resolve("archive").toString());
             CarlosProperties.getInstance().setProperty("moh_file_management_enabled", String.valueOf(mohFileManagement));
 
