@@ -154,17 +154,25 @@
 
     // An upload whose outcome CARLOS could not confirm is shown beside its batch, with Send again for that upload
     // only (issue #7011). TeleplanBatchSendService refuses any other Send of the batch until it is sent, so a window
-    // that never showed this warning cannot upload the claims a second time.
+    // that never showed this warning cannot upload the claims a second time. An upload that may still be on its way
+    // is shown as under way, with no Send at all: Send again is offered only once it has ended.
     Map<Integer, String> unconfirmedAttempt = new HashMap<Integer, String>();
+    Map<Integer, String> uploadUnderWay = new HashMap<Integer, String>();
     Map<Integer, String> unconfirmedAt = new HashMap<Integer, String>();
     java.time.format.DateTimeFormatter unconfirmedTime = java.time.format.DateTimeFormatter
             .ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneId.systemDefault());
     for (Map.Entry<Integer, TeleplanBatchSendService.UnconfirmedSend> unconfirmed
             : SpringUtils.getBean(TeleplanBatchSendService.class).unconfirmedSends().entrySet()) {
-        unconfirmedAttempt.put(unconfirmed.getKey(), String.valueOf(unconfirmed.getValue().attempt()));
-        unconfirmedAt.put(unconfirmed.getKey(), unconfirmedTime.format(unconfirmed.getValue().at()));
+        String started = unconfirmedTime.format(unconfirmed.getValue().at());
+        if (unconfirmed.getValue().ended()) {
+            unconfirmedAttempt.put(unconfirmed.getKey(), String.valueOf(unconfirmed.getValue().attempt()));
+        } else {
+            uploadUnderWay.put(unconfirmed.getKey(), started);
+        }
+        unconfirmedAt.put(unconfirmed.getKey(), started);
     }
     pageContext.setAttribute("unconfirmedAttempt", unconfirmedAttempt);
+    pageContext.setAttribute("uploadUnderWay", uploadUnderWay);
     pageContext.setAttribute("unconfirmedAt", unconfirmedAt);
 
 %>
@@ -381,6 +389,12 @@
                        onclick="sendTeleplanFile('${billAct.id}', this, '<carlos:encode value='${unconfirmedAttempt[billAct.id]}' context='javaScriptAttribute'/>');">
                         <fmt:message key="billing.bc.manageTeleplan.sendAgain"/>
                     </button>
+                </c:when>
+                <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)
+                        && not empty uploadUnderWay[billAct.id]}">
+                    <span class="teleplan-in-progress"><fmt:message
+                            key="billing.bc.manageTeleplan.uploadInProgress"/>
+                        (<carlos:encode value="${uploadUnderWay[billAct.id]}"/>)</span>
                 </c:when>
                 <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)}">
                     <button type="button" class="btn btn-link p-0 teleplan-send-button"

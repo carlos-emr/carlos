@@ -477,8 +477,12 @@ corrected by the upgrade.
   sent again only from that warning's Send again, after confirming the check, and a Send from
   a window opened before the upload sends nothing. CARLOS records each upload in the database
   before sending it and keeps the record until the upload is settled, so the warning survives a
-  restart of CARLOS during the upload and a failure to mark an accepted batch sent; an upload
-  still on its way shows the same warning in other windows. Every outcome tells the user what
+  restart of CARLOS during the upload and a failure to mark an accepted batch sent. An upload
+  still on its way shows as under way, with no Send at all, in other windows; Send again appears
+  once it has ended, at once when CARLOS knows the outcome is unknown and otherwise fifteen
+  minutes after it started. A group export's claim file, which several providers' batches name,
+  is sent once: a Send of any of those batches holds them all, finds the file sent when one of
+  them is, and marks them all sent. Every outcome tells the user what
   happened, including a failed Teleplan
   login, a connection that never reached Teleplan, and a claim file the server cannot read
   (in those cases nothing is sent).

@@ -13,12 +13,15 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.TeleplanUnconfirmedSendDao;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -39,7 +43,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -54,6 +61,7 @@ import static org.mockito.Mockito.when;
 class TeleplanBatchSendServiceUnitTest {
 
     private EntityManager entityManager;
+    private BillActivityDao batches;
     private InMemoryRecords records;
     private TeleplanBatchSendService service;
     private BillActivity batch;
@@ -62,13 +70,22 @@ class TeleplanBatchSendServiceUnitTest {
     @BeforeEach
     void setUp() {
         entityManager = mock(EntityManager.class);
+        batches = mock(BillActivityDao.class);
         records = new InMemoryRecords();
-        service = new TeleplanBatchSendService(records);
+        service = new TeleplanBatchSendService(records, batches);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
-        batch = new BillActivity();
-        batch.setStatus("A");
-        when(entityManager.find(BillActivity.class, 7, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT)).thenReturn(batch);
+        batch = lockable(7, "A");
         uploads = new AtomicInteger();
+    }
+
+    /** A batch the service finds, locked, under {@code id}. */
+    private BillActivity lockable(int id, String status) {
+        BillActivity found = new BillActivity();
+        ReflectionTestUtils.setField(found, "id", id);
+        found.setStatus(status);
+        when(entityManager.find(BillActivity.class, id, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
+                .thenReturn(found);
+        return found;
     }
 
     @Test
@@ -222,15 +239,12 @@ class TeleplanBatchSendServiceUnitTest {
     @Test
     @DisplayName("a recorded upload of a batch blocks a plain Send of that batch only")
     void shouldBlockOnlyThatBatch_whenAnUploadOfItIsRecorded() {
-        BillActivity other = new BillActivity();
-        other.setStatus("A");
-        when(entityManager.find(BillActivity.class, 8, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
-                .thenReturn(other);
+        lockable(8, "A");
 
-        records.addCommitted(7, 42L, Instant.ofEpochMilli(1_000L));
+        records.add(7, 42L, Instant.ofEpochMilli(1_000L));
 
         assertThat(service.unconfirmedSends()).containsOnlyKeys(7)
-                .containsEntry(7, new TeleplanBatchSendService.UnconfirmedSend(42L, Instant.ofEpochMilli(1_000L)));
+                .containsEntry(7, new TeleplanBatchSendService.UnconfirmedSend(42L, Instant.ofEpochMilli(1_000L), true));
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
                 .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
         assertThat(service.sendOnce(8, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.SENT);
@@ -240,12 +254,12 @@ class TeleplanBatchSendServiceUnitTest {
     @Test
     @DisplayName("a batch found sent or gone drops its warning")
     void shouldDropTheWarning_whenTheBatchIsAlreadySentOrGone() {
-        records.addCommitted(7, 42L, Instant.now());
+        records.add(7, 42L, Instant.now());
         batch.setStatus("S");
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.ALREADY_SENT);
         assertThat(service.unconfirmedSends()).isEmpty();
 
-        records.addCommitted(7, 43L, Instant.now());
+        records.add(7, 43L, Instant.now());
         batch.setStatus("D");
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.NOT_FOUND);
         assertThat(service.unconfirmedSends()).isEmpty();
@@ -295,7 +309,7 @@ class TeleplanBatchSendServiceUnitTest {
     }
 
     @Test
-    @DisplayName("when marking the batch sent fails, the upload's record stays and a plain Send is refused")
+    @DisplayName("when marking the batch sent fails, the upload's record stays and every Send is refused")
     void shouldKeepTheRecord_whenTheBatchCannotBeMarkedSent() {
         records.failDeletes = true;
         var upload = replying("SUCCESS", null);
@@ -304,18 +318,31 @@ class TeleplanBatchSendServiceUnitTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(uploads).hasValue(1);
         assertThat(records.rows).hasSize(1);
+        long attempt = records.rows.getFirst().attempt();
 
+        // Not marked ended: the page shows the upload as under way and every Send of the batch is refused.
         records.failDeletes = false;
         batch.setStatus("A");
+        assertThat(service.unconfirmedSends().get(7).ended()).isFalse();
+        assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
+                .isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
+        assertThat(service.sendOnce(7, attempt, replying("SUCCESS", null)).outcome())
+                .isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
+
+        // The action marks it ended, as it does when settling an upload failed: then only Send again uploads.
+        service.endUnsettledUploads(7);
+        assertThat(service.unconfirmedSends().get(7).ended()).isTrue();
         assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
                 .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
         assertThat(uploads).hasValue(1);
+        assertThat(service.sendOnce(7, attempt, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.SENT);
+        assertThat(uploads).hasValue(2);
     }
 
     @Test
     @DisplayName("an unconfirmed upload always has a time")
     void shouldRefuseARecord_withoutATime() {
-        assertThatThrownBy(() -> new TeleplanBatchSendService.UnconfirmedSend(5L, null))
+        assertThatThrownBy(() -> new TeleplanBatchSendService.UnconfirmedSend(5L, null, true))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> new TeleplanUnconfirmedSendDao.Row(1, 7, 5L, null))
                 .isInstanceOf(NullPointerException.class);
@@ -328,6 +355,228 @@ class TeleplanBatchSendServiceUnitTest {
                 TeleplanBatchSendService.BatchUpload.class).getAnnotation(Transactional.class)).isNotNull();
     }
 
+    @Nested
+    @DisplayName("an upload that may still be on its way")
+    class UploadUnderWay {
+
+        @Test
+        @DisplayName("refuses every Send of the batch, Send again for it included, until it has ended")
+        void shouldRefuseEverySend_whileAnUploadMayStillBeOnItsWay() {
+            records.add(7, 42L, Instant.now());
+
+            assertThat(service.unconfirmedSends().get(7).ended()).isFalse();
+            assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
+                    .isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
+            assertThat(service.sendOnce(7, 42L, replying("SUCCESS", null)).outcome())
+                    .isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
+            assertThat(uploads).hasValue(0);
+            assertThat(records.rows).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("is taken to have ended once it started fifteen minutes ago, and not a minute before")
+        void shouldTakeTheUploadAsEnded_onceItStartedFifteenMinutesAgo() {
+            records.add(7, 42L, Instant.now().minus(TeleplanBatchSendService.ENDED_AFTER).plus(Duration.ofMinutes(1)));
+            assertThat(service.unconfirmedSends().get(7).ended()).isFalse();
+            assertThat(service.sendOnce(7, 42L, replying("SUCCESS", null)).outcome())
+                    .isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
+
+            records.rows.clear();
+            records.add(7, 43L, Instant.now().minus(TeleplanBatchSendService.ENDED_AFTER));
+            assertThat(service.unconfirmedSends().get(7).ended()).isTrue();
+            assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
+                    .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+            assertThat(service.sendOnce(7, 43L, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.SENT);
+            assertThat(uploads).hasValue(1);
+        }
+
+        @Test
+        @DisplayName("is marked ended as soon as its outcome is unknown, so its window offers Send again at once")
+        void shouldMarkTheUploadEnded_whenItsOutcomeIsUnknown() {
+            assertThat(service.sendOnce(7, null, replying(null, null)).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+
+            assertThat(records.rows).singleElement()
+                    .satisfies(row -> assertThat(row.endedAt()).isNotNull().isAfterOrEqualTo(row.at()));
+            assertThat(service.unconfirmedSends().get(7).ended()).isTrue();
+        }
+
+        @Test
+        @DisplayName("ending unsettled uploads marks only those not yet marked, of every batch naming the file")
+        void shouldMarkOnlyUnmarkedUploads_whenEndingUnsettledUploads() {
+            BillActivity stored = new BillActivity();
+            ReflectionTestUtils.setField(stored, "id", 7);
+            when(entityManager.find(BillActivity.class, 7)).thenReturn(stored);
+            when(batches.findSameExportClaimFileIds(stored)).thenReturn(List.of(8));
+            Instant earlierEnd = Instant.ofEpochMilli(5_000L);
+            records.add(7, 41L, Instant.ofEpochMilli(1_000L));
+            records.markEnded(List.of(1), earlierEnd);
+            records.add(7, 42L, Instant.now());
+            records.add(8, 42L, Instant.now());
+            records.add(9, 50L, Instant.now());
+
+            service.endUnsettledUploads(7);
+
+            assertThat(records.rows).extracting(TeleplanUnconfirmedSendDao.Row::batchId,
+                            row -> row.endedAt() != null)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(7, true),
+                            org.assertj.core.groups.Tuple.tuple(7, true),
+                            org.assertj.core.groups.Tuple.tuple(8, true),
+                            org.assertj.core.groups.Tuple.tuple(9, false));
+            assertThat(records.rows.getFirst().endedAt()).isEqualTo(earlierEnd);
+        }
+
+        @Test
+        @DisplayName("ending unsettled uploads of a batch that is gone marks its own records only")
+        void shouldMarkOnlyItsOwnRecords_whenTheBatchIsGone() {
+            records.add(7, 42L, Instant.now());
+
+            service.endUnsettledUploads(7);
+
+            assertThat(records.rows.getFirst().endedAt()).isNotNull();
+            verify(batches, never()).findSameExportClaimFileIds(org.mockito.ArgumentMatchers.any());
+        }
+    }
+
+    @Nested
+    @DisplayName("a claim file other batches also name")
+    class SharedClaimFile {
+
+        private BillActivity second;
+        private BillActivity third;
+
+        @BeforeEach
+        void setUpTheGroupExport() {
+            second = lockable(8, "A");
+            third = lockable(9, "A");
+            when(batches.findSameExportClaimFileIds(batch)).thenReturn(List.of(8, 9));
+        }
+
+        @Test
+        @DisplayName("an accepted upload marks every batch naming the file sent, locked in order before the upload")
+        void shouldMarkEveryBatchSent_whenTeleplanAcceptsTheSharedFile() {
+            assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.SENT);
+
+            assertThat(uploads).hasValue(1);
+            assertThat(List.of(batch, second, third)).allSatisfy(each -> assertThat(each.getStatus()).isEqualTo("S"));
+            Date sentDate = batch.getSentDate();
+            assertThat(sentDate).isNotNull();
+            assertThat(second.getSentDate()).isEqualTo(sentDate);
+            assertThat(third.getSentDate()).isEqualTo(sentDate);
+            var order = inOrder(entityManager, batches);
+            order.verify(entityManager).find(BillActivity.class, 7, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
+            order.verify(batches).findSameExportClaimFileIds(batch);
+            order.verify(entityManager).find(BillActivity.class, 8, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
+            order.verify(entityManager).find(BillActivity.class, 9, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
+            assertThat(records.rows).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a file already sent with another batch is not uploaded again, and this batch is marked sent")
+        void shouldNotUploadAgain_whenAnotherBatchNamingTheFileIsSent() {
+            Date sentBefore = new Date(1_000_000L);
+            third.setStatus("S");
+            third.setSentDate(sentBefore);
+
+            assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
+                    .isEqualTo(Outcome.ALREADY_SENT);
+
+            assertThat(uploads).hasValue(0);
+            assertThat(batch.getStatus()).isEqualTo("S");
+            assertThat(batch.getSentDate()).isEqualTo(sentBefore);
+            assertThat(second.getSentDate()).isEqualTo(sentBefore);
+            assertThat(third.getSentDate()).isEqualTo(sentBefore);
+        }
+
+        @Test
+        @DisplayName("an upload of unknown outcome warns beside every batch naming the file, under one number")
+        void shouldWarnBesideEveryBatch_whenTheSharedFilesOutcomeIsUnknown() {
+            assertThat(service.sendOnce(7, null, replying(null, null)).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+
+            var warnings = service.unconfirmedSends();
+            assertThat(warnings).containsOnlyKeys(7, 8, 9);
+            long attempt = warnings.get(7).attempt();
+            assertThat(warnings.values()).allSatisfy(each -> {
+                assertThat(each.attempt()).isEqualTo(attempt);
+                assertThat(each.ended()).isTrue();
+            });
+
+            // A plain Send of another batch naming the file is refused; Send again beside it uploads the file once.
+            assertThat(service.sendOnce(9, null, replying("SUCCESS", null)).outcome())
+                    .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
+            when(batches.findSameExportClaimFileIds(third)).thenReturn(List.of(7, 8));
+            assertThat(service.sendOnce(9, attempt, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.SENT);
+            assertThat(uploads).hasValue(2);
+            assertThat(List.of(batch, second, third)).allSatisfy(each -> assertThat(each.getStatus()).isEqualTo("S"));
+            assertThat(records.rows).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a record on another batch naming the file blocks a Send of this one")
+        void shouldRefuseTheSend_whenAnotherBatchNamingTheFileHasAnUnsettledUpload() {
+            records.add(8, 42L, Instant.now());
+
+            assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome())
+                    .isEqualTo(Outcome.UPLOAD_IN_PROGRESS);
+            assertThat(uploads).hasValue(0);
+        }
+
+        @Test
+        @DisplayName("a batch naming the file that is deleted or gone by the time it is locked is left alone")
+        void shouldLeaveAloneADeletedOrMissingBatch_namingTheSameFile() {
+            second.setStatus("D");
+            when(entityManager.find(BillActivity.class, 9, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
+                    .thenReturn(null);
+
+            assertThat(service.sendOnce(7, null, replying(null, null)).outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+            assertThat(service.unconfirmedSends()).containsOnlyKeys(7);
+
+            assertThat(service.sendOnce(7, service.unconfirmedSends().get(7).attempt(), replying("SUCCESS", null))
+                    .outcome()).isEqualTo(Outcome.SENT);
+            assertThat(second.getStatus()).isEqualTo("D");
+            assertThat(second.getSentDate()).isNull();
+        }
+
+        @Test
+        @DisplayName("a batch naming the file held by another Send stops this Send before anything is recorded")
+        void shouldUploadNothing_whenAnotherBatchNamingTheFileIsHeld() {
+            when(entityManager.find(BillActivity.class, 9, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
+                    .thenThrow(new jakarta.persistence.PessimisticLockException("synthetic: held by another Send"));
+
+            assertThatThrownBy(() -> service.sendOnce(7, null, replying("SUCCESS", null)))
+                    .isInstanceOf(jakarta.persistence.PessimisticLockException.class);
+            assertThat(uploads).hasValue(0);
+            assertThat(records.rows).isEmpty();
+            assertThat(batch.getStatus()).isEqualTo("A");
+        }
+
+        @Test
+        @DisplayName("a deleted batch is not found, whatever the other batches naming its file hold")
+        void shouldNotLookForOtherBatches_whenTheBatchIsDeleted() {
+            batch.setStatus("D");
+            records.add(8, 42L, Instant.now());
+
+            assertThat(service.sendOnce(7, null, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.NOT_FOUND);
+            verify(batches, never()).findSameExportClaimFileIds(batch);
+            verify(entityManager, never()).find(eq(BillActivity.class), eq(8), eq(LockModeType.PESSIMISTIC_WRITE),
+                    eq(Timeouts.NO_WAIT));
+            assertThat(records.rows).extracting(TeleplanUnconfirmedSendDao.Row::batchId).containsExactly(8);
+        }
+    }
+
+    @Test
+    @DisplayName("a record is over when marked ended, or once it started fifteen minutes before")
+    void shouldTakeARecordAsEnded_whenMarkedOrOld() {
+        Instant now = Instant.ofEpochMilli(10_000_000L);
+        Instant justUnder = now.minus(TeleplanBatchSendService.ENDED_AFTER).plusMillis(1);
+        assertThat(TeleplanBatchSendService.ended(new TeleplanUnconfirmedSendDao.Row(1, 7, 1L, justUnder), now))
+                .isFalse();
+        assertThat(TeleplanBatchSendService.ended(new TeleplanUnconfirmedSendDao.Row(1, 7, 1L,
+                now.minus(TeleplanBatchSendService.ENDED_AFTER)), now)).isTrue();
+        assertThat(TeleplanBatchSendService.ended(new TeleplanUnconfirmedSendDao.Row(1, 7, 1L, now, now), now))
+                .isTrue();
+        assertThat(TeleplanBatchSendService.ENDED_AFTER).isEqualTo(Duration.ofMinutes(15));
+    }
+
     /**
      * The records, held in memory. Rows added are "committed" at once and stay whatever happens to the Send; a delete
      * can be made to fail, as the sending transaction's commit can.
@@ -338,8 +587,8 @@ class TeleplanBatchSendServiceUnitTest {
         private int nextId = 1;
 
         @Override
-        public List<Row> findByBatch(int batchId) {
-            return rows.stream().filter(row -> row.batchId() == batchId).toList();
+        public List<Row> findByBatches(Collection<Integer> batchIds) {
+            return rows.stream().filter(row -> batchIds.contains(row.batchId())).toList();
         }
 
         @Override
@@ -348,7 +597,21 @@ class TeleplanBatchSendServiceUnitTest {
         }
 
         @Override
-        public Row addCommitted(int batchId, long attempt, Instant at) {
+        public List<Row> addCommitted(Collection<Integer> batchIds, long attempt, Instant at) {
+            List<Row> added = new ArrayList<>();
+            for (Integer batchId : batchIds) {
+                added.add(add(batchId, attempt, at));
+            }
+            return added;
+        }
+
+        @Override
+        public void markEnded(Collection<Integer> ids, Instant endedAt) {
+            rows.replaceAll(row -> ids.contains(row.id()) && row.endedAt() == null
+                    ? new Row(row.id(), row.batchId(), row.attempt(), row.at(), endedAt) : row);
+        }
+
+        Row add(int batchId, long attempt, Instant at) {
             Row row = new Row(nextId++, batchId, attempt, at);
             rows.add(row);
             return row;

@@ -23,6 +23,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -47,6 +51,7 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
     private static final int BATCH = 987_654;
 
     @Autowired private ApplicationContext applicationContext;
+    @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
     @Test
@@ -55,8 +60,13 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
         TeleplanUnconfirmedSendDao records =
                 applicationContext.getAutowireCapableBeanFactory().createBean(TeleplanUnconfirmedSendDao.class);
         Instant at = Instant.ofEpochMilli(1_765_000_000_000L);
+        Instant end = Instant.ofEpochMilli(1_765_000_060_000L);
         int readable = persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "41@" + at.toEpochMilli());
+        int readableEnded = persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH,
+                "44@" + at.toEpochMilli() + "@" + end.toEpochMilli());
         List<Integer> unreadable = List.of(
+                persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "45@1@2@3"),
+                persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "46@" + at.toEpochMilli() + "@"),
                 persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, null),
                 persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "synthetic-hand-edit"),
                 persist(TeleplanUnconfirmedSendDao.NAME_PREFIX + BATCH, "@" + at.toEpochMilli()),
@@ -66,11 +76,13 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
         entityManager.clear();
 
         try (LogCapture capture = LogCapture.forLogger(TeleplanUnconfirmedSendDao.class)) {
-            assertThat(records.findByBatch(BATCH)).containsExactly(
-                    new TeleplanUnconfirmedSendDao.Row(readable, BATCH, 41, at));
+            var expected = List.of(new TeleplanUnconfirmedSendDao.Row(readable, BATCH, 41, at),
+                    new TeleplanUnconfirmedSendDao.Row(readableEnded, BATCH, 44, at, end));
+            assertThat(records.findByBatch(BATCH)).isEqualTo(expected);
             assertThat(records.findAll())
-                    .filteredOn(row -> row.id() == readable || unreadable.contains(row.id()))
-                    .containsExactly(new TeleplanUnconfirmedSendDao.Row(readable, BATCH, 41, at));
+                    .filteredOn(row -> row.id() == readable || row.id() == readableEnded
+                            || unreadable.contains(row.id()))
+                    .isEqualTo(expected);
 
             // Each unreadable row is named by id on each read, and its value never reaches the log.
             for (int id : unreadable) {
@@ -79,6 +91,49 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
             }
             assertThat(capture.messages()).noneMatch(message -> message.contains("synthetic-hand-edit")
                     || message.contains("not-a-time") || message.contains("not-a-batch"));
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should commit one record per batch naming the file, and mark them ended once, keeping the first end")
+    void shouldCommitOneRecordPerBatch_andMarkThemEndedOnce() {
+        TeleplanUnconfirmedSendDao records =
+                applicationContext.getAutowireCapableBeanFactory().createBean(TeleplanUnconfirmedSendDao.class);
+        var tx = new TransactionTemplate(transactions);
+        Instant at = Instant.parse("2026-12-09T10:15:30.123456Z");
+        List<TeleplanUnconfirmedSendDao.Row> added = records.addCommitted(List.of(BATCH + 1, BATCH + 2), 77L, at);
+        try {
+            Instant stored = Instant.parse("2026-12-09T10:15:30.123Z");
+            assertThat(added).extracting(TeleplanUnconfirmedSendDao.Row::batchId).containsExactly(BATCH + 1, BATCH + 2);
+            assertThat(added).allSatisfy(row -> {
+                assertThat(row.attempt()).isEqualTo(77L);
+                assertThat(row.at()).isEqualTo(stored);
+                assertThat(row.endedAt()).isNull();
+            });
+            // Committed on its own: another transaction reads both, and only those of the batches asked for.
+            List<TeleplanUnconfirmedSendDao.Row> all =
+                    tx.execute(status -> records.findByBatches(List.of(BATCH + 1, BATCH + 2, BATCH + 3)));
+            assertThat(all).isEqualTo(added);
+            List<TeleplanUnconfirmedSendDao.Row> second =
+                    tx.execute(status -> records.findByBatches(List.of(BATCH + 2)));
+            assertThat(second).containsExactly(added.get(1));
+            assertThat(records.findByBatches(List.of())).isEmpty();
+
+            Instant end = Instant.parse("2026-12-09T10:16:00.987654Z");
+            records.markEnded(List.of(added.getFirst().id()), end);
+            records.markEnded(List.of(added.getFirst().id(), added.get(1).id()), end.plusSeconds(60));
+            records.markEnded(List.of(), end);
+
+            List<TeleplanUnconfirmedSendDao.Row> read =
+                    tx.execute(status -> records.findByBatches(List.of(BATCH + 1, BATCH + 2)));
+            assertThat(read).extracting(TeleplanUnconfirmedSendDao.Row::endedAt).containsExactly(
+                    Instant.parse("2026-12-09T10:16:00.987Z"), Instant.parse("2026-12-09T10:17:00.987Z"));
+            assertThat(read).extracting(TeleplanUnconfirmedSendDao.Row::attempt).containsOnly(77L);
+            assertThat(read).extracting(TeleplanUnconfirmedSendDao.Row::at).containsOnly(stored);
+        } finally {
+            tx.executeWithoutResult(status -> records.delete(
+                    added.stream().map(TeleplanUnconfirmedSendDao.Row::id).toList()));
         }
     }
 

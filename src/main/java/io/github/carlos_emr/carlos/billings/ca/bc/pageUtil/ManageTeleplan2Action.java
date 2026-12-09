@@ -467,7 +467,9 @@ public class ManageTeleplan2Action extends ActionSupport {
      * returns to the submission page with a message, and a batch whose upload may have reached Teleplan without a
      * confirmed reply stays unsent with a message asking the user to check with MSP before sending it again. The page
      * then shows that warning beside the batch and offers Send again, which posts the upload's number as
-     * {@code reconciledAttempt}; every other Send of the batch is refused until it is sent. A batch whose claim file
+     * {@code reconciledAttempt}; every other Send of the batch is refused until it is sent, and every Send while an
+     * upload may still be on its way. A Send holds every batch that names the same claim file, since the whole file
+     * is uploaded. A batch whose claim file
      * cannot be read, or whose upload never reached Teleplan (the login failed, or Teleplan could not be reached), is
      * not sent, and the page says so rather than asking the user to check with MSP.</p>
      */
@@ -523,6 +525,7 @@ public class ManageTeleplan2Action extends ActionSupport {
             log.warn("Teleplan send did not finish (upload started: {}): {}", uploadStarted.get(),
                     LogSafe.exceptionTrace(e));
             if (uploadStarted.get()) {
+                endUnsettledUploads(sender, batchId);
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
             }
             return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
@@ -532,6 +535,19 @@ public class ManageTeleplan2Action extends ActionSupport {
         }
 
         return sendOutcomePage(loggedInInfo, sent, loginFailed.get());
+    }
+
+    /**
+     * Marks the failed Send's upload ended, so the page shows the warning and Send again at once rather than the
+     * upload as under way. A failure here is logged and left: the page then shows the upload as under way until
+     * {@link TeleplanBatchSendService#ENDED_AFTER} has passed, and refuses every Send of the file until then.
+     */
+    private static void endUnsettledUploads(TeleplanBatchSendService sender, int batchId) {
+        try {
+            sender.endUnsettledUploads(batchId);
+        } catch (RuntimeException e) {
+            log.warn("Could not mark the unsettled Teleplan upload ended: {}", LogSafe.exceptionTrace(e));
+        }
     }
 
     /**
@@ -582,6 +598,8 @@ public class ManageTeleplan2Action extends ActionSupport {
                         : "billing.bc.manageTeleplan.sendNotDelivered");
             case EARLIER_SEND_UNCONFIRMED:
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendEarlierUnconfirmed");
+            case UPLOAD_IN_PROGRESS:
+                return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendInProgress");
             case OUTCOME_UNKNOWN:
             default:
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");

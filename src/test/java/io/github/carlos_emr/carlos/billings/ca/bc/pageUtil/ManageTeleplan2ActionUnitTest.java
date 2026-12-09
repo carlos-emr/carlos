@@ -372,7 +372,8 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             "NOT_FOUND           | false | This batch could not be found. Nothing was sent to Teleplan.",
             "NOT_SENT            | true  | CARLOS could not reach Teleplan, so nothing was sent. The batch is still shown as not sent and can be sent again.",
             "OUTCOME_UNKNOWN     | true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice.",
-            "REFUSED_BY_TELEPLAN | true  | Teleplan did not accept this batch and gave no reason. It is still shown as not sent."
+            "REFUSED_BY_TELEPLAN | true  | Teleplan did not accept this batch and gave no reason. It is still shown as not sent.",
+            "UPLOAD_IN_PROGRESS  | false | An earlier upload of this batch's claim file may still be on its way to Teleplan, so this Send sent nothing. Open the Teleplan submission page again in a few minutes: the batch will show as sent or, if CARLOS could not confirm that upload, with a warning beside it."
     })
     @DisplayName("should say what happened when a Send does not mark the batch sent")
     void shouldSayWhatHappened_whenSendDoesNotMarkTheBatchSent(TeleplanBatchSendService.Outcome outcome,
@@ -438,7 +439,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "false | Another Send of this batch is still under way, so this one sent nothing. Wait for it to finish, then open the Teleplan submission page again: the batch will show as sent or, if CARLOS could not confirm that upload, with a warning beside it.",
+            "false | This Send did not start, so nothing was sent to Teleplan. Another Send of this batch, or of a batch sharing its claim file, may still be under way: wait for it to finish, then open the Teleplan submission page again, where the batch shows as sent or with a warning beside it. If no other Send was running, or this keeps happening, ask your CARLOS administrator to check the server's connection to its database.",
             "true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice."
     })
     @DisplayName("should tell the user whether anything may have been sent when the send fails")
@@ -458,9 +459,34 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("error")).isEqualTo(message);
         verify(teleplanApi, times(uploadStarted ? 1 : 0)).putMSPFileForSend(any(File.class));
         assertThat(teleplanLogins).isEqualTo(uploadStarted ? 1 : 0);
-        // The send service records an upload before it starts; the page itself records nothing.
+        // The send service records an upload before it starts; the page itself records nothing. Once an upload
+        // started, the page has the service mark it ended, so the warning offers Send again at once.
         verify(sender).sendOnce(eq(7), any(), any());
+        verify(sender, times(uploadStarted ? 1 : 0)).endUnsettledUploads(7);
         org.mockito.Mockito.verifyNoMoreInteractions(sender);
+    }
+
+    /**
+     * Marking the failed Send's upload ended can fail too (the database is down). The user is still told to check
+     * with MSP; the page then shows the upload as under way until it is taken to have ended.
+     */
+    @Test
+    void shouldStillAskTheUserToCheckWithMsp_whenTheUploadCannotBeMarkedEnded(@TempDir Path homeDir)
+            throws Exception {
+        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
+        when(sender.sendOnce(eq(7), any(), any())).thenAnswer(invocation -> {
+            invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
+            throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
+        });
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"))
+                .when(sender).endUnsettledUploads(7);
+
+        assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
+
+        assertThat(request.getAttribute("error")).isEqualTo("CARLOS could not confirm that Teleplan received this "
+                + "batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending "
+                + "the batch again, so they are not submitted twice.");
+        verify(sender).endUnsettledUploads(7);
     }
 
     /**

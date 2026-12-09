@@ -4,30 +4,35 @@
  * BC Teleplan Send uploads a batch to MSP at most once, against a fake Teleplan broker on this runner
  * (issue #7011). No check pressed Send before: it would have uploaded claims to MSP.
  * User path: the Teleplan submission page (Administration ▸ Billing ▸ the Teleplan file item, opened here
- * by its route) ▸ the Activity List's Send for the run's batch, in two windows of one login.
+ * by its route) ▸ the Activity List's Send for the run's batch, in two windows of one login. The run's claim
+ * file is a group's: two batches name it, as a BC group export writes them, and sending either uploads the file.
  * Asserted, step by step, with the broker counting every login and upload:
  *  - a refused login sends nothing and says so; the batch keeps a plain Send;
- *  - an upload whose reply never comes (the broker drops the connection after reading it) leaves the batch
- *    unsent, says to check with MSP, and the page shows that warning beside the batch with Send again; the
- *    upload is kept in the database (one property row, teleplan.unconfirmedSend.<batch id>, holding the number
- *    Send again posts), so the warning outlives a restart of CARLOS (CodeRabbit on #7019);
- *  - the second window, opened before that upload, presses its plain Send: nothing is uploaded and nothing
- *    logs in, and the page says an earlier upload could not be confirmed (CodeRabbit on #7019: that window
- *    never saw the first one's warning);
+ *  - an upload whose reply never comes (the broker drops the connection after reading it) leaves both batches
+ *    unsent, says to check with MSP, and the page shows that warning beside each batch with Send again; the
+ *    upload is kept in the database, ended (one property row per batch, teleplan.unconfirmedSend.<batch id>,
+ *    holding number@started@ended, the number Send again posts), so the warning outlives a restart of CARLOS
+ *    (CodeRabbit on #7019);
+ *  - the second window, opened before that upload, presses the other batch's plain Send: nothing is uploaded
+ *    and nothing logs in, and the page says an earlier upload could not be confirmed (CodeRabbit on #7019: that
+ *    window never saw the warning, and the other batch's Send uploads the same file);
  *  - Send again asks first, and a dismissed question posts nothing;
  *  - while one window's Send again is uploading (the broker holds the reply), that upload is already
- *    recorded in the database, the other's Send again is refused at once without logging in, and the first
- *    then marks the batch sent;
- *  - the page then shows the batch Sent, with no warning and no upload record left.
+ *    recorded in the database, not ended; the other window's Send again of the other batch is refused at once
+ *    without logging in, and the page it returns shows both batches' upload as under way with no Send at all
+ *    (CodeRabbit on #7019: Send again is offered only once an upload has ended); the first then marks both
+ *    batches sent;
+ *  - the page then shows both batches Sent, with no warning and no upload record left.
  * Needs TELEPLAN_FAKE_BROKER_PORT: the broker listens on 127.0.0.1 at that port, and the server's
  * TELEPLAN_URL must be http://127.0.0.1:<port>/TeleplanBroker (SKIP without the variable; FAIL when the
  * server does not call the broker). SKIP when a Teleplan account is configured (property teleplan_username):
  * this check never sends with a real account. Its first Send uses a fake account and a login the broker
  * refuses, so a server pointed at the real Teleplan uploads nothing before the check fails.
  * Needs HOME_DIR, the server's Teleplan output directory, writable by this runner (SKIP without it).
- * Fixtures: one billing physician (bc.createBillingPhysician), one unsent batch naming it with a synthetic
- * claim file in HOME_DIR, and the fake Teleplan account. Cleanup deletes the batch, its file, the Teleplan
- * response log rows the run wrote, the account's two property rows, the batch's upload records, and (when
+ * Fixtures: one billing physician (bc.createBillingPhysician) at the login's sites, two unsent batches naming it
+ * and one synthetic claim file in HOME_DIR, and the fake Teleplan account. Cleanup deletes the physician's site
+ * memberships, the batches, their file, the Teleplan
+ * response log rows the run wrote, the account's two property rows, the batches' upload records, and (when
  * DOCUMENT_DIR is set) the response files TeleplanResponse leaves there, and asserts each is gone. BC installs only.
  * EXCLUSIVE: the Teleplan account and the response log are clinic-wide.
  */
@@ -49,18 +54,20 @@ const MESSAGE = {
   login: 'CARLOS could not log in to Teleplan, so nothing was sent.',
   unknown: 'CARLOS could not confirm that Teleplan received this batch',
   earlier: 'CARLOS could not confirm an earlier upload of this batch, so this Send sent nothing.',
-  busy: 'Another Send of this batch is still under way, so this one sent nothing.',
+  busy: 'This Send did not start, so nothing was sent to Teleplan.',
 };
+/** Beside a batch whose upload may still be on its way, in place of any Send. */
+const UNDER_WAY = 'Upload under way.';
 
 /** The step labels; one place, so the script and the manifest agree. */
 const STEP = {
   open: 'two windows open the Teleplan submission page, and each offers Send for the run\'s batch',
   login: 'a Send whose Teleplan login is refused uploads nothing, says so and keeps a plain Send',
-  unknown: 'an upload with no reply leaves the batch unsent, says to check with MSP, keeps the upload in the database and shows the warning with Send again',
-  stale: 'Send from the window opened before that upload uploads nothing and says an earlier upload is unconfirmed',
+  unknown: 'an upload with no reply leaves both batches of the claim file unsent, says to check with MSP, keeps the ended upload in the database and shows the warning with Send again beside each',
+  stale: 'the other batch\'s Send from the window opened before that upload uploads nothing and says an earlier upload is unconfirmed',
   dismissed: 'Send again asks first, and a dismissed question posts nothing',
-  busy: 'while one window\'s Send again uploads, already recorded, the other\'s is refused at once, and the first marks the batch sent',
-  sent: 'the page then shows the batch Sent, with no warning and no upload record left',
+  busy: 'while one window\'s Send again uploads, already recorded, the other batch\'s Send again is refused at once and shows the upload under way with no Send; the first marks both batches sent',
+  sent: 'the page then shows both batches Sent, with no warning and no upload record left',
 };
 
 function homeDir() {
@@ -134,6 +141,20 @@ async function workflow(s) {
   const documentDir = process.env.DOCUMENT_DIR ? path.resolve(process.env.DOCUMENT_DIR) : '';
   const started = Date.now();
   const physician = bc.createBillingPhysician(s);
+  // A clinic's billing physician works at the clinic's sites. A login restricted to its own sites (the packaged
+  // admin holds _site_access_privacy) may send only the claims of physicians at those sites, so without this
+  // the page rightly offers no Send for the batch. Cleanup runs first in reverse order, before the physician goes.
+  const sites = sql.rows(`SELECT site_id FROM providersite WHERE provider_no=${q(s.provider)} ORDER BY site_id`)
+    .map(([site]) => site);
+  h.assert(sites.every(site => /^\d+$/.test(site)), 'The login\'s site list is malformed');
+  s.cleanup(() => {
+    sql.execute(`DELETE FROM providersite WHERE provider_no=${q(physician.providerNo)}`);
+    h.assert(sql.value(`SELECT COUNT(*) FROM providersite WHERE provider_no=${q(physician.providerNo)}`) === '0',
+      'The owned billing physician\'s site memberships were not removed');
+  });
+  if (sites.length) {
+    sql.execute(`INSERT INTO providersite (provider_no, site_id) VALUES ${sites.map(site => `(${q(physician.providerNo)},${site})`).join(',')}`);
+  }
 
   const broker = await startBroker(brokerPort());
   s.cleanup(() => new Promise(resolve => {
@@ -148,18 +169,23 @@ async function workflow(s) {
     responses: sql.value('SELECT IFNULL(MAX(id),0) FROM teleplan_response_log'),
   };
   let batch;
-  /** The batch's upload records (TeleplanUnconfirmedSendDao): one property row each, number@epoch-millis. */
-  const records = () => sql.rows(`SELECT value FROM property WHERE name=${q(`teleplan.unconfirmedSend.${batch.id}`)}
-    ORDER BY id`).map(row => row[0]);
+  const recordNames = () => batch.ids.map(id => q(`teleplan.unconfirmedSend.${id}`)).join(',');
+  /**
+   * The batches' upload records (TeleplanUnconfirmedSendDao), oldest first: one property row per batch for each
+   * upload, number@started while it may be on its way and number@started@ended once it has ended.
+   */
+  const records = () => sql.rows(`SELECT name, value FROM property WHERE name IN (${recordNames()}) ORDER BY id`)
+    .map(([name, value]) => ({ batch: name.slice('teleplan.unconfirmedSend.'.length), value }));
   s.cleanup(() => {
     if (batch) {
-      sql.execute(`DELETE FROM property WHERE name=${q(`teleplan.unconfirmedSend.${batch.id}`)}`);
-      h.assert(records().length === 0, 'The batch\'s upload records were not removed');
-      sql.execute(`DELETE FROM billactivity WHERE id=${batch.id} AND ohipfilename=${q(batch.msp)}`);
+      sql.execute(`DELETE FROM property WHERE name IN (${recordNames()})`);
+      h.assert(records().length === 0, 'The batches\' upload records were not removed');
+      sql.execute(`DELETE FROM billactivity WHERE id IN (${batch.ids.join(',')}) AND ohipfilename=${q(batch.msp)}`);
       const file = path.join(dir, batch.msp);
       if (fs.existsSync(file)) fs.unlinkSync(file);
       h.assert(!fs.existsSync(file), 'The run\'s claim file was not removed');
-      h.assert(sql.value(`SELECT COUNT(*) FROM billactivity WHERE id=${batch.id}`) === '0', 'The run\'s batch was not removed');
+      h.assert(sql.value(`SELECT COUNT(*) FROM billactivity WHERE id IN (${batch.ids.join(',')})`) === '0',
+        'The run\'s batches were not removed');
     }
     const written = Number(sql.value(`SELECT COUNT(*) FROM teleplan_response_log WHERE id > ${before.responses}`));
     h.assert(written <= broker.logins + broker.uploads,
@@ -178,33 +204,47 @@ async function workflow(s) {
   });
   sql.execute(ACCOUNT.map((name, i) => `INSERT INTO property (name, value) VALUES (${q(name)}, ${q(i ? 'fake-teleplan-password' : 'FAKE-TELEPLAN')})`).join(';'));
 
-  // One unsent batch for the owned physician, with a synthetic claim file; the name is the generator's
-  // pattern (H, month code, yyMMdd_HHmmss, batch number) and in no other batch.
+  // Two unsent batches for the owned physician naming one synthetic claim file, as a group export writes one
+  // batch per provider for the file it shares; the name is the generator's pattern (H, month code,
+  // yyMMdd_HHmmss, batch number) and in no other batch. Each batch has its own report name.
   const stamp = String(Date.now()).slice(-6);
   const msp = `HZ991231_${stamp}_997`;
   h.assert(sql.value(`SELECT COUNT(*) FROM billactivity WHERE ohipfilename=${q(msp)}`) === '0', `A batch already names ${msp}`);
   const content = `VS1SYNTHETIC CLAIM FILE ${stamp}\n`;
   fs.writeFileSync(path.join(dir, msp), content, 'latin1');
-  const id = sql.value(`INSERT INTO billactivity (monthCode, batchcount, htmlfilename, ohipfilename, providerohipno,
-      groupno, creator, htmlcontext, ohipcontext, claimrecord, updatedatetime, status, total,
-      teleplan_msp_practitioners, teleplan_html_practitioners)
-    VALUES ('Z', 997, ${q(`${msp}.html`)}, ${q(msp)}, ${q(physician.ohipNo)}, '', ${q(s.provider)}, '',
-      ${q(content)}, '1', NOW(), 'A', '23.00', ${q(physician.ohipNo)}, ${q(physician.ohipNo)}); SELECT LAST_INSERT_ID()`);
-  batch = { id, msp };
-  const status = () => sql.value(`SELECT CONCAT(status, '|', IF(sentdate IS NULL, '-', 'dated')) FROM billactivity WHERE id=${id}`);
+  const reports = [`${msp}.html`, `${msp}B.html`];
+  batch = { ids: [], msp };
+  for (const report of reports) {
+    batch.ids.push(sql.value(`INSERT INTO billactivity (monthCode, batchcount, htmlfilename, ohipfilename,
+        providerohipno, groupno, creator, htmlcontext, ohipcontext, claimrecord, updatedatetime, status, total,
+        teleplan_msp_practitioners, teleplan_html_practitioners)
+      VALUES ('Z', 997, ${q(report)}, ${q(msp)}, ${q(physician.ohipNo)}, '', ${q(s.provider)}, '',
+        ${q(content)}, '1', NOW(), 'A', '23.00', ${q(physician.ohipNo)}, ${q(physician.ohipNo)});
+      SELECT LAST_INSERT_ID()`));
+  }
+  const [id, otherId] = batch.ids;
+  const statusOf = batchId => sql.value(`SELECT CONCAT(status, '|', IF(sentdate IS NULL, '-', 'dated'))
+    FROM billactivity WHERE id=${batchId}`);
+  /** Both batches' status, which always agree: the clicked batch's, or 'differ' with both. */
+  const status = () => {
+    const both = [statusOf(id), statusOf(otherId)];
+    return both[0] === both[1] ? both[0] : `differ ${JSON.stringify(both)}`;
+  };
 
   const openPage = async page => {
     const response = await page.goto(new URL(GEN_ROUTE, base).toString(), { waitUntil: 'domcontentloaded', timeout: TIMEOUT });
     h.assert(response && response.status() === 200, `The Teleplan submission page answered HTTP ${response && response.status()}`);
     await h.assertNotErrorPage(page, 'The Teleplan submission page');
   };
-  const row = page => page.locator('tbody tr').filter({ hasText: msp });
-  const sendLink = page => row(page).locator('button').filter({ hasText: /^\s*Send\s*$/ });
-  const sendAgainLink = page => row(page).locator('button.teleplan-send-again');
-  const warning = page => row(page).locator('.teleplan-unconfirmed');
-  /** The upload number the row's Send again posts. */
-  const sendAgainNumber = async page => {
-    const onclick = await sendAgainLink(page).getAttribute('onclick');
+  /** The clicked batch's row, or with `other` the other batch's; each is found by its own report's name. */
+  const row = (page, other) => page.locator('tbody tr').filter({ hasText: reports[other ? 1 : 0] });
+  const sendLink = (page, other) => row(page, other).locator('button').filter({ hasText: /^\s*Send\s*$/ });
+  const sendAgainLink = (page, other) => row(page, other).locator('button.teleplan-send-again');
+  const warning = (page, other) => row(page, other).locator('.teleplan-unconfirmed');
+  const underWay = (page, other) => row(page, other).locator('.teleplan-in-progress');
+  /** The upload number a row's Send again posts. */
+  const sendAgainNumber = async (page, other) => {
+    const onclick = await sendAgainLink(page, other).getAttribute('onclick');
     const match = /sendTeleplanFile\('\d+', this, '(\d+)'\)/.exec(onclick || '');
     h.assert(match, `Send again does not post an upload number: ${JSON.stringify(onclick)}`);
     return match[1];
@@ -233,9 +273,12 @@ async function workflow(s) {
     await openPage(first);
     await openPage(second);
     for (const page of [first, second]) {
-      h.assert(await row(page).count() === 1, 'The Activity List does not list the run\'s batch once');
-      h.assert(await sendLink(page).count() === 1, 'The run\'s batch is not offered Send');
-      h.assert(await warning(page).count() === 0, 'The run\'s batch shows an unconfirmed-upload warning before any Send');
+      for (const other of [false, true]) {
+        h.assert(await row(page, other).count() === 1, 'The Activity List does not list each of the run\'s batches once');
+        h.assert(await sendLink(page, other).count() === 1, 'A batch of the run\'s claim file is not offered Send');
+        h.assert(await warning(page, other).count() === 0 && await underWay(page, other).count() === 0,
+          'A batch of the run\'s claim file shows an upload warning before any Send');
+      }
     }
   });
 
@@ -257,27 +300,38 @@ async function workflow(s) {
     const text = await send(first, sendLink(first), 'Send with no reply to the upload');
     h.assert(broker.logins === 2 && broker.uploads === 1, `Expected one more login and one upload; got ${counts()}`);
     h.assert(text.includes(MESSAGE.unknown), 'The page does not say the upload could not be confirmed');
-    h.assert(status() === 'A|-', `The batch is ${status()} after an unconfirmed upload, not unsent`);
-    h.assert(await warning(first).count() === 1, 'The batch does not show the unconfirmed-upload warning');
-    h.assert(await sendAgainLink(first).count() === 1 && await sendLink(first).count() === 0,
-      'The batch does not offer Send again (and only Send again)');
-    // Kept in the database, not in the server's memory, so a restart of CARLOS keeps the warning.
+    h.assert(status() === 'A|-', `The batches are ${status()} after an unconfirmed upload, not unsent`);
+    for (const other of [false, true]) {
+      h.assert(await warning(first, other).count() === 1 && await underWay(first, other).count() === 0,
+        'A batch of the claim file does not show the unconfirmed-upload warning');
+      h.assert(await sendAgainLink(first, other).count() === 1 && await sendLink(first, other).count() === 0,
+        'A batch of the claim file does not offer Send again (and only Send again)');
+    }
+    // Kept in the database, not in the server's memory, so a restart of CARLOS keeps the warning: one ended
+    // record per batch of the file, under the one number both rows' Send again posts.
     const kept = records();
-    h.assert(kept.length === 1 && /^\d+@\d+$/.test(kept[0]),
-      `Expected one upload record for the batch; got ${JSON.stringify(kept)}`);
-    h.assert(kept[0].split('@')[0] === await sendAgainNumber(first),
-      'Send again does not post the number of the upload kept in the database');
+    h.assert(kept.length === 2 && kept.every(record => /^\d+@\d+@\d+$/.test(record.value))
+        && kept.map(record => record.batch).sort().join() === [...batch.ids].sort().join(),
+      `Expected one ended upload record for each batch; got ${JSON.stringify(kept)}`);
+    const number = kept[0].value.split('@')[0];
+    h.assert(kept[1].value.split('@')[0] === number && number === await sendAgainNumber(first)
+        && number === await sendAgainNumber(first, true),
+      'Send again does not post the number of the upload kept in the database, beside both batches');
   });
 
   await s.step(STEP.stale, async () => {
     broker.mode.upload = 'accept';
-    h.assert(await sendLink(second).count() === 1, 'The window opened before the upload no longer offers its plain Send');
-    const text = await send(second, sendLink(second), 'Send from the earlier window');
+    // The other batch's Send uploads the same claim file, so it is refused like the clicked batch's would be.
+    h.assert(await sendLink(second, true).count() === 1,
+      'The window opened before the upload no longer offers the other batch\'s plain Send');
+    const text = await send(second, sendLink(second, true), 'The other batch\'s Send from the earlier window');
     h.assert(broker.logins === 2 && broker.uploads === 1, `The earlier window's Send reached Teleplan (${counts()})`);
     h.assert(text.includes(MESSAGE.earlier), 'The page does not say an earlier upload could not be confirmed');
-    h.assert(status() === 'A|-', `The batch is ${status()} after a refused Send, not unsent`);
-    h.assert(await warning(second).count() === 1 && await sendAgainLink(second).count() === 1,
-      'The refused window does not now show the warning with Send again');
+    h.assert(status() === 'A|-', `The batches are ${status()} after a refused Send, not unsent`);
+    for (const other of [false, true]) {
+      h.assert(await warning(second, other).count() === 1 && await sendAgainLink(second, other).count() === 1,
+        'The refused window does not now show the warning with Send again beside each batch');
+    }
   });
 
   await s.step(STEP.dismissed, async () => {
@@ -304,45 +358,61 @@ async function workflow(s) {
       { timeout: TIMEOUT });
     held.catch(() => {});
     await h.withExpectedDialogs(second, async () => {
-      await sendAgainLink(second).click();
+      // The broker holds this upload's reply until the step releases it, so the click must not wait for the
+      // navigation it starts.
+      await sendAgainLink(second).click({ noWaitAfter: true });
       const deadline = Date.now() + 30000;
       while (broker.held.length === 0 && Date.now() < deadline) await second.waitForTimeout(200);
     });
     h.assert(broker.held.length === 1 && broker.logins === 3 && broker.uploads === 2,
       `The Send again did not reach its upload (${counts()})`);
-    // Recorded and committed before it was sent, beside the earlier one it reconciles.
+    // Recorded and committed before it was sent, for each batch, beside the ended ones it reconciles; not ended.
     const during = records();
-    h.assert(during.length === 2 && during[0] !== during[1],
-      `The upload on its way is not recorded in the database: ${JSON.stringify(during)}`);
+    h.assert(during.length === 4 && during.slice(0, 2).every(record => /^\d+@\d+@\d+$/.test(record.value))
+        && during.slice(2).every(record => /^\d+@\d+$/.test(record.value))
+        && during[2].value.split('@')[0] === during[3].value.split('@')[0]
+        && during[2].value.split('@')[0] !== during[0].value.split('@')[0],
+    `The upload on its way is not recorded in the database for each batch: ${JSON.stringify(during)}`);
 
-    // The first window's Send again, meanwhile, is refused at once and does not log in.
+    // The first window's Send again of the other batch, meanwhile, is refused at once and does not log in; the
+    // page it returns shows the upload under way beside both batches and offers no Send at all.
     let text;
     const dialogs = await h.withExpectedDialogs(first, async () => {
-      text = await send(first, sendAgainLink(first), 'Send again while another uploads');
+      text = await send(first, sendAgainLink(first, true), 'The other batch\'s Send again while the file uploads');
     });
     h.assert(dialogs.length === 1, 'Send again did not ask first');
     h.assert(broker.logins === 3 && broker.uploads === 2, `A Send refused for a busy batch reached Teleplan (${counts()})`);
     h.assert(text.includes(MESSAGE.busy), 'The page does not say another Send of the batch is under way');
+    for (const other of [false, true]) {
+      h.assert(await underWay(first, other).count() === 1 && (await underWay(first, other).innerText()).includes(UNDER_WAY),
+        'A batch whose upload is on its way is not shown as under way');
+      h.assert(await sendLink(first, other).count() === 0 && await sendAgainLink(first, other).count() === 0
+          && await warning(first, other).count() === 0,
+        'A batch whose upload is on its way still offers Send or Send again');
+    }
 
     broker.held.shift()();
     const response = await held;
     h.assert(response.status() === 200, `The held Send again answered HTTP ${response.status()}`);
     await second.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(second, 'The held Send again');
-    h.assert(status() === 'S|dated', `The batch is ${status()} after Teleplan accepted it, not sent with a date`);
+    h.assert(status() === 'S|dated', `The batches are ${status()} after Teleplan accepted the file, not sent with a date`);
     const body = await second.locator('body').innerText();
-    for (const message of Object.values(MESSAGE)) {
+    for (const message of [...Object.values(MESSAGE), UNDER_WAY]) {
       h.assert(!body.includes(message), `The accepted Send's page still says: ${message}`);
     }
   });
 
   await s.step(STEP.sent, async () => {
     await openPage(first);
-    const cell = (await row(first).locator('td').nth(4).innerText()).trim();
-    h.assert(cell === 'Sent', `The batch's Teleplan cell reads ${JSON.stringify(cell)}, not Sent`);
-    h.assert(await warning(first).count() === 0 && await sendAgainLink(first).count() === 0,
-      'The sent batch still shows the unconfirmed-upload warning or Send again');
-    h.assert(records().length === 0, `The sent batch still has upload records: ${JSON.stringify(records())}`);
+    for (const other of [false, true]) {
+      const cell = (await row(first, other).locator('td').nth(4).innerText()).trim();
+      h.assert(cell === 'Sent', `A batch's Teleplan cell reads ${JSON.stringify(cell)}, not Sent`);
+      h.assert(await warning(first, other).count() === 0 && await sendAgainLink(first, other).count() === 0
+          && await underWay(first, other).count() === 0,
+        'A sent batch still shows an upload warning or Send again');
+    }
+    h.assert(records().length === 0, `The sent batches still have upload records: ${JSON.stringify(records())}`);
     h.assert(broker.logins === 3 && broker.uploads === 2 && broker.other === 0,
       `The run made ${counts()} and ${broker.other} other request(s); expected 3 logins and 2 uploads`);
   });
