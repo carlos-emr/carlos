@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
@@ -36,6 +37,7 @@ import org.mockito.InOrder;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -137,6 +139,23 @@ class BillingPaymentDeletionServiceUnitTest {
         verify(extDao).setExtItem(eq(42), eq(7),
                 eq(BillingONExtDao.KEY_REFUND), eq("10.00"),
                 any(Date.class), eq('1'));
+    }
+
+    @Test
+    void shouldRefuseDeletion_whenInvoiceHoldsUnconvertedOscar19Payments() {
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+        when(extDao.findAccountKeysHeldMoreThanOnce(42)).thenReturn(List.of(BillingONExtDao.KEY_PAYMENT));
+
+        assertThatThrownBy(() -> service.deletePayment(101))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("OSCAR 19");
+
+        verify(itemPaymentDao, never()).deleteByPaymentId(anyInt());
+        verify(paymentDao, never()).remove(anyInt());
+        verify(headerDao, never()).merge(any());
+        verify(extDao, never()).setExtItem(anyInt(), anyInt(), any(), any(), any(), anyChar());
     }
 
     @Test

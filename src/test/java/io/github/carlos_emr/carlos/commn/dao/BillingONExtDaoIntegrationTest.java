@@ -500,4 +500,64 @@ public class BillingONExtDaoIntegrationTest extends CarlosTestBase {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("at least one filter");
     }
+
+    // --- unconverted OSCAR 19 payment history ---
+
+    private BillingONExt ext(String key, String value, Integer paymentId) {
+        BillingONExt e = new BillingONExt();
+        e.setBillingNo(parentHeader.getId());
+        e.setDemographicNo(1);
+        e.setKeyVal(key);
+        e.setValue(value);
+        e.setDateTime(new Date());
+        e.setPaymentId(paymentId);
+        dao.persist(e);
+        return e;
+    }
+
+    private BillingONPayment payment(String totalPayment) {
+        BillingONPayment p = new BillingONPayment();
+        p.setBillingNo(parentHeader.getId());
+        p.setPaymentDate(new Date());
+        p.setPaymentTypeId(0);
+        p.setTotal_payment(new BigDecimal(totalPayment));
+        paymentDao.persist(p);
+        return p;
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should list only the account keys an invoice holds in more than one row")
+    void shouldListRepeatedAccountKeys_forInvoiceWithCorrectionPagePayments() {
+        ext("payment", "10.00", null);
+        ext("payment", "15.00", null);
+        ext("payDate", "2019-01-02", null);
+        ext("payDate", "2019-01-03", null);
+        ext("payMethod", "1", null);
+        ext("billTo", "a", null);
+        ext("billTo", "b", null);
+        hibernateTemplate.flush();
+
+        assertThat(dao.findAccountKeysHeldMoreThanOnce(parentHeader.getId()))
+                .containsExactly("payDate", "payment");
+        assertThat(dao.findAccountKeysHeldMoreThanOnce(parentHeader.getId() + 1)).isEmpty();
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should return amounts linked to zero-total payment rows only")
+    void shouldReturnLinkedAmounts_forZeroTotalPaymentRowsOnly() {
+        BillingONPayment legacy = payment("0.00");
+        BillingONPayment carlos = payment("20.00");
+        hibernateTemplate.flush();
+        ext("payment", "12.50", legacy.getId());
+        ext("refund", "0.00", legacy.getId());
+        ext("payDate", "2019-01-02", legacy.getId());
+        ext("payment", "20.00", carlos.getId());
+        ext("payment", "99.00", null);
+        hibernateTemplate.flush();
+
+        assertThat(dao.findAmountsOnZeroTotalPayments(parentHeader.getId()))
+                .containsExactly("12.50", "0.00");
+    }
 }

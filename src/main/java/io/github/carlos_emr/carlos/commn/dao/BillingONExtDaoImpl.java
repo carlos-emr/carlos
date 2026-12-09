@@ -433,6 +433,35 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
         }
     }
 
+    /** Keys CARLOS reads and writes as one row per invoice. */
+    private static final List<String> ACCOUNT_KEYS = List.of(KEY_PAYMENT, KEY_REFUND, KEY_DISCOUNT,
+            KEY_CREDIT, KEY_TOTAL, KEY_PAY_DATE, KEY_PAY_METHOD);
+
+    @Override
+    public List<String> findAccountKeysHeldMoreThanOnce(int billingNo) {
+        Query query = entityManager.createQuery(
+                "select ext.keyVal from BillingONExt ext where ext.billingNo = ?1 and ext.keyVal in ?2"
+                        + " group by ext.keyVal having count(ext) > 1 order by ext.keyVal");
+        query.setParameter(1, billingNo);
+        query.setParameter(2, ACCOUNT_KEYS);
+        return query.getResultList();
+    }
+
+    @Override
+    public List<String> findAmountsOnZeroTotalPayments(int billingNo) {
+        // The totals are NOT NULL in the schema; coalesce anyway so a hand-edited row is still seen.
+        Query query = entityManager.createQuery(
+                "select ext.value from BillingONExt ext, BillingONPayment p"
+                        + " where p.id = ext.paymentId and p.billingNo = ?1 and ext.billingNo = ?1"
+                        + " and ext.keyVal in ?2"
+                        + " and coalesce(p.total_payment, 0) = 0 and coalesce(p.total_refund, 0) = 0"
+                        + " and coalesce(p.total_discount, 0) = 0 and coalesce(p.total_credit, 0) = 0"
+                        + " order by ext.id");
+        query.setParameter(1, billingNo);
+        query.setParameter(2, List.of(KEY_PAYMENT, KEY_REFUND));
+        return query.getResultList();
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override

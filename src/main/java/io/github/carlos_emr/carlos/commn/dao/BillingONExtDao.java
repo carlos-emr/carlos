@@ -100,6 +100,35 @@ public interface BillingONExtDao extends AbstractDao<BillingONExt> {
 
     public void setExtItem(int billingNo, int demographicNo, String keyVal, String value, Date dateTime, char status);
 
+    /**
+     * The invoice-level account keys ({@code payment}, {@code refund}, {@code discount},
+     * {@code credit}, {@code total}, {@code payDate}, {@code payMethod}) that an invoice holds
+     * in more than one row.
+     *
+     * <p>CARLOS keeps one row per key per invoice, and {@link #getAccountVal},
+     * {@link #getClaimExtItem} and {@link #setExtItem} read them as single rows. OSCAR 19's
+     * correction page added a row per payment instead; the OSCAR 19 import folds them into one
+     * and reports any invoice it could not fold.</p>
+     *
+     * @param billingNo the invoice
+     * @return the keys held more than once, sorted; empty when the invoice is in CARLOS's shape
+     */
+    public List<String> findAccountKeysHeldMoreThanOnce(int billingNo);
+
+    /**
+     * The {@code payment} and {@code refund} values linked (by {@code payment_id}) to payment
+     * rows of the invoice whose own totals are all zero.
+     *
+     * <p>OSCAR 19's correction page recorded a payment as a zero-total {@code billing_on_payment}
+     * row with the amount on a linked {@code billing_on_ext} row. CARLOS sums the payment rows'
+     * totals, so a non-zero value here is a payment CARLOS would count as nothing. CARLOS itself
+     * never links account rows to a payment.</p>
+     *
+     * @param billingNo the invoice
+     * @return the raw stored values, possibly blank or zero; empty when there are none
+     */
+    public List<String> findAmountsOnZeroTotalPayments(int billingNo);
+
     // public static boolean isNumberKey(String key);
     public boolean isNumberKey(String key);
 }

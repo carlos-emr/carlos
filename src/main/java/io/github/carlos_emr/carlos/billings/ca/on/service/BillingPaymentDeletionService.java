@@ -28,6 +28,7 @@ import java.util.Date;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingPaymentHistoryValidator;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
@@ -96,6 +97,8 @@ public class BillingPaymentDeletionService {
             throw new IllegalStateException("BillingONCHeader1 billingNo=" + billingNo
                     + " not found for paymentId=" + paymentId);
         }
+        // The paid amount is recomputed below from the payment rows' totals alone.
+        BillingPaymentHistoryValidator.requireCarlosPaymentHistory(billingONExtDao, billingNo);
 
         billingOnItemPaymentDao.deleteByPaymentId(paymentId);
         billingONPaymentDao.remove(paymentId);

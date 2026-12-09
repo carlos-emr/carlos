@@ -475,6 +475,17 @@ them when changing the code around them.
   the `billing_on_payment` row (creator, payment type, payment or refund) and
   adjusts the header's `paid`. `BillingCorrectionService.createPaymentAndMergeHeader`
   then updates the totals with `setExtItem`. Never add ext rows for each payment.
+- **An invoice with unconverted OSCAR 19 payments is not written to.** OSCAR 19's
+  correction page recorded a payment as a zero-total `billing_on_payment` row with
+  the amount on linked `billing_on_ext` rows, one set per payment. The OSCAR 19
+  import converts these; an invoice whose payments do not add up to its header's
+  paid amount is left as it was and reported privately (see
+  [`o19-import-deb.md`](o19-import-deb.md)). Settling, reversing, recording and
+  deleting a payment call `BillingPaymentHistoryValidator.requireCarlosPaymentHistory`
+  after locking the invoice: it refuses when an account key is held in more than
+  one row or a zero-total payment row carries a linked amount, since the settle
+  arithmetic would count those payments as nothing and collect them again. Edit
+  Appointment lists such an invoice as "Review invoice" instead of a balance.
 - **A private bill saved from the review page records its typed payment.**
   The payment is recorded when `billingAction` is `SAVE`, `SAVE_ADD_ANOTHER` or
   `SAVE_PRINT`, or when the post carries a legacy submit label
