@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4505340a630c961912761343c1abcf771b6938c8",
+  "comparisonSha256": "65392fa6cbd8639757ff5ff36e54127977fd300ecc315cc94fe4bdb2a3ebf367",
+  "baselineCommit": "15e3a077c206dfd72cce1b081e31f99e374441a2",
+  "baselineSourceTree": "4505340a630c961912761343c1abcf771b6938c8",
+  "baselineReportSha256": "b69d8108f0e8ecaff568640262883372cb9d4087277397e75bff04d22121ae9b",
+  "baselineLane": "Focused: PrintPDF2Action graph and printAll forwarding, EFormPDFServlet and EFormPrintPDFUtil unit tests",
+  "baselineTestCounts": {
+    "tests": 61,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.eform.actions.PrintPDF2ActionTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormPrintPDFUtilUnitTest"
+  ],
+  "baselineTestReportsSha256": "01cbaa2e6e4151c1c09021b46d911fc3192679796a7043b9320fd981a751824f",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/PrintPDF2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "599d88c77ff602dc338d03935300352b476c20f7"
+    }
+  }
+}
