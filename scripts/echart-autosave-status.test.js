@@ -80,6 +80,8 @@ function modern() {
     } },
   };
   vm.createContext(context);
+  // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(modernSource.slice(modernSource.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), modernSource.indexOf("    // Whether this window's editor is open on note element")), context);
   vm.runInContext(renderLabels(modernSource.slice(modernSource.indexOf('var month=new Array(12);'),
     modernSource.indexOf('    var unsavedNoteMsg;', modernSource.indexOf('var month=new Array(12);')))), context);
   context.msgDraftSaved = 'Draft saved';
@@ -288,6 +290,19 @@ test('modern overlapping autosaves are serialized and old editor responses canno
   h.requests[0].options.onSuccess(ack()); h.requests[0].options.onComplete();
   assert.notEqual(h.status.attributes['data-autosave-state'], 'saved');
   assert.equal(h.elements.editor.value, 'Different note editor');
+});
+
+test('autosave skips its turn while a late release of the note\'s lock settles, and sends the draft after', () => {
+  const h = modern();
+  h.editor.parentNode = { id: 'n42' };
+  const lockSettled = h.context.noteLockSettling('42');
+  h.context.autoSave();
+  assert.equal(h.requests.length, 0, 'no draft save while the release may still remove the lock');
+  assert.equal(h.context.lostNoteLock, false);
+  lockSettled();
+  h.context.autoSave();
+  assert.equal(h.requests.length, 1);
+  assert.equal(new URLSearchParams(h.requests[0].options.postBody).get('note'), h.editor.value);
 });
 
 test('modern cleared text is submitted and saved is announced only after acknowledgment', () => {
