@@ -231,8 +231,15 @@ public class EFormPDFServlet extends HttpServlet {
             // The response is still untouched: this servlet writes nothing until every PDF of
             // the request has been generated, and the exception is raised before a document opens.
             log.warn("An eForm PDF was not produced: a file it needs is not in the eForm image directory");
-            EFormNotice.forward(req, res, HttpServletResponse.SC_NOT_FOUND, NOTICE_TITLE_KEY,
-                    missing.getMessageKey(), missing.getFileName(), UPLOAD_ADVICE_KEY);
+            try {
+                EFormNotice.forward(req, res, HttpServletResponse.SC_NOT_FOUND, NOTICE_TITLE_KEY,
+                        missing.getMessageKey(), missing.getFileName(), UPLOAD_ADVICE_KEY);
+            } catch (jakarta.servlet.ServletException | IOException noticeFailure) {
+                // Handled here so it never escapes doPost() (Sonar S1989). The 404 was set before
+                // the forward, so the browser still learns that no PDF was produced.
+                log.warn("Unable to show the missing eForm PDF file notice: {}",
+                        LogSafe.exceptionTrace(noticeFailure));
+            }
         } catch (Exception e) {
             log.error("Error generating eForm PDF: {}", LogSafe.exceptionTrace(e));
             if (!res.isCommitted()) {

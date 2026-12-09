@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -328,6 +329,20 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(500);
         assertThat(mockRequest.getAttribute("error")).isEqualTo("true");
         assertThat((String) mockRequest.getAttribute("errorMessage")).isNotBlank();
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
+        verifyTemplateWritten(false);
+    }
+
+    @Test
+    @DisplayName("should refuse the save before anything is stored when the session has no logged-in user")
+    void shouldRefuseSave_whenSessionHasNoLoggedInUser() {
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(null);
+
+        assertThatThrownBy(() -> new AddEForm2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_eform)");
+
         verify(mockEformDataManager, never()).saveEformData(any(), any());
         verifyTemplateWritten(false);
     }

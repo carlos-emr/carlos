@@ -169,7 +169,9 @@ public class AddEForm2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
+        // Read once and passed on: the save below needs the same logged-in user the check was made for.
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
@@ -182,7 +184,7 @@ public class AddEForm2Action extends ActionSupport {
         }
         try (claim) {
             try {
-                return executeSubmission(claim);
+                return executeSubmission(claim, loggedInInfo);
             } catch (RuntimeException e) {
                 if (claim.canRetry()) throw e;
                 // A commit acknowledgement or later clinical side effect failed. The token stays
@@ -245,11 +247,10 @@ public class AddEForm2Action extends ActionSupport {
     // This method contains the existing save workflow with its clinical side effects.
     // Refactoring that workflow belongs in a separate change.
     @SuppressWarnings("java:S3776")
-    private String executeSubmission(EFormSubmissionGuard.Claim claim) {
+    private String executeSubmission(EFormSubmissionGuard.Claim claim, LoggedInInfo loggedInInfo) {
         logger.debug("==================SAVING ==============");
         HttpSession se = request.getSession();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         boolean fax = "true".equals(request.getParameter("faxEForm"));
@@ -506,7 +507,7 @@ public class AddEForm2Action extends ActionSupport {
             path = path.substring(0, path.indexOf(uri));
             path += request.getContextPath();
 
-            EFormUtil.writeEformTemplate(LoggedInInfo.getLoggedInInfoFromSession(request), paramNames, paramValues, curForm, fdid, program_no, path);
+            EFormUtil.writeEformTemplate(loggedInInfo, paramNames, paramValues, curForm, fdid, program_no, path);
             followOnStep = FollowOnStep.FOLLOW_ON;
         }
 

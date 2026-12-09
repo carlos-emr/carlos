@@ -31,7 +31,10 @@ import java.util.Properties;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.pdfbox.Loader;
@@ -513,6 +516,39 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute(EFormNotice.MESSAGE_KEY)).isEqualTo("eform.pdf.templateMissing");
         assertThat(request.getAttribute(EFormNotice.DETAIL)).isEqualTo("missing_template.pdf");
         assertThat(request.getAttribute(EFormNotice.ADVICE_KEY)).isEqualTo("eform.pdf.uploadAdvice");
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should end the request with 404 when the missing file notice cannot be shown")
+    void shouldAnswerNotFound_whenMissingFileNoticeCannotBeShown() throws Exception {
+        imageDirectoryWithTemplate("consult");
+        allowRead("123");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/createpdf") {
+            @Override
+            public RequestDispatcher getRequestDispatcher(String path) {
+                return new RequestDispatcher() {
+                    @Override
+                    public void forward(ServletRequest req, ServletResponse res) throws IOException {
+                        throw new IOException("FAKE: the notice page could not be written");
+                    }
+
+                    @Override
+                    public void include(ServletRequest req, ServletResponse res) {
+                        throw new UnsupportedOperationException();
+                    }
+                };
+            }
+        };
+        request.setParameter("demographic_no", "123");
+        request.setParameter("__title", "FAKE-Template");
+        request.setParameter("__template", "missing_template");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(request.getAttribute(EFormNotice.DETAIL)).isEqualTo("missing_template.pdf");
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
