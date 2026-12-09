@@ -194,9 +194,13 @@ public final class EFormPrintPDFUtil {
     }
 
     private static void addMeasurementsInFormGrowth0_36(LoggedInInfo loggedInInfo, Properties props, Integer demographicNo) {
-        EctFormData.PatientForm[] pforms = EctFormData.getPatientFormsFromLocalAndRemote(loggedInInfo, String.valueOf(demographicNo), "formGrowth0_36");
-        if (pforms.length > 0) {
-            EctFormData.PatientForm pfrm = pforms[0];
+        // The saved row the Growth 0-36 form's own "latest" shortcut opens: newest edit, then
+        // highest ID. Not the newest-created form: every saved version keeps its form's creation
+        // date, so a form created earlier but edited since would lose to an older version of a
+        // newer form, and the chart would plot values the clinician has already replaced.
+        EctFormData.PatientForm pfrm = EctFormData.getShortcutLatestPatientForm(
+                String.valueOf(demographicNo), EctFormData.GROWTH_FORM_TABLE);
+        if (pfrm != null) {
             FrmRecord rec = (new FrmRecordFactory()).factory("Growth0_36");
 
             try {
