@@ -26,6 +26,7 @@ import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -503,10 +504,12 @@ public class BillingOnPaymentViewModelAssembler {
                 : demographicDao.getDemographics(new ArrayList<>(demographicNos)).stream()
                         .collect(Collectors.toMap(Demographic::getDemographicNo, demographic -> demographic, (left, right) -> left));
 
+        Map<Integer, BillingPaymentLedger> fullLedgers = fullLedgers(ptList, paymentsByBillingNo);
+
         String rowColor = "myWhite";
         for (BillingONCHeader1 bCh1 : ptList) {
-            List<BillingPaymentLedger.Entry> bPayList =
-                    paymentsInWindow(bCh1, paymentsByBillingNo.getOrDefault(bCh1.getId(), List.of()));
+            List<BillingPaymentLedger.Entry> bPayList = paymentsInWindow(bCh1,
+                    paymentsByBillingNo.getOrDefault(bCh1.getId(), List.of()), fullLedgers.get(bCh1.getId()));
             BigDecimal totalPaid = bPayList.stream().map(BillingPaymentLedger.Entry::paid).reduce(ZERO, BigDecimal::add);
             BigDecimal totalRefunded = bPayList.stream().map(BillingPaymentLedger.Entry::refund).reduce(ZERO, BigDecimal::add);
 
@@ -616,20 +619,48 @@ public class BillingOnPaymentViewModelAssembler {
     }
 
     /**
-     * The amounts of an invoice's payments in the report window. A payment OSCAR 19's correction
-     * page recorded has zero totals and its amount on a linked ext row; only an invoice holding
-     * one is read in full (the ledger needs every payment to check those amounts).
+     * The ledger of every invoice whose payments in the window include a zero-total row, read in
+     * one query. Such a row may be a payment OSCAR 19's correction page recorded, with its amount
+     * on a linked ext row, and the ledger needs all of the invoice's payments to check that
+     * amount. Every CARLOS invoice created unpaid has one too (its creation payment), so these
+     * invoices are common and must not cost a query each.
      */
-    private List<BillingPaymentLedger.Entry> paymentsInWindow(BillingONCHeader1 bCh1,
-                                                              List<BillingONPayment> inWindow) {
-        if (inWindow.stream().noneMatch(BillingPaymentLedger::hasNoTotals)) {
+    private Map<Integer, BillingPaymentLedger> fullLedgers(List<BillingONCHeader1> invoices,
+                                                           Map<Integer, List<BillingONPayment>> paymentsByBillingNo) {
+        Map<Integer, BillingONCHeader1> needFullLedger = new LinkedHashMap<>();
+        for (BillingONCHeader1 invoice : invoices) {
+            Integer id = invoice.getId();
+            if (id != null && paymentsByBillingNo.getOrDefault(id, List.of()).stream()
+                    .anyMatch(BillingPaymentLedger::hasNoTotals)) {
+                needFullLedger.putIfAbsent(id, invoice);
+            }
+        }
+        if (needFullLedger.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, List<BillingONPayment>> allPayments =
+                bPaymentDao.find3rdPartyPaymentsByBillingNosWithExtItems(new ArrayList<>(needFullLedger.keySet()))
+                        .stream()
+                        .collect(Collectors.groupingBy(BillingONPayment::getBillingNo));
+        Map<Integer, BillingPaymentLedger> ledgers = new HashMap<>();
+        needFullLedger.forEach((id, invoice) ->
+                ledgers.put(id, BillingPaymentLedger.of(invoice, allPayments.getOrDefault(id, List.of()))));
+        return ledgers;
+    }
+
+    /**
+     * The amounts of an invoice's payments in the report window: from {@code fullLedger} when
+     * {@link #fullLedgers} read the invoice in full, otherwise from the rows' own totals.
+     */
+    private static List<BillingPaymentLedger.Entry> paymentsInWindow(BillingONCHeader1 bCh1,
+                                                                     List<BillingONPayment> inWindow,
+                                                                     BillingPaymentLedger fullLedger) {
+        if (fullLedger == null) {
             return BillingPaymentLedger.of(bCh1, inWindow).entries();
         }
-        BillingPaymentLedger ledger = BillingPaymentLedger.of(bCh1,
-                bPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(bCh1.getId()));
         List<BillingPaymentLedger.Entry> entries = new ArrayList<>(inWindow.size());
         for (BillingONPayment row : inWindow) {
-            BillingPaymentLedger.Entry entry = ledger.entry(row.getId());
+            BillingPaymentLedger.Entry entry = fullLedger.entry(row.getId());
             entries.add(entry != null ? entry : BillingPaymentLedger.of(bCh1, List.of(row)).entries().get(0));
         }
         return entries;

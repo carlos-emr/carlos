@@ -500,7 +500,9 @@ them when changing the code around them.
     what those payments add up to, so balances stay right. Deleting such a payment
     is then refused, since its amount is unknown; deleting another payment keeps
     the invoice's own `refund` value less that payment's refund. The payment report
-    lists payments by date, so it cannot show those amounts.
+    lists payments by date, so it cannot show those amounts; it reads every invoice
+    that needs the whole ledger in one query
+    (`find3rdPartyPaymentsByBillingNosWithExtItems`).
   - The account-key reads (`getAccountVal`, `getClaimExtItem`) take the newest
     invoice-level row, or the newest linked row when there is none, and never fail
     on the repeated rows. The writes (`setExtItem`,
