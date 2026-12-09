@@ -5058,8 +5058,9 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Creates a throwaway login, locks it with wrong passwords (never the shared test account), unlocks it via Administration > Unlock Account, deletes every owned row including audit rows. Requires login_lock=true.",
-      "notes": "Fails on 2026.08: Unlock Account answers 500 whenever a login is tracked (SecurityDaoImpl.findByProviderSite duplicate provider_no alias)."
+      "fixtures": "Creates three throwaway logins and two owned sites (the administrator and one login share the first; the other two logins belong only to the second), locks the shared-site login with wrong passwords (never the shared test account), unlocks it via Administration > Unlock Account, and deletes every owned row including audit rows. Requires login_lock=true.",
+      "notes": "Runs in the multisite profile: Unlock Account scopes its list and its unlock to the administrator's sites only when multisites=on, login_lock=true and the login holds _site_access_privacy (UnLock2Action, SiteChoice.isSiteAccessRestricted). Outside that profile every account is listed, so the out-of-site step could never pass.",
+      "profile": "multisite"
     },
     {
       "name": "account-unlock-address-mode",
