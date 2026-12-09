@@ -106,7 +106,10 @@
         <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.css"/>
         <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/css/oscarRx.css">
         <c:if test="${chartUpdatesEnabled}">
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/ai-chart-updates-navigation.css?v=<%= System.currentTimeMillis() %>">
+        <%-- The cache-busting number is a java.util.Date's time in EL, not a raw scriptlet output (the JSP raw-output
+             baseline only goes down); the two AI chart-update assets below share it. --%>
+        <jsp:useBean id="aiAssetClock" class="java.util.Date"/>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/ai-chart-updates-navigation.css?v=${aiAssetClock.time}">
         </c:if>
         <!-- calendar stylesheet -->
         <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.css"
@@ -930,7 +933,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
 
     <c:if test="${chartUpdatesEnabled}">
     <%@ include file="/WEB-INF/jspf/chart-update-workflow-dialog.jspf" %>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/ai-chart-updates-modal.js?v=<%= System.currentTimeMillis() %>"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/ai-chart-updates-modal.js?v=${aiAssetClock.time}"></script>
     </c:if>
     </body>
 </html>
