@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONRepoDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -548,6 +550,26 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
                 .getSingleResult()).isEqualTo(1L);
         assertThat(billExtDao.getAccountVal(persistedHeader.getId(), BillingONExtDao.KEY_PAYMENT))
                 .isEqualByComparingTo("35.00");
+    }
+
+    @Test
+    void shouldRecordThePaymentDateAsTheSettleDate_whenAThirdPartyPaymentIsAdded() {
+        request.setParameter("billing_no", String.valueOf(persistedHeader.getId()));
+        request.setParameter("amtPaid", "15.00");
+        request.setParameter("payMethod", String.valueOf(persistedPaymentType.getId()));
+        request.setParameter("payType", "P");
+        service.addThirdPartyPayment(loggedInInfo, request);
+        service.addThirdPartyPayment(loggedInInfo, request);
+        entityManager.flush();
+        entityManager.clear();
+
+        // Billing History shows the invoice's payDate row as its settle date.
+        List<BillingONExt> payDates =
+                billExtDao.findByBillingNoAndKey(persistedHeader.getId(), BillingONExtDao.KEY_PAY_DATE);
+        assertThat(payDates).hasSize(1);
+        assertThat(payDates.get(0).getValue())
+                .startsWith(new SimpleDateFormat("yyyy-MM-dd").format(new Date()));
+        assertThat(payDates.get(0).getStatus()).isEqualTo('1');
     }
 
     @Test

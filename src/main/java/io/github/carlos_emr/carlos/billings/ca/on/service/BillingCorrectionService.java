@@ -555,8 +555,10 @@ public class BillingCorrectionService {
      *
      * <p>An invoice keeps one {@code billing_on_ext} row per key: {@code payment} holds the paid
      * total (the header's {@code paid}), {@code refund} the refunds, {@code payMethod} the last
-     * method. Reprint, the payments window and payment deletion read and update them as single
-     * rows, as {@code BillingPaymentSaveService} writes them, so they are updated in place here.</p>
+     * method and {@code payDate} the date of the last payment or refund, which Billing History
+     * shows as the settle date. Reprint, the payments window and payment deletion read and
+     * update them as single rows, as {@code BillingPaymentSaveService} writes them, so they are
+     * updated in place here.</p>
      */
     private void createPaymentAndMergeHeader(BillingONCHeader1 bCh1, Locale locale, String payType,
             BigDecimal paidAmt, String payMethod, String providerNo) {
@@ -566,6 +568,8 @@ public class BillingCorrectionService {
         Date now = new Date();
         billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_PAYMENT,
                 bCh1.getPaid().toPlainString(), now, '1');
+        billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_PAY_DATE,
+                DateUtils.formatDateTime(now, locale), now, '1');
         if (BillingONPayment.REFUND.equals(payType)) {
             BigDecimal refunds = billExtDao.getAccountVal(bCh1.getId(), BillingONExtDao.KEY_REFUND).add(paidAmt);
             billExtDao.setExtItem(bCh1.getId(), bCh1.getDemographicNo(), BillingONExtDao.KEY_REFUND,
