@@ -195,7 +195,7 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
                         }
 
                         String title = StringUtils.maxLenString(h.get("name"), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                        item.setTitle(prefix + title);
+                        item.setTitle(prefix + SafeEncode.forHtmlContent(title));
                         item.setColour(colour);
                         item.setLinkTitle(timingReview ? h.get("desc") + " — Timing requires review" : h.get("desc"));
                         item.setURL(canWritePrevention && !timingReview ? buildItemHandler(request.getContextPath(), bean.demographicNo, h, newestRecordId) : url);

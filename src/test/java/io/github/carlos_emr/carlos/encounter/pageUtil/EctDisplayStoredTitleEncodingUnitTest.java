@@ -1,23 +1,41 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.Episode;
+import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.stream.Stream;
 import org.apache.struts2.ServletActionContext;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -111,5 +129,150 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
             assertThat(item.getLinkTitle()).isEqualTo("<b>&</b>");
             assertThat(item.getURL()).contains("fdid=123");
         }
+    }
+
+    /** Stored text that would run as markup, plain text with HTML specials, and text that is already an entity. */
+    static Stream<String> storedTexts() {
+        return Stream.of("<img src=x onerror=alert(1)>", "Élodie & O'Neil", "literal &lt;b&gt;");
+    }
+
+    private static void assertRendersAsText(String title, String expectedText) {
+        var rendered = Jsoup.parseBodyFragment(title);
+        assertThat(rendered.select("img, script, b, i")).isEmpty();
+        assertThat(rendered.body().text()).isEqualTo(expectedText);
+    }
+
+    @ParameterizedTest
+    @MethodSource("storedTexts")
+    void shouldEncodeMessageSubject_forLinkedMessages(String subject) {
+        var manager = createAndRegisterMock(MessagingManager.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(eq(user), eq("_msg"), eq("r"), isNull())).thenReturn(true);
+        var message = new MessageTbl();
+        message.setId(55);
+        message.setSubject(subject);
+        message.setDate(new Date(1000));
+        when(manager.getMessagesLinkedToDemographic(user, 101)).thenReturn(List.of(message));
+        bean.providerNo = "999998";
+        bean.userName = "FAKE-User";
+        var action = spy(new EctDisplayMsg2Action(security, manager));
+        doReturn("Messages").when(action).getText(anyString());
+        var panel = new NavBarDisplayDAO();
+
+        assertThat(action.getInfo(bean, request, panel)).isTrue();
+
+        assertRendersAsText(panel.getItem(0).getTitle(), subject);
+        assertThat(panel.getItem(0).getLinkTitle()).startsWith(subject + " ");
+    }
+
+    @ParameterizedTest
+    @MethodSource("storedTexts")
+    void shouldEncodeReportName_andKeepUnreadMarkers(String name) {
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(user, "_hrm", "r", null)).thenReturn(true);
+        var readLog = mock(OscarLogDao.class);
+        var report = new HashMap<String, Object>();
+        report.put("id", 31);
+        report.put("name", name);
+        report.put("report_date", "2026-01-01");
+        report.put("report_type", "FAKE-TYPE");
+        var reports = new ArrayList<HashMap<String, ? extends Object>>();
+        reports.add(report);
+        try (var hrm = mockStatic(HRMUtil.class)) {
+            hrm.when(() -> HRMUtil.listHRMDocuments(user, "report_date", false, "101", true)).thenReturn(reports);
+            var action = spy(new EctDisplayHRM2Action(security, readLog));
+            doReturn("Hospital Reports").when(action).getText(anyString());
+            var panel = new NavBarDisplayDAO();
+
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+
+            assertRendersAsText(panel.getItem(0).getTitle(), "*" + name + "*");
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("storedTexts")
+    void shouldEncodeEpisodeDescription_forCurrentEpisodes(String description) {
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(eq(user), eq("_newCasemgmt.episode"), eq("r"), eq("101"))).thenReturn(true);
+        var episodes = createAndRegisterMock(EpisodeDao.class);
+        var episode = new Episode();
+        episode.setId(7);
+        episode.setDescription(description);
+        episode.setStartDate(new Date(1000));
+        when(episodes.findAllCurrent(101)).thenReturn(List.of(episode));
+        var action = spy(new EctDisplayEpisode2Action());
+        doReturn("Episodes").when(action).getText(anyString());
+        var panel = new NavBarDisplayDAO();
+
+        assertThat(action.getInfo(bean, request, panel)).isTrue();
+
+        assertRendersAsText(panel.getItem(0).getTitle(), description);
+        assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(description);
+    }
+
+    @ParameterizedTest
+    @MethodSource("storedTexts")
+    void shouldEncodeIssueDescription_forUnresolvedIssues(String description) {
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        var manager = mock(CaseManagementManager.class);
+        var issue = new Issue();
+        issue.setId(9L);
+        issue.setCode("FAKE-CODE");
+        issue.setDescription(description);
+        var chartIssue = new CaseManagementIssue();
+        chartIssue.setId(3L);
+        chartIssue.setIssue(issue);
+        chartIssue.setIssue_id(9L);
+        chartIssue.setResolved(false);
+        when(manager.getIssues(101)).thenReturn(List.of(chartIssue));
+        when(manager.filterIssues(eq(user), eq("999998"), anyList(), any())).thenReturn(List.of(chartIssue));
+        when(bean.getDemographicNo()).thenReturn("101");
+        var action = spy(new EctDisplayIssues2Action());
+        action.setCaseManagementManager(manager);
+        doReturn("Unresolved Issues").when(action).getText(anyString());
+        var panel = new NavBarDisplayDAO();
+
+        assertThat(action.getInfo(bean, request, panel)).isTrue();
+
+        assertRendersAsText(panel.getItem(0).getTitle(), description);
+        assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(description);
+    }
+
+    /**
+     * Producers whose data sources are awkward to stage in a unit test: each must hand its stored text to
+     * the encoder in the line that sets the title, because the navbar prints titles as HTML (#7107).
+     */
+    static Stream<Arguments> encodedTitleLines() {
+        String root = "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/";
+        return Stream.of(
+                Arguments.of(root + "EctDisplayLabAction2.java", "item.setTitle(labRead + SafeEncode.forHtmlContent(labDisplayName) + labRead);"),
+                Arguments.of(root + "EctDisplayLabAction22Action.java", "item.setTitle(labRead + SafeEncode.forHtmlContent(labDisplayName) + labRead);"),
+                Arguments.of(root + "EctDisplayDxAction.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle));"),
+                Arguments.of(root + "EctDisplayDx2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle));"),
+                Arguments.of(root + "EctDisplayResolvedIssues2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle));"),
+                Arguments.of(root + "EctDisplayForm2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle.toString()));"),
+                Arguments.of(root + "EctDisplayDecisionSupportAlerts2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle));"),
+                Arguments.of(root + "EctDisplayPrevention2Action.java", "item.setTitle(prefix + SafeEncode.forHtmlContent(title));"),
+                Arguments.of(root + "EctDisplayMeasurements2Action.java", "SafeEncode.forHtmlContent(title) + \"</span>\""),
+                Arguments.of(root + "EctDisplayDocs2Action.java", "title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));"),
+                Arguments.of("src/main/webapp/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp", "out.println(SafeEncode.forHtmlContent(item.getValue()));"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("encodedTitleLines")
+    void shouldEncodeStoredText_whereEachRemainingProducerSetsItsTitle(String file, String encodedLine) throws IOException {
+        String source = Files.readString(Path.of(file), StandardCharsets.UTF_8);
+
+        assertThat(source).contains(encodedLine);
+    }
+
+    @Test
+    void shouldNotSetARawFlowsheetName_asAMeasurementsTitle() throws IOException {
+        String source = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurements2Action.java"),
+                StandardCharsets.UTF_8);
+
+        assertThat(source).doesNotContain("item.setTitle(dispname);").contains("item.setTitle(SafeEncode.forHtmlContent(dispname));");
     }
 }
