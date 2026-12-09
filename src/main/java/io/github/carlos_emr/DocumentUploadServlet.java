@@ -36,6 +36,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.concurrent.locks.ReentrantLock;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
@@ -45,6 +46,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
 import org.apache.commons.io.FilenameUtils;
+import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -105,9 +107,10 @@ public class DocumentUploadServlet extends HttpServlet {
      * this, a second upload of the same RA could read the first one half-written, take the
      * two for different files, and store a copy that the RA import would load a second time.
      * The lock covers one CARLOS server; the exclusive create still stops another server
-     * sharing the folder from overwriting a stored file.
+     * sharing the folder from overwriting a stored file. A {@link ReentrantLock} rather than a
+     * monitor, so a request thread waiting on a slow copy never pins a virtual carrier thread.
      */
-    private static final Object STORE_LOCK = new Object();
+    private static final ReentrantLock STORE_LOCK = new ReentrantLock();
 
     /**
      * Request attribute the RA page ({@code onGenRA.jsp}) reads to warn that the file
@@ -331,13 +334,21 @@ public class DocumentUploadServlet extends HttpServlet {
             return InboxCopy.FAILED;
         }
         try {
-            synchronized (STORE_LOCK) {
-                if (storeUnderName(spool, storedName, new File(inboxFolder))) {
-                    return InboxCopy.COPIED;
-                }
+            boolean copied;
+            STORE_LOCK.lock();
+            try {
+                copied = storeUnderName(spool, storedName, new File(inboxFolder));
+            } finally {
+                STORE_LOCK.unlock();
             }
-            MiscUtils.getLogger().warn("The Ministry inbox already holds a different file named {}; the stored upload was not copied there", // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                    LogSafe.sanitize(storedName));
+            if (copied) {
+                return InboxCopy.COPIED;
+            }
+            Logger logger = MiscUtils.getLogger();
+            if (logger.isWarnEnabled()) {
+                logger.warn("The Ministry inbox already holds a different file named {}; the stored upload was not copied there", // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                        LogSafe.sanitize(storedName));
+            }
             return InboxCopy.NAME_TAKEN;
         } catch (IOException | SecurityException e) {
             MiscUtils.getLogger().error("Could not copy the stored upload {} to the Ministry inbox", // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -381,7 +392,8 @@ public class DocumentUploadServlet extends HttpServlet {
      * @throws SecurityException if a numbered name would leave {@code directory}
      */
     static String storeWithoutOverwriting(Path source, String requestedName, File directory) throws IOException {
-        synchronized (STORE_LOCK) {
+        STORE_LOCK.lock();
+        try {
             for (int number = 1; number <= MAX_NUMBERED_NAMES; number++) {
                 String name = numberedName(requestedName, number);
                 if (storeUnderName(source, name, directory)) {
@@ -390,6 +402,8 @@ public class DocumentUploadServlet extends HttpServlet {
                 }
             }
             throw new IOException("No free name left for the uploaded file");
+        } finally {
+            STORE_LOCK.unlock();
         }
     }
 
