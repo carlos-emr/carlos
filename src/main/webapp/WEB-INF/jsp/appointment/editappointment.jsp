@@ -1325,7 +1325,7 @@
                                 String currentType = StringUtils.defaultString((bFirstDisp && appt != null) ? appt.getType() : StringUtils.trimToEmpty(request.getParameter("type")));
                                 boolean currentTypeListed = currentType.isEmpty();
                                 for (AppointmentType type : types) {
-                                    currentTypeListed |= type.getName().equalsIgnoreCase(currentType);
+                                    currentTypeListed |= currentType.equalsIgnoreCase(type.getName());
                                 }
                                 if (!currentTypeListed) {
                                     // A type since removed or renamed in the type list, or typed as free text in
@@ -1342,7 +1342,7 @@
                             data-loc="<carlos:encode value='<%= type.getLocation() %>' context="htmlAttribute"/>"
                             data-notes="<carlos:encode value='<%= type.getNotes() %>' context="htmlAttribute"/>"
                             data-resources="<carlos:encode value='<%= type.getResources() %>' context="htmlAttribute"/>"
-                            <%= type.getName().equalsIgnoreCase(currentType) ? "selected" : ""%>>
+                            <%= currentType.equalsIgnoreCase(type.getName()) ? "selected" : ""%>>
                         <carlos:encode value='<%= type.getName() %>' context="html"/>
                             </option>
                             <% } %>
