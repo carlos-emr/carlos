@@ -147,6 +147,21 @@ class ReadingAidApprovalStoreUnitTest {
         String decomposed = new String(new char[] {'v', 'e', (char) 0x301, '-', '1'});
         assertThat(ReadingAidApprovalStore.sameDigest(precomposed, precomposed)).isTrue();
         assertThat(ReadingAidApprovalStore.sameDigest(precomposed, decomposed)).isFalse();
+        // An unpaired surrogate must stay itself: a UTF-8 encoding turns each into '?', which made these pairs "equal".
+        String lowOne = new String(new char[] {(char) 0xD800});
+        String lowTwo = new String(new char[] {(char) 0xD801});
+        assertThat(ReadingAidApprovalStore.sameDigest(lowOne, lowTwo)).isFalse();
+        assertThat(ReadingAidApprovalStore.sameDigest(lowOne, lowOne)).isTrue();
+        assertThat(ReadingAidApprovalStore.sameDigest("v?", new String(new char[] {'v', (char) 0xD800}))).isFalse();
+        assertThat(ReadingAidApprovalStore.sameDigest(new String(new char[] {'v', (char) 0xD800}), "v?")).isFalse();
+        // Every pair agrees with equals over a sweep of single characters, surrogates included.
+        for (int a = 0; a < 0x10000; a += 7) {
+            for (int b : new int[] {a, a ^ 1, (a + 0x100) & 0xFFFF, 0xD800, 0xDC00, '?'}) {
+                String left = new String(new char[] {(char) a});
+                String right = new String(new char[] {(char) b});
+                assertThat(ReadingAidApprovalStore.sameDigest(left, right)).as("%04x vs %04x", a, b).isEqualTo(left.equals(right));
+            }
+        }
     }
 
     @Test
