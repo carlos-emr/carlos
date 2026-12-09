@@ -53,6 +53,12 @@ public enum OneIdReturnDestination {
     /** Multi-facility selector route. */
     SELECT_FACILITY("/select_facility"),
 
+    /**
+     * Return to a Digital Health Drug Repository search after a ONE ID reconnect. The route reads
+     * the patient and the search period from the session, never from this redirect.
+     */
+    DHDR_RESUME("/dhdr/resume"),
+
     /** Public CARLOS login entrypoint. */
     INDEX("/index");
 

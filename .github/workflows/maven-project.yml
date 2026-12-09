@@ -466,7 +466,7 @@ jobs:
             -e CARLOS_TEST_MARIADB_URL=jdbc:mysql://host.docker.internal:3306/ \
             -e CARLOS_TEST_MARIADB_USER=root -e CARLOS_TEST_MARIADB_PASSWORD= \
             carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test jacoco:report \
-            -Dtest=ClinicEmailFooterMariaDbIntegrationTest,PersonalEmailFooterMariaDbIntegrationTest,PortalBookingLockMariaDbIntegrationTest,JpaSmsSendRateLimitMariaDbIntegrationTest,SmsProviderRetirementMariaDbIntegrationTest \
+            -Dtest=ClinicEmailFooterMariaDbIntegrationTest,PersonalEmailFooterMariaDbIntegrationTest,PortalBookingLockMariaDbIntegrationTest,JpaSmsSendRateLimitMariaDbIntegrationTest,SmsProviderRetirementMariaDbIntegrationTest,AppointmentReminderVisitLockMariaDbIntegrationTest \
             -Dtest.forkCount=1 -Dtest.reportsDirectory=target/ci-native-service-reports \
             -Djacoco.destFile=target/jacoco-native-services.exec -Djacoco.dataFile=target/jacoco-native-services.exec \
             -Dtest.coverageDirectory=target/coverage-mariadb/services

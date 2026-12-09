@@ -66,7 +66,7 @@ class PortalMyCarlosCodeGuessLimitH2IntegrationTest {
         h2 = new DriverManagerDataSource("jdbc:h2:mem:guess_limit_" + UUID.randomUUID().toString().replace("-", "")
                 + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1");
         try (var c = h2.getConnection(); var q = c.createStatement()) {
-            // The columns the two sums read, typed as in V1.0.84 / V1.0.86 (attempts are 0 to 5 per request there).
+            // The columns the two sums read, typed as in V1.0.85 / V1.0.87 (attempts are 0 to 5 per request there).
             q.execute("CREATE TABLE mycarlos_device_approval_challenge (challenge_id BINARY(32) PRIMARY KEY,"
                     + " clinic_id VARCHAR(64) NOT NULL, demographic_no INT NOT NULL)");
             q.execute("CREATE TABLE mycarlos_device_approval_code (challenge_id BINARY(32) PRIMARY KEY,"

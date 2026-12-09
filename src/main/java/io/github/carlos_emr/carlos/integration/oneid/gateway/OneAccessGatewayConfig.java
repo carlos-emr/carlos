@@ -74,6 +74,12 @@ public final class OneAccessGatewayConfig {
     /** Default per-service bounded concurrency semaphore permits. */
     public static final int DEFAULT_MAX_CONCURRENT_PER_SERVICE = 16;
 
+    /**
+     * What the client adds to the connect and read timeouts to get its wall-clock limit on one
+     * call, so that a reply that keeps trickling in cannot hold a request past both timeouts.
+     */
+    public static final Duration WALL_CLOCK_MARGIN = Duration.ofSeconds(2);
+
     /** Gateway Spec §6.1 four-part API product version format ({@code <Major>.<minor>.<revision>.<build>}). */
     public static final Pattern PRODUCT_VERSION_PATTERN = Pattern.compile("^\\d+\\.\\d+\\.\\d+\\.\\d+$");
 
@@ -147,14 +153,8 @@ public final class OneAccessGatewayConfig {
         }
         this.subscribedProductVersions = Collections.unmodifiableMap(versionsCopy);
 
-        int boundedConnect = connectTimeoutSeconds <= 0
-                ? DEFAULT_CONNECT_TIMEOUT_SECONDS
-                : Math.min(connectTimeoutSeconds, MAX_CONNECT_TIMEOUT_SECONDS);
-        int boundedRead = readTimeoutSeconds <= 0
-                ? DEFAULT_READ_TIMEOUT_SECONDS
-                : Math.min(readTimeoutSeconds, MAX_READ_TIMEOUT_SECONDS);
-        this.connectTimeout = Duration.ofSeconds(boundedConnect);
-        this.readTimeout = Duration.ofSeconds(boundedRead);
+        this.connectTimeout = Duration.ofSeconds(boundedConnectSeconds(connectTimeoutSeconds));
+        this.readTimeout = Duration.ofSeconds(boundedReadSeconds(readTimeoutSeconds));
 
         int boundedBytes = maxResponseBytes <= 0
                 ? DEFAULT_MAX_RESPONSE_BYTES
@@ -205,6 +205,57 @@ public final class OneAccessGatewayConfig {
                 readSec,
                 DEFAULT_MAX_RESPONSE_BYTES,
                 DEFAULT_MAX_CONCURRENT_PER_SERVICE);
+    }
+
+    /**
+     * The longest one call can take under the given profile's timeouts, worked out exactly as
+     * {@link #fromActiveProfile} and the client apply them: the wait for a free slot (up to the
+     * connect timeout), the connect timeout, the read timeout and {@link #WALL_CLOCK_MARGIN}. It
+     * holds for a call that names no read timeout of its own. A caller that must finish within
+     * a limit of its own uses it to decide whether another call can still start; it needs no
+     * secrets, so it can be read before any call is made.
+     *
+     * @param profile OneIdRegistrationProfile the active registration profile
+     * @return Duration the longest one call can take
+     */
+    public static Duration longestCall(OneIdRegistrationProfile profile) {
+        Objects.requireNonNull(profile, "profile");
+        return longestCall(
+                Duration.ofSeconds(boundedConnectSeconds(profile.getGatewayConnectTimeoutSeconds())),
+                Duration.ofSeconds(boundedReadSeconds(profile.getGatewayReadTimeoutSeconds())));
+    }
+
+    /**
+     * @return Duration the longest one call can take under this configuration, as
+     *         {@link #longestCall(OneIdRegistrationProfile)} defines it
+     */
+    public Duration getLongestCall() {
+        return longestCall(connectTimeout, readTimeout);
+    }
+
+    private static Duration longestCall(Duration connect, Duration read) {
+        // The client waits up to the connect timeout for a slot, then connects and reads.
+        return connect.multipliedBy(2).plus(read).plus(WALL_CLOCK_MARGIN);
+    }
+
+    private static int boundedConnectSeconds(int connectTimeoutSeconds) {
+        return connectTimeoutSeconds <= 0
+                ? DEFAULT_CONNECT_TIMEOUT_SECONDS
+                : Math.min(connectTimeoutSeconds, MAX_CONNECT_TIMEOUT_SECONDS);
+    }
+
+    /**
+     * The read timeout the gateway client applies for a profile's setting: the default when the
+     * setting is 0 or less, otherwise the setting capped at {@value #MAX_READ_TIMEOUT_SECONDS}.
+     * DHDR's settings page shows this value, so it states the timeout actually in force.
+     *
+     * @param readTimeoutSeconds int the profile's {@code gatewayReadTimeoutSeconds}
+     * @return int the timeout in seconds the client uses
+     */
+    public static int boundedReadSeconds(int readTimeoutSeconds) {
+        return readTimeoutSeconds <= 0
+                ? DEFAULT_READ_TIMEOUT_SECONDS
+                : Math.min(readTimeoutSeconds, MAX_READ_TIMEOUT_SECONDS);
     }
 
     public String getGatewayBaseOrigin() {
