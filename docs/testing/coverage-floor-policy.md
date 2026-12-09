@@ -929,3 +929,56 @@ record, which only `CDMReminderHlp` builds, and no test reaches either. It stays
 among the 60 unreviewed zero floors, and no waiver was added. This measurement
 does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/717f48df104110e3427492d139338284bab60155dd8ba4903f4bb637a7610bb4.json)
+
+The SonarCloud cleanups in `d287a69eb9`, the Teleplan Send deadline in
+`672c3fbdbe` and the CodeRabbit fixes in `28f9e95433` changed six recorded
+sources again and gave `TeleplanResponse` and `TeleplanService` their first
+changes in this PR; merging release/2026.08 at `173079c1fa` (#7059) brought
+in `EFormBase`, `EFormAssetReferences` and `EFormRenderPdfHtmlComposer`. They
+were measured at `64e41a8c61`, whose Java sources are those of `f48b432d3b`,
+in a focused run, not the complete suite: the 75 test classes that name one
+of the eleven sources, `Hl7TextInfoDao` or `EFormBase.setImagePath`, plus the
+`AddEForm2Action` tests, ran 1,644 cases, with no failures or errors and 27
+skips (the MariaDB-only `LegacyLabNativeMariaDbIntegrationTest`,
+`CdsExportLaboratoryReadMariaDbIntegrationTest` and
+`CdsExportLaboratoryWindowMariaDbIntegrationTest`).
+
+The first runs left code this PR wrote unexecuted, and two of the kept floors
+out of reach. Only the failure path of the log on that `672c3fbdbe` moved into
+`TeleplanService` was tested, and neither null-safe result check that
+`28f9e95433` gave `TeleplanResponse`. Each Teleplan download was tested only
+for a reply without a result, never one that was answered. `TeleplanAPI`
+returned from inside a try-with-resources on a redirect. JaCoCo cannot filter
+the null check javac emits before closing the response on such a path, and
+`HttpClient` never returns a null response. So no run could take that branch
+both ways, and the kept 100% branch floor could never be met (a scratch class
+showed the same for every try-with-resources with an early return, with or
+without a `finally`). `f48b432d3b` reads the reply only when it is not a
+redirect, which leaves the reply null exactly as the return did.
+`86aab28877`, `f48b432d3b` and `64e41a8c61` add `TeleplanServiceUnitTest`,
+`TeleplanApiClientUnitTest` (the legacy `(username, password)` constructor
+to which `672c3fbdbe` added a line), `TeleplanResponseUnitTest` and an
+answered-download case in `ManageTeleplan2ActionUnitTest`.
+
+Against the fixed comparison base the eleven sources have 461 changed
+executable lines, and the run executed 443 of them (96.10%). Of the 18 lines
+not executed, 16 were written by commits already on the release branch:
+`Hl7TextInfoDaoImpl`'s MariaDB-only CDS export reads and native low-priority
+status update, four `ManageTeleplan2Action` debug log lines for a failed
+Teleplan connection, and one line of #7059's `EFormAssetReferences`. The other
+two are `TeleplanAPI`'s catch that the compiler requires. Every branch this PR
+wrote was taken both ways. The nine missed branches are release-branch code
+(`Hl7TextInfoDaoImpl`'s `findRecentLabStatuses` and `findLabelHistory`, and
+#7059's `EFormAssetReferences`).
+
+The importer gave the five new sources their first floors. All are 100% on
+all three metrics except `EFormAssetReferences`, at 97.73% lines, 99.56%
+instructions and 90% branches. It bound the other six to their new blobs.
+`TeleplanAPI` rose to 96.00% lines and 98.50% instructions, and
+`ManageTeleplan2Action` to 96.61% and 96.28%. Both keep 100% branches. One
+source keeps floors above this run: `Hl7TextInfoDaoImpl` holds 90.91% lines,
+80.88% instructions and 100% branches, against 71.05%, 71.56% and 83.33%
+measured. Its floors come from an earlier, smaller diff, and all its misses
+here are release-branch code that the native lanes run. This measurement does
+not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/7881c674c88aa9f548c0c46885afb1b32c7b0d78940b10f2be0611bc32d1b3c7.json)
