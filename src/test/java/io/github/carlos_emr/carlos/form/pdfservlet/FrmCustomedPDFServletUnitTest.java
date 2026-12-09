@@ -737,6 +737,38 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(page).contains("Jan 2, 2026").contains("3");
     }
 
+    /**
+     * A print asked to show the birth date prints it when the page sent one, and leaves the line off, rather
+     * than printing an empty "DOB:" or "null", when it sent none.
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(strings = {"Mar 4, 1980"})
+    @DisplayName("should print the birth date line only when the page sent a birth date")
+    void shouldPrintBirthDateLine_onlyWhenPageSentBirthDate(String birthDate) throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        request.addParameter("showPatientDOB", "true");
+        if (birthDate != null) {
+            request.addParameter("patientDOB", birthDate);
+        }
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+
+        serviceWithQrCode(request, response, qrCodes -> {
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(response.getContentType()).isEqualTo("application/pdf");
+        });
+
+        String page = new org.openpdf.text.pdf.parser.PdfTextExtractor(
+                new org.openpdf.text.pdf.PdfReader(response.getContentAsByteArray())).getTextFromPage(1);
+        assertThat(page).contains("Test Patient").doesNotContain("null");
+        if (birthDate == null) {
+            assertThat(page).doesNotContain("DOB");
+        } else {
+            assertThat(page).contains("DOB").contains(birthDate);
+        }
+    }
+
     /** An empty pad capture is not a signature: the stored one is used, as for a capture that is not an image. */
     @Test
     @DisplayName("should fall back to the stored signature when the pad file is empty")
