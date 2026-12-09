@@ -243,10 +243,10 @@ test('JSP declares the core taglib only for the layout controls, and no redundan
   assert.ok(jsp.includes('<c:forEach var="csPreset" items="${csLayoutPresets}">'), 'the preset choices');
   assert.ok(jsp.includes('<c:forEach var="csSample" items="${csTemplateSamples}">'), 'the sample patients');
   // Each c:choose picks between the chart and the template editor: the title, the links to the
-  // patient's pages, the notes frame and the template option.
+  // patient's pages and the notes frame. The inline script has none: it must parse as it is.
   const whens = Array.from(jsp.matchAll(/<c:when test="\$\{([^}]*)\}">/g), (m) => m[1]);
-  assert.deepEqual(whens, ['csTemplate', 'csTemplate', 'csTemplate', 'csTemplate']);
-  assert.equal(jsp.split('<c:choose>').length - 1, 4);
+  assert.deepEqual(whens, ['csTemplate', 'csTemplate', 'csTemplate']);
+  assert.equal(jsp.split('<c:choose>').length - 1, 3);
   assert.ok(!/<c:(?!if\b|forEach\b|choose\b|when\b|otherwise\b)/.test(jsp.replace(/<\/c:(if|forEach|choose|when|otherwise)>/g, '')),
     'only c:if, c:forEach and c:choose are used');
   assert.ok(!jsp.includes('fmt:setLocale'), 'no fmt:setLocale');

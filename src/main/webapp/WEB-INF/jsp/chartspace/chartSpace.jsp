@@ -561,7 +561,10 @@
             contextPath: '${carlos:forJavaScript(pageContext.request.contextPath)}',
             demographicNo: '${carlos:forJavaScript(demographicNo)}',
             // The template editor (ViewChartSpaceTemplate2Action): a made-up patient, editing from the start.
-<c:choose><c:when test="${csTemplate}">            template: { sample: '${carlos:forJavaScript(csTemplateSample)}', from: '${carlos:forJavaScript(csTemplateFrom)}' },</c:when><c:otherwise>            template: null,</c:otherwise></c:choose>
+            // A chart has no sample patient, so its template is null. Plain script, no JSP tags: the
+            // block must parse as it is (scripts/jsp-inline-scripts.test.js).
+            template: '${carlos:forJavaScript(csTemplateSample)}'
+                ? { sample: '${carlos:forJavaScript(csTemplateSample)}', from: '${carlos:forJavaScript(csTemplateFrom)}' } : null,
             // The provider's layout as JSON (ChartSpaceLayout), JavaScript-string encoded.
             layout: JSON.parse('${carlos:forJavaScript(csLayoutJson)}'),
             // Preferences > eChart: boxes with more rows than they show open on hover.
