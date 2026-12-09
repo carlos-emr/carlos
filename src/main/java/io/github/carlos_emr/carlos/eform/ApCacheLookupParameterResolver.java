@@ -102,10 +102,10 @@ public final class ApCacheLookupParameterResolver {
      * The patient the lookup runs for.
      *
      * @return the patient of the saved form named by {@code fdid} when the form id comes from that
-     *     row; otherwise the first non-blank of {@code demographic_no} and {@code efmdemographic_no},
-     *     or {@code null} when neither is present. Not validated beyond presence: the value only
-     *     ever reaches the database as a bound query parameter, and patient-independent forms
-     *     legitimately run without one
+     *     row; otherwise the first of {@code demographic_no} and {@code efmdemographic_no} that is
+     *     neither blank nor the text {@code null}, or {@code null} when neither is. Not validated
+     *     beyond presence: the value only ever reaches the database as a bound query parameter, and
+     *     patient-independent forms legitimately run without one
      */
     public static String resolveDemographicNo(HttpServletRequest request) {
         if (firstNumeric(request, "fid", "efmfid") == null) {
@@ -116,7 +116,10 @@ public final class ApCacheLookupParameterResolver {
         }
         for (String name : new String[] {"demographic_no", "efmdemographic_no"}) {
             String value = request.getParameter(name);
-            if (value != null && !value.isBlank()) {
+            // APCache.js sends a form opened without a patient as demographic_no=null
+            // (encodeURIComponent(null)). That is no patient, as a blank value is: passed on, the
+            // page's Integer.valueOf failed on it and blanked every key, patient-independent ones too.
+            if (value != null && !value.isBlank() && !"null".equals(value)) {
                 return value;
             }
         }

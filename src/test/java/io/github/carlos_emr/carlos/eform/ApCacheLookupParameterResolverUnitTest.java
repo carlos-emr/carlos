@@ -96,6 +96,29 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should resolve no patient when the page sends its missing patient as the text null")
+    void shouldReturnNullDemographicNo_whenThePageSendsTheTextNull() {
+        // APCache.js builds demographic_no from encodeURIComponent(demographicNo), which is "null" for a form
+        // opened without a patient. The lookup then runs as it does with no patient parameter at all.
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("fid", "12");
+        request.setParameter("demographic_no", "null");
+
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isNull();
+    }
+
+    @Test
+    @DisplayName("should read the save result's patient when the page sends its own as the text null")
+    void shouldReadTheSaveResultsPatient_whenThePageSendsTheTextNull() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("efmfid", "12");
+        request.setParameter("demographic_no", "null");
+        request.setParameter("efmdemographic_no", "2");
+
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("2");
+    }
+
+    @Test
     @DisplayName("should prefer the plain patient parameter when both spellings are present")
     void shouldPreferPlainDemographicNo_whenBothPresent() {
         MockHttpServletRequest request = new MockHttpServletRequest();
