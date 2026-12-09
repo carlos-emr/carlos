@@ -222,6 +222,88 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
                         || data.contains("Original"))), never());
     }
 
+    /**
+     * A "continue in this window" move and the edit that opens the note run as separate requests, so the
+     * cached copy can still name the window the lock was moved from. The row is this session's: the CPP
+     * save and the compact save both go ahead, and the copy is replaced by the row.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"compact", "cpp"})
+    void shouldSave_whenTheCachedLockStillNamesTheWindowItWasMovedFrom(String save) throws Exception {
+        CasemgmtNoteLock stale = new CasemgmtNoteLock();
+        stale.setId(10L);
+        stale.setNoteId(501L);
+        stale.setDemographicNo(101);
+        stale.setProviderNo("999998");
+        stale.setSessionId("another-window");
+        stale.setLockAcquired(new java.util.Date());
+        request.getSession().setAttribute("casemgmtNoteLock101", stale);
+        if ("cpp".equals(save)) {
+            prepareCppSave();
+            request.setParameter("forward", "none");
+            CaseManagementNote saved = note.copyForRevision();
+            saved.setId(600L);
+            when(manager.saveCppNoteRevision(any(), any(), any(), any(), any()))
+                    .thenReturn(new CaseManagementNoteSaveResult(saved, "Committed chart text"));
+
+            assertThat(action.issueNoteSave()).isNull();
+
+            verify(manager).saveCppNoteRevision(any(), any(), any(), any(), any());
+        } else {
+            when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {
+                CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+                saved.setId(600L);
+                return new CaseManagementManager.CompactSaveResult(saved, call.getArgument(2));
+            });
+
+            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+
+            assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+        }
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(lock);
+    }
+
+    /**
+     * The stale copy is replaced only while it is still the cached one. When a newer editor in this session
+     * stores its own copy while the save reads the row, that copy is kept: the save goes ahead under the row,
+     * but does not put the row back in place of the newer editor's lock.
+     */
+    @Test
+    void shouldKeepNewerEditorsCachedLock_whenItReplacesTheStaleCopyDuringTheSave() throws Exception {
+        CasemgmtNoteLock stale = new CasemgmtNoteLock();
+        stale.setId(10L);
+        stale.setNoteId(501L);
+        stale.setDemographicNo(101);
+        stale.setProviderNo("999998");
+        stale.setSessionId("another-window");
+        stale.setLockAcquired(new java.util.Date());
+        request.getSession().setAttribute("casemgmtNoteLock101", stale);
+        CasemgmtNoteLock newer = new CasemgmtNoteLock();
+        newer.setId(11L);
+        newer.setNoteId(502L);
+        newer.setDemographicNo(101);
+        newer.setProviderNo("999998");
+        newer.setSessionId(request.getSession().getId());
+        newer.setLockAcquired(new java.util.Date());
+        when(locks.find(10L)).thenAnswer(call -> {
+            request.getSession().setAttribute("casemgmtNoteLock101", newer);
+            return lock;
+        });
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {
+            CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+            saved.setId(600L);
+            return new CaseManagementManager.CompactSaveResult(saved, call.getArgument(2));
+        });
+
+        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+        verify(manager).saveCompactNoteRevision(any(), any(), anyList(), any());
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(newer);
+    }
+
     @Test
     void shouldKeepDraftAndLock_whenAjaxSaveHasWrappedSnapshotConflict() throws Exception {
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenThrow(snapshotConflict());

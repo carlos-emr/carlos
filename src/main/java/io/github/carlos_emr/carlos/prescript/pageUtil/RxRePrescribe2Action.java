@@ -900,13 +900,18 @@ public String saveDigitalSignature() throws IOException {
                              RxPrescriptionData.Prescription rx, int sourceDrugId,
                              List<RxPrescriptionData.Prescription> renderedCards) {
         synchronized (bean) {
-            if (renderedCards != null && RxUtil.isRxUniqueInStash(bean, rx)) {
-                renderedCards.add(rx);
-            }
             // addStashItem preloads interactions after inserting. Keep the source recorded even
             // if that preload fails; archival still requires a successfully saved replacement.
             recordReRxSource(bean, sourceDrugId);
+            int stagedBefore = bean.getStashSize();
             bean.setStashIndex(bean.addStashItem(loggedInInfo, rx));
+            // A card is drawn exactly when the stash gained this copy. addStashItem decides what
+            // counts as the same card (two saved drugs of one brand are two cards); asking a second,
+            // different rule drew no card for the second drug while its copy was still staged, and
+            // Save then refused the window's cards as stale (#6915).
+            if (renderedCards != null && bean.getStashSize() > stagedBefore) {
+                renderedCards.add(rx);
+            }
         }
     }
 

@@ -374,7 +374,9 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return findLabAndDocsViaMagic(providerNo, demographicNo, patientFirstName, patientLastName, patientHealthNumber, status, isPaged, page, pageSize, mixLabsAndDocs, isAbnormal, searchProvider, patientSearch, startDate, endDate, null);
     }
 
-    // S3776: this query body is unchanged from release/2026.08 b4c0dfc94e6.
+    // S3776: this query body is unchanged from release/2026.08 b4c0dfc94e6, apart from the
+    // Normal/Abnormal predicate, which every shape now takes from abnormalFilterSql (#6926; the
+    // fragments it replaced built the same conditions inline).
     // #5483 changes only encoding elsewhere in this file; restructuring this
     // permission-sensitive SQL builder needs its own behavior-preservation review.
     @SuppressWarnings({"unchecked", "java:S3776"})
@@ -424,6 +426,10 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         // otherwise an Any provider search lists the lab once per routing row (#5016). With Any
         // provider and All statuses, the routing status shown is then one of the lab's rows.
         String oneRowPerLabSql = " GROUP BY info.lab_no ";
+        // The Normal/Abnormal choice, one fragment for every shape. The two shapes that list one
+        // patient's labs once applied none, so a provider filtering a patient's inbox to Abnormal
+        // saw every lab (#6926).
+        String abnormalSql = abnormalFilterSql(isAbnormal);
 
         if (mixLabsAndDocs) {
             if ("0".equals(demographicNo)) {
@@ -437,8 +443,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " WHERE plr.lab_type = 'HL7'"
                         + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
                         + " AND plr.status" + routingStatusSql
-                        + ((isAbnormal != null && isAbnormal) ? "AND info.result_status = 'A'" :
-                        (isAbnormal != null && !isAbnormal) ? "AND (info.result_status IS NULL OR info.result_status != 'A')" : "")
+                        + abnormalSql
                         + dateSql
                         + " AND (plr2.demographic_no IS NULL OR plr2.demographic_no = '0')"
                         + oneRowPerLabSql
@@ -471,6 +476,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " ) AS X "
                         + " WHERE X.lab_type = 'HL7' and X.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
                         + dateSql
+                        + abnormalSql
                         + oneRowPerLabSql
                         + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
                         + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
@@ -494,7 +500,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + "				FROM providerLabRouting plr, patientLabRouting plr2, demographic d" + (isAbnormal != null ? ", hl7TextInfo info " : " ")
                         + "				WHERE COALESCE(d.first_name, '') like :patientFirstName AND COALESCE(d.last_name, '') like :patientLastName AND COALESCE(d.hin, '') like :patientHealthNumber "
                         + "					AND	plr.lab_type = 'HL7' AND plr2.lab_type = 'HL7' "
-                         + 					(isAbnormal != null ? " AND plr.lab_no = info.lab_no AND "+(!isAbnormal? "(info.result_status IS NULL OR info.result_status != 'A')": "(info.result_status = 'A')")+" " : " " )
+                        + (isAbnormal != null ? " AND plr.lab_no = info.lab_no" + abnormalSql : " ")
                         + andRoutingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : " ")
                         + " 				AND plr.lab_no = plr2.lab_no AND plr2.demographic_no = d.demographic_no "
                         + " 		) "
@@ -503,7 +509,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " 			FROM providerLabRouting plr, hl7TextInfo info "
                         + " WHERE COALESCE(info.first_name, '') like :patientFirstName AND COALESCE(info.last_name, '') like :patientLastName AND COALESCE(info.health_no, '') like :patientHealthNumber "
                         + " 				AND plr.lab_type = 'HL7' AND plr.lab_no = info.lab_no "
-                         +					(isAbnormal != null ? " AND "+(isAbnormal? "info.result_status = 'A'": "(info.result_status IS NULL OR info.result_status != 'A')")+"" : " ")
+                        + abnormalSql
                         + andRoutingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : " ")
                         + " 				AND plr.lab_no NOT IN (SELECT DISTINCT lab_no FROM patientLabRouting WHERE lab_type = 'HL7' AND demographic_no != 0) "
                         + " 		) "
@@ -523,7 +529,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + (!status.equals("") ? " WHERE plr.status = :status AND plr.lab_type = 'HL7' " : " WHERE plr.lab_type = 'HL7'")
                         + acknowledgedSinceSql
                         + (searchProvider ? " AND plr.provider_no = :providerNo " : "") + " AND plr.lab_no = info.lab_no "
-                        + (isAbnormal != null ? " AND (" + (!isAbnormal ? "info.result_status IS NULL OR" : "") + " info.result_status " + (isAbnormal ? "" : "!") + "= 'A') " : " ")
+                        + abnormalSql
                         + dateSql
                         + oneRowPerLabSql
                         + " ORDER BY plr.id DESC, " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC"
@@ -540,8 +546,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " WHERE plr.lab_type = 'HL7'"
                         + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
                         + andRoutingStatusSql
-                        + (isAbnormal != null && isAbnormal ? "AND info.result_status = 'A'" :
-                        isAbnormal != null && !isAbnormal ? "AND (info.result_status IS NULL OR info.result_status != 'A')" : "")
+                        + abnormalSql
                         + dateSql
                         + " AND (plr2.demographic_no IS NULL OR plr2.demographic_no = '0')"
                         + oneRowPerLabSql
@@ -562,6 +567,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " ) AS X "
                         + " WHERE X.lab_type = 'HL7' and X.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
                         + dateSql
+                        + abnormalSql
                         + oneRowPerLabSql
                         + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
                         + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
@@ -592,7 +598,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " 	) AS Z "
                         + " WHERE Z.lab_type = 'HL7' and Z.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
                         + dateSql
-                        + (isAbnormal != null ? " AND (" + (!isAbnormal ? "info.result_status IS NULL OR" : "") + " info.result_status " + (isAbnormal ? "" : "!") + "= 'A') " : " ")
+                        + abnormalSql
                         + oneRowPerLabSql
                         + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
                         + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
@@ -603,7 +609,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " WHERE plr.status " + routingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
                         + "   AND lab_type = 'HL7' and info.lab_no = plr.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
                         + dateSql
-                        + (isAbnormal != null ? " AND (" + (!isAbnormal ? "info.result_status IS NULL OR" : "") + " info.result_status " + (isAbnormal ? "" : "!") + "= 'A') " : " ")
+                        + abnormalSql
                         + oneRowPerLabSql
                         + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
                         + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
@@ -628,6 +634,21 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         if (patientHealthNumber != null && sql.contains(":patientHealthNumber")) query.setParameter("patientHealthNumber", "%" + patientHealthNumber + "%");
 
         return query.getResultList();
+    }
+
+    /**
+     * The Normal/Abnormal filter of every inbox query shape.
+     *
+     * @param isAbnormal {@code true} for abnormal labs only, {@code false} for normal ones only (a
+     *                   lab with no result status counts as normal), {@code null} for both
+     * @return a fixed SQL fragment, empty when both are wanted
+     */
+    private static String abnormalFilterSql(Boolean isAbnormal) {
+        if (isAbnormal == null) {
+            return "";
+        }
+        return isAbnormal ? " AND info.result_status = 'A' "
+                : " AND (info.result_status IS NULL OR info.result_status != 'A') ";
     }
 
     @Override

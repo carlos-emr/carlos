@@ -122,6 +122,48 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource({"'', ''", "true, ''", "'', true", "true, true"})
+    @DisplayName("should keep a linked professional contact's SDM and EC flags when its details are edited")
+    void shouldKeepStoredSdmAndEcFlags_whenEditingALinkedProfessionalContact(String storedSdm, String storedEc) {
+        registerContactActionBeans();
+        prepareFacility();
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        addRequestParameter("demographicContactId", "71");
+        var association = new DemographicContact();
+        ReflectionTestUtils.setField(association, "id", 71);
+        association.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        association.setType(DemographicContact.TYPE_CONTACT);
+        association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        // Stored flags are "true" when ticked and "" when not.
+        association.setSdm(storedSdm);
+        association.setEc(storedEc);
+        when(mockDemographicContactDao.find(71)).thenReturn(association);
+        var stored = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        stored.setId(37);
+        // saveProContact looks the contact up by its boxed id, the find(Object) overload.
+        when(mockProfessionalContactDao.find((Object) 37)).thenReturn(stored);
+        var posted = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        posted.setId(37);
+        posted.setFirstName("FAKE-Edited");
+        posted.setSpecialty("Physiotherapy");
+        ContactSpecialtyDao previous = Contact2Action.contactSpecialtyDao;
+        Contact2Action.contactSpecialtyDao = mockContactSpecialtyDao;
+        try {
+            withStaticWriteDependencies(() -> {
+                Contact2Action action = new Contact2Action();
+                action.setPcontact(posted);
+                assertThat(action.saveProContact()).isEqualTo("pForm");
+                verify(mockProfessionalContactDao).merge(stored);
+                verify(mockDemographicContactDao).merge(association);
+                assertThat(association.getSdm()).isEqualTo(storedSdm);
+                assertThat(association.getEc()).isEqualTo(storedEc);
+            });
+        } finally {
+            Contact2Action.contactSpecialtyDao = previous;
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
     void shouldRefuseDirectorySave_beforeAuthorizationIdentifiersOrDao(String method) {
         registerContactActionBeans(); mockRequest.setMethod(method);

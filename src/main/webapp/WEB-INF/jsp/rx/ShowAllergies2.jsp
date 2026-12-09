@@ -690,7 +690,10 @@
                                                     }
 
                                                     strSOR = allergy.getSeverityOfReaction();
-                                                    intSOR = Integer.parseInt(strSOR);
+                                                    // An allergy entered or imported elsewhere can carry no severity, a letter or a
+                                                    // number outside 1-5. It is shown as Unknown, as its description already reads,
+                                                    // instead of failing the whole allergy page (#6915).
+                                                    intSOR = strSOR != null && strSOR.matches("[1-5]") ? Integer.parseInt(strSOR) : 4;
                                                     String sevColour;
 
                                                     if (intArchived == 1) {

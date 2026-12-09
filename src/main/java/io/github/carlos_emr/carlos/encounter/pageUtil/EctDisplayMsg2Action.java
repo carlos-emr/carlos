@@ -86,7 +86,8 @@ public class EctDisplayMsg2Action extends EctDisplayAction {
             Dao.setRightHeadingID(cmd);  //no menu so set div id to unique id for this action
 
             // set lefthand data link
-            List<MessageTbl> messageTblList = messagingManager.getMessagesLinkedToDemographic(loggedInInfo, Integer.parseInt(bean.demographicNo));
+            int demographicNo = Integer.parseInt(bean.demographicNo);
+            List<MessageTbl> messageTblList = messagingManager.getMessagesLinkedToDemographic(loggedInInfo, demographicNo);
             int msgId;
             String msgSubject;
             String msgDate;
@@ -104,7 +105,11 @@ public class EctDisplayMsg2Action extends EctDisplayAction {
 
                 msgDate = new SimpleDateFormat("dd-M-yyyy", request.getLocale()).format(date);
 
-                url = "popupPage(600,900,'" + hash + "','" + request.getContextPath() + "/messenger/ViewMessage?from=encounter&boxType=0&messageID=" + msgId + "'); return false;";
+                // The chart's patient goes with the message: a provider who is neither its sender nor a
+                // recipient may read a message linked to a chart they can open, and ViewMessage checks
+                // that link against the patient named here (#6934).
+                url = "popupPage(600,900,'" + hash + "','" + request.getContextPath() + "/messenger/ViewMessage?from=encounter&boxType=0&messageID=" + msgId
+                        + "&demographic_no=" + demographicNo + "'); return false;";
                 item.setURL(url);
                 item.setTitle(StringUtils.maxLenString(msgSubject, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));
                 item.setLinkTitle(msgSubject + " " + msgDate);

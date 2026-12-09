@@ -42,7 +42,12 @@ class ScreeningReportIntegrationTest extends CarlosTestBase {
         "PAP,2025-09-01,2,normal,Ineligible,grey,N,----",
         "MAM,2025-09-01,0,pending,Pending,pink,N,Follow Up",
         "MAM,2027-01-01,0,normal,No Info,Magenta,N,L1",
-        "PAP,2027-01-01,0,normal,No Info,Magenta,N,L1"
+        "PAP,2027-01-01,0,normal,No Info,Magenta,N,L1",
+        "FOBT,2025-09-01,0,normal,Up to date,green,Y,----",
+        "FOBT,2024-08-01,0,normal,due,yellow,Y,L1",
+        "FOBT,2020-01-01,0,normal,Overdue,red,N,L1",
+        "FOBT,2025-09-01,1,normal,Refused,orange,N,----",
+        "FOBT,2025-09-01,0,pending,Pending,pink,N,Follow Up"
     })
     void shouldClassifyScreening_whenHistoryHasKnownState(String type, String date, String refused,
             String result, String state, String color, String bonus, String next) throws Exception {
@@ -88,6 +93,29 @@ class ScreeningReportIntegrationTest extends CarlosTestBase {
         assertThat(row.state).isEqualTo(state);
         assertThat(row.bonusStatus).isEqualTo(bonus);
         assertThat(report).containsEntry("up2date", bonus.equals("Y") ? "1" : "0");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        // As of 2026-09-19 the cutoff is 2023-03-19 for PAP and 2024-03-19 for MAM and FOBT.
+        "PAP,2023-03-19", "MAM,2024-03-19", "FOBT,2024-03-19"
+    })
+    void shouldReportDue_whenLastScreeningIsExactlyOnCutoffDay(String type, String date) throws Exception {
+        Hashtable report = report(type, new ArrayList<>(List.of(history(date, "0"))), "normal");
+        PreventionReportDisplay row = (PreventionReportDisplay) ((List<?>) report.get("returnReport")).get(0);
+        assertThat(row.state).isEqualTo("due");
+        assertThat(row.color).isEqualTo("yellow");
+        assertThat(row.lastDate).isEqualTo(date);
+        assertThat(row.nextSuggestedProcedure).isEqualTo("L1");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PAP,2023-03-18", "MAM,2024-03-18", "FOBT,2024-03-18"})
+    void shouldReportOverdue_whenLastScreeningIsTheDayBeforeCutoff(String type, String date) throws Exception {
+        Hashtable report = report(type, new ArrayList<>(List.of(history(date, "0"))), "normal");
+        PreventionReportDisplay row = (PreventionReportDisplay) ((List<?>) report.get("returnReport")).get(0);
+        assertThat(row.state).isEqualTo("Overdue");
+        assertThat(row.color).isEqualTo("red");
     }
 
     private Map<String, Object> history(String date, String refused) {
