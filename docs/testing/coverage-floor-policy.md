@@ -982,3 +982,54 @@ measured. Its floors come from an earlier, smaller diff, and all its misses
 here are release-branch code that the native lanes run. This measurement does
 not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/7881c674c88aa9f548c0c46885afb1b32c7b0d78940b10f2be0611bc32d1b3c7.json)
+
+The fixes for CodeRabbit review 6255419654 changed ten recorded sources again:
+- `94965ec401d`: Teleplan replies, results and the Send deadline.
+- `7e8554b1398`: the Ontario batch refusal form.
+- `84775c2fa8f`: the disease registry rebuild.
+- `cb17a8b9e0c`: Get Sequence #.
+- `36031a94b00`: the APCache saved-form lookup.
+- `4440eaf6511`: the log on's result check.
+
+They were measured at `f586b0d987` in a focused run, not the complete suite.
+The run used 92 test classes: those of the two earlier focused runs, and every
+test class that names one of the ten sources or the action that runs
+`DxAssociationRebuildService`. It ran 1,847 cases, with no failures or errors
+and 32 skips (the four MariaDB-only integration classes).
+
+The first run at `36031a94b00` left two kept floors out of reach:
+- `TeleplanService`'s log on still checked for a reply with a null result.
+  `TeleplanAPI` now answers such a reply as no reply, so that half of the
+  check could not be taken. `4440eaf6511` removes it.
+- No refusal test submitted with both lists at All, so the early return of
+  `BatchBillingViewModelAssembler`'s new filter check never ran.
+  `f586b0d987` adds that test.
+
+Against the fixed comparison base the ten sources have 481 changed executable
+lines, and the run executed 462 of them (96.05%). Every line and branch the
+review fixes wrote was executed. Of the 19 lines not executed, 17 were written
+by commits already on the release branch:
+- `DxresearchDAOImpl`'s MariaDB-only CDS export reads and
+  `findActiveCdmPatients`;
+- four `ManageTeleplan2Action` debug log lines for a failed Teleplan
+  connection;
+- the `CdmPatientRow` record in `DxresearchDAO`.
+
+The other two are the catch that `TeleplanAPI` must have for the compiler.
+
+Four branches were missed:
+- two in `findActiveCdmPatients`, which is release-branch code;
+- two in `ApCacheLookupParameterResolver`, for a saved form row with no form
+  id or no patient (#6922, earlier in this PR).
+
+The importer bound all ten sources to their new blobs. Every floor rose or
+held, and none is kept above this run:
+- `DxresearchDAO` rises from the seed's 0% to 50% lines, because the new
+  `AssociationEntry` record is executed. It is no longer a zero floor.
+- `DxresearchDAOImpl` rises to 58.62% lines, 53.18% instructions and 66.67%
+  branches.
+- `ApCacheLookupParameterResolver` rises to 98.67% instructions and 93.75%
+  branches.
+
+This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/ab52b1815a9efdbb9d2a0c30ee13805f24ed7124cc9ce7c53a826beeada16231.json)
