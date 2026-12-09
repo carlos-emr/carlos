@@ -1076,6 +1076,49 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should refuse a correct MFA code when the account at this address is locked out by user name")
+    void shouldRefuseCorrectMfaCode_whenAccountLockIsKeyedByUserName() throws Exception {
+        // login_lock=true keys the lockout by (user name, address), with the name case-folded. Password
+        // failures typed under another case of the name must lock the second-factor step too.
+        String originalLoginLock = CarlosProperties.getInstance().getProperty("login_lock");
+        CarlosProperties.getInstance().setProperty("login_lock", "true");
+        try {
+            request.setRemoteAddr(WAN_ADDRESS);
+            LoginCheckLogin passwordFailures = new LoginCheckLogin();
+            for (int failure = 0; failure < 3; failure++) {
+                passwordFailures.updateLoginList(WAN_ADDRESS, "CarlosDoc");
+            }
+            assertThat(LoginList.getLoginListInstance().get(WAN_ADDRESS))
+                    .as("in account mode nothing is kept under the bare address")
+                    .isNull();
+            Security security = forcedResetSecurity();
+            security.setForcePasswordReset(Boolean.FALSE);
+            stagePendingMfa(security);
+            when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+            try (MockedConstruction<TotpGenerator> totp = mockTotpReturning("123456")) {
+                Login2Action action = newAction(null, null, null);
+                submitMfaCode(action, "123456");
+
+                String result = action.execute();
+
+                assertThat(result).isEqualTo("error");
+                assertThat(request.getAttribute("errormsg")).isEqualTo(
+                        Login2Action.message(request, "login.errorAccountLocked"));
+                assertThat(totp.constructed()).as("the code is never checked while locked out").isEmpty();
+                assertPendingMfaCleared();
+                assertThat(request.getSession(false).getAttribute("user")).isNull();
+            }
+        } finally {
+            if (originalLoginLock == null) {
+                CarlosProperties.getInstance().remove("login_lock");
+            } else {
+                CarlosProperties.getInstance().setProperty("login_lock", originalLoginLock);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("should keep counting wrong MFA codes across a new password sign-in")
     void shouldKeepCountingWrongMfaCodes_whenPasswordSignInStartsNewChallenge() throws Exception {
         request.setRemoteAddr(WAN_ADDRESS);
