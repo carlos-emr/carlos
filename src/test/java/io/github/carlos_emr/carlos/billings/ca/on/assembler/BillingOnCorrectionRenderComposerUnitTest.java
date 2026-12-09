@@ -31,6 +31,9 @@ import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.dao.RaDetailDao;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
+import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,7 +45,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.math.BigDecimal;
+import java.text.NumberFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,7 +65,9 @@ import static org.mockito.Mockito.when;
  * no-bill branch of {@code compose(...)}, which drives clinic-location loading,
  * the privilege-gated edit flag, and the first-party paid-block default — the
  * branches with no dependency on {@link io.github.carlos_emr.CarlosProperties}
- * state beyond defaultable scalar lookups.
+ * state beyond defaultable scalar lookups, and the third-party payment block a
+ * multisite provider sees, whose paid and balance come from the invoice's
+ * payment ledger.
  *
  * @since 2026-04-29
  */
@@ -133,6 +142,43 @@ class BillingOnCorrectionRenderComposerUnitTest {
         verifyNoInteractions(billingONEAReportDao, billingONErrorCodeDao, raDetailDao);
         // Clinic-location dropdown is loaded regardless of bill state.
         verify(clinicLocationDao).findByClinicNo(1);
+    }
+
+    @Test
+    void shouldShowTheLedgersPaidAndBalance_whenAMultisiteProviderOpensAThirdPartyInvoiceWithOscar19Payments() {
+        when(clinicLocationDao.findByClinicNo(1)).thenReturn(List.<ClinicLocation>of());
+        BillingONCHeader1 invoice = new BillingONCHeader1();
+        invoice.setTotal(new BigDecimal("100.00"));
+        invoice.setPaid(new BigDecimal("70.00"));
+        invoice.setBillingDate(new java.util.Date());
+        Properties billTo = new Properties();
+        billTo.setProperty("billTo", "FAKE Insurer");
+        when(thirdPartyRecordService.get3rdPartBillProp("42")).thenReturn(billTo);
+        // OSCAR 19's correction page left its payment's totals at zero and its amount on a linked ext row.
+        BillingONPayment oscar19 = new BillingONPayment();
+        oscar19.setId(1);
+        oscar19.setBillingNo(42);
+        BillingONExt linked = new BillingONExt();
+        linked.setBillingNo(42);
+        linked.setPaymentId(1);
+        linked.setKeyVal(BillingONExtDao.KEY_PAYMENT);
+        linked.setValue("50.00");
+        oscar19.getBillingONExtItems().add(linked);
+        BillingONPayment carlos = new BillingONPayment();
+        carlos.setId(2);
+        carlos.setBillingNo(42);
+        carlos.setTotal_payment(new BigDecimal("20.00"));
+        when(billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(oscar19, carlos));
+
+        BillingOnCorrectionViewModel.Builder b = BillingOnCorrectionViewModel.builder();
+        composer.compose(b, request, loggedInInfo, invoice, " 42 ", /*multiSiteProvider*/ true, "PAT");
+        BillingOnCorrectionViewModel vm = b.build();
+
+        assertThat(vm.isThirdParty()).isTrue();
+        assertThat(vm.getPayer()).isEqualTo("FAKE Insurer");
+        NumberFormat currency = NumberFormat.getCurrencyInstance(Locale.US);
+        assertThat(vm.getPaymentBlock()).isEqualTo(new BillingOnCorrectionViewModel.PaymentBlock(false, true,
+                currency.format(new BigDecimal("70.00")), "", "", "", currency.format(new BigDecimal("30.00")), true));
     }
 
     @Test

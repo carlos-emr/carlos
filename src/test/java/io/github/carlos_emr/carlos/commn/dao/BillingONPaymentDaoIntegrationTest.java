@@ -287,6 +287,45 @@ public class BillingONPaymentDaoIntegrationTest extends CarlosTestBase {
                 .extracting(BillingONExt::getValue).containsExactly("25.00");
         assertThat(result.get(1).getBillingONExtItems()).isEmpty();
         assertThat(dao.find3rdPartyPaymentsByBillingNosWithExtItems(List.of())).isEmpty();
+        assertThat(dao.find3rdPartyPaymentsByBillingNosWithExtItems(null)).isEmpty();
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("createPayment should record each payment or refund with its type and adjust the invoice's paid total")
+    void shouldRecordTheTypeAndAmountAndAdjustPaid_whenCreatePaymentIsCalled() throws Exception {
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setHeaderId(0);
+        header.setDemographicNo(1);
+        header.setProviderNo("111111");
+        header.setStatus(BillingONCHeader1.OPEN);
+        header.setPaid(new java.math.BigDecimal("10.00"));
+        daoBONCH.persist(header);
+        hibernateTemplate.flush();
+
+        // No pay method chosen, a pay method given as a padded type id, and one that names no type.
+        dao.createPayment(header, java.util.Locale.CANADA, BillingONPayment.PAYMENT,
+                new java.math.BigDecimal("25.00"), null, "999998");
+        dao.createPayment(header, java.util.Locale.CANADA, BillingONPayment.REFUND,
+                new java.math.BigDecimal("5.00"), " 3 ", "999998");
+        dao.createPayment(header, java.util.Locale.CANADA, BillingONPayment.PAYMENT,
+                new java.math.BigDecimal("5.00"), "VISA", "999998");
+        daoBONCH.merge(header);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<BillingONPayment> rows = dao.find3rdPartyPaymentsByBillingNoWithExtItems(header.getId());
+        assertThat(rows).hasSize(3);
+        assertThat(rows.get(0).getPaymentTypeId()).isZero();
+        assertThat(rows.get(0).getTotal_payment()).isEqualByComparingTo("25.00");
+        assertThat(rows.get(0).getCreator()).isEqualTo("999998");
+        assertThat(rows.get(1).getPaymentTypeId()).isEqualTo(3);
+        assertThat(rows.get(1).getTotal_refund()).isEqualByComparingTo("5.00");
+        assertThat(rows.get(2).getPaymentTypeId()).isZero();
+        assertThat(rows.get(2).getTotal_payment()).isEqualByComparingTo("5.00");
+        // No billing_on_ext rows: the caller keeps the invoice's running-total rows.
+        assertThat(rows).allSatisfy(row -> assertThat(row.getBillingONExtItems()).isEmpty());
+        assertThat(daoBONCH.find(header.getId()).getPaid()).isEqualByComparingTo("35.00");
     }
 
     private int persistInvoice() {
