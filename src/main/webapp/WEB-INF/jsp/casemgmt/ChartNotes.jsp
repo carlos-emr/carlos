@@ -62,6 +62,7 @@
 <%@taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
 
 
@@ -490,16 +491,25 @@
                      English on a translated chart (reported by phc007). Both resolve from the
                      browser locale like the rest of the page now. The placeholder has to go
                      through a var + EL attribute because an attribute value cannot hold a tag.
-                     The input's size decides how much of that placeholder shows: at 16 the
-                     English text lost its trailing ellipsis, 24 shows it whole and leaves room
-                     for a longer translation. --%>
+
+                     The label image's alt is the input's accessible name, so it carries the
+                     legend ("Quick Open"), not the placeholder: the placeholder is a hint list
+                     ending in an ellipsis, and a screen reader would otherwise announce that
+                     list as the field's name.
+
+                     The input's size follows the placeholder's own length (two characters of
+                     slack, which shows the English hint whole at 24), so a translated hint is
+                     not cut off; it never drops below the original 16, so a short translation
+                     still leaves room to type a template name. --%>
                 <legend><fmt:message key="encounter.templateSearch.legend"/></legend>
 
+                <fmt:message key="encounter.templateSearch.legend" var="templateSearchLegend"/>
                 <fmt:message key="encounter.templateSearch.namePlaceholder" var="templateNamePlaceholder"/>
-                <label for="enTemplate"><img alt="${carlos:forHtmlAttribute(templateNamePlaceholder)}"
+                <label for="enTemplate"><img alt="${carlos:forHtmlAttribute(templateSearchLegend)}"
                      src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/edit-find.png"></label>
                 <input id="enTemplate" placeholder="${carlos:forHtmlAttribute(templateNamePlaceholder)}"
-                       size="24" type="text" value=""
+                       size="${fn:length(templateNamePlaceholder) gt 14 ? fn:length(templateNamePlaceholder) + 2 : 16}"
+                       type="text" value=""
                        onkeypress="return grabEnterGetTemplate(event)">
 
                 <div class="enTemplate_name_auto_complete" id="enTemplate_list" style="z-index: 1; display: none">
