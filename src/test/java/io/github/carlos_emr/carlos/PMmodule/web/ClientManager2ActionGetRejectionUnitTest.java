@@ -112,8 +112,26 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.close();
     }
 
+    /**
+     * The write methods, spelled out here rather than read from
+     * {@code ClientManager2Action.POST_ONLY_METHODS}: a method source runs before
+     * {@code @BeforeEach} mocks SpringUtils, and reading the action's static field there would
+     * initialize the class, whose static DAO fields then call the real SpringUtils with no bean
+     * factory and leave the class unusable for every later test in the JVM.
+     * {@link #shouldListEveryWriteHere_forTheActionsOwnSet()} keeps the two lists equal.
+     */
+    private static final List<String> WRITE_METHODS = List.of(
+            "admit", "discharge", "discharge_community", "override_restriction", "refer",
+            "remove_joint_admission", "save_joint_admission", "service_restrict", "terminate_early");
+
     static Stream<String> writeMethods() {
-        return ClientManager2Action.POST_ONLY_METHODS.stream().sorted();
+        return WRITE_METHODS.stream();
+    }
+
+    @Test
+    void shouldListEveryWriteHere_forTheActionsOwnSet() {
+        // SpringUtils is mocked by now, so the action's class may be initialized here.
+        assertThat(WRITE_METHODS).containsExactlyInAnyOrderElementsOf(ClientManager2Action.POST_ONLY_METHODS);
     }
 
     @ParameterizedTest(name = "method={0} on GET and HEAD")
