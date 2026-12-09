@@ -512,8 +512,10 @@
             // Background summaries (S4): a state label only, never summary text. A prepared summary opens on the
             // reviewed route's GET view, which keeps its unreviewed-draft warning first; never on the plain route.
             if (aiScheduledLabel != null) {
+                // The label's message key reaches fmt:message through EL, not raw scriptlet output.
+                pageContext.setAttribute("aiScheduledLabelKey", aiScheduledLabel.messageKey());
         %>
-        <span class="small text-body-secondary ms-1" id="aiScheduledLabel_<carlos:encode value='<%= docId %>' context="htmlAttribute"/>" role="status"><fmt:message key="<%= aiScheduledLabel.messageKey() %>"/><%
+        <span class="small text-body-secondary ms-1" id="aiScheduledLabel_<carlos:encode value='<%= docId %>' context="htmlAttribute"/>" role="status"><fmt:message key="${aiScheduledLabelKey}"/><%
             if (aiScheduledLabel.reviewLink()) {
         %> <a href="#" onClick="popup(760,960,'${pageContext.servletContext.contextPath}/documentManager/ReviewAiDocumentSummary?documentId=<carlos:encode value='<%= docId %>' context="uriComponent"/>','document summary review'); return false;"><fmt:message key="documentSummary.scheduled.openForReview"/></a><%
             }

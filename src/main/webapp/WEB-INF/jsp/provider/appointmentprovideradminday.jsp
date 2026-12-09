@@ -2488,7 +2488,10 @@
                                                             var aiMarker = demographic_no > 0 && strDate.equals(aiMarkerDate)
                                                                     ? aiMarkers.get(demographic_no) : null;
                                                             if (aiMarker != null) {
-                                                        %>|<span class="ai-scheduled-marker small" title="<fmt:message key="documentSummary.scheduled.scheduleMarkerTitle"/>"><fmt:message key="documentSummary.scheduled.scheduleMarker"><fmt:param value="<%= aiMarker.prepared() %>"/><fmt:param value="<%= aiMarker.waiting() %>"/></fmt:message></span>
+                                                                // The two counts reach the message through EL, not raw scriptlet output.
+                                                                pageContext.setAttribute("aiMarkerPrepared", aiMarker.prepared());
+                                                                pageContext.setAttribute("aiMarkerWaiting", aiMarker.waiting());
+                                                        %>|<span class="ai-scheduled-marker small" title="<fmt:message key="documentSummary.scheduled.scheduleMarkerTitle"/>"><fmt:message key="documentSummary.scheduled.scheduleMarker"><fmt:param value="${aiMarkerPrepared}"/><fmt:param value="${aiMarkerWaiting}"/></fmt:message></span>
                                                         <%  } %>
 
                                                         <% }
