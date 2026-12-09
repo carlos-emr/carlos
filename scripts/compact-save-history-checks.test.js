@@ -117,13 +117,14 @@ for (const [label, textarea, parent, expected, saving] of [
   ['new counter', 'caseNote_note01', 'n01', '0', false],
   ['legacy new decimal', 'caseNote_note0.1', 'n0.1', '0', false],
 ]) test(`actual chart teardown retires the canonical current lock for ${label}`, () => {
-  const stop = {}; let sent; const releases = [];
+  const stop = {}; let sent; const releases = []; const answered = []; const timers = []; const cleared = [];
   const context = vm.createContext({
     $: () => ({ parentNode: { id: parent } }), document: { getElementById: () => ({ querySelectorAll: () => [] }) },
     providerNo: '800001', demographicNo: '101', chartActionUrl: route => `/carlos${route}?chartContext=owned-program-A`,
     CarlosAjax: { request(url, options) { sent = { url, options }; throw stop; } },
     // The release is recorded as on its way until answered, so an Edit of the note waits for it (editNote).
-    noteLockReleaseSent: id => { releases.push(id); return () => {}; }, setTimeout: () => 1, clearTimeout: () => {},
+    noteLockReleaseSent: id => { releases.push(id); return () => answered.push(id); },
+    setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: id => cleared.push(id),
   });
   vm.runInContext(retireSource, context);
   assert.throws(() => context.finishChangeToView(textarea, saving, 'text'), error => error === stop);
@@ -135,7 +136,11 @@ for (const [label, textarea, parent, expected, saving] of [
   assert.equal(body.get('demographicNo'), '101');
   assert.equal(body.get('method'), 'releaseNoteLock');
   assert.deepEqual(releases, [expected], 'the release is recorded as on its way, under the note it releases');
-  assert.equal(typeof sent.options.onComplete, 'function', 'the release\'s answer is waited for');
+  assert.deepEqual(timers.map(timer => timer.ms), [10000], 'an Edit waits for the answer for ten seconds at most');
+  assert.deepEqual(answered, [], 'the release is on its way until its answer comes');
+  sent.options.onComplete({ status: 200 });
+  assert.deepEqual(answered, [expected], 'its answer lets a waiting Edit of the note go on');
+  assert.deepEqual(cleared, [1], 'and cancels the ten-second wait');
 });
 test('an unacknowledged compact save never tears down or releases its recoverable editor', () => {
   const editor = { value: 'unsaved text', parentNode: { id: 'n52' } }; let finished = 0;

@@ -45,9 +45,10 @@ const UNSAVED = 'unsaved changes will be lost - save?';
 // The server answers the lock requests at once unless `deferAjax` is set; `moveFails` refuses every move.
 // `probeFails` and `fetchFails` list the lock checks and note reads (counted from 1) that get no answer.
 // A lock release is answered at once unless `deferRelease` is set: as the page sends it, it does not wait.
+// `whileReading(n, nId)` runs while the n-th note read is on its way, before its text is returned.
 function page({ open = true, typed = 'typed text for the visit', answers = {}, saveSucceeds = true,
   saveRefused = false, locks = {}, moveFails = false, deferAjax = false, probeFails = [], fetchFails = [],
-  deferRelease = false } = {}) {
+  deferRelease = false, whileReading = () => {} } = {}) {
   const prompts = [];
   const alerts = [];
   const posts = [];
@@ -111,6 +112,7 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
         alerts.push('note could not be read');
         return;
       }
+      whileReading(fetches.length, nId);
       openEditor(`stored text of note ${nId}`);
     },
     NoteisLocked: (nId) => {
@@ -419,9 +421,10 @@ test('the editor waits for the move: nothing opens before the server has answere
   const p = page({ open: false, locks: { 42: 'this window' }, deferAjax: true });
 
   p.clickEdit();
-  assert.deepEqual(p.opened, [], 'nothing opens on an unconfirmed move');
+  assert.deepEqual(p.opened, [], 'nothing opens on an unanswered move');
   p.answerNext();
-  assert.deepEqual(p.opened, [], 'nor before the move is confirmed');
+  assert.deepEqual(p.fetches, ['42', '42'], 'the note is read again once the move is answered');
+  assert.deepEqual(p.opened, [], 'nor before the lock is confirmed, after that read');
   p.answerNext();
 
   assert.deepEqual(p.opened, ['42']);
@@ -433,8 +436,7 @@ test('going on to another note while the move is answered gives the moved lock b
 
   p.clickEdit();
   p.requestElsewhere('43'); // the user clicks another note meanwhile
-  p.answerNext();
-  p.answerNext();
+  p.answerNext(); // the move: stale
 
   assert.deepEqual(p.opened, []);
   assert.equal(p.locks['42'], undefined, 'the lock moved here for note 42 is released');
@@ -446,8 +448,7 @@ test('going on to New Note while the move is answered gives the moved lock back'
 
   p.clickEdit();
   p.requestElsewhere(null);
-  p.answerNext();
-  p.answerNext();
+  p.answerNext(); // the move: stale
 
   assert.deepEqual(p.opened, []);
   assert.deepEqual(p.released, ['42']);
@@ -459,11 +460,10 @@ test('a second click on the same note while the move is answered keeps the lock 
   p.clickEdit();
   p.clickEdit(); // asked again, since the first move is not answered yet
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW, ANOTHER_WINDOW]);
-  p.answerNext(); // the first click's move
-  p.answerNext(); // the second click's move
-  p.answerNext(); // the first click's check: this window's, but stale
+  p.answerNext(); // the first click's move: stale
   assert.deepEqual(p.released, [], 'the stale answer does not release the lock the second click is using');
-  p.answerNext(); // the second click's check
+  p.answerNext(); // the second click's move
+  p.answerNext(); // the second click's check, after its read
 
   assert.deepEqual(p.opened, ['42']);
   assert.equal(p.locks['42'], 'this window');
@@ -506,8 +506,7 @@ test('a second click on the same note that is cancelled lets the first click\'s 
   p.clickEdit(); // asked again, and cancelled: this click opens nothing
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW, ANOTHER_WINDOW]);
   assert.equal(p.context.noteEditTarget, null, 'the cancelled click is no longer a request for note 42');
-  p.answerNext(); // the first click's move
-  p.answerNext(); // its check: this window's lock, but the answer is stale
+  p.answerNext(); // the first click's move: the answer is stale
 
   assert.deepEqual(p.opened, [], 'no editor opens on a stale answer');
   assert.deepEqual(p.released, ['42'], 'no editor uses the moved lock, so it is given back');
@@ -532,8 +531,7 @@ test('a stale answer does not give back the lock of a note whose editor is open 
   p.fields.caseNote_note42 = { value: 'stored text of note 42', parentNode: { id: 'n42' }, focus() {} };
   p.context.caseNote = 'caseNote_note42';
   p.requestElsewhere('43');
-  p.answerNext();
-  p.answerNext();
+  p.answerNext(); // the move: stale
 
   assert.deepEqual(p.opened, []);
   assert.deepEqual(p.released, [], 'the open editor keeps its lock');
@@ -548,8 +546,7 @@ test('a lock a stale answer kept for a newer click on the same note is given bac
   p.fields.caseNote_note7 = { value: 'typed text for the visit', parentNode: { id: 'n7' }, focus() {} };
   p.clickEdit();
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW, ANOTHER_WINDOW, UNSAVED]);
-  p.answerNext(); // the first click's move
-  p.answerNext(); // its check: this window's, stale, and kept for the second click
+  p.answerNext(); // the first click's move: stale, and kept for the second click
   assert.deepEqual(p.released, [], 'the second click may still use the lock');
   p.finishSave(); // the open note's save fails: the second click opens nothing
 
@@ -570,8 +567,7 @@ test('a cancelled switch away from a note open here keeps that note\'s lock agai
   p.fields.n43 = { id: 'n43' };
   p.context.editNote({ target: { id: 'edit43' } }); // Edit on note 43, then the unsaved-changes question is cancelled
   assert.deepEqual(p.released, ['43'], 'the lock the cancelled click took is given back');
-  p.answerNext(); // the first click's move
-  p.answerNext(); // its check: stale
+  p.answerNext(); // the first click's move: stale
 
   assert.deepEqual(p.opened, []);
   assert.deepEqual(p.released, ['43'], 'note 42 stays locked for its open editor');
@@ -607,8 +603,7 @@ test('a lock kept for a newer click is given back when a request for another not
   // Meanwhile note 7 is open here with unsaved text, and the second click on note 42 saves it first.
   p.fields.caseNote_note7 = { value: 'typed text for the visit', parentNode: { id: 'n7' }, focus() {} };
   p.clickEdit();
-  p.answerNext(); // the first click's move
-  p.answerNext(); // its check: stale, and kept for the second click
+  p.answerNext(); // the first click's move: stale, and kept for the second click
   assert.equal(p.context.noteLockKeptForRequest, '42');
   assert.deepEqual(p.released, []);
 
@@ -625,8 +620,7 @@ test('a request for the same note keeps a lock kept for the click it replaces', 
   p.clickEdit();
   p.fields.caseNote_note7 = { value: 'typed text for the visit', parentNode: { id: 'n7' }, focus() {} };
   p.clickEdit();
-  p.answerNext();
-  p.answerNext();
+  p.answerNext(); // the first click's move: stale, and kept for the second click
   p.requestElsewhere('42'); // another request for note 42 will use the lock
 
   assert.deepEqual(p.released, []);
@@ -639,8 +633,7 @@ test('a request for another note leaves a kept lock alone while this window\'s e
   p.clickEdit();
   p.fields.caseNote_note7 = { value: 'typed text for the visit', parentNode: { id: 'n7' }, focus() {} };
   p.clickEdit();
-  p.answerNext();
-  p.answerNext(); // kept for the second click
+  p.answerNext(); // the first click's move: stale, and kept for the second click
   // However it came to be, the editor here is open on note 42 when a request for note 43 starts.
   p.fields.caseNote_note42 = { value: 'stored text of note 42', parentNode: { id: 'n42' }, focus() {} };
   p.context.caseNote = 'caseNote_note42';
@@ -749,4 +742,261 @@ test('an Edit of a note whose lock release was answered goes on at once', () => 
   p.finishSave();
   assert.deepEqual(p.opened, ['42']);
   assert.equal(p.locks['42'], 'this window');
+});
+
+test('the lock this click took is confirmed after the note is read again, and the editor opens only then', () => {
+  // Confirmed before the read, the lock could be moved to another window of this login while the note is read
+  // ("continue in this window" there), and the editor would open on a lock it no longer holds.
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  assert.deepEqual(p.fetches, ['42', '42'], 'the note is read again first');
+  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42'], 'then the lock is confirmed');
+  assert.deepEqual(p.opened, [], 'nothing opens before the server has answered');
+  p.answerNext();
+
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.locks['42'], 'this window');
+});
+
+test('a lock another window of this login takes while the note is read again is asked about, not opened on', () => {
+  let p;
+  p = page({ whileReading: (read, nId) => { if (read === 2) p.elsewhere.add(nId); } });
+
+  p.clickEdit();
+  p.finishSave();
+
+  assert.deepEqual(p.prompts, [UNSAVED, ANOTHER_WINDOW], 'the other window\'s lock is the "continue?" question');
+  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42',
+    'method=updateNoteLock&demographicNo=123&noteId=42', 'method=renewNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(p.opened, ['42'], 'the editor opens once, after the move here is confirmed');
+  assert.equal(p.locks['42'], 'this window');
+  assert.equal(p.elsewhere.has('42'), false);
+  assert.equal(p.context.noteLockKeptForRequest, null);
+});
+
+test('a lock moved here that the other window takes back while the note is read opens nothing and says so', () => {
+  let p;
+  p = page({ open: false, locks: { 42: 'this window' }, whileReading: (read, nId) => { if (read === 2) p.elsewhere.add(nId); } });
+
+  p.clickEdit();
+
+  assert.deepEqual(p.prompts, [ANOTHER_WINDOW], 'the move is not offered a second time');
+  assert.deepEqual(p.alerts, ['This note is being edited in another window.  Try again later']);
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, [], 'the other window keeps its lock');
+  assert.equal(p.context.noteEditTarget, null, 'the click is over');
+});
+
+test('a request for another note while the lock is confirmed after the read opens nothing and gives the lock back', () => {
+  const p = page({ deferAjax: true });
+
+  p.clickEdit();
+  p.finishSave();
+  p.requestElsewhere('43');
+  assert.deepEqual(p.released, ['42'], 'no request is left to use the lock the click took');
+  p.answerNext(); // the check: stale
+
+  assert.deepEqual(p.opened, []);
+  assert.deepEqual(p.released, ['42']);
+});
+
+test('an Edit waiting for a release does not go on once something newer is started in the chart', () => {
+  // Edit on note 42 waits for the release of its lock; meanwhile the user starts New Note. Going on when the release
+  // is answered would close the newer editor.
+  const answers = { [UNSAVED]: false };
+  const p = page({ answers, deferRelease: true });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit(); // the open note is kept, and the lock the click took is given back
+  answers[UNSAVED] = true;
+  p.clickEdit(); // waits for that release
+  p.requestElsewhere(null); // New Note
+  p.answerRelease();
+
+  assert.deepEqual(p.lockChecks, ['42'], 'the waiting Edit does not go on');
+  assert.deepEqual(p.prompts, [UNSAVED], 'nothing more is asked');
+  assert.deepEqual(p.opened, []);
+  assert.ok(p.fields.caseNote_note7, 'the open note is not closed');
+});
+
+test('of two Edits of a note waiting for its release, only the latest goes on', () => {
+  const answers = { [UNSAVED]: false };
+  const p = page({ answers, deferRelease: true });
+  p.locks['7'] = 'this window';
+
+  p.clickEdit();
+  answers[UNSAVED] = true;
+  p.clickEdit();
+  p.clickEdit();
+  p.answerRelease();
+  assert.deepEqual(p.lockChecks, ['42', '42'], 'the lock is asked about once more, for the latest click');
+  assert.deepEqual(p.prompts, [UNSAVED, UNSAVED]);
+  p.finishSave();
+
+  assert.deepEqual(p.opened, ['42']);
+  assert.equal(p.locks['42'], 'this window');
+});
+
+// removeLock as the page has it. An Edit of the note waits for the release's answer for ten seconds at most; a
+// release answered later may have reached the server after that Edit took the lock and opened its editor, and
+// taken the lock from it. The page then takes the lock again, so the editor's save, which goes ahead only on a
+// lock this session holds, is accepted. `server` maps a note id to 'this window' or 'other'.
+function releasing({ server = {}, editorOn = null, deferAjax = false } = {}) {
+  const timers = [];
+  const releases = [];
+  const posts = [];
+  const pendingAjax = [];
+  const fields = { caseNote_note7: { parentNode: { id: 'n7' } } };
+  const answerAjax = (request) => {
+    const nId = /noteId=(\d+)/.exec(request.data)[1];
+    if (/method=renewNoteLock/.test(request.data)) {
+      request.complete({ status: server[nId] === 'this window' ? 204 : 200 });
+    } else if (/method=isNoteEdited/.test(request.data)) {
+      if (server[nId] === 'other') {
+        request.success({ isNoteEdited: 'other' });
+      } else {
+        server[nId] = 'this window';
+        request.success({ isNoteEdited: 'unlocked' });
+      }
+    }
+  };
+  const context = {
+    caseNote: 'caseNote_note7', noteEditRequest: 0, providerNo: '999998', demographicNo: '123',
+    $: (id) => fields[id],
+    chartActionUrl: (p) => p,
+    setTimeout: (fn, ms) => timers.push({ fn, ms, cleared: false }),
+    clearTimeout: (id) => { timers[id - 1].cleared = true; },
+    CarlosAjax: { request: (url, options) => releases.push(options) },
+    jQuery: {
+      ajax: (request) => {
+        posts.push(request.data.replace(/&providerNo=\d+/, ''));
+        if (deferAjax) pendingAjax.push(request);
+        else answerAjax(request);
+      },
+    },
+  };
+  vm.createContext(context);
+  vm.runInContext(slice('    var noteLockKeptForRequest', '    var ctx;'), context);
+  vm.runInContext(slice('    function removeLock(', '    var noteIssuesChanged'), context);
+  const openEditorOn = (nId) => {
+    fields[`caseNote_note${nId}`] = { parentNode: { id: `n${nId}` } };
+    context.caseNote = `caseNote_note${nId}`;
+  };
+  if (editorOn) openEditorOn(editorOn);
+  // The server answers the release: it removes only this session's lock.
+  const answerRelease = (nId) => {
+    const release = releases.shift();
+    if (server[nId] === 'this window') delete server[nId];
+    release.onComplete({ status: 200 });
+  };
+  const giveUp = () => timers.forEach((timer) => { if (!timer.cleared && timer.ms === 10000) timer.fn(); });
+  return { context, server, timers, releases, posts, openEditorOn, answerRelease, giveUp,
+    answerNext: () => answerAjax(pendingAjax.shift()),
+    closeEditor: () => { context.caseNote = 'caseNote_note7'; } };
+}
+
+test('a release answered after an Edit stopped waiting gives the lock back to the editor that Edit opened', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  let resumed = 0;
+
+  r.context.removeLock('n42');
+  assert.equal(r.context.whenNoteLockReleased('42', () => { resumed += 1; }), true, 'an Edit of note 42 waits');
+  r.giveUp(); // ten seconds without an answer
+  assert.equal(resumed, 1, 'the Edit goes on');
+  // The server had not had the release yet, so the Edit found the lock as this window's and opened its editor.
+  r.openEditorOn('42');
+  r.answerRelease('42'); // the release arrives now and removes the lock
+
+  assert.equal(resumed, 1, 'the late answer does not run the Edit again');
+  assert.deepEqual(r.posts, ['method=renewNoteLock&demographicNo=123&noteId=42',
+    'method=isNoteEdited&demographicNo=123&noteId=42']);
+  assert.equal(r.server['42'], 'this window', 'the editor holds the lock again, so its save is accepted');
+  assert.equal(r.releases.length, 0, 'nothing is released');
+});
+
+test('a release answered within ten seconds lets the Edit go on and asks the server nothing more', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+  let resumed = 0;
+
+  r.context.removeLock('n42');
+  r.context.whenNoteLockReleased('42', () => { resumed += 1; });
+  r.answerRelease('42');
+  r.openEditorOn('42');
+  r.giveUp();
+
+  assert.equal(resumed, 1);
+  assert.equal(r.timers[0].ms, 10000);
+  assert.equal(r.timers[0].cleared, true, 'the ten-second wait is cancelled once the release is answered');
+  assert.deepEqual(r.posts, []);
+});
+
+test('a late release asks nothing when no editor here is open on its note', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.answerRelease('42');
+
+  assert.deepEqual(r.posts, []);
+  assert.equal(r.server['42'], undefined);
+});
+
+test('a late release that reached the server before the Edit took the lock leaves the editor\'s lock alone', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  const release = r.releases.shift();
+  delete r.server['42']; // the release reached the server first
+  r.server['42'] = 'this window'; // then the Edit took the lock
+  r.openEditorOn('42');
+  release.onComplete({ status: 200 });
+
+  assert.deepEqual(r.posts, ['method=renewNoteLock&demographicNo=123&noteId=42'], 'the lock is confirmed, not taken');
+  assert.equal(r.server['42'], 'this window');
+});
+
+test('a late release after which another user took the lock leaves it with them, and the save will say so', () => {
+  const r = releasing({ server: { 42: 'this window' } });
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  const release = r.releases.shift();
+  r.server['42'] = 'other'; // removed by the release, then handed to another user
+  release.onComplete({ status: 200 });
+
+  assert.deepEqual(r.posts, ['method=renewNoteLock&demographicNo=123&noteId=42',
+    'method=isNoteEdited&demographicNo=123&noteId=42']);
+  assert.equal(r.server['42'], 'other', 'another user\'s lock is never taken');
+  assert.equal(r.releases.length, 0);
+});
+
+test('a lock taken again for an editor that closed while the server was asked is given back', () => {
+  const r = releasing({ server: { 42: 'this window' }, deferAjax: true });
+
+  r.context.removeLock('n42');
+  r.giveUp();
+  r.openEditorOn('42');
+  r.answerRelease('42');
+  r.answerNext(); // the check: not held
+  r.closeEditor();
+  r.answerNext(); // the lock is taken again, for an editor no longer open
+
+  assert.equal(r.releases.length, 1, 'the lock is given back');
+  r.answerRelease('42');
+  assert.equal(r.server['42'], undefined);
+});
+
+test('a late release of a new note\'s lock asks nothing', () => {
+  const r = releasing({ server: { 0: 'this window' } });
+
+  r.context.removeLock('n01');
+  r.giveUp();
+  r.openEditorOn('01');
+  r.answerRelease('0');
+
+  assert.deepEqual(r.posts, []);
 });

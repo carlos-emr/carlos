@@ -2052,7 +2052,11 @@ function updateCPPNote() {
 
         // An Edit of this note waits for the answer (editNote); one that never comes holds it up for ten seconds.
         var answered = noteLockReleaseSent(String(nId));
-        var givenUp = setTimeout(answered, 10000);
+        var waitedFor = true;
+        var givenUp = setTimeout(function () {
+            waitedFor = false;
+            answered();
+        }, 10000);
         CarlosAjax.request(
             url,
             {
@@ -2061,17 +2065,46 @@ function updateCPPNote() {
                 onComplete: function () {
                     clearTimeout(givenUp);
                     answered();
+                    if (!waitedFor) retakeNoteLockAfterLateRelease(String(nId));
                 }
             }
         );
     }
 
+    /**
+     * Called when a release of note {@code nId}'s lock is answered after an Edit of the note stopped waiting for it
+     * (removeLock). That Edit may have taken the lock and opened its editor before the release reached the server,
+     * and the release then took the lock from it. When an editor here is open on the note and the server no longer
+     * has the lock as this window's, the lock is taken again if it is free. If someone else has it by then, the
+     * editor's next save or draft save says the lock was lost, as for any lock lost while editing.
+     */
+    function retakeNoteLockAfterLateRelease(nId) {
+        if (nId.charAt(0) === "0" || !editorOpenOn("n" + nId)) return;
+        confirmNoteLockHeld(nId, function (held) {
+            if (held || !editorOpenOn("n" + nId)) return;
+            jQuery.ajax({
+                type: "POST",
+                url: chartActionUrl("/CaseManagementEntry"),
+                data: "method=isNoteEdited&providerNo=" + providerNo + "&demographicNo=" + demographicNo
+                    + "&noteId=" + nId,
+                dataType: "json",
+                success: function (answer) {
+                    // Taken for an editor that has closed while the server was asked: given back.
+                    if (answer && answer.isNoteEdited === "unlocked" && !editorOpenOn("n" + nId)) {
+                        removeLock("n" + nId);
+                    }
+                }
+            });
+        });
+    }
+
 
     /**
      * Moves this provider's lock on note {@code nId}, held by another of their windows, to this window. When
-     * {@code done} is given it is called with whether this window holds the lock afterwards: a move can find the
-     * lock released, or handed to someone else once it went idle, and its answer does not always say so, so
-     * the server is asked again (confirmNoteLockHeld).
+     * {@code done} is given it is called with whether the server accepted the move. Accepted does not mean held: a
+     * move can find the lock released, or handed to someone else once it went idle, and its answer does not always
+     * say so. An editor opens only once the note has been read and the lock confirmed (editNote,
+     * confirmNoteLockHeld).
      */
     function moveNoteLockHere(nId, done) {
         jQuery.ajax({
@@ -2079,7 +2112,7 @@ function updateCPPNote() {
             url: chartActionUrl("/CaseManagementEntry"),
             data: "method=updateNoteLock&demographicNo=" + demographicNo + "&noteId=" + nId,
             success: function () {
-                if (done) confirmNoteLockHeld(nId, done);
+                if (done) done(true);
             },
             error: function () {
                 if (done) done(false);
@@ -2710,10 +2743,11 @@ function updateCPPNote() {
      * @param {string} [lockHeld] the note whose lock this same click already took or moved to this window. Set on
      *        the pass that runs again after the note that was open has been saved (#6916): asking the server again
      *        would find this window's own lock and show "You have started to edit this note in another window".
+     *        That pass reads the note again and confirms the lock once the read is over (confirmNoteLockHeld).
      */
-    // lockHeld: the note whose lock the server has just confirmed is this window's, so it is not asked about
-    // again. afterFailedMove: an earlier pass asked to move this provider's lock here from another window and
-    // the server did not confirm it, so another window's lock is not asked about a second time.
+    // lockHeld: the note whose lock this click took or moved here, so it is not asked about again; it is confirmed
+    // after the note's second read. afterFailedMove: an earlier pass asked to move this provider's lock here from
+    // another window, so another window's lock is not asked about a second time.
     function editNote(e, storedText, lockHeld, afterFailedMove) {
         Event.stop(e);
         if (deferNoteSaveUntilIssues(function () { editNote(e, undefined, lockHeld, afterFailedMove); })) return false;
@@ -2721,12 +2755,32 @@ function updateCPPNote() {
         var el = Event.element(e);
         var nId = /\d+/.exec(el.id)[0];
         if (nId.charAt(0) !== "0" && typeof storedText !== "string") {
-            // A lock the server has just confirmed is this window's is kept for the read that follows, so it is
-            // given back if that read fails or is abandoned and no editor here is open on the note
-            // (endEditRequest, startEditRequest), rather than left to block other users until it goes idle.
+            // A lock this click took or moved here is kept for the read that follows, so it is given back if that
+            // read fails or is abandoned and no editor here is open on the note (endEditRequest, startEditRequest),
+            // rather than left to block other users until it goes idle.
             if (lockHeld === nId) noteLockKeptForRequest = nId;
             // Keep the current editor and its autosave intact until this note has been read.
-            fetchNote(nId, el, function (text) { editNote(e, text, lockHeld, afterFailedMove); });
+            fetchNote(nId, el, function (text) {
+                if (lockHeld !== nId) {
+                    editNote(e, text, lockHeld, afterFailedMove);
+                    return;
+                }
+                // The lock was confirmed before this read. Another window of this login can move it away while the
+                // note is read ("continue in this window" there), so it is confirmed again now, just before the
+                // editor opens. A newer request deals with the lock kept for this one (startEditRequest).
+                var readRequest = noteEditRequest;
+                confirmNoteLockHeld(nId, function (held) {
+                    if (readRequest !== noteEditRequest) return;
+                    if (held) {
+                        editNote(e, text, nId, afterFailedMove);
+                        return;
+                    }
+                    // No longer this window's lock: nothing is kept for this request, and the note, read as a
+                    // first click reads it, is asked about as a first click asks.
+                    if (noteLockKeptForRequest === nId) noteLockKeptForRequest = null;
+                    editNote(e, text, undefined, afterFailedMove);
+                });
+            });
             return false;
         }
         var clickRequest = startEditRequest(nId);
@@ -2749,8 +2803,12 @@ function updateCPPNote() {
             // reached the server yet. Asked now, the server could still have the lock as this window's, and the
             // release arriving afterwards would take it from the editor this click opens. This click starts again
             // once that release is answered.
+            // Anything started in the chart meanwhile (an Edit of another note, New Note) replaces this click, which
+            // then does not go on: going on would close the editor that newer request opened.
             if (nId.charAt(0) !== "0"
-                    && whenNoteLockReleased(nId, function () { editNote(e, storedText, lockHeld, afterFailedMove); })) {
+                    && whenNoteLockReleased(nId, function () {
+                        if (clickRequest === noteEditRequest) editNote(e, storedText, lockHeld, afterFailedMove);
+                    })) {
                 endEditRequest(clickRequest);
                 return false;
             }
@@ -2793,36 +2851,43 @@ function updateCPPNote() {
             Event.stop(e);
         }
 
-        // Opens the editor once the server has confirmed that this window holds the note's lock: after moving
-        // it here from another window, or, when the open note had to be saved or closed first, after checking
-        // that the lock this click took is still this window's. A lock that is not, or a move that failed, is
-        // asked about again as a first click would ask: a free lock is taken, another user's is refused and
-        // another window's is the "continue in this window" question. A lock this window still holds is never
-        // asked about again. New-note editors (zero-prefixed IDs) each hold their provider's own new-note lock
-        // and go straight on, as before.
+        // Runs once the open note has been saved or closed. The note is read again and the editor opens only once
+        // the server has confirmed, after that read, that this window holds the note's lock: the lock moved here
+        // from another window, or the lock this click took, which can be lost while the open note is saved. A
+        // lock that is not, or a move that failed, is asked about again as a first click would ask: a free lock is
+        // taken, another user's is refused and another window's is the "continue in this window" question, which
+        // is not offered after a move. A lock this window still holds is never asked about again. New-note editors
+        // (zero-prefixed IDs) each hold their provider's own new-note lock and go straight on, as before.
         var openWhenLockHeld = function () {
             if (nId.charAt(0) === "0") {
                 if (moveLockHere) moveNoteLockHere(nId);
                 editNote(e, undefined, nId);
                 return;
             }
-            // A click on another note, or a new note, while the server is asked makes this answer stale; a
-            // lock moved or kept here for this note is then given back. A newer click on this same note makes it
+            // The lock this click took is kept for the note's second read, and confirmed once that read is over,
+            // just before the editor opens (editNote): it can go idle and be handed to someone else while the open
+            // note is saved, or be moved to another window of this login while the note is read.
+            if (!moveLockHere) {
+                editNote(e, undefined, nId, afterFailedMove);
+                return;
+            }
+            // A click on another note, or a new note, while the move is answered makes this answer stale; a
+            // lock moved here for this note is then given back (releasing a lock the move did not bring here
+            // changes nothing: a release removes only this session's lock). A newer click on this same note makes it
             // stale too, but keeps the lock, which that click is using; if that click then opens nothing it gives
             // the lock back (endEditRequest). An editor already open on this note keeps its lock either way.
             var ticket = noteEditRequest;
-            var openIfHeld = function (held) {
+            moveNoteLockHere(nId, function (moved) {
                 if (ticket !== noteEditRequest) {
-                    if (!held || editorOpenOn(txt)) return;
+                    if (!moved || editorOpenOn(txt)) return;
                     if (noteEditTarget === nId) noteLockKeptForRequest = nId;
                     else removeLock(txt);
                     return;
                 }
-                if (held) editNote(e, undefined, nId);
-                else editNote(e, undefined, undefined, moveLockHere || afterFailedMove === true);
-            };
-            if (moveLockHere) moveNoteLockHere(nId, openIfHeld);
-            else confirmNoteLockHeld(nId, openIfHeld);
+                // A move is not offered a second time, also when the lock moved here is gone after the read.
+                if (moved) editNote(e, undefined, nId, true);
+                else editNote(e, undefined, undefined, true);
+            });
         };
 
         // if we have an edit textarea already open, close it. When it has unsaved text it is saved first and

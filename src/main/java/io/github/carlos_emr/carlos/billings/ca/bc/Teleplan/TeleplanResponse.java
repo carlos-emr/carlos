@@ -158,11 +158,12 @@ public class TeleplanResponse {
     }
 
     public boolean isFailure() {
-        return result.equals("FAILURE");
+        return "FAILURE".equals(result);
     }
 
+    /** Whether Teleplan's result was SUCCESS; false for a reply that carried no result. */
     public boolean isSuccess() {
-        return result.equals("SUCCESS");
+        return "SUCCESS".equals(result);
     }
 
     public String getFilename() {

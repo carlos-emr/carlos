@@ -14,7 +14,8 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ type a note ▸ Save ▸ New Note ▸ type ▸
  * Edit on the saved note ▸ OK ▸ type ▸ Edit on the other note ▸ OK; then New Note ▸ type ▸ Edit ▸
- * Cancel; then Edit on a note open in another window ▸ OK ▸ OK.
+ * Cancel; then Edit on a note open in another window ▸ OK ▸ OK; then Edit ▸ Cancel ▸ Edit ▸ OK
+ * with the release of the first Edit's lock delayed.
  *
  * Asserted, on an owned FAKE patient:
  *   1. With unsaved text in a NEW note, Edit on a saved note asks exactly one question (save the
@@ -36,6 +37,12 @@
  *      this window still holds the clicked note's lock (renewNoteLock, answered 200: no), and
  *      tells the user "This note is being edited by another user" instead of opening an editor
  *      that could not save. The other provider keeps the lock and this provider holds none.
+ *   6. A release of a note's lock (Cancel on a switch) held on its way to the server for longer
+ *      than the ten seconds an Edit of that note waits for it: the Edit goes on after the wait and,
+ *      the server still having the lock as this login's, asks the "another window" question, then
+ *      the save question; it saves the open note and opens the note on that lock.
+ *      When the release then arrives and removes that lock, the page takes it again
+ *      (isNoteEdited), the lock is this provider's alone, and the editor's save is accepted.
  *
  * Fixtures: the owned synthetic patient from lib/workflow-session.js, and one planted note lock
  * standing for the provider's other window (removed with the patient's locks). Its notes and their
@@ -45,7 +52,8 @@
  * Expected: PASS. Without the fix step 1 fails: a second "another window" dialog appears and the
  * page throws a TypeError. Without the later fix step 4 fails: the open note's save answers 409.
  * Without the lease check step 5 fails: the clicked note opens for editing under another
- * provider's lock.
+ * provider's lock. Without the lock taken again after a late release, step 6 fails: no lock
+ * remains and the save is refused (409).
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
@@ -331,6 +339,97 @@ async function workflow(s) {
     h.assert(await editor.count() === 0, `Expected no open note editor, found ${await editor.count()}`);
     h.assert(locks() === `${latestB}:${otherProvider}`,
       `The other provider should hold note B's lock and this provider none; locks: ${locks()}`);
+  });
+
+  await s.step('A release answered after an Edit stopped waiting for it: the editor that Edit opened gets its lock back and saves', async () => {
+    const latestA = latestHolding(addedA);
+    const latestB = latestHolding(textC);
+    const textE = `${tag} switch note A third addendum: FAKE text kept on Cancel.`;
+    const textF = `${tag} switch note B addendum: FAKE saved after a late release.`;
+    // The other provider is done with note B.
+    sql.execute(`DELETE FROM casemgmt_note_lock WHERE demographic_no=${patient} AND provider_no<>${q(provider)}`);
+    const opening = await editWithAnswer(latestA, true, async () => {
+      await waitVisible(chart.locator(`#n${latestA} textarea[name="caseNote_note"]`), 'note A editor');
+      await waitIssues();
+    });
+    h.assert(opening.length === 0, `Opening note A asked: ${JSON.stringify(opening.map(d => d.text))}`);
+    const openA = chart.locator(`#n${latestA} textarea[name="caseNote_note"]`);
+    await openA.click();
+    await openA.fill(`${(await openA.inputValue()).trimEnd()}\n${textE}`);
+    await waitVisible(chart.locator(`#edit${latestB}`), 'note B Edit link');
+
+    // Cancel gives back the lock the click took on note B. Its release is held on its way to the server for
+    // longer than the ten seconds an Edit of note B waits for it.
+    let holding;
+    const held = new Promise(resolve => { holding = resolve; });
+    let letGo;
+    const gate = new Promise(resolve => { letGo = resolve; });
+    const hold = async route => {
+      const params = new URLSearchParams(route.request().postData() || '');
+      if (holding && route.request().method() === 'POST' && params.get('method') === 'releaseNoteLock'
+        && params.get('noteId') === String(latestB)) {
+        holding();
+        holding = null;
+        await gate;
+      }
+      await route.continue();
+    };
+    const entryRoute = /\/CaseManagementEntry(\?|$)/;
+    await chart.route(entryRoute, hold);
+    let waited;
+    let saved;
+    let retaken;
+    try {
+      const cancelled = await editWithAnswer(latestB, false, async () => { await held; });
+      h.assert(cancelled.length === 1 && UNSAVED.test(cancelled[0].text),
+        `Expected one save question, saw: ${JSON.stringify(cancelled.map(d => d.text))}`);
+
+      // Edit on note B again: it waits for the release and gives up after ten seconds. The server still has
+      // note B's lock as this login's, which it cannot tell from another window's, so the Edit asks the
+      // "another window" question (as OSCAR 19 does), then the save question; it saves note A and opens
+      // note B on that lock.
+      const saving = nextEntry('ajaxsave');
+      const started = Date.now();
+      const dialogs = await editWithAnswer(latestB, true, async () => {
+        saved = await saving;
+        await waitVisible(chart.locator(`#n${latestB} textarea[name="caseNote_note"]`), 'note B editor');
+        await waitIssues();
+      });
+      waited = Date.now() - started;
+      h.assert(dialogs.length === 2 && ANOTHER_WINDOW.test(dialogs[0].text) && UNSAVED.test(dialogs[1].text),
+        `Expected the "another window" question, then the save question; saw: ${JSON.stringify(dialogs.map(d => d.text))}`);
+      h.assert(locks() === `${latestB}:${provider}`, `Note B's editor opened without its lock; locks: ${locks()}`);
+
+      // The release now reaches the server and removes the lock; the page takes it again for the open editor.
+      const releasing = chart.waitForResponse(r => isEntry('releaseNoteLock')(r)
+        && new URLSearchParams(r.request().postData() || '').get('noteId') === String(latestB), { timeout: TIMEOUT });
+      releasing.catch(() => {});
+      const retaking = nextEntry('isNoteEdited');
+      letGo();
+      await releasing;
+      retaken = await retaking;
+    } finally {
+      letGo();
+      await chart.unroute(entryRoute, hold);
+    }
+    h.assert(waited >= 9000, `The Edit did not wait for the release (${waited} ms)`);
+    h.assert(saved.status() === 200, `Saving note A answered HTTP ${saved.status()}`);
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
+      AND LOCATE(${q(textE)}, note) > 0`, '1', 'Note A was not stored with the text typed in it');
+    h.assert(retaken.status() === 200, `Taking the lock again answered HTTP ${retaken.status()}`);
+    await expectValue(sql, `SELECT COALESCE(GROUP_CONCAT(CONCAT(note_id, ':', provider_no) ORDER BY note_id), '')
+      FROM casemgmt_note_lock WHERE demographic_no=${patient}`, `${latestB}:${provider}`,
+    'Note B\'s editor did not get its lock back after the late release');
+
+    // The editor's save is accepted.
+    const openB = chart.locator(`#n${latestB} textarea[name="caseNote_note"]`);
+    await openB.click();
+    await openB.fill(`${(await openB.inputValue()).trimEnd()}\n${textF}`);
+    const [stored] = await Promise.all([chart.waitForResponse(isEntry('save'), { timeout: TIMEOUT }),
+      chart.locator('#saveImg').first().click()]);
+    h.assert(stored.status() === 200, `Saving note B answered HTTP ${stored.status()}: it lost its lock`);
+    await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
+      AND LOCATE(${q(textF)}, note) > 0`, '1', 'Note B was not stored with the text typed after the late release');
   });
 }
 

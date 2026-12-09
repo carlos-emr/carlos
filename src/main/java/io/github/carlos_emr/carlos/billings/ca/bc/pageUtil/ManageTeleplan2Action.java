@@ -123,6 +123,21 @@ public class ManageTeleplan2Action extends ActionSupport {
     private static Logger log = MiscUtils.getLogger();
 
     /**
+     * Shown when a Teleplan request got no reply with a result: none came, the exchange failed once the request was
+     * sent, or Teleplan redirected it, which is never followed (TeleplanAPI). Whether Teleplan acted on the request
+     * is not known.
+     */
+    static final String NO_TELEPLAN_ANSWER = "Teleplan did not answer. Please try again or contact support.";
+
+    /**
+     * Shown when a password change got no reply with a result. The stored password is kept: Teleplan may or may not
+     * have changed it.
+     */
+    static final String NO_PASSWORD_CHANGE_ANSWER = "Teleplan did not confirm the password change, so the password "
+            + "stored here was not changed. Teleplan may still have changed it: if the next connection is refused, "
+            + "set the password here to the new one.";
+
+    /**
      * Creates a new instance of ManageTeleplan2Action
      */
     public ManageTeleplan2Action() {
@@ -201,6 +216,10 @@ public class ManageTeleplan2Action extends ActionSupport {
         TeleplanAPI tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
 
         TeleplanResponse tr = tAPI.getAsciiFile("3");
+        if (tr == null) {
+            request.setAttribute("error", NO_TELEPLAN_ANSWER);
+            return SUCCESS;
+        }
 
         log.debug("Teleplan file selected");
 
@@ -222,6 +241,10 @@ public class ManageTeleplan2Action extends ActionSupport {
         TeleplanService tService = new TeleplanService();
         TeleplanAPI tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
         TeleplanResponse tr = tAPI.getAsciiFile("2");
+        if (tr == null) {
+            request.setAttribute("error", NO_TELEPLAN_ANSWER);
+            return SUCCESS;
+        }
 
         log.debug("Teleplan file selected");
 
@@ -295,6 +318,10 @@ public class ManageTeleplan2Action extends ActionSupport {
         TeleplanAPI tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
 
         TeleplanResponse tr = tAPI.getAsciiFile("1");
+        if (tr == null) {
+            request.setAttribute("error", NO_TELEPLAN_ANSWER);
+            return SUCCESS;
+        }
 
         log.debug("Teleplan file selected");
 
@@ -694,6 +721,10 @@ public class ManageTeleplan2Action extends ActionSupport {
         }
 
         TeleplanResponse tr = tAPI.getRemittance(true);
+        if (tr == null) {
+            request.setAttribute("error", NO_TELEPLAN_ANSWER);
+            return SUCCESS;
+        }
         log.debug("{}", LogSafe.sanitize(tr.toString()));
         log.debug("Teleplan file selected");
         request.setAttribute("filename", tr.getRealFilename());
@@ -737,6 +768,10 @@ public class ManageTeleplan2Action extends ActionSupport {
         }
 
         TeleplanResponse tr = tAPI.changePassword(userpass[0], userpass[1], newpass, confpass);
+        if (tr == null) {
+            request.setAttribute("error", NO_PASSWORD_CHANGE_ANSWER);
+            return SUCCESS;
+        }
         log.debug("change password {}", LogSafe.sanitize(tr.getResult()));
         if (!tr.isSuccess()) {
             request.setAttribute("error", tr.getMsgs());
@@ -783,6 +818,10 @@ public class ManageTeleplan2Action extends ActionSupport {
         boolean patientrestriction = true;
 
         TeleplanResponse tr = tAPI.checkElig(phn, dateofbirthyyyy, dateofbirthmm, dateofbirthdd, dateofserviceyyyy, dateofservicemm, dateofservicedd, patientvisitcharge, lasteyeexam, patientrestriction);
+        if (tr == null) {
+            request.setAttribute("error", NO_TELEPLAN_ANSWER);
+            return "checkElig";
+        }
         log.debug("{}", LogSafe.sanitize(tr.getResult()));
         // isSuccess() returns a boolean, not raw response text.
         // nosemgrep: carlos.crlf-injection-logs

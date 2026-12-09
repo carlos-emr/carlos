@@ -565,12 +565,17 @@ public class TeleplanAPI {
 
     /**
      * Uploads a claim file as {@link #putMSPFile} does, for a Send that must tell the user whether anything left
-     * this server: a failure before the request was written to Teleplan is thrown, and any later failure is still
-     * answered with {@code null} (the upload may have reached Teleplan).
+     * this server. Only a failure known to come before the request was written to Teleplan is thrown. Every other
+     * failure is answered with {@code null}, whose outcome is unknown: the upload may or may not have reached
+     * Teleplan, so a caller must not treat it as written, nor as safe to send again.
      *
-     * @param f the claim file
-     * @return Teleplan's reply, or {@code null} when the exchange failed after the request was written
-     * @throws TeleplanNotSentException when nothing reached Teleplan
+     * @param f File the claim file
+     * @return TeleplanResponse Teleplan's reply; {@code null} when the outcome is unknown: the exchange failed after
+     *         the request was written, failed in a way not known to come before it, was cancelled at its deadline, or
+     *         was redirected (never followed)
+     * @throws TeleplanNotSentException when the failure is known to come before the request was written, so nothing
+     *         reached Teleplan
+     * @since 2026-12-08
      */
     public TeleplanResponse putMSPFileForSend(File f) throws TeleplanNotSentException {
         Map<String, Object> parts = new HashMap<>();

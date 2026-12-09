@@ -596,10 +596,13 @@ class TeleplanBatchSendServiceUnitTest {
                 assertThat(each.ended()).isTrue();
             });
 
-            // A plain Send of another batch naming the file is refused; Send again beside it uploads the file once.
+            // A plain Send of another batch naming the file is refused because of the warnings beside the batches it
+            // shares the file with, even with its own warning gone; Send again beside it uploads the file once.
+            when(batches.findSameExportClaimFileIds(third)).thenReturn(List.of(7, 8));
+            records.rows.removeIf(row -> row.batchId() == 9);
             assertThat(service.sendOnce(9, null, replying("SUCCESS", null)).outcome())
                     .isEqualTo(Outcome.EARLIER_SEND_UNCONFIRMED);
-            when(batches.findSameExportClaimFileIds(third)).thenReturn(List.of(7, 8));
+            assertThat(uploads).hasValue(1);
             assertThat(service.sendOnce(9, attempt, replying("SUCCESS", null)).outcome()).isEqualTo(Outcome.SENT);
             assertThat(uploads).hasValue(2);
             assertThat(List.of(batch, second, third)).allSatisfy(each -> assertThat(each.getStatus()).isEqualTo("S"));

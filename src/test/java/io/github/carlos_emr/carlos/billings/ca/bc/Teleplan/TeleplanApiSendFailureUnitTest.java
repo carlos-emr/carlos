@@ -204,6 +204,9 @@ class TeleplanApiSendFailureUnitTest {
             }
         });
         server.start();
+        // The 503 body is written to a response file in DOCUMENT_DIR before it is found to carry no result: kept in
+        // the test's own directory.
+        String previousDocumentDir = useDocumentDir(dir);
         try {
             TeleplanAPI api = new TeleplanAPI();
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
@@ -213,6 +216,7 @@ class TeleplanApiSendFailureUnitTest {
             assertThat(posts.get()).isEqualTo(1);
         } finally {
             server.stop(0);
+            restoreDocumentDir(previousDocumentDir);
         }
     }
 
