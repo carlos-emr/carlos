@@ -589,7 +589,9 @@ disabling all but one clears it). The per-run files are retired with the same
 `.completed-<timestamp>` suffix as `state.json` when the import is cleaned
 up, so a later import in the same directory starts its own: `report.txt`,
 `import-report.txt`, `import-report.json`, `etl-progress.json`,
-`preflight.txt`, `preflight.json`, `o19-digests.json` (the run's own
+`preflight.txt`, `preflight.json`, `adaptation-ledger.txt`,
+`adaptation-ledger.json` (with any `.partial` copy of either left by a
+P2 stopped while writing them), `o19-digests.json` (the run's own
 0600 copy of the clinic's content digests — P2 measures the copy it took,
 never the operator's file, and the ledger binds its sha256 so a resume
 cannot substitute another), `content-transfer.json` (the P2 comparison of
@@ -814,6 +816,56 @@ number of rows but the wrong values fails too:
 | a reference table CARLOS seeds itself | `o19_archive.<table>` — CARLOS's own rows win in the live table |
 | a merge table (CARLOS seeds it, the clinic also has rows) | `o19_archive.<table>` — every clinic row, including the ones a CARLOS seed row overrode |
 | a column CARLOS does not have (dropped or clinic fork) | `<emr-schema>.<table>.import_archived_<column>`, source type and character set, every row, plus an `o19_archive` shadow capture |
+
+A dump from another OSCAR line (an older OSCAR, an Open-O build) can also
+carry a column OSCAR 19 lacks but CARLOS has under the same name: a
+prevention's SNOMED code, a patient's residential address or pronouns. The
+manifest rules on each such CARLOS column (`adaptive` or `held`; see
+`scripts/migration/o19/README.md`). carlos-ctl 1.4.0 or later copies an
+`adaptive` column into CARLOS's own column only when CARLOS's declaration
+takes every value the dump's declaration allows, unchanged. Its type must
+hold every such value, so a copied column never meets the width check's
+refusal. It must keep a NULL wherever the dump's column can hold one: no
+NOT NULL column and no column a CARLOS entity reads as a Java primitive,
+unless the dump declares its own column NOT NULL. And it must not be a
+nullable DATE, DATETIME or TIMESTAMP, where the copy would store a zero
+date (`0000-00-00`) as NULL. The decision reads the manifest's ruling on
+CARLOS's column, so the preflight and the import decide alike. The import
+archives every other column as in the table above, including all `held`
+columns (login tables, keys, columns CARLOS added itself), and keeps its
+values as the clinic had them. The preflight lists both groups:
+`adaptive-columns`, and `columns-need-ruling` with the reason each column
+is archived. A `source-fingerprint` finding names the dump's OSCAR line
+and patch level, and says when that level is only an estimate. P2 writes
+`adaptation-ledger.txt` and `.json` beside the report: one line for each
+table, one for each non-routine column of a copied or merged table, the
+decision and its reason, and the manifest tables the dump lacks, split
+into those whose CARLOS rows stand and those P4 empties. It records
+names, types and scripts, never row values, and escapes any control
+character a name carries. The ledger is optional and what P2 writes
+after it is not, so P2 writes the ledger only when the workspace would
+still have 16 MiB free after it; otherwise P2 logs why and writes none.
+
+These columns are logged like the rest of the import. At P2 the terminal
+shows the ledger's summary, and `report.txt` also lists the columns to be
+filled and those awaiting a ruling. Before the copy, P4's `report.txt`
+records the plan: one line for each adaptive column, to be filled or to be
+archived, with the reason. The copy writes what the target's declaration
+takes, so P4 also puts the target's own declaration of each column it
+fills through the same tests, and requires its text in utf8mb4. A target
+that would change a value (a narrower type, NOT NULL for a nullable
+source, a nullable date, text in another character set: a development
+target can), or that generates the column itself, which no copy can
+write, is refused among P4's pre-checks, before the first write, with both
+declarations. One that differs without changing a value gets a line of
+its own in `report.txt`. In `report.txt`, on the terminal, in the
+preflight report and in `adaptation-ledger.txt`, an ENUM or SET is shown
+by its kind and member count, because its members can be values;
+`adaptation-ledger.json` keeps them. If a table copy fails, its record in
+`import-debug.jsonl` names the adaptive columns the copy was filling and
+both sides' declared types and nullability (an ENUM or SET by kind only).
+With `--debug` the trace also records the P2 decisions. An earlier
+carlos-ctl ignores the rulings and archives these columns.
 
 A merge is the one place where a *live* row can be a CARLOS row rather
 than the clinic's. Merge policy is that CARLOS's seed wins on a shared
