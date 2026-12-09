@@ -344,6 +344,28 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
+    @DisplayName("patient scope should be refused when _demographic write is denied for that patient")
+    void shouldRefusePatientCustomization_whenDemographicWriteDeniedForPatient() {
+        allowPrivilege("_flowsheet", "w");
+        // General _demographic write is granted, but not for this patient: the patient-scoped
+        // question must be the one asked, and its refusal must stop the save.
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("42")))
+                .thenReturn(false);
+        addRequestParameter("method", "hide");
+        addRequestParameter("flowsheet", "hyptension");
+        addRequestParameter("measurement", "DRPW");
+        addRequestParameter("demographic", "42");
+
+        assertThatThrownBy(() -> executeAction(new FlowSheetCustom2Action()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("(_demographic)");
+        verify(mockFlowSheetCustomizationService, never()).validateScopePermission(any(LoggedInInfo.class), any());
+        verify(mockFlowSheetCustomizationDao, never()).persist(any(FlowSheetCustomization.class));
+    }
+
+    @Test
     @DisplayName("only a real patient id should scope the _demographic write check")
     void shouldKeepOnlyRealPatientIds_forDemographicCheck() {
         assertThat(FlowSheetCustom2Action.patientDemographicNoOrNull("42")).isEqualTo("42");
