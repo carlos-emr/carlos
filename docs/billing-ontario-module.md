@@ -410,7 +410,13 @@ posts (issue #4538). Its three callers:
   names in `billNo_old`, and only that claim. Under new Ontario billing the
   legacy `billing` table is never searched by appointment for a claim to
   replace: its ids are not claim ids, and appointment `0` (a bill made without
-  an appointment) matches every such legacy bill.
+  an appointment) matches every such legacy bill. The posted `billStatus_old`
+  is not consulted under new billing: it is only what the form was opened with.
+
+`unbillClaim` also reports a claim that is already `D` (`ALREADY_DELETED`)
+under the same lock and writes nothing, so a repeated Unbill or a replace of a
+claim unbilled since the form was opened adds no second audit row; both callers
+treat it as success.
 
 ### 5.4 Cross-aggregate calculations
 

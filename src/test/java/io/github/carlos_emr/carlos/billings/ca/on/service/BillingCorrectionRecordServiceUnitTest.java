@@ -268,7 +268,7 @@ class BillingCorrectionRecordServiceUnitTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"O", "P", "N", "I", "W", "A", "D"})
+    @ValueSource(strings = {"O", "P", "N", "I", "W", "A"})
     void shouldDeleteClaimAndItems_whenStoredStatusIsNotBilledOrSettled(String storedStatus) {
         when(cheader1Dao.findForUpdate(42)).thenReturn(headerWithStatus(storedStatus));
         when(correctionPersister.updateBillingStatus("42", "D", "999998")).thenReturn(true);
@@ -282,6 +282,19 @@ class BillingCorrectionRecordServiceUnitTest {
         verify(correctionPersister).updateBillingStatus("42", "D", "999998");
         assertThat(item.getStatus()).isEqualTo("D");
         verify(billOnItemDao).merge(item);
+    }
+
+    @Test
+    void shouldReportAlreadyDeletedAndWriteNothing_whenStoredStatusIsDeleted() {
+        when(cheader1Dao.findForUpdate(42)).thenReturn(headerWithStatus("D"));
+
+        BillingCorrectionRecordService.UnbillOutcome outcome = service.unbillClaim(42, "999998");
+
+        assertThat(outcome).isEqualTo(BillingCorrectionRecordService.UnbillOutcome.ALREADY_DELETED);
+        // Seen under the same row lock as the other statuses, so a repeated request cannot
+        // write a second set of audit rows for a claim that is already deleted.
+        verify(cheader1Dao).findForUpdate(42);
+        verifyNoInteractions(correctionPersister, billOnItemDao);
     }
 
     @Test

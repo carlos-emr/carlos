@@ -815,6 +815,8 @@ public class BillingCorrectionRecordService {
         DELETED,
         /** The stored claim is billed (B) or settled (S); nothing was changed. */
         REFUSED_BILLED_OR_SETTLED,
+        /** The stored claim was already deleted (D); nothing was changed. */
+        ALREADY_DELETED,
         /** No claim has that id, or it could not be updated; nothing was deleted. */
         NOT_FOUND
     }
@@ -830,7 +832,8 @@ public class BillingCorrectionRecordService {
      * Callers must not pass a browser-supplied status in: the Billing History page posts one,
      * but a hand-built request can post any value, so it can only ever be a hint (issue #4538).
      * Billed and settled claims are the ones the history page does not offer Unbill for
-     * ({@link BillingStatus#isSubmittedOrSettled(String)}).</p>
+     * ({@link BillingStatus#isSubmittedOrSettled(String)}). A claim already deleted is also
+     * seen under the lock and left alone, so a repeated request writes no second audit row.</p>
      *
      * @param headerId   {@code billing_on_cheader1.id} of the claim
      * @param providerNo provider recorded in the billing audit rows
@@ -840,6 +843,9 @@ public class BillingCorrectionRecordService {
         BillingONCHeader1 header = cheader1Dao.findForUpdate(headerId);
         if (header == null) {
             return UnbillOutcome.NOT_FOUND;
+        }
+        if (BillingONCHeader1.DELETED.equals(header.getStatus())) {
+            return UnbillOutcome.ALREADY_DELETED;
         }
         if (BillingStatus.isSubmittedOrSettled(header.getStatus())) {
             if (_logger.isWarnEnabled()) {

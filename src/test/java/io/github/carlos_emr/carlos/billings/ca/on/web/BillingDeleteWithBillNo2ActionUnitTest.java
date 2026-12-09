@@ -140,17 +140,28 @@ class BillingDeleteWithBillNo2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("legacy mode: a posted billed status refuses the replacement")
     void shouldReturnCannotDelete_whenBillStatusStartsWithB() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
         mockRequest.setParameter("billNo_old", "42");
         mockRequest.setParameter("billStatus_old", "B001");
 
-        BillingDeleteWithBillNo2Action action = new BillingDeleteWithBillNo2Action(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep);
-
-        assertThat(action.execute()).isEqualTo("cannotDelete");
+        assertThat(executeWithNewOnBilling(false)).isEqualTo("cannotDelete");
         verify(mockBillingDao, never()).merge(any());
+    }
+
+    @Test
+    @DisplayName("new billing: a stale posted billed status does not decide; the stored status does")
+    void shouldUnbillTheNamedClaim_whenOnlyThePostedStatusIsBilled() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockCorrectionPrep.unbillClaim(42, "999")).thenReturn(UnbillOutcome.DELETED);
+        mockRequest.setParameter("billNo_old", "42");
+        mockRequest.setParameter("billStatus_old", "B");
+
+        assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockCorrectionPrep).unbillClaim(42, "999");
     }
 
     @Test
@@ -238,7 +249,6 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         // A migrated legacy bill made without an appointment, whose id is also a claim's id.
         Billing legacy = legacyBill(42, "O");
         when(mockBillingDao.findByAppointmentNo(0)).thenReturn(java.util.List.of(legacy));
-        when(mockCorrectionPrep.getBillingNoStatusByBillNo("42")).thenReturn(java.util.List.of("42", "O"));
         when(mockCorrectionPrep.deleteBilling(anyString(), anyString(), anyString())).thenReturn(true);
         when(mockCorrectionPrep.unbillClaim(anyInt(), anyString())).thenReturn(UnbillOutcome.DELETED);
         mockRequest.setParameter("appointment_no", "0");
@@ -258,7 +268,6 @@ class BillingDeleteWithBillNo2ActionUnitTest {
                 .thenReturn(true);
         Billing legacy = legacyBill(42, "O");
         when(mockBillingDao.findByAppointmentNo(880)).thenReturn(java.util.List.of(legacy));
-        when(mockCorrectionPrep.getBillingNoStatusByBillNo("42")).thenReturn(java.util.List.of("42", "O"));
         when(mockCorrectionPrep.deleteBilling(anyString(), anyString(), anyString())).thenReturn(true);
         when(mockCorrectionPrep.unbillClaim(anyInt(), anyString())).thenReturn(UnbillOutcome.DELETED);
         mockRequest.setParameter("appointment_no", "880");
@@ -275,7 +284,6 @@ class BillingDeleteWithBillNo2ActionUnitTest {
     void shouldUnbillTheNamedClaim_whenItIsOpen() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
-        when(mockCorrectionPrep.getBillingNoStatusByBillNo("42")).thenReturn(java.util.List.of("42", "O"));
         when(mockCorrectionPrep.unbillClaim(42, "999")).thenReturn(UnbillOutcome.DELETED);
         mockRequest.setParameter("billNo_old", "42");
         mockRequest.setParameter("billStatus_old", "O");
@@ -289,7 +297,6 @@ class BillingDeleteWithBillNo2ActionUnitTest {
     void shouldRefuseToReplace_whenTheNamedClaimIsSettled() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
-        when(mockCorrectionPrep.getBillingNoStatusByBillNo("42")).thenReturn(java.util.List.of("42", "S"));
         when(mockCorrectionPrep.deleteBilling(anyString(), anyString(), anyString())).thenReturn(true);
         when(mockCorrectionPrep.unbillClaim(42, "999")).thenReturn(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
         mockRequest.setParameter("billNo_old", "42");
@@ -300,16 +307,17 @@ class BillingDeleteWithBillNo2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("new billing: a claim already deleted leaves nothing to replace")
+    @DisplayName("new billing: a claim already deleted, as read under the lock, leaves nothing to replace")
     void shouldReturnSuccess_whenTheNamedClaimIsAlreadyDeleted() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
-        when(mockCorrectionPrep.getBillingNoStatusByBillNo("42")).thenReturn(java.util.List.of("42", "D"));
+        when(mockCorrectionPrep.unbillClaim(42, "999")).thenReturn(UnbillOutcome.ALREADY_DELETED);
         mockRequest.setParameter("billNo_old", "42");
         mockRequest.setParameter("billStatus_old", "O");
 
         assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.SUCCESS);
-        verify(mockCorrectionPrep, never()).unbillClaim(anyInt(), any());
+        verify(mockCorrectionPrep).unbillClaim(42, "999");
+        verify(mockCorrectionPrep, never()).getBillingNoStatusByBillNo(any());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
     }
 
@@ -318,8 +326,20 @@ class BillingDeleteWithBillNo2ActionUnitTest {
     void shouldReturnError_whenTheNamedClaimDoesNotExist() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
-        when(mockCorrectionPrep.getBillingNoStatusByBillNo("42")).thenReturn(java.util.List.of());
+        when(mockCorrectionPrep.unbillClaim(42, "999")).thenReturn(UnbillOutcome.NOT_FOUND);
         mockRequest.setParameter("billNo_old", "42");
+        mockRequest.setParameter("billStatus_old", "O");
+
+        assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.ERROR);
+        verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("new billing: a non-numeric claim number is an error and unbills nothing")
+    void shouldReturnError_whenTheNamedClaimNumberIsNotANumber() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("billNo_old", "4x2");
         mockRequest.setParameter("billStatus_old", "O");
 
         assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.ERROR);

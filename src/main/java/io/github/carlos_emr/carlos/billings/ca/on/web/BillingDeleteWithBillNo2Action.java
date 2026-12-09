@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingStatus;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -36,7 +35,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
-import java.util.List;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 
 /**
@@ -139,14 +137,10 @@ public class BillingDeleteWithBillNo2Action extends ActionSupport {
         }
 
         // No bill identified, so there is nothing to replace. A new bill's form posts billStatus_old as an
-        // empty string, which the status check below would refuse, and BillingOnSave2Action treats anything
+        // empty string, which the legacy status check below would refuse, and BillingOnSave2Action treats anything
         // but success as a failed replacement and rolls the new bill back.
         if (billNo.isEmpty() || "null".equals(billNo)) {
             return SUCCESS;
-        }
-
-        if (billCode == null || billCode.isEmpty() || billCode.startsWith("B")) {
-            return "cannotDelete";
         }
 
         if (newOnBilling) {
@@ -158,40 +152,40 @@ public class BillingDeleteWithBillNo2Action extends ActionSupport {
                 MiscUtils.getLogger().error("Invalid billNo: {}", LogSafe.sanitize(billNo));
                 return ERROR;
             }
-            List<?> stored = correctionPrep.getBillingNoStatusByBillNo(billNo);
-            if (stored == null || stored.size() != 2) {
-                return ERROR;
-            }
-            if (BillingONCHeader1.DELETED.equals(stored.get(1))) {
-                // Already deleted (unbilled since the form was opened): nothing left to replace.
-                return SUCCESS;
-            }
             // The stored status decides, read under a row lock: the posted billStatus_old is
-            // only what the form was opened with. A billed or settled claim was sent to the
-            // Ministry, so replacing it would send the service a second time.
+            // only what the form was opened with, so it is not consulted here. A billed or
+            // settled claim was sent to the Ministry, so replacing it would send the service a
+            // second time; a claim already deleted (unbilled since the form was opened) leaves
+            // nothing to replace.
             switch (correctionPrep.unbillClaim(headerId, curUserNo)) {
                 case DELETED:
+                case ALREADY_DELETED:
                     return SUCCESS;
                 case REFUSED_BILLED_OR_SETTLED:
                     return "cannotDelete";
                 default:
                     return ERROR;
             }
-        } else {
-            try {
-                Billing b = billingDao.find(Integer.parseInt(billNo));
-                if (b == null) {
-                    return ERROR;
-                }
-                if (BillingStatus.isSubmittedOrSettled(b.getStatus())) {
-                    return "cannotDelete";
-                }
-                b.setStatus("D");
-                billingDao.merge(b);
-            } catch (NumberFormatException e) {
-                MiscUtils.getLogger().error("Invalid billNo: {}", LogSafe.sanitize(billNo), e);
+        }
+
+        // Legacy mode keeps OSCAR's check of the posted (or appointment-found) status, then
+        // checks the stored one before writing.
+        if (billCode == null || billCode.isEmpty() || billCode.startsWith("B")) {
+            return "cannotDelete";
+        }
+        try {
+            Billing b = billingDao.find(Integer.parseInt(billNo));
+            if (b == null) {
                 return ERROR;
             }
+            if (BillingStatus.isSubmittedOrSettled(b.getStatus())) {
+                return "cannotDelete";
+            }
+            b.setStatus("D");
+            billingDao.merge(b);
+        } catch (NumberFormatException e) {
+            MiscUtils.getLogger().error("Invalid billNo: {}", LogSafe.sanitize(billNo), e);
+            return ERROR;
         }
 
         return SUCCESS;

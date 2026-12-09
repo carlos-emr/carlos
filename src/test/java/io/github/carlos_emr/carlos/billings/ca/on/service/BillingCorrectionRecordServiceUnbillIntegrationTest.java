@@ -119,6 +119,18 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
     }
 
     @Test
+    void shouldReportAlreadyDeletedAndWriteNoAuditRow_whenTheClaimIsAlreadyDeleted() {
+        int id = persistClaim("D", 2);
+
+        UnbillOutcome outcome = service.unbillClaim(id, PROVIDER_NO);
+
+        assertThat(outcome).isEqualTo(UnbillOutcome.ALREADY_DELETED);
+        assertThat(storedHeaderStatus(id)).isEqualTo("D");
+        assertThat(storedItemStatuses(id)).containsExactly("D", "D");
+        assertThat(auditActions(id)).isEmpty();
+    }
+
+    @Test
     void shouldReportNotFoundAndWriteNothing_whenNoClaimHasTheId() {
         UnbillOutcome outcome = service.unbillClaim(Integer.MAX_VALUE, PROVIDER_NO);
 
