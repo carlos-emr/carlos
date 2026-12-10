@@ -21,13 +21,25 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.encounter.display.EchartPatientDoctorResolver;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.apache.struts2.ActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Covers the Family Doctor and Referring Doctor left-navigation panels (OSCAR 19's fDoc/rDoc
@@ -38,6 +50,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("encounter")
 @DisplayName("eChart doctor panels and document folders")
 class EctDisplayPatientDoctorActionUnitTest extends CarlosUnitTestBase {
+
+    /** The panels, like every left-navigation action, read the request when they are built. */
+    @BeforeEach
+    void bindActionContext() {
+        ActionContext.of().withServletRequest(new MockHttpServletRequest())
+                .withServletResponse(new MockHttpServletResponse()).bind();
+    }
+
+    @AfterEach
+    void clearActionContext() {
+        ActionContext.clear();
+    }
 
     @Test
     @DisplayName("should show the doctor's name as one row that opens the Master Record")
@@ -87,6 +111,36 @@ class EctDisplayPatientDoctorActionUnitTest extends CarlosUnitTestBase {
     void shouldUseOscarCommandNames_forEachPanel() {
         assertThat(EctDisplayFamilyDoctor2Action.CMD).isEqualTo("fDoc");
         assertThat(EctDisplayReferringDoctor2Action.CMD).isEqualTo("rDoc");
+    }
+
+    @Test
+    @DisplayName("should head the Family Doctor panel as such and ask the resolver for the family doctor")
+    void shouldReadFamilyDoctor_inFamilyDoctorPanel() {
+        EchartPatientDoctorResolver resolver = mock(EchartPatientDoctorResolver.class);
+        LoggedInInfo viewer = mock(LoggedInInfo.class);
+        Demographic patient = new Demographic();
+        when(resolver.familyDoctorName(viewer, patient)).thenReturn("FAKE-Fam, FAKE-Fiona");
+        createAndRegisterMock(SecurityInfoManager.class); // the base panel reads it from Spring
+        EctDisplayFamilyDoctor2Action panel = new EctDisplayFamilyDoctor2Action(mock(DemographicManager.class), resolver);
+
+        assertThat(panel.getCmd()).isEqualTo("fDoc");
+        assertThat(panel.headingKey()).isEqualTo("demographic.procontact.role.familyDoctor");
+        assertThat(panel.doctorName(resolver, viewer, patient)).isEqualTo("FAKE-Fam, FAKE-Fiona");
+    }
+
+    @Test
+    @DisplayName("should head the Referring Doctor panel as such and ask the resolver for the referring doctor")
+    void shouldReadReferringDoctor_inReferringDoctorPanel() {
+        EchartPatientDoctorResolver resolver = mock(EchartPatientDoctorResolver.class);
+        LoggedInInfo viewer = mock(LoggedInInfo.class);
+        Demographic patient = new Demographic();
+        when(resolver.referringDoctorName(viewer, patient)).thenReturn("FAKE-Ref, FAKE-Rory");
+        createAndRegisterMock(SecurityInfoManager.class); // the base panel reads it from Spring
+        EctDisplayReferringDoctor2Action panel = new EctDisplayReferringDoctor2Action(mock(DemographicManager.class), resolver);
+
+        assertThat(panel.getCmd()).isEqualTo("rDoc");
+        assertThat(panel.headingKey()).isEqualTo("demographic.procontact.role.referringDoctor");
+        assertThat(panel.doctorName(resolver, viewer, patient)).isEqualTo("FAKE-Ref, FAKE-Rory");
     }
 
     @Test
