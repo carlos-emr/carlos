@@ -150,13 +150,22 @@ history; what still carries over is listed at the end of this section.
   configuration, the import's phase order, its declared-rewrite list and its existing
   per-value step with an archive, the patient entity's mapping, the patient search queries,
   the eForm variable code path, and the column widths in the schema contract.
-- **The mapping was run** on Hibernate 7.2.7 and on 7.4.14, which is what the release
-  manages (`CLAUDE.md` says 7.2.7), against H2 in MariaDB mode. Three variants; results
-  under "Where stored becomes shown".
-- **A Java migration was run** on Flyway 13.12.0 with the runner's own configuration. It
-  was found in `db/migration/common`, ran in version order between SQL migrations, was
-  recorded once, passed validation from a fresh instance, and did not run again. A failed
-  run rolled its changes back and was recorded as failed until repaired.
+- **The mapping was run** on Hibernate 7.4.14, which is what the release manages
+  (`CLAUDE.md` says 7.2.7; it was run there too), against H2 and against a real MariaDB
+  10.11.14 with the release's JDBC driver and `jdbcCompliantTruncation=false`. Three
+  variants; the results were the same on both databases and are under "Where stored
+  becomes shown".
+- **A Java migration was run** on Flyway 13.12.0 with the runner's own configuration,
+  against H2 and against MariaDB 10.11.14. It was found in `db/migration/common`, ran in
+  version order between SQL migrations, was recorded once, passed validation from a fresh
+  instance, and did not run again. A run made to fail part way left the row unchanged and
+  the archive empty, and was recorded as failed. Running again was refused until the
+  failed record was repaired, and then completed.
+- **Widening was run** on MariaDB 10.11.14 with `ALGORITHM=INSTANT`, which refuses if the
+  table would have to be rebuilt: `varchar(20)` and `varchar(15)` to `varchar(32)`, on a
+  nullable column, a `NOT NULL DEFAULT ''` column and an indexed column. All went through.
+  The same run showed the problem the widening solves: with the packaged `sql_mode`, a
+  22-character value written to a `varchar(20)` column is cut to 20 with only a warning.
 - **The reading rules were prototyped again** for the new stored form (Python port of
   libphonenumber 9.0.45) and run on:
   - 21,004 numbers: every example number the library has for all 245 regions and 10
@@ -165,10 +174,10 @@ history; what still carries over is listed at the end of this section.
     stored value.
   - each standard's own written form of a number (see "Standards");
   - CARLOS's BC reference directory: 41,036 non-empty phone and fax values in
-    `billingreferral`, `pharmacyInfo` and `professionalSpecialists`. 40,887 (99.64%)
-    convert, 28 placeholders are cleared, 121 (0.29%) are left. Of those, 7 are seven-digit
-    numbers and 48 have text beside the number, most of it a cut-off extension label
-    (`604-877-6000, ex`). The longest stored value is 23 characters.
+    `billingreferral`, `pharmacyInfo` and `professionalSpecialists`. 40,879 (99.62%)
+    convert, 28 placeholders are cleared, 129 (0.31%) are left. Of those, 7 are seven-digit
+    numbers and 56 have text beside the number, about half of it a cut-off extension label
+    (`604-877-6000, ex`, `604 325-4116 loc`). The longest stored value is 23 characters.
 - **The standards' text** was read for revision 8 and is quoted under "Standards".
 - **An independent review of this revision** is recorded at the end of this section.
 
@@ -178,7 +187,8 @@ Limits, stated plainly:
   directory, so the measured share of values left for review is a floor, not an estimate.
 - Nothing here has been built inside CARLOS. The mapping, the migration and the rules were
   run as throwaway tests outside it.
-- No MariaDB was available. Hibernate and Flyway were run against H2 in MariaDB mode.
+- The MariaDB used was 10.11.14, the version this sandbox could install. The release
+  requires 11.4 or later and CI runs 11.8.
 - The Java library was compared with the Python port on 49 values for revision 8, not on
   the new case list.
 - JSPs were not compiled. The claim that existing display sites keep working rests on the
@@ -304,8 +314,8 @@ for each thing this design has to write.
 | A local number without an area code | RFC 3966 | Allowed only with a `phone-context`, which "does NOT indicate a prefix that turns the local number into a global (E.164) number" | Decision 4: a seven-digit number is not a full number |
 
 **Extensions.** Every spelling people use is read: `x22`, `ext 22`, `ext. 22`, `extn 22`,
-`extension 22`, `xt 22`, `poste 22`, `#22`, and the standard `;ext=22`. These are the
-library's own explicit labels plus the French one. All are stored as `;ext=22` and shown as
+`extension 22`, `xt 22`, `xtn 22`, `poste 22`, `#22`, and the standard `;ext=22`. These are
+spellings the library itself reads, plus the French one. All are stored as `;ext=22` and shown as
 `ext. 22`. In HL7 output the extension goes in component 8, and in CDS output in the
 `extension` element. A label with no digits after it (`604-555-1234 ext`) is dropped. A fax
 number cannot have an extension. The stored extension is 1 to 10 digits, kept digit for
@@ -579,7 +589,7 @@ public PhoneNumber phoneNumber() { ... }        // the object, for code that nee
 - `Provider` and `Program` are mapped by getter today. Their number columns move to field
   access, the way `Demographic` already does it.
 
-What the run showed (Hibernate 7.4.14, H2 in MariaDB mode):
+What the run showed (Hibernate 7.4.14; the same on H2 and on MariaDB 10.11.14):
 
 | Case | Result |
 |---|---|
@@ -1086,19 +1096,20 @@ Forward Flyway migrations only, in the release line's sequence, from `V1.0.59.71
 (`V1.0.59.68` is reserved by PR #6291 and `V1.0.59.66` is an unused gap that stays unused).
 
 - **Wider columns.** Every contact column narrower than 32 characters becomes
-  `varchar(32)`: 15 columns in 8 tables (`demographic`, `provider.phone`,
+  `varchar(32)`: 20 columns in 9 tables (the two in `demographic`, `provider.phone`,
   `clinic.clinic_fax`, `Contact.workPhone` and `fax`, the five in
   `professionalSpecialists`, the three in `pharmacyInfo`, and the two each in
   `billingreferral`, `billing_on_3rdPartyAddress` and `Institution`). Nullability and
   defaults stay. The statement is conditional per column, so an adopted database that
   already has a wider column is left alone. At these sizes MariaDB changes the definition
-  without rebuilding the table. The entity `@Column` lengths and the length constants
+  without rebuilding the table (run; see "How this was checked"). The entity `@Column` lengths and the length constants
   (`Demographic.PHONE_MAX_LENGTH` and the CDS ones) follow.
 - **One new table,** `phone_number_original`, added to `carlos_report_grants.sql` as
   `restricted`, with a reason on its row, and to
   `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES` and its test.
 - **The Java migration** lives in package `db.migration.common`, because that is where
-  Flyway looks, and only calls `PhoneNumberConversion`.
+  Flyway looks, and only calls `PhoneNumberConversion`. It is the one class outside the
+  `io.github.carlos_emr.carlos` namespace, and the PR says so.
 - **Regenerated or updated with them:**
   - the physical schema contract (`on.json`, `bc.json`), with its tool;
   - the CDS export's source-schema descriptors and source catalogue (a ruling for the new
@@ -1150,7 +1161,7 @@ The first three are larger than the rest.
   backup before any clinic data is loaded. If you want a way to put originals back, it has
   to be a restore of that backup.
 - **Number columns are widened** (revisions 5 to 8 widened none). A North American number
-  with a five-digit extension is 22 characters in the stored form, and eight columns are
+  with a five-digit extension is 22 characters in the stored form, and ten columns are
   20 or narrower. The earlier objection was that the CDS export pins widths; the CDS code
   is now in scope.
 - **The conversion does not mark rows as edited.** No `lastUpdateDate`, no last editor, no
@@ -1175,8 +1186,10 @@ The first three are larger than the rest.
   though the patient has an extension field. Moving it would take it off every printout
   that prints the phone. New entries on a form with an extension box must use the box.
 - RFC 3966 text (`tel:…`, `;ext=22`) is read as a number. Revision 8 refused it.
-- Label spellings for an extension are the library's explicit ones plus `poste` and `#`.
-  `ex`, `local` and `loc` are not read as labels.
+- Label spellings for an extension are ones the library reads (`ext`, `extn`, `extension`,
+  `xt`, `xtn`, `x`, `#`) plus `poste`. `ex`, `local` and `loc` are not read as labels, so
+  a value such as `604 325-4116 loc` is left and listed. In the BC directory that choice
+  leaves 8 values that reading `loc` would have converted.
 - The ten lab handlers that read only HL7's withdrawn number component are not changed
   here.
 - The Master Record stops saving empty rows for the cell number and the two extensions.
@@ -1460,7 +1473,7 @@ CDS
 | A route runs without the conversion | The application behaves as today and the review page shows every number. Each row is normalised when next saved. |
 | The package update converts with no backup taken by the package | True of every migration today. Every changed value's original is archived in the same transaction. The release notes say to back up first, as they do now. |
 | A long conversion delays the update | Measured on 250,000 patients before release. It runs once. |
-| The migration fails part way | It rolls back, the service stays stopped, and the operator is told what to run. Proven for the Java side; MariaDB behaviour is under "To verify first". |
+| The migration fails part way | Its changes roll back, the service stays stopped, and the operator is told what to run: `carlos-ctl db-repair`, then `carlos-ctl db-migrate`. Run on MariaDB 10.11. The post-install hint names only `db-migrate` today; it is extended. |
 | The CDS change disturbs a qualified import or export | It is in the PR with its re-review and its qualification on the native tier and the packaged WAR. No CDS-imported chart exists to protect. |
 | Something that sends today stops sending | Dial digits for unreadable text are computed as today; tested over the directory and preset fax numbers. |
 | A clinic's own report or eForm SQL silently returns nothing | Found by the conversion and listed on the review page. |
@@ -1489,9 +1502,10 @@ To verify first, because the design rests on them or they could not be checked h
 - what the guide for Ontario's immunization repository prescribes for a telephone value,
   and that it does not exclude `rank` (the DHIR point-of-care FHIR guide, v4.0.3). If it
   names a format, that interface sends that format;
-- that MariaDB behaves as H2 did in the two runs: the converter on query parameters and
-  literals, a failed Java migration rolling back its changes and being cleared by
-  `db-repair`, and widening a `varchar` within 255 bytes without a rebuild;
+- that MariaDB 11.8 behaves as 10.11.14 did in the three runs: the converter on query
+  parameters and literals, a failed Java migration rolling back its changes and being
+  cleared by a repair, and widening a `varchar` without a rebuild. Also that
+  `carlos-ctl db-repair` does what Flyway's `repair` did in the run;
 - that the Java library gives the same answers as the Python port over the whole case
   file;
 - that every JSP reading a contact value still translates (none was compiled);
@@ -1503,9 +1517,11 @@ To verify first, because the design rests on them or they could not be checked h
   the `document` table);
 - how `carlos-podman` should run the class from its image (its repository was read only
   in part);
-- whether a migration in Java trips any tool that assumes every migration is a `.sql` file
-  (the merge-order list, the README list, the contract's migration hash, the manifest
-  generator);
+- whether a migration in Java trips any tool that assumes every migration is a `.sql` file.
+  Seen to read only `.sql` files: `scripts/schema-contract.py` (the contract's migration
+  hash and its comparison with the WAR), `scripts/ci/cds_war_manifest.py`, and
+  `CdsExportImplementationIdentityService`. Not read: the merge-order list, the README
+  list and the manifest generator;
 - whether any reader depends on an empty `demo_cell`, `hPhoneExt` or `wPhoneExt` row
   existing;
 - what the WCB and Teleplan formats require for a number outside North America, and
