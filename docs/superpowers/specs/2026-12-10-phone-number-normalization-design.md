@@ -962,14 +962,14 @@ digits that were written apart.
 
 One condition governs every case below: **a number is kept only when it stands on its
 own,** not cut out of a longer run of digits. That means: directly before it there is no
-digit, and no digit followed by one joining character; directly after it there is no
-digit, and no joining character followed by a digit. The joining characters are a space,
+digit, and no digit followed by joining characters (one or more); directly after it there
+is no digit, and no joining characters (one or more) followed by a digit. The joining characters are a space,
 `-`, `.` and the stray characters of fix A (`=`, `_`, `` ` ``). So nothing is kept from
 `T: 604=555-1234`, with or without an area code given: `555-1234` is joined to `604`. A `+`, `011` or `00` written in front of its
 digits belongs to the number and is never left off to make one, however many joining
 characters stand between them. A group in brackets (round or square) that holds a digit or
-a `+` joins like a digit before a number: a number directly after such a group, or one
-joining character after it, does not stand on its own. After a number a bracketed group is
+a `+` joins like a digit before a number: a number directly after such a group, or after
+it and joining characters (one or more), does not stand on its own. After a number a bracketed group is
 a note, as in `604-555-1234 (22)` below. A bracketed note with a digit in it before a number
 (`(after 5pm) 604-555-0123`) therefore keeps nothing: all of it moves out. So nothing is kept from `9-(250) 555-0123` or `(+44) 604-555-0123`,
 and an operator's area code never replaces one that was typed in brackets (owner's rule,
@@ -982,7 +982,10 @@ In order:
    from the front and from the back finds the same number. The field keeps the number and
    the text moves out.
 2. **Seven digits and a note,** in a phone field when the operator gave an area code: as
-   above, with the number completed (decision 4).
+   above, with the number completed (decision 4). Not when a bracketed group holding a
+   digit stands after the seven digits, directly or after joining characters
+   (`555-0123 (250)`): that may be the area code written after the number, so the operator's
+   is not used and the value falls to case 3 or 4.
 3. **More than one number, or a number inside other text.** The first stretch, from the
    left, that the rules accept as a full number and that stands on its own is kept.
    Everything else moves out, the other numbers included.
