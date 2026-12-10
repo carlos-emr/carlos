@@ -204,3 +204,6 @@ Task B5: minor (deferred): XtnPhoneParser Javadoc paragraph ~line 96 over-long a
 Task B5: minor (deferred, CARRY TO B23): CdsPhoneParser with area/exchange but blank `number` returns "" with partsDisagree false — the parts vanish with no note; B23 must still put such parts in the notes as received (or B23 treats it as disagree).
 - Task B5: complete (commits 584b376..598126d, review clean)
 Task B6: dispatched (BASE 598126d6d, opus implementer)
+Task B6: implementer aad0bd41642434172 (BASE for review: 3ca5b92ee). Told: compare converter by FQN string (B8 creates the class); stop if contact count != 46.
+Task B6: DONE_WITH_CONCERNS (20801f9de), pushed. Rulings: (1) BC WCB area/phone columns are RECORD not filledFromContact, no widening — spec ~L1476 calls them "a record in a fixed format" and B17 fills them from the object's parts — cost if wrong: two width lines. (2) key/value fields not in mapping section; CARRY TO B10: extend PhoneMappingPolicyUnitTest + pending file for KEY_VALUE/XML_TAG/DELIMITED_LIST stores. (3) eform_values, billing_on_ext, logs, CDS ledgers unlisted (no fixed keys; spec lists them as records). (4) implementer-worded labels accepted pending review.
+Task B6: reviewer dispatched (opus; classification-heavy guard task)
