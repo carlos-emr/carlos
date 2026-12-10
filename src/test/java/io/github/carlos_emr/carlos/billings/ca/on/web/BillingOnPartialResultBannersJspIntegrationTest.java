@@ -204,6 +204,26 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     }
 
     @Test
+    void shouldLeaveAllUnchecked_whenSearchCoversSomeBillTypes() throws Exception {
+        var model = BillingOnStatusViewModel.builder().billTypes(List.of("PAT")).build();
+        var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", model))
+                .assertOk().document();
+
+        assertThat(html.select("#ALL")).hasSize(1);
+        assertThat(html.select("#ALL").first().hasAttr("checked")).isFalse();
+    }
+
+    @Test
+    void shouldCheckAll_whenEveryBillTypeSelected() throws Exception {
+        var model = BillingOnStatusViewModel.builder()
+                .billTypes(BillingOnStatusViewModel.DEFAULT_BILL_TYPES).build();
+        var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", model))
+                .assertOk().document();
+
+        assertThat(html.select("#ALL").first().hasAttr("checked")).isTrue();
+    }
+
+    @Test
     void shouldPostInvoiceListPrint_whenStatusPageRenders() throws Exception {
         var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", status(0)))
                 .assertOk().document();

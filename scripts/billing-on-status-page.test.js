@@ -82,3 +82,35 @@ test('the invoice list form posts to the dedicated list print route with the lim
   assert.match(form[0], /\sdata-too-many-message="<carlos:encode value='\$\{tooManyInvoicesMessage\}' context='htmlAttribute'\/>"/);
   assert.match(jsp, /<fmt:message key="error\.refusal\.billingInvoiceListTooLarge" var="tooManyInvoicesMessage"\/>/);
 });
+
+/** Runs checkAll the way the page does: isChecked starts false and persists between calls. */
+function checkAllRunner() {
+  const context = {};
+  vm.runInNewContext(`var isChecked = false;\n${functionSource('checkAll')}`, context);
+  return group => context.checkAll(group);
+}
+
+test('Action select-all ticks the only invoice box when the list has one invoice', () => {
+  const box = { checked: false };
+  checkAllRunner()(box);
+  assert.equal(box.checked, true);
+});
+
+test('Action select-all does nothing and does not throw when the list has no invoices', () => {
+  assert.doesNotThrow(() => checkAllRunner()(undefined));
+});
+
+test('Action select-all ticks every box, then unticks them on the second click', () => {
+  const boxes = [{ checked: false }, { checked: false }];
+  const run = checkAllRunner();
+  run(boxes);
+  assert.deepEqual(boxes.map(b => b.checked), [true, true]);
+  run(boxes);
+  assert.deepEqual(boxes.map(b => b.checked), [false, false]);
+});
+
+test('the ALL bill-type box is checked only from the view model', () => {
+  const all = jsp.match(/<input[^>]*id="ALL"[^>]*>/);
+  assert.ok(all, 'no #ALL input');
+  assert.match(all[0], /\$\{statusModel\.allBillTypesSelected \? 'checked' : ''\}/);
+});

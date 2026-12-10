@@ -199,8 +199,10 @@
             var isChecked = false;
 
             function checkAll(group) {
-                for (i = 0; i < group.length; i++)
-                    group[i].checked = !isChecked;
+                // A one-invoice list gives a single element, not a collection, and an empty list gives none.
+                var boxes = !group ? [] : (group.length === undefined ? [group] : group);
+                for (var i = 0; i < boxes.length; i++)
+                    boxes[i].checked = !isChecked;
                 isChecked = !isChecked;
             }
 
@@ -280,7 +282,7 @@
                 <div class="row">
                     <div class="col-md-12">
                         <div class="form-check form-check-inline"><input type="checkbox" class="form-check-input" name="billTypeAll" id="ALL" value="ALL"
-                                                              checked onclick="changeStatus();"><label class="form-check-label" for="ALL">ALL</label></div>
+                                                              ${statusModel.allBillTypesSelected ? 'checked' : ''} onclick="changeStatus();"><label class="form-check-label" for="ALL">ALL</label></div>
                         <div class="form-check form-check-inline"><input type="checkbox" class="form-check-input" name="billType" id="billType_HCP"
                                                               value="HCP" ${fn:contains(statusModel.billTypes, 'HCP') ? 'checked' : ''}><label class="form-check-label" for="billType_HCP">Bill
                             OHIP</label></div>

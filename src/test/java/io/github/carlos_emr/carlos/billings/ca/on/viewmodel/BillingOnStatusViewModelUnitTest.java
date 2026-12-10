@@ -119,6 +119,26 @@ class BillingOnStatusViewModelUnitTest {
     }
 
     @Test
+    void shouldReportAllBillTypesSelected_forDefaultTypes() {
+        BillingOnStatusViewModel m = BillingOnStatusViewModel.builder()
+                .billTypes(BillingOnStatusViewModel.DEFAULT_BILL_TYPES).build();
+        assertThat(m.isAllBillTypesSelected()).isTrue();
+    }
+
+    @Test
+    void shouldReportNotAllSelected_whenOnlyPatSearched() {
+        BillingOnStatusViewModel m = BillingOnStatusViewModel.builder().billTypes(List.of("PAT")).build();
+        assertThat(m.isAllBillTypesSelected()).isFalse();
+    }
+
+    @Test
+    void shouldReportNotAllSelected_whenNoTypesOrNullTypes() {
+        assertThat(BillingOnStatusViewModel.builder().build().isAllBillTypesSelected()).isFalse();
+        assertThat(BillingOnStatusViewModel.builder().billTypes((List<String>) null).build().isAllBillTypesSelected())
+                .isFalse();
+    }
+
+    @Test
     void shouldAcceptBillTypes_fromStringArrayOverload() {
         BillingOnStatusViewModel m = BillingOnStatusViewModel.builder()
                 .billTypes(new String[]{"HCP", "PAT"})

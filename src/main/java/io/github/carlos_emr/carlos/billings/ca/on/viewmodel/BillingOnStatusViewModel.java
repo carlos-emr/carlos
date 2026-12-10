@@ -242,6 +242,8 @@ public final class BillingOnStatusViewModel {
     public boolean isHideName() { return hideName; }
     public boolean isSearch() { return search; }
     public List<String> getBillTypes() { return billTypes; }
+    /** True only when every default bill type was searched; an empty list is not "all". */
+    public boolean isAllBillTypesSelected() { return billTypes.containsAll(DEFAULT_BILL_TYPES); }
     public String getStatusType() { return statusType; }
     public String getProviderNo() { return providerNo; }
     public String getProviderOhipNo() { return providerOhipNo; }
