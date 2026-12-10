@@ -9,10 +9,11 @@ package io.github.carlos_emr.carlos.phone;
  * whether an operator's area code may complete seven digits (the conversion only).
  */
 public enum PhoneRoute {
-    /** A form a person typed into; refused values are shown back with the reason. */
+    /**
+     * A form a person typed into; refused values are shown back with the reason. The add-patient
+     * form is one too: its home phone prefill is what was shown, and is not read as a prefix.
+     */
     FORM,
-    /** The add-patient form, which knows the clinic prefix it put in the home phone box. */
-    ADD_PATIENT_FORM,
     /** REST, HL7, the eForm endpoint: never refused for format. */
     MACHINE,
     /** The CDS import. */

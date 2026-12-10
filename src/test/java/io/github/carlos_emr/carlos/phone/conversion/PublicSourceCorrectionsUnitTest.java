@@ -49,7 +49,7 @@ class PublicSourceCorrectionsUnitTest {
             softly.assertThat(PhoneNumber.isStoredShape(correction.corrected())).as(name + ": stored shape").isTrue();
             for (String areaCode : Arrays.asList("604", null)) {
                 PhoneReading rules = PhoneNumberParser.takeOut(entry.stored(),
-                        new PhoneReadContext(PhoneFieldKind.PHONE, PhoneRoute.CONVERSION, null, null, areaCode));
+                        new PhoneReadContext(PhoneFieldKind.PHONE, PhoneRoute.CONVERSION, null, areaCode));
                 softly.assertThat(rules.number().stored()).as(name + ": the rules alone, area code " + areaCode)
                         .isNotEqualTo(correction.corrected());
             }

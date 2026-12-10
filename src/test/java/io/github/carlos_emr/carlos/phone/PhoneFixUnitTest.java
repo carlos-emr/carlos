@@ -12,12 +12,14 @@ import com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberType;
 import com.google.i18n.phonenumbers.Phonenumber;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,31 +33,26 @@ import org.junit.jupiter.api.Test;
 @DisplayName("PhoneFix")
 class PhoneFixUnitTest {
 
-    private static final PhoneRoute[] ROUTES = {PhoneRoute.FORM, PhoneRoute.ADD_PATIENT_FORM, PhoneRoute.MACHINE,
-        PhoneRoute.CDS_IMPORT, PhoneRoute.CONVERSION, PhoneRoute.SETTER};
+    private static final PhoneRoute[] ROUTES = {PhoneRoute.FORM, PhoneRoute.MACHINE, PhoneRoute.CDS_IMPORT,
+        PhoneRoute.CONVERSION, PhoneRoute.SETTER};
     private static final PhoneFieldKind[] KINDS = {PhoneFieldKind.PHONE, PhoneFieldKind.FAX,
         PhoneFieldKind.PATIENT_PHONE, PhoneFieldKind.EXTENSION};
 
-    /** The clinic prefix OSCAR 19 ships, used wherever a test needs one. */
-    private static final String PREFIX = "905-";
-
     @Test
     void shouldAllowEachFix_onlyWhereItsRowSays() {
-        // One group per route, in the order of ROUTES: FORM, ADD_PATIENT_FORM, MACHINE, CDS_IMPORT,
-        // CONVERSION, SETTER. In each group one mark per kind, in the order of KINDS: PHONE, FAX,
-        // PATIENT_PHONE, EXTENSION. "1" allowed, "0" not.
+        // One group per route, in the order of ROUTES: FORM, MACHINE, CDS_IMPORT, CONVERSION, SETTER.
+        // In each group one mark per kind, in the order of KINDS: PHONE, FAX, PATIENT_PHONE,
+        // EXTENSION. "1" allowed, "0" not.
         Map<PhoneFix, String> table = new EnumMap<>(PhoneFix.class);
-        table.put(PhoneFix.A, "1111 1111 1111 1111 1111 0000");
-        table.put(PhoneFix.B, "1111 1111 1111 1111 1111 0000");
-        table.put(PhoneFix.C, "1111 1111 1111 1111 1111 0000");
-        table.put(PhoneFix.D, "1111 1111 1111 1111 1111 0000");
-        table.put(PhoneFix.E, "1111 1111 1111 1111 1111 0000");
-        table.put(PhoneFix.G, "1111 1111 1111 1111 1111 0000");
-        table.put(PhoneFix.H, "0000 0010 0000 0000 0010 0000");
-        table.put(PhoneFix.I, "1011 1011 1011 1011 1011 0000");
-        table.put(PhoneFix.J, "1111 1111 1111 1111 1111 0000");
-        table.put(PhoneFix.K, "0000 0000 1111 1111 1111 0000");
-        table.put(PhoneFix.L, "0000 0000 1111 1111 1111 0000");
+        table.put(PhoneFix.A, "1111 1111 1111 1111 0000");
+        table.put(PhoneFix.B, "1111 1111 1111 1111 0000");
+        table.put(PhoneFix.C, "1111 1111 1111 1111 0000");
+        table.put(PhoneFix.D, "1111 1111 1111 1111 0000");
+        table.put(PhoneFix.E, "1111 1111 1111 1111 0000");
+        table.put(PhoneFix.G, "1111 1111 1111 1111 0000");
+        table.put(PhoneFix.I, "1011 1011 1011 1011 0000");
+        table.put(PhoneFix.J, "1111 1111 1111 1111 0000");
+        table.put(PhoneFix.K, "0000 1111 1111 1111 0000");
         assertThat(table).hasSize(PhoneFix.values().length);
         for (PhoneFix fix : PhoneFix.values()) {
             String[] groups = table.get(fix).split(" ");
@@ -91,7 +88,7 @@ class PhoneFixUnitTest {
             }
             built++;
             PhoneReadContext context = new PhoneReadContext(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.CONVERSION,
-                    base.region() != null ? base.region() : pick(random, null, "GB", "ZA", "PH"), PREFIX, "604");
+                    base.region() != null ? base.region() : pick(random, null, "GB", "ZA", "PH"), "604");
             PhoneReading r = PhoneNumberParser.read(twice, context);
             if (r.outcome() == PhoneReading.Outcome.NUMBER && r.fix() != null) {
                 failures.add(first + "+" + second + ": " + twice + " -> " + r.number().stored() + " by " + r.fix());
@@ -108,7 +105,7 @@ class PhoneFixUnitTest {
      */
     private static boolean readsWithoutFix(String text, Base base) {
         PhoneReading r = PhoneNumberParser.read(text,
-                new PhoneReadContext(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.CONVERSION, base.region(), PREFIX, null));
+                new PhoneReadContext(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.CONVERSION, base.region(), null));
         return r.outcome() != PhoneReading.Outcome.REFUSED && r.fix() == null;
     }
 
@@ -118,8 +115,7 @@ class PhoneFixUnitTest {
         // stray, which rule 5 refuses. C and K do meet: on a record in the Philippines, 639 is a
         // Saskatchewan area code to C and the Philippine country code to K.
         String value = "639-555-0123-45";
-        PhoneReadContext philippines = new PhoneReadContext(PhoneFieldKind.PHONE, PhoneRoute.CONVERSION, "PH", null,
-                null);
+        PhoneReadContext philippines = new PhoneReadContext(PhoneFieldKind.PHONE, PhoneRoute.CONVERSION, "PH", null);
         Map<PhoneFix, PhoneReading> readings = PhoneNumberParser.fixReadings(value, philippines);
         assertThat(readings.get(PhoneFix.C).number().stored()).isEqualTo("+16395550123;ext=45");
         assertThat(readings.get(PhoneFix.K).number().stored()).isEqualTo("+639555012345");
@@ -135,16 +131,41 @@ class PhoneFixUnitTest {
     }
 
     @Test
-    void shouldNameTheEarlierLetter_whenTwoFixesAgree() {
-        PhoneReadContext homePhone = new PhoneReadContext(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.CONVERSION, null,
-                PREFIX, null);
-        Map<PhoneFix, PhoneReading> readings = PhoneNumberParser.fixReadings("905-416-555-1234", homePhone);
-        assertThat(readings.keySet()).containsExactly(PhoneFix.H, PhoneFix.L);
-
-        PhoneReading r = PhoneNumberParser.read("905-416-555-1234", homePhone);
-        assertThat(r.outcome()).isEqualTo(PhoneReading.Outcome.NUMBER);
-        assertThat(r.number().stored()).isEqualTo("+14165551234");
-        assertThat(r.fix()).isEqualTo(PhoneFix.H);
+    void shouldRefuseTwoAreaCodes_onEveryRoute() {
+        // Owner, 2026-12-10: "no to any two area codes!!!". An area code in front of a whole number is
+        // never fixed into one number, whichever provinces the two are in: each of these has 13 digits,
+        // the message table's reason. A bracketed area code in front is refused as a note beside the
+        // number, as "(+44) 604-555-0123" is, yet it joins the number, so take-out still keeps nothing.
+        Map<String, PhoneRefusal> values = new LinkedHashMap<>();
+        for (String value : List.of("250-778-716-8990", "905-416-555-1234", "905-905-555-1234", "604604-555-1234",
+                "902-782-555-0123")) {
+            values.put(value, PhoneRefusal.DIGIT_COUNT);
+        }
+        values.put("(250) 778-716-8990", PhoneRefusal.NOTE_BESIDE_NUMBER);
+        values.put("(250) 604-555-0123", PhoneRefusal.NOTE_BESIDE_NUMBER);
+        PhoneFieldKind[] kinds = {PhoneFieldKind.PHONE, PhoneFieldKind.FAX, PhoneFieldKind.PATIENT_PHONE};
+        PhoneRoute[] routes = {PhoneRoute.FORM, PhoneRoute.MACHINE, PhoneRoute.CDS_IMPORT, PhoneRoute.CONVERSION};
+        SoftAssertions softly = new SoftAssertions();
+        values.forEach((value, reason) -> {
+            for (PhoneFieldKind kind : kinds) {
+                for (PhoneRoute route : routes) {
+                    String as = value + " in " + kind + " on " + route;
+                    PhoneReading r = PhoneNumberParser.read(value, PhoneReadContext.of(kind, route));
+                    softly.assertThat(r.outcome()).as(as).isEqualTo(PhoneReading.Outcome.REFUSED);
+                    softly.assertThat(r.refusal()).as(as).isEqualTo(reason);
+                    softly.assertThat(r.fix()).as(as).isNull();
+                    softly.assertThat(PhoneNumberParser.fixReadings(value, PhoneReadContext.of(kind, route)))
+                            .as(as + ": no fix reads it").isEmpty();
+                }
+                String as = value + " in " + kind + " taken out on the conversion";
+                PhoneReading taken = PhoneNumberParser.takeOut(value,
+                        PhoneReadContext.of(kind, PhoneRoute.CONVERSION));
+                softly.assertThat(taken.outcome()).as(as).isEqualTo(PhoneReading.Outcome.EMPTY);
+                softly.assertThat(taken.movedText()).as(as).isEqualTo(value);
+                softly.assertThat(taken.fix()).as(as).isNull();
+            }
+        });
+        softly.assertAll();
     }
 
     @Test
@@ -167,8 +188,7 @@ class PhoneFixUnitTest {
                 }
             }
             PhoneFieldKind kind = random.nextInt(4) == 0 ? PhoneFieldKind.FAX : PhoneFieldKind.PATIENT_PHONE;
-            PhoneReadContext context = new PhoneReadContext(kind, PhoneRoute.CONVERSION, region,
-                    kind == PhoneFieldKind.PATIENT_PHONE ? PREFIX : null, null);
+            PhoneReadContext context = new PhoneReadContext(kind, PhoneRoute.CONVERSION, region, null);
             PhoneReading r = PhoneNumberParser.read(value, context);
             if (r.outcome() != PhoneReading.Outcome.NUMBER || r.fix() == null) {
                 continue;
@@ -188,8 +208,8 @@ class PhoneFixUnitTest {
     void shouldReadFixB_inAnExtensionField() {
         String[][] cases = {{"ex 22", "22"}, {"loc 22", "22"}, {"(x22)", "22"}, {"Ext #1", "1"}};
         for (String[] c : cases) {
-            for (PhoneRoute route : new PhoneRoute[] {PhoneRoute.FORM, PhoneRoute.ADD_PATIENT_FORM,
-                PhoneRoute.MACHINE, PhoneRoute.CDS_IMPORT, PhoneRoute.CONVERSION}) {
+            for (PhoneRoute route : new PhoneRoute[] {PhoneRoute.FORM, PhoneRoute.MACHINE, PhoneRoute.CDS_IMPORT,
+                PhoneRoute.CONVERSION}) {
                 ExtensionReading r = PhoneNumberParser.readExtension(c[0], route);
                 assertThat(r.outcome()).as(c[0] + " on " + route).isEqualTo(PhoneReading.Outcome.NUMBER);
                 assertThat(r.digits()).as(c[0] + " on " + route).isEqualTo(c[1]);
@@ -208,8 +228,7 @@ class PhoneFixUnitTest {
 
     @Test
     void shouldNotFollowAFix_withAnAreaCode() {
-        PhoneReadContext withAreaCode = new PhoneReadContext(PhoneFieldKind.PHONE, PhoneRoute.CONVERSION, null, null,
-                "604");
+        PhoneReadContext withAreaCode = new PhoneReadContext(PhoneFieldKind.PHONE, PhoneRoute.CONVERSION, null, "604");
         PhoneReading r = PhoneNumberParser.read("555=1234", withAreaCode);
         assertThat(r.outcome()).isEqualTo(PhoneReading.Outcome.REFUSED);
         assertThat(r.fix()).isNull();
@@ -231,8 +250,6 @@ class PhoneFixUnitTest {
             case A, B, C, G, I, J -> sameDigits(typed, result);
             case D -> typed.startsWith("00") && typed.substring(2).equals(result);
             case E -> oneZeroRemoved(typed, result) || (typed.startsWith("011") && oneZeroRemoved(typed.substring(3), result));
-            case H -> clinicPrefixDropped(typed, result);
-            case L -> sameProvinceAreaCodeDropped(typed, result);
             case K -> countryAdded(typed, result, region);
         };
     }
@@ -241,22 +258,6 @@ class PhoneFixUnitTest {
     private static boolean sameDigits(String typed, String result) {
         return result.equals(typed) || (result.startsWith("1") && result.substring(1).equals(typed))
                 || typed.equals("011" + result);
-    }
-
-    /** H: the digits dropped are the clinic prefix's own, and the rest are the number's. */
-    private static boolean clinicPrefixDropped(String typed, String result) {
-        String prefix = digits(PREFIX);
-        return typed.startsWith(prefix) && sameDigits(typed.substring(prefix.length()), result);
-    }
-
-    /** L: the dropped area code is Canadian and names the same province as the number's own. */
-    private static boolean sameProvinceAreaCodeDropped(String typed, String result) {
-        if (typed.length() <= 3 || !result.startsWith("1") || result.length() != 11) {
-            return false;
-        }
-        String dropped = CanadianAreaCodes.provinceOf(typed.substring(0, 3));
-        return dropped != null && dropped.equals(CanadianAreaCodes.provinceOf(result.substring(1, 4)))
-                && sameDigits(typed.substring(3), result);
     }
 
     private static boolean oneZeroRemoved(String typed, String result) {
@@ -377,7 +378,6 @@ class PhoneFixUnitTest {
             return text.startsWith("+" + cc + " ") ? text.substring(0, after + 1) + "0" + text.substring(after + 1) : null;
         }),
         G((text, base, r) -> pick(r, "T: ", "Tel: ", "Ph: ", "Phone: ", "TEL: ", "ph: ", "PHONE:") + text),
-        H((text, base, r) -> base.northAmerican() || text.startsWith("+") ? PREFIX + pick(r, "", " ") + text : null),
         I((text, base, r) -> {
             Matcher m = TOLL_FREE.matcher(text);
             if (!m.matches()) {
@@ -417,18 +417,6 @@ class PhoneFixUnitTest {
             // North American); a slip in such a value is one slip in that other number.
             String dropped = drop.apply(base.text());
             return readsWithoutFix(dropped, base) || readsWithoutFix(digits(dropped), base) ? null : drop.apply(text);
-        }),
-        L((text, base, r) -> {
-            if (!base.northAmerican() || !GROUPED.matcher(text).matches() || text.startsWith("1") || text.startsWith("+")) {
-                return null;
-            }
-            String area = digits(text).substring(0, 3);
-            String province = CanadianAreaCodes.provinceOf(area);
-            if (province == null) {
-                return null;
-            }
-            String lead = "BC".equals(province) ? pick(r, "604", "250", "778", "236") : pick(r, "416", "905", "647", "613");
-            return CanadianAreaCodes.provinceOf(lead).equals(province) ? lead + pick(r, "-", " ", ".") + text : null;
         });
 
         private final TypoMaker maker;

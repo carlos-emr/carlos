@@ -156,7 +156,7 @@ class PhoneTakeOutUnitTest {
                 for (PhoneFieldKind kind : kinds) {
                     for (PhoneRoute route : routes) {
                         for (String areaCode : new String[] {"604", null}) {
-                            PhoneReadContext context = new PhoneReadContext(kind, route, null, null, areaCode);
+                            PhoneReadContext context = new PhoneReadContext(kind, route, null, areaCode);
                             out.add(new Sample(input, context, PhoneNumberParser.takeOut(input, context)));
                         }
                     }
@@ -165,7 +165,7 @@ class PhoneTakeOutUnitTest {
             for (int i = 0; i < COUNT; i++) {
                 String input = generate(random);
                 PhoneReadContext context = new PhoneReadContext(kinds[random.nextInt(kinds.length)],
-                        routes[random.nextInt(routes.length)], null, null, random.nextBoolean() ? "604" : null);
+                        routes[random.nextInt(routes.length)], null, random.nextBoolean() ? "604" : null);
                 out.add(new Sample(input, context, PhoneNumberParser.takeOut(input, context)));
             }
             samples = out;
@@ -490,7 +490,8 @@ class PhoneTakeOutUnitTest {
     private static Map<String, PhoneRefusal> messageTable() {
         Map<String, PhoneRefusal> table = new LinkedHashMap<>();
         table.put("555-1234", PhoneRefusal.AREA_CODE_NEEDED);
-        for (String value : List.of("604", "604-555-123", "6040-555-1234", "9-604-555-1234")) {
+        for (String value : List.of("604", "604-555-123", "6040-555-1234", "9-604-555-1234", "250-778-716-8990",
+                "905-416-555-1234")) {
             table.put(value, PhoneRefusal.DIGIT_COUNT);
         }
         for (String value : List.of("604-555-1234 (mom)", "604-555-1234 (22)", "604-555 CELL")) {

@@ -105,8 +105,6 @@ public final class PhoneNumberParser {
     /** Fix I refuses letters that spell any of these words: they say what the number is, not what to dial. */
     private static final Set<String> I_LABEL_WORDS = Set.of("CELL", "HOME", "WORK", "FAX", "OFFICE", "MOBILE", "PAGER",
             "PAGE", "MAIN", "DESK", "PHONE", "TEL", "EXT", "LOC", "LOCAL", "POSTE", "RES", "BUS", "MOM", "DAD");
-    /** Fix L: an area code at the start, in brackets or followed by a separator. */
-    private static final Pattern LEADING_AREA_CODE = Pattern.compile("\\(([2-9][0-9]{2})\\) ?|([2-9][0-9]{2})[ .-]");
 
     /** Rule 5: what may remain around the digits. */
     private static final String NUMBER_PUNCTUATION = " +-.()/";
@@ -784,11 +782,9 @@ public final class PhoneNumberParser {
                 case D -> fixD(s, reportRange);
                 case E -> fixE(s, reportRange);
                 case G -> fixG(s, context.kind(), reportRange);
-                case H -> fixH(s, context.clinicPrefix(), reportRange);
                 case I -> fixI(s, reportRange);
                 case J -> fixCJ(s, reportRange, true);
                 case K -> fixK(s, context.recordRegion(), reportRange);
-                case L -> fixL(s, reportRange);
             };
             if (result != null && result.stored() != null) {
                 out.put(fix, result);
@@ -978,34 +974,6 @@ public final class PhoneNumberParser {
     }
 
     /**
-     * Fix H: the clinic's prefix in front, as OSCAR 19's add-patient form left it. Only when what
-     * follows reads by itself as a whole North American number with its own area code, or was
-     * written with {@code +} or {@code 011}.
-     */
-    private static Whole fixH(String s, String clinicPrefix, boolean reportRange) {
-        String prefix = fold(clinicPrefix);
-        String prefixDigits = asciiDigits(prefix);
-        if (prefixDigits.isEmpty()) {
-            return null;
-        }
-        String rest;
-        if (s.startsWith(prefix)) {
-            rest = s.substring(prefix.length());
-        } else if (s.startsWith(prefixDigits)) {
-            rest = s.substring(prefixDigits.length());
-        } else {
-            return null;
-        }
-        rest = stripLeading(rest, " -.");
-        Whole w = read(rest, reportRange);
-        if (w == null || w.stored() == null) {
-            return null;
-        }
-        boolean international = rest.startsWith("+") || rest.startsWith("011");
-        return international || NANP_STORED.matcher(w.core().e164()).matches() ? w : null;
-    }
-
-    /**
      * Fix I: a toll-free area code written in digits, then exactly seven digits and letters (at
      * least one a letter, no word of them a label), then maybe an extension. The letters are read
      * by the telephone keypad (ITU-T E.161) and the number is written 3-3-4.
@@ -1119,41 +1087,6 @@ public final class PhoneNumberParser {
         } catch (NumberParseException | RuntimeException e) {
             return false;
         }
-    }
-
-    /**
-     * Fix L: a Canadian area code in front of a whole number grouped 3-3-4 whose own area code
-     * is in the same province or territory. The leading area code is dropped.
-     */
-    private static Whole fixL(String s, boolean reportRange) {
-        Matcher m = LEADING_AREA_CODE.matcher(s);
-        if (!m.lookingAt()) {
-            return null;
-        }
-        String lead = m.group(1) != null ? m.group(1) : m.group(2);
-        String province = CanadianAreaCodes.provinceOf(lead);
-        if (province == null) {
-            return null;
-        }
-        String rest = s.substring(m.end());
-        Split restSplit = split(rest);
-        List<String> runs = digitRuns(restSplit.number());
-        if (runs.size() != 3 || !isGroupedThreeThreeFour(runs)) {
-            return null;
-        }
-        Whole w = read(rest, reportRange);
-        if (w == null || w.stored() == null || !NANP_STORED.matcher(w.core().e164()).matches()) {
-            return null;
-        }
-        return province.equals(CanadianAreaCodes.provinceOf(w.core().e164().substring(2, 5))) ? w : null;
-    }
-
-    private static String stripLeading(String text, String characters) {
-        int start = 0;
-        while (start < text.length() && characters.indexOf(text.charAt(start)) >= 0) {
-            start++;
-        }
-        return text.substring(start);
     }
 
     // ---- rules 3 and 4

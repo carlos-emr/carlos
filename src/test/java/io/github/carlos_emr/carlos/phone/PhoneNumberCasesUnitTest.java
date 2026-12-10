@@ -54,12 +54,14 @@ class PhoneNumberCasesUnitTest {
     @Test
     @DisplayName("the case file has the shape the browser test reads")
     void shouldHoldEveryKey_forEveryCase() throws IOException {
-        String[] keys = {"name", "value", "kind", "route", "country", "prefix", "areaCode", "outcome", "stored",
-            "shown", "preferred", "fix", "leftover", "moved", "refusal", "browser"};
+        String[] keys = {"name", "value", "kind", "route", "country", "areaCode", "outcome", "stored", "shown",
+            "preferred", "fix", "leftover", "moved", "refusal", "browser"};
         for (JsonNode c : loadCases()) {
             for (String key : keys) {
                 assertThat(c.has(key)).as(c.path("name").asText() + " has " + key).isTrue();
             }
+            assertThat(c.has("prefix")).as(c.path("name").asText() + " names no clinic prefix").isFalse();
+            assertThat(c.get("route").asText()).isIn("form", "machine", "cds-import", "conversion", "setter");
             assertThat(c.get("outcome").asText()).isIn("number", "empty", "refused");
             assertThat(operation(c)).isIn("read", "takeOut", "extension");
             assertThat(c.has("since")).as(c.path("name").asText() + " waits for no later task").isFalse();
@@ -107,14 +109,14 @@ class PhoneNumberCasesUnitTest {
         return new PhoneReadContext(
                 PhoneFieldKind.valueOf(upper(c.get("kind").asText())),
                 PhoneRoute.valueOf(upper(c.get("route").asText())),
-                text(c, "country"), text(c, "prefix"), text(c, "areaCode"));
+                text(c, "country"), text(c, "areaCode"));
     }
 
     private static String operation(JsonNode c) {
         return c.hasNonNull("operation") ? c.get("operation").asText() : "read";
     }
 
-    /** {@code add-patient-form} to {@code ADD_PATIENT_FORM}. */
+    /** {@code cds-import} to {@code CDS_IMPORT}. */
     private static String upper(String text) {
         return text.replace('-', '_').toUpperCase(Locale.ROOT);
     }
