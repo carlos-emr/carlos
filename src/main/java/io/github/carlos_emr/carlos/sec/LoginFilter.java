@@ -221,6 +221,11 @@ public class LoginFilter implements Filter {
             "/share/calendar/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            // Not /share/javascript/prototype-compat.js: legacy eForms that load
+            // ../share/javascript/prototype.js are aliased to it by EForm in a static <script src>,
+            // which the session-less browser-PDF renderer's per-render grant already covers
+            // (EFormRendererRequestAuthorization.authorizeReferencedStaticResources). Unlike
+            // flatpickr above, nothing injects it at run time, so it needs no global exemption.
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -301,6 +306,7 @@ public class LoginFilter implements Filter {
             "/share/css/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            "/share/javascript/prototype-compat.js",
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
