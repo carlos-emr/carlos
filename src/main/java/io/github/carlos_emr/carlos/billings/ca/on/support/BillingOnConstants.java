@@ -63,6 +63,8 @@ public final class BillingOnConstants {
     public static final String BILLINGACTION_UPDATE = "update";
 
     public static final String BILLINGMATCHSTRING_3RDPARTY = "PAT|OCF|ODS|CPP|STD|IFH";
+    /** Bill-type prefixes whose service units are sent to the Ministry (OHIP, WCB, bonus). */
+    public static final String BILLTYPE_MINISTRY_PREFIXES = "ODP|WCB|BON";
 
     // UH: update billing_on_cheader1, refer to issue#233 https://github.com/oscaremr/oscar/issues/233
     public enum ACTION_TYPE {C, R, U, D, UH}

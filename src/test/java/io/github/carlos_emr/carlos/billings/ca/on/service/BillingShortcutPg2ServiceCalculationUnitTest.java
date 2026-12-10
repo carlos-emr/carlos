@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingServiceLine;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg2ViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -46,6 +47,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -53,7 +56,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -198,5 +203,71 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         BillingShortcutPg2ViewModel model = service.assemble(baseRequest("01"), mock(LoggedInInfo.class));
 
         assertThat(model.getCombinedMsgs()).doesNotContain("billed once");
+    }
+
+    private static final String UNIT_ERROR =
+            "Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.";
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "100", "-1", "1.5"})
+    void shouldShowUnitError_whenShortcutUnitIsOutOfRange(String unit) {
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("serviceUnit0", unit);
+
+        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+
+        assertThat(model.getCombinedMsgs()).contains(UNIT_ERROR);
+    }
+
+    @Test
+    void shouldShowUnitError_whenShortcutUnitIsZero() {
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("serviceUnit0", "0");
+
+        assertThat(service.assemble(request, mock(LoggedInInfo.class)).getCombinedMsgs()).contains(UNIT_ERROR);
+    }
+
+    @Test
+    void shouldRefuseSave_whenShortcutUnitIsOutOfRangeOnConfirm() {
+        CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("serviceUnit0", "100");
+        confirm(request);
+
+        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("whole number from 1 to 99");
+        verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRefuseSave_whenShortcutUnitIsOutOfRangeOnLegacyPath() {
+        CarlosProperties.getInstance().setProperty("isNewONbilling", "false");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("serviceUnit0", "0");
+        confirm(request);
+
+        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+                .isInstanceOf(BillingValidationException.class);
+        verify(billingDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldAcceptBlankShortcutUnit_whenBillTypeIsMinistry() {
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("serviceUnit0", "");
+
+        assertThat(service.assemble(request, mock(LoggedInInfo.class)).getCombinedMsgs())
+                .doesNotContain("whole number");
+    }
+
+    @Test
+    void shouldAcceptFractionalShortcutUnit_whenBillTypeIsThirdParty() {
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("xml_billtype", "PAT | Bill Patient");
+        request.setParameter("serviceUnit0", "1.5");
+
+        assertThat(service.assemble(request, mock(LoggedInInfo.class)).getCombinedMsgs())
+                .doesNotContain("whole number");
     }
 }

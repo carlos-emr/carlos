@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingReviewServiceParam;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingServiceLine;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg2ViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -157,9 +158,14 @@ public class BillingShortcutPg2Service {
         CalcResult calc = calculate(request);
         b.calculationHtml(calc.html).totalAmount(calc.total);
         b.warningMsg(demo.warningMsg + calc.warningHtml);
+        b.errorMsg(demo.errorMsg + calc.errorHtml);
 
         if (!"Confirm".equals(trim(request.getParameter("addition")))) {
             return b.postSaveAction(BillingShortcutPg2ViewModel.PostSaveAction.NONE).build();
+        }
+
+        if (!calc.errorHtml.isEmpty()) {
+            throw new BillingValidationException(BillingClaimSubmissionService.MINISTRY_UNIT_SAVE_REJECTED);
         }
 
         persistBills(request, calc, demo, provider, userNo);
@@ -445,6 +451,17 @@ public class BillingShortcutPg2Service {
             }
         }
 
+        // A bad count on a Ministry claim is an error, not a warning: the save is refused.
+        String errorHtml = "";
+        if (BillingReviewServiceParam.isMinistryBillType(request.getParameter("xml_billtype"))) {
+            for (BillingServiceLine line : lines) {
+                if (!BillingReviewServiceParam.isMinistryServiceCount(line.unit())) {
+                    errorHtml = "<br><font color='red'>Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.</font><br>";
+                    break;
+                }
+            }
+        }
+
         int size = percentageRows.size();
         String[] aMinFee = new String[size];
         String[] aMaxFee = new String[size];
@@ -509,6 +526,7 @@ public class BillingShortcutPg2Service {
         result.lines = lines;
         result.percentageRows = percentageRows;
         result.warningHtml = warningHtml.toString();
+        result.errorHtml = errorHtml;
         result.bdPercs = bdPercs;
         result.size = size;
         return result;
@@ -743,6 +761,7 @@ public class BillingShortcutPg2Service {
         String html;
         String total;
         String warningHtml = "";
+        String errorHtml = "";
         List<BillingServiceLine> lines = new ArrayList<>();
         List<PercentageCodeRow> percentageRows = new ArrayList<>();
         BigDecimal[] bdPercs = new BigDecimal[0];

@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingServiceLine;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingReviewServiceParam;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -158,7 +159,9 @@ public class BillingClaimSubmissionService {
         BillingClaimHeaderDto claim1Obj = (BillingClaimHeaderDto) val.get(0);
         // Review-page validation can be bypassed by a stale or crafted final save request.
         // Recheck private codes before any header, item or payment is written.
-        validatePrivateCodes(BillingClaimSubmission.fromLegacy(val));
+        BillingClaimSubmission submission = BillingClaimSubmission.fromLegacy(val);
+        validatePrivateCodes(submission);
+        validateMinistryServiceCounts(submission);
         int billingNo = claimPersister.addOneClaimHeaderRecord(claim1Obj);
         if (billingNo == 0) {
             _logger.error("addABillingRecord failed: claim header persist returned billingNo=0");
@@ -176,6 +179,22 @@ public class BillingClaimSubmissionService {
 
         throw new BillingValidationException(
                 "No billing item envelope for billing # " + billingNo);
+    }
+
+    static final String MINISTRY_UNIT_SAVE_REJECTED =
+            "Save rejected: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99. Return to edit the bill.";
+
+    /** Backstop for a stale or crafted final save: Ministry claims never carry a bad unit count. */
+    private void validateMinistryServiceCounts(BillingClaimSubmission submission) {
+        String program = submission.header().payProgram();
+        if (program == null || !program.matches("HCP|RMB|WCB")) {
+            return;
+        }
+        for (BillingClaimItemDto item : submission.items()) {
+            if (!BillingReviewServiceParam.isMinistryServiceCount(item.serviceNumber())) {
+                throw new BillingValidationException(MINISTRY_UNIT_SAVE_REJECTED);
+            }
+        }
     }
 
     private void validatePrivateCodes(BillingClaimSubmission submission) {
