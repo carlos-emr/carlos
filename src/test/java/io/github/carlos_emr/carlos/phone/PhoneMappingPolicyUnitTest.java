@@ -39,8 +39,14 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Phone entity mapping policy")
 class PhoneMappingPolicyUnitTest {
 
-    /** The one converter a contact column may carry. */
-    private static final Class<StoredPhoneNumberConverter> CONVERTER = StoredPhoneNumberConverter.class;
+    /**
+     * The converter a contact column must carry, by its kind: an extension column holds digits and
+     * has its own; every other kind holds a number.
+     */
+    private static Class<?> converterFor(PhoneFieldKind kind) {
+        return kind == PhoneFieldKind.EXTENSION
+                ? StoredPhoneExtensionConverter.class : StoredPhoneNumberConverter.class;
+    }
 
     @Test
     @DisplayName("every contact column is mapped by field with the stored form converter")
@@ -63,7 +69,8 @@ class PhoneMappingPolicyUnitTest {
                 checked++;
                 String pair = field.table() + "." + field.column() + " | " + entity;
                 pairs.add(pair);
-                List<String> problems = problems(PhonePolicySupport.entityClass(entity), field.column());
+                List<String> problems = problems(PhonePolicySupport.entityClass(entity), field.column(),
+                        converterFor(field.kind()));
                 if (pending.contains(pair)) {
                     if (problems.isEmpty()) {
                         nowPassing.add(pair);
@@ -74,7 +81,7 @@ class PhoneMappingPolicyUnitTest {
             }
         }
         assertThat(checked).as("(column, entity) pairs checked").isGreaterThan(30);
-        assertThat(failing).as("contact columns not mapped by field with %s", CONVERTER.getName()).isEmpty();
+        assertThat(failing).as("contact columns not mapped by field with the converter of their kind").isEmpty();
         assertThat(nowPassing)
                 .as("[mapping] lines of %s that pass now; remove them (the section only shrinks)",
                         PhonePolicySupport.MAPPING_PENDING)
@@ -85,7 +92,7 @@ class PhoneMappingPolicyUnitTest {
     }
 
     /** What is wrong with how {@code type} maps {@code column}; empty when nothing is. */
-    private static List<String> problems(Class<?> type, String column) {
+    private static List<String> problems(Class<?> type, String column, Class<?> converter) {
         List<String> problems = new ArrayList<>();
         Optional<PhonePolicySupport.Attribute> located = PhonePolicySupport.locate(type, column);
         if (located.isEmpty()) {
@@ -98,8 +105,8 @@ class PhoneMappingPolicyUnitTest {
             return problems;
         }
         Convert convert = field.getAnnotation(Convert.class);
-        if (convert == null || convert.converter() != CONVERTER) {
-            problems.add("no @Convert(converter = StoredPhoneNumberConverter.class)");
+        if (convert == null || convert.converter() != converter) {
+            problems.add("no @Convert(converter = " + converter.getSimpleName() + ".class)");
         }
         Access access = field.getAnnotation(Access.class);
         if (access == null || access.value() != AccessType.FIELD) {

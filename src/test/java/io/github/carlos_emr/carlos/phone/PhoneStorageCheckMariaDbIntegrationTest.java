@@ -46,12 +46,23 @@ class PhoneStorageCheckMariaDbIntegrationTest extends CarlosTestBase {
     @Test
     void shouldCountByBytes_notByCollation() throws Exception {
         withScratch((connection, schema) -> {
-            insertPhones(connection, "+16045551234 ", "+16045551234;EXT=22", "+16045551234;ext=22", "", null, "   ");
+            insertPhones(connection, "+16045551234 ", "+16045551234;EXT=22", "+16045551234;ext=22", "", null, "   ",
+                    "\t", "+16045551234\n", "+16045551234\r");
+            // PCRE2's $ also matches before a final LF; the check anchors at the absolute end.
+            insertExt(connection, 1, "demo_cell", "+16045551234\n");
+            insertExt(connection, 2, "demo_cell", "+16045551234\r");
+            insertExt(connection, 3, "demo_cell", "+16045551234");
+            insertExt(connection, 1, "hPhoneExt", "22\n");
+            insertExt(connection, 2, "hPhoneExt", "22");
+            insertExt(connection, 3, "hPhoneExt", "\t");
 
             Result result = PhoneStorageCheck.notStored(connection, null);
 
-            assertThat(result.notStored()).containsExactly(new Count("demographic", "phone", 2));
-            assertThat(result.total()).isEqualTo(2);
+            assertThat(result.notStored()).containsExactlyInAnyOrder(
+                    new Count("demographic", "phone", 4),
+                    new Count("demographicExt", "demo_cell", 2),
+                    new Count("demographicExt", "hPhoneExt", 1));
+            assertThat(result.total()).isEqualTo(7);
         });
     }
 
@@ -105,12 +116,24 @@ class PhoneStorageCheckMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldCheckEveryContactField_onTheFlywaySchema() throws Exception {
+        try (Connection connection = connect(contextSchema())) {
+            assertThat(PhoneStorageCheck.notStored(connection, null).skipped()).isEmpty();
+        }
+    }
+
+    @Test
     void shouldFindRunRecord_onlyForARowOfKindRun() throws Exception {
         withScratch((connection, schema) -> {
             assertThat(PhoneStorageCheck.runOnRecord(connection)).isFalse();
 
             execute(connection, "INSERT INTO phone_number_original (route, kind, table_name, field_name, row_key,"
                     + " created_at) VALUES ('migration', 'converted', 'demographic', 'phone', '1', NOW())");
+            assertThat(PhoneStorageCheck.runOnRecord(connection)).isFalse();
+
+            // The kind is compared on bytes, as keys are.
+            execute(connection, "INSERT INTO phone_number_original (route, kind, table_name, field_name, row_key,"
+                    + " created_at) VALUES ('migration', 'RUN', '*', '*', '*', NOW())");
             assertThat(PhoneStorageCheck.runOnRecord(connection)).isFalse();
 
             execute(connection, "INSERT INTO phone_number_original (route, kind, table_name, field_name, row_key,"
@@ -201,6 +224,17 @@ class PhoneStorageCheckMariaDbIntegrationTest extends CarlosTestBase {
                 insert.setString(1, phone);
                 insert.executeUpdate();
             }
+        }
+    }
+
+    private static void insertExt(Connection connection, int demographicNo, String key, String value)
+            throws SQLException {
+        try (PreparedStatement insert = connection.prepareStatement(
+                "INSERT INTO demographicExt (demographic_no, key_val, value) VALUES (?, ?, ?)")) {
+            insert.setInt(1, demographicNo);
+            insert.setString(2, key);
+            insert.setString(3, value);
+            insert.executeUpdate();
         }
     }
 

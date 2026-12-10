@@ -37,6 +37,10 @@ class PhoneStorageCheckUnitTest {
         assertThat(PhoneStorageCheck.notStoredValue("+16045551234;EXT=22", phone)).isTrue();
         assertThat(PhoneStorageCheck.notStoredValue("  ", phone)).isFalse();
         assertThat(PhoneStorageCheck.notStoredValue(null, phone)).isFalse();
+        assertThat(PhoneStorageCheck.notStoredValue("\t", phone)).isFalse();
+        assertThat(PhoneStorageCheck.notStoredValue("+16045551234\n", phone)).isTrue();
+        assertThat(PhoneStorageCheck.notStoredValue("+16045551234\r", phone)).isTrue();
+        assertThat(PhoneStorageCheck.notStoredValue("22\n", extension)).isTrue();
         assertThat(PhoneStorageCheck.notStoredValue("22", extension)).isFalse();
         assertThat(PhoneStorageCheck.notStoredValue("x22", extension)).isTrue();
     }
@@ -47,6 +51,11 @@ class PhoneStorageCheckUnitTest {
                 .isEqualTo("604-555-0101");
         assertThat(PhoneStorageCheck.tagText("<xml_p_fax>unclosed", "xml_p_fax")).isNull();
         assertThat(PhoneStorageCheck.tagText("</xml_p_fax><xml_p_fax>", "xml_p_fax")).isNull();
+    }
+
+    @Test
+    void shouldAnchorAtTheAbsoluteEnd_forMariaDbPatterns() {
+        assertThat(PhoneStorageCheck.anchored("[0-9]{1,10}")).isEqualTo("^[0-9]{1,10}\\z");
     }
 
     @Test

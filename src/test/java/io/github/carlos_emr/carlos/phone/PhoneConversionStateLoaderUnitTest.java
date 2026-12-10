@@ -11,11 +11,15 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.phone.PhoneStorageCheck.Count;
+import io.github.carlos_emr.carlos.phone.PhoneStorageCheck.Result;
 import io.github.carlos_emr.carlos.phone.PhoneStorageState.Status;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 import javax.sql.DataSource;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -35,15 +39,25 @@ class PhoneConversionStateLoaderUnitTest {
     }
 
     /** A check that answers as told and never reads the connection. */
-    private record FakeCheck(boolean run, long total) implements PhoneConversionStateLoader.Check {
+    private record FakeCheck(boolean run, long total, int skipped) implements PhoneConversionStateLoader.Check {
+
+        FakeCheck(boolean run, long total) {
+            this(run, total, 0);
+        }
+
         @Override
         public boolean runOnRecord(Connection connection) {
             return run;
         }
 
         @Override
-        public long notStoredTotal(Connection connection) {
-            return total;
+        public Result notStored(Connection connection) {
+            List<Count> waiting = total == 0 ? List.of() : List.of(new Count("demographic", "phone", total));
+            List<Count> unchecked = new ArrayList<>();
+            for (int i = 0; i < skipped; i++) {
+                unchecked.add(new Count("site", "fax" + i, 0));
+            }
+            return new Result(waiting, unchecked);
         }
     }
 
@@ -72,6 +86,21 @@ class PhoneConversionStateLoaderUnitTest {
         assertThat(PhoneStorageState.active()).isTrue();
 
         verify(connection, times(3)).close();
+    }
+
+    @Test
+    void shouldWait_whenAFieldCouldNotBeChecked() throws Exception {
+        Connection connection = mock(Connection.class);
+        try (LogCapture log = LogCapture.forLogger(PhoneConversionStateLoader.class)) {
+            new PhoneConversionStateLoader(dataSource(connection), new FakeCheck(true, 0, 2)).load();
+            assertThat(log.messages()).singleElement().satisfies(message -> {
+                assertThat(message).contains("VALUES_WAITING").contains("2 fields not checked");
+                assertThat(message).doesNotContain("site").doesNotContain("fax");
+            });
+        }
+        assertThat(PhoneStorageState.status()).isEqualTo(Status.VALUES_WAITING);
+        assertThat(PhoneStorageState.waitingCount()).isZero();
+        assertThat(PhoneStorageState.active()).isFalse();
     }
 
     @Test

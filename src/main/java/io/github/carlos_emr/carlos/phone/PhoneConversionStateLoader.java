@@ -17,9 +17,10 @@ import org.apache.logging.log4j.Logger;
  * {@link StoredPhoneNumberConverter} may put readable numbers in the stored form (spec "If the
  * conversion did not run" and "Where it runs", part 4).
  *
- * <p>{@link Status#ACTIVE} when a run is on record and the shape check finds nothing to convert;
- * {@link Status#VALUES_WAITING} when a run is on record and values wait for
- * {@code carlos-ctl phone-convert}; otherwise {@link Status#NO_RUN_RECORD}. The shape check runs
+ * <p>{@link Status#ACTIVE} when a run is on record, the shape check finds nothing to convert and
+ * it could check every contact field; {@link Status#VALUES_WAITING} when a run is on record and
+ * values wait for {@code carlos-ctl phone-convert}, or a field could not be checked (its table or
+ * column is missing, so it is not known to be clean); otherwise {@link Status#NO_RUN_RECORD}. The shape check runs
  * only once a run is on record, so a database that never had a conversion (or an H2 test
  * schema without the archive table) runs no MariaDB-specific SQL.
  *
@@ -36,7 +37,7 @@ public final class PhoneConversionStateLoader {
     interface Check {
         boolean runOnRecord(Connection connection) throws SQLException;
 
-        long notStoredTotal(Connection connection) throws SQLException;
+        PhoneStorageCheck.Result notStored(Connection connection) throws SQLException;
     }
 
     private static final Check STORAGE_CHECK = new Check() {
@@ -46,8 +47,8 @@ public final class PhoneConversionStateLoader {
         }
 
         @Override
-        public long notStoredTotal(Connection connection) throws SQLException {
-            return PhoneStorageCheck.notStored(connection, null).total();
+        public PhoneStorageCheck.Result notStored(Connection connection) throws SQLException {
+            return PhoneStorageCheck.notStored(connection, null);
         }
     };
 
@@ -68,10 +69,15 @@ public final class PhoneConversionStateLoader {
     public void load() {
         Status status = Status.NO_RUN_RECORD;
         long waiting = 0;
+        int unchecked = 0;
         try (Connection connection = dataSource.getConnection()) {
             if (check.runOnRecord(connection)) {
-                waiting = check.notStoredTotal(connection);
-                status = waiting == 0 ? Status.ACTIVE : Status.VALUES_WAITING;
+                PhoneStorageCheck.Result result = check.notStored(connection);
+                waiting = result.total();
+                unchecked = result.skipped().size();
+                // One waiting value is enough to stay passive, and a field that could not be
+                // checked is not known to be clean.
+                status = waiting == 0 && unchecked == 0 ? Status.ACTIVE : Status.VALUES_WAITING;
             }
         } catch (SQLException | RuntimeException e) {
             // The exception's class only: a driver message can quote SQL text, never a value we
@@ -82,6 +88,7 @@ public final class PhoneConversionStateLoader {
             return;
         }
         PhoneStorageState.set(status, waiting);
-        LOG.info("Phone number storage: {}, {} values not in the stored form", status, waiting);
+        LOG.info("Phone number storage: {}, {} values not in the stored form, {} fields not checked",
+                status, waiting, unchecked);
     }
 }
