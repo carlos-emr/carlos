@@ -931,8 +931,9 @@ stored digits.
   line on the review page under "Corrected from a public source", with the original, the
   correction and the link. The application log names the table and field only.
 - **Checked by the build.** A test reads the file and fails if an entry's correction is not
-  in the stored form, if its stored value would already be kept by the rules and fixes
-  (a correction must never override them), or if an entry has no source.
+  in the stored form, if taking out its stored value (with the operator's area code 604
+  and with none) would already give the corrected number (a correction must never
+  override the rules and fixes), or if an entry has no source.
 - **Not a growing list.** It covers CARLOS's own seed data, checked once. Adding an entry is
   a reviewed change to the file, with its source, like a new typo fix.
 
@@ -965,7 +966,12 @@ digit, and no digit followed by one joining character; directly after it there i
 digit, and no joining character followed by a digit. The joining characters are a space,
 `-`, `.` and the stray characters of fix A (`=`, `_`, `` ` ``). So nothing is kept from
 `T: 604=555-1234`, with or without an area code given: `555-1234` is joined to `604`. A `+`, `011` or `00` written in front of its
-digits belongs to the number and is never left off to make one.
+digits belongs to the number and is never left off to make one, however many joining
+characters stand between them. A group in brackets (round or square) that holds a digit or
+a `+` joins like a digit: a number directly beside it, or one joining character away, does
+not stand on its own. So nothing is kept from `9-(250) 555-0123` or `(+44) 604-555-0123`,
+and an operator's area code never replaces one that was typed in brackets (owner's rule,
+2026-12-10: what cannot be read for certain is blanked, moved out and logged).
 
 In order:
 
