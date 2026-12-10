@@ -80,7 +80,7 @@ class CaseManagementAutoSaveRegressionTest {
         assertThat(closeEncBody).contains("clearAutoSaveTimer()");
         // Exit closes the encounter window: this one, or the ChartSpace page holding its notes frame (#4349).
         assertThat(closeEncBody).contains("encounterWindow().close()");
-        assertThat(js).contains("return window.top !== window ? window.top : window;");
+        assertThat(js).contains("return top && top !== window ? top : window;");
     }
 
     @Test

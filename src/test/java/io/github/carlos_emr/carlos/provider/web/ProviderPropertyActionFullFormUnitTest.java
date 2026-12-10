@@ -22,6 +22,11 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
+import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutValidator;
+import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -177,6 +182,12 @@ class ProviderPropertyActionFullFormUnitTest {
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
+            // The full form also saves the eChart display settings and the ChartSpace layout (#4349).
+            spring.when(() -> SpringUtils.getBean(EchartDisplayPreferencePersister.class))
+                    .thenReturn(new EchartDisplayPreferencePersister(dao));
+            spring.when(() -> SpringUtils.getBean(ChartSpaceLayoutService.class))
+                    .thenReturn(new ChartSpaceLayoutService(dao, mock(SystemPreferencesDao.class),
+                            mock(ChartSpaceStoredLayoutDao.class), mock(ChartSpaceLayoutValidator.class)));
             ProviderPropertyAction.updateOrCreateProviderProperties(request);
         }
     }

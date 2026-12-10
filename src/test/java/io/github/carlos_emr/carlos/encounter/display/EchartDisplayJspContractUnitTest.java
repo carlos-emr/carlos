@@ -209,7 +209,9 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
         assertThat(header)
                 .contains("<fmt:message key=\"encounter.Index.msgMRP\"/>")
                 .contains("key=\"encounter.Header.nextAppt\"")
-                .contains("id=\"chartCalculatorsLink\"")
+                // On release/2026.08 the Calculators link moved to a drop-down beside the notes'
+                // Filter button (ChartNotes.jsp, #7012), so the bar no longer carries it.
+                .doesNotContain("id=\"chartCalculatorsLink\"")
                 .doesNotContain("/encounter/ViewAbout")
                 .doesNotContain("/encounter/ViewLicense")
                 .doesNotContain("global.help");
