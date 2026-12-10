@@ -111,6 +111,7 @@ class SessionEndedDuringRequestUnitTest extends CarlosUnitTestBase {
     void shouldLeaveFailureToErrorPage_whenRequestArrivedWithoutSession() throws Exception {
         MockHttpServletRequest request = endedSessionRequest(SCHEDULE_URI);
         request.setRequestedSessionId(null);
+        request.setRequestedSessionIdFromCookie(false);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThat(SessionEndedDuringRequest.answer(tomcatRefusal(), request, response)).isFalse();
@@ -139,9 +140,14 @@ class SessionEndedDuringRequestUnitTest extends CarlosUnitTestBase {
         live.setRequestedSessionIdValid(true);
         MockHttpServletRequest neverSignedIn = endedSessionRequest(SCHEDULE_URI);
         neverSignedIn.setRequestedSessionId(null);
+        neverSignedIn.setRequestedSessionIdFromCookie(false);
         neverSignedIn.setRequestedSessionIdValid(false);
+        MockHttpServletRequest endedFromUrl = endedSessionRequest(SCHEDULE_URI);
+        endedFromUrl.setRequestedSessionIdFromCookie(false);
+        endedFromUrl.setRequestedSessionIdFromURL(true);
 
         assertThat(SessionEndedDuringRequest.sessionEnded(ended)).isTrue();
+        assertThat(SessionEndedDuringRequest.sessionEnded(endedFromUrl)).isTrue();
         assertThat(SessionEndedDuringRequest.sessionEnded(live)).isFalse();
         assertThat(SessionEndedDuringRequest.sessionEnded(neverSignedIn)).isFalse();
     }
@@ -217,6 +223,7 @@ class SessionEndedDuringRequestUnitTest extends CarlosUnitTestBase {
         request.setRequestURI(ERROR_PAGE_URI);
         request.setAttribute(RequestDispatcher.FORWARD_REQUEST_URI, clientUri);
         request.setRequestedSessionId("FAKE-ENDED-SESSION");
+        request.setRequestedSessionIdFromCookie(true);
         request.setRequestedSessionIdValid(false);
         request.setRemoteAddr("127.0.0.1");
         return request;

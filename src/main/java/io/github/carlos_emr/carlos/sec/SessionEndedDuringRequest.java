@@ -109,11 +109,15 @@ public final class SessionEndedDuringRequest {
      * <p>Lets a page's own "no user in the session" guard tell this ordinary sign-out from a session
      * that is live but incomplete, which is still worth an ERROR.</p>
      *
+     * <p>Whether a session id was sent is asked of where it came from (Tomcat answers both
+     * {@code false} when none was sent), so the id itself is never read.</p>
+     *
      * @param request the request
      * @return {@code true} when the request carried a session id and that session no longer exists
      */
     public static boolean sessionEnded(HttpServletRequest request) {
-        return request.getRequestedSessionId() != null && !request.isRequestedSessionIdValid();
+        return (request.isRequestedSessionIdFromCookie() || request.isRequestedSessionIdFromURL())
+                && !request.isRequestedSessionIdValid();
     }
 
     /**
