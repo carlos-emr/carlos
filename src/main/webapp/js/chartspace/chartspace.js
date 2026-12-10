@@ -253,7 +253,11 @@
         return '[' + value.map(canonical).join(',') + ']';
       }
       if (value && typeof value === 'object') {
-        return '{' + Object.keys(value).sort().map(function (key) {
+        // Code-unit order, not localeCompare: the key order must not depend on the browser's
+        // locale, and no two different keys may compare equal.
+        return '{' + Object.keys(value).sort(function (a, b) {
+          return a < b ? -1 : (a > b ? 1 : 0);
+        }).map(function (key) {
           return JSON.stringify(key) + ':' + canonical(value[key]);
         }).join(',') + '}';
       }
