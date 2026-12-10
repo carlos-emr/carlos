@@ -84,11 +84,37 @@ public class ServiceCodePersister {
             b.setDescription(description);
             b.setValue(value);
             b.setPercentage(percentage);
-            b.setGstFlag(Boolean.valueOf(gstFlag));
+            // A flag the form did not post in a form we understand leaves the stored flag alone.
+            Boolean flag = parseGstFlag(gstFlag);
+            if (flag != null) {
+                b.setGstFlag(flag);
+            }
             b.setBillingserviceDate(ConversionUtils.fromDateString(billingservice_date));
             dao.merge(b);
         }
         return true;
+    }
+
+    /**
+     * Reads the posted GST flag of a private code edit.
+     *
+     * @param raw posted value; the page posts "1" or "0"
+     * @return TRUE for "1"/"true", FALSE for "0"/"false", null when absent or unusable (keep the stored flag)
+     */
+    private static Boolean parseGstFlag(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        switch (raw.trim()) {
+            case "1":
+            case "true":
+                return Boolean.TRUE;
+            case "0":
+            case "false":
+                return Boolean.FALSE;
+            default:
+                return null;
+        }
     }
 
     public int addCodeByStr(String serviceCode, String description, String value,

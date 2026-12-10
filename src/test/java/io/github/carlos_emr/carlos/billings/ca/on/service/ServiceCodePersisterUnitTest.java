@@ -30,6 +30,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.Collections;
@@ -86,6 +89,47 @@ class ServiceCodePersisterUnitTest {
         assertThat(b.getDescription()).isEqualTo("Office visit");
         assertThat(a.getValue()).isEqualTo("33.70");
         assertThat(a.getGstFlag()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "true"})
+    void shouldStoreTrue_whenEditPostsGstFlagOn(String posted) {
+        BillingService row = new BillingService();
+        row.setGstFlag(Boolean.FALSE);
+        when(dao.findByServiceCode("_X1")).thenReturn(List.of(row));
+
+        persister.updateCodeByName("_X1", "Desc", "10.00", "0.00", "2026-01-15", posted);
+
+        assertThat(row.getGstFlag()).isTrue();
+        verify(dao).merge(row);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "false"})
+    void shouldStoreFalse_whenEditPostsGstFlagOff(String posted) {
+        BillingService row = new BillingService();
+        row.setGstFlag(Boolean.TRUE);
+        when(dao.findByServiceCode("_X1")).thenReturn(List.of(row));
+
+        persister.updateCodeByName("_X1", "Desc", "10.00", "0.00", "2026-01-15", posted);
+
+        assertThat(row.getGstFlag()).isFalse();
+        verify(dao).merge(row);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"on"})
+    void shouldKeepStoredFlag_whenEditPostsNoUsableGstFlag(String posted) {
+        BillingService row = new BillingService();
+        row.setGstFlag(Boolean.TRUE);
+        when(dao.findByServiceCode("_X1")).thenReturn(List.of(row));
+
+        persister.updateCodeByName("_X1", "Desc", "10.00", "0.00", "2026-01-15", posted);
+
+        assertThat(row.getGstFlag()).isTrue();
+        assertThat(row.getDescription()).isEqualTo("Desc");
+        verify(dao).merge(row);
     }
 
     @Test
