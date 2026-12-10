@@ -177,7 +177,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/client_history.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/client_history_printPreview.jsp
 5	0	src/main/webapp/WEB-INF/jsp/casemgmt/current_issues.jsp
-3	0	src/main/webapp/WEB-INF/jsp/casemgmt/displayNote.jsp
+1	0	src/main/webapp/WEB-INF/jsp/casemgmt/displayNote.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/encounterLayout.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/historyview.jsp
@@ -624,7 +624,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/provider/providerdisplaymygroup.jsp
 5	2	src/main/webapp/WEB-INF/jsp/provider/providerencountersingle.jsp
 5	0	src/main/webapp/WEB-INF/jsp/provider/providernewgroup.jsp
-70	0	src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp
+71	0	src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp
 0	1	src/main/webapp/WEB-INF/jsp/provider/providerupdatepassword.jsp
 4	0	src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp
