@@ -26,7 +26,7 @@ import io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRules2Action;
 import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurity2Action;
 import io.github.carlos_emr.carlos.admin.web.SecurityDelete2Action;
 import io.github.carlos_emr.carlos.admin.web.SecurityUpdate2Action;
-import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
@@ -519,7 +519,11 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.DbReportAgeSex2Action",
                         "_report",
-                        "r"),
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.pageUtil.RptCreateDemographicSet2Action",
+                        "_report",
+                        "w"),
                 // Clinical Reports "Del" and "Clear" change the session's list of run reports: _report r,
                 // POST-only.
                 Arguments.of(
@@ -919,6 +923,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Administration > Manage Facilities: method=save/delete must be POST; the list
                     // and the forms permit GET. Focused FacilityManager2ActionUnitTest.
                     "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
+                    "io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action",
+                    // Administration > Clinic / Group Preference (#6612, #6649): write dispatches require POST + _admin w.
+                    "io.github.carlos_emr.carlos.commn.web.ClinicManage2Action",
+                    "io.github.carlos_emr.carlos.commn.web.GroupPreference2Action",
                     // Measurement data: action=saveMeasurement/saveValues must be POST; its reads
                     // permit GET.
                     // Focused GET/HEAD cases in MeasurementData2ActionMethodGuardUnitTest.
@@ -955,6 +963,13 @@ class MutatorActionGetRejectionContractUnitTest {
                     // the OBEC file and must be
                     // a POST. Covered by Obec2ActionMethodGuardUnitTest.
                     "io.github.carlos_emr.carlos.report.pageUtil.Obec2Action",
+                    // Configured report form builders (#6628): GET renders read-only view;
+                    // submit parameter triggers configuration writes and requires POST + write privilege.
+                    "io.github.carlos_emr.carlos.report.gate.ReportFormConfig2Action",
+                    "io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfig2Action",
+                    "io.github.carlos_emr.carlos.report.gate.ReportFormCaption2Action",
+                    "io.github.carlos_emr.carlos.report.gate.ReportFormOrder2Action",
+                    "io.github.carlos_emr.carlos.report.gate.ReportFormRecord2Action",
                     // Message view (#4133): viewing permits GET; linkMsgDemo=true writes a
                     // msgDemoMap row and
                     // must be a POST. Covered by MsgViewMessage2ActionUnitTest.
@@ -1318,9 +1333,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.Frm2Action",
-                    // The facility package is not in IN_SCOPE_PACKAGE_PREFIXES; its one admin
-                    // dispatcher registers here (conditional on method=save/delete).
+                    // The facility / PMmodule / commn admin dispatchers register explicitly (conditional mutators).
                     "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
+                    "io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action",
+                    "io.github.carlos_emr.carlos.commn.web.ClinicManage2Action",
+                    "io.github.carlos_emr.carlos.commn.web.GroupPreference2Action",
                     // measurements.web is not in IN_SCOPE_PACKAGE_PREFIXES; its data dispatcher
                     // registers here.
                     "io.github.carlos_emr.carlos.measurements.web.MeasurementData2Action",
@@ -1528,7 +1545,7 @@ class MutatorActionGetRejectionContractUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"add", "delete"})
+    @ValueSource(strings = {"add", "delete", "revokeToken"})
     @DisplayName("ClientManage2Action should reject GET for mutation dispatches")
     void shouldRejectGet_forClientManageMutationDispatch(String method) throws Exception {
         assertRejectsUnsafeMethod(
@@ -1550,7 +1567,31 @@ class MutatorActionGetRejectionContractUnitTest {
                     "w",
                     httpMethod,
                     Map.of("method", method, "id", "3"));
+            assertRejectsUnsafeMethod(
+                    "io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action",
+                    "_admin",
+                    "w",
+                    httpMethod,
+                    Map.of("method", method, "id", "3"));
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    @DisplayName("ClinicManage2Action and GroupPreference2Action should reject unsafe methods for write dispatches")
+    void shouldRejectUnsafeMethod_forClinicManageAndGroupPreferenceWriteDispatch(String httpMethod) throws Exception {
+        assertRejectsUnsafeMethod(
+                "io.github.carlos_emr.carlos.commn.web.ClinicManage2Action",
+                "_admin",
+                "w",
+                httpMethod,
+                Map.of("method", "update"));
+        assertRejectsUnsafeMethod(
+                "io.github.carlos_emr.carlos.commn.web.GroupPreference2Action",
+                "_admin",
+                "w",
+                httpMethod,
+                Map.of("method", "save"));
     }
 
     @ParameterizedTest
@@ -1780,7 +1821,17 @@ class MutatorActionGetRejectionContractUnitTest {
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutions2Action",
                             new String[] {"_admin,_admin.consult", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartments2Action",
-                            new String[] {"_admin,_admin.consult", "w"}));
+                            new String[] {"_admin,_admin.consult", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormConfig2Action",
+                            new String[] {"_report", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfig2Action",
+                            new String[] {"_report", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormCaption2Action",
+                            new String[] {"_report", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormOrder2Action",
+                            new String[] {"_report", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormRecord2Action",
+                            new String[] {"_report", "w"}));
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},
@@ -2199,7 +2250,14 @@ class MutatorActionGetRejectionContractUnitTest {
             when(methodSecurity.hasAdminWrite()).thenReturn(true);
             SecurityDao securityDao =
                     (SecurityDao) autoMocks.computeIfAbsent(SecurityDao.class, Mockito::mock);
-            return new SecurityDelete2Action(securityDao, methodSecurity);
+            UserAdminTargetValidator targetValidator =
+                    (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
+            io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocations =
+                    (io.github.carlos_emr.carlos.security.AccountAccessRevocationService)
+                            autoMocks.computeIfAbsent(
+                                    io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class,
+                                    Mockito::mock);
+            return new SecurityDelete2Action(securityDao, methodSecurity, targetValidator, revocations);
         }
         if (actionClass.equals(SecurityAddSecurity2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
@@ -2223,9 +2281,14 @@ class MutatorActionGetRejectionContractUnitTest {
         if (actionClass.equals(SecurityUpdate2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
             when(methodSecurity.hasAdminWrite()).thenReturn(true);
-            SecurityRecordUpdateService securityRecords = (SecurityRecordUpdateService)
-                    autoMocks.computeIfAbsent(SecurityRecordUpdateService.class, Mockito::mock);
-            return new SecurityUpdate2Action(methodSecurity);
+            UserAdminTargetValidator targetValidator =
+                    (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
+            io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocations =
+                    (io.github.carlos_emr.carlos.security.AccountAccessRevocationService)
+                            autoMocks.computeIfAbsent(
+                                    io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class,
+                                    Mockito::mock);
+            return new SecurityUpdate2Action(methodSecurity, targetValidator, revocations);
         }
         if (actionClass.equals(DemographicMergeRecord2Action.class)) {
             return new DemographicMergeRecord2Action(

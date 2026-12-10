@@ -17,6 +17,7 @@ public final class TeleplanExportErrors {
             entry("A valid billing month is required", 400),
             entry("Select a provider", 400),
             entry("Select a billing provider", 400),
+            entry("No eligible claims in the selected Teleplan batch", 400),
             entry("No billing providers matched the selection", 400),
             entry("A provider has an invalid practitioner number", 400),
             entry("Providers share a practitioner number; correct the billing setup", 400),

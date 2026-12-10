@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "490ac0d37dfdfc63b0af77a315736bf088bc9524",
+  "comparisonSha256": "1d04257bdc41c6c089c8aad9bf2ea3828c180cfda17c7179119d3594d473b39a",
+  "baselineCommit": "c95a7ec28e1764bc688522c6fffe340daa4e9401",
+  "baselineSourceTree": "490ac0d37dfdfc63b0af77a315736bf088bc9524",
+  "baselineTestSourceTree": "8d080e529301dd90a3469cf7da80a236a1c4f2ae",
+  "baselineReportSha256": "a5f92a2119d1b7c6aa2f8fee4fcf00a6182ababe7e986d9ef89b6183c87e59e0",
+  "baselineLane": "Focused Java 25 REST and prescribing regression tests on Ubuntu 26.04 for the merged release source of PR #6435. The importer retains the existing release coverage floor.",
+  "baselineTestCounts": {
+    "tests": 473,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineReportHeaderCollisions": 1,
+  "baselineTestReportsSha256": "1ea0d74bc2c6d28e8caf45ebcca281b8f8e1229de4989d08f40b2cdfcc59a284",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact name-to-SHA-256 JSON with a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1fac7077c932a051f5a5561ea04134f396095124"
+    }
+  }
+}

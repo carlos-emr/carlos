@@ -708,7 +708,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                             boolean isLongText = false;
 
                             if ((handler.getMsgType().equals("ExcellerisON") || handler.getMsgType().equals("PATHL7")) && StringUtils.isEmpty(handler.getOBXReferenceRange(j, k))) {
-                                if ("FT".equals(handler.getOBXValueType(j, k)) && (StringUtils.isEmpty(handler.getOBXReferenceRange(j, k)) && StringUtils.isEmpty(handler.getOBXUnits(j, k)))) {
+                                if ("FT".equals(handler.getOBXValueType(j, k)) && StringUtils.isBlank(handler.getOBXAbnormalFlag(j, k)) && (StringUtils.isEmpty(handler.getOBXReferenceRange(j, k)) && StringUtils.isEmpty(handler.getOBXUnits(j, k)))) {
                                     isLongText = true;
                                 }
                             }
@@ -776,11 +776,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                 if (handler.getMsgType().equals("PATHL7")) {
                                     cell.setPhrase(PdfFonts.phrase(abnFlag, lineFont));
                                 } else if ("CLS".equals(handler.getMsgType())) {
-                                    cell.setPhrase(PdfFonts.phrase(
-                                            (handler.isOBXAbnormal(j, k) ?
-                                                    handler.getOBXAbnormalFlag(j, k) :
-                                                    ""),
-                                            lineFont));
+                                    cell.setPhrase(PdfFonts.phrase(StringUtils.trimToEmpty(abnFlag), lineFont));
                                 } else if ("ExcellerisON".equals(handler.getMsgType())) {
                                     cell.setPhrase(PdfFonts.phrase(StringUtils.trimToEmpty(abnFlag), lineFont));
                                 } else {
@@ -850,7 +846,10 @@ public class LabPDFCreator extends PdfPageEventHelper {
                         // end if not DNS
                     } else if (
                             (handler.getMsgType().equals("EPSILON") && header.equals(handler.getOBXIdentifier(j, k)) && obxName.isEmpty())
-                                    || (handler.getMsgType().equals("MEDITECH") && obxName.isEmpty())
+                                    // Only under this OBR's own heading: a two-exam report has a heading per exam, and
+                                    // the report text printed once under each of them.
+                                    || (handler.getMsgType().equals("MEDITECH") && obxName.isEmpty()
+                                        && handler instanceof MEDITECHHandler meditech && header.equals(meditech.getHeading(j)))
                     ) {
 
                         cell.setBorder(Rectangle.NO_BORDER);
@@ -873,13 +872,13 @@ public class LabPDFCreator extends PdfPageEventHelper {
 
 				// add obr comments
 				if (handler.getObservationHeader(j, 0).equals(header)) {
-					if (handler.getMsgType().equals("ExcellerisON")) { 
-						cell.setColspan(8);
-					} else {
-						cell.setColspan(7);
-					}
+					// Every comment row spans the whole results table. The span is fixed here and
+					// set again on every pass: reading it back from the shared cell shrank it by
+					// one column per comment, so later comments shared rows and drifted.
+					int commentSpan = handler.getMsgType().equals("ExcellerisON") ? 8 : 7;
 					// cell.setHorizontalAlignment(Element.ALIGN_LEFT);
 					for (int k = 0; k < handler.getOBRCommentCount(j); k++) {
+						cell.setColspan(commentSpan);
 						// the obrName should only be set if it has not been
 						// set already which will only have occured if the
 						// obx name is "" or if it is the same as the obr name
@@ -914,11 +913,10 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                 }
 
                             } else {
-                                int colSpan = cell.getColspan();
                                 cell.setColspan(1);
                                 cell.setPhrase(PdfFonts.phrase("", font));
                                 table.addCell(cell);
-                                cell.setColspan(colSpan - 1);
+                                cell.setColspan(commentSpan - 1);
                                 cell.setPhrase(PdfFonts.phrase(handler.getOBRComment(j, k)
                                         .replaceAll("<br\\s*/*>", "\n"), font));
                             }

@@ -276,6 +276,19 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNotStoreTheCsrfToken_asAnEFormValue() {
+        // CSRFGuard's script adds its token to every posted eForm; it is not a field of the form.
+        mockRequest.setParameter("CSRF-TOKEN", "SYNTHETIC-CSRF-TOKEN-VALUE");
+        mockRequest.setParameter("clinicalNote", "Routine follow up.");
+
+        assertThat(new AddEForm2Action().execute()).isEqualTo("missingContent");
+
+        assertThat(storedValue("clinicalNote")).isEqualTo("Routine follow up.");
+        assertThat(storedFields().get(0)).doesNotContain("CSRF-TOKEN");
+        assertThat(storedFields().get(1)).doesNotContain("SYNTHETIC-CSRF-TOKEN-VALUE");
+    }
+
+    @Test
     void shouldStoreFieldUnchanged_whenRequestCarriesNothing() {
         // An older page, or a form without a signature: nothing is rewritten.
         mockRequest.setParameter("SignatureBox", PNG);

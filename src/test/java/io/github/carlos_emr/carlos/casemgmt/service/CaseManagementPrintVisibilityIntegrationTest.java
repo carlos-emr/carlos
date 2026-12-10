@@ -225,6 +225,19 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRefuseBeforeStreaming_whenAnExplicitSelectionContainsAHiddenNote() {
+        CaseManagementPrint printer = new CaseManagementPrint();
+        MockHttpServletRequest request = request(Long.toString(PROGRAM));
+        String[] both = {visible.getId().toString(), hidden.getId().toString()};
+
+        assertThatThrownBy(() -> printer.requirePrintable(login, patient, false, both, request))
+                .isInstanceOf(CaseManagementPrint.NoteAccessDeniedException.class);
+        // A readable selection, and a bulk print that will leave the hidden note out, may stream.
+        printer.requirePrintable(login, patient, false, new String[]{visible.getId().toString()}, request);
+        printer.requirePrintable(login, patient, true, both, request);
+    }
+
+    @Test
     void shouldRefuseBeforeAnyOutput_whenAnExplicitSelectionContainsAHiddenNote() {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         assertThatThrownBy(() -> print(request(Long.toString(PROGRAM)), bytes, false,
@@ -310,12 +323,17 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
         boolean selected = mode.endsWith("selected");
         if (mode.startsWith("rest-")) {
             RecordUxService rest = restWithReadGrants();
-            var stream = rest.print(patient, "{\"printType\":\"" + (selected ? "selected" : "all")
-                    + "\",\"selectedList\":[\"" + visible.getId() + "\",\"" + hidden.getId() + "\"]}", request);
-            try (var clinic = mockConstruction(ClinicData.class)) {
-                if (selected) assertThatThrownBy(() -> stream.write(bytes)).isInstanceOf(ForbiddenException.class)
+            String options = "{\"printType\":\"" + (selected ? "selected" : "all")
+                    + "\",\"selectedList\":[\"" + visible.getId() + "\",\"" + hidden.getId() + "\"]}";
+            if (selected) {
+                // Refused before a stream exists: CXF logs a refusal thrown while it writes as a failed write.
+                assertThatThrownBy(() -> rest.print(patient, options, request)).isInstanceOf(ForbiddenException.class)
                         .satisfies(failure -> assertThat(((ForbiddenException) failure).getResponse().getStatus()).isEqualTo(403));
-                else stream.write(bytes);
+            } else {
+                var stream = rest.print(patient, options, request);
+                try (var clinic = mockConstruction(ClinicData.class)) {
+                    stream.write(bytes);
+                }
             }
         } else if (mode.startsWith("web-")) {
             request.setParameter("notes2print", selected ? visible.getId() + "," + hidden.getId() : "ALL_NOTES");
@@ -414,6 +432,9 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
             @Override protected LoggedInInfo getLoggedInInfo() { return login; }
         };
         ReflectionTestUtils.setField(rest, "securityInfoManager", readGrants());
+        // These ordinary-note fixtures have no CDS source representation.
+        ReflectionTestUtils.setField(rest, "cdsLegacyProjectionService", new io.github.carlos_emr.carlos.demographic.cdsimport
+                .service.CdsLegacyProjectionService(mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)));
         return rest;
     }
 

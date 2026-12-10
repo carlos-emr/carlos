@@ -28,12 +28,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.UnsupportedCharsetException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
@@ -54,6 +60,14 @@ public final class HtmlResponse {
     private static final Charset DEFAULT_HTML_CHARSET = StandardCharsets.UTF_8;
     private static final String DEFAULT_HTML_CONTENT_TYPE = "text/html";
     private static final int BUFFER_SIZE = 4096;
+    /** How far into a document the HTML standard's prescan looks for a {@code <meta>} charset. */
+    private static final int META_PRESCAN_BYTES = 1024;
+    private static final Pattern META_CHARSET = Pattern.compile(
+            "<meta\\b[^>]*?\\bcharset\\s*=\\s*[\"']?\\s*([A-Za-z0-9._:+-]+)", Pattern.CASE_INSENSITIVE);
+    private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
+    private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
+    private static final byte[] UTF16BE_BOM = {(byte) 0xFE, (byte) 0xFF};
+    private static final byte[] UTF16LE_BOM = {(byte) 0xFF, (byte) 0xFE};
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     private final String contentType;
@@ -127,9 +141,18 @@ public final class HtmlResponse {
         return resolveCharsetFromParameters(splitContentTypeParameters(contentType));
     }
 
+    private static Charset resolveCharsetFromParameters(List<String> parameters) {
+        Charset declared = declaredCharset(parameters);
+        return declared == null ? DEFAULT_HTML_CHARSET : declared;
+    }
+
+    /**
+     * Returns the charset named by the first {@code charset} parameter, or {@code null} when there
+     * is none or it is blank, malformed or unsupported.
+     */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static Charset resolveCharsetFromParameters(List<String> parameters) {
+    private static Charset declaredCharset(List<String> parameters) {
         for (String parameter : parameters) {
             int equals = parameter.indexOf('=');
             if (equals < 0 || !"charset".equalsIgnoreCase(parameter.substring(0, equals).trim())) {
@@ -138,20 +161,114 @@ public final class HtmlResponse {
 
             String charsetName = stripQuotes(parameter.substring(equals + 1).trim());
             if (charsetName.isBlank()) {
-                return DEFAULT_HTML_CHARSET;
+                return null;
             }
             try {
                 return Charset.forName(charsetName);
             } catch (IllegalCharsetNameException e) {
                 LOGGER.warn("Stored HTML declared malformed charset {}; falling back to UTF-8", LogSafe.sanitize(charsetName));
-                return DEFAULT_HTML_CHARSET;
+                return null;
             } catch (UnsupportedCharsetException e) {
                 LOGGER.warn("Stored HTML declared unsupported charset {}; falling back to UTF-8", LogSafe.sanitize(charsetName));
-                return DEFAULT_HTML_CHARSET;
+                return null;
             }
         }
+        return null;
+    }
 
-        return DEFAULT_HTML_CHARSET;
+    /**
+     * Decodes stored HTML bytes the way a browser would decode the same bytes served as a page,
+     * for callers that must hold the document as text (for example to place it in an iframe
+     * {@code srcdoc}, which is parsed as already-decoded text and so ignores any
+     * {@code <meta charset>} inside the document).
+     *
+     * <p>The encoding is chosen in the order the HTML standard uses: a byte order mark; then a
+     * valid {@code charset} parameter of {@code contentType}; then a {@code <meta charset>} or
+     * {@code http-equiv} Content-Type declaration in the first {@value #META_PRESCAN_BYTES} bytes.
+     * Most legacy uploads are stored as a bare {@code text/html} with neither, so the bytes are
+     * then decoded as strict UTF-8, and as windows-1252 if they are not valid UTF-8 (older
+     * exported and scanner-generated HTML). As in browsers, an ISO-8859-1 or US-ASCII declaration
+     * is read as windows-1252, its superset, and a UTF-16 declaration in a {@code <meta>} is read
+     * as UTF-8.</p>
+     *
+     * @param contentType stored Content-Type, optionally with a charset parameter; may be {@code null}
+     * @param htmlBytes stored HTML bytes; may be {@code null}
+     * @return the decoded document without any byte order mark; empty when there are no bytes
+     * @since 2026-12-07
+     */
+    public static String decodeStoredHtml(String contentType, byte[] htmlBytes) {
+        if (htmlBytes == null || htmlBytes.length == 0) {
+            return "";
+        }
+        if (startsWith(htmlBytes, UTF8_BOM)) {
+            return decode(htmlBytes, UTF8_BOM.length, StandardCharsets.UTF_8);
+        }
+        if (startsWith(htmlBytes, UTF16BE_BOM)) {
+            return decode(htmlBytes, UTF16BE_BOM.length, StandardCharsets.UTF_16BE);
+        }
+        if (startsWith(htmlBytes, UTF16LE_BOM)) {
+            return decode(htmlBytes, UTF16LE_BOM.length, StandardCharsets.UTF_16LE);
+        }
+
+        Charset declared = contentType == null || contentType.isBlank()
+                ? null
+                : declaredCharset(splitContentTypeParameters(contentType));
+        if (declared != null) {
+            return decode(htmlBytes, 0, webCompatible(declared));
+        }
+
+        Charset meta = metaDeclaredCharset(htmlBytes);
+        if (meta != null) {
+            boolean utf16 = StandardCharsets.UTF_16.equals(meta)
+                    || StandardCharsets.UTF_16BE.equals(meta)
+                    || StandardCharsets.UTF_16LE.equals(meta);
+            return decode(htmlBytes, 0, utf16 ? StandardCharsets.UTF_8 : webCompatible(meta));
+        }
+
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(htmlBytes))
+                    .toString();
+        } catch (CharacterCodingException e) {
+            return decode(htmlBytes, 0, WINDOWS_1252);
+        }
+    }
+
+    /**
+     * Finds the charset named by a {@code <meta>} declaration near the start of the document,
+     * read byte-for-byte as ASCII-compatible text, or {@code null} when there is none or it
+     * names an unknown charset.
+     */
+    private static Charset metaDeclaredCharset(byte[] htmlBytes) {
+        String head = new String(htmlBytes, 0, Math.min(htmlBytes.length, META_PRESCAN_BYTES),
+                StandardCharsets.ISO_8859_1);
+        Matcher matcher = META_CHARSET.matcher(head);
+        if (!matcher.find()) {
+            return null;
+        }
+        try {
+            return Charset.forName(matcher.group(1));
+        } catch (IllegalCharsetNameException | UnsupportedCharsetException e) {
+            return null;
+        }
+    }
+
+    /** Browsers decode ISO-8859-1 and US-ASCII labels as windows-1252, a superset of both. */
+    private static Charset webCompatible(Charset charset) {
+        return StandardCharsets.ISO_8859_1.equals(charset) || StandardCharsets.US_ASCII.equals(charset)
+                ? WINDOWS_1252
+                : charset;
+    }
+
+    private static boolean startsWith(byte[] bytes, byte[] prefix) {
+        return bytes.length >= prefix.length
+                && Arrays.equals(bytes, 0, prefix.length, prefix, 0, prefix.length);
+    }
+
+    private static String decode(byte[] bytes, int offset, Charset charset) {
+        return new String(bytes, offset, bytes.length - offset, charset);
     }
 
     /**

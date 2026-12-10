@@ -19,18 +19,145 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormListingRow;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @Tag("unit")
 @DisplayName("eForm utilities")
 class EFormUtilUnitTest extends CarlosUnitTestBase {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "Intake"})
+    void shouldListRestrictedPatientFormsUsingLiveRolesAndProviderIdentity(String group) {
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("HAR100");
+        var activeRole = new Secuserrole();
+        activeRole.setRoleName("intake");
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.getRoles(login)).thenReturn(List.of(activeRole)).thenReturn(List.of());
+
+        var dataDao = createAndRegisterMock(EFormDataDao.class);
+        if (group.isEmpty()) {
+            var form = new EFormData();
+            form.setId(17);
+            form.setFormId(23);
+            form.setFormDate(new Date(0));
+            form.setFormTime(new Date(0));
+            form.setRoleType("restricted");
+            when(dataDao.findByDemographicIdCurrent(42, true)).thenReturn(new ArrayList<>(List.of(form)));
+        } else {
+            var form = new EFormListingRow("17", "23", "Form", "", "", "2026-01-01", "12:00", "restricted");
+            when(dataDao.findLegacyPatientFormsInGroup(true, 42, group, EFormUtil.DATE)).thenReturn(List.of(form));
+        }
+
+        var privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        String object = "_eform.restricted";
+        var roleGrant = new SecObjPrivilege();
+        roleGrant.setId(new SecObjPrivilegePrimaryKey("intake", object));
+        roleGrant.setPrivilege("r");
+        var providerGrant = new SecObjPrivilege();
+        providerGrant.setId(new SecObjPrivilegePrimaryKey("HAR100", object));
+        providerGrant.setPrivilege("r");
+        when(privileges.findByObjectNames(List.of(object)))
+                .thenReturn(List.of(roleGrant)).thenReturn(List.of(roleGrant)).thenReturn(List.of(providerGrant));
+
+        assertThat(EFormUtil.listPatientEForms(login, EFormUtil.DATE, EFormUtil.CURRENT, "42", group))
+                .extracting(row -> String.class.cast(row.get("fdid"))).containsExactly("17");
+        assertThat(EFormUtil.listPatientEForms(login, EFormUtil.DATE, EFormUtil.CURRENT, "42", group)).isEmpty();
+        assertThat(EFormUtil.listPatientEForms(login, EFormUtil.DATE, EFormUtil.CURRENT, "42", group))
+                .extracting(row -> String.class.cast(row.get("fdid"))).containsExactly("17");
+    }
+
+    @Test
+    void shouldHideRestrictedDeletedAndHistoricalFormsWithoutTheCurrentFormRole() {
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("HAR100");
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.getRoles(login)).thenReturn(List.of());
+        var dataDao = createAndRegisterMock(EFormDataDao.class);
+        var form = new EFormData();
+        form.setId(17);
+        form.setFormId(23);
+        form.setFormDate(new Date(0));
+        form.setFormTime(new Date(0));
+        form.setRoleType("restricted");
+        when(dataDao.findByDemographicIdCurrent(42, false)).thenReturn(new ArrayList<>(List.of(form)));
+        when(dataDao.getFormsSameFidSamePatient(17)).thenReturn(new ArrayList<>(List.of(form)));
+        var privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        String object = "_eform.restricted";
+        var roleGrant = new SecObjPrivilege();
+        roleGrant.setId(new SecObjPrivilegePrimaryKey("intake", object));
+        roleGrant.setPrivilege("r");
+        when(privileges.findByObjectNames(List.of(object))).thenReturn(List.of(roleGrant));
+
+        assertThat(EFormUtil.listPatientEForms(login, EFormUtil.DATE, EFormUtil.DELETED, "42", null)).isEmpty();
+        assertThat(EFormUtil.getFormsSameFidSamePatient(login, "17", EFormUtil.DATE)).isEmpty();
+
+        var role = new Secuserrole();
+        role.setRoleName("intake");
+        when(security.getRoles(login)).thenReturn(List.of(role));
+        assertThat(EFormUtil.listPatientEForms(login, EFormUtil.DATE, EFormUtil.DELETED, "42", null)).hasSize(1);
+        assertThat(EFormUtil.getFormsSameFidSamePatient(login, "17", EFormUtil.DATE)).hasSize(1);
+    }
+
+    @Test
+    void shouldDeclineAuthenticatedListingsWithoutAProviderAndPreserveLegacyRoleFiltering() {
+        var dataDao = createAndRegisterMock(EFormDataDao.class);
+        var unknownProvider = mock(LoggedInInfo.class);
+        when(unknownProvider.getLoggedInProviderNo()).thenReturn(" ");
+
+        assertThat(EFormUtil.listPatientEFormsNoData((LoggedInInfo) null, "42")).isEmpty();
+        assertThat(EFormUtil.listPatientEFormsNoData(unknownProvider, "42")).isEmpty();
+        assertThat(EFormUtil.getFormsSameFidSamePatient((LoggedInInfo) null, "17", EFormUtil.SUBJECT)).isEmpty();
+        assertThat(EFormUtil.getFormsSameFidSamePatient(unknownProvider, "17", EFormUtil.SUBJECT)).isEmpty();
+        verifyNoInteractions(dataDao);
+
+        var historical = new EFormData();
+        historical.setId(17);
+        historical.setFormId(23);
+        historical.setFormDate(new Date(0));
+        historical.setFormTime(new Date(0));
+        historical.setRoleType("restricted");
+        when(dataDao.getFormsSameFidSamePatient(17)).thenReturn(new ArrayList<>(List.of(historical)));
+        when(dataDao.findByDemographicIdCurrentNoData(42, true)).thenReturn(List.of(
+                Map.of("id", 17, "formId", 23, "roleType", "restricted"), Map.of("id", 18, "formId", 24)));
+        var privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        var grant = new SecObjPrivilege();
+        grant.setId(new SecObjPrivilegePrimaryKey("intake", "_eform.restricted"));
+        grant.setPrivilege("r");
+        when(privileges.findByObjectNames(List.of("_eform.restricted"))).thenReturn(List.of(grant));
+
+        assertThat(EFormUtil.listPatientEFormsNoData("42", null)).hasSize(2);
+        assertThat(EFormUtil.listPatientEFormsNoData("42", "doctor")).hasSize(1);
+        assertThat(EFormUtil.getFormsSameFidSamePatient("17", EFormUtil.SUBJECT, null)).hasSize(1);
+        assertThat(EFormUtil.getFormsSameFidSamePatient("17", EFormUtil.SUBJECT, "doctor")).isEmpty();
+
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("HAR100");
+        createAndRegisterMock(SecurityInfoManager.class);
+        assertThat(EFormUtil.listPatientEFormsNoData(login, "42"))
+                .extracting(row -> String.class.cast(row.get("fdid"))).containsExactly("18");
+    }
 
     @Test
     void shouldReturnTrueOrFalse_basedOnActiveFormMaxId() {

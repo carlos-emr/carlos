@@ -176,6 +176,11 @@ public final class ValidatedHttpEndpoint {
         return https;
     }
 
+    /** True when every address pinned for this connection stays on this host. */
+    public boolean isLoopbackOnly() {
+        return java.util.Arrays.stream(addresses).allMatch(InetAddress::isLoopbackAddress);
+    }
+
     /**
      * Returns a resolver that serves only the already-validated host and address set.
      */

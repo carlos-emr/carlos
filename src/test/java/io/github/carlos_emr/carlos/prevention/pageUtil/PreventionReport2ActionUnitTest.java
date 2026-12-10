@@ -156,6 +156,44 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should run the report as of today's date, not this moment, when the as-of field is empty")
+    void shouldRunTheReportAsOfTodaysDate_whenTheAsOfFieldIsEmpty() {
+        request.addParameter("patientSet", "1");
+        request.addParameter("prevention", "Flu");
+        request.addParameter("asofDate", "");
+        java.util.Hashtable<String, Object> ran = new java.util.Hashtable<>();
+        ran.put("returnReport", new java.util.ArrayList<PreventionReportDisplay>());
+        java.util.concurrent.atomic.AtomicReference<java.util.Date> asOfSeen = new java.util.concurrent.atomic.AtomicReference<>();
+        PreventionReport report = (user, patients, asOf) -> {
+            asOfSeen.set(asOf);
+            return ran;
+        };
+        java.time.LocalDate before = java.time.LocalDate.now();
+
+        try (var _ = org.mockito.Mockito.mockConstruction(RptDemographicQueryLoader.class,
+                     (loader, context) -> when(loader.queryLoader(org.mockito.ArgumentMatchers.any()))
+                             .thenAnswer(call -> call.getArgument(0)));
+             var _ = org.mockito.Mockito.mockConstruction(RptDemographicQueryBuilder.class,
+                     (builder, context) -> when(builder.buildQuery(org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                             org.mockito.ArgumentMatchers.any(RptDemographicReport2Form.class)))
+                             .thenReturn(new java.util.ArrayList<>()));
+             var _ = org.mockito.Mockito.mockConstruction(
+                     io.github.carlos_emr.carlos.demographic.data.DemographicData.class);
+             MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+            factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
+
+            assertThat(new PreventionReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        // Midnight at the start of today, as a typed date parses: the reports' cutoff days then fall on whole days.
+        java.time.LocalDateTime asOf = java.time.LocalDateTime.ofInstant(asOfSeen.get().toInstant(),
+                java.time.ZoneId.systemDefault());
+        assertThat(asOf.toLocalTime()).isEqualTo(java.time.LocalTime.MIDNIGHT);
+        assertThat(asOf.toLocalDate()).isBetween(before, java.time.LocalDate.now());
+        assertThat(request.getAttribute("asDate")).isEqualTo(asOfSeen.get());
+    }
+
+    @Test
     @DisplayName("should count a row whose patient record is not found and give the page the records it found")
     void shouldCountARowWithoutAPatientRecord_whenTheDemographicIsNotFound() {
         request.addParameter("patientSet", "1");

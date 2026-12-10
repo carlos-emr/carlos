@@ -348,7 +348,7 @@
 
             pageContext.setAttribute("unavailableHrmSelection", SpringUtils.getBean(
                 io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService.class)
-                .prepare(loggedInInfo, Integer.parseInt(requestId), request.getSession()));
+                .prepare(loggedInInfo, Integer.parseInt(requestId), storedHRMDocuments, request.getSession()));
 
             Collections.sort(attachedLabs);
             List<LabResultData> attachedLabsSortedByVersions = new ArrayList<>();
@@ -595,7 +595,7 @@
         <title>
             <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.title"/>
         </title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
         <script>
             var ctx = '<%=request.getContextPath()%>';
@@ -2874,7 +2874,9 @@ if (userAgent != null) {
                                             <div class="col-md-4">
                                                 <small class="text-muted"><fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.msgAddress"/></small><br>
                                                 <div>
-                                                <%= SafeEncode.forHtml(thisForm.getPatientAddress()).replace("&lt;br /&gt;","<br>") %>
+                                                <%-- The address is plain text with one line per part (#6946): encode all of it, then break
+                                                     every line, whatever its line ending. --%>
+                                                <%= SafeEncode.forHtml(thisForm.getPatientAddress()).replaceAll("\r\n|\r|\n", "<br>") %>
                                                 </div>
                                             </div>
                                             <div class="col-md-4">

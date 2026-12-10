@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
@@ -24,29 +25,59 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Vector;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
+import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.report.data.RptReportFilter;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
- * Unit tests for {@link RptFormQuery#getQueryWhereParameterized(java.util.List)}
- * — verifies that the combined WHERE clause preserves bind-parameter ordering
- * across multiple fragments. Ordering is security-relevant: a parent/child
- * reordering bug would bind the wrong value to the wrong placeholder.
+ * Unit tests for {@link RptFormQuery} verifying strict bare-table allowlisting
+ * against {@link EncounterFormDao} (rejecting cross-schema dots and unlisted tables)
+ * and bind-parameter ordering across WHERE fragments (source #6628).
  */
 @Tag("unit")
 @Tag("report")
-class RptFormQueryUnitTest {
+class RptFormQueryUnitTest extends CarlosUnitTestBase {
+
+    @BeforeEach
+    void registerEncounterFormAllowlist() {
+        EncounterFormDao encounterFormDao = mock(EncounterFormDao.class);
+        EncounterForm bcar = new EncounterForm();
+        bcar.setFormTable("formBCAR");
+        when(encounterFormDao.findAll()).thenReturn(List.of(bcar));
+        registerMock(EncounterFormDao.class, encounterFormDao);
+    }
 
     @Test
-    @DisplayName("should accept report table names with schema")
-    void shouldAcceptTableNames_withSchema() {
-        RptFormQuery.validateTableName("schema.formBCAR");
+    @DisplayName("should reject dotted cross-schema report table names")
+    void shouldRejectTableNames_withSchemaPrefix() {
+        assertThatThrownBy(() -> RptFormQuery.validateTableName("schema.formBCAR"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Invalid table name");
+    }
+
+    @Test
+    @DisplayName("should reject unlisted non-form tables such as security")
+    void shouldRejectUnlistedTableNames_whenNotInEncounterFormAllowlist() {
+        assertThatThrownBy(() -> RptFormQuery.validateTableName("security"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Invalid table name");
+    }
+
+    @Test
+    @DisplayName("should accept demographic and allowlisted encounter form tables")
+    void shouldAcceptAllowlistedBareTableNames_forFormAndDemographic() {
+        RptFormQuery.validateTableName("demographic");
+        RptFormQuery.validateTableName("formBCAR");
+        RptFormQuery.validateTableName("  formBCAR  ");
     }
 
     @Test
@@ -68,25 +99,17 @@ class RptFormQueryUnitTest {
     @Test
     @DisplayName("should reject report table names with more than one dot")
     void shouldRejectTableNames_whenNameHasMultipleDots() {
-        // The table value is used to qualify columns later, so anything beyond a
-        // single schema-qualified name would produce invalid qualified-column SQL.
         assertThatThrownBy(() -> RptFormQuery.validateTableName("db.schema.formBCAR"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid table name");
     }
 
     @Test
-    @DisplayName("should accept report table names with surrounding whitespace")
-    void shouldAcceptTableNames_whenNameHasSurroundingWhitespace() {
-        // The prior regex validated tableName.trim(), so padded legacy configs
-        // must keep validating to avoid rejecting existing reports.
-        RptFormQuery.validateTableName("  formBCAR  ");
-        RptFormQuery.validateTableName("  schema.formBCAR  ");
-    }
-
-    @Test
-    @DisplayName("should reject multi-dot report table names even when whitespace-padded")
-    void shouldRejectTableNames_whenPaddedNameHasMultipleDots() {
+    @DisplayName("should reject dotted report table names even when whitespace-padded")
+    void shouldRejectTableNames_whenPaddedNameHasDots() {
+        assertThatThrownBy(() -> RptFormQuery.validateTableName("  schema.formBCAR  "))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Invalid table name");
         assertThatThrownBy(() -> RptFormQuery.validateTableName("  db.schema.formBCAR  "))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid table name");

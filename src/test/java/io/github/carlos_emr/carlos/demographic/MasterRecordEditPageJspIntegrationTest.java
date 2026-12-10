@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.demographic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,8 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao;
@@ -33,7 +36,6 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
@@ -45,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.web.Contact2Action;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
+import io.github.carlos_emr.carlos.demographic.pageUtil.CareTeamProviderOptions;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersion;
 import io.github.carlos_emr.carlos.demographic.pageUtil.Util;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
@@ -181,6 +184,17 @@ class MasterRecordEditPageJspIntegrationTest {
         DemographicMergedDao merged = mock(DemographicMergedDao.class);
         when(merged.findCurrentByDemographicNo(anyInt())).thenReturn(List.of());
         when(merged.findCurrentByMergedTo(anyInt())).thenReturn(List.of());
+        var readable = new DemographicMerged();
+        readable.setDemographicNo(1002);
+        var nested = new DemographicMerged();
+        nested.setDemographicNo(1003);
+        var restricted = new DemographicMerged();
+        restricted.setDemographicNo(1004);
+        when(merged.findCurrentByMergedTo(1001)).thenReturn(List.of(readable, restricted));
+        when(merged.findCurrentByMergedTo(1002)).thenReturn(List.of(nested));
+        var access = mock(SecurityInfoManager.class);
+        when(access.hasPrivilege(any(), eq("_demographic"), eq("r"), anyInt()))
+                .thenAnswer(call -> !Integer.valueOf(1004).equals(call.getArgument(3)));
         AppointmentManager appointments = mock(AppointmentManager.class);
         when(appointments.getNextAppointmentDate(any(Integer.class))).thenReturn("2026-12-01");
         ScheduleTemplateDao templates = mock(ScheduleTemplateDao.class);
@@ -198,7 +212,7 @@ class MasterRecordEditPageJspIntegrationTest {
                         response.getWriter().write("<div id=\"stand-in-patient-search\"></div>");
                     }
                 })
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .grantRole("doctor", "x", access)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 .bean(AppointmentManager.class, appointments)
                 .bean(DemographicMergedDao.class, merged)
@@ -212,8 +226,6 @@ class MasterRecordEditPageJspIntegrationTest {
                 .bean(DemographicContactDao.class, demographicContacts)
                 .bean(DemographicDao.class, mock(DemographicDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class,
-                        mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class))
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
                 .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
@@ -238,6 +250,14 @@ class MasterRecordEditPageJspIntegrationTest {
             });
             propertiesBefore.clear();
         }
+    }
+
+    @Test
+    void showsEachAuthorizedSourceChartAndOmitsTheRestrictedIdentifier() throws Exception {
+        var links = openMasterRecord().selectFirst(".demo-toolbar-id");
+        assertThat(links).isNotNull();
+        assertThat(links.select("a").eachText()).containsExactly("#1001", "#1002", "#1003");
+        assertThat(links.text()).doesNotContain("1004").contains("linked source charts");
     }
 
     @Test
@@ -416,9 +436,20 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("extArchives", List.of());
         request.setAttribute("serviceAdmissions", List.of());
         request.setAttribute("providers", List.of(provider(PROVIDER, MRP_LAST)));
-        request.setAttribute("doctors", List.of(provider(PROVIDER, MRP_LAST)));
-        request.setAttribute("nurses", List.of(provider(NURSE, NURSE_LAST)));
-        request.setAttribute("midwifes", List.of(provider(MIDWIFE, MIDWIFE_LAST)));
+        List<Provider> doctors = List.of(provider(PROVIDER, MRP_LAST));
+        List<Provider> nurses = List.of(provider(NURSE, NURSE_LAST));
+        List<Provider> midwifes = List.of(provider(MIDWIFE, MIDWIFE_LAST));
+        request.setAttribute("doctors", doctors);
+        request.setAttribute("nurses", nurses);
+        request.setAttribute("midwifes", midwifes);
+        // The five care-team lists, built as DemographicEdit2Action builds them (#7003). Every
+        // provider assigned here is in its list, so the record lookup is never consulted.
+        request.setAttribute("mrpOptions", CareTeamProviderOptions.of(doctors, patient.getProviderNo(), no -> null));
+        request.setAttribute("nurseOptions", CareTeamProviderOptions.of(nurses, cust.getNurse(), no -> null));
+        request.setAttribute("midwifeOptions", CareTeamProviderOptions.of(midwifes, cust.getMidwife(), no -> null));
+        request.setAttribute("residentOptions", CareTeamProviderOptions.of(doctors, cust.getResident(), no -> null));
+        request.setAttribute("enrolledToOptions",
+                CareTeamProviderOptions.of(doctors, patient.getRosterEnrolledTo(), no -> null));
         request.setAttribute("countryList", List.of());
         request.setAttribute("hasImportExtra", Boolean.FALSE);
         request.setAttribute("usSigned", "");

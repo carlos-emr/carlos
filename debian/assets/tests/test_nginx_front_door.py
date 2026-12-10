@@ -40,6 +40,16 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[3]
 SITE = ROOT / "debian" / "assets" / "nginx" / "carlos-emr.conf"
 LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.conf"
+# Declarations no published release shipped live here, not in the conffile
+# above, so an operator who kept an edited limits file still gets them.
+SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
+ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP)
+
+
+def http_text():
+    """The http-level declarations the package installs, all files together."""
+    return "\n".join(f.read_text(encoding="utf-8") for f in HTTP_FILES)
 
 LISTEN_HTTP = "/etc/carlos-emr/nginx/listen-http.conf"
 LISTEN_HTTPS = "/etc/carlos-emr/nginx/listen-https.conf"
@@ -286,7 +296,7 @@ def catch_all_answer(server_addr, host, request_uri):
 
 
 def limit_req_zones():
-    text = LIMITS.read_text(encoding="utf-8")
+    text = http_text()
     return {m.group(1): int(m.group(2))
             for m in re.finditer(r"^limit_req_zone\s+\S+\s+zone=(\w+):\S+\s+rate=(\d+)r/s;", text, re.M)}
 
@@ -444,7 +454,7 @@ class TestSessionRestThrottle(unittest.TestCase):
     def test_every_session_rest_variant_uses_the_rest_zone(self):
         for path in ("/carlos/ws/rs", "/carlos/ws/rs/status/checkIfAuthed",
                      "/carlos/ws/rs/schedule/day/today", "/carlos/ws/rs;x/a",
-                     "/carlos;jsessionid=x/ws/rs/a", "/carlos/ws;x/rs/a", "/CARLOS/WS/RS/a"):
+                     "/carlos;jsessionid=x/ws/rs/a", "/carlos/ws;x/rs/a", "/carlos/WS/RS/a"):
             with self.subTest(path=path):
                 self.assertEqual(answer(path), proxied("carlos_wsrest"))
 
@@ -487,7 +497,7 @@ class TestSoapTokenRevocationThrottle(unittest.TestCase):
                      "/carlos/ws/rs;x/soapTokens", "/carlos/ws;x/rs/soapTokens",
                      "/carlos;jsessionid=x/ws/rs/soapTokens", "/carlos//ws/rs//soapTokens",
                      "/carlos/ws/rs/%73oapTokens", "/carlos/ws/rs/x/../soapTokens",
-                     "/CARLOS/WS/RS/SOAPTOKENS"):
+                     "/carlos/WS/RS/SOAPTOKENS"):
             with self.subTest(path=path):
                 self.assertEqual(answer(path), proxied(self.ZONE))
 
@@ -522,12 +532,12 @@ class TestCdsExportDownloadWait(unittest.TestCase):
         self.assertEqual(directives(body, "proxy_read_timeout"), [["24h"]])
         self.assertEqual(answer(self.DOWNLOAD), proxied())
 
-    def test_download_location_is_nested_in_the_proxy_catch_all(self):
-        # Nested, it inherits every proxy setting of `location /`; at server
-        # level it would inherit none of them.
-        catch_all = [body for name, args, body in https_server()
-                     if name == "location" and args == ["/"]][0]
-        self.assertIn(["=", self.DOWNLOAD], [args for name, args, _ in catch_all if name == "location"])
+    def test_download_location_is_nested_in_the_carlos_proxy_location(self):
+        # Nested, it inherits every proxy setting of `location /carlos/`; at
+        # server level it would inherit none of them.
+        carlos_proxy = [body for name, args, body in https_server()
+                        if name == "location" and args == ["/carlos/"]][0]
+        self.assertIn(["=", self.DOWNLOAD], [args for name, args, _ in carlos_proxy if name == "location"])
         self.assertNotIn(["=", self.DOWNLOAD],
                          [args for name, args, _ in https_server() if name == "location"])
 
@@ -536,8 +546,67 @@ class TestCdsExportDownloadWait(unittest.TestCase):
                      "/carlos/form/cdsExportDownload/x", "/carlos/provider/providercontrol"):
             with self.subTest(path=path):
                 modifier, pattern, body = route(path)
-                self.assertEqual((modifier, pattern), ("", "/"))
+                self.assertEqual((modifier, pattern), ("", "/carlos/"))
                 self.assertEqual(directives(body, "proxy_read_timeout"), [])
+
+
+class TestCarlosScopedProxy(unittest.TestCase):
+    """Issue #6679: front-door proxying is scoped strictly to /carlos; every
+    unknown top-level path outside /, /favicon.ico, and /carlos answers 404 so
+    no non-/carlos Tomcat context can ever be exposed."""
+
+    def test_catch_all_location_returns_404_without_proxying(self):
+        catch_alls = [body for name, args, body in https_server()
+                      if name == "location" and args == ["/"]]
+        self.assertEqual(len(catch_alls), 1)
+        self.assertEqual(directives(catch_alls[0], "return"), [["404"]])
+        self.assertEqual(directives(catch_alls[0], "proxy_pass"), [])
+
+    def test_root_and_favicon_redirect_to_carlos(self):
+        self.assertEqual(directives(route("/")[2], "return"), [["302", "/carlos/"]])
+        self.assertEqual(directives(route("/favicon.ico")[2], "return"),
+                         [["302", "/carlos/images/favicon.ico"]])
+
+    def test_bare_and_subpath_carlos_routes_are_proxied(self):
+        for path in ("/carlos", "/carlos/", "/carlos/index.jsp",
+                     "/carlos/provider/providercontrol", "/carlos/images/favicon.ico"):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), proxied())
+
+    def test_unknown_top_level_and_sibling_prefix_paths_return_404(self):
+        for path in (
+            "/other",
+            "/evil/shell.jsp",
+            "/ROOT/shell.jsp",
+            "/shell.jsp",
+            "/manager/html",
+            "/carlos2",
+            "/carlos2/shell.jsp",
+            "/carlos-evil/index.jsp",
+            "/carlosfoo",
+            "/CARLOS/index.jsp",
+            "/CARLOS/login",
+            "/CARLOS/login.jsp",
+            "/CARLOS;x/login",
+            "/CARLOS/ws/rs/shell.jsp",
+            "/CARLOS/WS/RS/a",
+            "/CARLOS/WS/RS/SOAPTOKENS",
+            "/CARLOS/ws/services/shell.jsp",
+            "/Carlos/ws/LoginService/shell.jsp",
+            "/carlos/../evil/shell.jsp",
+            "/carlos/a/../../other",
+            "/carlos/%2e%2e/evil",
+            "/carlos;x/other",
+            "/drugref2/DrugrefService",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), refused("404"))
+
+    def test_matrix_and_dot_escape_attempts_out_of_carlos_are_refused(self):
+        for path in ("/carlos/..;x/evil/shell.jsp", "/;x/evil/shell.jsp",
+                     "/%2e;x/evil", "/carlos/.;x/../evil"):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), refused("400"))
 
 
 class TestRouterModel(unittest.TestCase):
@@ -582,6 +651,194 @@ class TestRouterModel(unittest.TestCase):
         self.assertEqual(answer("/carlos/ws/SystemInfoService"), refused("404"))
         self.assertEqual(answer("/carlos/login"), proxied("carlos_login"))
         self.assertEqual(answer("/carlos/provider/providercontrol"), proxied())
+
+
+class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
+    """Pins the #6777 IPv6 /64 rate-limit key mapping and #6642 enforcing
+    form-action CSP policy in carlos-emr-site-http.conf and carlos-emr-headers.conf,
+    and every zone in either http-level file keying on the mapped address."""
+
+    HEADERS = ROOT / "debian" / "assets" / "nginx" / "snippets" / "carlos-emr-headers.conf"
+
+    def test_every_limit_zone_keys_on_normalized_ipv6_prefix_variable(self):
+        site_http = SITE_HTTP.read_text(encoding="utf-8")
+        self.assertRegex(site_http, r"map\s+\$binary_remote_addr\s+\$carlos_rate_limit_key\s*\{")
+        self.assertIn(r'"~\A(?s)\x00{10}\xff\xff(.{4})\z" $1;', site_http)
+        self.assertIn(r'"~\A(?s)(.{8}).{8}\z"             $1;', site_http)
+        text = http_text()
+        self.assertEqual(len(re.findall(r"^\s*map\s+\$binary_remote_addr\s+\$carlos_rate_limit_key\b", text, re.M)), 1)
+        zones = re.findall(r"^limit_(?:req|conn)_zone\s+(\S+)\s+zone=(\w+):", text, re.M)
+        self.assertGreaterEqual(len(zones), 11)
+        for key, name in zones:
+            with self.subTest(zone=name):
+                self.assertEqual(key, "$carlos_rate_limit_key")
+
+    def test_headers_snippet_and_csp_map_enforce_form_action_with_exact_route_exceptions(self):
+        headers = self.HEADERS.read_text(encoding="utf-8")
+        self.assertRegex(
+            headers,
+            re.compile(r"^add_header\s+Content-Security-Policy\s+\$carlos_enforcing_csp\s+always;", re.M),
+        )
+
+        http_level = parse(tokenize(http_text()))[0]
+        csp_maps = [children for name, args, children in http_level
+                    if name == "map" and args == ["$uri", "$carlos_enforcing_csp"]]
+        self.assertEqual(len(csp_maps), 1)
+        entries = [(d, args[0]) for d, args, _ in csp_maps[0]]
+        defaults = [val for pat, val in entries if pat == "default"]
+        self.assertEqual(
+            defaults,
+            ["frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"],
+        )
+
+        def resolve_csp(uri: str) -> str:
+            for pat, val in entries:
+                if pat.startswith("~*") and re.search(pat[2:], uri, re.IGNORECASE):
+                    return val
+            return defaults[0]
+
+        for path in ("/carlos/login", "/carlos/provider/providercontrol",
+                     "/carlos/ws/oauth/authorizeEvil", "/carlos/common/OntarioMDRedirectEvil"):
+            with self.subTest(path=path):
+                self.assertIn("form-action 'self'", resolve_csp(path))
+
+        for path in ("/carlos/ws/oauth/authorize", "/carlos/ws/oauth/authorize/",
+                     "/carlos;x=1/ws/oauth/authorize"):
+            with self.subTest(path=path):
+                policy = resolve_csp(path)
+                self.assertEqual(policy, "frame-ancestors 'self'; base-uri 'self'; object-src 'none'")
+
+        for path in ("/carlos/common/OntarioMDRedirect", "/carlos/common;x=1/OntarioMDRedirect"):
+            with self.subTest(path=path):
+                policy = resolve_csp(path)
+                self.assertEqual(
+                    policy,
+                    "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://www.ontariomd.ca",
+                )
+
+    def test_preinst_and_postinst_detect_nginx_limit_zone_key_changes_for_restart(self):
+        """Nginx rejects SIGHUP reload when an existing limit_req_zone or limit_conn_zone
+        changes its key expression; preinst/postinst must detect the change and restart."""
+        import subprocess
+        import tempfile
+
+        preinst = ROOT / "debian" / "carlos-emr.preinst"
+        postinst = ROOT / "debian" / "carlos-emr.postinst"
+        postinst_text = postinst.read_text(encoding="utf-8")
+        # Extract the exact nginx_limit_zones_changed() function from postinst.
+        fn_match = re.search(
+            r"^nginx_limit_zones_changed\(\)\s*\{.*?^\}",
+            postinst_text,
+            re.M | re.S,
+        )
+        self.assertIsNotNone(fn_match, "nginx_limit_zones_changed helper missing from postinst")
+        self.assertIn('if [ "${NGINX_LIMIT_ZONES_CHANGED}" = 1 ]; then', postinst_text)
+        self.assertIn("NGINX_ACTION=restart", postinst_text)
+
+        new_limits = LIMITS.read_text(encoding="utf-8")
+        old_limits = new_limits.replace("$carlos_rate_limit_key", "$binary_remote_addr")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            limits_path = Path(tmp) / "carlos-emr-limits.conf"
+            site_http_path = Path(tmp) / "carlos-emr-site-http.conf"
+            oneid_http_path = Path(tmp) / "carlos-emr-oneid-http.conf"
+            missing_path = Path(tmp) / "carlos-emr-limits-missing.conf"
+            state_path = Path(tmp) / "preinst-nginx-limit-zones"
+            env = {
+                "PATH": "/usr/bin:/bin",
+                "CARLOS_ALLOW_UPGRADE_DURING_CDS_IMPORT": "1",
+                "CARLOS_NGINX_LIMITS_CONF": str(limits_path),
+                "CARLOS_NGINX_SITE_HTTP_CONF": str(site_http_path),
+                "CARLOS_NGINX_ONEID_HTTP_CONF": str(oneid_http_path),
+                "CARLOS_NGINX_LIMITS_MISSING_CONF": str(missing_path),
+                "CARLOS_NGINX_LIMITS_STATE": str(state_path),
+            }
+
+            # Case 1: upgrade from $binary_remote_addr -> $carlos_rate_limit_key => changed (rc 0)
+            limits_path.write_text(old_limits, encoding="utf-8")
+            pre = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0~beta9"],
+                                 capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre.returncode, 0, pre.stderr)
+            self.assertTrue(state_path.is_file())
+
+            limits_path.write_text(new_limits, encoding="utf-8")
+            probe = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe.returncode, 0, "changed zone keys must trigger nginx restart")
+            self.assertFalse(state_path.exists(), "postinst check must clean up state file")
+
+            # Case 2: subsequent upgrade with identical zone keys => unchanged (rc 1 -> reload)
+            pre2 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0~beta10"],
+                                  capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre2.returncode, 0, pre2.stderr)
+            probe2 = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe2.returncode, 1, "identical zone keys must keep graceful reload")
+            self.assertFalse(state_path.exists())
+
+            def upgrade_then_probe(site_http_after):
+                pre = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0"],
+                                     capture_output=True, text=True, env=env, check=False)
+                self.assertEqual(pre.returncode, 0, pre.stderr)
+                site_http_path.write_text(site_http_after, encoding="utf-8")
+                return subprocess.run(
+                    ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                    capture_output=True, text=True, env=env, check=False,
+                ).returncode
+
+            # Case 3: the zones in carlos-emr-site-http.conf are compared too, so a
+            # later key change there restarts nginx rather than failing a reload.
+            site_http = SITE_HTTP.read_text(encoding="utf-8")
+            site_http_path.write_text(site_http, encoding="utf-8")
+            self.assertEqual(upgrade_then_probe(site_http), 1)
+            self.assertEqual(
+                upgrade_then_probe(site_http.replace("$carlos_rate_limit_key", "$binary_remote_addr")), 0)
+
+            # Case 4: the zones postinst declares for a kept limits file that
+            # predates them (carlos-emr-limits-missing.conf) are compared too.
+            site_http_path.write_text(site_http, encoding="utf-8")
+            self.assertEqual(upgrade_then_probe(site_http), 1)
+            pre4 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0"],
+                                  capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre4.returncode, 0, pre4.stderr)
+            missing_path.write_text(
+                "limit_req_zone $carlos_rate_limit_key zone=carlos_extra:10m rate=1r/s;\n",
+                encoding="utf-8")
+            probe4 = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe4.returncode, 0, "a zone generated during the upgrade restarts nginx")
+            self.assertEqual(upgrade_then_probe(site_http), 1, "the same generated zones reload")
+
+            # Case 5: the zones in carlos-emr-oneid-http.conf are compared too.
+            # An upgrade that first installs that file restarts nginx: its zones are new.
+            oneid_http = ONEID_HTTP.read_text(encoding="utf-8")
+            self.assertFalse(oneid_http_path.exists())
+            pre5a = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0"],
+                                   capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre5a.returncode, 0, pre5a.stderr)
+            oneid_http_path.write_text(oneid_http, encoding="utf-8")
+            probe5a = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe5a.returncode, 0, "a new http-level file's zones restart nginx")
+            self.assertEqual(upgrade_then_probe(site_http), 1)
+            pre5 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.09.0"],
+                                  capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre5.returncode, 0, pre5.stderr)
+            oneid_http_path.write_text(oneid_http.replace("$carlos_rate_limit_key", "$binary_remote_addr"),
+                                       encoding="utf-8")
+            probe5 = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe5.returncode, 0, "a key change in carlos-emr-oneid-http.conf restarts nginx")
 
 
 if __name__ == "__main__":

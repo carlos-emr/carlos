@@ -48,6 +48,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * literal English text that was never tagged for translation, and Java-rendered header labels
  * resolved against the <em>server's</em> locale rather than the browser's.</p>
  *
+ * <p>The box was later renamed "Quick Open", because it lists forms and eForms as well as
+ * templates. The keys kept their {@code encounter.templateSearch.*} names, so the literal guard
+ * reads the current English text from the bundle rather than naming one wording.</p>
+ *
  * <p>This test pins the first cause (every user-facing string on these pages goes through
  * {@code <fmt:message>}, and every key it names exists in every shipped bundle). The second is
  * pinned by {@code DemographicStandardIdentificationHtmlUnitTest} and
@@ -91,6 +95,7 @@ class EncounterChartHeaderI18nUnitTest {
             "encounter.templateSearch.legend",
             "encounter.templateSearch.namePlaceholder",
             "encounter.templateSearch.overlayPlaceholder",
+            "encounter.templateSearch.noMatches",
             "global.copiedToClipboard");
 
     @Test
@@ -122,9 +127,11 @@ class EncounterChartHeaderI18nUnitTest {
     @DisplayName("should translate or explicitly mark every reported key in each non-English bundle")
     void shouldTranslateOrMarkReportedKeys_forEveryNonEnglishLocale() throws IOException {
         Properties english = loadBundle("en");
+        Set<String> keys = new LinkedHashSet<>(List.of(REPORTED_KEYS));
+        keys.addAll(PENDING_TRANSLATION_KEYS);
         for (String locale : new String[] {"fr", "es", "pt_BR", "pl"}) {
             Properties bundle = loadBundle(locale);
-            for (String key : REPORTED_KEYS) {
+            for (String key : keys) {
                 assertThat(bundle.getProperty(key))
                         .as("oscarResources_%s.properties should translate %s", locale, key)
                         .isNotBlank()
@@ -145,18 +152,51 @@ class EncounterChartHeaderI18nUnitTest {
     @Test
     @DisplayName("should keep the reported literals out of the chart header markup")
     void shouldKeepReportedLiterals_outOfChartHeaderMarkup() throws IOException {
-        assertThat(stripComments(read(CHART_NOTES_JSP)))
-                .as("the Template Search legend and placeholder must come from the bundle")
+        Properties english = loadBundle("en");
+
+        String chartNotes = stripComments(read(CHART_NOTES_JSP));
+        assertThat(chartNotes)
+                .as("the Quick Open legend and placeholder must come from the bundle")
+                .contains("<legend><fmt:message key=\"encounter.templateSearch.legend\"/></legend>")
+                .contains("placeholder=\"${carlos:forHtmlAttribute(templateNamePlaceholder)}\"")
                 .doesNotContain("<legend>Template Search</legend>")
                 .doesNotContain("placeholder=\"template name\"");
+        assertNoEnglishLiteral(chartNotes, CHART_NOTES_JSP, english,
+                "encounter.templateSearch.legend", "encounter.templateSearch.namePlaceholder");
 
-        assertThat(stripComments(read(LAYOUT_JS_JSP)))
-                .as("the template shortcut overlay placeholder must come from the bundle")
-                .doesNotContain("'Search templates");
+        String layoutJs = stripComments(read(LAYOUT_JS_JSP));
+        assertThat(layoutJs)
+                .as("the shortcut overlay placeholder and empty state must come from the bundle")
+                .contains("searchInput.placeholder = '${carlos:forJavaScript(templateSearchPlaceholder)}';")
+                .contains("emptyEl.textContent = '${carlos:forJavaScript(templateSearchNoMatches)}';")
+                .doesNotContain("'Search templates")
+                .doesNotContain("'No matching templates'");
+        assertNoEnglishLiteral(layoutJs, LAYOUT_JS_JSP, english,
+                "encounter.templateSearch.overlayPlaceholder", "encounter.templateSearch.noMatches");
 
         assertThat(stripComments(read(HEADER_JSP)))
                 .as("the copy-to-clipboard confirmation must come from the bundle")
                 .doesNotContain("'Copied!'");
+    }
+
+    @Test
+    @DisplayName("should name the Quick Open input by its legend and size it to its placeholder")
+    void shouldNameQuickOpenInput_byLegendRatherThanPlaceholder() throws IOException {
+        String chartNotes = stripComments(read(CHART_NOTES_JSP));
+
+        // The label image's alt is the input's accessible name. The placeholder is a hint list
+        // ending in an ellipsis; announced as the name, it tells a screen-reader user nothing
+        // about what the field is.
+        assertThat(chartNotes)
+                .contains("<fmt:message key=\"encounter.templateSearch.legend\" var=\"templateSearchLegend\"/>")
+                .contains("<img alt=\"${carlos:forHtmlAttribute(templateSearchLegend)}\"")
+                .doesNotContain("alt=\"${carlos:forHtmlAttribute(templateNamePlaceholder)}\"")
+                // A fixed size clipped the English hint at 16 and would clip a longer translation;
+                // the width follows whichever placeholder the browser's language resolves to.
+                .contains("<%@ taglib uri=\"jakarta.tags.functions\" prefix=\"fn\" %>")
+                .contains("size=\"${fn:length(templateNamePlaceholder) gt 14 ? "
+                        + "fn:length(templateNamePlaceholder) + 2 : 16}\"")
+                .doesNotContain("size=\"24\" type=\"text\"");
     }
 
     @Test
@@ -227,6 +267,23 @@ class EncounterChartHeaderI18nUnitTest {
             keys.add(m.group(2));
         }
         return keys;
+    }
+
+    /**
+     * Fails when a key's current English text is written into the markup instead of resolved
+     * from the bundle. A trailing ellipsis is dropped first, so a hand-typed "..." or
+     * {@code &hellip;} copy is caught too.
+     */
+    private static void assertNoEnglishLiteral(String markup, Path source, Properties english, String... keys) {
+        for (String key : keys) {
+            String value = english.getProperty(key);
+            assertThat(value).as("oscarResources_en.properties must define %s", key).isNotBlank();
+            String literal = value.endsWith("…") ? value.substring(0, value.length() - 1) : value;
+            assertThat(markup)
+                    .as("%s hardcodes the English text of %s; resolve it with <fmt:message>",
+                            source.getFileName(), key)
+                    .doesNotContain(literal);
+        }
     }
 
     private static String read(Path path) throws IOException {

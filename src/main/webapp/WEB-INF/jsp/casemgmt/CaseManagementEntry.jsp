@@ -234,7 +234,11 @@
                     if (legacyAutosaveStopped) return;
                     if (legacyAutosaveAcknowledged(xhr, autosaveUrl)) {
                         showLegacyAutosaveStatus('saved', '${carlos:forJavaScriptBlock(draftSavedLabel)}');
-                    } else if (xhr.status === 409) {
+                    } else if (xhr.status === 409 && xhr.getResponseHeader('X-Carlos-Note-Lock-Lost') === 'true') {
+                        // Only a confirmed loss stops autosave. An unmarked 409 (a session handoff
+                        // still pending, a lock read that failed) leaves the lock with this editor,
+                        // and these autosaves are the only thing that renews its lease: stopping
+                        // them would let the note go idle and be handed to someone else.
                         legacyAutosaveStopped = true;
                         showLegacyAutosaveStatus('conflict', '${carlos:forJavaScriptBlock(draftSaveConflictLabel)}');
                     } else {

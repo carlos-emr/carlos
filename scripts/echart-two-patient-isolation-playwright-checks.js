@@ -288,13 +288,22 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
   const editor = chart.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
   h.assert(await editor.isEditable(), 'The current chart note is not editable');
   const previousId = await chart.locator('#caseManagementEntryForm [name="noteId"]').inputValue();
-  await chart.waitForFunction(() => !window.autoSaveXhr, undefined, {timeout: TIMEOUT});
-  const [saved] = await Promise.all([
+  await chart.locator('#saveImg').first().click({trial: true, timeout: TIMEOUT});
+  const [saved, activated] = await Promise.all([
     chart.waitForResponse(response => response.request().method() === 'POST'
       && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
       && new URLSearchParams(response.request().postData() || '').get('method') === 'save', {timeout: TIMEOUT}),
-    chart.locator('#saveImg').first().click(),
+    // The native Save cancels any in-flight autosave. Activate its actual control in
+    // the same browser turn that observes the editor idle so no timer can start between them.
+    chart.waitForFunction(() => {
+      const save = document.getElementById('saveImg');
+      if (window.autoSaveXhr || window.autoSaveOperation || !save?.checkVisibility()
+          || save.closest('[disabled], [aria-disabled="true"]')) return false;
+      save.click();
+      return true;
+    }, undefined, {timeout: TIMEOUT}),
   ]);
+  await activated.dispose();
   await saved.finished();
   h.assert(saved.status() === 200, 'The current chart note did not save');
   assertRequestPatient(saved.request(), owner);
@@ -310,7 +319,7 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
       && form.elements.demographicNo.value === owner && editor && observation
       && window.origCaseNote === editor.value
       && window.origObservationDate === observation.value
-      && !window.autoSaveXhr && id;
+      && !window.autoSaveXhr && !window.autoSaveOperation && id;
   }, {previousId, owner}, {timeout: TIMEOUT});
   const savedNoteId = patientKey(await savedId.jsonValue());
   await savedId.dispose();
@@ -323,6 +332,66 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
   h.assert(await editor.isEditable(), 'The saved current note is no longer editable');
 }
 
+// Use the same chart scope as the application when observing the browser's native request.
+function noteLockEndpoint(baseUrl, chartContext) {
+  const query = chartContext ? '?chartContext=' + encodeURIComponent(chartContext) : '';
+  return h.appUrl(baseUrl, '/CaseManagementEntry' + query);
+}
+
+// Enter through the actual clinician controller with the editor's authenticated cookies.
+// Read the identity from a separate document without inserting response markup into the open editor.
+async function enterChartInSession(chart, baseUrl, patient, entryProvider, ownName, otherName) {
+  const path = '/encounter/IncomingEncounter?demographicNo=' + encodeURIComponent(patient)
+    + '&providerNo=' + encodeURIComponent(entryProvider);
+  const response = await chart.context().request.get(h.appUrl(baseUrl, path), {timeout: TIMEOUT});
+  try {
+    h.assert(response.status() === 200, `Entering a chart answered HTTP ${response.status()}`);
+    const location = new URL(response.url());
+    h.assert(location.origin === baseUrl.origin && location.searchParams.get('demographicNo') === String(patient),
+      'Entering the chart returned a different patient or application');
+    const banner = await chart.evaluate(html => {
+      const document = new DOMParser().parseFromString(html, 'text/html');
+      const banners = document.querySelectorAll('#header-top-row');
+      return banners.length === 1 ? banners[0].textContent : '';
+    }, await response.text());
+    h.assert(banner.includes(ownName) && !banner.includes(otherName), 'The entered chart names another patient in its identity banner');
+  } finally {
+    await response.dispose();
+  }
+}
+
+// Runs in the departing test document. Chromium may omit Blob bytes from request events,
+// and routing a pagehide beacon may cancel its delivery. Observe its native arguments in place.
+function observeNoteLockBeacon({endpoint, receiptKey, patient, noteId, provider}) {
+  const owned = new WeakSet();
+  const identity = [['method', 'releaseNoteLock'], ['demographicNo', patient], ['noteId', noteId], ['providerNo', provider]];
+  window.Blob = new Proxy(window.Blob, {
+    construct(target, args, newTarget) {
+      const blob = Reflect.construct(target, args, newTarget);
+      const [parts] = args;
+      if (blob.type === 'application/x-www-form-urlencoded' && Array.isArray(parts)
+          && parts.length === 1 && typeof parts[0] === 'string') {
+        const data = new URLSearchParams(parts[0]);
+        if (identity.every(([name, expected]) => data.getAll(name).length === 1 && data.get(name) === String(expected))) {
+          owned.add(blob);
+        }
+      }
+      return blob;
+    },
+  });
+  const original = navigator.sendBeacon;
+  const results = [];
+  navigator.sendBeacon = function (url, body) {
+    const accepted = Reflect.apply(original, this, arguments);
+    if (new URL(url, document.baseURI).href === endpoint) {
+      results.push(accepted && owned.has(body));
+      // Only booleans cross the document navigation. The actual bytes go only to the application.
+      sessionStorage.setItem(receiptKey, JSON.stringify(results));
+    }
+    return accepted;
+  };
+}
+
 function isOwnedLockRelease(request, patient, noteId, provider) {
   const data = new URLSearchParams(request.postData() || '');
   return request.method() === 'POST' && request.resourceType() === 'ping'
@@ -331,16 +400,42 @@ function isOwnedLockRelease(request, patient, noteId, provider) {
       .every(([name, value]) => data.getAll(name).length === 1 && data.get(name) === String(value));
 }
 
-// Called only after SQL proves the departed chart's lock was released. Each candidate was
-// captured by that page's requestfailed listener, bound to its exact owned release POST.
-function consumeDeliveredLockReleases(recorder, candidates) {
-  for (const {request, entry} of candidates) {
-    if (entry && entry.url === request.url() && entry.resourceType === 'ping'
-        && entry.errorText === request.failure()?.errorText && /ERR_ABORTED/.test(entry.errorText)
-        && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
-      const index = recorder.requestFailures.indexOf(entry);
-      if (index >= 0) recorder.requestFailures.splice(index, 1);
-    }
+// Observe both terminal events before navigation can discard the old document.
+function observeRequestEnd(page, matches, timeout) {
+  let stop;
+  const promise = new Promise((resolve, reject) => {
+    const finish = request => {
+      if (matches(request)) {
+        stop();
+        resolve(request);
+      }
+    };
+    const timer = setTimeout(() => {
+      stop();
+      reject(new Error('The departing note-lock request did not finish or fail in time'));
+    }, timeout);
+    stop = () => {
+      clearTimeout(timer);
+      page.off('requestfinished', finish);
+      page.off('requestfailed', finish);
+    };
+    page.on('requestfinished', finish);
+    page.on('requestfailed', finish);
+  });
+  // Navigation and the delivery checks can still be running when the timeout expires.
+  promise.catch(() => {});
+  return {promise, stop};
+}
+
+// After the SQL checks, match the recorder's own request object to the departing chart's
+// delivered release. Other pings can share its URL and error text during navigation.
+function consumeDeliveredLockReleases(recorder, releases) {
+  for (const request of releases) {
+    const index = recorder.requestFailures.findIndex(entry => entry.requestRef?.deref() === request
+      && entry.url === request.url() && entry.resourceType === 'ping'
+      && entry.errorText === 'net::ERR_ABORTED' && entry.errorText === request.failure()?.errorText
+      && entry.navigatedAway?.());
+    if (index >= 0) recorder.requestFailures.splice(index, 1);
   }
 }
 
@@ -621,39 +716,23 @@ async function run(s) {
     return { namesA: namesA(text), namesB: namesB(text) };
   }
 
-  /**
-   * Open the other patient's chart afresh, in a window of its own, through the clinician's chart
-   * entry (IncomingEncounter), so the other patient is the login's most recently opened chart
-   * whatever the previous step did. That entry is what still rewrites the login-wide
-   * EctSessionBean; reloading a chart page or its navbar modules no longer does, so loading the
-   * chart URL alone would leave the session on whichever patient was entered last, and a step
-   * could pass only because an earlier step had pointed the session at its own patient. A new
-   * window rather than chartB.reload(): leaving a chart sends its note-lock release beacon, which
-   * the browser reports as an aborted ping and the strict recorder counts as a failure.
-   * entryProvider is the entry's providerNo: the provider whose day sheet the chart is opened from.
-   */
-  async function activateOther(chart, entryProvider = provider) {
-    const patient = new URL(chart.url()).searchParams.get('demographicNo');
-    h.assert(patient === String(A) || patient === String(B), 'The chart to select belongs to neither owned patient');
-    const fresh = await context.newPage();
-    await h.gotoApp(fresh, s.config.baseUrl,
-      `/encounter/IncomingEncounter?demographicNo=${encodeURIComponent(patient)}&providerNo=${encodeURIComponent(entryProvider)}`);
-    await waitForNavbars(fresh, TIMEOUT);
-    h.assert(new URL(fresh.url()).searchParams.get('demographicNo') === patient,
-      'Entering the other chart opened a different patient');
-    const banner = await bannerOwner(fresh);
-    h.assert(patient === String(A) ? banner.namesA && !banner.namesB : banner.namesB && !banner.namesA,
-      'The freshly entered chart names another patient in its identity banner');
+  // IncomingEncounter updates the login's most recently entered patient. Keep both live
+  // editors in place so their drafts and note locks survive each change of selection.
+  async function enterChartElsewhere(patient, entryProvider) {
+    const isA = String(patient) === String(A);
+    h.assert(isA || String(patient) === String(B), 'The requested chart belongs to neither owned patient');
+    await enterChartInSession(isA ? chartA : chartB, s.config.baseUrl, patient, entryProvider,
+      isA ? A_FIRST_NAME : B_FIRST_NAME, isA ? B_FIRST_NAME : A_FIRST_NAME);
   }
 
-  /** Enter a patient's chart for an entry provider as a window that is closed again would. */
-  async function enterChartElsewhere(patient, entryProvider) {
-    const entered = await context.request.get(h.appUrl(s.config.baseUrl,
-      `/encounter/IncomingEncounter?demographicNo=${encodeURIComponent(patient)}&providerNo=${encodeURIComponent(entryProvider)}`),
-    {failOnStatusCode: false});
-    try {
-      h.assert(entered.status() === 200, `Entering a chart answered HTTP ${entered.status()}`);
-    } finally { await entered.dispose(); }
+  async function activateOther(chart, entryProvider = provider) {
+    const patient = new URL(chart.url()).searchParams.get('demographicNo');
+    await enterChartElsewhere(patient, entryProvider);
+    await chart.bringToFront();
+    await waitForNavbars(chart, TIMEOUT);
+    const banner = await bannerOwner(chart);
+    h.assert(patient === String(A) ? banner.namesA && !banner.namesB : banner.namesB && !banner.namesA,
+      'The selected editor names another patient in its identity banner');
   }
 
   /**
@@ -1351,7 +1430,7 @@ async function run(s) {
       await activateOther(d.otherChart, mrpB);
       // Sets render collapsed: ticking the set's box shows its doses.
       await page.locator('#chkSet0').check();
-      const doseLink = page.locator('#tblSet0 a[href^="javascript:edit("]').first();
+      const doseLink = page.locator('#tblSet0 button.imm-edit-trigger').first();
       h.assert(await doseLink.count() === 1, `${d.label}'s schedule offers no dose to record`);
       const [dose] = await Promise.all([context.waitForEvent('page', {timeout: TIMEOUT}), doseLink.click()]);
       await dose.waitForLoadState('domcontentloaded');
@@ -1537,12 +1616,12 @@ async function run(s) {
     return {popup, form};
   }
 
-  async function saveAndExitVascularTracker(popup, form, expectedId) {
-    // Both listeners precede the native submit: the completion document closes its own window.
+  async function saveAndExitVascularTracker(popup, form, expectedId, {expectRecovery = false} = {}) {
+    // An editable owning chart receives the reference. A navigated opener leaves it available to copy.
     const posted = popup.waitForResponse(response => response.request().method() === 'POST'
       && new URL(response.url()).pathname.endsWith('/form/SubmitForm'), {timeout: TIMEOUT});
-    const closed = popup.waitForEvent('close', {timeout: TIMEOUT});
-    posted.catch(() => {}); closed.catch(() => {});
+    const closed = expectRecovery ? null : popup.waitForEvent('close', {timeout: TIMEOUT});
+    posted.catch(() => {}); closed?.catch(() => {});
     const dialogs = await h.withExpectedDialogs(popup, async () => {
       await form.locator('input[type="submit"][onclick*="onSaveExit();"]').first().click()
         .catch(error => { if (!popup.isClosed()) throw error; });
@@ -1554,7 +1633,14 @@ async function run(s) {
     assertRequestPatient(response.request(), A);
     h.assert(data.get('submit') === 'exit' && data.get('value(formId)') === expectedId,
       'Save & Exit did not submit the reopened A form through the native control');
-    await closed;
+    if (expectRecovery) {
+      const reference = popup.locator('#encounterFormRecovery #encounterFormReference[readonly]');
+      await reference.waitFor({state: 'visible', timeout: TIMEOUT});
+      h.assert(await reference.inputValue() === 'See Vascular Tracker Template',
+        'The saved form did not present its exact reference for manual insertion');
+    } else {
+      await closed;
+    }
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Save & Exit did not ask for confirmation exactly once');
     return data;
   }
@@ -1634,7 +1720,7 @@ async function run(s) {
       'Save & Exit fabricated a measurement from a retained iEx or WHR value');
   });
 
-  await s.step('A form saved after its opener navigates to B closes without changing B\'s current note or clinical rows', async () => {
+  await s.step('A form saved after its opener navigates to B retains its reference without changing B\'s current note or clinical rows', async () => {
     const {popup, form} = await reopenVascularTracker(chartA, 'A-vascular-tracker-foreign-opener', entered.A.form);
     await form.locator('[name="value(WTValue)"]').fill('63.4');
     await form.locator('[name="value(WTComments)"]').fill(`${marker}-A-vt-after-navigation`);
@@ -1646,21 +1732,16 @@ async function run(s) {
     const otherLocks = sql.rows(otherLockQuery);
     h.assert(otherLocks.length > 0, 'B did not hold its own note lock before A navigated');
     const releases = [];
-    const candidates = [];
-    const onFailure = request => {
-      if (releases.includes(request)) candidates.push({request, entry: recorder.requestFailures.at(-1)});
-    };
-    // Chromium omits an unintercepted Blob beacon's body from request events. A temporary
-    // pass-through exposes its real bytes without rewriting the request or mocking its response.
-    const releaseEndpoint = new URL(h.appUrl(s.config.baseUrl, '/CaseManagementEntry'));
-    const releaseUrl = url => url.origin === releaseEndpoint.origin && url.pathname === releaseEndpoint.pathname;
-    const passReleaseThrough = async route => {
-      const request = route.request();
-      if (isOwnedLockRelease(request, A, noteId, provider) && request.frame().page() === chartA) releases.push(request);
-      await route.continue();
-    };
-    await context.route(releaseUrl, passReleaseThrough);
-    chartA.on('requestfailed', onFailure);
+    const endpoint = noteLockEndpoint(s.config.baseUrl, await chartA.evaluate(() => window.carlosChartContext || ''));
+    const receiptKey = `carlos-suite-lock-${crypto.randomUUID()}`;
+    await chartA.evaluate(observeNoteLockBeacon, {endpoint, receiptKey, patient: A, noteId, provider});
+    const isReleasePing = request => request.method() === 'POST' && request.resourceType() === 'ping'
+      && request.url() === endpoint && request.frame().page() === chartA;
+    const onRequest = request => { if (isReleasePing(request)) releases.push(request); };
+    chartA.on('request', onRequest);
+    const terminal = observeRequestEnd(chartA, request => request === releases[0], TIMEOUT);
+    const release = chartA.waitForRequest(isReleasePing, {timeout: TIMEOUT});
+    release.catch(() => {});
     try {
       // Real navigation preserves the popup's WindowProxy opener while replacing its patient/document.
       await chartA.goto(chartB.url(), {waitUntil: 'domcontentloaded'});
@@ -1668,17 +1749,26 @@ async function run(s) {
       h.assert(new URL(chartA.url()).searchParams.get('demographicNo') === B
         && await chartA.locator('#caseManagementEntryForm [name="demographicNo"]').inputValue() === B,
       'The form opener did not actually navigate to B');
-      h.assert(releases.length > 0, 'Navigation did not send A\'s explicit note-lock release');
+      const ping = await release;
+      const receipt = await chartA.evaluate(key => {
+        const value = sessionStorage.getItem(key);
+        sessionStorage.removeItem(key);
+        return value;
+      }, receiptKey);
+      h.assert(receipt === '[true]' && releases.length === 1 && releases[0] === ping
+        && (ping.postData() === null || isOwnedLockRelease(ping, A, noteId, provider)),
+      'Navigation did not queue exactly one real beacon for the departing note lock');
       await expectValue(sql, lockQuery, '0', 'Navigation left A\'s note lock behind');
       h.assert(JSON.stringify(sql.rows(otherLockQuery)) === JSON.stringify(otherLocks),
         'Releasing A\'s note lock changed B\'s note locks');
-      // The browser can report the delivered beacon as aborted only after A's document is gone:
-      // wait until each release has settled, so that its report is in before it is excused.
-      await Promise.all(releases.map(request => request.response().catch(() => null)));
-      consumeDeliveredLockReleases(recorder, candidates);
+      // The recorder must see the native request settle before its delivered abort can be consumed.
+      h.assert(await terminal.promise === ping, 'The terminal event belonged to a different request');
+      const failure = ping.failure();
+      h.assert(!failure || failure.errorText === 'net::ERR_ABORTED', 'The delivered lock request had an unexpected network error');
+      consumeDeliveredLockReleases(recorder, releases);
     } finally {
-      chartA.off('requestfailed', onFailure);
-      await context.unroute(releaseUrl, passReleaseThrough);
+      terminal.stop();
+      chartA.off('request', onRequest);
     }
     const editor = chartA.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
     // Settle B's own draft through its native Save before protecting every B row. Otherwise a
@@ -1688,7 +1778,7 @@ async function run(s) {
     const before = snapshot(B);
     const previousForm = sql.rows(`SELECT * FROM formVTForm WHERE ID=${entered.A.form}`);
     h.assert(await popup.evaluate(() => window.opener.demographicNo) === B, 'The A form lost its actual B opener');
-    await saveAndExitVascularTracker(popup, form, entered.A.form);
+    await saveAndExitVascularTracker(popup, form, entered.A.form, {expectRecovery: true});
     h.assert(await editor.inputValue() === currentNote, 'A\'s completion text contaminated B\'s current note');
     const measurements = `type='WT' AND comments=${q(`${marker}-A-vt-after-navigation`)} AND demographicNo IN (${patients})`;
     await expectValue(sql, `SELECT COUNT(*) FROM measurements WHERE ${measurements}`, '1', 'The foreign-opener save lost A\'s measurement');
@@ -1699,6 +1789,7 @@ async function run(s) {
     h.assert(JSON.stringify(sql.rows(`SELECT * FROM formVTForm WHERE ID=${entered.A.form}`)) === JSON.stringify(previousForm),
       'The foreign-opener save changed the prior A form revision');
     assertPatientStateUnchanged(before, snapshot(B), 'A\'s form completion in a B opener');
+    await popup.close();
   });
 }
 
@@ -1715,6 +1806,6 @@ async function workflow(s) {
 
 if (require.main === module) runWorkflow('echart-two-patient-isolation', workflow, { openPatient: true });
 module.exports = { workflow, patientStateQueries, readPatientState, assertPatientStateUnchanged,
-  invalidPatientParameters, assertRequestPatient, isOwnedLockRelease, consumeDeliveredLockReleases,
+  invalidPatientParameters, assertRequestPatient, noteLockEndpoint, enterChartInSession, observeNoteLockBeacon, isOwnedLockRelease, observeRequestEnd, consumeDeliveredLockReleases,
   prepareVascularTrackerFixture, assertVitalsMoreHistory, saveCurrentChartNote,
   assertVtControlLabel, assertVascularTrackerAccessibility };

@@ -62,7 +62,7 @@
 
         <script type="text/javascript">var ctx = '${ oscar_context_path }';</script>
         <title>Drug Reason</title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <%-- ViewUpdateForm2Action loads the drug, authorises its patient (read, or write for a POSTed
              update) and applies the change; this page only renders what it set (#3908). --%>

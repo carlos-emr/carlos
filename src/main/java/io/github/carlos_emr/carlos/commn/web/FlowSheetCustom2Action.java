@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.CascadeCheckResult;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -57,6 +58,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondit
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.util.*;
 import java.util.Optional;
 import jakarta.servlet.http.HttpServletRequest;
@@ -182,13 +185,34 @@ public class FlowSheetCustom2Action extends ActionSupport {
     private LoggedInInfo validateCustomizationPermissions(String scope, String demographicNo) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)) {
+        // Clinic and provider scope carry the placeholder "0" (or nothing), which is not a patient:
+        // the unified evaluator refuses a non-canonical patient id, so those scopes ask the general
+        // _demographic write question. A real patient id keeps the patient-specific check.
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w",
+                patientDemographicNoOrNull(demographicNo))) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
         flowSheetCustomizationService.validateScopePermission(loggedInInfo, scope);
 
         return loggedInInfo;
+    }
+
+    /**
+     * Maps the clinic/provider placeholder demographic ({@code null}, blank or exactly {@code "0"}) to
+     * {@code null} so the privilege check is not scoped to a non-existent patient. Any other value
+     * is passed through unchanged, so a malformed id is still refused by the evaluator.
+     *
+     * @param demographicNo the request's demographic value
+     * @return the patient id to scope the check to, or {@code null} for a non-patient scope
+     */
+    static String patientDemographicNoOrNull(String demographicNo) {
+        // Exactly "0", not a trimmed or padded form: parseScopeContext treats any other non-blank value
+        // as a patient scope, so a padded " 0 " must still reach the evaluator (and be refused).
+        if (demographicNo == null || demographicNo.isBlank() || "0".equals(demographicNo)) {
+            return null;
+        }
+        return demographicNo;
     }
 
     /**
@@ -224,6 +248,16 @@ public class FlowSheetCustom2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String method = request.getParameter("method");
+        if ("createNewFlowSheet".equals(method)) {
+            if (!hasCreateFlowSheetPrivilege(loggedInInfo)) {
+                logger.warn("Denied flowsheet creation request with method {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(String.valueOf(request.getMethod())),
+                        LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
+                throw new SecurityException("missing required sec object (_admin.flowsheet)");
+            }
+            return createNewFlowSheet();
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_flowsheet", "w", null)) {
             logger.warn("Denied flowsheet customization request with method {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(String.valueOf(request.getMethod())),
@@ -231,7 +265,6 @@ public class FlowSheetCustom2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_flowsheet)");
         }
 
-        String method = request.getParameter("method");
         if ("save".equals(method)) {
             return save();
         } else if ("update".equals(method)) {
@@ -242,8 +275,6 @@ public class FlowSheetCustom2Action extends ActionSupport {
             return restore();
         } else if ("archiveMod".equals(method)) {
             return archiveMod();
-        } else if ("createNewFlowSheet".equals(method)) {
-            return createNewFlowSheet();
         } else if ("revertUpdate".equals(method)) {
             return revertUpdate();
         }
@@ -658,44 +689,127 @@ public class FlowSheetCustom2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    /*first add it as a flowsheet into the current system.  The save it to the database so that it will be there on reboot */
+    private static final Object CREATE_FLOWSHEET_LOCK = new Object();
+
+    private boolean hasCreateFlowSheetPrivilege(LoggedInInfo loggedInInfo) {
+        return loggedInInfo != null
+                && (securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
+                        || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.flowsheet", "w", null));
+    }
+
+    /* Persist the new flowsheet to the database before registering it in the runtime template config. */
     public String createNewFlowSheet() {
         logger.debug("IN create new flowsheet");
-        String demographicNo = Optional.ofNullable(request.getParameter("demographic")).orElse("0");
-        String scope = request.getParameter("scope");
-        validateCustomizationPermissions(scope, demographicNo);
-        //String name let oscar create the name
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!hasCreateFlowSheetPrivilege(loggedInInfo)) {
+            throw new SecurityException("missing required sec object (_admin.flowsheet)");
+        }
+        // One flowsheet per rendering of the form (issue #4225): a double click or a reload of the
+        // result page must not create a second flowsheet. Claimed before validation; a post without
+        // a token keeps the previous behaviour.
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.FLOWSHEET_CREATE,
+                null, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case PROCEED, ABSENT -> { }
+            case ALREADY_SAVED -> {
+                // Answer with what the first submission created, never with this repeat's own fields.
+                String savedName = attempt.result();
+                String savedDisplayName = MeasurementTemplateFlowSheetConfig.getInstance()
+                        .getFlowsheetDisplayNames().get(savedName);
+                if (savedDisplayName == null) {
+                    return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
+                }
+                return createdFlowSheetResult(loggedInInfo, savedName, savedDisplayName);
+            }
+            default -> {
+                return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+            }
+        }
+        try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+            return createNewFlowSheet(loggedInInfo, claim);
+        }
+    }
+
+    private String createNewFlowSheet(LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) {
         String dxcodeTriggers = request.getParameter("dxcodeTriggers");
-        String displayName = request.getParameter("displayName");
+        if (StringUtils.isBlank(dxcodeTriggers)) {
+            logger.warn("Rejected createNewFlowSheet without dxcodeTriggers from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            request.setAttribute("errorMessage", "Diagnosis code triggers are required to create a flowsheet.");
+            return "newflowsheet";
+        }
+        dxcodeTriggers = dxcodeTriggers.trim();
+        String displayName = StringUtils.trimToNull(request.getParameter("displayName"));
+        if (displayName == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            request.setAttribute("errorMessage", "A display name is required to create a flowsheet.");
+            return "newflowsheet";
+        }
         String warningColour = request.getParameter("warningColour");
         String recommendationColour = request.getParameter("recommendationColour");
-        //String topHTML 				= request.getParameter("topHTML");  // Not supported yet
-
-
-        String name = addFlowSheetToTemplateConfig(
-            dxcodeTriggers, displayName, warningColour, recommendationColour);
 
         FlowSheetUserCreated fsuc = new FlowSheetUserCreated();
-        fsuc.setName(name);
-        fsuc.setDisplayName(displayName);
-        fsuc.setDxcodeTriggers(dxcodeTriggers);
-        fsuc.setWarningColour(warningColour);
-        fsuc.setRecommendationColour(recommendationColour);
-        fsuc.setArchived(false);
-        fsuc.setCreatedDate(new Date());
-        flowSheetUserCreatedDao.persist(fsuc);
+        synchronized (CREATE_FLOWSHEET_LOCK) {
+            String name = allocateNewFlowSheetName();
+            fsuc.setName(name);
+            fsuc.setDisplayName(displayName);
+            fsuc.setDxcodeTriggers(dxcodeTriggers);
+            fsuc.setWarningColour(warningColour);
+            fsuc.setRecommendationColour(recommendationColour);
+            fsuc.setArchived(false);
+            fsuc.setCreatedDate(new Date());
+            // The insert commits in a transaction the claim observes: a rolled-back create leaves
+            // the form submittable, and one whose commit could not be confirmed never does.
+            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+                if (claim != null) {
+                    claim.storageStarted();
+                }
+                flowSheetUserCreatedDao.persist(fsuc);
+            });
 
-        request.setAttribute("flowsheet", fsuc.getName());
-        request.setAttribute("displayName", fsuc.getDisplayName());
+            registerFlowSheetInTemplateConfig(
+                name, dxcodeTriggers, displayName, warningColour, recommendationColour);
+            if (claim != null) {
+                claim.saved(name);
+            }
+        }
+
+        return createdFlowSheetResult(loggedInInfo, fsuc.getName(), fsuc.getDisplayName());
+    }
+
+    /** The page a created flowsheet ends on: its editor, or a confirmation for a creator who cannot edit. */
+    private String createdFlowSheetResult(LoggedInInfo loggedInInfo, String name, String displayName) {
+        request.setAttribute("flowsheet", name);
+        request.setAttribute("displayName", displayName);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_flowsheet", "w", null)) {
+            request.setAttribute("createdFlowsheetName", displayName);
+            return "newflowsheet";
+        }
         return SUCCESS;
     }
 
-    protected String addFlowSheetToTemplateConfig(
+    protected String allocateNewFlowSheetName() {
+        MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
+        Map<String, String> existingNames = templateConfig.getFlowsheetDisplayNames();
+        int nextIndex = existingNames.size() + 1;
+        String candidate = "U" + nextIndex;
+        while (existingNames.containsKey(candidate)) {
+            nextIndex++;
+            candidate = "U" + nextIndex;
+        }
+        return candidate;
+    }
+
+    protected void registerFlowSheetInTemplateConfig(
+            String name,
             String dxcodeTriggers,
             String displayName,
             String warningColour,
             String recommendationColour) {
         MeasurementFlowSheet m = new MeasurementFlowSheet();
+        m.setName(name);
         m.parseDxTriggers(dxcodeTriggers);
         m.setDisplayName(displayName);
         m.setWarningColour(warningColour);
@@ -703,8 +817,7 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
         MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
         templateConfig.addIndicatorsInCustomFlowsheet(m);
-        String name = templateConfig.addFlowsheet(m);
+        templateConfig.addFlowsheet(m);
         m.loadRuleBase();
-        return name;
     }
 }

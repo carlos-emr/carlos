@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FluReport.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 84.61538461538461,
+    "instructions": 71.9298245614035,
+    "branches": 100.0,
+    "sourceBlob": "388a551d3486886ed1e3b5983b830ffae83958fb"
+  },
+  "evidenceSha256": "1fd4cd91797df4303bb4dd2429b65c8f69d0dd7a790a927d809e000fcf28341d"
+}

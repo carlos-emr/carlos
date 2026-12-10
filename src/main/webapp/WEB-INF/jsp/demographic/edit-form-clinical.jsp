@@ -48,6 +48,7 @@
 
 
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.ProvinceNames" %>
+<%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.CareTeamProviderOptions" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditHelper" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.Util" %>
 
@@ -92,6 +93,12 @@
     List<Provider> doctors = (List<Provider>) request.getAttribute("doctors");
     List<Provider> nurses = (List<Provider>) request.getAttribute("nurses");
     List<Provider> midwifes = (List<Provider>) request.getAttribute("midwifes");
+    // Care-team lists: active providers plus the provider this patient is assigned to (#7003).
+    List<CareTeamProviderOptions.Option> mrpOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("mrpOptions");
+    List<CareTeamProviderOptions.Option> nurseOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("nurseOptions");
+    List<CareTeamProviderOptions.Option> midwifeOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("midwifeOptions");
+    List<CareTeamProviderOptions.Option> residentOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("residentOptions");
+    List<CareTeamProviderOptions.Option> enrolledToOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("enrolledToOptions");
     List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
     boolean hasImportExtra = Boolean.TRUE.equals(request.getAttribute("hasImportExtra"));
     String usSigned = (String) request.getAttribute("usSigned");
@@ -256,13 +263,10 @@
                                                                                      name="provider_no" <%=getDisabled("provider_no")%>
                                                                                      style="width: 200px">
                                                                 <option value=""></option>
-                                                                <%
-                                                                    for (Provider p : doctors) {
-
-                                                                %>
-                                                                <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                                                        <%=p.getProviderNo().equals(demographic.getProviderNo()) ? "selected" : ""%>>
-                                                                    <%=SafeEncode.forHtmlContent(p.getLastName() + "," + p.getFirstName())%>
+                                                                <% for (CareTeamProviderOptions.Option option : mrpOptions) { %>
+                                                                <option value="<%=SafeEncode.forHtmlAttribute(option.providerNo())%>"
+                                                                        <%=option.selected() ? "selected" : ""%>>
+                                                                    <%=SafeEncode.forHtmlContent(option.name())%><% if (option.inactive()) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } %>
                                                                 </option>
                                                                 <% } %>
                                                             </select></td>
@@ -272,14 +276,10 @@
                                                                     name="nurse" <%=getDisabled("nurse")%>
                                                                     style="width: 200px">
                                                                 <option value=""></option>
-                                                                <%
-
-
-                                                                    for (Provider p : nurses) {
-                                                                %>
-                                                                <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                                                        <%=p.getProviderNo().equals(nurse) ? "selected" : ""%>>
-                                                                    <%=SafeEncode.forHtmlContent(p.getLastName() + "," + p.getFirstName())%>
+                                                                <% for (CareTeamProviderOptions.Option option : nurseOptions) { %>
+                                                                <option value="<%=SafeEncode.forHtmlAttribute(option.providerNo())%>"
+                                                                        <%=option.selected() ? "selected" : ""%>>
+                                                                    <%=SafeEncode.forHtmlContent(option.name())%><% if (option.inactive()) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } %>
                                                                 </option>
                                                                 <% } %>
                                                             </select></td>
@@ -291,12 +291,10 @@
                                                                     name="midwife" <%=getDisabled("midwife")%>
                                                                     style="width: 200px">
                                                                 <option value=""></option>
-                                                                <%
-                                                                    for (Provider p : midwifes) {
-                                                                %>
-                                                                <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                                                        <%=p.getProviderNo().equals(midwife) ? "selected" : ""%>>
-                                                                    <%=SafeEncode.forHtmlContent(p.getLastName() + "," + p.getFirstName())%>
+                                                                <% for (CareTeamProviderOptions.Option option : midwifeOptions) { %>
+                                                                <option value="<%=SafeEncode.forHtmlAttribute(option.providerNo())%>"
+                                                                        <%=option.selected() ? "selected" : ""%>>
+                                                                    <%=SafeEncode.forHtmlContent(option.name())%><% if (option.inactive()) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } %>
                                                                 </option>
                                                                 <% } %>
                                                             </select></td>
@@ -305,12 +303,10 @@
                                                             <td align="left"><select name="resident"
                                                                                      style="width: 200px" <%=getDisabled("resident")%>>
                                                                 <option value=""></option>
-                                                                <%
-                                                                    for (Provider p : doctors) {
-                                                                %>
-                                                                <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                                                        <%=p.getProviderNo().equals(resident) ? "selected" : ""%>>
-                                                                    <%=SafeEncode.forHtmlContent(p.getLastName() + "," + p.getFirstName())%>
+                                                                <% for (CareTeamProviderOptions.Option option : residentOptions) { %>
+                                                                <option value="<%=SafeEncode.forHtmlAttribute(option.providerNo())%>"
+                                                                        <%=option.selected() ? "selected" : ""%>>
+                                                                    <%=SafeEncode.forHtmlContent(option.name())%><% if (option.inactive()) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } %>
                                                                 </option>
                                                                 <% } %>
                                                             </select></td>
@@ -496,13 +492,10 @@
                                                                         name="roster_enrolled_to" <%=getDisabled("roster_enrolled_to")%>
                                                                         style="width: 200px">
                                                                     <option value=""></option>
-                                                                    <%
-                                                                        for (Provider p : doctors) {
-
-                                                                    %>
-                                                                    <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                                                            <%=p.getProviderNo().equals(demographic.getRosterEnrolledTo()) ? "selected" : ""%>>
-                                                                        <%=SafeEncode.forHtmlContent(p.getLastName() + "," + p.getFirstName())%>
+                                                                    <% for (CareTeamProviderOptions.Option option : enrolledToOptions) { %>
+                                                                    <option value="<%=SafeEncode.forHtmlAttribute(option.providerNo())%>"
+                                                                            <%=option.selected() ? "selected" : ""%>>
+                                                                        <%=SafeEncode.forHtmlContent(option.name())%><% if (option.inactive()) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } %>
                                                                     </option>
                                                                     <% } %>
                                                                 </select>

@@ -60,6 +60,13 @@ public final class BillingView2Action
     /** Request attribute: the billing numbers (digits) of every bill the rendered receipt combines. */
     static final String RECEIPT_BILLING_NOS = "receiptBillingNos";
 
+    /**
+     * Request attribute: this action, from which the receipt page fills the "Billing To" fields
+     * and the billing note. Without it those fields rendered empty, and "Update Invoice" saved
+     * the empty values over the stored recipient and note (issue #6938, W2B-D14-01).
+     */
+    static final String RECEIPT_FORM = "billingViewForm";
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -163,6 +170,7 @@ public final class BillingView2Action
         // invoice viewed last in any window, which the receipt shown after "Update Invoice" then
         // displayed and printed in place of the one updated (issue #4673).
         request.setAttribute("billingViewBean", bean);
+        request.setAttribute(RECEIPT_FORM, this);
         // Every bill this receipt combines (a private bill is saved one row per service line), so
         // "Update Invoice" can show the same receipt again rather than its first line alone.
         request.setAttribute(RECEIPT_BILLING_NOS, List.of(billingN));

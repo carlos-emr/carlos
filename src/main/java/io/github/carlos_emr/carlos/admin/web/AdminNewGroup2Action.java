@@ -88,7 +88,7 @@ public class AdminNewGroup2Action extends ActionSupport {
             return NONE;
         }
 
-        int deleted = myGroupMembershipService.deleteSelectedMembers(request.getParameterMap());
+        int deleted = myGroupMembershipService.deleteSelectedMembers(loggedInInfo, request.getParameterMap());
         request.setAttribute(MEMBERS_DELETED_ATTRIBUTE, deleted);
         return SUCCESS;
     }

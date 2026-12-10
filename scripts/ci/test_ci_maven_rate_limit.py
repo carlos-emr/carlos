@@ -30,11 +30,16 @@ WRAPPER = '/workspace/.github/actions/dev-container/bin/mvn'
 SETTINGS = ROOT / '.github/actions/dev-container/maven-alternate-central-settings.xml'
 GOOGLE_CENTRAL = 'https://storage.googleapis.com/maven-central/maven2'
 WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml',
-             'cds-export-installed.yml', 'maven-project.yml', 'sonarcloud.yml')
+             'cds-export-installed.yml', 'cds-import-performance.yml', 'cds-export-performance.yml',
+             'maven-project.yml', 'sonarcloud.yml')
 # The CDS harnesses run Maven in the build container from their --maven option. Its
 # default, plain mvn, stays for runs outside these workflows (the native tier's release
 # verifier, the documented manual runs), so each workflow passes the wrapper to the harness.
-HARNESSES = ('scripts/ci/run-cds-native-tier.py', 'scripts/ci/run-cds-export-installed-ci.py')
+HARNESS_WORKFLOWS = {
+    'scripts/ci/run-cds-native-tier.py': ('cds-transfer.yml', 'cds-import-native.yml'),
+    'scripts/ci/run-cds-export-installed-ci.py': ('cds-export-installed.yml',),
+    'scripts/ci/run-cds-performance-ci.py': ('cds-import-performance.yml', 'cds-export-performance.yml'),
+}
 # `make` (.devcontainer/development/scripts/make), a bare `mvn` and the Maven scripts in
 # maven-project.yml look Maven up on PATH, so their container script must first put the
 # wrapper on the container's own PATH: escaped in a double-quoted script, so that the
@@ -70,6 +75,12 @@ CENTRAL_RATE_LIMIT = (
     '(https://repo.maven.apache.org/maven2): transfer failed for '
     'https://repo.maven.apache.org/maven2/org/springframework/spring-framework-bom/7.0.11/'
     'spring-framework-bom-7.0.11.pom, status: 429 @ line 500, column 25')
+LOCK_PLUGIN_RATE_LIMIT = (
+    '[ERROR] Plugin se.vandmo:dependency-lock-maven-plugin:1.1.1 or one of its dependencies could not be resolved:\n'
+    '[ERROR] \tThe following artifacts could not be resolved: se.vandmo:dependency-lock-maven-plugin:pom:1.1.1 '
+    '(absent): Could not transfer artifact se.vandmo:dependency-lock-maven-plugin:pom:1.1.1 from/to central '
+    '(https://repo.maven.apache.org/maven2): transfer failed for https://repo.maven.apache.org/maven2/'
+    'se/vandmo/dependency-lock-maven-plugin/1.1.1/dependency-lock-maven-plugin-1.1.1.pom, status: 429')
 SUREFIRE_PROVIDER_RATE_LIMIT = (
     '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test '
     '(default-test) on project carlos: Failed to collect dependencies at '
@@ -87,6 +98,29 @@ BUILD_JOB_RATE_LIMIT = (
     '(https://repo.maven.apache.org/maven2): transfer failed for '
     'https://repo.maven.apache.org/maven2/org/springframework/spring-framework-bom/7.0.11/'
     'spring-framework-bom-7.0.11.pom, status: 429 @ line 500, column 25 -> \x1b[1m[Help 2]\x1b[m')
+WAR_DESCRIPTOR_RATE_LIMIT = (
+    '[WARNING] Failed to retrieve plugin descriptor for org.apache.maven.plugins:maven-war-plugin:3.5.1:\n'
+    '\tThe following artifacts could not be resolved: org.apache.maven.plugins:maven-war-plugin:pom:3.5.1 '
+    '(absent): Could not transfer artifact org.apache.maven.plugins:maven-war-plugin:pom:3.5.1 from/to central '
+    '(https://repo.maven.apache.org/maven2): transfer failed for https://repo.maven.apache.org/maven2/'
+    'org/apache/maven/plugins/maven-war-plugin/3.5.1/maven-war-plugin-3.5.1.pom, status: 429')
+MISSING_WAR_PREFIX = "[\x1b[1;31mERROR\x1b[m] No plugin found for prefix 'war' in the current project and in the plugin groups"
+# Verbatim from Maven 3.9.12 run with -q against a Central that answered 429, the plugin
+# named by its coordinates (what the CDS harnesses now do). Quiet Maven prints the 429 itself.
+DEPENDENCY_PLUGIN_RATE_LIMIT = (
+    '[ERROR] Plugin org.apache.maven.plugins:maven-dependency-plugin:3.11.0 or one of its dependencies '
+    'could not be resolved:\n'
+    '[ERROR] \tThe following artifacts could not be resolved: '
+    'org.apache.maven.plugins:maven-dependency-plugin:pom:3.11.0 (absent): Could not transfer artifact '
+    'org.apache.maven.plugins:maven-dependency-plugin:pom:3.11.0 from/to central '
+    '(https://repo.maven.apache.org/maven2): transfer failed for https://repo.maven.apache.org/maven2/'
+    'org/apache/maven/plugins/maven-dependency-plugin/3.11.0/maven-dependency-plugin-3.11.0.pom, status: 429')
+# The same run with the "dependency:" prefix: -q drops the descriptor warning that carries the
+# 429 (WAR_DESCRIPTOR_RATE_LIMIT's kind), leaving only this, which the wrapper cannot retry.
+QUIET_DEPENDENCY_PREFIX = (
+    "[ERROR] No plugin found for prefix 'dependency' in the current project and in the plugin groups "
+    '[org.apache.maven.plugins, org.codehaus.mojo] available from the repositories '
+    '[local (/root/.m2/repository), central (https://repo.maven.apache.org/maven2)] -> [Help 1]')
 
 
 def workflow(name):
@@ -346,16 +380,19 @@ class CiMavenRateLimitTest(unittest.TestCase):
                     self.assertNotIn(marker, text, name + ' lets a release build fetch through the mirror')
 
     def test_cds_harnesses_run_their_maven_commands_through_the_wrapper(self):
-        for harness in HARNESSES:
-            invocations = [(name, arguments) for name in WORKFLOWS
-                           for arguments in workflow_harness_maven_arguments(workflow(name), harness)]
-            self.assertTrue(invocations, harness)
-            for name, arguments in invocations:
+        for harness, expected_workflows in HARNESS_WORKFLOWS.items():
+            callers = set()
+            for name in WORKFLOWS:
+                for arguments in workflow_harness_maven_arguments(workflow(name), harness):
+                    callers.add(name)
+                    with self.subTest(workflow=name, harness=harness):
+                        self.assertEqual(arguments, [WRAPPER])
+            for name in expected_workflows:
                 with self.subTest(workflow=name, harness=harness):
-                    self.assertEqual(arguments, [WRAPPER])
+                    self.assertIn(name, callers, f'{name} must invoke {harness}')
 
     def test_harness_workflow_check_respects_folded_arguments_and_command_boundaries(self):
-        harness = HARNESSES[0]
+        harness = 'scripts/ci/run-cds-native-tier.py'
         start = f'      - run: >-\n          python3 {harness}\n'
         self.assertEqual(list(workflow_harness_maven_arguments(
             start + f'          --maven "{WRAPPER}"\n', harness)), [[WRAPPER]])
@@ -373,13 +410,46 @@ class CiMavenRateLimitTest(unittest.TestCase):
             literal + ' \\' + f'\n          --maven={WRAPPER}\n', harness)), [[WRAPPER]])
 
     def test_cds_harnesses_start_every_maven_command_from_their_maven_option(self):
-        for harness in HARNESSES:
+        for harness in HARNESS_WORKFLOWS:
             tree = ast.parse((ROOT / harness).read_text(), harness)
             defaults, hardcoded = harness_maven_literals(tree)
             with self.subTest(harness=harness):
                 self.assertEqual([ast.literal_eval(default) for default in defaults], ['mvn'])
                 self.assertEqual(hardcoded, [],
                                  harness + ' runs a hardcoded Maven instead of its --maven option')
+
+    def test_cds_harnesses_name_the_dependency_plugin_by_its_coordinates(self):
+        # No lifecycle phase binds maven-dependency-plugin, so a restored Maven cache can lack it
+        # and a harness's classpath call fetches it. The harnesses run that call with -q, which
+        # leaves a throttled prefix lookup as QUIET_DEPENDENCY_PREFIX: a 429 there failed the CDS
+        # export job at FRESH_OWNED_DATABASE with no retry. By its coordinates the plugin fails
+        # with the 429 itself (DEPENDENCY_PLUGIN_RATE_LIMIT), which the wrapper retries.
+        for harness in HARNESS_WORKFLOWS:
+            tree = ast.parse((ROOT / harness).read_text(), harness)
+            prefixed = [node.value for node in ast.walk(tree)
+                        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                        and node.value.startswith('dependency:')]
+            with self.subTest(harness=harness):
+                self.assertEqual(prefixed, [], harness + ' runs the dependency plugin by its prefix')
+
+    def test_wrapper_cannot_retry_a_quiet_prefix_lookup_central_throttled(self):
+        # Why the harnesses name the plugin: this is all quiet Maven prints for that 429.
+        completed, calls = self.run_wrapper(QUIET_DEPENDENCY_PREFIX, 1)
+        self.assertEqual((completed.returncode, len(calls)), (1, 1))
+
+    def test_performance_harness_finishes_maven_and_javac_before_creating_database_credentials(self):
+        tree = ast.parse((ROOT / 'scripts/ci/run-cds-performance-ci.py').read_text())
+        credential_lines = [node.lineno for node in ast.walk(tree)
+                            if isinstance(node, ast.Call) and ast.unparse(node.func) == 'secrets.token_hex']
+        self.assertEqual(len(credential_lines), 1)
+        for executable in ('args.maven', "'javac'"):
+            with self.subTest(executable=executable):
+                command_lines = [node.lineno for node in ast.walk(tree)
+                                 if isinstance(node, ast.Call) and ast.unparse(node.func) == 'build'
+                                 and node.args and isinstance(node.args[0], ast.List) and node.args[0].elts
+                                 and ast.unparse(node.args[0].elts[0]) == executable]
+                self.assertTrue(command_lines)
+                self.assertLess(max(command_lines), credential_lines[0])
 
     def test_harness_maven_check_rejects_hardcoded_executable_paths(self):
         tree = ast.parse("parser.add_argument('--maven', default='mvn')\n"
@@ -447,7 +517,8 @@ sys.exit(int(os.environ['MVN_TEST_TEE_STATUS']))
             return completed, json.loads(calls.read_text())
 
     def test_wrapper_retries_a_quiet_central_rate_limit_once_through_the_mirror(self):
-        for message in (CENTRAL_RATE_LIMIT, SUREFIRE_PROVIDER_RATE_LIMIT, BUILD_JOB_RATE_LIMIT):
+        for message in (CENTRAL_RATE_LIMIT, SUREFIRE_PROVIDER_RATE_LIMIT, BUILD_JOB_RATE_LIMIT, LOCK_PLUGIN_RATE_LIMIT,
+                        DEPENDENCY_PLUGIN_RATE_LIMIT):
             with self.subTest(message=message):
                 completed, calls = self.run_wrapper(message, 1)
                 self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
@@ -485,6 +556,19 @@ sys.exit(int(os.environ['MVN_TEST_TEE_STATUS']))
         completed, calls = self.run_wrapper(warning + '\n[ERROR] Build failed for another reason', 3)
         self.assertEqual(completed.returncode, 3)
         self.assertEqual(len(calls), 1)
+
+    def test_wrapper_retries_only_a_matching_throttled_plugin_prefix_before_tests(self):
+        for diagnostic, error, retry in (
+            (WAR_DESCRIPTOR_RATE_LIMIT, MISSING_WAR_PREFIX, True),
+            ('', MISSING_WAR_PREFIX, False),
+            (WAR_DESCRIPTOR_RATE_LIMIT, MISSING_WAR_PREFIX.replace("'war'", "'typo'"), False),
+            (WAR_DESCRIPTOR_RATE_LIMIT.replace('429', '404'), MISSING_WAR_PREFIX, False),
+            (WAR_DESCRIPTOR_RATE_LIMIT.replace('repo.maven.apache.org', 'example.org'), MISSING_WAR_PREFIX, False),
+            (WAR_DESCRIPTOR_RATE_LIMIT, MISSING_WAR_PREFIX + '\n[INFO] Tests run: 1, Failures: 1', False),
+        ):
+            with self.subTest(diagnostic=diagnostic, error=error):
+                completed, calls = self.run_wrapper(diagnostic + '\n' + error, 1)
+                self.assertEqual((completed.returncode, len(calls)), (0, 2) if retry else (1, 1))
 
     def test_wrapper_keeps_the_original_test_failure_even_with_a_transfer_error(self):
         output = CENTRAL_RATE_LIMIT + '\n[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0'

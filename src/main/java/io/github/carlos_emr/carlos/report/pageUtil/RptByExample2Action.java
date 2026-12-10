@@ -44,6 +44,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.report.data.QueryByExampleAccessDeniedException;
+import io.github.carlos_emr.carlos.report.data.QueryByExampleScopeRefusedException;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
 import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
 import io.github.carlos_emr.carlos.report.data.RptByExampleData;
@@ -105,8 +106,8 @@ public class RptByExample2Action extends ActionSupport {
         }
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_admin or _admin.reporting)");
         }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -145,7 +146,7 @@ public class RptByExample2Action extends ActionSupport {
         String outcome = RptByExampleData.OUTCOME_FAILED;
         RptByExampleData.QueryResult result = null;
         try {
-            QueryRun run = runQuery(providerNo, properties);
+            QueryRun run = runQuery(loggedInInfo, providerNo, properties);
             outcome = run.outcome();
             result = run.result();
             if (result != null) {
@@ -155,6 +156,8 @@ public class RptByExample2Action extends ActionSupport {
                 request.setAttribute("resultTruncated", result.truncated());
                 request.setAttribute("resultRowLimitReached", result.rowLimitReached());
                 request.setAttribute("resultCharacterLimit", RptByExampleData.MAX_OUTPUT_CHARACTERS);
+                request.setAttribute("resultPatientRestricted", result.patientRestricted());
+                request.setAttribute("resultRowsWithheld", result.withheldRows());
                 try {
                     write2Database(sql, providerNo);
                 } catch (RuntimeException _) {
@@ -186,9 +189,11 @@ public class RptByExample2Action extends ActionSupport {
      * the page why (rejected, no reporting account, refused by the database, timed out, failed)
      * and returns the outcome without a result; {@link RptByExampleData} has already logged it.
      */
-    private QueryRun runQuery(String providerNo, Properties properties) {
+    private QueryRun runQuery(LoggedInInfo loggedInInfo, String providerNo, Properties properties) {
         try {
-            RptByExampleData.QueryResult result = new RptByExampleData().execute(sql, properties, providerNo);
+            RptByExampleData reportData = new RptByExampleData();
+            reportData.setLoggedInInfo(loggedInInfo);
+            RptByExampleData.QueryResult result = reportData.execute(sql, properties, providerNo);
             return new QueryRun(RptByExampleData.OUTCOME_SUCCESS, Objects.requireNonNull(result));
         } catch (QueryByExampleValidationException _) {
             request.setAttribute("queryValidationError", true);
@@ -198,6 +203,12 @@ public class RptByExample2Action extends ActionSupport {
             return new QueryRun(RptByExampleData.OUTCOME_UNAVAILABLE, null);
         } catch (QueryByExampleAccessDeniedException _) {
             request.setAttribute("queryAccessDenied", true);
+            return new QueryRun(RptByExampleData.OUTCOME_DENIED, null);
+        } catch (QueryByExampleScopeRefusedException refused) {
+            // Refused by the user's own access, not the reporting account's grants: say which, so
+            // the user is not told to rewrite a column list that was never the problem.
+            request.setAttribute(refused.reason() == QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE
+                    ? "queryAccountScopeRefused" : "queryPatientRestrictedShape", true);
             return new QueryRun(RptByExampleData.OUTCOME_DENIED, null);
         } catch (SQLTimeoutException _) {
             request.setAttribute("queryTimeout", true);

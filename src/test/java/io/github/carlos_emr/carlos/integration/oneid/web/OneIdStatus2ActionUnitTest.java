@@ -73,6 +73,13 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should ask for a new sign-in after a forced password reset, as native sign-in does")
+    void shouldAskForNewSignIn_whenForcedPasswordResetWasSaved() {
+        assertThat(OneIdStatus2Action.resolveMessageKey("PASSWORD_UPDATED"))
+                .isEqualTo("login.passwordUpdatedLoginAgain");
+    }
+
+    @Test
     @DisplayName("should fall back to the generic message for a missing, unknown or hostile code")
     void shouldFallBackToGenericMessage_forUnknownCode() {
         for (String code : new String[] {null, "", "   ", "NOT_A_CODE", "<script>alert(1)</script>",

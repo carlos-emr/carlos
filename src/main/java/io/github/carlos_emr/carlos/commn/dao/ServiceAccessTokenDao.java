@@ -46,4 +46,20 @@ public interface ServiceAccessTokenDao extends AbstractDao<ServiceAccessToken> {
 
     public ServiceAccessToken findByTokenId(String token);
 
+    /**
+     * Deletes all OAuth access tokens issued on behalf of the given provider.
+     *
+     * @param providerNo String the authorizing provider number
+     * @return int number of deleted access token rows
+     */
+    int deleteByProviderNo(String providerNo);
+
+    /**
+     * Deletes all OAuth access tokens belonging to the given registered service client.
+     *
+     * @param clientId Integer the service client identifier
+     * @return int number of deleted access token rows
+     */
+    int deleteByClientId(Integer clientId);
+
 }

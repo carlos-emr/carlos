@@ -242,6 +242,7 @@ function initializeQSArray() {
     qsParm['viewall'] = null;
     qsParm['provider_no'] = null;
     qsParm['weekView'] = null;
+    qsParm['site'] = null;
 }
 
 function getQSValues() {
@@ -291,7 +292,17 @@ function getLocation(id, multiplier) {
     initializeQSArray();
     getQSValues();
 
-    var dateSelected = new Date(qsParm['year'], qsParm['month'] - 1, qsParm['day']);
+    // Jump from the date the day sheet shows. A day sheet reached by the month view's Go (a POST) or by
+    // a bare providercontrol URL carries no date in its URL, and reading the URL alone started every
+    // jump from 30 November 1899 (#6945).
+    var shownDate = document.getElementById('scheduleCurrentDate');
+    var shownParts = shownDate ? /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(shownDate.value) : null;
+    var dateSelected = shownParts
+        ? new Date(parseInt(shownParts[1], 10), parseInt(shownParts[2], 10) - 1, parseInt(shownParts[3], 10))
+        : new Date(qsParm['year'], qsParm['month'] - 1, qsParm['day']);
+    if (!shownParts && (!qsParm['year'] || isNaN(dateSelected.getTime()))) {
+        dateSelected = new Date();
+    }
     var itemType, valueToAdd;
 
     switch (id) {
@@ -342,6 +353,10 @@ function getLocation(id, multiplier) {
     }
     if (qsParm['weekView'] === 'true') {
         destination += '&weekView=true';
+    }
+    // A multisite schedule names its site in the URL; the jump keeps it (#6945).
+    if (qsParm['site']) {
+        destination += '&site=' + encodeURIComponent(qsParm['site']);
     }
 
     window.location = destination;
