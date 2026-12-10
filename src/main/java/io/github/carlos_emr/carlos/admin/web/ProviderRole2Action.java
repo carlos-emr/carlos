@@ -40,6 +40,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 /**
  * Security gate for the Provider Role admin page.
  *
@@ -102,6 +104,8 @@ public class ProviderRole2Action extends ActionSupport {
         this.secuserroleDao = secuserroleDao;
     }
 
+    // FindSecBugs IMPROPER_UNICODE: the only case fold is the ASCII HTTP method name ("POST"), compared after the privilege check; not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "the only case fold is the ASCII HTTP method name, compared after the privilege check; not a security or authorization decision")
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
