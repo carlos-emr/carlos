@@ -54,13 +54,14 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
 ## Where it stands
 
 - **Done and reviewed:** A1–A6 (carlos-ctl) and the follow-up `d578c50`, then B0, B1, B2,
-  B3, B3b, B4, B5, B6 and B7. The code is on carlos `claude/phone-normalization-2026.08`
+  B3, B3b, B4, B5, B6, B7 and B8. The code is on carlos `claude/phone-normalization-2026.08`
   (draft PR #7174 to `release/2026.08`).
-- **In progress:** B8, the converter, its on/off state and the shape check.
+- **In progress:** B9, the entity mapping (B8 `76b3f3842`..`3df2b7f40` is done: converters,
+  `PhoneColumn`, the shape check and the loader).
   B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from the repository's pinned
   Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable); the manifests regenerated
   byte-identical.
-- **Next, in order:** B9 → B30, then C1 (carlos-podman), then one review of the whole
+- **Next, in order:** B10 → B30, then C1 (carlos-podman), then one review of the whole
   branch on the most capable model, then finishing. The owner decides when the PR leaves
   draft. carlos-ctl 1.5.0 is not tagged yet.
 
