@@ -672,14 +672,15 @@ building" appended to this plan, one line per item with what was run and what wa
 
 ## Verified before building
 
-Task B0, run and read on 2026-12-10 against `release/2026.08` at `998bbf0d5`. The commands,
-log excerpts and line references are in the two findings files beside the task briefs:
-`.superpowers/sdd/2026-12-10-phone-number-normalization/b0-live-findings.md` (items 1, 2, 4)
-and `b0-read-findings.md` (items 3, 5, 6, 8, 9, 10). Live runs used MariaDB 11.8.10, JDK 25,
-Hibernate 7.4.14.Final, Flyway 13.12.0 and `mariadb-java-client` 3.5.11, all as the release
-`pom.xml` pins them, and fictional 555-01XX numbers only. Every result agrees with the spec's
-"How this was checked" (10.11.14). The one place the plan's own wording was wrong (1a) is
-already corrected in Task B8.
+Task B0, run and read on 2026-12-10 against `release/2026.08` at `998bbf0d5`. This section is
+the record and stands on its own: the fuller logs it was written from
+(`.superpowers/sdd/2026-12-10-phone-number-normalization/b0-live-findings.md` and
+`b0-read-findings.md`) are working notes outside the repository (git-ignored) and may not
+exist for a later reader. Live runs used MariaDB 11.8.10 and JDK 25, with Hibernate
+7.4.14.Final, Flyway 13.12.0 and `mariadb-java-client` 3.5.11 as the release `pom.xml` pins
+them, and fictional 555-01XX numbers only. Every result of items 1a, 1b and 1c on 11.8.10
+matches what the spec's "How this was checked" reports for MariaDB 10.11.14. The one place
+the plan's own wording was wrong (1a) is already corrected in Task B8.
 
 - **1a. Converter on a `String` column.** Spike `b0/conv`: entity with
   `@Convert(converter = …)` on `phone varchar(32)`, a probe converter that rewrites every
@@ -729,7 +730,12 @@ already corrected in Task B8.
   `sql_mode` is `''`. Connector/J's default `jdbcCompliantTruncation=true` adds
   `STRICT_TRANS_TABLES`: with `&jdbcCompliantTruncation=false` the session is `IGNORE_SPACE`
   only. So inside the migration a value too long for its column is **refused**
-  (`ERROR 1406 Data too long`, seen on a widened `varchar(32)`), not cut. Affects Tasks B25 and
+  (`ERROR 1406 Data too long`, seen on a widened `varchar(32)`), not cut. The application's own
+  session differs: its URL passes `jdbcCompliantTruncation=false` (`db_name` in
+  `src/main/resources/carlos.properties` L54; the probe above gave `IGNORE_SPACE` only for that
+  form), so the running application
+  does not get `STRICT_TRANS_TABLES` from the driver, and on a packaged server it still cuts an
+  over-long value with a warning. Affects Tasks B25 and
   B28: a value the conversion writes that does not fit fails the whole migration and rolls it
   back. Run the widening (`V1.0.59.71`, Task B7) first, and the conversion must never write
   past a column's width.
@@ -738,12 +744,19 @@ already corrected in Task B8.
     set and `--verify-war`.
   - `CdsReleaseUpgradeProof.java` (`packagedMigrations`, L115-118).
   - `run-cds-native-tier.py` (`head_migrations`).
-  - `CdsImportMariaDbBootstrap.java` (migrates with `filesystem:` locations, so the CDS tier's
-    reference databases never run `.72`).
+  - `CdsImportMariaDbBootstrap.java` L66-71 (migrates with `filesystem:` locations, so the CDS
+    tier's reference databases never run `.72`, and the schema contracts would be refreshed from
+    unconverted databases). Affects Task B28: add `classpath:db/migration/...`, or a filesystem
+    location for the compiled classes.
   - `scripts/lib/deb-upgrade-expectations.py` (with `debian/rules` L247-250).
   - `scripts/ci/o19_package_lifecycle.py`.
   - `scripts/lib/flyway-ledger.js` and its four users (`flyway-migration-order.test.js`,
     `flyway-upgrade-check.test.js`, `flyway-record-release.js`, `flyway-migration-versions.test.js`).
+    Its name pattern requires `.sql` and it reads only `database/mysql/migration/{common,on,bc}`.
+    Appending the Java path to `scripts/flyway-merge-order.txt` makes `orderErrors` fail ("listed
+    but no longer exists" / "not a versioned migration name"); leaving it out lets `.72` escape
+    the order, upgrade and floor checks, never be recorded as released, and go unchecked for a
+    duplicate 1.0.59.72. Affects Task B28: teach the ledger the Java migration's path.
 
   These skip `.72` without failing:
   - `populate_db.sh` and `reapply_security_migrations.sh` (`mariadb` client).
@@ -755,10 +768,17 @@ already corrected in Task B8.
     `db/migration/**/*.class`.
   - `cds_war_manifest.py` L166 and its test.
   - `migration_integrity.py` and the `release-scope-audit.py` byte-identical guard.
-  - `MigrationColumnListContractUnitTest`, which does not read Java, so `PhoneNumberConversion`
-    names its columns.
+  - `MigrationColumnListContractUnitTest` L133-136, which does not read Java, so `PhoneNumberConversion`
+    names its columns (Task B25).
+  - `QueryByExampleReportingClassificationUnitTest` L225-235 reads SQL only, so it sees the archive
+    table that `V1.0.59.71` creates but nothing the Java migration does. Affects Task B7: the
+    archive table's `restricted` row in `carlos_report_grants.sql` (its Step 4) must come with the
+    SQL migration, which this test can see; nothing the Java migration creates is classified.
 
-  `generate_manifests.py` is unaffected for schema. `FlywayRunner`, `FlywaySchemaValidator` and
+  `generate_manifests.py` L1244-1259 is unaffected for schema. But if `phone_number_original`
+  is given seed or copy rules, `schema-contract.py` `validate_seed_floors` (L44-63) sees the rows
+  a fresh BC conversion archives. Affects Task B28 (and Task B7 if B7 gives the archive table
+  such rules): account for those rows in the seed floors. `FlywayRunner`, `FlywaySchemaValidator` and
   the MariaDB test harnesses use `classpath:` and run `.72`. Affects Task B28: change each tool
   in the first group, add the class to the CDS identity, manifest and migration guards, and
   accept the `filesystem:` and SQL-client paths that skip `.72`. The path filter of
@@ -825,43 +845,63 @@ already corrected in Task B8.
     form opened before the change stale once.
   - `PreventionReporting.jsp` L349-351 throws NPE on a NULL-valued row but not on a missing one.
   - `OscarChartPrinter` prints the labels only when a row exists.
+  - REST `DemographicService` L424 and L591 set the contact phone to `""` when a row exists and
+    to `null` when none does, so that output changes once rows stop being written.
+  - `DemographicUpdate2Action` L218-228 recreates a row (value `""` or `null`) for every edited
+    key on every save.
 
   Affects Tasks B10/B12: they may stop writing empty rows but never write NULL into an existing
-  row. Task B25 tells the operator that an edit form open across the upgrade is refused once.
+  row. Affects Tasks B10 and B21: decide and pin the REST contact phone (`""` or `null`) for a
+  patient with no row. Task B25 tells the operator that an edit form open across the upgrade is
+  refused once.
 - **6d. A disabled Master Record phone box.** It is omitted from the request
   (`DemographicEditHelper.getDisabled` L58-64 emits `disabled`). Today
   `DemographicUpdate2Action.applyForm` L393-394 then calls `setPhone(null)`, and L218-228 and
   L297-301 save a `null` extension row over the existing one: a clearing bug. Affects Task B12:
   a missing parameter for `phone`, `phone2`, `hPhoneExt`, `wPhoneExt` or `demo_cell` means
   "unchanged", and the reader is not run on it. The PR mentions the bug it fixes.
-- **6e. Length limits under 36.** The CDS, OMD and HRM XSDs (`EMR_Data_Migration_Schema_DT.xsd`
-  L589-614) limit `phoneNumber` to 25 and `phoneExtension` to 5. The export mappers and
-  `CdsDemographicPersister` L876-877 cap at the same values. `Demographic.PHONE_MAX_LENGTH = 20`
-  (L92) is enforced by REST `DemographicService` and the form actions. REST and SOAP transfer
-  objects have no `@Size`. Affects Task B21: raise or replace `PHONE_MAX_LENGTH` 20, which would
-  refuse a valid readable number with an extension. Affects Tasks B23/B24: an extension over 5
-  digits goes into the note, not the element, and an extension never goes inside `phoneNumber`.
+- **6e. Length limits under 36.**
+  - XSDs: the CDS schema (`src/main/resources/cds-import/schema/EMR_Data_Migration_Schema_DT.xsd`
+    L589-614) and the OMD/HRM schema (`ontariomd_hrm_dt.xsd` L531-554) both limit `phoneNumber`
+    to 25 and `phoneExtension` to 5.
+  - Export caps of 25: `CdsExportDemographicMapper` L587, `CdsExportPersonalContactMapper` L417,
+    `CdsExportPharmacyMapper` L375.
+  - Import caps: `CdsDemographicPersister` L876-877 (extension 5; `phoneNumber`, area code,
+    exchange and number 25), and `CdsDemographicCarriedValuesResolver` L356 (25) and L646
+    (`PHONE_MAX_LENGTH`).
+  - `Demographic.PHONE_MAX_LENGTH = 20` (L92, checked L364-365) is enforced by REST
+    `DemographicService` (L654, L700, L802-811) and the form actions.
+  - REST and SOAP transfer objects have no `@Size` or `@Length`.
+
+  Affects Task B21: raise or replace `PHONE_MAX_LENGTH` 20 in the patient check, which would
+  refuse a valid readable number with an extension. Affects Task B23: in the resolver, L356 takes
+  a carried `/phoneNumber` text token at most 25 long, and L646 accepts a carried `phone` or
+  `phone2` only up to `Demographic.PHONE_MAX_LENGTH`; both must admit the stored and readable
+  forms (L646 follows whatever B21 does to the constant; L356 needs its own change), or a
+  carried number is cut or refused on import. Affects Tasks B23/B24: an
+  extension over 5 digits goes into the note, not the element, and an extension never goes
+  inside `phoneNumber`.
 - **7. FHIR, WCB and Teleplan.** Nothing to verify. The owner settled both points on
   2026-12-10 as best practice (see Step 7 above), and the PR says they were not checked
   against the receivers' guides. Affects Task B22 only as Step 7 describes.
 - **8. Preset fax numbers in eformbox** (`/home/user/eformbox`, files on disk and members of
-  550 zips). It holds 923 occurrences in 458 distinct files:
-  - 378 `otherFaxInput.value=`
-  - 43 `faxnumList` options
-  - 37 `recipientFaxNumber` values
+  550 zips). It holds 923 occurrences in 458 distinct files. By mechanism, in files:
+  - 378 with `otherFaxInput.value=`
+  - 43 with `faxnumList` options
+  - 37 with `recipientFaxNumber` values
 
   That is 264 distinct values, all North American, in these shapes: `999-999-9999`,
   `99999999999`, `9999999999`, `9-999-999-9999`, `(999)9999999`, `9 999 999 9999`, plus the
-  two below. **Two do not read as one whole number** (4 occurrences, each template also copied
-  under `National_Forms/`):
+  two below. Two values carry surrounding whitespace. **Two do not read as one whole number**
+  (4 occurrences, each template also copied under `National_Forms/`):
   - `'705-'` in `EDITHexpecteddeathinhome.html` L105.
   - `'833-9588-3539'` (11 digits, a typo) in the Ruxience Pfizerflex PSP 2021 form.
 
   Five presets are empty (10 occurrences; the Paxlovid form and two General Public Health
   requisition zips are live, two are commented out). **No shipped template carries its own
   `otherFaxInput`**, visible or hidden; the only one is the hidden box `faxControl.js` L7-23
-  creates. Affects Tasks B15/B16: accept every shape above, treat an empty preset as "no
-  number" without an error, and list the two bad presets in the PR. If Task B15 changes how
+  creates. Affects Tasks B15/B16: accept every shape above, trim a preset before reading it,
+  treat an empty preset as "no number" without an error, and list the two bad presets in the PR. If Task B15 changes how
   `eformGenerator.jsp` L1043-1049 writes a preset, `visualEformEditor.jsp` L2809
   (`/"otherFaxInput"\)\.value="([\d-]*)"/`) must still read it back.
 - **9. MariaDB-backed tests: two tiers.**
@@ -885,6 +925,8 @@ already corrected in Task B8.
     (`LegacyLabNativeMariaDbIntegrationTest` L19-23).
   - A class runs on MariaDB only once it is named in the explicit `-Dtest=` lists of the ON and
     BC "Flyway schema" lanes of `.github/workflows/maven-project.yml` (L431-438, L445-452).
+    Those lanes run with `-Dgroups=spring-context | mariadb-native`; the "generated" lane
+    excludes `flyway-schema`.
 
   Affects Task B7 (`PhoneSchemaMariaDbIntegrationTest`) and the physical tests of Tasks B8 and
   B25 to B29: use tier B, and each new class name must be added to those `-Dtest=` lists.
@@ -895,8 +937,12 @@ already corrected in Task B8.
   `docs/testing/release-2026.08-ci-browser-fixtures.json`, 21 fixtures). To add one:
   1. Write `scripts/<id>-browser-check.js`. The name must contain `browser`, `playwright` or
      `fixture`, and must not end `.test.js`. It launches the locked Chromium through
-     `scripts/lib/playwright-harness`, loads `scripts/fixtures/…` with `page.setContent`, and
-     makes its `node:assert` calls in the file itself (calls in helpers do not count).
+     `scripts/lib/playwright-harness`, loads `scripts/fixtures/…` with `page.setContent` (each
+     call with the `nosemgrep` justification, as in `scripts/eform-select-prefill-fixture-check.js`
+     L45-71), and makes its `node:assert` calls in the file itself (calls in helpers do not count).
+     The runner checks the fixture source is unchanged before and after, that every launch is
+     the locked Chromium and is closed, and that a `--test` fixture passes exactly its
+     `requiredCases` with none skipped.
   2. Add a `run: node scripts/<id>-browser-check.js` step to
      `.github/workflows/script-regressions.yml`, in the contract's order.
   3. Add a contract row: `id`, `command`, `source`, `sourceSha256`, `minimumAssertions`, and
