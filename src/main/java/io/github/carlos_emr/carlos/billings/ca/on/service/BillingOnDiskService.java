@@ -494,7 +494,8 @@ public class BillingOnDiskService {
                     mohOffice, false, false);
             requireValidClaimFile(objFile, dataProvider.getProviderNo(), request);
             if (!hasClaimRecords(objFile)) continue;
-            value.append(objFile.getValue()).append('\n');
+            // Member bodies already end with CR; regeneration must write generation's bytes (#7154 A2).
+            value.append(objFile.getValue());
             writers.add(objFile);
             lastWriter = objFile;
         }

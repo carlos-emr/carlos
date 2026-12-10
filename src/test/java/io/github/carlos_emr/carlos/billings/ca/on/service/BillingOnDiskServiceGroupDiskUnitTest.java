@@ -351,9 +351,33 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
 
         service.regenerateDisk(request);
 
-        verify(zero).writeFile("zero-body\n");
+        verify(zero).writeFile("zero-body");
         verify(empty, never()).writeHtml(anyString());
         verify(transactionService).finalizeGeneratedDisks(eq(List.of(zero)), eq(DISK_ID), any(BillingOnDiskTransactionService.Outcome.class));
+    }
+
+    @Test
+    void shouldWriteSameBytesAsGeneration_whenRegeneratingTwoMemberGroupDisk() {
+        // Members are joined with a bare CR, so regeneration must write the same
+        // bytes generation wrote (#7154 A2), with no extra newline after each member.
+        OhipClaimFileService memberA = memberWriter("bodyA", BigDecimal.TEN, 1);
+        OhipClaimFileService memberB = memberWriter("bodyB", BigDecimal.TEN, 1);
+        OhipClaimFileService ohipFile = mock(OhipClaimFileService.class);
+        givenGroupMembers(provider("101"), provider("102"));
+        when(claimFileFactory.getObject()).thenReturn(memberA, memberB, ohipFile);
+        service.generateNewDisk(allProvidersRequest());
+        verify(ohipFile).writeNewFile(eq("bodyAbodyB"), any(BillingOutputFiles.NewFiles.class));
+
+        OhipClaimFileService regenA = memberWriter("bodyA", BigDecimal.TEN, 1);
+        OhipClaimFileService regenB = memberWriter("bodyB", BigDecimal.TEN, 1);
+        when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101"), provider("102")));
+        when(claimFileFactory.getObject()).thenReturn(regenA, regenB);
+        MockHttpServletRequest request = allProvidersRequest();
+        request.setParameter("diskId", "20");
+
+        service.regenerateDisk(request);
+
+        verify(regenB).writeFile("bodyAbodyB");
     }
 
     @Test
