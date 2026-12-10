@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -634,5 +635,55 @@ public class BillingONExtDaoIntegrationTest extends CarlosTestBase {
         assertThat(ledger.netPaid()).isEqualByComparingTo("50.00");
         assertThat(ledger.entry(legacy.getId()).paid()).isEqualByComparingTo("20.00");
         assertThat(ledger.entry(legacy.getId()).recordedByOscar19()).isTrue();
+    }
+
+    // --- payMethod lookups (C5) ---
+
+    private BillingPaymentType persistPaymentType(String name) {
+        BillingPaymentType type = new BillingPaymentType();
+        type.setPaymentType(name);
+        entityManager.persist(type);
+        entityManager.flush();
+        return type;
+    }
+
+    private BillingONExt payMethodExt(String value) {
+        BillingONExt ext = new BillingONExt();
+        ext.setBillingNo(parentHeader.getId());
+        ext.setKeyVal("payMethod");
+        ext.setValue(value);
+        ext.setStatus('0');
+        return ext;
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReturnNull_whenPayMethodNamesRemovedType() {
+        assertThat(dao.getPayMethodDesc(payMethodExt("99999"))).isNull();
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReturnNull_whenPayMethodIsNotANumber() {
+        assertThat(dao.getPayMethodDesc(payMethodExt("cash"))).isNull();
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReturnTypeName_whenPayMethodNamesExistingType() {
+        BillingPaymentType type = persistPaymentType("FAKE Cheque");
+
+        assertThat(dao.getPayMethodDesc(payMethodExt(String.valueOf(type.getId())))).isEqualTo("FAKE Cheque");
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReportPayMethodInUse_whenExtRowNamesType() {
+        BillingPaymentType type = persistPaymentType("FAKE Cheque");
+        dao.persist(payMethodExt(String.valueOf(type.getId())));
+        hibernateTemplate.flush();
+
+        assertThat(dao.existsByKeyAndValue("payMethod", String.valueOf(type.getId()))).isTrue();
+        assertThat(dao.existsByKeyAndValue("payMethod", "99999")).isFalse();
     }
 }

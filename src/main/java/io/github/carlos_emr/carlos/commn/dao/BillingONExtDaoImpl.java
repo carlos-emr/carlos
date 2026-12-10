@@ -108,9 +108,26 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
     @Override
     public String getPayMethodDesc(BillingONExt bExt) {
         BillingPaymentTypeDao payMethod = SpringUtils.getBean(BillingPaymentTypeDao.class);
-        Integer payMethodId = Integer.parseInt(bExt.getValue());
-        BillingPaymentType payMethodDesc = payMethod.find(payMethodId);
+        BillingPaymentType payMethodDesc = null;
+        try {
+            payMethodDesc = payMethod.find(Integer.parseInt(bExt.getValue()));
+        } catch (NumberFormatException e) {
+            // fall through: a non-numeric value names no type
+        }
+        if (payMethodDesc == null) {
+            MiscUtils.getLogger().warn("payMethod names no payment type: {}", LogSafe.sanitize(bExt.getValue()));
+            return null;
+        }
         return payMethodDesc.getPaymentType();
+    }
+
+    @Override
+    public boolean existsByKeyAndValue(String key, String value) {
+        Query q = entityManager.createQuery(
+                "select count(e) from BillingONExt e where e.keyVal = ?1 and e.value = ?2");
+        q.setParameter(1, key);
+        q.setParameter(2, value);
+        return ((Number) q.getSingleResult()).longValue() > 0;
     }
 
     @Override

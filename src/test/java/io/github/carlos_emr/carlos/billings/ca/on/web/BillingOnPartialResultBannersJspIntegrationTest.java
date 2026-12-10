@@ -171,6 +171,22 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     }
 
     @Test
+    void shouldShowRemovedPaymentTypeLabel_whenPaymentTypeWasRemoved() throws Exception {
+        var model = BillingOnThirdPartyInvoiceViewModel.builder()
+                .invoiceNoStr("4242")
+                .invoiceLoaded(true)
+                .clinicName("FAKE Clinic")
+                .patientName("FAKE, Patient")
+                .paymentMethodRemoved(true)
+                .build();
+
+        var html = server.render(PAGES + "billingON3rdInv.jsp", request -> request.setAttribute("invoiceModel", model))
+                .assertOk().document();
+
+        assertThat(html.body().text()).contains("(Payment type no longer available)");
+    }
+
+    @Test
     void shouldRenderUsablePatientAndInvoiceLinks_whenTheStatusReportListsABill() throws Exception {
         var bill = new BillingOnStatusViewModel.BillRow("1", "", "42&v=2", "Synthetic & Co", "", "", "", "",
                 "", "", "", "", "", "107/2", "ERR", "", "", 1, "", "", "", "", false, false, "");

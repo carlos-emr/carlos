@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.RaDetailDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
+import io.github.carlos_emr.carlos.commn.model.BillingOnItemPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingONPremium;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -376,8 +377,86 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThat(vm.getThirdPartyPaidTotal()).isEqualTo("65.00");
     }
 
+    private static BillingONPayment totalsPayment(int id, int billingNo, String paid, String discount) {
+        BillingONPayment payment = new BillingONPayment();
+        payment.setId(id);
+        payment.setBillingNo(billingNo);
+        payment.setTotal_payment(new BigDecimal(paid));
+        payment.setTotal_refund(new BigDecimal("0.00"));
+        payment.setTotal_discount(new BigDecimal(discount));
+        payment.setTotal_credit(new BigDecimal("0.00"));
+        payment.setPaymentDate(new Date());
+        return payment;
+    }
+
+    private static BillingOnItemPayment itemPayment(int id, int paymentId, String paid) {
+        BillingOnItemPayment itemPayment = new BillingOnItemPayment();
+        itemPayment.setId(id);
+        itemPayment.setCh1Id(123);
+        itemPayment.setBillingOnItemId(987);
+        itemPayment.setBillingOnPaymentId(paymentId);
+        itemPayment.setPaid(new BigDecimal(paid));
+        itemPayment.setRefund(new BigDecimal("0.00"));
+        itemPayment.setDiscount(new BigDecimal("0.00"));
+        itemPayment.setCredit(new BigDecimal("0.00"));
+        return itemPayment;
+    }
+
+    private BillingOnPaymentViewModel assembleReportOfItem987(BillingONPayment windowPayment,
+                                                              List<BillingONPayment> fullLedger,
+                                                              List<BillingOnItemPayment> itemPayments) {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("providerList", "");
+        BillingONCHeader1 invoice = thirdPartyInvoice(123, "0.00");
+        when(bCh1Dao.get3rdPartyInvoiceByDate(any(), any(), any())).thenReturn(List.of(invoice));
+        when(bPaymentDao.find3rdPartyPayRecordsByBills(any(), any(), any())).thenReturn(List.of(windowPayment));
+        when(bPaymentDao.find3rdPartyPaymentsByBillingNosWithExtItems(any())).thenReturn(fullLedger);
+        BillingONItem item = mock(BillingONItem.class);
+        when(item.getId()).thenReturn(987);
+        when(item.getCh1Id()).thenReturn(123);
+        when(item.getFee()).thenReturn("100.00");
+        when(item.getDx()).thenReturn("401");
+        when(item.getServiceCode()).thenReturn("A001A");
+        when(item.getServiceCount()).thenReturn("1");
+        when(bCh1Dao.findActiveItemsByInvoiceNos(any())).thenReturn(List.of(item));
+        when(bItemPaymentDao.findByBillingNos(any())).thenReturn(itemPayments);
+        when(demographicDao.getDemographics(any())).thenReturn(Collections.emptyList());
+        return assembler.assemble(req, loggedInInfo, false, false);
+    }
+
     @Test
-    void shouldNotReadFullLedgers_whenEveryPaymentInWindowHasTotals() {
+    void shouldCountOnlyWindowItemPayments_whenItemWasAlsoPaidEarlier() {
+        BillingOnPaymentViewModel vm = assembleReportOfItem987(
+                totalsPayment(2, 123, "40.00", "0.00"),
+                List.of(totalsPayment(1, 123, "30.00", "0.00"), totalsPayment(2, 123, "40.00", "0.00")),
+                List.of(itemPayment(1, 1, "30.00"), itemPayment(2, 2, "40.00")));
+
+        assertThat(vm.getThirdPartyRows()).hasSize(1);
+        assertThat(vm.getThirdPartyRows().get(0).items().get(0).amtPaid()).isEqualTo("40.00");
+    }
+
+    @Test
+    void shouldCountEarlierPayments_inOutstanding() {
+        BillingOnPaymentViewModel vm = assembleReportOfItem987(
+                totalsPayment(2, 123, "40.00", "0.00"),
+                List.of(totalsPayment(1, 123, "60.00", "0.00"), totalsPayment(2, 123, "40.00", "0.00")),
+                List.of());
+
+        assertThat(vm.getThirdPartyRows().get(0).outstandingAmt()).isEqualTo("0.00");
+        assertThat(vm.getThirdPartyRows().get(0).outstandingBold()).isFalse();
+        assertThat(vm.getThirdPartyPaidTotal()).isEqualTo("40.00");
+    }
+
+    @Test
+    void shouldSubtractDiscounts_fromOutstanding() {
+        BillingONPayment payment = totalsPayment(2, 123, "60.00", "5.00");
+        BillingOnPaymentViewModel vm = assembleReportOfItem987(payment, List.of(payment), List.of());
+
+        assertThat(vm.getThirdPartyRows().get(0).outstandingAmt()).isEqualTo("35.00");
+    }
+
+    @Test
+    void shouldReadFullLedger_whenEveryPaymentInWindowHasTotals() {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setParameter("providerList", "");
         BillingONCHeader1 invoice = thirdPartyInvoice(123, "10.00");
@@ -388,13 +467,17 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         payment.setTotal_payment(new BigDecimal("10.00"));
         payment.setPaymentDate(new Date());
         when(bPaymentDao.find3rdPartyPayRecordsByBills(any(), any(), any())).thenReturn(List.of(payment));
+        when(bPaymentDao.find3rdPartyPaymentsByBillingNosWithExtItems(any())).thenReturn(List.of(payment));
         when(bCh1Dao.findActiveItemsByInvoiceNos(any())).thenReturn(Collections.emptyList());
         when(bItemPaymentDao.findByBillingNos(any())).thenReturn(Collections.emptyList());
         when(demographicDao.getDemographics(any())).thenReturn(Collections.emptyList());
 
         BillingOnPaymentViewModel vm = assembler.assemble(req, loggedInInfo, false, false);
 
-        verify(bPaymentDao, never()).find3rdPartyPaymentsByBillingNosWithExtItems(any());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Integer>> ids = ArgumentCaptor.forClass(List.class);
+        verify(bPaymentDao).find3rdPartyPaymentsByBillingNosWithExtItems(ids.capture());
+        assertThat(ids.getValue()).containsExactly(123);
         assertThat(vm.getThirdPartyPaidTotal()).isEqualTo("10.00");
     }
 
