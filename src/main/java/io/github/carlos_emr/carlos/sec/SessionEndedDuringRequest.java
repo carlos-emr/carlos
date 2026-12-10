@@ -30,9 +30,12 @@ import org.apache.logging.log4j.Logger;
  * them), so the failure reaches the shared error page, which answered 500 and logged an ERROR with
  * a stack trace: a sign-out reported as a server fault.</p>
  *
- * <p>Such a request is answered as it would have been a moment later, after the logout, through
- * {@link UnauthenticatedRejectionResolver}: the login redirect for a page, a 401 for a script or a
- * download, decided on the address the client asked for. It is recognised narrowly: the request
+ * <p>Such a request is answered as signed out through
+ * {@link UnauthenticatedRejectionResolver#rejectEndedSessionRequest}: a page goes straight to the
+ * sign-in page, a script or a download gets a 401, decided on the address the client asked for. A
+ * page is not sent to {@code /logoutPage}, whose logout broadcast and {@code /logout} POST would
+ * act on whatever session the browser holds by then: a clinician who has already signed in again
+ * in another tab would be signed out of the new session. It is recognised narrowly: the request
  * arrived with a session id, that session no longer exists, and the failure is Tomcat's own session
  * object refusing an invalidated session. Any other failure, and any failure while the session is
  * still live, stays with the error page and is logged as an ERROR as before.</p>
@@ -86,7 +89,7 @@ public final class SessionEndedDuringRequest {
         LOGGER.info("Session ended by another request while the page ran; answering it as signed out: "
                         + "method={}, uri={}",
                 LogSafe.sanitize(request.getMethod()), LogSafe.sanitizeUri(asReceived.getRequestURI()));
-        UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(asReceived, response);
+        UnauthenticatedRejectionResolver.rejectEndedSessionRequest(asReceived, response);
         return true;
     }
 

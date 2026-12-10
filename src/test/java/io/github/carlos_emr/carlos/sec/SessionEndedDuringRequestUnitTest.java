@@ -31,8 +31,8 @@ class SessionEndedDuringRequestUnitTest extends CarlosUnitTestBase {
     private static final String SCHEDULE_URI = "/carlos/provider/providercontrol";
 
     @Test
-    @DisplayName("should redirect to the login page when a logout ended the session while the schedule rendered")
-    void shouldRedirectToLogoutPage_whenAnotherRequestEndedTheSessionMidPage() throws Exception {
+    @DisplayName("should redirect to the sign-in page, not the logout page, when a logout ended the session while the schedule rendered")
+    void shouldRedirectToSignInPage_whenAnotherRequestEndedTheSessionMidPage() throws Exception {
         // The day sheet is included, so Jasper hands the error page its failure wrapped.
         JasperException failure = new JasperException(tomcatRefusal());
         MockHttpServletRequest request = endedSessionRequest(SCHEDULE_URI);
@@ -42,7 +42,8 @@ class SessionEndedDuringRequestUnitTest extends CarlosUnitTestBase {
             assertThat(SessionEndedDuringRequest.answer(failure, request, response)).isTrue();
 
             assertThat(response.getStatus()).isEqualTo(302);
-            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
+            // Not /logoutPage: its logout POST would end a sign-in the clinician has made since.
+            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/index");
             assertThat(capture.events()).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.INFO);
                 assertThat(event.getThrown()).isNull();
@@ -88,7 +89,7 @@ class SessionEndedDuringRequestUnitTest extends CarlosUnitTestBase {
 
         assertThat(SessionEndedDuringRequest.answer(null, request, response)).isTrue();
 
-        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/index");
     }
 
     @Test

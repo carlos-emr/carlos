@@ -70,11 +70,14 @@
         if (SessionEndedDuringRequest.sessionEnded(request)) {
             // A logout (another tab, a teardown) ended the session after LoginFilter let this
             // request in, so the page was handed a new, empty one: an ordinary sign-out, not a fault.
+            // Straight to the sign-in page, not /logoutPage: its logout POST would act on whatever
+            // session the browser holds by then and end a sign-in made since in another tab.
             MiscUtils.getLogger().info("Session ended before the schedule rendered; sending the user to log in again");
+            response.sendRedirect(request.getContextPath() + "/index");
         } else {
             MiscUtils.getLogger().error("userrole is null? logging user out");
+            response.sendRedirect(request.getContextPath() + "/logoutPage");
         }
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
         return;
     }
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");

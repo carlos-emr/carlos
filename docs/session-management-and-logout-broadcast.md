@@ -138,6 +138,19 @@ The script sets `window.__carlosLogoutActive = true` at the start. If the script
 2. After configured inactivity limit with no successful `{"valid": true}`, client-side safety net fires.
 3. `broadcastLogout()` -> all windows close/redirect. Patient data protected.
 
+### Session Ended While a Page Was Rendering
+1. A logout in another tab (or a browser check's teardown logout) invalidates the session while a
+   page of that session is still rendering, for example a slow schedule.
+2. The page reads the invalidated session and fails. `errorpage.jsp` hands the failure to
+   `SessionEndedDuringRequest`; the schedule's own "no user" guard checks
+   `SessionEndedDuringRequest.sessionEnded` the same way.
+3. A browser page is sent straight to the sign-in page (`/index`), **not** `/logoutPage`; a script
+   or download gets the usual `401` (`UnauthenticatedRejectionResolver.rejectEndedSessionRequest`).
+4. Why not `/logoutPage`: it broadcasts a logout to every tab and then POSTs `/logout` with whatever
+   session the browser holds by then. If the clinician has already signed in again in another tab,
+   that would end the new sign-in. The ended session needs no logout, and the logout that ended it
+   has already broadcast.
+
 ### Only Popup Windows Open (Main Window Closed)
 1. Each popup has the injected listener with its own heartbeat
 2. The first popup to detect session loss broadcasts to all others

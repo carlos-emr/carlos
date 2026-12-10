@@ -39,6 +39,8 @@ import org.apache.logging.log4j.Logger;
 public final class UnauthenticatedRejectionResolver {
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final String LOGOUT_PATH = "/logoutPage";
+    /** The sign-in page, where {@code Logout2Action} itself sends the browser once it is done. */
+    private static final String SIGN_IN_PATH = "/index";
 
     /**
      * Paths whose unauthenticated responses are consumed by scripts, downloads, or generated
@@ -73,11 +75,44 @@ public final class UnauthenticatedRejectionResolver {
      * of login HTML. JSON-preferring status routes receive {@code application/json}; other
      * status-code routes receive {@code text/plain}.</p>
      */
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public static void rejectUnauthenticatedRequest(
             HttpServletRequest request,
             HttpServletResponse response) throws IOException {
+        reject(request, response, LOGOUT_PATH);
+    }
+
+    /**
+     * Rejects a request whose session another request ended while this one was running
+     * ({@link SessionEndedDuringRequest}). Scripts and downloads get the same {@code 401} as
+     * {@link #rejectUnauthenticatedRequest}, but a browser page goes straight to the sign-in page
+     * instead of {@code /logoutPage}.
+     *
+     * <p>{@code /logoutPage} broadcasts a logout to every tab and then POSTs {@code /logout} with
+     * whatever session the browser holds by the time it runs. If the clinician has already signed
+     * in again in another tab, that POST and broadcast would end the new sign-in. Here there is
+     * nothing left to log out: the session this request carried is gone, and the logout that
+     * ended it has already told the other tabs.</p>
+     *
+     * @param request the request whose session ended while it ran, as the client sent it
+     * @param response the response, answered with the sign-in redirect or a {@code 401}
+     * @throws IOException when the redirect or the {@code 401} body cannot be written
+     */
+    public static void rejectEndedSessionRequest(
+            HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        reject(request, response, SIGN_IN_PATH);
+    }
+
+    /**
+     * Answers a browser page with a redirect to {@code browserPagePath} and every other route with
+     * the {@code 401} status contract, unless the response is already committed.
+     */
+    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    private static void reject(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String browserPagePath) throws IOException {
 
         boolean statusCodeRoute = isStatusCodeRoute(request);
         String routeType = statusCodeRoute ? "status-code" : "browser-page";
@@ -102,7 +137,7 @@ public final class UnauthenticatedRejectionResolver {
         if (statusCodeRoute) {
             writeStatusCodeRejection(request, response);
         } else {
-            response.sendRedirect(ContainerRequestPath.localPath(request, LOGOUT_PATH));
+            response.sendRedirect(ContainerRequestPath.localPath(request, browserPagePath));
         }
 
         LOGGER.info(
