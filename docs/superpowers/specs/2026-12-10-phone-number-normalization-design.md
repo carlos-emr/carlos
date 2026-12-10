@@ -195,14 +195,16 @@ history; what still carries over is listed at the end of this section.
     `billingreferral`, `pharmacyInfo` and `professionalSpecialists`. With the rules as
     settled and area code 604 given, **every value ends empty or in the stored form**:
     40,896 (99.66%) are a number as they stand, 3 of them completed with the area code
-    and 13 with a cut-off extension label dropped (`604-877-6000, ex`); 33 (0.08%) are a
-    number with something beside it, which moves out (`?`, `ex 2`, `*42`, `(MB`, and
-    one second number, `604-875-4714,604-875-5848`); 79 (0.19%) are not a number at all,
-    so the field is emptied and all of the text moves out (`unlisted`, `604`,
-    `604-534-411`, `604=875-8223`, an email address); and 28 placeholders are cleared.
-    Of the 79 emptied, 15 are fax fields, and 4 of those have digits that would be
-    dialled today (`604=875-8223`, `250-782_6360`, `0862107947`, `021- 9112492`); see
-    "Risks". The longest stored value is 23 characters. A further 209
+    and 13 with a cut-off extension label dropped (`604-877-6000, ex`); 21 more (0.05%)
+    are a number once a clear typo is fixed (`604=875-8223`, `250-782_6360`,
+    `604-684-5794 ex 2`, `604-875-2345-7346`, `0016044654911`); 21 (0.05%) are a number
+    with something beside it, which moves out (`?`, `*42`, `(MB`, `UPDATED No.`, and one
+    second number); 57 (0.14%) are not a number at all, so the field is emptied and all
+    of the text moves out (`unlisted`, `604`, `604-534-411`, `6040-870-3277`, an email
+    address); 28 placeholders are cleared, and 13 values made only of zeros or `x`
+    (`000-000-0000`, `xxx-xxx-xxxx`) are cleared as placeholders. Of the 57 emptied, 13
+    are fax fields; none of them is dialled today as a valid North American number (two
+    have ten digits starting `0`; see "Risks"). The longest stored value is 23 characters. A further 209
     converted values, all in `billingreferral.phone`, end in the word `ext` with no
     digits after it. 156 converted values carry an extension; the longest is six digits
     (14 values).
@@ -399,10 +401,10 @@ for each thing this design has to write.
 
 **Extensions.** The usual spellings are read: `x22`, `ext 22`, `ext. 22`, `extn 22`,
 `extension 22`, `xt 22`, `xtn 22`, `poste 22`, `#22`, and the standard `;ext=22`. These are
-spellings the library itself reads, plus the French one. Not read: `ex`, `loc` and
-`local`, the library's non-English labels, and a label in brackets or followed by a second
-one (`(ext. 63978)`, `Ext #1`); for a value written that way the number is stored and the
-label with its digits moves out as text (see "Whatever is not the number"). All that are
+spellings the library itself reads, plus the French one. Read as clear typos, and logged as
+such: `ex`, `loc` and `local` followed by digits, an extension in brackets
+(`(ext. 63978)`) and a label followed by `#` (`Ext #1`). Not read: the library's
+non-English labels. All that are
 read are stored as `;ext=22` and shown as
 `ext. 22`. In HL7 output the extension goes in component 8, and in CDS output in the
 `extension` element. A label with no digits after it (`604-555-1234 ext`) is dropped.
@@ -625,8 +627,10 @@ by construction, not only for the numbers that were tested.
 3. **Placeholder.** A value on a fixed word list (`n/a`, `na`, `none`, `nil`, `unknown`,
    `-`, `--`, `.`; any letter case), or an area code followed only by a dash, or in
    brackets with or without a dash after them (`905-`, `(604)`, `(604)-`; first digit 2–9,
-   not ending `11`), reads as empty. No other shape does. Bare digits are never a
-   placeholder: `204`, `911` and `988` are refused, not cleared.
+   not ending `11`), reads as empty. A value made only of zeros or `x`, with or without
+   separators (`0`, `000-000-0000`, `xxx-xxx-xxxx`), is also a placeholder; this one is
+   logged as a fixed typo. No other shape does. Bare digits are never a placeholder:
+   `204`, `911` and `988` are refused, not cleared.
 4. **Extension.** A label at the end (see "Standards"), in any letter case, with or without
    one comma or semicolon before it, with or without a `.` or `:` after it and with or
    without spaces around it, not the tail of a longer word, followed by 1 to 10 digits, is
@@ -661,8 +665,36 @@ For an extension field: the same fold; empty and the placeholder words read as e
 10 digits, with or without a label in front, read as those digits, unless they are shaped
 like a telephone number; anything else is refused.
 
-**Taking out what is not the number** (decision 3). When the rules refuse a value, a
-second operation decides what the field keeps. It never invents digits and never joins
+**Fixing clear typos** (owner, 2026-12-10). When the rules above do not give one whole
+number, a short list of fixes is tried, one at a time, each on the original value. A fix
+is used only when its result passes every rule above, and when it changes no digit of the
+number itself; only the two dialling prefixes under D and E are digits it may remove. Each
+fix used is logged: an archive row of kind "typo fixed" naming the fix, a line on the
+review page under "Typos fixed" with the original and the result, and a count per fix in
+the run's report. The application log names the table, field and fix, never the value.
+
+| Fix | What it reads | Example from the BC directory |
+|---|---|---|
+| A | `=`, `_` or `` ` `` between digits, which are the keys beside or above `-`: read as a separator, or removed when it sits inside a group | `604=875-8223`, `250-782_6360`, `(604) 469-3`123` |
+| B | Extension spellings the library does not read: `ex`, `loc` or `local` followed by digits; an extension in brackets; a label followed by `#` | `604-684-5794 ex 2`, `(250) 727-4212 loc 15107`, `604-875-4111 (ext. 63978)`, `604-549-4102 Ext #1` |
+| C | After a whole North American number grouped 3-3-4, one more group of 2 to 6 digits, separated by `-`, `,`, `;` or a space: an extension. Phone fields only | `604-875-2345-7346`, `250-737-2030, 44367` |
+| D | The international prefix `00` read as `+` | `0016044654911`, `001 250 5985158` |
+| E | A trunk `0` written after a country code without brackets, for a country whose numbers drop it | `+41 0768125976` |
+| F | A value made only of zeros or `x`: a placeholder | `000-000-0000`, `xxx-xxx-xxxx`, `0` |
+| G | A label that only repeats the field's kind, before the number: `T:`, `Tel:`, `Ph:`, `Phone:` in a phone field, `F:`, `Fax:` in a fax field | `T: 604-560-0143` |
+
+Not fixed, because which digit is wrong cannot be known: an extra or missing digit
+(`6040-870-3277`, `604-534-411`), digits grouped wrongly (`250-3700-8000`), a country code
+without `+` (`44-1249 782204`), letters for digits (`1 888 80-AROGA`). A label that says
+something about the number (`Cell:` in a home phone field) is not dropped; it moves out as
+a note. A single trailing digit after a number (`604-555-1234 5`) is not read as an
+extension.
+
+The same fixes are used by the conversion, by machine interfaces and by the CDS import.
+Interactive forms do not fix: the person who typed the value is refused and corrects it.
+
+**Taking out what is not the number** (decision 3). When the rules and the fixes do not give
+one whole number, a second operation decides what the field keeps. It never invents digits and never joins
 digits that were written apart. In order:
 
 1. **One number and a note.** The value is one stretch the rules accept as a number, plus
@@ -680,7 +712,7 @@ digits that were written apart. In order:
    longer run of digits (no digit, and no digit followed by a space, `-` or `.`, directly
    before or after it), is kept. Everything else moves out, the other numbers included.
 5. **No number at all.** The field is emptied and all of the text moves out. This covers
-   `unlisted`, `604`, `911`, `604-555-123`, `604=875-8223`, `604-555 CELL`, and seven
+   `unlisted`, `604`, `911`, `604-555-123`, `6040-870-3277`, `604-555 CELL`, and seven
    digits with no area code given.
 
 "Moves out" means: to the record's notes field where it has one (see "Whatever is not the
@@ -1238,7 +1270,7 @@ shape of the stored form and is still read, noted and listed (rule 11).
 | Seven digits in a phone field, when the operator gave an area code (decision 4) | `555-1234`, `682-2344 x201` | Archive, then write the completed number. Recorded as "area code added" |
 | A number with something beside it | `604-555-1234 (mom)`, `Dr Smith 604-555-1234 x22`, `604-555-1234 or 778-555-0000`, a fax with an extension, `555-1234 (mom)` with an area code given | Archive the number column and the notes field. Write the number in the stored form, and add the rest to the notes field. On a record with no notes field, archive the number column only, write the number, and list the text (see "Whatever is not the number") |
 | A number followed by an extension label cut off with no digits | `604-877-6000, ex`, `604 325-4116 loc` | Archive, then write the number. Listed under "Worth a look" |
-| No number in it | `unlisted`, `604`, `911`, `604-555-123`, `604=875-8223`, `604-555 CELL`, seven digits with no area code given or in a fax field | Archive both columns. Empty the field, and add all of the text to the notes field. On a record with no notes field, archive and list it |
+| No number in it, even after the typo fixes | `unlisted`, `604`, `911`, `604-555-123`, `6040-870-3277`, `604-555 CELL`, seven digits with no area code given or in a fax field | Archive both columns. Empty the field, and add all of the text to the notes field. On a record with no notes field, archive and list it |
 | Has the shape of the stored form, and the reader does not accept it | `+2505551234` | Archive as "left". It stays as it is, is shown as stored, and is listed |
 | A number with its own extension, where the record's extension field is filled too | `604-555-1234 x22` with `hPhoneExt` = `201` | Each is converted where it is. Nothing is merged or dropped. Listed when the two differ |
 | An entry of a `\|`-separated clinic list | `604-555-1234\|(604) 555-9999` | Each entry is converted in place. An entry that is a placeholder, or has no number, becomes empty; its text is archived and listed (the clinic has no notes field). The number of entries and the separators never change, because the phone and fax lists are read position by position |
@@ -1414,6 +1446,7 @@ are never edited.
 | converted | the same number, written in the stored form | yes |
 | cleared | a placeholder, now empty | yes |
 | completed | seven digits, with the operator's area code added | yes |
+| typo fixed | a clear typo fixed (see "Fixing clear typos"); the row names the fix | yes |
 | text moved | the number written in the stored form, or the field emptied, and the rest moved to the notes field | yes |
 | note added | the notes field that received moved text; "after" names the number column it came from | yes |
 | text not kept | as "text moved", on a record with no notes field: the text is only here | yes |
@@ -1454,6 +1487,8 @@ form.
   outside North America); those are checked in Java as the page loads. Each line: where
   it is, the value, the reason, and a link to the record. It can be grouped by value. Rows marked deleted are
   left out unless "Include deleted records" is ticked.
+- **Typos fixed.** Every value a typo fix was used on, by the conversion, a machine
+  interface or the CDS import: the original, the result and the fix, from the archive.
 - **Area code added.** Values the import completed (decision 4), from the archive, each
   with its original, where the live value is still what the import wrote.
 - **Notes moved.** Everything the conversion, a machine interface or the CDS import moved
@@ -1620,9 +1655,12 @@ The first three are larger than the rest.
   that prints the phone. New entries on a form with an extension box must use the box.
 - RFC 3966 text (`tel:…`, `;ext=22`) is read as a number. Revision 8 refused it.
 - Label spellings for an extension are ones the library reads (`ext`, `extn`, `extension`,
-  `xt`, `xtn`, `x`, `#`) plus `poste`. `ex`, `local` and `loc` are not read as labels: with
-  digits after them (`loc 15107`) the number is stored and the label and digits move out
-  as text; with none they are a cut-off label and are dropped.
+  `xt`, `xtn`, `x`, `#`) plus `poste`. `ex`, `local` and `loc` with digits after them, a
+  bracketed extension and `Ext #` are read as typo fixes and logged; with no digits they
+  are a cut-off label and are dropped.
+- The seven typo fixes (A to G) are the whole list. Each was taken from a value in the BC
+  directory, and none changes a digit of the number. Adding one later is a change to the
+  case file and this list, not a judgement made at run time.
 - Canada's 310 numbers are stored and accepted as seven digits. Nothing else seven digits
   long is.
 - The ten lab handlers that read only HL7's withdrawn number component are not changed
@@ -1633,7 +1671,8 @@ The first three are larger than the rest.
 - Short codes such as `911` in a number field are not a number: the field is emptied and
   `911` moves to the notes field, and is listed. `program.emergencyNumber` is free text and
   is not touched.
-- Bare digits are never treated as a placeholder; they are moved out like other text. A
+- Bare digits are never treated as a placeholder, except a value made only of zeros;
+  other bare digits are moved out like other text. A
   clinic whose `phoneprefix` was bare digits (`604`) and whose staff left it in the phone
   box will find those as one grouped line on the review page, and a `Home phone: 604` line
   in each such patient's phone comment.
@@ -1661,9 +1700,11 @@ The first three are larger than the rest.
 7. A fax field no longer accepts an extension. Today the extension's digits are dialled as
    part of the number, or the fax is refused.
 8. A number newly typed with a switchboard prefix (`9-604-…`) or a stray character is
-   refused. A value stored that way in OSCAR 19 is not a number to CARLOS: after the import
-   its field is empty and the text is in the record's notes field and on the review page.
-   A fax value like that is no longer sent until someone types the number in.
+   refused. A value stored in OSCAR 19 with a clear typo (`604=875-8223`, `ex 2`,
+   `0016044654911`) is fixed by the import and listed under "Typos fixed". One that cannot
+   be fixed is not a number to CARLOS: after the import its field is empty and the text is
+   in the record's notes field and on the review page. A fax value like that is no longer
+   sent until someone types the number in.
 9. The preferred number is chosen with a "Preferred" check box beside each of a patient's
    numbers on the Master Record. Typing `*` after a number still works and ticks the box.
    The `*` itself is never stored, shown or printed.
@@ -1935,8 +1976,12 @@ Conversion and archive
 - [ ] With an area code given, a seven-digit phone value is completed, archived as
       "completed" and listed; a seven-digit fax value, and every seven-digit value when no
       area code is given, empties its field and moves to the notes field.
+- [ ] Every example in the "Fixing clear typos" table gives the stated number, is archived
+      as "typo fixed" with its fix, and is on the "Typos fixed" list. Every example under
+      "Not fixed" is not fixed. No fix changes a digit of the number other than the `00`
+      and trunk `0` prefixes, tested over generated inputs.
 - [ ] Every example under "Taking out what is not the number" gives the stated result:
-      `604-555-1234 or 778-555-0000` keeps the first; `021-913-6660` and `604=875-8223`
+      `604-555-1234 or 778-555-0000` keeps the first; `021-913-6660` and `6040-870-3277`
       empty the field; no kept number is cut out of a longer run of digits or completed
       from digits that sat beside other digits.
 - [ ] The widening migration leaves a column that is already 32 or wider untouched, and no
@@ -2021,7 +2066,8 @@ CDS
 | A long conversion delays the update | Measured on 250,000 patients before release. It runs once. |
 | The migration fails part way | Its changes roll back, the service stays stopped, and the operator is told what to run: `carlos-ctl db-repair`, then `carlos-ctl db-migrate`. Run on MariaDB 10.11. The post-install hint names only `db-migrate` today; it is extended. |
 | The CDS change disturbs a qualified import or export | It is in the PR with its re-review and its qualification on the native tier and the packaged WAR. No CDS-imported chart exists to protect. |
-| A fax that sends today stops sending | Accepted with decision 3: a fax value that is not a full number is emptied. In the BC directory that is 15 fax values, 4 of whose digits would be dialled today, two of them plausibly real numbers typed with a stray `=` or `_`. Each is on the review page marked "emptied", with its text, and in the archive. Every value that is a full number sends with the same digits as today, tested over the directory and the preset fax numbers. |
+| A typo fix reads the wrong number | Seven fixes only, each tied to a pattern seen in the data; none changes a digit of the number; the result must pass every rule; every use is archived and listed under "Typos fixed". |
+| A fax that sends today stops sending | Accepted with decision 3: a fax value that is not a full number, even after the typo fixes, is emptied. In the BC directory the fixes turn the two fax values that looked like real numbers (`604=875-8223`, `250-782_6360`) into numbers; 13 fax values are still emptied, two of them ten digits starting `0`, which are not North American numbers. Each is on the review page marked "emptied", with its text, and in the archive. Every value that is a full number sends with the same digits as today, tested over the directory and the preset fax numbers. |
 | A number someone needs is no longer in the field | A seven-digit number with no area code, a second number, or a number typed with a stray character moves to the notes field (or the archive) and is listed. It is not dialled or faxed from there. |
 | A clinic's own report or eForm SQL silently returns nothing | Found by the conversion and listed on the review page. |
 | Library data goes stale | Range recognition never refuses. The stored form does not depend on the library's formatter. Raising the version is a named chore. |
