@@ -29,6 +29,10 @@ decisions). Draft PR: #7174 (`claude/phone-normalization-2026.08` → `release/2
 
 ## Taking over
 
+0. Start with [`forward-plan.md`](forward-plan.md): where it stands, how the work is run,
+   environment notes (MariaDB tiers, the OSCAR 19 source from Bitbucket via oscargalaxy.org),
+   carry-forwards for each remaining task, and open questions for the owner. The same text
+   is in the descriptions of #7173 and #7174.
 1. Read `progress.md` from the bottom up to the last `complete` line, then the lines after it.
    An implementer or reviewer may have been running when work stopped. Check
    `git status` and `git log` on `claude/phone-normalization-2026.08`. Uncommitted changes
