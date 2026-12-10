@@ -36,7 +36,13 @@ class PhoneTakeOutUnitTest {
     /** Characters that may sit between the digits of a number as typed. */
     private static final String NUMBER_PUNCTUATION = " -.()/";
     /** What may be dropped without being moved: it is not part of what the value says. */
-    private static final String SEPARATORS = " ,;:/-.()";
+    private static final String SEPARATORS = " ,;:/-.()[]";
+    private static final String OPENERS = "([";
+    private static final String CLOSERS = ")]";
+    /** What may stand between a {@code +}, {@code 011} or {@code 00} and the digits in a number's own text. */
+    private static final String NUMBER_TEXT = NUMBER_PUNCTUATION + JOINING + "([";
+    /** What an extension label or a dropped leftover label is written with. */
+    private static final String LABEL = "extnsiopclaEXTNSIOPCLA#=";
     private static final Set<String> FORM_REASONS = Set.of("noteBesideNumber", "moreThanOneNumber",
             "areaCodeNeeded", "digitCount", "notANumber");
 
@@ -62,7 +68,7 @@ class PhoneTakeOutUnitTest {
             if (r.movedText() != null || r.areaCodeAdded()) {
                 kept++;
             }
-            if (!standsOnItsOwn(PhoneNumberParser.fold(sample.input()), r)) {
+            if (standingSpans(PhoneNumberParser.fold(sample.input()), r).isEmpty()) {
                 failures.add(describe(sample));
             }
         }
@@ -164,9 +170,9 @@ class PhoneTakeOutUnitTest {
     private static final String[] EXTENSIONS = {" x22", " ext. 123", " #4", " x 7785550000", " ext", " loc", ";ext=9"};
     private static final String[] WORDS = {"mom", "Dr Smith", "cell", "or", "after 5pm", "T:", "Fax:", "ext", "loc",
         "unlisted", "x1", "CELL", "home", "n/a", "*"};
-    private static final String[] MISC = {"+", "011", "00", "(", ")", "1"};
+    private static final String[] MISC = {"+", "011", "00", "(", ")", "1", "9", "[", "]", "+ -"};
     private static final String[] SEPARATORS_BETWEEN = {"", " ", "-", ".", "=", "_", "`", ", ", " / ", ": ", "; ", "  ",
-        " - ", " "};
+        " - ", " ", "--", " -- "};
 
     private static String generate(Random random) {
         int tokens = 1 + random.nextInt(4);
@@ -176,7 +182,8 @@ class PhoneTakeOutUnitTest {
                 out.append(SEPARATORS_BETWEEN[random.nextInt(SEPARATORS_BETWEEN.length)]);
             }
             String token = token(random);
-            out.append(random.nextInt(10) == 0 ? "(" + token + ")" : token);
+            int bracket = random.nextInt(20);
+            out.append(bracket < 2 ? "(" + token + ")" : bracket == 2 ? "[" + token + "]" : token);
         }
         return out.toString();
     }
@@ -209,40 +216,69 @@ class PhoneTakeOutUnitTest {
     // ---- "stands on its own", checked independently of the parser
 
     /**
-     * Whether the number's digits, as they could have been typed, appear in the value with nothing that
-     * joins them to more digits: no digit, and no digit after one joining character, directly before;
-     * the same after (after its extension, when it has one). A {@code +} in front belongs to the number,
-     * and so does a bracket directly before or after it.
+     * Where the kept number was typed in the value: from its {@code +}, {@code 011} or {@code 00} (or its
+     * own opening bracket, or its first digit) to past its last digit, its extension and its own closing
+     * bracket, or to the end of the value when a leftover label was dropped there.
      */
-    private static boolean standsOnItsOwn(String s, PhoneReading r) {
+    private record Span(int from, int to) {
+    }
+
+    /**
+     * Every place the kept number's digits were typed and stand on its own, by the design's words and not
+     * by the parser's code: directly before it no digit, no {@code +} and no bracket group holding a digit
+     * or a {@code +}, nor any of those one joining character away; no {@code +}, {@code 011} or {@code 00}
+     * in front, through any run of joining characters, unless the number is that prefix's international
+     * reading; directly after it no digit, and no joining character followed by a digit.
+     */
+    private static List<Span> standingSpans(String s, PhoneReading r) {
         String stored = r.number().stored();
         int ext = stored.indexOf(";ext=");
         String all = (ext < 0 ? stored : stored.substring(0, ext)).substring(1);
         String extension = ext < 0 ? null : stored.substring(ext + ";ext=".length());
+        List<Span> spans = new ArrayList<>();
         for (String typed : typedForms(all, r.areaCodeAdded())) {
+            boolean international = !r.areaCodeAdded() && typed.equals(all);
             for (int i = 0; i < s.length(); i++) {
                 int last = digitsFrom(s, i, typed);
-                if (last >= 0 && aloneBefore(s, i) && aloneAfter(s, last, extension)) {
-                    return true;
+                if (last < 0) {
+                    continue;
+                }
+                int from = i > 0 && OPENERS.indexOf(s.charAt(i - 1)) >= 0 ? i - 1 : i;
+                int prefix = prefixBefore(s, from, JOINING + OPENERS);
+                if (prefix >= 0) {
+                    if (!international) {
+                        continue;                          // a + or 011 left off to make the number
+                    }
+                    from = prefix;
+                }
+                int to = endAfter(s, last, extension);
+                if (to < 0) {
+                    continue;
+                }
+                List<Integer> froms = new ArrayList<>(List.of(from));
+                int written = international && prefix < 0 ? prefixBefore(s, from, NUMBER_TEXT) : -1;
+                if (written >= 0) {
+                    froms.add(written);                    // "+ / 1 604 ...": rule 5 reads the + as the number's own
+                }
+                for (int f : froms) {
+                    if (aloneBefore(s, f)) {
+                        spans.add(new Span(f, to));
+                        if (r.leftoverDropped()) {
+                            spans.add(new Span(f, s.length()));
+                        }
+                    }
                 }
             }
         }
-        return false;
+        return spans;
     }
 
+    /** The digits the number could have been typed as: all of them, a North American one without its 1, or the seven completed. */
     private static List<String> typedForms(String all, boolean areaCodeAdded) {
-        List<String> forms = new ArrayList<>();
         if (areaCodeAdded) {
-            forms.add(all.substring(4));                  // the seven digits typed; 1 and the area code were added
-            return forms;
+            return List.of(all.substring(4));             // the seven digits typed; 1 and the area code were added
         }
-        forms.add(all);
-        if (all.startsWith("1")) {
-            forms.add(all.substring(1));
-        } else {
-            forms.add("011" + all);
-        }
-        return forms;
+        return all.startsWith("1") ? List.of(all, all.substring(1)) : List.of(all);
     }
 
     /** The index of the last digit when {@code typed} is written from {@code i} with only number punctuation between; else -1. */
@@ -269,32 +305,76 @@ class PhoneTakeOutUnitTest {
         return matched == typed.length() ? last : -1;
     }
 
-    private static boolean aloneBefore(String s, int i) {
-        int b = i;
-        if (b > 0 && s.charAt(b - 1) == '(') {
-            b--;
+    /** Where a {@code +}, {@code 011} or {@code 00} in front of {@code at} starts, through any run of {@code through}; else -1. */
+    private static int prefixBefore(String s, int at, String through) {
+        int p = at - 1;
+        while (p >= 0 && through.indexOf(s.charAt(p)) >= 0) {
+            p--;
         }
-        if (b > 0 && s.charAt(b - 1) == '+') {
-            b--;                                           // the + is the number's own
-        } else if (b > 1 && " -.".indexOf(s.charAt(b - 1)) >= 0 && s.charAt(b - 2) == '+') {
-            b -= 2;                                        // "+ 1 604 ..." and "+-1 604 ...", which the rules read
+        if (p < 0) {
+            return -1;
         }
-        int p = b - 1;
+        if (s.charAt(p) == '+') {
+            return p;
+        }
+        int q = p;
+        while (q >= 0 && isDigit(s.charAt(q))) {
+            q--;
+        }
+        String run = s.substring(q + 1, p + 1);
+        return run.equals("011") || run.equals("00") ? q + 1 : -1;
+    }
+
+    private static boolean aloneBefore(String s, int from) {
+        if (prefixBefore(s, from, JOINING + OPENERS) >= 0) {
+            return false;                                  // a second prefix, or one in front of the prefix
+        }
+        int p = from - 1;
         if (p < 0) {
             return true;
         }
-        char c = s.charAt(p);
-        if (isDigit(c) || c == '+') {
+        if (joinsLikeADigit(s, p)) {
             return false;
         }
-        return !(JOINING.indexOf(c) >= 0 && p > 0 && (isDigit(s.charAt(p - 1)) || s.charAt(p - 1) == '+'));
+        return !(JOINING.indexOf(s.charAt(p)) >= 0 && p > 0 && joinsLikeADigit(s, p - 1));
     }
 
-    private static boolean aloneAfter(String s, int last, String extension) {
+    /** A digit, a {@code +}, or the closing bracket of a group that holds a digit or a {@code +}. */
+    private static boolean joinsLikeADigit(String s, int p) {
+        char c = s.charAt(p);
+        if (isDigit(c) || c == '+') {
+            return true;
+        }
+        if (CLOSERS.indexOf(c) < 0) {
+            return false;
+        }
+        int depth = 0;
+        int k = p;
+        for (; k >= 0; k--) {
+            char b = s.charAt(k);
+            if (CLOSERS.indexOf(b) >= 0) {
+                depth++;
+            } else if (OPENERS.indexOf(b) >= 0 && --depth == 0) {
+                break;
+            }
+        }
+        for (int j = Math.max(k, 0); j < p; j++) {
+            if (isDigit(s.charAt(j)) || s.charAt(j) == '+') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** One past the number's own text (its extension and its own closing bracket included) when it stands on its own after; else -1. */
+    private static int endAfter(String s, int last, String extension) {
         int end = last;
         if (extension != null) {
             int q = last + 1;
             while (q < s.length() && !isDigit(s.charAt(q))) {
+                if (LABEL.indexOf(s.charAt(q)) < 0 && SEPARATORS.indexOf(s.charAt(q)) < 0) {
+                    return -1;
+                }
                 q++;
             }
             int runEnd = q;
@@ -302,27 +382,29 @@ class PhoneTakeOutUnitTest {
                 runEnd++;
             }
             if (q >= s.length() || !s.substring(q, runEnd).equals(extension)) {
-                return false;
+                return -1;
             }
             end = runEnd - 1;
         }
         int n = end + 1;
-        if (n < s.length() && s.charAt(n) == ')') {
+        if (n < s.length() && CLOSERS.indexOf(s.charAt(n)) >= 0) {
             n++;                                           // a bracket beside the number is the number's
         }
         if (n >= s.length()) {
-            return true;
+            return n;
         }
         char c = s.charAt(n);
-        return !isDigit(c) && !(JOINING.indexOf(c) >= 0 && n + 1 < s.length() && isDigit(s.charAt(n + 1)));
+        boolean joined = isDigit(c) || (JOINING.indexOf(c) >= 0 && n + 1 < s.length() && isDigit(s.charAt(n + 1)));
+        return joined ? -1 : n;
     }
 
     // ---- what moved and what was kept account for every character typed
 
     /**
-     * Every character typed that is not a separator is in the moved text or in the number: the kept
-     * characters are exactly the number's digits as typed, plus its {@code +}, its extension label, a
-     * dropped leftover label and the preference mark.
+     * Every character typed that is not a separator is in the moved text or in the kept number's own
+     * text (its digits, its {@code +}, {@code 011} or {@code 00}, its extension and label, a dropped
+     * leftover label); the only other thing kept is the preference mark. A {@code +} or label letter
+     * outside the number's own text must have moved.
      */
     private static boolean accountedFor(Sample sample) {
         PhoneReading r = sample.reading();
@@ -330,54 +412,29 @@ class PhoneTakeOutUnitTest {
         if (r.movedText() == null && r.outcome() == PhoneReading.Outcome.EMPTY) {
             return PhoneNumberParser.read(sample.input(), sample.context()).outcome() == PhoneReading.Outcome.EMPTY;
         }
-        Map<Character, Integer> left = count(s);
-        if (r.movedText() != null) {
-            for (Map.Entry<Character, Integer> e : count(PhoneNumberParser.fold(r.movedText())).entrySet()) {
-                int remaining = left.getOrDefault(e.getKey(), 0) - e.getValue();
-                if (remaining < 0) {
-                    return false;                          // moved something that was not typed
-                }
-                left.put(e.getKey(), remaining);
-            }
+        if (r.markedPreferred()) {
+            s = s.startsWith("*") ? s.substring(1).strip() : s.substring(0, s.length() - 1).strip();
         }
-        left.values().removeIf(v -> v == 0);
+        Map<Character, Integer> moved = r.movedText() == null ? Map.of() : count(PhoneNumberParser.fold(r.movedText()));
         if (r.outcome() == PhoneReading.Outcome.EMPTY) {
-            return left.isEmpty();
+            return count(s).equals(moved);
         }
-        String stored = r.number().stored();
-        int ext = stored.indexOf(";ext=");
-        String all = (ext < 0 ? stored : stored.substring(0, ext)).substring(1);
-        String extension = ext < 0 ? "" : stored.substring(ext + ";ext=".length());
-        Map<Character, Integer> digitsLeft = new HashMap<>();
-        StringBuilder others = new StringBuilder();
-        left.forEach((c, n) -> {
-            if (isDigit(c)) {
-                digitsLeft.put(c, n);
-            } else {
-                others.append(String.valueOf(c).repeat(n));
+        for (Span span : standingSpans(s, r)) {
+            String inside = s.substring(span.from(), span.to());
+            boolean ownText = true;
+            for (int i = 0; i < inside.length(); i++) {
+                char c = inside.charAt(i);
+                if (!isDigit(c) && c != '+' && LABEL.indexOf(c) < 0 && SEPARATORS.indexOf(c) < 0
+                        && OPENERS.indexOf(c) < 0 && CLOSERS.indexOf(c) < 0 && JOINING.indexOf(c) < 0) {
+                    ownText = false;
+                }
             }
-        });
-        boolean digitsMatch = false;
-        for (String typed : typedForms(all, r.areaCodeAdded())) {
-            Map<Character, Integer> expected = count(typed + extension);
-            if (expected.equals(digitsLeft)) {
-                digitsMatch = true;
+            Map<Character, Integer> outside = count(s.substring(0, span.from()) + s.substring(span.to()));
+            if (ownText && outside.equals(moved)) {
+                return true;
             }
         }
-        if (!digitsMatch) {
-            return false;
-        }
-        boolean label = ext >= 0 || r.leftoverDropped();
-        int stars = 0;
-        for (int i = 0; i < others.length(); i++) {
-            char c = others.charAt(i);
-            if (c == '*') {
-                stars++;
-            } else if (c != '+' && !(label && "extnsiopclaEXTNSIOPCLA#=".indexOf(c) >= 0)) {
-                return false;
-            }
-        }
-        return stars == (r.markedPreferred() ? 1 : 0);
+        return false;
     }
 
     private static Map<Character, Integer> count(String text) {

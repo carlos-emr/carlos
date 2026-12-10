@@ -115,6 +115,9 @@ public final class PhoneNumberParser {
      * {@code .} and fix A's strays.
      */
     private static final String JOINING = " -." + STRAY;
+    /** Brackets, round or square: a group in them that holds a digit or a {@code +} joins like a digit. */
+    private static final String OPENING = "([";
+    private static final String CLOSING = ")]";
     /** A {@code ,} {@code ;} {@code /} or {@code -} at a moved note's edge only parted it from the number. */
     private static final String NOTE_EDGE = " ,;/-";
     /** An area code an operator may give: first digit 2-9, and not a service code (N11). */
@@ -153,17 +156,22 @@ public final class PhoneNumberParser {
      * @param sentAt for each character of {@code text}, its index in the value as sent
      * @param sent the value as sent
      */
-    private record Folded(String text, int[] sentAt, String sent) {
+    private record Folded(String text, int[] sentAt, String sent, int sentStart) {
 
         /** The value as sent from the character folded to {@code start} to the one folded to {@code end - 1}. */
         String sent(int start, int end) {
             return start >= end ? "" : sent.substring(sentAt[start], sentAt[end - 1] + 1);
         }
+
+        /** All of the value as sent, without the spaces around it, a {@code tel:} the fold took off included. */
+        String whole() {
+            return text.isEmpty() ? "" : sent.substring(sentStart, sentAt[text.length() - 1] + 1);
+        }
     }
 
     private static Folded foldWithPositions(String raw) {
         if (raw == null || raw.isEmpty()) {
-            return new Folded("", new int[0], "");
+            return new Folded("", new int[0], "", 0);
         }
         StringBuilder out = new StringBuilder(raw.length());
         int[] sentAt = new int[raw.length()];
@@ -198,7 +206,8 @@ public final class PhoneNumberParser {
                 && (folded.charAt(2) | 0x20) == 'l' && folded.charAt(3) == ':' && folded.charAt(4) == '+') {
             skip = 4;
         }
-        return new Folded(folded.substring(skip), Arrays.copyOfRange(sentAt, skip, folded.length()), raw);
+        return new Folded(folded.substring(skip), Arrays.copyOfRange(sentAt, skip, folded.length()), raw,
+                folded.isEmpty() ? 0 : sentAt[0]);
     }
 
     /**
@@ -310,17 +319,21 @@ public final class PhoneNumberParser {
      *     rule 4 has taken off its extension or leftover, is completed. The exchange must not be a
      *     service code, and the completed number must pass every rule. Never after a fix.</li>
      * <li>Step 8: the first stretch from the left that the rules (steps 5 and 7, never a fix) read
-     *     as a number and that stands on its own is kept: directly before it no digit, no {@code +},
-     *     and no digit or {@code +} followed by one joining character; directly after it no digit,
-     *     and no joining character followed by a digit. A full number is preferred to seven digits
-     *     the operator's area code would complete. The rest moves out. With no such stretch the field
-     *     is emptied and all of the text moves out.</li>
+     *     as a number and that stands on its own is kept: directly before it nothing that joins like
+     *     a digit (a digit, a {@code +}, or a group in round or square brackets holding either), nor
+     *     one of those followed by one joining character, and no {@code +}, {@code 011} or {@code 00}
+     *     through any run of joining characters and opening brackets; directly after it no digit, and no joining character
+     *     followed by a digit. A full number is preferred to seven digits the operator's area code
+     *     would complete, and an area code typed in brackets is never replaced by the operator's. The
+     *     rest moves out. With no such stretch the field is emptied and all of the text moves out.</li>
      * </ul>
      *
      * <p>{@link PhoneReading#movedText()} is the value as it was sent, not as rule 1 folded it: the
      * parts before and after the kept number, each without the spaces, brackets and separators
-     * that only parted it from the number, joined by one space. A preference mark is never moved
-     * when a number is kept, and moves with the rest when none is.
+     * that only parted it from the number (a {@code -} directly before digits stays), joined by one
+     * space; or, when the field is emptied, all of the value with only its outer spaces off. A
+     * preference mark is never moved when a number is kept, and moves with the rest when none is.
+     * The archive always keeps the whole original value; the moved text is the note as typed.
      *
      * @param raw the value; may be null
      * @param context the field's kind, the route, what the record says and the operator's area code
@@ -334,7 +347,7 @@ public final class PhoneNumberParser {
         Folded folded = foldWithPositions(raw);
         String s = folded.text();
         if (s.length() > MAX_INPUT_LENGTH) {
-            return emptied(folded, 0, s.length(), reading.digitCount());
+            return emptied(folded, reading.digitCount());
         }
         // Rule 2's mark, by position, so what moves can be cut from the value as sent.
         int from = 0;
@@ -366,7 +379,7 @@ public final class PhoneNumberParser {
             stretch = firstStandingNumber(body, areaCode);                  // seven digits and a note
         }
         if (stretch == null) {
-            return emptied(folded, 0, s.length(), reading.digitCount());
+            return emptied(folded, reading.digitCount());
         }
         List<String> pieces = new ArrayList<>(2);
         addNote(pieces, folded, from, from + stretch.start());
@@ -449,33 +462,87 @@ public final class PhoneNumberParser {
     }
 
     /**
-     * No digit or {@code +} directly before, and no digit or {@code +} followed by one joining
-     * character. An opening bracket directly before belongs to the stretch, so it is looked through:
-     * {@code 1 (778) 555-0153} has no {@code 778) 555-0153} of its own.
+     * Directly before the stretch nothing that joins like a digit (a digit, a {@code +}, or a group in
+     * round or square brackets that holds either), and none of those followed by one joining
+     * character; and no {@code +}, {@code 011} or {@code 00} in front of it through any run of joining
+     * characters and opening brackets, which would belong to the number. An opening bracket directly
+     * before belongs to the stretch, so it is looked through: {@code 1 (778) 555-0153} has no
+     * {@code 778) 555-0153} of its own. So nothing stands on its own in {@code 9-(250) 555-0123}, {@code (+44) 604-555-0123} or
+     * {@code + - 604-555-0123}, and an operator's area code never replaces one typed in brackets.
      */
     private static boolean standsOnItsOwnBefore(String s, int stretchStart) {
-        int start = stretchStart > 0 && s.charAt(stretchStart - 1) == '(' ? stretchStart - 1 : stretchStart;
+        int start = stretchStart > 0 && OPENING.indexOf(s.charAt(stretchStart - 1)) >= 0 ? stretchStart - 1 : stretchStart;
         if (start == 0) {
             return true;
         }
-        char before = s.charAt(start - 1);
-        if (isAsciiDigit(before) || before == '+') {
+        if (prefixInFront(s, start)) {
             return false;
         }
-        if (JOINING.indexOf(before) < 0 || start < 2) {
+        int before = start - 1;
+        if (joinsLikeADigit(s, before)) {
+            return false;
+        }
+        return JOINING.indexOf(s.charAt(before)) < 0 || before == 0 || !joinsLikeADigit(s, before - 1);
+    }
+
+    /**
+     * Whether a {@code +}, or {@code 011} or {@code 00} standing as digits of their own, is in front of
+     * {@code at} through any run of joining characters and opening brackets.
+     */
+    private static boolean prefixInFront(String s, int at) {
+        int p = at - 1;
+        while (p >= 0 && (JOINING.indexOf(s.charAt(p)) >= 0 || OPENING.indexOf(s.charAt(p)) >= 0)) {
+            p--;
+        }
+        if (p < 0) {
+            return false;
+        }
+        if (s.charAt(p) == '+') {
             return true;
         }
-        char joined = s.charAt(start - 2);
-        return !isAsciiDigit(joined) && joined != '+';
+        int q = p;
+        while (q >= 0 && isAsciiDigit(s.charAt(q))) {
+            q--;
+        }
+        String digits = s.substring(q + 1, p + 1);
+        return digits.equals("011") || digits.equals("00");
+    }
+
+    /** A digit, a {@code +}, or the closing bracket of a group (round or square) that holds a digit or a {@code +}. */
+    private static boolean joinsLikeADigit(String s, int at) {
+        char c = s.charAt(at);
+        if (isAsciiDigit(c) || c == '+') {
+            return true;
+        }
+        if (CLOSING.indexOf(c) < 0) {
+            return false;
+        }
+        int depth = 0;
+        int open = at;
+        for (; open > 0; open--) {
+            char b = s.charAt(open);
+            if (CLOSING.indexOf(b) >= 0) {
+                depth++;
+            } else if (OPENING.indexOf(b) >= 0 && --depth == 0) {
+                break;
+            }
+        }
+        for (int i = open; i < at; i++) {
+            if (isAsciiDigit(s.charAt(i)) || s.charAt(i) == '+') {
+                return true;                                        // an unpaired bracket's group runs from the start
+            }
+        }
+        return false;
     }
 
     /**
      * No digit directly after, and no joining character followed by a digit. A closing bracket
-     * directly after belongs to the stretch, so it is looked through: {@code (1 604 555 0123)-4}
-     * does not stand on its own.
+     * (round or square) directly after belongs to the stretch, so it is looked through:
+     * {@code (1 604 555 0123)-4} does not stand on its own. A bracketed group after the number
+     * does not join it: {@code 604-555-1234 (22)} keeps the number and moves {@code 22}.
      */
     private static boolean standsOnItsOwnAfter(String s, int stretchEnd) {
-        int end = stretchEnd < s.length() && s.charAt(stretchEnd) == ')' ? stretchEnd + 1 : stretchEnd;
+        int end = stretchEnd < s.length() && CLOSING.indexOf(s.charAt(stretchEnd)) >= 0 ? stretchEnd + 1 : stretchEnd;
         if (end == s.length()) {
             return true;
         }
@@ -489,8 +556,9 @@ public final class PhoneNumberParser {
     /**
      * Adds the text in {@code [start, end)} of the folded value, as it was sent, without what only
      * parted it from the number: spaces and {@code , ; / -} at its edges (a {@code .} only at its
-     * start, so {@code Dr.} keeps its own), a bracket pair around all of it, and a bracket left
-     * unpaired at an edge. A {@code :} stays: {@code T:} and {@code Cell:} are notes.
+     * start, so {@code Dr.} keeps its own), a bracket pair (round or square) around all of it, and a
+     * bracket left unpaired at an edge. A {@code :} stays: {@code T:} and {@code Cell:} are notes. So does a
+     * {@code -} directly before digits: {@code -28775216} is what is left of a country code dropped.
      */
     private static void addNote(List<String> pieces, Folded folded, int start, int end) {
         String s = folded.text();
@@ -499,22 +567,26 @@ public final class PhoneNumberParser {
         boolean changed = true;
         while (changed && a < b) {
             changed = false;
-            while (a < b && (NOTE_EDGE.indexOf(s.charAt(a)) >= 0 || s.charAt(a) == '.')) {
-                a++;
+            while (a < b && (NOTE_EDGE.indexOf(s.charAt(a)) >= 0 || s.charAt(a) == '.')
+                    && !(s.charAt(a) == '-' && a + 1 < b && isAsciiDigit(s.charAt(a + 1)))) {
+                a++;                                                 // "-28775216" keeps its "-": it may be what is left of a country code
                 changed = true;
             }
             while (b > a && NOTE_EDGE.indexOf(s.charAt(b - 1)) >= 0) {
                 b--;
                 changed = true;
             }
-            if (b - a >= 2 && s.charAt(a) == '(' && s.charAt(b - 1) == ')' && closingBracket(s, a, b) == b - 1) {
+            if (b - a >= 2 && OPENING.indexOf(s.charAt(a)) >= 0 && CLOSING.indexOf(s.charAt(b - 1)) >= 0
+                    && closingBracket(s, a, b) == b - 1) {
                 a++;
                 b--;
                 changed = true;
-            } else if (a < b && (s.charAt(a) == ')' || (s.charAt(a) == '(' && closingBracket(s, a, b) < 0))) {
+            } else if (a < b && (CLOSING.indexOf(s.charAt(a)) >= 0
+                    || (OPENING.indexOf(s.charAt(a)) >= 0 && closingBracket(s, a, b) < 0))) {
                 a++;
                 changed = true;
-            } else if (b > a && (s.charAt(b - 1) == '(' || (s.charAt(b - 1) == ')' && s.lastIndexOf('(', b - 2) < a))) {
+            } else if (b > a && (OPENING.indexOf(s.charAt(b - 1)) >= 0
+                    || (CLOSING.indexOf(s.charAt(b - 1)) >= 0 && openingBracket(s, a, b - 1) < 0))) {
                 b--;
                 changed = true;
             }
@@ -538,13 +610,26 @@ public final class PhoneNumberParser {
         return depth == 0;
     }
 
-    /** The index of the bracket that closes the one at {@code open}, before {@code end}; else -1. */
+    /** The index of the bracket (round or square) that closes the one at {@code open}, before {@code end}; else -1. */
     private static int closingBracket(String s, int open, int end) {
         int depth = 0;
         for (int i = open; i < end; i++) {
-            if (s.charAt(i) == '(') {
+            if (OPENING.indexOf(s.charAt(i)) >= 0) {
                 depth++;
-            } else if (s.charAt(i) == ')' && --depth == 0) {
+            } else if (CLOSING.indexOf(s.charAt(i)) >= 0 && --depth == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The index of the bracket that opens the one at {@code close}, from {@code start} on; else -1. */
+    private static int openingBracket(String s, int start, int close) {
+        int depth = 0;
+        for (int i = close; i >= start; i--) {
+            if (CLOSING.indexOf(s.charAt(i)) >= 0) {
+                depth++;
+            } else if (OPENING.indexOf(s.charAt(i)) >= 0 && --depth == 0) {
                 return i;
             }
         }
@@ -558,9 +643,9 @@ public final class PhoneNumberParser {
     }
 
     /** Step 8's last case: nothing stands on its own as a number, so all of the value moves, as sent. */
-    private static PhoneReading emptied(Folded folded, int start, int end, int digitCount) {
+    private static PhoneReading emptied(Folded folded, int digitCount) {
         return new PhoneReading(PhoneReading.Outcome.EMPTY, PhoneNumber.empty(), false, null, false, false, false,
-                false, false, folded.sent(start, end), null, digitCount);
+                false, false, folded.whole(), null, digitCount);
     }
 
     /**
