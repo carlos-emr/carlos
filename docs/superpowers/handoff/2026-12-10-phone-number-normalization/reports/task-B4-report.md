@@ -334,3 +334,56 @@ BUILD SUCCESS
 - The bracket-group rule is applied only before a number. The spec keeps `604-555-1234 (22)` and moves `22`, so a group after a number does not join it.
 - The spec's words are "a group that holds a digit". Taken literally, a bracketed note with a digit in it, one joining character or less before a number, now empties the field. For example, `(after 5pm) 604-555-0123` is emptied.
 - Rule 5 still reads `+ / 1 (250) 555-0194` as one number, including its `+`, because `/` is number punctuation for rule 5. The accounting allows that `+` as the number's own. `/` is not a joining character, so `+ / 604-555-0123` keeps `+16045550123` and moves `+ /` as a note.
+
+## Fix round 2
+
+Commit `5be80e258` on `claude/phone-normalization-2026.08` (base `02a2f82f6`). Not pushed. Spec: amended "stands on its own" and case 2 (carlos `8d6100519`).
+
+### What changed
+
+- **"Stands on its own" now looks past a run of joining characters.** Before the number, `standsOnItsOwnBefore` skips any run of joining characters. It then refuses a digit, a `+`, or the closing bracket of a group (round or square) that holds a digit or a `+`. After the number, `standsOnItsOwnAfter` looks through the number's own closing bracket, skips any run of joining characters, and refuses a digit. A bracketed group after a number is still a note.
+  - Nothing is kept from `[250] - 555-0123`, `[250] -- 555-0123`, `9 -- 555-0123` or `9 - (250) 555-0123`.
+- **Step 7, case 2.** `bracketedDigitsAfter` stops a completion when a group in brackets holding a digit or `+` follows the seven digits, directly or after joining characters. This applies in both completion paths: the whole value, and the second pass of `firstStandingNumber`.
+  - `555-0123 (250)` and `555-0123 [250]` are emptied.
+  - `555-0123 / 250` is still completed with 604 and moves `250`.
+- **Javadoc narrowed.** The `takeOut` Javadoc now states the exact conditions, before and after the number. It replaces "an area code typed in brackets is never replaced" with: an operator's area code is never used for seven digits that a bracketed group holding a digit stands beside, before or after, directly or through joining characters. A group parted from them by anything else (`555-0123 / 250`) is a note.
+- **Oracle.** The oracle's own `aloneBefore` and `endAfter` checks were changed the same way, without using the parser's code. A new `bracketedDigitsAfter` check refuses a completed number that a bracketed group with a digit follows. The property also reads 19 reviewed values, among them `[250] - 555-0123` and `9 -- 555-0123`, in every field kind, route and area-code context, alongside the 100,000 generated values.
+- **Cases (+22, CONVERSION, with 604 and with none).**
+  - PHONE: `[250] - 555-0123`, `[250] -- 555-0123`, `9 -- 555-0123`, `9 - (250) 555-0123`, `555-0123 (250)`, `555-0123 [250]`, `555-0123 / 250` (completed with 604, moves `250`; emptied with none), and `(after 5pm) 604-555-0123` (emptied, all moved).
+  - FAX: `9-(250) 555-0123` and `(+44) 604-555-0123`.
+  - `(250) - 555-0123`: rule 5 still reads it as `+12505550123`.
+- **Unchanged.** `(604) 555-0123`, `604-555-1234 (22)` (keeps the number, moves `22`) and `Dr Smith 604-555-1234 x22` (keeps it with its extension, moves `Dr Smith`) give the same results as before, and no earlier case changed.
+
+### RED: the new tests and cases against the round-1 parser
+
+```
+[ERROR]   PhoneNumberCasesUnitTest.shouldReadEveryCase_asTheCaseFileSays   (7 of the new cases)
+[ERROR]   PhoneTakeOutUnitTest.shouldNeverCutANumber_outOfALongerRunOfDigits:77 [6377 numbers cut out of longer runs]
+  among them: "[[250] - 555-0123] PHONE CONVERSION 604 -> NUMBER +16045550123"
+              "[[250] -- 555-0123] PHONE CONVERSION 604 -> NUMBER +16045550123"
+              "[9 -- 555-0123] PHONE CONVERSION 604 -> NUMBER +16045550123"
+[ERROR]   PhoneTakeOutUnitTest.shouldNeverReturnRefused_fromTakeOut:104 [6400 failures]
+[ERROR] Tests run: 42, Failures: 3, Errors: 0, Skipped: 0
+BUILD FAILURE
+```
+
+### GREEN
+
+`JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 mvn -o test -Dtest='Phone*UnitTest,CanadianAreaCodes*UnitTest,PublicSourceCorrections*UnitTest'`
+
+```
+Tests run: 11 -- in PhoneNumber
+Tests run: 1 -- in libphonenumber boundary
+Tests run: 2 -- in public-source phone corrections (5.4 s)
+Tests run: 3 -- in CanadianAreaCodes
+Tests run: 2 -- in phone number case file
+Tests run: 3 -- in taking out what is not the number (14.2 s)
+Tests run: 13 -- in PhoneNumberParser (18.1 s)
+Tests run: 7 -- in PhoneFix (22.8 s)
+Tests run: 42, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+### Note
+
+Read literally, case 2's guard also covers a bracketed extension after seven digits, such as `555-0123 (ext. 22)`: that group holds a digit, so those seven digits are not completed. Such a value would need fix B anyway, and step 7 never runs after a fix.
