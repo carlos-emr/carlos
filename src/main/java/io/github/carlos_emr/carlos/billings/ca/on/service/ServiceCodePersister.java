@@ -350,16 +350,27 @@ public class ServiceCodePersister {
                 "search", "", prop, Map.of());
     }
 
+    /**
+     * The fee row an edit saves over, or {@code null} to refuse the edit.
+     *
+     * <p>A posted row id must name a row of the submitted code: a stale or
+     * crafted id for another code's row is refused rather than overwriting it.
+     * Without an id the edit is only unambiguous when the code has exactly one
+     * row; with several rows, guessing one (the old "first row" fallback) saved
+     * an older row's values over the newest one.</p>
+     */
     private BillingService findSubmittedBillingService(AddEditServiceCodeRequest request) {
         if (request.billingserviceNo() != null && !request.billingserviceNo().isBlank()) {
+            BillingService bs;
             try {
-                return dao.find(Integer.parseInt(request.billingserviceNo()));
+                bs = dao.find(Integer.parseInt(request.billingserviceNo()));
             } catch (NumberFormatException nfe) {
                 throw new BillingValidationException("Invalid billingserviceNo: " + request.billingserviceNo(), nfe);
             }
+            return bs != null && request.serviceCode().equals(bs.getServiceCode()) ? bs : null;
         }
         List<BillingService> bsList = dao.findByServiceCode(request.serviceCode());
-        return bsList.isEmpty() ? null : bsList.get(0);
+        return bsList.size() == 1 ? bsList.get(0) : null;
     }
 
     private AddEditServiceCodeResult handleAddSubmit(AddEditServiceCodeRequest request, String value) {
@@ -391,6 +402,20 @@ public class ServiceCodePersister {
         applyDisplayStyle(bs, request.servicecodeStyle());
         bs.setGstFlag(false);
 
+        List<BillingService> scadList = dao.findByServiceCodeAndDate(bs.getServiceCode(), bs.getBillingserviceDate());
+        if (scadList != null && !scadList.isEmpty()) {
+            // Refused before anything is saved. The codes map names the
+            // same-date row so the page posts its id and the next Save
+            // updates that row, not the code's newest one.
+            BillingService existing = scadList.get(0);
+            Properties prop = new Properties();
+            populatePropFromBillingService(prop, bs, serviceCode);
+            return new AddEditServiceCodeResult("error", MSG_SAME_DATE_EXISTS,
+                    "edit" + serviceCode, "add" + serviceCode, prop,
+                    Map.of(MyDateFormat.getMyStandardDate(existing.getBillingserviceDate()),
+                            existing.getId().toString()));
+        }
+
         if (hasPercWithLimits(request)) {
             BillingPercLimit bpl = new BillingPercLimit();
             bpl.setService_code(serviceCode);
@@ -398,15 +423,6 @@ public class ServiceCodePersister {
             bpl.setMax(request.max());
             bpl.setEffective_date(MyDateFormat.getSysDate(request.billingserviceDate()));
             billingPercLimitDao.persist(bpl);
-        }
-
-        @SuppressWarnings("rawtypes")
-        List scadList = dao.findByServiceCodeAndDate(bs.getServiceCode(), bs.getBillingserviceDate());
-        if (scadList != null && !scadList.isEmpty()) {
-            Properties prop = new Properties();
-            populatePropFromBillingService(prop, bs, serviceCode);
-            return new AddEditServiceCodeResult("error", MSG_SAME_DATE_EXISTS,
-                    "edit" + serviceCode, "add" + serviceCode, prop, Map.of());
         }
 
         dao.persist(bs);
@@ -470,6 +486,12 @@ public class ServiceCodePersister {
         setIfPresent(prop, "percentage", request.percentage());
         setIfPresent(prop, "billingservice_date", request.billingserviceDate());
         prop.setProperty("sliFlag", String.valueOf(request.sliFlag()));
+        // Keep the posted style selected on the refusal page; without it the
+        // style list falls back to "None" and the next Save clears the style.
+        String style = request.servicecodeStyle();
+        if (style != null && !style.startsWith("-1")) {
+            prop.setProperty("displaystyle", style.split(",", 2)[0]);
+        }
     }
 
     private static void populatePropFromBillingService(Properties prop, BillingService bs, String serviceCode) {

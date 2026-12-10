@@ -204,7 +204,8 @@
                     </button>
                 </div>
                 <br/>
-                <c:if test="${fn:length(addEditModel.codes) > 1}">
+                <%-- Shown for a single row too, so the edit always posts the chosen row's id. --%>
+                <c:if test="${fn:length(addEditModel.codes) > 0}">
                 Edit Entry<br>
                 <select name="billingservice_no" onchange="fetchBillService(this.options[this.selectedIndex].value);">
                     <c:forEach var="__c" items="${addEditModel.codes}">

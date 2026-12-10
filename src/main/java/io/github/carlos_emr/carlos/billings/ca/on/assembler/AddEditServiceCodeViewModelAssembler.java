@@ -126,6 +126,9 @@ public class AddEditServiceCodeViewModelAssembler {
         state.action2 = result.action2();
         state.prop = result.prop();
         state.codes = new LinkedHashMap<>(result.codes());
+        // The style list must be on every result page, or only "None" renders
+        // and the next Save clears the code's style.
+        state.cssStyles = loadCssStyles();
     }
 
     private void handleSearch(HttpServletRequest request, State state) {
@@ -178,8 +181,14 @@ public class AddEditServiceCodeViewModelAssembler {
             return;
         }
         BillingService bs = billingServiceDao.find(serviceNo);
-        if (bs != null && bs.getId() != null && serviceNo == bs.getId().intValue()) {
-            state.codes.put(MyDateFormat.getMyStandardDate(bs.getBillingserviceDate()), bs.getId().toString());
+        if (bs != null && bs.getId() != null && serviceNo == bs.getId().intValue()
+                && serviceCode.equals(bs.getServiceCode())) {
+            // List every row of the code (as a search does) so the chosen
+            // older row stays selectable and its id is the one posted.
+            for (BillingService codeRow : billingServiceDao.findByServiceCode(serviceCode)) {
+                state.codes.put(MyDateFormat.getMyStandardDate(codeRow.getBillingserviceDate()),
+                        codeRow.getId().toString());
+            }
             populatePropFromBillingService(state.prop, bs, serviceCode);
             state.message = MSG_EDIT_PROMPT;
             state.action = "edit" + serviceCode;

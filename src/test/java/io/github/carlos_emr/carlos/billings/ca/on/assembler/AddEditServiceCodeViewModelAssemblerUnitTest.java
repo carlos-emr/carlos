@@ -21,10 +21,13 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.AddEditServiceCodeViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CSSStylesDAO;
+import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.CssStyle;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -33,12 +36,22 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.same;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -117,5 +130,152 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
         // Initial render path doesn't load CSS styles (only the search /
         // edit / save paths do); assert the field is at least present.
         assertThat(vm.getCssStyles()).isNotNull();
+    }
+
+    // --- D6: the chosen fee row, the style list and the posted row id -------
+
+    private static final Path JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/ON/addEditServiceCode.jsp");
+
+    private static BillingService row(int id, String serviceCode, String issueDate) {
+        BillingService bs = new BillingService();
+        bs.setBillingserviceNo(id);
+        bs.setServiceCode(serviceCode);
+        bs.setDescription("Row " + id);
+        bs.setValue("10.00");
+        bs.setBillingserviceDate(MyDateFormat.getSysDate(issueDate));
+        bs.setTerminationDate(MyDateFormat.getSysDate("9999-12-31"));
+        return bs;
+    }
+
+    @Test
+    void shouldListAllRowsAndSelectChosen_whenEditingSingleOlderRow() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("action", "single1");
+        req.setParameter("service_code", "A001A");
+        req.setParameter("billingservice_no", "1");
+        BillingService older = row(1, "A001A", "2025-01-01");
+        when(billingServiceDao.find(1)).thenReturn(older);
+        when(billingServiceDao.findByServiceCode("A001A"))
+                .thenReturn(List.of(row(2, "A001A", "2026-01-01"), older));
+
+        AddEditServiceCodeViewModel vm = assembler.assemble(req, null);
+
+        assertThat(vm.getCodes()).containsExactly(
+                Map.entry("2026-01-01", "2"), Map.entry("2025-01-01", "1"));
+        assertThat(vm.getProp().getProperty("billingservice_date")).isEqualTo("2025-01-01");
+        assertThat(vm.getAction()).isEqualTo("editA001A");
+    }
+
+    @Test
+    void shouldRenderNoRow_whenChosenRowBelongsToAnotherCode() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("action", "single1");
+        req.setParameter("service_code", "A001A");
+        req.setParameter("billingservice_no", "1");
+        when(billingServiceDao.find(1)).thenReturn(row(1, "B002B", "2025-01-01"));
+
+        AddEditServiceCodeViewModel vm = assembler.assemble(req, null);
+
+        assertThat(vm.getCodes()).isEmpty();
+        assertThat(vm.getAction()).isEqualTo("search");
+        verify(billingServiceDao, never()).findByServiceCode(anyString());
+    }
+
+    @Test
+    void shouldReloadCssStyles_whenRenderingMutationResult() {
+        CssStyle s = new CssStyle();
+        s.setId(3);
+        s.setName("warning");
+        s.setStyle("color:red;");
+        when(cssStylesDao.findAll()).thenReturn(List.of(s));
+        MockHttpServletRequest req = new MockHttpServletRequest();
+
+        AddEditServiceCodeViewModel vm = assembler.assemble(req, null,
+                new ServiceCodePersister.AddEditServiceCodeResult(
+                        "error", "msg", "editA001A", "", new Properties(), Map.of()));
+
+        assertThat(vm.getCssStyles()).hasSize(1);
+        assertThat(vm.getCssStyles().get(0).id()).isEqualTo("3");
+    }
+
+    @Test
+    void shouldPostRowIdWheneverOneRowExists_forPageContract() throws Exception {
+        String page = Files.readString(JSP, StandardCharsets.UTF_8);
+
+        assertThat(page).contains("fn:length(addEditModel.codes) > 0");
+        assertThat(page).doesNotContain("fn:length(addEditModel.codes) > 1");
+    }
+
+    /**
+     * Round trip after a refused add: the refusal names the same-date row, the
+     * rendered page posts that row's id (one option, selected by its issue date),
+     * and the next Save updates exactly that row, not the code's newest row.
+     */
+    @Test
+    void shouldSaveSameDateRow_whenSavingAfterSameDateAddRefusal() {
+        BillingService sameDateRow = row(42, "A003A", "2026-01-01");
+        BillingService newest = row(43, "A003A", "2026-06-01");
+        when(billingServiceDao.findByServiceCodeAndDate(any(), any())).thenReturn(List.of(sameDateRow));
+        when(billingServiceDao.findByServiceCode("A003A")).thenReturn(List.of(newest, sameDateRow));
+        when(billingServiceDao.find(42)).thenReturn(sameDateRow);
+        ServiceCodePersister persister = new ServiceCodePersister(billingServiceDao, billingPercLimitDao);
+        MockHttpServletRequest addReq = new MockHttpServletRequest();
+        addReq.setParameter("submitFrm", "Add Service Code");
+
+        ServiceCodePersister.AddEditServiceCodeResult refusal = persister.saveOrAdd(
+                new ServiceCodePersister.AddEditServiceCodeRequest(
+                        "Add Service Code", "addA003A", "A003A", null, "Dup", "33.00", "",
+                        "2026-01-01", "9999-12-31", false, "3,color:red;", "", ""));
+        AddEditServiceCodeViewModel page = assembler.assemble(addReq, null, refusal);
+
+        assertThat(page.getAlert()).isEqualTo("error");
+        assertThat(page.getAction()).isEqualTo("editA003A");
+        assertThat(page.getCodes()).containsExactly(Map.entry("2026-01-01", "42"));
+        // The JSP marks the option whose key equals prop billingservice_date as selected.
+        assertThat(page.getProp().getProperty("billingservice_date")).isEqualTo("2026-01-01");
+        assertThat(page.getProp().getProperty("displaystyle")).isEqualTo("3");
+        String postedRowId = page.getCodes().get(page.getProp().getProperty("billingservice_date"));
+
+        ServiceCodePersister.AddEditServiceCodeResult save = persister.saveOrAdd(
+                new ServiceCodePersister.AddEditServiceCodeRequest(
+                        "Save", page.getAction(), "A003A", postedRowId, "Dup", "33.00", "",
+                        "2026-01-01", "9999-12-31", false, "3,color:red;", "", ""));
+
+        assertThat(save.alert()).isEqualTo("success");
+        assertThat(sameDateRow.getDescription()).isEqualTo("Dup");
+        assertThat(sameDateRow.getDisplayStyle()).isEqualTo(3);
+        assertThat(newest.getDescription()).isEqualTo("Row 43");
+        verify(billingServiceDao, times(1)).merge(any(BillingService.class));
+        verify(billingServiceDao).merge(same(sameDateRow));
+        verify(billingServiceDao, never()).persist(any(BillingService.class));
+    }
+
+    /**
+     * Every edit the persister refuses reaches the page as the "is not updated"
+     * error, and the next Save stays on the same code with the posted style kept.
+     */
+    @Test
+    void shouldShowNotUpdatedError_whenPersisterRefusesEdit() {
+        when(billingServiceDao.find(17)).thenReturn(row(17, "B002B", "2026-01-01"));
+        when(billingServiceDao.find(18)).thenReturn(null);
+        when(billingServiceDao.findByServiceCode("A001A"))
+                .thenReturn(List.of(row(2, "A001A", "2026-01-01"), row(1, "A001A", "2025-01-01")));
+        ServiceCodePersister persister = new ServiceCodePersister(billingServiceDao, billingPercLimitDao);
+        MockHttpServletRequest saveReq = new MockHttpServletRequest();
+        saveReq.setParameter("submitFrm", "Save");
+
+        for (String postedRowId : new String[] {"17", "18", null}) {
+            AddEditServiceCodeViewModel page = assembler.assemble(saveReq, null, persister.saveOrAdd(
+                    new ServiceCodePersister.AddEditServiceCodeRequest(
+                            "Save", "editA001A", "A001A", postedRowId, "New description", "12.34", "",
+                            "2026-05-01", "9999-12-31", false, "3,color:red;", "", "")));
+
+            assertThat(page.getAlert()).as("row id %s", postedRowId).isEqualTo("error");
+            assertThat(page.getMessage()).as("row id %s", postedRowId)
+                    .isEqualTo("A001A is not updated. Action failed! Try edit it again.");
+            assertThat(page.getAction()).as("row id %s", postedRowId).isEqualTo("editA001A");
+            assertThat(page.getProp().getProperty("displaystyle")).as("row id %s", postedRowId).isEqualTo("3");
+        }
+        verify(billingServiceDao, never()).merge(any(BillingService.class));
     }
 }
