@@ -607,7 +607,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/provider/infirmarydemographiclist.jsp
 2	0	src/main/webapp/WEB-INF/jsp/provider/infirmaryviewprogramlist.jsp
 33	0	src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp
-2	0	src/main/webapp/WEB-INF/jsp/provider/providerColourPicker.jsp
+1	0	src/main/webapp/WEB-INF/jsp/provider/providerColourPicker.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providerPrinter.jsp
 0	1	src/main/webapp/WEB-INF/jsp/provider/provideraddstatus.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providerchangepassword.jsp
@@ -665,14 +665,14 @@
 5	0	src/main/webapp/WEB-INF/jsp/rx/ChooseAllergy2.jsp
 15	1	src/main/webapp/WEB-INF/jsp/rx/ChooseDrug.jsp
 3	0	src/main/webapp/WEB-INF/jsp/rx/CopyFavorites2.jsp
-17	0	src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp
+16	0	src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp
 1	0	src/main/webapp/WEB-INF/jsp/rx/DrugPrice.jsp
 57	0	src/main/webapp/WEB-INF/jsp/rx/EditFavorites2.jsp
 19	0	src/main/webapp/WEB-INF/jsp/rx/FavoriteGroups.jsp
 9	0	src/main/webapp/WEB-INF/jsp/rx/InteractionDisplay.jsp
 43	0	src/main/webapp/WEB-INF/jsp/rx/ListDrugs.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/ManagePharmacy2.jsp
-29	1	src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp
+28	1	src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp
 2	0	src/main/webapp/WEB-INF/jsp/rx/Print.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/PrintDrugProfile2.jsp
 13	1	src/main/webapp/WEB-INF/jsp/rx/RenalDosing.jsp
