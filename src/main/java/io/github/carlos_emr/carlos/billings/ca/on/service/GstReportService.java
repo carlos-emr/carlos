@@ -31,8 +31,15 @@
 
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
-import java.util.Properties;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.Properties;
+import java.util.Set;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
@@ -55,27 +62,50 @@ public class GstReportService {
     private final BillingONExtDao dao;
     private final DemographicManager demographicManager;
     private final BillingServiceDao billingServiceDao;
+    private final BillingONCHeader1Dao billingONCHeader1Dao;
 
     public GstReportService(BillingONExtDao dao,
                      DemographicManager demographicManager,
-                     BillingServiceDao billingServiceDao) {
+                     BillingServiceDao billingServiceDao,
+                     BillingONCHeader1Dao billingONCHeader1Dao) {
         this.dao = dao;
         this.demographicManager = demographicManager;
         this.billingServiceDao = billingServiceDao;
+        this.billingONCHeader1Dao = billingONCHeader1Dao;
     }
 
+    /**
+     * Lists the GST charged on third-party bills of one provider. The end date is inclusive; each
+     * bill is listed once even when it carries several {@code provider_no} ext rows; deleted bills
+     * and bills whose pay program is not third party are left out.
+     */
     public ArrayList<Properties> getGST(LoggedInInfo loggedInInfo, String providerNo, String startDate, String endDate) {
         Properties props;
-        ArrayList<String> billno = new ArrayList<String>();
         ArrayList<Properties> list = new ArrayList<Properties>();
-        // First find all the billing_no referring to the selected provider_no.
+        // First find all the billing_no referring to the selected provider_no, once each.
+        Set<Integer> billno = new LinkedHashSet<Integer>();
         for (BillingONExt e : dao.find("provider_no", providerNo)) {
-            billno.add("" + e.getBillingNo());
+            billno.add(e.getBillingNo());
+        }
+
+        // The ext lookup treats its end as exclusive, so ask up to the day after the last reported day.
+        Date start = ConversionUtils.fromDateString(startDate);
+        Date endExclusive = ConversionUtils.fromDateString(endDate);
+        if (endExclusive != null) {
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(endExclusive);
+            cal.add(Calendar.DAY_OF_MONTH, 1);
+            endExclusive = cal.getTime();
         }
 
         // For every bill the providers is involved with, search the gst value, date, demo no within the chosen dates
-        for (int i = 0; i < billno.size(); i++) {
-            for (BillingONExt e : dao.find(ConversionUtils.fromIntString(billno.get(i)), "gst", ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate))) {
+        for (Integer billingNo : billno) {
+            BillingONCHeader1 header = billingONCHeader1Dao.find(billingNo);
+            if (header == null || header.isDeleted() || header.getPayProgram() == null
+                    || !header.getPayProgram().matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
+                continue;
+            }
+            for (BillingONExt e : dao.find(billingNo, "gst", start, endExclusive)) {
                 props = new Properties();
                 props.setProperty("gst", e.getValue());
                 props.setProperty("date", ConversionUtils.toDateString(e.getDateTime()));
@@ -86,7 +116,7 @@ public class GstReportService {
                     props.setProperty("name", demo.getFirstName() + " " + demo.getLastName());
                 }
 
-                for (BillingONExt ee : dao.find(ConversionUtils.fromIntString(billno.get(i)), "total", ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate))) {
+                for (BillingONExt ee : dao.find(billingNo, "total", start, endExclusive)) {
                     props.setProperty("total", ee.getValue());
                 }
                 list.add(props);

@@ -95,6 +95,10 @@ public interface BillingONExtDao extends AbstractDao<BillingONExt> {
 
     public BillingONExt getUseBillTo(BillingONCHeader1 bCh1);
 
+    /**
+     * Finds the ext rows of one bill and key dated in a window: {@code start} inclusive,
+     * {@code end} exclusive. Pass the day after the last reported day.
+     */
     public List<BillingONExt> find(Integer billingNo, String key, Date start, Date end);
 
     public List<BillingONExt> findByBillingNoAndPaymentNo(int billingNo, int paymentId);

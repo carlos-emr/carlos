@@ -420,6 +420,34 @@ public class BillingONExtDaoIntegrationTest extends CarlosTestBase {
         assertThat(result).isEmpty();
     }
 
+    @Test
+    @Tag("read")
+    @DisplayName("should return row created on last day when end is exclusive next day")
+    void shouldReturnRowCreatedOnLastDay_whenEndIsExclusiveNextDay() throws Exception {
+        persistGst("1.30", io.github.carlos_emr.carlos.util.ConversionUtils.fromTimestampString("2026-02-28 14:30:00"));
+        persistGst("2.60", io.github.carlos_emr.carlos.util.ConversionUtils.fromTimestampString("2026-03-01 00:00:00"));
+        hibernateTemplate.flush();
+
+        Date start = io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-02-01");
+        List<BillingONExt> inclusive = dao.find(parentHeader.getId(), "gst", start,
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-03-01"));
+        assertThat(inclusive).extracting(BillingONExt::getValue).containsExactly("1.30");
+
+        assertThat(dao.find(parentHeader.getId(), "gst", start,
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-02-28"))).isEmpty();
+    }
+
+    private void persistGst(String value, Date when) {
+        BillingONExt e = new BillingONExt();
+        e.setBillingNo(parentHeader.getId());
+        e.setDemographicNo(1);
+        e.setKeyVal("gst");
+        e.setValue(value);
+        e.setDateTime(when);
+        e.setStatus('1');
+        dao.persist(e);
+    }
+
     // --- getClaimExtItem 8-branch named-param whitelist tests (S6 + R6 M-2) ---
 
     @Test

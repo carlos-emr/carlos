@@ -292,7 +292,7 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
     @Override
     public List<BillingONExt> find(Integer billingNo, String key, Date start, Date end) {
         Query q = createQuery("b",
-                "b.billingNo = ?1 AND b.keyVal = ?2 AND b.dateTime >= ?3 AND b.dateTime <= ?4");
+                "b.billingNo = ?1 AND b.keyVal = ?2 AND b.dateTime >= ?3 AND b.dateTime < ?4");
         q.setParameter(1, billingNo);
         q.setParameter(2, key);
         q.setParameter(3, start);
