@@ -335,7 +335,7 @@ public class BillingOnDiskService {
                     prep.getHtmlfilename(diskId, dataProvider.getProviderNo()));
             objFile.createBillingFileStr(loggedInInfo, "" + headerId, BILLING_STATUS_NEW, false,
                     mohOffice, false, "on".equals(useProviderMOH));
-            requireValidClaimFile(objFile, dataProvider.getProviderNo(), request);
+            requireValidNewDiskClaimFile(objFile, dataProvider.getProviderNo(), request, diskId);
             writeNewDiskFilesAndFinalize(objFile, diskId);
         }
     }
@@ -440,7 +440,7 @@ public class BillingOnDiskService {
                     currentUser, "" + (i + 1));
             objFile.createBillingFileStr(loggedInInfo, "" + headerId, BILLING_STATUS_NEW, false,
                     mohOffice, false, "on".equals(useProviderMOH));
-            requireValidClaimFile(objFile, dataProvider.getProviderNo(), request);
+            requireValidNewDiskClaimFile(objFile, dataProvider.getProviderNo(), request, diskId);
             // Membership in the group disk is decided by claim items, not by the
             // dollar total: $0 tracking codes and items that net to $0 are still
             // claims OHIP must receive, and skipping them left those claims
@@ -467,7 +467,7 @@ public class BillingOnDiskService {
                 prep.getHtmlfilename(diskId, dataProvider.getProviderNo()));
         objFile.createBillingFileStr(loggedInInfo, "" + headerId, BILLING_STATUS_NEW, false,
                 mohOffice, false, "on".equals(useProviderMOH));
-        requireValidClaimFile(objFile, dataProvider.getProviderNo(), request);
+        requireValidNewDiskClaimFile(objFile, dataProvider.getProviderNo(), request, diskId);
         writeNewDiskFilesAndFinalize(objFile, diskId);
     }
 
@@ -525,6 +525,31 @@ public class BillingOnDiskService {
         if (!claimLevel.isEmpty()) {
             addGenerationWarning(request, "Provider " + providerNo + ": " + claimLevel
                     + " The file was written; the ministry is likely to reject these claims.");
+        }
+    }
+
+    /**
+     * {@link #requireValidClaimFile} for a disk this run has just allocated. The disk
+     * row, its filename rows and its headers exist before validation, so a rejected
+     * claim file would otherwise leave an empty disk that holds a batch number the
+     * ministry never receives. The unpublished disk is retired before the validation
+     * error propagates; a failed retirement is attached to it, never allowed to
+     * replace it. Regeneration must keep {@link #requireValidClaimFile}: a regenerated
+     * disk is already published.
+     */
+    private void requireValidNewDiskClaimFile(OhipClaimFileService writer, String providerNo,
+                                              HttpServletRequest request, int diskId) {
+        try {
+            requireValidClaimFile(writer, providerNo, request);
+        } catch (ClaimFileValidationException invalid) {
+            try {
+                transactionService.retireUnpublishedDisk(diskId);
+            } catch (RuntimeException retirement) {
+                invalid.addSuppressed(retirement);
+                MiscUtils.getLogger().warn("Could not retire unpublished disk {} after claim file validation failed ({})",
+                        diskId, retirement.getClass().getSimpleName());
+            }
+            throw invalid;
         }
     }
 

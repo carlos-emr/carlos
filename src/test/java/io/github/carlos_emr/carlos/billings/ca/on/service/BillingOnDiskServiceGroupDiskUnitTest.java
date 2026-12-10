@@ -735,6 +735,35 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRetireNewGroupDisk_whenMemberClaimFileCannotBeBuilt() {
+        OhipClaimFileService broken = memberWriter("broken", BigDecimal.TEN, 2);
+        when(broken.getErrorFatalMsg()).thenReturn("Item: non-ASCII character! - 5<br>");
+        givenGroupMembers(provider("101"));
+        when(claimFileFactory.getObject()).thenReturn(broken, mock(OhipClaimFileService.class));
+
+        assertThatThrownBy(() -> service.generateNewDisk(allProvidersRequest()))
+                .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationException.class);
+
+        verify(transactionService).retireUnpublishedDisk(DISK_ID);
+    }
+
+    @Test
+    void shouldRetireNewGroupDisk_whenSecondMemberFailsValidation() {
+        OhipClaimFileService valid = memberWriter("valid", BigDecimal.TEN, 2);
+        OhipClaimFileService broken = memberWriter("broken", BigDecimal.TEN, 2);
+        when(broken.getErrorFatalMsg()).thenReturn("Item: non-ASCII character! - 5<br>");
+        OhipClaimFileService output = mock(OhipClaimFileService.class);
+        givenGroupMembers(provider("101"), provider("102"));
+        when(claimFileFactory.getObject()).thenReturn(valid, broken, output);
+
+        assertThatThrownBy(() -> service.generateNewDisk(allProvidersRequest()))
+                .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationException.class);
+
+        verify(transactionService, org.mockito.Mockito.times(1)).retireUnpublishedDisk(DISK_ID);
+        verify(output, never()).writeNewFile(anyString(), any(BillingOutputFiles.NewFiles.class));
+    }
+
+    @Test
     void shouldRejectInvalidOrReversedDates_insteadOfBillingEverything() {
         // Lenient parsing turned 2026-02-31 into 3 March and an unparseable end
         // date into no upper bound (every outstanding claim billed).
