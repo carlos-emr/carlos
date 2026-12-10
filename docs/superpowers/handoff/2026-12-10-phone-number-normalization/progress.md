@@ -228,3 +228,14 @@ Task B7: DONE_WITH_CONCERNS (b33ed2a5c), pushed. OSCAR 19 source: oscargalaxy.or
 Task B7: CARRY TO B23: pharmacy phone limits in the CDS import DTOs are still 20; CdsDemographicNativeDto now tied to PHONE_MAX_LENGTH (crosswalk review hash updated).
 Task B7: CARRY TO B28: after an OSCAR 19 import replaces contact rows, V72's archive rows could point at the wrong rows — B28 must order/key the archive against the import.
 Task B7: reviewer dispatched (opus)
+Task B7: review Needs fixes (opus). Ruling: FormIntakeInfo L262 → varchar(40) — B0 carry wins over brief's "no other entity change"; the entity must match the widened record column, and RehabStudyEntitySchemaContractUnitTest must see V71's CALL carlos_widen_phone_71 — cost if wrong: none (production DDL is not generated). Ruling: CDS pharmacy 20-char limits (CdsDemographicRelationsDto.Pharmacy, PHARMACY_COLUMNS, CdsDemographicRelationsService.phone) reclassified Minor→in-round — spec Schema says "the length constants (PHONE_MAX_LENGTH and the CDS ones) follow" — cost if wrong: a little B23 work done early. Persister bound unit test folded in (same files, cheap).
+Task B7: minor (deferred): no pre-flight LIKE-copy probe as in V1.0.59.63; partial widening recoverable because idempotent.
+Task B7: minor (deferred): '?'-default path and CHECK/FK/non-character refusals untested in PhoneSchemaMariaDbIntegrationTest.
+Task B7: minor (deferred): phone_number_original catalogue ruling note wording is odd.
+Task B7: ruling accepted from review: no overrides_schema.py ruling needed (precedent labMeasurementFilingQueue; --check passes).
+Task B7: fix round 1 dispatched (resume abf4055b13743e345), FIX_BASE b33ed2a5c
+Task B7: fix round 1 committed f28c15c5c (pushed); scoped re-review dispatched (sonnet)
+Task B7: fix round 1/5 (3 addressed, 0 open — FormIntakeInfo varchar(40) via generator LATER_WIDENINGS + guard sees carlos_widen_phone_71; CDS pharmacy limits → PharmacyInfo.PHONE_MAX_LENGTH 32; persister bound pinned; commits b33ed2a..f28c15c)
+Task B7: CARRY TO B23: CdsContactNormalizationService:109 `> 30` cap is safe only while phoneNumber is read with the 25-char cap; when B23 lifts it, derive limits per target column (workPhone/fax 32; residencePhone/cellPhone 40 minus the " ext "+ext suffix).
+- Task B7: complete (commits 8030bbc..f28c15c, review clean)
+Task B8: dispatching (opus)
