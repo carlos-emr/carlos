@@ -19,7 +19,6 @@ import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentExtraReviewerDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -83,7 +82,7 @@ class EditDocumentJspIntegrationTest {
                 .thenReturn(new DocumentReviewService.Baseline("", "FAKE-metadata-rev-43"));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .grantRole("doctor", "x")
                 .bean(DocumentReviewService.class, REVIEWS)
                 .bean(DocumentDao.class, documents)
                 .bean(OutboundEmailArchiveDao.class, mock(OutboundEmailArchiveDao.class))
@@ -122,7 +121,7 @@ class EditDocumentJspIntegrationTest {
         assertThat(page.document().select("font")).isEmpty();
         // reviewed() sets review intent only for a submit that validates, and clears it otherwise.
         assertThat(page.body())
-                .contains("if (submitUpload(thisForm) && thisForm.reportValidity()) {")
+                .contains("if (submitUpload(thisForm, {reviewing: true}) && thisForm.reportValidity()) {")
                 .contains("thisForm.reviewDoc.value = false;");
         verify(REVIEWS).baseline(any(), eq(READABLE));
     }

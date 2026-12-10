@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/web/ProviderServiceReportUIBean.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.85,
+    "sourceBlob": "f8b971fa0bd0805a0affa774b459697581e65190",
+    "instructions": 95.31,
+    "branches": 87.5
+  },
+  "evidenceSha256": "e66339d52ddfe4e4126bc13e328ab7dead83c383118ca1693b6a3c7644d232b5"
+}

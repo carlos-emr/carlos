@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.fax.provider.FaxProviderClient;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClientFactory;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
 import io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClient;
+import io.github.carlos_emr.carlos.fax.provider.MiddlewareFaxProviderClient;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -138,6 +139,9 @@ public class ConfigureFax2Action extends ActionSupport {
      *
      * <p>Provider selection is parsed per account and defaults to middleware when
      * invalid or unspecified, preserving backward compatibility.</p>
+     *
+     * <p>Only the posted accounts are written. A stored account the form did not post is never
+     * removed, and a request that posts no account at all is refused.</p>
      */
     public String configure() {
         ObjectNode jsonObject;
@@ -157,7 +161,7 @@ public class ConfigureFax2Action extends ActionSupport {
             List<FaxConfig> faxConfigList = new ArrayList<FaxConfig>();
             List<Integer> failedBackoffResets = new ArrayList<>();
 
-            String faxUrl = request.getParameter("faxUrl");
+            String faxUrl = StringUtils.stripToNull(request.getParameter("faxUrl"));
             String siteUser = request.getParameter("siteUser");
             String sitePasswd = request.getParameter("sitePasswd");
 
@@ -173,14 +177,14 @@ public class ConfigureFax2Action extends ActionSupport {
             String[] providerTypes = request.getParameterValues("providerType");
 
             Integer id;
-            int savedidx;
             FaxConfig faxConfig;
-            FaxConfig savedFaxConfig;
 
             if (faxConfigIds == null) {
-                for (FaxConfig sfaxConfig : savedFaxConfigList) {
-                    faxConfigDao.remove(sfaxConfig.getId());
-                }
+                // The page always posts the account it shows. A request without one used to
+                // delete every stored account; it is an incomplete submission, not an instruction.
+                throw new ConfigurationValidationException(
+                        "Form submission is incomplete — the fax account is missing. "
+                        + "Please reload the page and try again.");
             } else {
                 // Validate all required arrays have consistent lengths
                 int expectedLength = faxConfigIds.length;
@@ -196,6 +200,8 @@ public class ConfigureFax2Action extends ActionSupport {
                             + "Please reload the page and try again.");
                 }
 
+                record AccountEdit(int index, FaxConfig stored, FaxConfig.ProviderType type, String url, String number) {}
+                List<AccountEdit> edits = new ArrayList<>();
                 for (int idx = 0; idx < faxConfigIds.length; ++idx) {
                     if (StringUtils.trimToNull(faxConfigIds[idx]) == null) {
                         continue;
@@ -213,65 +219,59 @@ public class ConfigureFax2Action extends ActionSupport {
                             ? SRFaxProviderClient.DEFAULT_SRFAX_API_URL
                             : faxUrl;
 
-                    faxConfig = new FaxConfig();
-                    faxConfig.setId(id);
-
-                    savedidx = savedFaxConfigList.indexOf(faxConfig);
-                    if (savedidx > -1) {
-                        savedFaxConfig = savedFaxConfigList.get(savedidx);
-                        savedFaxConfig.setUrl(resolvedFaxUrl);
-                        savedFaxConfig.setSiteUser(siteUser);
-
-                        if (sitePasswd != null && !isPasswordUnchanged(sitePasswd)) {
-                            savedFaxConfig.setPasswd(sitePasswd.trim());
-                        }
-
-                        savedFaxConfig.setFaxUser(faxUsers[idx].trim());
-
-                        if (faxPasswds != null && idx < faxPasswds.length && faxPasswds[idx] != null && !isPasswordUnchanged(faxPasswds[idx])) {
-                            savedFaxConfig.setFaxPasswd(faxPasswds[idx].trim());
-                        }
-                        // Clear per-row fax password after use (covers both updated and sentinel cases)
-                        if (faxPasswds != null && idx < faxPasswds.length) {
-                            faxPasswds[idx] = null;
-                        }
-
-                        savedFaxConfig.setFaxNumber(normalizeFaxNumber(faxNumbers[idx]));
-                        savedFaxConfig.setSenderEmail(senderEmails[idx]);
-                        savedFaxConfig.setQueue(Integer.parseInt(inboxQueues[idx]));
-                        savedFaxConfig.setAccountName(accountNames[idx]);
-                        savedFaxConfig.setActive(Boolean.parseBoolean(activeState[idx]));
-                        savedFaxConfig.setDownload(Boolean.parseBoolean(downloadState[idx]));
-                        savedFaxConfig.setProviderType(providerType);
-                        faxConfigList.add(savedFaxConfig);
-                    } else {
-                        faxConfig.setId(null);
-                        faxConfig.setSiteUser(siteUser);
-
-                        if (sitePasswd != null && !isPasswordUnchanged(sitePasswd)) {
-                            faxConfig.setPasswd(sitePasswd.trim());
-                        }
-
-                        faxConfig.setUrl(resolvedFaxUrl);
-                        faxConfig.setFaxUser(faxUsers[idx].trim());
-
-                        if (faxPasswds != null && idx < faxPasswds.length && faxPasswds[idx] != null && !isPasswordUnchanged(faxPasswds[idx])) {
+                    FaxConfig stored = null;
+                    if (id > 0) {
+                        int storedId = id;
+                        stored = savedFaxConfigList.stream().filter(row -> java.util.Objects.equals(row.getId(), storedId))
+                                .findFirst().orElse(null);
+                        if (stored == null) throw new ConfigurationValidationException("The fax account changed. Reload the page.");
+                    }
+                    String supplied = faxPasswds != null && idx < faxPasswds.length ? faxPasswds[idx] : null;
+                    boolean middleware = providerType == FaxConfig.ProviderType.MIDDLEWARE;
+                    boolean bindingChanged = stored == null || stored.getProviderType() != providerType
+                            || !StringUtils.equals(StringUtils.trim(stored.getFaxUser()), faxUsers[idx].trim())
+                            || (middleware && (!StringUtils.equals(StringUtils.trim(stored.getUrl()), resolvedFaxUrl)
+                                    || !StringUtils.equals(StringUtils.trim(stored.getSiteUser()), StringUtils.trim(siteUser))));
+                    if (bindingChanged && (StringUtils.isBlank(supplied) || isPasswordUnchanged(supplied)
+                            || (middleware && (StringUtils.isBlank(sitePasswd) || isPasswordUnchanged(sitePasswd))))) {
+                        throw new ConfigurationValidationException(
+                                "Re-enter the passwords for the selected fax account and relay before saving.");
+                    }
+                    edits.add(new AccountEdit(idx, stored, providerType, resolvedFaxUrl, normalizeFaxNumber(faxNumbers[idx])));
+                }
+                if (edits.isEmpty()) {
+                    // Only blank ids were posted: nothing would be saved, so do not report a save.
+                    throw new ConfigurationValidationException(
+                            "Form submission is incomplete — the fax account is missing. "
+                            + "Please reload the page and try again.");
+                }
+                // Validate the full form before mutating any managed account or resetting its retry state.
+                for (AccountEdit edit : edits) {
+                    int idx = edit.index();
+                    faxConfig = edit.stored() == null ? new FaxConfig() : edit.stored();
+                    faxConfig.setUrl(edit.url());
+                    faxConfig.setSiteUser(siteUser);
+                    if (edit.type() == FaxConfig.ProviderType.SRFAX
+                            && edit.stored() != null && edit.stored().getProviderType() == FaxConfig.ProviderType.MIDDLEWARE) {
+                        faxConfig.setPasswd(null);
+                    } else if (StringUtils.isNotBlank(sitePasswd) && !isPasswordUnchanged(sitePasswd)) {
+                        faxConfig.setPasswd(sitePasswd.trim());
+                    }
+                    faxConfig.setFaxUser(faxUsers[idx].trim());
+                    if (faxPasswds != null && idx < faxPasswds.length) {
+                        if (StringUtils.isNotBlank(faxPasswds[idx]) && !isPasswordUnchanged(faxPasswds[idx])) {
                             faxConfig.setFaxPasswd(faxPasswds[idx].trim());
                         }
-                        // Clear per-row fax password after use (covers both updated and sentinel cases)
-                        if (faxPasswds != null && idx < faxPasswds.length) {
-                            faxPasswds[idx] = null;
-                        }
-
-                        faxConfig.setFaxNumber(normalizeFaxNumber(faxNumbers[idx]));
-                        faxConfig.setSenderEmail(senderEmails[idx]);
-                        faxConfig.setQueue(Integer.parseInt(inboxQueues[idx]));
-                        faxConfig.setAccountName(accountNames[idx]);
-                        faxConfig.setActive(Boolean.parseBoolean(activeState[idx]));
-                        faxConfig.setDownload(Boolean.parseBoolean(downloadState[idx]));
-                        faxConfig.setProviderType(providerType);
-                        faxConfigList.add(faxConfig);
+                        faxPasswds[idx] = null;
                     }
+                    faxConfig.setFaxNumber(edit.number());
+                    faxConfig.setSenderEmail(senderEmails[idx]);
+                    faxConfig.setQueue(Integer.parseInt(inboxQueues[idx]));
+                    faxConfig.setAccountName(accountNames[idx]);
+                    faxConfig.setActive(Boolean.parseBoolean(activeState[idx]));
+                    faxConfig.setDownload(Boolean.parseBoolean(downloadState[idx]));
+                    faxConfig.setProviderType(edit.type());
+                    faxConfigList.add(faxConfig);
                 }
 
                 for (FaxConfig faxConfig1 : faxConfigList) {
@@ -286,11 +286,11 @@ public class ConfigureFax2Action extends ActionSupport {
                     }
                 }
 
-                for (FaxConfig faxConfig2 : savedFaxConfigList) {
-                    if (!faxConfigList.contains(faxConfig2)) {
-                        faxConfigDao.remove(faxConfig2.getId());
-                    }
-                }
+                // Stored accounts the form did not post are left alone. Configure Fax shows and
+                // posts one account (the first); deleting the rest on every save removed any
+                // account added directly in the database, such as a second fax line or a legacy
+                // relay, and with it that line's polling (issue #6934, BUG-D14-01). The page
+                // offers no way to delete an account, so no save is a request to delete one.
             }
 
             /*
@@ -323,7 +323,10 @@ public class ConfigureFax2Action extends ActionSupport {
 
             // Auto-start scheduler if any active config exists and scheduler isn't running
             try {
-                boolean hasActive = faxConfigList.stream().anyMatch(FaxConfig::isActive);
+                // Accounts the form did not post are kept, so they count too: an active line
+                // must not stay unpolled because the account on the page was saved inactive.
+                boolean hasActive = java.util.stream.Stream.concat(faxConfigList.stream(), savedFaxConfigList.stream())
+                        .anyMatch(FaxConfig::isActive);
                 if (hasActive) {
                     faxManager.startFaxSchedulerIfNotRunning(loggedInInfo);
                 }
@@ -392,6 +395,13 @@ public class ConfigureFax2Action extends ActionSupport {
             probe.setProviderType(resolveProviderType(providerTypes, 0, configId));
             probe.setFaxUser(faxUser);
 
+            if (probe.getProviderType() == FaxConfig.ProviderType.MIDDLEWARE) {
+                String faxUrl = request.getParameter("faxUrl");
+                if (StringUtils.isNotBlank(faxUrl)) {
+                    validateMiddlewareRelayUrl(faxUrl);
+                }
+            }
+
             // The classic mistake is the login email in the account-number field: say so
             // immediately instead of forwarding it to SRFax for a bare HTTP 403.
             if (probe.getProviderType() == FaxConfig.ProviderType.SRFAX && !isSrfaxAccountNumber(faxUser)) {
@@ -409,7 +419,9 @@ public class ConfigureFax2Action extends ActionSupport {
                 FaxConfig stored = configId != null
                         ? SpringUtils.getBean(FaxConfigDao.class).find(configId.intValue())
                         : null;
-                if (stored == null || StringUtils.isBlank(stored.getFaxPasswd())) {
+                if (stored == null || stored.getProviderType() != probe.getProviderType()
+                        || !StringUtils.equals(StringUtils.trim(stored.getFaxUser()), faxUser)
+                        || StringUtils.isBlank(stored.getFaxPasswd())) {
                     sendJsonError(text("admin.configureFax.test.missingCredential",
                             "Enter the SRFax password to test the connection."));
                     return NONE;
@@ -653,6 +665,7 @@ public class ConfigureFax2Action extends ActionSupport {
             if (StringUtils.isBlank(faxUrl)) {
                 throw new ConfigurationValidationException("Middleware relay URL is required for Middleware mode.");
             }
+            validateMiddlewareRelayUrl(faxUrl);
             if (StringUtils.isBlank(siteUser)) {
                 throw new ConfigurationValidationException("Middleware server username is required for Middleware mode.");
             }
@@ -697,6 +710,14 @@ public class ConfigureFax2Action extends ActionSupport {
             if (isNewConfigRow && missingPassword) {
                 throw new ConfigurationValidationException("SRFax password is required for a new SRFax account.");
             }
+        }
+    }
+
+    private static void validateMiddlewareRelayUrl(String faxUrl) {
+        try {
+            MiddlewareFaxProviderClient.resolveRelay(faxUrl);
+        } catch (FaxProviderException invalid) {
+            throw new ConfigurationValidationException("Choose an approved HTTPS middleware relay before saving.");
         }
     }
 

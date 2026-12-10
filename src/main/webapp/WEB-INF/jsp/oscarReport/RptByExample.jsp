@@ -53,9 +53,16 @@
                                   shown on open and after a submission that did not run
     - queryAccessDenied         — the database refused a table or column the reporting
                                   account is not granted (restricted, hidden or unclassified)
+    - queryAccountScopeRefused  — the signed-in account may not use Query by Example (site- or
+                                  team-scoped, or no _demographic read); the query did not run
+    - queryPatientRestrictedShape — the account is locked out of some patients, and the query is
+                                  not a plain query of the demographic table showing demographic_no
+    - resultPatientRestricted   — the account has patient lockouts; shown on every result, so the
+                                  notice says nothing about whether a locked patient matched
+    - resultRowsWithheld        — rows left out because they concern patients the account may not open
 
     Security:
-    - Requires _report or _admin read privilege
+    - Requires _admin or _admin.reporting read privilege
     - CSRF token auto-injected by CsrfGuardScriptInjectionFilter
 
     @since 2001-2002
@@ -74,9 +81,9 @@
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     boolean authed = true;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin" rights="r" reverse="<%=true%>">
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.reporting,_admin" rights="r" reverse="<%=true%>">
     <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin");%>
+    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.reporting&type=_admin");%>
 </security:oscarSec>
 <%
     if (!authed) {
@@ -191,6 +198,16 @@
                             <fmt:message key="oscarReport.RptByExample.MsgAccessDenied"/>
                         </div>
                     </c:if>
+                    <c:if test="${queryAccountScopeRefused}">
+                        <div class="alert alert-danger" role="alert" id="queryAccountScopeRefused">
+                            <fmt:message key="oscarReport.RptByExample.MsgAccountScopeRefused"/>
+                        </div>
+                    </c:if>
+                    <c:if test="${queryPatientRestrictedShape}">
+                        <div class="alert alert-danger" role="alert" id="queryPatientRestrictedShape">
+                            <fmt:message key="oscarReport.RptByExample.MsgPatientRestrictedShape"/>
+                        </div>
+                    </c:if>
                     <c:if test="${queryTimeout}">
                         <div class="alert alert-danger" role="alert">
                             <fmt:message key="oscarReport.RptByExample.MsgTimeout">
@@ -281,6 +298,23 @@
                                     </fmt:message>
                                 </div>
                             </c:if>
+                            <%-- A user with patient lockouts always sees the same notice, whether or
+                                 not a row was left out: a count would tell them whether a locked
+                                 patient matched the query. --%>
+                            <c:choose>
+                                <c:when test="${resultPatientRestricted}">
+                                    <div class="alert alert-info" role="status" id="resultPatientRestricted">
+                                        <fmt:message key="oscarReport.RptByExample.MsgPatientRestricted"/>
+                                    </div>
+                                </c:when>
+                                <c:when test="${resultRowsWithheld > 0}">
+                                    <div class="alert alert-warning" role="status" id="resultRowsWithheld">
+                                        <fmt:message key="oscarReport.RptByExample.MsgRowsWithheld">
+                                            <fmt:param value="${resultRowsWithheld}"/>
+                                        </fmt:message>
+                                    </div>
+                                </c:when>
+                            </c:choose>
                             ${results}
                         </div>
                     </c:if>

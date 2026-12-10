@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 // import java.util.HashMap;
 
+import java.util.Arrays;
 import java.util.HashMap;
 
 import ca.uhn.hl7v2.HL7Exception;
@@ -256,31 +257,14 @@ public class IHAPOIHandler extends MEDITECHHandler implements MessageHandler {
         String discipline = "";
 
         if (!sendingApplication.isEmpty()) {
-            switch (SENDING_APPLICATION.valueOf(sendingApplication)) {
-                case BBK:
-                    discipline = SENDING_APPLICATION.BBK.getKey();
-                    break;
-                case IHARAD:
-                    discipline = SENDING_APPLICATION.IHARAD.getKey();
-                    break;
-                case RAD:
-                    discipline = SENDING_APPLICATION.RAD.getKey();
-                    break;
-                case LAB:
-                    discipline = SENDING_APPLICATION.LAB.getKey();
-                    break;
-                case MB:
-                    discipline = SENDING_APPLICATION.MB.getKey();
-                    break;
-                case OE:
-                    discipline = SENDING_APPLICATION.OE.getKey();
-                    break;
-                case PTH:
-                    discipline = SENDING_APPLICATION.PTH.getKey();
-                    break;
-                default:
-                    discipline = "LAB";
-            }
+            // A code this list does not name (HL7 table 0074 has many more, such as CH, HM or MIC)
+            // files as LAB, the old switch's own default. SENDING_APPLICATION.valueOf threw for it
+            // instead, and the upload discarded the whole file.
+            discipline = Arrays.stream(SENDING_APPLICATION.values())
+                    .filter(application -> application.name().equals(sendingApplication))
+                    .findFirst()
+                    .map(SENDING_APPLICATION::getKey)
+                    .orElse("LAB");
         }
         return discipline + ":" + observation;
     }

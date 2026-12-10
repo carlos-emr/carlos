@@ -663,13 +663,31 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         MockHttpSession session = (MockHttpSession) req.getSession(true);
         session.setAttribute("user", "999998");
+        session.setAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "direct-grant-handle");
         String nonce = OAuthAuthorizationSessionState.stageNonce(session, "rt-1");
+
+        // The account must still be active, or approval stops at account_inactive before the
+        // ONE ID proof check this test is about.
+        ProviderDao accountProviderDao = mock(ProviderDao.class);
+        Provider activeProvider = new Provider();
+        activeProvider.setProviderNo("999998");
+        activeProvider.setStatus("1");
+        when(accountProviderDao.getProvider("999998")).thenReturn(activeProvider);
+        SecurityDao accountSecurityDao = mock(SecurityDao.class);
+        Security activeSecurity = new Security();
+        activeSecurity.setId(42);
+        activeSecurity.setProviderNo("999998");
+        activeSecurity.setBExpireset(0);
+        activeSecurity.setForcePasswordReset(Boolean.FALSE);
+        when(accountSecurityDao.find(Integer.valueOf(42))).thenReturn(activeSecurity);
 
         AuthorizeResource resource = new AuthorizeResource();
         ReflectionTestUtils.setField(resource, "request", req);
         ReflectionTestUtils.setField(resource, "response", new MockHttpServletResponse());
         ReflectionTestUtils.setField(resource, "provider", provider);
+        ReflectionTestUtils.setField(resource, "providerDao", accountProviderDao);
+        ReflectionTestUtils.setField(resource, "securityDao", accountSecurityDao);
 
         Response blocked = resource.approve("rt-1", nonce, "allow");
         assertThat(blocked.getStatus()).isEqualTo(403);
@@ -683,21 +701,24 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         String serverXml = Files.readString(Path.of(".devcontainer/development/config/tomcat/conf/server.xml"), StandardCharsets.UTF_8);
         assertThat(serverXml).contains("%m %U %H").doesNotContain("&quot;%r&quot;");
 
-        String nginxLimits = Files.readString(Path.of("debian/assets/nginx/conf.d/carlos-emr-limits.conf"), StandardCharsets.UTF_8);
+        // The log format and ONE ID zones live in carlos-emr-oneid-http.conf: carlos-emr-limits.conf and
+        // carlos-emr-site-http.conf are conffiles releases have shipped, so a declaration the site needs
+        // is never added to them.
+        String nginxLimits = Files.readString(Path.of("debian/assets/nginx/conf.d/carlos-emr-oneid-http.conf"), StandardCharsets.UTF_8);
         String nginxNonComments = nginxLimits.lines()
                 .filter(line -> !line.trim().startsWith("#"))
                 .reduce("", (a, b) -> a + "\n" + b);
         assertThat(nginxNonComments)
-                .contains("log_format carlos_redacted")
-                .contains("zone=carlos_oneid:")
+                .contains("log_format carlos_query_free")
+                .contains("zone=carlos_oneid_browser:")
                 .contains("\"-\" \"$http_user_agent\"")
                 .doesNotContain("$http_referer");
 
         String nginxSite = Files.readString(Path.of("debian/assets/nginx/carlos-emr.conf"), StandardCharsets.UTF_8);
         assertThat(nginxSite)
                 .contains("large_client_header_buffers 4 16k;")
-                .contains("carlos_redacted;")
-                .contains("limit_req zone=carlos_oneid");
+                .contains("carlos_query_free;")
+                .contains("limit_req zone=carlos_oneid_browser");
 
         String beforeCrs = Files.readString(Path.of("debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"), StandardCharsets.UTF_8);
         assertThat(beforeCrs)

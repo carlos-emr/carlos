@@ -40,6 +40,7 @@
          Each one is captured into a var and written through carlos:forJavaScript, because a
          translation lands inside a JS string literal here, not in markup. --%>
     <fmt:message key="encounter.templateSearch.overlayPlaceholder" var="templateSearchPlaceholder"/>
+    <fmt:message key="encounter.templateSearch.noMatches" var="templateSearchNoMatches"/>
 
 // global message
     var msg;
@@ -470,12 +471,14 @@
     /**
      * Template Shortcut Feature (Backslash Command Palette)
      *
-     * Press '\' in the note textarea to open a floating search popup for
-     * encounter note templates. Type to filter, Arrow keys to navigate,
-     * Enter to select, Escape to dismiss. Shows all entries from the
-     * autoCompList global (populated by ChartNotesAjax.jsp in the case-mgmt
-     * context, which contains templates only; other contexts such as the
-     * full encounter may also include calculators).
+     * Press '\' in the note textarea to open a floating search popup, the
+     * keyboard twin of the chart's "Quick Open" box. Type to filter, Arrow keys
+     * to navigate, Enter to select, Escape to dismiss. Shows all entries from
+     * the autoCompList global: note templates pushed by ChartNotesAjax.jsp, plus
+     * the forms, eForms and other left-navigation entries LeftNavBarDisplay.jsp
+     * adds; other contexts such as the full encounter may also include
+     * calculators. Its placeholder and empty-state text therefore name no one
+     * kind of entry.
      *
      * Reuses existing ajaxInsertTemplate() for insertion and smartTmpl.init()
      * for tab-stop activation after template content is loaded.
@@ -592,8 +595,9 @@
 
             if (filteredItems.length === 0) {
                 var emptyEl = document.createElement('div');
+                emptyEl.className = 'templateShortcutEmpty';
                 emptyEl.style.cssText = 'padding:12px 14px;color:#6c757d;font-size:13px;';
-                emptyEl.textContent = 'No matching templates';
+                emptyEl.textContent = '${carlos:forJavaScript(templateSearchNoMatches)}';
                 listEl.appendChild(emptyEl);
                 return;
             }

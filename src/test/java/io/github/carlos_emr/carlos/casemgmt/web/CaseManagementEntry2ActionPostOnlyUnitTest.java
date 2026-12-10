@@ -100,7 +100,7 @@ class CaseManagementEntry2ActionPostOnlyUnitTest {
         assertThat(CaseManagementEntry2Action.POST_ONLY_METHODS).containsExactlyInAnyOrder(
                 "save", "saveAndExit", "autosave", "cancel", "ajaxsave",
                 "issueNoteSave", "issueNoteSaveJson", "ticklerSaveNote",
-                "isNoteEdited", "updateNoteLock", "releaseNoteLock",
+                "isNoteEdited", "updateNoteLock", "renewNoteLock", "releaseNoteLock",
                 "makeIssue", "issueAdd", "submitChangeDiagnosis", "ajaxChangeDiagnosis",
                 "issueChange", "issueDelete");
     }

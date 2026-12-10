@@ -669,7 +669,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
         result.setLastFollowUp(consultRequest.getFollowUpDate());
         result.setMrpSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.provider(loggedInInfo, provider));
         result.setReferralDate(consultRequest.getReferralDate());
-        result.setServiceName(consultationServices.getServiceDesc());
+        result.setServiceName(consultationServices == null ? null : consultationServices.getServiceDesc());
         result.setStatus(consultRequest.getStatus());
         result.setUrgency(consultRequest.getUrgency());
 

@@ -23,6 +23,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimReportFilter;
@@ -249,11 +250,9 @@ public class BillingOnClaimLoader {
                 ch1Obj = ch1Obj.withServiceNumber(b.serviceCount());
                 ch1Obj = ch1Obj.withBillingOnItemId(b.billingOnItemId());
 
-                List<BillingONExt> exts = extDao.findByBillingNoAndKey(Integer.parseInt(b.id()), "payDate");
-                for (BillingONExt e : exts) {
-                    if (e.getStatus() == '1') {
-                        ch1Obj = ch1Obj.withSettleDate(e.getValue());
-                    }
+                BillingONExt payDate = settleDateRow(Integer.parseInt(b.id()));
+                if (payDate != null && payDate.getStatus() == '1') {
+                    ch1Obj = ch1Obj.withSettleDate(payDate.getValue());
                 }
 
                 if ("PAT".equals(ch1Obj.payProgram())) {
@@ -306,8 +305,9 @@ public class BillingOnClaimLoader {
                 ch1Obj = ch1Obj.withPayProgram(h.getPayProgram());
                 ch1Obj = ch1Obj.withPaid(String.valueOf(h.getPaid().doubleValue()));
                 ch1Obj = ch1Obj.withClinic(h.getClinic());
-                for (BillingONExt b : extDao.findByBillingNoAndKey(h.getId(), "payDate")) {
-                    ch1Obj = ch1Obj.withSettleDate(b.getValue());
+                BillingONExt payDate = settleDateRow(h.getId());
+                if (payDate != null) {
+                    ch1Obj = ch1Obj.withSettleDate(payDate.getValue());
                 }
 
                 ch1Obj = ch1Obj.withFacilityNumber(clinicLocationDao.searchVisitLocation(h.getFaciltyNum()));
@@ -325,6 +325,19 @@ public class BillingOnClaimLoader {
 
         applySort(retval, sortName, sortOrder);
         return retval;
+    }
+
+    /**
+     * The {@code payDate} row Billing History shows as an invoice's settle date: the row the
+     * account-key reads use ({@link BillingONExtDao#getClaimExtItem}), the newest invoice-level row,
+     * or the newest linked row when there is none.
+     *
+     * <p>Never fold over every {@code payDate} row. Invoice creation links its rows to the creation
+     * payment, and a later payment's date goes on an invoice-level row beside it, so the oldest row
+     * holds the creation date.</p>
+     */
+    private BillingONExt settleDateRow(int billingNo) {
+        return extDao.getClaimExtItem(billingNo, null, BillingONExtDao.KEY_PAY_DATE);
     }
 
     private void applySort(List<BillingClaimHeaderDto> retval, String sortName, String sortOrder) {
@@ -619,26 +632,14 @@ public class BillingOnClaimLoader {
                 itObj = itObj.withDx(dx);
                 itObj = itObj.withServiceDate(strServiceDate);
 
-                List<BillingONPayment> payment = payDao.find3rdPartyPaymentsByBillingNo(h.getId());
-                // Use the BigDecimal-returning DAO variants (not the *Web variants
-                // which return locale-formatted currency strings like "$0.00").
-                // BillingClaimItemDto's compact ctor calls
-                // BillingMoney.parseNonNegativeAmount, which rejects the "$" prefix.
-                BigDecimal paid_total = payDao.getPaymentsSumByBillingNo(h.getId());
-                if (paid_total == null) {
-                    paid_total = BigDecimal.ZERO;
-                }
-                itObj = itObj.withPaid(paid_total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
-                BigDecimal refund_total = payDao.getPaymentsRefundByBillingNo(h.getId());
-                if (refund_total == null) {
-                    refund_total = BigDecimal.ZERO;
-                }
-                itObj = itObj.withRefund(refund_total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
-                BigDecimal discount_total = payDao.getPaymentsDiscountByBillingNo(h.getId());
-                if (discount_total == null) {
-                    discount_total = BigDecimal.ZERO;
-                }
-                itObj = itObj.withDiscount(discount_total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+                // Plain decimals: BillingClaimItemDto's compact ctor calls
+                // BillingMoney.parseNonNegativeAmount, which rejects a "$" prefix. The ledger
+                // counts payments OSCAR 19's correction page recorded with zero totals.
+                BillingPaymentLedger ledger = BillingPaymentLedger.of(h,
+                        payDao.find3rdPartyPaymentsByBillingNoWithExtItems(h.getId()));
+                itObj = itObj.withPaid(ledger.paid().toPlainString());
+                itObj = itObj.withRefund(ledger.refunds().toPlainString());
+                itObj = itObj.withDiscount(ledger.discounts().toPlainString());
 
                 retval.add(itObj);
             }

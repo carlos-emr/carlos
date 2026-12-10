@@ -57,7 +57,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js"></script>
         <title><fmt:message key="SearchDrug.title.CopyFavorites"/></title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
 <%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,

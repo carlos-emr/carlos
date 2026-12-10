@@ -158,7 +158,11 @@ public class FOBTReport implements PreventionReport {
                 }
 
 
-                if (prevDate != null && !refused && dueDate.after(prevDate) && cutoffDate.before(prevDate)) { // due
+                // A last test exactly on the cutoff day is still "due": with before() here and
+                // after() below, that day matched neither branch, left the state null and the
+                // letter step failed on it. prevDate is set here: removeFutureItems kept only rows
+                // whose date parses with this same pattern.
+                if (!refused && dueDate.after(prevDate) && !cutoffDate.after(prevDate)) { // due
                     prd.rank = 2;
                     prd.lastDate = prevDateStr;
                     prd.state = "due";

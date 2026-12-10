@@ -46,6 +46,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -60,6 +62,7 @@ import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -91,6 +94,8 @@ class OhipClaimFileServiceUnitTest {
     private BillingServiceDao billingServiceDao;
     private BillingOnLookupService lookupService;
     private BillingONDiskNameDao diskNameDao;
+    private BillingONFilenameDao filenameDao;
+    private SiteDao siteDao;
     private Object homeDirBefore;
 
     @BeforeEach
@@ -98,8 +103,8 @@ class OhipClaimFileServiceUnitTest {
         demographicManager = mock(DemographicManager.class);
         cheaderDao = mock(BillingONCHeader1Dao.class);
         headerDao = mock(BillingONHeaderDao.class);
-        BillingONFilenameDao filenameDao = mock(BillingONFilenameDao.class);
-        SiteDao siteDao = mock(SiteDao.class);
+        filenameDao = mock(BillingONFilenameDao.class);
+        siteDao = mock(SiteDao.class);
         itemDao = mock(BillingONItemDao.class);
         billingServiceDao = mock(BillingServiceDao.class);
         diskNameDao = mock(BillingONDiskNameDao.class);
@@ -109,9 +114,7 @@ class OhipClaimFileServiceUnitTest {
         // the constructor work to a minimum without touching the database.
         when(siteDao.getAllSites()).thenReturn(Collections.emptyList());
 
-        service = new OhipClaimFileService(
-                demographicManager, cheaderDao, headerDao, filenameDao, siteDao,
-                itemDao, billingServiceDao, diskNameDao, lookupService);
+        service = newWriter();
 
         // Point HOME_DIR at the temp dir; the service concats home_dir +
         // ohipFilename literally, so the path must end with a separator.
@@ -513,6 +516,438 @@ class OhipClaimFileServiceUnitTest {
         verify(itemDao, never()).findByCh1Id(12345678);
     }
 
+    @Test
+    void shouldLeaveClaimOutOfTheFileAndUnbilled_whenItHasNoItemToSend() throws Exception {
+        // The Ministry rejects the whole batch when a claim header record is followed by no item
+        // record ("CLM HDR1 NOT AFTER REC TYPE B, OR T"). Every item of claim 12345679 is
+        // deleted or settled, so the item query returns none for it.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 withoutItems = hcpHeader();
+        setEntityId(withoutItems, 12345679);
+        BillingONCHeader1 withItem = hcpHeader();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(withoutItems, withItem));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679, 12345678)))
+                .thenReturn(List.of(hcpItem()));
+        var batch = new io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto();
+        batch.setId("42");
+        service.stageRegeneratedBatchHeader(batch, () -> { });
+        prepare(service);
+        service.setEFlag("1");
+
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"O"}, true, "P", false);
+
+        assertThat(service.getValue())
+                .doesNotContain("12345679")
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEE0001000000001");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getOhipRecord()).isEqualTo("1");
+        assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
+
+        when(cheaderDao.find(12345678)).thenReturn(withItem);
+        when(headerDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader());
+        service.finalizeGeneratedDisk();
+
+        assertThat(withItem.getStatus()).isEqualTo("B");
+        assertThat(withoutItems.getStatus()).isEqualTo("O");
+        verify(cheaderDao, never()).find(12345679);
+    }
+
+    @Test
+    void shouldLeaveClaimOutAndShowWhyInThePreview_whenARealFileHoldsAClaimWithNoItemToSend() throws Exception {
+        // The same rule on the real (non-simulation) run, whose preview prints each claim's
+        // problem in its own row instead of a summary at the end.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        stubClaimWithoutItemsBesideClaim12345678(loggedInInfo);
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"O"}, false, "P", false);
+
+        assertThat(service.getValue())
+                .doesNotContain("12345679")
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEE0001000000001");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='11'><font color='red'>The billing no:12345679 has no service item");
+    }
+
+    @Test
+    void shouldLeaveClaimOutOfTheSiteFile_whenItHasNoItemToSend() throws Exception {
+        // The site-grouped file follows the same rule as the per-provider file.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        stubClaimWithoutItemsBesideClaim12345678(loggedInInfo);
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue())
+                .doesNotContain("12345679")
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEE0001000000001");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getOhipRecord()).isEqualTo("1");
+        assertThat(service.getErrorMsg()).contains("12345679").contains("left out of this file");
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='9'><font color='red'>The billing no:12345679 has no service item");
+    }
+
+    @Test
+    void shouldStillWriteTheSiteFile_whenAClaimNamesASiteThatNoLongerExists() throws Exception {
+        // A claim stores its site by name, and a site can be renamed afterwards. Such a claim
+        // used to abort the whole site-grouped file with a NullPointerException.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 renamedSite = hcpHeader();
+        renamedSite.setClinic("Former Site Name");
+        BillingONCHeader1 knownSite = hcpHeader();
+        setEntityId(knownSite, 12345679);
+        knownSite.setClinic("Main");
+        BillingONItem knownSiteItem = hcpItem();
+        knownSiteItem.setCh1Id(12345679);
+        Site main = new Site();
+        main.setName("Main");
+        main.setBgColor("#C0FFEE");
+        when(siteDao.getByLocation("Former Site Name")).thenReturn(null);
+        when(siteDao.getByLocation("Main")).thenReturn(main);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(renamedSite, knownSite));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678, 12345679)))
+                .thenReturn(List.of(hcpItem(), knownSiteItem));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue())
+                .contains("\nHEH1234567890AB1980010112345678HCPP")
+                .contains("\nHEH1234567890AB1980010112345679HCPP");
+        assertThat(service.getOhipClaim()).isEqualTo("2");
+        assertThat(service.getHtmlCode())
+                .contains("<td bgcolor='FFFFFF'>")
+                .contains("<td bgcolor='#C0FFEE'>");
+    }
+
+    /** Claim 12345679, every item of it deleted or settled, listed before claim 12345678 and its one item. */
+    private void stubClaimWithoutItemsBesideClaim12345678(LoggedInInfo loggedInInfo) throws Exception {
+        BillingONCHeader1 withoutItems = hcpHeader();
+        setEntityId(withoutItems, 12345679);
+        BillingONCHeader1 withItem = hcpHeader();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(withoutItems, withItem));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679, 12345678)))
+                .thenReturn(List.of(hcpItem()));
+    }
+
+    /** A batch header whose fields all have the lengths the batch header record needs. */
+    private static io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto completeBatchHeader() {
+        var batch = new io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto();
+        batch.setId("42");
+        batch.setTranscId("HE");
+        batch.setRecId("B");
+        batch.setSpecId("V03");
+        batch.setMohOffice("P");
+        batch.setBatchId("202604300001");
+        batch.setGroupNum("0000");
+        batch.setProviderRegNum("123456");
+        batch.setSpecialty("00");
+        return batch;
+    }
+
+
+    @Test
+    void shouldWriteIndependentClaimWithoutPatientFields_whenFileAlsoHoldsAPatientClaim() throws Exception {
+        // #6994: a status I claim bills a bonus that belongs to no one patient. Its patient fields
+        // are blank on purpose, and that must not be reported as a missing date of birth.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 independent = hcpHeader();
+        setEntityId(independent, 12345679);
+        independent.setStatus("I");
+        BillingONItem independentItem = hcpItem();
+        independentItem.setCh1Id(12345679);
+        independentItem.setServiceCode("Q040A");
+        BillingONCHeader1 patientClaim = hcpHeader();
+        BillingONItem patientItem = hcpItem();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O", "I")), any(DateRange.class)))
+                .thenReturn(List.of(independent, patientClaim));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679, 12345678)))
+                .thenReturn(List.of(independentItem, patientItem));
+
+        service.setProviderNo("999998");
+        service.setDateRange(new DateRange(
+                BillingDates.parseIsoDate("2026-04-01"),
+                BillingDates.parseIsoDate("2026-04-30")));
+        service.setEFlag("0");
+        service.setContextPath("");
+
+        service.createBillingFileStr(loggedInInfo, "0", new String[] {"O", "I"}, true, "P", false);
+
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getErrorMsg()).doesNotContain("HIN is invalid");
+        assertThat(service.getValue())
+                // health number (10), version code (2) and date of birth (8) are blank
+                .contains("\nHEH" + " ".repeat(20) + "12345679HCPP")
+                .contains("\nHETQ040A")
+                .contains("\nHEH1234567890AB1980010112345678HCPP");
+        assertThat(service.getRecordCount()).isEqualTo(2);
+        assertThat(service.getOhipClaim()).isEqualTo("2");
+    }
+
+    @Test
+    void shouldReportMissingBirthDateAsFatal_whenClaimIsBilledForAPatient() throws Exception {
+        // The other side of #6994: the check still applies to every claim that names a patient.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 header = hcpHeader();
+        BillingONItem item = hcpItem();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "", "123456789", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(header));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678)))
+                .thenReturn(List.of(item));
+
+        service.setProviderNo("999998");
+        service.setDateRange(new DateRange(
+                BillingDates.parseIsoDate("2026-04-01"),
+                BillingDates.parseIsoDate("2026-04-30")));
+        service.setEFlag("0");
+        service.setContextPath("");
+
+        service.createBillingFileStr(loggedInInfo, "0", new String[] {"O"}, true, "P", false);
+
+        assertThat(service.getErrorFatalMsg())
+                .contains("Header1: Date of birth missing or invalid! - 12345678");
+        assertThat(service.getErrorMsg()).contains("12345678 - Header1: HIN is invalid!");
+    }
+
+    @Test
+    void shouldRegenerateFiledBonusClaimAsItWasFiled_whenStoredAndFiledWithoutPatientIdentity() throws Exception {
+        // A bonus claim is saved without patient identity and filed as status I, which writes its
+        // patient fields blank. Filing marks it B. Regenerating that file must write it as it was
+        // filed, not with the identity of patient 123, whose chart it was entered from.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 bonus = bonusHeader(12345679);
+        BillingONItem bonusItem = hcpItem();
+        bonusItem.setCh1Id(12345679);
+        bonusItem.setServiceCode("Q040A");
+        BillingONCHeader1 patientClaim = hcpHeader();
+        BillingONItem patientItem = hcpItem();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679, 12345678)))
+                .thenReturn(List.of(bonusItem, patientItem));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O", "I")), any(DateRange.class)))
+                .thenReturn(List.of(bonus, patientClaim));
+        prepare(service);
+        service.createBillingFileStr(loggedInInfo, "0", new String[] {"O", "I"}, true, "P", false);
+        String filed = service.getValue();
+        Files.writeString(tempDir.resolve("HJ999998.001"), filed);
+
+        // What finalizeGeneratedDisk does to every claim in the file.
+        bonus.setStatus("B");
+        patientClaim.setStatus("B");
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("B")), any(DateRange.class)))
+                .thenReturn(List.of(bonus, patientClaim));
+        OhipClaimFileService regeneration = newWriter();
+        prepare(regeneration);
+        regeneration.setOhipFilename("HJ999998.001");
+        regeneration.readInBillingNo();
+        regeneration.createBillingFileStr(loggedInInfo, "0", new String[] {"B"}, true, "P", false);
+
+        assertThat(regeneration.getErrorFatalMsg()).isEmpty();
+        assertThat(regeneration.getErrorMsg()).doesNotContain("HIN is invalid");
+        assertThat(claimRecord(regeneration.getValue(), "12345679"))
+                .isEqualTo(claimRecord(filed, "12345679"))
+                .isEqualTo("HEH" + " ".repeat(20) + "12345679HCPP" + " ".repeat(44));
+        assertThat(claimRecord(regeneration.getValue(), "12345678"))
+                .isEqualTo("HEH1234567890AB1980010112345678HCPP" + " ".repeat(44));
+        assertThat(regeneration.getRecordCount()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldRefreshClaimFromTheChart_whenStoredWithoutIdentityButFiledForThePatient() throws Exception {
+        // The stored header alone does not decide: a claim stored without identity whose filed
+        // record named the patient was filed as a patient claim, and is regenerated as one.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 claim = bonusHeader(12345679);
+        claim.setStatus("B");
+        BillingONItem item = hcpItem();
+        item.setCh1Id(12345679);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        stubRegeneratedClaims(List.of(claim), List.of(item));
+        writeFiledRecords("HJ999998.002", "1234567890AB19800101", "12345679");
+
+        OhipClaimFileService regeneration = regenerate(loggedInInfo, "HJ999998.002");
+
+        assertThat(regeneration.getErrorFatalMsg()).isEmpty();
+        assertThat(claimRecord(regeneration.getValue(), "12345679"))
+                .isEqualTo("HEH1234567890AB1980010112345679HCPP" + " ".repeat(44));
+    }
+
+    @Test
+    void shouldStillCheckThePatientFields_whenFiledWithoutIdentityButStoredForAPatient() throws Exception {
+        // A filed record without identity but a stored patient name is a patient claim: one written
+        // before fatal errors stopped generation, or one changed to status I in Billing Correction.
+        // It is refreshed from the chart and checked, so a chart still without a date of birth is
+        // reported instead of being written blank again without a word.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 claim = hcpHeader();
+        claim.setStatus("B");
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "", "", "", "ON", "F"));
+        stubRegeneratedClaims(List.of(claim), List.of(hcpItem()));
+        writeFiledRecords("HJ999998.003", " ".repeat(20), "12345678");
+
+        OhipClaimFileService regeneration = regenerate(loggedInInfo, "HJ999998.003");
+
+        assertThat(regeneration.getErrorFatalMsg())
+                .contains("Header1: Date of birth missing or invalid! - 12345678");
+        assertThat(regeneration.getErrorMsg()).contains("12345678 - Header1: HIN is invalid!");
+    }
+
+    @Test
+    void shouldTreatBilledClaimAsPatientClaim_whenNoFiledRecordWasRead() throws Exception {
+        // Without the file being regenerated there is nothing to agree with: a billed claim stored
+        // without identity is refreshed from the chart, as it always was.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 claim = bonusHeader(12345679);
+        claim.setStatus("B");
+        BillingONItem item = hcpItem();
+        item.setCh1Id(12345679);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        stubRegeneratedClaims(List.of(claim), List.of(item));
+        prepare(service);
+
+        service.createBillingFileStr(loggedInInfo, "0", new String[] {"B"}, true, "P", false);
+
+        assertThat(claimRecord(service.getValue(), "12345679"))
+                .isEqualTo("HEH1234567890AB1980010112345679HCPP" + " ".repeat(44));
+    }
+
+    @ParameterizedTest(name = "stored health number \"{0}\", date of birth \"{1}\"")
+    @CsvSource(value = {"1234567890,''", "'',19800101"})
+    void shouldRefreshClaimFromTheChart_whenStoredWithAHealthNumberOrDateOfBirthButNoName(String hin, String dob)
+            throws Exception {
+        // A blank name alone does not make a bonus claim: a header that still stores the patient's
+        // health number or date of birth belongs to a patient, so it is refreshed from the chart
+        // even though its filed record carries no identity.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 claim = bonusHeader(12345679);
+        claim.setStatus("B");
+        claim.setHin(hin);
+        claim.setDob(dob);
+        BillingONItem item = hcpItem();
+        item.setCh1Id(12345679);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        stubRegeneratedClaims(List.of(claim), List.of(item));
+        writeFiledRecords("HJ999998.004", " ".repeat(20), "12345679");
+
+        OhipClaimFileService regeneration = regenerate(loggedInInfo, "HJ999998.004");
+
+        assertThat(regeneration.getErrorFatalMsg()).isEmpty();
+        assertThat(claimRecord(regeneration.getValue(), "12345679"))
+                .isEqualTo("HEH1234567890AB1980010112345679HCPP" + " ".repeat(44));
+    }
+
+    @Test
+    void shouldRegenerateFiledBonusClaimAsItWasFiled_whenStoredIdentityFieldsAreNull() throws Exception {
+        // A header whose name, health number and date of birth columns are NULL stores no patient
+        // identity either; filed without any, it is regenerated without any.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 claim = bonusHeader(12345679);
+        claim.setStatus("B");
+        claim.setDemographicName(null);
+        claim.setHin(null);
+        claim.setDob(null);
+        BillingONItem item = hcpItem();
+        item.setCh1Id(12345679);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        stubRegeneratedClaims(List.of(claim), List.of(item));
+        writeFiledRecords("HJ999998.005", " ".repeat(20), "12345679");
+
+        OhipClaimFileService regeneration = regenerate(loggedInInfo, "HJ999998.005");
+
+        assertThat(regeneration.getErrorFatalMsg()).isEmpty();
+        assertThat(regeneration.getErrorMsg()).doesNotContain("HIN is invalid");
+        assertThat(claimRecord(regeneration.getValue(), "12345679"))
+                .isEqualTo("HEH" + " ".repeat(20) + "12345679HCPP" + " ".repeat(44));
+    }
+
+    /** A claim header as the bonus save stores it: no patient name, health number, date of birth or sex. */
+    private static BillingONCHeader1 bonusHeader(int id) throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        setEntityId(header, id);
+        header.setHin("");
+        header.setVer("");
+        header.setDob("");
+        header.setDemographicName("");
+        header.setSex("");
+        header.setStatus("I");
+        return header;
+    }
+
+    private OhipClaimFileService newWriter() {
+        return new OhipClaimFileService(
+                demographicManager, cheaderDao, headerDao, filenameDao, siteDao,
+                itemDao, billingServiceDao, diskNameDao, lookupService);
+    }
+
+    private static void prepare(OhipClaimFileService writer) {
+        writer.setProviderNo("999998");
+        writer.setDateRange(new DateRange(
+                BillingDates.parseIsoDate("2026-04-01"),
+                BillingDates.parseIsoDate("2026-04-30")));
+        writer.setEFlag("0");
+        writer.setContextPath("");
+    }
+
+    private void stubRegeneratedClaims(List<BillingONCHeader1> claims, List<BillingONItem> items) {
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("B")), any(DateRange.class)))
+                .thenReturn(claims);
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(claims.stream().map(BillingONCHeader1::getId).toList()))
+                .thenReturn(items);
+    }
+
+    /** Writes a filed claim file holding one standard header record for each claim number. */
+    private void writeFiledRecords(String filename, String identity, String... claimNumbers) throws IOException {
+        StringBuilder file = new StringBuilder();
+        for (String claimNumber : claimNumbers) {
+            file.append("\nHEH").append(identity).append(claimNumber).append("HCPP").append(" ".repeat(44)).append('\r');
+        }
+        Files.writeString(tempDir.resolve(filename), file.toString());
+    }
+
+    private OhipClaimFileService regenerate(LoggedInInfo loggedInInfo, String filename) {
+        OhipClaimFileService regeneration = newWriter();
+        prepare(regeneration);
+        regeneration.setOhipFilename(filename);
+        regeneration.readInBillingNo();
+        regeneration.createBillingFileStr(loggedInInfo, "0", new String[] {"B"}, true, "P", false);
+        return regeneration;
+    }
+
+    /** The claim header record (HEH) of one claim number in a generated file. */
+    private static String claimRecord(String file, String claimNumber) {
+        return file.lines()
+                .map(line -> line.replace("\r", ""))
+                .filter(line -> line.startsWith("HEH") && line.substring(23, 31).equals(claimNumber))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no header record for claim " + claimNumber));
+    }
+
+    /** Patient 123 as the billing lookup returns it: last name, first name, DOB, HIN, version, province, sex. */
+    private void stubPatient123(LoggedInInfo loggedInInfo, List<String> billingDemo) {
+        Demographic demographic = mock(Demographic.class);
+        when(demographic.getRosterStatus()).thenReturn("RO");
+        when(demographic.getBirthDayAsString()).thenReturn("1980-01-01");
+        when(demographic.getSex()).thenReturn("F");
+        when(demographicManager.getDemographic(loggedInInfo, "123")).thenReturn(demographic);
+        when(lookupService.getPatientCurBillingDemo(loggedInInfo, "123")).thenReturn(billingDemo);
+    }
 
     @Test
     void shouldSanitizeSummaryProviderToken_whenProviderNoContainsSelectorChars() throws Exception {

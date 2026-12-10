@@ -129,7 +129,8 @@
         formdata.setContentDateTime(currentDoc.getContentDateTimeDisplay(EDocUtil.CONTENT_DATETIME_FORMAT));
         formdata.setRestrictToProgram(currentDoc.isRestrictToProgram());
         lastUpdate = currentDoc.getDateTimeStamp();
-        fileName = currentDoc.getFileName();
+        // A filed incoming PDF is stored under a unique name; show the name it arrived with.
+        fileName = io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName.displayName(currentDoc.getFileName());
         formdata.setAbnormal((currentDoc.getAbnormal().equals("true")) ? "checked" : "");
         formdata.setReceivedDate(currentDoc.getReceivedDate());
 
@@ -254,7 +255,13 @@
             //Rounded("div.leftplane","bottom","transparent","#EEEEFF","small border #ccccff");
         }
 
-        function submitUpload(object) {
+        // options.reviewing: the Reviewed button is posting this form. A review keeps the existing
+        // reviewer (the server records the current provider as an additional reviewer), so the
+        // "will remove reviewer information" warning applies to it only when a replacement file is
+        // chosen, which does invalidate the earlier attestations.
+        function submitUpload(object, options) {
+            var reviewing = Boolean(options && options.reviewing);
+            var replacesContent = Boolean(object.docFile && object.docFile.files && object.docFile.files.length);
             object.Submit.disabled = true;
             var ans = true;
             // document.docdesc counts code points (utf8mb4), as Array.from does; AddEditDocument2Action
@@ -264,7 +271,7 @@
                 object.docDesc.focus();
                 ans = false;
             }
-            if (ans && object.reviewerId.value != "") {
+            if (ans && object.reviewerId.value != "" && (!reviewing || replacesContent)) {
                 ans = confirm("Updating this document will remove reviewer information. Confirm?");
             }
             if (ans && !validDate("observationDate")) {
@@ -277,9 +284,10 @@
 
         function reviewed(ths) {
             var thisForm = ths.form;
-            // The server decides the review mode; validation and confirmation must still run.
+            // The server decides the review mode; validation still runs, and the reviewer warning
+            // only when a replacement file is chosen (see submitUpload).
             thisForm.reviewDoc.value = true;
-            if (submitUpload(thisForm) && thisForm.reportValidity()) {
+            if (submitUpload(thisForm, {reviewing: true}) && thisForm.reportValidity()) {
                 thisForm.submit();
             } else {
                 thisForm.reviewDoc.value = false;

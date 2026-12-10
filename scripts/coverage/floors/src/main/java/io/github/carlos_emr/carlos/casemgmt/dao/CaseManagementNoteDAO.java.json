@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAO.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100,
+    "sourceBlob": "5cdf95e751bbcba1905308102b4a86b3ddfb667c",
+    "instructions": 100,
+    "branches": 100
+  },
+  "evidenceSha256": "d46e1bf60e18f83e3990fb86ccd211509b303f15e3ffd49552148d2f705b5cac"
+}

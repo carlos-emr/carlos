@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.login;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -450,6 +452,42 @@ class LoginJspMigrationRegressionTest {
     }
 
     @Test
+    @DisplayName("every page drawn in the sign-in frame should name the language its text is shown in")
+    void shouldDeclareBundleLanguage_onEverySignInFramePage() throws IOException {
+        // Each page that includes the frame's head writes its own <html> element, so each must carry
+        // the lang its fmt:message text resolves to (LocaleUtils.resolveBundleLocale), or screen
+        // readers read French text with English pronunciation. Found by search, so a page added to
+        // the frame later is checked too.
+        List<Path> framePages;
+        try (Stream<Path> files = Files.walk(Path.of("src/main/webapp/WEB-INF/jsp"))) {
+            framePages = files.filter(file -> file.toString().endsWith(".jsp"))
+                    .filter(file -> {
+                        try {
+                            return Files.readString(file, StandardCharsets.UTF_8).contains("login-shell-head.jspf");
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    })
+                    .sorted()
+                    .toList();
+        }
+
+        assertThat(framePages).extracting(Path::toString).contains(
+                "src/main/webapp/WEB-INF/jsp/login/index.jsp",
+                "src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp",
+                "src/main/webapp/WEB-INF/jsp/login/loginfailed.jsp",
+                "src/main/webapp/WEB-INF/jsp/login/select_facility.jsp",
+                "src/main/webapp/WEB-INF/jsp/login/logout.jsp",
+                "src/main/webapp/WEB-INF/jsp/mfa/mfa_handler.jsp");
+        for (Path page : framePages) {
+            String jsp = Files.readString(page, StandardCharsets.UTF_8);
+            assertThat(countOccurrences(jsp, "<html")).as(page + " writes one <html> element").isEqualTo(1);
+            assertThat(jsp).as(page + " declares the language of its text").contains(
+                    "<html lang=\"<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>\"");
+        }
+    }
+
+    @Test
     @DisplayName("MFA handler should encode request error message with CARLOS encoder tag")
     void shouldEncodeRequestErrorMessage_withCarlosEncoderTag() throws IOException {
         String mfaHandlerJsp = Files.readString(MFA_HANDLER_JSP, StandardCharsets.UTF_8);
@@ -547,7 +585,7 @@ class LoginJspMigrationRegressionTest {
                 .contains("LoginCredentialCache.getInstance().consume")
                 .contains("LoginCredentialCache.getInstance().store")
                 .contains("session.setAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR, token)")
-                .contains("response.sendRedirect(request.getContextPath() + \"/forcepasswordreset\")")
+                .contains("response.sendRedirect(ContainerRequestPath.localPath(request, \"/forcepasswordreset\"))")
                 .contains("hasValidLoginCredentialsToken")
                 .contains("loginFailedRedirectUrl")
                 .contains("URLEncoder.encode(errorMessage, StandardCharsets.UTF_8)")

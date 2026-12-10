@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -135,6 +136,25 @@ public class DemographicEdit2Action extends ActionSupport {
         }
     }
 
+    /**
+     * Answers a request this page cannot serve with its own HTTP status. The action has no
+     * {@code error} result, so returning {@code ERROR} ended in Struts' unmapped-result 500;
+     * a missing or malformed {@code demographic_no} is the caller's error (400) and an unknown
+     * patient is a 404. The message names no patient data.
+     */
+    private String refuse(int status, String message) {
+        addActionError(message);
+        HttpServletResponse current = ServletActionContext.getResponse();
+        if (current != null && !current.isCommitted()) {
+            try {
+                current.sendError(status, message);
+            } catch (java.io.IOException e) {
+                logger.warn("DemographicEdit2Action: unable to send HTTP {} ({})", status, e.getClass().getSimpleName());
+            }
+        }
+        return NONE;
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
@@ -159,23 +179,22 @@ public class DemographicEdit2Action extends ActionSupport {
         String demographic_no = request.getParameter("demographic_no");
         if (demographic_no == null || demographic_no.trim().isEmpty()) {
             logger.warn("DemographicEdit2Action: demographic_no parameter is missing");
-            addActionError("demographic_no is required");
-            return ERROR;
+            return refuse(HttpServletResponse.SC_BAD_REQUEST, "demographic_no is required");
         }
-        String trimmedDemographicNo = demographic_no.trim();
-        try {
-            Integer.parseInt(trimmedDemographicNo);
-        } catch (NumberFormatException e) {
-            logger.warn("DemographicEdit2Action: non-numeric demographic_no='{}'",
-                    LogSafe.sanitize(trimmedDemographicNo)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            addActionError("Invalid demographic_no: must be numeric");
-            return ERROR;
+        String canonicalDemographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(demographic_no);
+        if (canonicalDemographicNo == null) {
+            logger.warn("DemographicEdit2Action: non-canonical demographic_no='{}'",
+                    LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            return refuse(HttpServletResponse.SC_BAD_REQUEST,
+                    "Invalid demographic_no: must be a canonical positive integer");
         }
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "r", trimmedDemographicNo)) {
-            auditRefusedOpen(loggedInInfo, trimmedDemographicNo);
+        int parsedDemographicNo = Integer.parseInt(canonicalDemographicNo);
+        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "r", canonicalDemographicNo)
+                || !securityInfoManager().isAllowedAccessToPatientRecord(loggedInInfo, parsedDemographicNo)) {
+            auditRefusedOpen(loggedInInfo, canonicalDemographicNo);
             throw new SecurityException("missing required sec object (_demographic)");
         }
-        demographic_no = trimmedDemographicNo;
+        demographic_no = canonicalDemographicNo;
 
         CarlosProperties oscarProps = CarlosProperties.getInstance();
         String prov = StringUtils.trimToEmpty(oscarProps.getProperty("billregion", "")).toUpperCase();
@@ -186,8 +205,7 @@ public class DemographicEdit2Action extends ActionSupport {
         Demographic demographic = demographicDao.getDemographic(demographic_no);
         if (demographic == null) {
             logger.warn("DemographicEdit2Action: demographic_no={} not found", LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            addActionError("Patient record not found for demographic_no: " + demographic_no);
-            return ERROR;
+            return refuse(HttpServletResponse.SC_NOT_FOUND, "Patient record not found");
         }
 
         DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
@@ -408,6 +426,17 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("alert", alert);
         request.setAttribute("notes", notes);
         request.setAttribute("midwife", midwife);
+        // The care-team lists offer active providers only. Each one also carries the provider the
+        // patient is assigned to now, so saving the form cannot clear an assignment (#7003).
+        request.setAttribute("mrpOptions",
+                CareTeamProviderOptions.of(doctors, demographic.getProviderNo(), providerDao::getProvider));
+        request.setAttribute("nurseOptions", CareTeamProviderOptions.of(nurses, nurse, providerDao::getProvider));
+        request.setAttribute("midwifeOptions",
+                CareTeamProviderOptions.of(midwifes, midwife, providerDao::getProvider));
+        request.setAttribute("residentOptions",
+                CareTeamProviderOptions.of(doctors, resident, providerDao::getProvider));
+        request.setAttribute("enrolledToOptions",
+                CareTeamProviderOptions.of(doctors, demographic.getRosterEnrolledTo(), providerDao::getProvider));
         request.setAttribute("birthYear", birthYear);
         request.setAttribute("birthMonth", birthMonth);
         request.setAttribute("birthDate", birthDate);

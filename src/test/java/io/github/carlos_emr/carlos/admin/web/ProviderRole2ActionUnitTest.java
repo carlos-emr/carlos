@@ -23,7 +23,10 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -70,6 +73,7 @@ class ProviderRole2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
+    private SecuserroleDao secuserroleDao;
 
     @BeforeEach
     void setUp() {
@@ -79,6 +83,15 @@ class ProviderRole2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        // These tests cover the method and privilege gate; the target checks are allowed here and
+        // covered in AdminPrivilegeBoundaryAndMultisiteUnitTest.
+        UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
+        when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
+        when(targetValidator.mayAssignRole(any(), any())).thenReturn(true);
+        when(targetValidator.mayManageExistingRole(any(), any())).thenReturn(true);
+        registerMock(UserAdminTargetValidator.class, targetValidator);
+        secuserroleDao = mock(SecuserroleDao.class);
+        registerMock(SecuserroleDao.class, secuserroleDao);
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
@@ -135,6 +148,16 @@ class ProviderRole2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         request.setMethod("POST");
         request.setParameter(parameterName, parameterValue);
+        if ("buttonUpdate".equals(parameterName)) {
+            // An update names the provider's own assignment row.
+            request.setParameter("providerId", "200");
+            request.setParameter("roleId", "10");
+            Secuserrole owned = new Secuserrole();
+            owned.setId(10);
+            owned.setProviderNo("200");
+            owned.setRoleName("doctor");
+            when(secuserroleDao.findById(10)).thenReturn(owned);
+        }
 
         String result = new ProviderRole2Action().execute();
 

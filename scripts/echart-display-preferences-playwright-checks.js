@@ -193,7 +193,9 @@ async function workflow(s) {
       && await page.locator('#header-top-row a[href^="tel:"]').count() === 0,
     'The header phone is a tel: link although click-to-dial is off by default');
     h.assert(await text(page, '#patient-email') === PATIENT.email, 'The header does not show the email address');
-    h.assert(await page.locator('#header a[href*="ViewCalculators"]').count() === 1, 'The header must offer exactly one calculators link');
+    // The calculators moved from the header to the drop-down beside the notes' Filter button (#7012).
+    h.assert(await page.locator('#header a[href*="ViewCalculators"]').count() === 0, 'The header still offers a calculators link');
+    h.assert(await page.locator('#chartCalculatorsToggle').count() === 1, 'The notes toolbar has no Calculators drop-down');
     h.assert(await page.locator('#aTimer').count() === 1, 'The note panel has no timer with the timer on');
     h.assert(await page.locator('#fDoc').count() === 1, 'The left column has no Family Doctor panel');
     h.assert((await text(page, '#fDoc')).includes(familyDoctorName), 'The Family Doctor panel does not name the family doctor contact');

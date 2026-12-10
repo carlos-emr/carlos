@@ -25,6 +25,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
@@ -71,6 +72,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.function.BooleanSupplier;
 
 /**
  * Guarded shared primary-session completion service invoked by both native password/MFA login
@@ -314,7 +316,7 @@ public class PrimarySessionCompletionService {
             newSession.setAttribute("userfirstname", trimOrEmpty(strAuth[1])); // nosemgrep: tainted-session-from-http-request -- authenticated display name
             newSession.setAttribute("userlastname", trimOrEmpty(strAuth[2])); // nosemgrep: tainted-session-from-http-request -- authenticated display name
             newSession.setAttribute("userrole", trimOrEmpty(strAuth[4])); // nosemgrep: tainted-session-from-http-request -- authenticated role list
-            newSession.setAttribute("oscar_context_path", request.getContextPath()); // nosemgrep: tainted-session-from-http-request -- container context path
+            newSession.setAttribute("oscar_context_path", ContainerRequestPath.contextPath(request)); // nosemgrep: tainted-session-from-http-request -- canonical container context path
             newSession.setAttribute("expired_days", trimOrEmpty(strAuth[5])); // nosemgrep: tainted-session-from-http-request -- password-expiry metadata
 
             if (completionRequest.isMobileOptimized()) {
@@ -373,6 +375,15 @@ public class PrimarySessionCompletionService {
                 registeredInManager = true;
             }
 
+            // A revocation after registration expires this session through the registry; one that
+            // landed between the credential check and registration is caught here, before the
+            // sign-in is audited or a facility assigned (#6861). The cleanup below unregisters and
+            // invalidates the new session.
+            BooleanSupplier revokedSinceAuthentication = completionRequest.getRevokedSinceAuthentication();
+            if (revokedSinceAuthentication != null && revokedSinceAuthentication.getAsBoolean()) {
+                throw new RevokedDuringCompletion();
+            }
+
             if (completionRequest.getNativeAuditRecorder() != null) {
                 completionRequest.getNativeAuditRecorder().accept(auditFacilityData);
             }
@@ -414,7 +425,19 @@ public class PrimarySessionCompletionService {
                 }
                 invokePreActivationFailureCallback(completionRequest, committedGrant, failure);
             }
+            if (failure instanceof RevokedDuringCompletion) {
+                return PrimarySessionCompletionOutcome.revoked();
+            }
             throw failure;
+        }
+    }
+
+    /** Unwinds activation through the pre-activation cleanup when the sign-in was revoked. */
+    private static final class RevokedDuringCompletion extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        RevokedDuringCompletion() {
+            super("sign-in revoked during completion", null, false, false);
         }
     }
 
@@ -630,11 +653,11 @@ public class PrimarySessionCompletionService {
         if (CarlosProperties.getInstance().getProperty("default_schedule_viewall", "").startsWith("false")) {
             viewAll = "0";
         }
-        return request.getContextPath()
-                + "/provider/providercontrol?year=" + now.get(Calendar.YEAR)
-                + "&month=" + (now.get(Calendar.MONTH) + 1)
-                + "&day=" + now.get(Calendar.DAY_OF_MONTH)
-                + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=" + viewAll;
+        return ContainerRequestPath.localPath(request,
+                "/provider/providercontrol?year=" + now.get(Calendar.YEAR)
+                        + "&month=" + (now.get(Calendar.MONTH) + 1)
+                        + "&day=" + now.get(Calendar.DAY_OF_MONTH)
+                        + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=" + viewAll);
     }
 
     private static String resolveLandingTarget(String defaultPmm) {

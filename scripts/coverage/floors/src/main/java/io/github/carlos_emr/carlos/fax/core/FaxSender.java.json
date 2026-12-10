@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxSender.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 61.53846153846154,
+    "instructions": 66.15384615384616,
+    "branches": 100.0,
+    "sourceBlob": "5377a5dd780851e4522645cd7bb2601c85ba74fb"
+  },
+  "evidenceSha256": "dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94"
+}

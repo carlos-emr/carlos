@@ -396,6 +396,41 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should unregister and invalidate the new session without auditing or assigning a facility when revoked mid-login")
+    void shouldAuditNothingAndAssignNoFacility_whenRevokedAfterRegistration() {
+        Facility fallback = new Facility();
+        fallback.setId(42);
+        when(providerDao.getFacilityIds("999998")).thenReturn(Collections.emptyList());
+        when(facilityDao.findAll(true)).thenReturn(List.of(fallback));
+        when(facilityDao.find(42)).thenReturn(fallback);
+
+        AtomicReference<HttpSession> registered = new AtomicReference<>();
+        doAnswer(invocation -> {
+            registered.set(invocation.getArgument(1));
+            return null;
+        }).when(userSessionManager).registerUserSession(eq(101), any(HttpSession.class));
+        AtomicBoolean revocationAskedAfterRegistration = new AtomicBoolean(false);
+        AtomicBoolean audited = new AtomicBoolean(false);
+
+        PrimarySessionCompletionOutcome outcome = service.completePrimarySession(
+                PrimarySessionCompletionRequest.builder(request, response, security, STR_AUTH)
+                        .nativeAuditRecorder(data -> audited.set(true))
+                        .revokedSinceAuthentication(() -> {
+                            revocationAskedAfterRegistration.set(registered.get() != null);
+                            return true;
+                        })
+                        .build());
+
+        assertThat(outcome.getStatus()).isEqualTo(PrimarySessionCompletionOutcome.Status.REVOKED);
+        assertThat(outcome.getSession()).isNull();
+        assertThat(revocationAskedAfterRegistration).isTrue();
+        assertThat(audited).isFalse();
+        verify(providerDao, never()).addProviderToFacility(any(), anyInt());
+        verify(userSessionManager).unregisterUserSession(101, registered.get());
+        assertThat(((MockHttpSession) registered.get()).isInvalid()).isTrue();
+    }
+
+    @Test
     @DisplayName("should invalidate and unregister failed new session and run ONE ID compensating cleanup on mid-activation failure")
     void shouldCleanUpFailedNewSessionAndGrant_whenMidActivationFails() throws Exception {
         Facility facility = new Facility();

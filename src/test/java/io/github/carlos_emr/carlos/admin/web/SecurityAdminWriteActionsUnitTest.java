@@ -21,9 +21,13 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -52,6 +56,8 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -85,12 +91,21 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUpServletActionContext() {
         request = new MockHttpServletRequest();
-        // SecurityUpdate2Action requires a parseable record id; the add action ignores it.
+        // SecurityUpdate2Action requires a parseable record id and the login's owner; the add
+        // action ignores both.
         request.setParameter("security_no", "42");
+        request.setParameter("provider_no", "999998");
+        // The update is checked against the signed-in administrator, not admin write alone.
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), mock(LoggedInInfo.class));
         response = new MockHttpServletResponse();
         methodSecurity = mock(CarlosMethodSecurity.class);
         registerMock(CarlosMethodSecurity.class, methodSecurity);
         securityDao = createAndRegisterMock(SecurityDao.class);
+        // An in-scope target, so the update reaches its locked lookup of record 42.
+        UserAdminTargetValidator targetValidator = createAndRegisterMock(UserAdminTargetValidator.class);
+        when(targetValidator.mayAdministerLogin(any(), anyInt())).thenReturn(true);
+        when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
+        createAndRegisterMock(AccountAccessRevocationService.class);
         registerMock(PlatformTransactionManager.class, new AbstractPlatformTransactionManager() {
             @Override protected Object doGetTransaction() { return new Object(); }
             @Override protected void doBegin(Object transaction, TransactionDefinition definition) { }
@@ -115,9 +130,15 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
                     (Function<CarlosMethodSecurity, ActionSupport>) SecurityAddSecurity2Action::new,
                     ActionSupport.SUCCESS),
             Arguments.of("SecurityUpdate2Action",
-                    (Function<CarlosMethodSecurity, ActionSupport>) SecurityUpdate2Action::new,
+                    (Function<CarlosMethodSecurity, ActionSupport>) SecurityAdminWriteActionsUnitTest::updateAction,
                     UPDATE_RECORD_MISSING)
         );
+    }
+
+    /** The injection constructor, given the registered scope validator and revocation service. */
+    private static SecurityUpdate2Action updateAction(CarlosMethodSecurity methodSecurity) {
+        return new SecurityUpdate2Action(methodSecurity, SpringUtils.getBean(UserAdminTargetValidator.class),
+                SpringUtils.getBean(AccountAccessRevocationService.class));
     }
 
     static Stream<Arguments> springWiredActions() {
@@ -169,7 +190,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
         request.setMethod("POST");
 
-        String result = new SecurityUpdate2Action(methodSecurity).execute();
+        String result = updateAction(methodSecurity).execute();
 
         assertThat(result).isEqualTo(UPDATE_RECORD_MISSING);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -200,7 +221,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("security_no", securityNo);
 
-        String result = new SecurityUpdate2Action(methodSecurity).execute();
+        String result = updateAction(methodSecurity).execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -216,7 +237,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.removeParameter("security_no");
 
-        String result = new SecurityUpdate2Action(methodSecurity).execute();
+        String result = updateAction(methodSecurity).execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);

@@ -64,7 +64,7 @@
         - searchBox.css (shared search/form styles)
         - global.css (CARLOS design tokens and common classes)
     --%>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title><fmt:message key="provider.providerpreference.link.ticklerPrefs"/></title>
     </head>
     <body>

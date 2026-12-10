@@ -34,6 +34,7 @@ import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -46,6 +47,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestUtil;
 
@@ -80,10 +82,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * Security Model:
  *     - All methods require a valid session (centralized null-session guard in execute())
  *     - Lab-related methods enforce role-based access control via SecurityInfoManager with the "_lab" security object
- *     - Enforces READ/WRITE privilege levels for lab macro and HL7 lab result methods
- *     - Other preference methods rely on session authentication only (non-null LoggedInInfo)
- *     - Throws SecurityException for null/invalid session checks
- *     - Throws RuntimeException on privilege violations
+ *     - Enforces _pref READ/WRITE privileges centrally in execute() and _lab READ/WRITE for lab preference methods
+ *     - Throws SecurityException on missing session or privilege violations
  *
  * Data Flow:
  *     - Request parameters parsed and validated by action methods
@@ -101,8 +101,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *
  * Exception Handling:
  *     - Invalid JSON triggers validation error (not exception throw)
- *     - Null session checks throw SecurityException
- *     - Privilege violations throw RuntimeException (consistent with file pattern)
+ *     - Null session checks and privilege violations throw SecurityException
  *     - Database errors propagate to framework (transactional)
  *
  * Internationalization:
@@ -149,11 +148,28 @@ public class ProviderProperty2Action extends ActionSupport {
      * @throws SecurityException if no valid session or provider number is found
      */
     public String execute() {
-        requireProviderSession(request);
+        LoggedInInfo loggedInInfo = requireProviderSession(request);
         String method = request.getParameter("method");
+        boolean isMutating = method != null && methodMap.containsKey(method) && !method.startsWith("view");
+        if (isMutating && refuseUnlessPost()) {
+            return NONE;
+        }
+        String requiredRight = isMutating ? SecurityInfoManager.WRITE : SecurityInfoManager.READ;
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", requiredRight, null)) {
+            throw new SecurityException("missing required sec object (_pref)");
+        }
+
         return methodMap.getOrDefault(method, this::view).get();
     }
 
+    /**
+     * Resolves the authenticated session for this request, failing closed with
+     * {@link SecurityException} when no session or provider number is bound.
+     *
+     * @param request HttpServletRequest the active request
+     * @return LoggedInInfo non-null authenticated session with a non-null provider number
+     * @throws SecurityException when the request has no valid provider session
+     */
     private static LoggedInInfo requireProviderSession(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
@@ -1724,6 +1740,9 @@ public class ProviderProperty2Action extends ActionSupport {
     public String viewLabRecall() {
 
         LoggedInInfo loggedInInfo = requireProviderSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_lab)");
+        }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty delegate = this.userPropertyDAO.getProp(providerNo, UserProperty.LAB_RECALL_DELEGATE);
@@ -1758,9 +1777,8 @@ public class ProviderProperty2Action extends ActionSupport {
         ArrayList<LabelValueBean> providerList = new ArrayList<LabelValueBean>();
         providerList.add(new LabelValueBean("Select", "")); //key, value
 
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        List<Provider> ps = dao.getProviders(true);
-        Collections.sort(ps, Comparator.comparing(Provider::getLastName));
+        List<Provider> ps = activeProvidersForDropdown(loggedInInfo, providerNo);
+        Collections.sort(ps, Comparator.comparing(Provider::getLastName, Comparator.nullsLast(String::compareTo)));
         try {
             for (Provider p : ps) {
                 if (!p.getProviderNo().equals("-1")) {
@@ -1833,12 +1851,11 @@ public class ProviderProperty2Action extends ActionSupport {
         boolean invalidDelegate = false;
 
 
-        // Validate delegate is an active provider before persisting
+        // Validate delegate is an active non-system provider (and shares an active site under _site_access_privacy)
         if (!delete) {
-            ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-            List<Provider> activeProviders = dao.getProviders(true);
-            boolean validDelegate = activeProviders.stream()
-                .anyMatch(p -> p.getProviderNo().equals(delegate));
+            List<Provider> activeProviders = activeProvidersForDropdown(loggedInInfo, providerNo);
+            boolean validDelegate = !delegate.startsWith("-")
+                    && activeProviders.stream().anyMatch(p -> delegate.equals(p.getProviderNo()));
 
             if (!validDelegate) {
                 MiscUtils.getLogger().warn("Invalid or inactive provider selected as lab recall delegate");
@@ -1952,9 +1969,8 @@ public class ProviderProperty2Action extends ActionSupport {
         ArrayList<LabelValueBean> providerList = new ArrayList<LabelValueBean>();
         providerList.add(new LabelValueBean("Select", ""));
 
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        List<Provider> ps = dao.getProviders(true);
-        Collections.sort(ps, Comparator.comparing(Provider::getLastName));
+        List<Provider> ps = activeProvidersForDropdown(loggedInInfo, providerNo);
+        Collections.sort(ps, Comparator.comparing(Provider::getLastName, Comparator.nullsLast(String::compareTo)));
         try {
             for (Provider p : ps) {
                 if (!p.getProviderNo().equals("-1")) {
@@ -2003,10 +2019,19 @@ public class ProviderProperty2Action extends ActionSupport {
             value = "mrp";
         } else if (TICKLER_PROVIDER.equals(choice)) {
             value = request.getParameter("taskAssigneeSelection.value");
-            ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-            Provider assignee = StringUtils.isBlank(value) ? null : providerDao.getProvider(value);
-            if (assignee == null || !"1".equals(assignee.getStatus()) || "-1".equals(value)) {
-                return invalidTicklerAssignee();
+            if (isSiteRestricted(loggedInInfo)) {
+                List<Provider> sharedProviders = activeProvidersForDropdown(loggedInInfo, providerNo);
+                boolean allowedAssignee = StringUtils.isNotBlank(value) && !"-1".equals(value)
+                        && sharedProviders.stream().anyMatch(p -> value.equals(p.getProviderNo()));
+                if (!allowedAssignee) {
+                    return invalidTicklerAssignee();
+                }
+            } else {
+                ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+                Provider assignee = StringUtils.isBlank(value) ? null : providerDao.getProvider(value);
+                if (assignee == null || !"1".equals(assignee.getStatus()) || "-1".equals(value)) {
+                    return invalidTicklerAssignee();
+                }
             }
         } else {
             return invalidTicklerAssignee();
@@ -2027,6 +2052,35 @@ public class ProviderProperty2Action extends ActionSupport {
         request.setAttribute("ticklerPreferenceError", true);
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         return ERROR;
+    }
+
+    /**
+     * Whether multisite {@code _site_access_privacy} restricts the caller's provider choices.
+     *
+     * <p>Fails closed: {@code hasPrivilege} answers {@code false} when the policy lookup fails, which
+     * here would mean "not restricted" and offer every provider, so the lookup error propagates.
+     * {@link #execute()} has already refused a request without a logged-in provider.</p>
+     */
+    private boolean isSiteRestricted(LoggedInInfo loggedInInfo) {
+        return IsPropertiesOn.isMultisitesEnable()
+                && securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_site_access_privacy",
+                        SecurityInfoManager.READ, null);
+    }
+
+    /**
+     * Returns the active providers visible to the caller in preference dropdowns.
+     * Under multisite with {@code _site_access_privacy}, restricts results to active providers
+     * sharing an active site with the caller.
+     */
+    private List<Provider> activeProvidersForDropdown(LoggedInInfo loggedInInfo, String providerNo) {
+        if (isSiteRestricted(loggedInInfo)) {
+            ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
+            List<Provider> shared = providerSiteDao.findActiveProvidersBySharedSites(providerNo);
+            return shared == null ? new ArrayList<>() : new ArrayList<>(shared);
+        }
+        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
+        List<Provider> active = dao.getProviders(true);
+        return active == null ? new ArrayList<>() : new ArrayList<>(active);
     }
 
     public String viewEncounterWindowSize() {
@@ -2660,7 +2714,7 @@ public class ProviderProperty2Action extends ActionSupport {
      * Security:
      *     - Requires authenticated provider session (injected via LoggedInInfo)
      *     - Checks _lab READ privilege via SecurityInfoManager to view macros
-     *     - Throws RuntimeException if privilege is missing
+     *     - Throws SecurityException if privilege is missing
      *
      * Flow:
      *     1. Extract logged-in provider info from HTTP session
@@ -2668,8 +2722,7 @@ public class ProviderProperty2Action extends ActionSupport {
      *     3. Forward to setLabMacroPrefs.jsp (JSP loads macro data from database)
      *
      * @return "genLabMacroPrefs" - Struts2 result name mapping to setLabMacroPrefs.jsp
-     * @throws SecurityException if no valid session found
-     * @throws RuntimeException if provider lacks _lab READ privilege
+     * @throws SecurityException if no valid session found or provider lacks _lab READ privilege
      * @since 2024-12-06 (Security check added 2026-02-17)
      */
     public String viewLabMacroPrefs() {
@@ -2678,7 +2731,7 @@ public class ProviderProperty2Action extends ActionSupport {
             throw new SecurityException("No valid session found");
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, null)) {
-            throw new RuntimeException("missing required security object _lab");
+            throw new SecurityException("missing required sec object (_lab)");
         }
 
         return "genLabMacroPrefs";
@@ -2696,7 +2749,7 @@ public class ProviderProperty2Action extends ActionSupport {
      * Security:
      *     - Requires authenticated provider session (injected via LoggedInInfo)
      *     - Checks _lab WRITE privilege via SecurityInfoManager
-     *     - Throws RuntimeException if privilege is missing
+     *     - Throws SecurityException if privilege is missing
      *     - Server-side JSON validation prevents malformed data persistence
      *     - Audit log records save operation (without sensitive data content)
      *
@@ -2729,8 +2782,7 @@ public class ProviderProperty2Action extends ActionSupport {
      *     6. Return to setLabMacroPrefs.jsp with status message
      *
      * @return "genLabMacroPrefs" - Struts2 result name mapping to setLabMacroPrefs.jsp
-     * @throws SecurityException if no valid session found
-     * @throws RuntimeException if provider lacks _lab WRITE privilege
+     * @throws SecurityException if no valid session found or provider lacks _lab WRITE privilege
      * @since 2024-12-06 (JSON validation added 2026-02-17)
      */
     public String saveLabMacroPrefs() {
@@ -2742,7 +2794,7 @@ public class ProviderProperty2Action extends ActionSupport {
             throw new SecurityException("No valid session found");
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.WRITE, null)) {
-            throw new RuntimeException("missing required security object _lab");
+            throw new SecurityException("missing required sec object (_lab)");
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -2807,8 +2859,8 @@ public class ProviderProperty2Action extends ActionSupport {
     public String viewHl7LabResultPrefs() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, null)) {
-			throw new RuntimeException("missing required security object _lab");
-		}
+            throw new SecurityException("missing required sec object (_lab)");
+        }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         boolean offerFileForOthers = providerManager2.isHl7OfferFileForOthers(loggedInInfo, providerNo);

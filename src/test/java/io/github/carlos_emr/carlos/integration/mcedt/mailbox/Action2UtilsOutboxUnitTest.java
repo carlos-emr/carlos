@@ -28,8 +28,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.io.File;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -51,6 +53,16 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("fast")
 class Action2UtilsOutboxUnitTest {
+
+    @Test
+    void shouldPreserveAllSelectedMinistryResourceIdsIncludingValuesWiderThanAnInteger() {
+        var request = new MockHttpServletRequest();
+        assertThat(Action2Utils.getResourceIds(request)).isEmpty();
+        request.addParameter("resourceId", "4294967306", "57");
+        List<BigInteger> expected = List.of(new BigInteger("4294967306"), BigInteger.valueOf(57));
+        assertThat(Action2Utils.getResourceIds(request)).containsExactlyElementsOf(expected);
+        assertThat(ActionUtils.getResourceIds(request)).containsExactlyElementsOf(expected);
+    }
 
     @TempDir
     Path tempDir;

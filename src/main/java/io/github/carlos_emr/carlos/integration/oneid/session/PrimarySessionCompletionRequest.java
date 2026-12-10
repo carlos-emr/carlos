@@ -28,6 +28,7 @@ import org.apache.logging.log4j.Logger;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -52,6 +53,7 @@ public final class PrimarySessionCompletionRequest {
     private final Consumer<String> nativeAuditRecorder;
     private final OneIdPrimaryGrantCommitCallback oneIdGrantCommitCallback;
     private final Consumer<CommittedOneIdPrimaryGrant> oneIdPreActivationFailureCallback;
+    private final BooleanSupplier revokedSinceAuthentication;
     private final Logger diagnosticLogger;
 
     private PrimarySessionCompletionRequest(Builder builder) {
@@ -70,6 +72,7 @@ public final class PrimarySessionCompletionRequest {
         this.nativeAuditRecorder = builder.nativeAuditRecorder;
         this.oneIdGrantCommitCallback = builder.oneIdGrantCommitCallback;
         this.oneIdPreActivationFailureCallback = builder.oneIdPreActivationFailureCallback;
+        this.revokedSinceAuthentication = builder.revokedSinceAuthentication;
         this.diagnosticLogger = builder.diagnosticLogger;
     }
 
@@ -139,6 +142,16 @@ public final class PrimarySessionCompletionRequest {
         return oneIdPreActivationFailureCallback;
     }
 
+    /**
+     * Returns the check for a revocation that landed after the credential check began.
+     *
+     * @return BooleanSupplier answering {@code true} when the account or provider was revoked since
+     *         authentication started, or null when the caller has no such check
+     */
+    public BooleanSupplier getRevokedSinceAuthentication() {
+        return revokedSinceAuthentication;
+    }
+
     public Logger getDiagnosticLogger() {
         return diagnosticLogger;
     }
@@ -158,6 +171,7 @@ public final class PrimarySessionCompletionRequest {
         private Consumer<String> nativeAuditRecorder;
         private OneIdPrimaryGrantCommitCallback oneIdGrantCommitCallback;
         private Consumer<CommittedOneIdPrimaryGrant> oneIdPreActivationFailureCallback;
+        private BooleanSupplier revokedSinceAuthentication;
         private Logger diagnosticLogger;
 
         private Builder(
@@ -203,6 +217,20 @@ public final class PrimarySessionCompletionRequest {
 
         public Builder oneIdPreActivationFailureCallback(Consumer<CommittedOneIdPrimaryGrant> callback) {
             this.oneIdPreActivationFailureCallback = callback;
+            return this;
+        }
+
+        /**
+         * Sets the check the service runs once the new session is registered, before the sign-in
+         * is audited or any facility is assigned (#6861). When it answers {@code true}, the new
+         * session is unregistered and invalidated and the outcome is
+         * {@link PrimarySessionCompletionOutcome.Status#REVOKED}.
+         *
+         * @param check BooleanSupplier revocation check, or null for none
+         * @return Builder this builder
+         */
+        public Builder revokedSinceAuthentication(BooleanSupplier check) {
+            this.revokedSinceAuthentication = check;
             return this;
         }
 

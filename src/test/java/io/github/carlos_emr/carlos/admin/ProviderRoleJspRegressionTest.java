@@ -164,10 +164,11 @@ class ProviderRoleJspRegressionTest {
         assertThat(blockEnd).isGreaterThan(blockStart);
 
         // program_provider.role_id drives clinical-note access rights, so the
-        // successful write must leave both an audit entry and user feedback.
+        // successful write must leave both an audit entry and user feedback. The audit is
+        // the strict one, written in the transaction that changes the role.
         String primaryRoleBlock = jsp.substring(blockStart, blockEnd);
         assertThat(primaryRoleBlock)
-                .containsPattern("LogAction\\.addLog\\([\\s\\S]{0,80}LogConst\\.CON_ROLE")
+                .containsPattern("LogAction\\.addLogStrict\\([\\s\\S]{0,80}LogConst\\.CON_ROLE")
                 .contains("admin.providerrole.msgUpdated")
                 .contains("admin.providerrole.msgNotUpdated")
                 .contains("SafeEncode.forHtmlContent(roleName)", "SafeEncode.forHtmlContent(providerNo)")

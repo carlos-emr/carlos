@@ -94,6 +94,25 @@ write from the page's scriptlet, so the gate, `ViewAppointmentSelfPost2Action`, 
 The repeat-booking pages are not guarded this way; they keep the stored-row comparison described
 under "Stale Edit Appointment forms" below.
 
+The Ontario invoice's payments window (`billing/CA/ON/billingON3rdPayments`) uses
+`BILLING_ON_PAYMENT`, bound to the invoice number. Before it, a second click of Save, a resend
+after a lost response, or Save followed by Save & settle on the same page recorded the payment
+again and added it to the invoice's paid total again. `listPayments` issues the token and
+`savePayment` claims it once the invoice number parses. The window posts by AJAX and reads a
+JSON answer, so the verdicts are answered in that shape: `ALREADY_SAVED` writes nothing and
+answers `{"ret":0}` like the first save, and `IN_PROGRESS`, `UNCONFIRMED` and `STALE` answer
+`{"ret":1}` with the `global.formSubmission.*` text (`FormSubmissionGuard.messageKey`) instead of
+the 409 page. Both the payment save and the status-only Save & settle run in a `TransactionTemplate`
+that calls `claim.storageStarted()` first, so a rejected amount or a rolled-back save leaves the
+token free for the corrected retry. The window reloads after every answer, which issues a new
+token for the next payment.
+
+`billing/CA/ON/Add3rdPartyPayment` records one payment or refund against an invoice and has no
+page that posts to it yet. It uses `BILLING_ON_THIRD_PARTY_PAYMENT`, bound to `billing_no`, and is
+the one guarded endpoint that refuses `ABSENT` (as `STALE`, HTTP 409): with no rendering to tie a
+post to, a retried request could not be told from a new payment. A page that posts there must
+issue the token. A repeat of a recorded rendering ends on the correction page without writing.
+
 ### When a token is freed for a retry
 
 The claim frees the token only when the attempt provably wrote nothing:

@@ -19,10 +19,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Date;
+import java.util.List;
 import java.util.function.Consumer;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.apache.commons.lang3.SerializationUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -30,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -38,9 +42,11 @@ import org.springframework.mock.web.MockHttpSession;
 import io.github.carlos_emr.carlos.appt.ApptUtil;
 import io.github.carlos_emr.carlos.appt.ApptData;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
+import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.event.EventService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -67,6 +73,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
     private final ScheduleManager schedule = mock(ScheduleManager.class);
     private final LoggedInInfo info = mock(LoggedInInfo.class);
     private final Appointment existing = new Appointment();
+    private final AppointmentStatusDao statuses = mock(AppointmentStatusDao.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servlet;
@@ -75,6 +82,8 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        registerMock(AppointmentStatusDao.class, statuses);
+        when(statuses.findActive()).thenReturn(List.of(status("t"), status("1"), status("β")));
         registerMock(SecurityInfoManager.class, security);
         registerMock(OscarAppointmentDao.class, appointments);
         registerMock(EventService.class, events);
@@ -101,6 +110,8 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         existing.setStatus("t");
         existing.setUpdateDateTime(new Date(Long.parseLong(RENDERED_VERSION)));
         when(appointments.find(61)).thenReturn(existing);
+        // Copy looks its source up by an Integer id, which selects find(Object).
+        when(appointments.find((Object) Integer.valueOf(61))).thenReturn(existing);
         when(appointments.findForUpdate(61)).thenReturn(existing);
 
         request = new MockHttpServletRequest();
@@ -111,11 +122,51 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
                 {"appointment_date", "2027-10-21"}, {"start_time", "09:00"}, {"end_time", "09:14"},
                 {"keyword", "FAKE-PATIENT,Check"}, {"reason", "edited by a stale form"}, {"notes", ""},
                 {"resources", ""}, {"demographic_no", ""}, {"status", "t"}, {"duration", "15"},
-                {"chart_no", ""}, {"location", ""}, {"type", ""}, {"remarks", ""}}) {
+                {"chart_no", "A-903-X"}, {"location", ""}, {"type", ""}, {"remarks", ""}}) {
             request.setParameter(field[0], field[1]);
         }
         request.setParameter(AppointmentEditVersion.PARAMETER, AppointmentEditVersion.of(existing, null));
         response = new MockHttpServletResponse();
+    }
+
+    private static AppointmentStatus status(String code) {
+        var status = new AppointmentStatus();
+        status.setStatus(code);
+        status.setActive(1);
+        return status;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "β", "βS", "1V"})
+    void shouldCopyAndCutAClinicStatusForPaste_whenConfigured(String code) throws Exception {
+        request.setParameter("status", code);
+        ApptUtil.copyAppointmentIntoSession(request);
+        assertThat(ApptUtil.getAppointmentFromSession(request).getStatus()).isEqualTo(code);
+        when(schedule.removeAppointment(eq(info), eq(61), isNull(), any())).thenAnswer(call -> {
+            call.<Consumer<Appointment>>getArgument(3).accept(existing);
+            return existing;
+        });
+        assertThat(new AppointmentCutRecord2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        String clipboardStatus = ApptUtil.getAppointmentFromSession(request).getStatus();
+        assertThat(clipboardStatus).isEqualTo(code);
+        assertThat(ApptUtil.activeClipboardStatus(clipboardStatus, statuses.findActive())).isEqualTo(code.substring(0, 1));
+    }
+
+    @Test
+    void shouldPreserveOnlyTheSameBookingsHistoricalStatus_whenItIsNoLongerConfigured() {
+        existing.setStatus("ΩV");
+        request.setParameter("status", "ΩV");
+        ApptUtil.copyAppointmentIntoSession(request);
+        assertThat(ApptUtil.getAppointmentFromSession(request).getStatus()).isEqualTo("ΩV");
+        assertThat(ApptUtil.prepareAppointmentClipboard(request, existing).getStatus()).isEqualTo("ΩV");
+        assertThat(ApptUtil.activeClipboardStatus("ΩV", statuses.findActive())).isNull();
+        request.setParameter("status", "1X");
+        assertThatThrownBy(() -> ApptUtil.copyAppointmentIntoSession(request))
+                .isInstanceOf(io.github.carlos_emr.carlos.appt.AppointmentClipboardValidationException.class);
+        request.setParameter("status", "ΩV");
+        request.setParameter("demographic_no", "17");
+        assertThatThrownBy(() -> ApptUtil.copyAppointmentIntoSession(request))
+                .isInstanceOf(io.github.carlos_emr.carlos.appt.AppointmentClipboardValidationException.class);
     }
 
     @AfterEach
@@ -262,6 +313,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
     void shouldCutAndKeepTheFormForPaste_whenFormVersionIsCurrent() throws Exception {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
         when(appointments.find(61)).thenThrow(new AssertionError("Cut must not re-fetch a removed source"));
+        when(appointments.find((Object) Integer.valueOf(61))).thenThrow(new AssertionError("Cut must not re-fetch a removed source"));
         when(schedule.removeAppointment(eq(info), eq(61), eq(RENDERED_VERSION), any())).thenAnswer(call -> {
             assertThat(ApptUtil.getAppointmentFromSession(request)).isNull();
             call.<Consumer<Appointment>>getArgument(3).accept(existing);
@@ -273,7 +325,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         assertThat(ApptUtil.getAppointmentFromSession(request)).isNotNull();
-        assertThat(ApptUtil.getAppointmentFromSession(request).getReason()).isEqualTo("edited by a stale form");
+        var restored = SerializationUtils.roundtrip(ApptUtil.getAppointmentFromSession(request));
+        assertThat(restored.getChart_no()).isEqualTo("A-903-X");
+        assertThat(restored.getReason()).isEqualTo("edited by a stale form");
         logActionMock.verify(() -> LogAction.addLogSynchronous(info, "Appointment.cut", LogConst.CON_APPT, "61", (String) null,
                 "id=61"));
     }

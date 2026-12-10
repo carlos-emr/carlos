@@ -235,7 +235,7 @@ class RemovedJspReferenceRegressionTest {
                 .doesNotContain("updateSecurityRecord")
                 .doesNotContain("saveEntity");
         assertThat(action)
-                .contains("securityManager.updateSecurityRecord(LoggedInInfo.getLoggedInInfoFromSession(request), row);")
+                .contains("securityManager.updateSecurityRecord(loggedInInfo, row);")
                 // A record the manager would refuse is refused first, with the form's failure message.
                 .contains("SecurityUpdatePasswordValidator.isUnchanged(password)")
                 .doesNotContain("saveEntity(");

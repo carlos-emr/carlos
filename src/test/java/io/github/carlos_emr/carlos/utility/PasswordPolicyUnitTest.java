@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.CarlosProperties;
 import org.junit.jupiter.api.Tag;
@@ -101,6 +102,38 @@ class PasswordPolicyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNotWarnAboutUnusedMinimums_whenRequirementsAreIgnored() {
+        CarlosProperties properties = properties();
+        when(properties.getProperty("IGNORE_PASSWORD_REQUIREMENTS")).thenReturn("true");
+        when(properties.getProperty("password_min_length")).thenReturn("bad");
+        when(properties.getProperty("password_min_groups")).thenReturn("9");
+
+        try (LogCapture logs = LogCapture.forLogger(PasswordPolicy.class)) {
+            // Both the server check and the reset page's render read the policy.
+            assertThat(PasswordPolicy.validate("a", properties).isValid()).isTrue();
+            PasswordPolicy.Requirements requirements = PasswordPolicy.requirements(properties);
+
+            assertThat(requirements.ignored()).isTrue();
+            assertThat(logs.messages()).isEmpty();
+        }
+        verify(properties, never()).getProperty("password_min_length");
+        verify(properties, never()).getProperty("password_min_groups");
+    }
+
+    @Test
+    void shouldStillWarnAboutBadMinimum_whenRequirementsAreEnforced() {
+        CarlosProperties properties = properties();
+        when(properties.getProperty("password_min_length")).thenReturn("bad");
+
+        try (LogCapture logs = LogCapture.forLogger(PasswordPolicy.class)) {
+            PasswordPolicy.validate(EIGHT_CHARACTERS_THREE_GROUPS, properties);
+
+            assertThat(logs.messages()).anySatisfy(message ->
+                    assertThat(message).contains("password_min_length"));
+        }
+    }
+
+    @Test
     void shouldRefusePin_whenShorterThanConfiguredMinimum() {
         CarlosProperties properties = properties();
         when(properties.getProperty("password_pin_min_length")).thenReturn("6");
@@ -131,6 +164,63 @@ class PasswordPolicyUnitTest extends CarlosUnitTestBase {
         when(properties.getProperty("IGNORE_PASSWORD_REQUIREMENTS")).thenReturn("true");
 
         assertThat(PasswordPolicy.validatePinLength("12", properties).isValid()).isFalse();
+    }
+
+    @Test
+    void shouldResolveDefaults_whenRequirementsAreNotConfigured() {
+        PasswordPolicy.Requirements requirements = PasswordPolicy.requirements(properties());
+
+        assertThat(requirements.ignored()).isFalse();
+        assertThat(requirements.minLength()).isEqualTo(8);
+        assertThat(requirements.minGroups()).isEqualTo(3);
+        assertThat(requirements.lowerChars()).isEqualTo("abcdefghijklmnopqrstuvwxyz");
+        assertThat(requirements.upperChars()).isEqualTo("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+        assertThat(requirements.digitChars()).isEqualTo("0123456789");
+        assertThat(requirements.specialChars()).isEqualTo("! @#$%^&*()_+|~-=`{}[]\\:\";'<>?,./");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "5", "bad"})
+    void shouldResolveSameGroupMinimumAsValidate_whenConfigurationIsInvalid(String value) {
+        CarlosProperties properties = properties();
+        when(properties.getProperty("password_min_groups")).thenReturn(value);
+
+        // The reset page's checklist reads requirements(); it must describe the rule validate() enforces.
+        assertThat(PasswordPolicy.requirements(properties).minGroups()).isEqualTo(3);
+    }
+
+    @Test
+    void shouldReportConfiguredRequirements_whenClinicOverridesThem() {
+        CarlosProperties properties = properties();
+        when(properties.getProperty("password_min_length")).thenReturn("12");
+        when(properties.getProperty("password_min_groups")).thenReturn("4");
+        when(properties.getProperty("password_group_special", "! @#$%^&*()_+|~-=`{}[]\\:\";'<>?,./"))
+                .thenReturn("!?");
+
+        PasswordPolicy.Requirements requirements = PasswordPolicy.requirements(properties);
+
+        assertThat(requirements.ignored()).isFalse();
+        assertThat(requirements.minLength()).isEqualTo(12);
+        assertThat(requirements.minGroups()).isEqualTo(4);
+        assertThat(requirements.specialChars()).isEqualTo("!?");
+    }
+
+    @Test
+    void shouldReportDefaultMinimumsAndConfiguredCharacters_whenRequirementsAreIgnored() {
+        CarlosProperties properties = properties();
+        when(properties.getProperty("IGNORE_PASSWORD_REQUIREMENTS")).thenReturn("true");
+        when(properties.getProperty("password_min_length")).thenReturn("12");
+        when(properties.getProperty("password_group_special", "! @#$%^&*()_+|~-=`{}[]\\:\";'<>?,./"))
+                .thenReturn("!?");
+
+        PasswordPolicy.Requirements requirements = PasswordPolicy.requirements(properties);
+
+        // Nothing reads the minimums while the checks are off (the reset page hides its checklist
+        // and skips its own checks), so the clinic's values are not parsed at all.
+        assertThat(requirements.ignored()).isTrue();
+        assertThat(requirements.minLength()).isEqualTo(8);
+        assertThat(requirements.minGroups()).isEqualTo(3);
+        assertThat(requirements.specialChars()).isEqualTo("!?");
     }
 
     @Test

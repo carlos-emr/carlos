@@ -82,8 +82,10 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         var queries = mock(IndicatorQueryHandler.class);
         registerMock(IndicatorQueryHandler.class, queries);
         var rows = List.of(Map.of(PRIVATE, 42));
-        when(queries.filterQueryString(anyString())).thenAnswer(call -> call.getArgument(0));
-        doReturn(rows).when(queries).execute(anyString());
+        // The factory hands the template query to the handler, which binds its parameters and
+        // runs the bound statement through the no-argument execute().
+        when(queries.getQuery()).thenReturn("SELECT synthetic");
+        doReturn(rows).when(queries).execute();
         var template = mock(IndicatorTemplateXML.class);
         when(template.getId()).thenReturn(7);
         when(template.getName()).thenReturn("Synthetic indicator");
@@ -94,6 +96,8 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         try (var logs = LogCapture.forLogger(IndicatorBeanFactory.class)) {
             var bean = new IndicatorBeanFactory(template).getIndicatorBean();
             assertThat(bean.getQueryResult()).isEqualTo(rows);
+            assertThat(bean.getQueryString()).isEqualTo("SELECT synthetic");
+            verify(queries).setQuery("SELECT synthetic");
             assertThat(bean.getNotes()).isEqualTo(PRIVATE);
             assertThat(bean.getStringArrayPlots()).contains(PRIVATE, "42");
             assertThat(logs.messages()).contains("Indicator query results prepared")
@@ -253,6 +257,11 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         injectDependency(service, "securityInfoManager", security);
         injectDependency(service, "caseManagementMgr", manager);
         when(manager.isClientInProgramDomain(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyList())).thenReturn(true);
+        var userRoleDao = mock(io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao.class);
+        var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+        doctorRole.setRoleName("doctor");
+        when(userRoleDao.getUserRoles("999998")).thenReturn(List.of(doctorRole));
+        injectDependency(service, "secUserRoleDao", userRoleDao);
         var ticklers = mock(io.github.carlos_emr.carlos.managers.TicklerManager.class);
         when(ticklers.getTicklerDemographicNo(info,31)).thenReturn(23);
         injectDependency(service,"noteTicklerManager",ticklers);

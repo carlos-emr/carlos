@@ -2,16 +2,25 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.SecurityArchive;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.managers.UserSessionManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.SoapTokenService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.apache.struts2.ServletActionContext;
@@ -28,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.*;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -58,7 +68,14 @@ class SecurityEditTransactionIntegrationTest extends CarlosTestBase {
                 servlet.when(ServletActionContext::getRequest).thenReturn(request);
                 servlet.when(ServletActionContext::getResponse).thenReturn(response);
                 sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-                SecurityDelete2Action action = new SecurityDelete2Action(rows, access);
+                // The real revocation service deletes the row inside the staff-administration
+                // transaction; its grant DAOs and session registry are stand-ins.
+                AccountAccessRevocationService revocations = new AccountAccessRevocationService(
+                        mock(UserSessionManager.class), mock(SoapTokenService.class),
+                        mock(ServiceAccessTokenDao.class), mock(ServiceRequestTokenDao.class), rows,
+                        mock(AccountLivenessResolver.class), mock(SecurityArchiveDao.class),
+                        mock(CasemgmtNoteLockDao.class));
+                SecurityDelete2Action action = new SecurityDelete2Action(rows, access, inScope(), revocations);
                 assertThat(action.execute()).isEqualTo("success");
                 assertThat(request.getAttribute("msg"))
                         .isEqualTo("Security entry deleted for user: " + detached.getUserName());
@@ -140,7 +157,9 @@ class SecurityEditTransactionIntegrationTest extends CarlosTestBase {
                 servlet.when(ServletActionContext::getRequest).thenReturn(request);
                 servlet.when(ServletActionContext::getResponse).thenReturn(response);
                 configuration.when(CarlosProperties::getInstance).thenReturn(mock(CarlosProperties.class));
-                String outcome = new SecurityUpdate2Action(access).execute();
+                UserAdminTargetValidator scope = inScope();
+                AccountAccessRevocationService revocations = mock(AccountAccessRevocationService.class);
+                String outcome = new SecurityUpdate2Action(access, scope, revocations).execute();
                 assertThat(injected).isTrue();
                 assertThat(outcome).isEqualTo("conflict");
                 assertThat(response.getStatus()).isEqualTo(500);
@@ -153,7 +172,8 @@ class SecurityEditTransactionIntegrationTest extends CarlosTestBase {
                 assertArchives(id, committed ? 1 : 0);
                 fail.set(false);
                 response.reset();
-                assertThat(new SecurityUpdate2Action(access).execute()).isEqualTo(committed ? "conflict" : "success");
+                assertThat(new SecurityUpdate2Action(access, scope, revocations).execute())
+                        .isEqualTo(committed ? "conflict" : "success");
                 assertThat(response.getStatus()).isEqualTo(committed ? 409 : 200);
                 assertRow(id, name + "x", true);
                 assertArchives(id, 1);
@@ -177,6 +197,19 @@ class SecurityEditTransactionIntegrationTest extends CarlosTestBase {
                 assertThat(SecurityEditVersion.of(current)).isNotEqualTo(original);
             });
         } finally { cleanup(id); }
+    }
+
+    /**
+     * A target-scope validator that admits every login and runs each staff-administration write
+     * in its own transaction, as the real validator's {@code changeStaffLogin} does.
+     */
+    private UserAdminTargetValidator inScope() {
+        UserAdminTargetValidator scope = mock(UserAdminTargetValidator.class);
+        when(scope.mayAdministerLogin(any(), anyInt())).thenReturn(true);
+        when(scope.mayAdministerProvider(any(), any())).thenReturn(true);
+        when(scope.changeStaffLogin(any(), any())).thenAnswer(call -> new TransactionTemplate(transactions)
+                .execute(status -> call.<Supplier<?>>getArgument(1).get()));
+        return scope;
     }
 
     private void assertRow(int id, String userName, boolean changed) {

@@ -5,8 +5,10 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -29,14 +31,18 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -63,6 +69,9 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     private final SecurityDao securityDao = mock(SecurityDao.class);
     private final SecurityManager securityManager = mock(SecurityManager.class);
     private final CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
+    private final AccountAccessRevocationService revocationService = mock(AccountAccessRevocationService.class);
+    private final UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
+    private final LoggedInInfo administrator = mock(LoggedInInfo.class);
     private MockedStatic<ServletActionContext> servletActionContext;
     private MockedStatic<MfaManager> mfa;
     private MockedStatic<CarlosProperties> configuration;
@@ -73,6 +82,9 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(targetValidator.mayAdministerLogin(any(), any())).thenReturn(true);
+        when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
+        when(targetValidator.isSuperAdmin(any())).thenReturn(true);
         registerMock(SecurityDao.class, securityDao);
         registerMock(SecurityManager.class, securityManager);
         registerMock(PlatformTransactionManager.class, new AbstractPlatformTransactionManager() {
@@ -117,6 +129,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/carlos/admin/SecurityUpdate");
         request.setRemoteAddr("192.0.2.10");
         request.getSession().setAttribute("user", "999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), administrator);
         request.addParameter("security_no", "41");
         request.addParameter("user_name", "pwlogin");
         request.addParameter("password", UNCHANGED);
@@ -137,7 +150,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return new SecurityUpdate2Action(methodSecurity).execute();
+        return new SecurityUpdate2Action(methodSecurity, targetValidator, revocationService).execute();
     }
 
     @Test
@@ -235,5 +248,146 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         execute();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verify(securityDao, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldRevokeUnderPreviousProvider_whenLoginIsRepointed() throws Exception {
+        request.setParameter("provider_no", "700999");
+
+        String result = execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("securityUpdateCommitted")).isEqualTo(true);
+        verify(revocationService).revokeAfterAdminEdit(administrator, 41, "700123", "700999");
+    }
+
+    @Test
+    void shouldRevokeAccess_whenAdminChangesMfa() throws Exception {
+        mfa.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+        request.setParameter("enableMfa", "1");
+
+        String result = execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        verify(revocationService).revokeAfterAdminEdit(administrator, 41, "700123", "700123");
+    }
+
+    @Test
+    void shouldReportFailureWithoutSaveAudit_whenGrantDeletionFails() throws Exception {
+        mfa.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+        request.setParameter("enableMfa", "1");
+        doThrow(new RuntimeException("FAKE-revocation-failure"))
+                .when(revocationService).revokeAfterAdminEdit(any(), any(), any(), any());
+
+        String result = execute();
+
+        assertThat(result).isEqualTo("conflict");
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(request.getAttribute("securityEditErrorKey")).isEqualTo("admin.securityupdate.msgUnconfirmed");
+        assertThat(request.getAttribute("securityUpdateCommitted")).isNull();
+        logActionMock.verify(() -> LogAction.addLogSynchronous(anyString(), anyString(), anyString(), anyString(), anyString()), never());
+    }
+
+    @Test
+    void shouldNotRevokeAccess_whenSavedEditDoesNotChangeAccessAffectingFields() throws Exception {
+        // The default form only ticks the expiry flag with a far-future date; the login stays live.
+        String result = execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        verifyNoInteractions(revocationService);
+    }
+
+    @Test
+    void shouldRejectUpdateWithSecurityException_whenTargetLoginIsOutsideScope() {
+        when(targetValidator.mayAdministerLogin(any(), any())).thenReturn(false);
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(securityDao, never()).findForUpdate(any());
+        verifyNoInteractions(securityManager);
+    }
+
+    @Test
+    void shouldRejectUpdateWithSecurityException_whenSubmittedProviderNoIsOutsideScope() {
+        when(targetValidator.mayAdministerProvider(any(), anyString())).thenReturn(false);
+        request.setParameter("provider_no", "999998");
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(securityDao, never()).findForUpdate(any());
+        verifyNoInteractions(securityManager);
+    }
+
+    @Test
+    void shouldRefuseUnderTheLock_whenTheStoredOwnerIsOutsideScope() {
+        // The login was re-pointed after the unlocked pre-check read it.
+        login.setProviderNo("700555");
+        when(targetValidator.mayAdministerProvider(administrator, "700555")).thenReturn(false);
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(targetValidator).lockForStaffAdministration(administrator);
+        verifyNoInteractions(securityManager, revocationService);
+    }
+
+    @Test
+    @DisplayName("should propagate the locked scope refusal instead of reporting a failed save")
+    void shouldPropagateScopeRefusal_whenNonSuperAdminRepointsLogin() {
+        // Both providers pass the pre-check; only super admins may re-point a login.
+        when(targetValidator.isSuperAdmin(any())).thenReturn(false);
+        request.setParameter("provider_no", "700999");
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(request.getAttribute("securityEditDraft")).isNull();
+        assertThat(login.getProviderNo()).isEqualTo("700123");
+        verifyNoInteractions(securityManager, revocationService);
+    }
+
+    @Test
+    void shouldRefuseBeforeReadingTheLogin_whenNoAdministratorIsSignedIn() {
+        // Admin write is held through the method check, but there is no signed-in actor whose
+        // scope the target could be checked against, so nothing is read or written.
+        MockHttpSession anonymous = new MockHttpSession();
+        anonymous.setAttribute("user", "999998");
+        request.setSession(anonymous);
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verifyNoInteractions(securityDao, targetValidator);
+    }
+
+    @Test
+    void shouldRefuseTheEdit_whenTheSubmittedProviderNoIsBlank() {
+        request.setParameter("provider_no", "   ");
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(targetValidator, never()).mayAdministerProvider(any(), anyString());
+        verify(securityDao, never()).findForUpdate(any());
+    }
+
+    @Test
+    void shouldReadNoLogin_whenSecurityNoIsMissing() throws Exception {
+        request.removeParameter("security_no");
+
+        execute();
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verify(targetValidator, never()).mayAdministerLogin(any(), any());
+        verifyNoInteractions(securityDao);
     }
 }

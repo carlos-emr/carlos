@@ -67,7 +67,7 @@
   `_admin.dhdr.audit`) and `dhdr/rxLinks` need only Ontario. `DhdrAvailabilityResolver` decides.
 - Provincial text is data: JSON plus `textContent`, or `<carlos:encode>`. Mandated wording stays
   in `DhdrMessages`, in English in every bundle. Log exception class names only.
-- WAF rules 1153 (override reason) and 1076-1079, 1081-1083 (replies that repeat provincial
+- WAF rules 1187 (override reason) and 1076-1079, 1081-1083 (replies that repeat provincial
   messages) are pinned by `ClinicalProseWafExclusionRegressionTest`,
   `scripts/waf-exclusion-routes.test.js` and `scripts/waf/check-clinical-policy.py`.
 
@@ -140,6 +140,24 @@ Both demographic query builders select SQL projections from `DemographicReportCo
 Update the report checkbox, column title, and registry together when adding a column.
 `AgeMonthsParser` supplies the SQL interval quantity for demographic and prevention reports.
 The save and execution paths validate report criteria, including criteria loaded from existing favourites.
+
+## Chart Note Edit Locks
+
+- A chart note lock (`casemgmt_note_lock`) is a lease on `lock_acquired`; the rules live in
+  `NoteLockLease` (#3423, #6992). The open editor renews it about once a minute
+  (`method=renewNoteLock`), and so does every save and draft save. A lock with no renewal for
+  `casemgmt.note_lock_timeout_minutes` (default 5) is idle.
+- An idle lock is only ever handed over, in one conditional `UPDATE` (`claimIdle`), to whoever
+  asks for that note. Never sweep idle rows or clear the table at startup: a second server on
+  the same database would lose live locks.
+- Never `merge` a lock row from a copy read earlier: it takes the note back from whoever was
+  handed it in between. Renew, move and advance a lock with the conditional updates
+  (`renewForSession`, `moveToSession`, `pointAtRevision`). A note save runs inside
+  `CaseManagementManager.saveWithOwnedNoteLock`, which holds the lock row until the commit.
+- The prompts are OSCAR 19's. The editor's report must stay silent: it asks the session
+  heartbeat first and is answered 2xx whether or not the lock is still held, because any error
+  from a request every open chart sends fails unrelated browser checks. See
+  `docs/chart-note-locks.md`.
 
 ## PDF and Report Fonts
 
@@ -770,6 +788,12 @@ exceptions. These conventions do not authorize rewriting existing call sites.
 - Parameterized SQL queries (never concatenation)
 - File upload filename validation
 - CodeQL security scanning must pass
+
+**Account Access Revocation** (see `docs/account-access-revocation.md`):
+- Every credential or account lifecycle change (password/PIN change, admin login edit/delete, MFA reset, provider deactivation) MUST call `AccountAccessRevocationService` to revoke browser sessions, SOAP tokens, OAuth grants, and liveness cache entries.
+- Per-request liveness is enforced by `AccountLivenessResolver` (30-second Caffeine cache) across `LoginFilter`, `OAuthInterceptor`, and `WsUtils`; transient lookup errors return 503 in `LoginFilter` without invalidating the session.
+- `Login2Action` and `WsUtils` reserve lockout slots atomically via `LoginCheckLogin#isBlockAndReserve` before BCrypt and release/commit in `finally`; expired/revoked `ct1.` SOAP tokens never increment password lockout.
+- Transparent password-hash upgrades run only after active-provider and caller-eligibility checks succeed, via `SecurityDao#upgradePasswordHashIfUnchanged` (never blind full-entity `merge()`).
 
 **Static analysis (Semgrep, SpotBugs + Find Security Bugs)**: these scanners run alongside
 CodeQL/PMD and upload SARIF to the Security tab (see `docs/static-analysis-workflows.md`).

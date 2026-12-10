@@ -1254,6 +1254,22 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public <T> T saveWithOwnedNoteLock(CasemgmtNoteLock observed, java.util.concurrent.Callable<T> save,
+                                       java.util.function.Function<T, Long> savedNoteId) throws Exception {
+        // Read for update: from here to the commit nobody can be handed this lock, and a lock
+        // that already went to another editor ends the save before it writes anything.
+        if (!casemgmtNoteLockDao.lockOwnedNote(observed.getId(), observed.getProviderNo(),
+                observed.getDemographicNo(), observed.getNoteId(), observed.getSessionId())) {
+            throw new NoteLockLostException();
+        }
+        T saved = save.call();
+        casemgmtNoteLockDao.pointAtRevision(observed.getId(), observed.getProviderNo(), observed.getSessionId(),
+                savedNoteId.apply(saved));
+        return saved;
+    }
+
+    @Override
     public void deleteTmpSave(String providerNo, String demographicNo, String programId) {
         Integer intDemoNo = ConversionUtils.fromIntString(demographicNo);
         Integer intProgramId = ConversionUtils.fromIntString(programId);

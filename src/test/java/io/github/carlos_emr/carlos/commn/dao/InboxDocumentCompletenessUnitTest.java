@@ -52,4 +52,16 @@ class InboxDocumentCompletenessUnitTest extends CarlosUnitTestBase {
         when(query.getResultList()).thenReturn(List.of());
         assertThat(read().requireComplete()).isEmpty(); assertThat(read().omittedRows()).isZero();
     }
+    @Test void shouldSkipDeletedDocument_withoutReportingAnIncompletePage() {
+        Document deleted = new Document(4); deleted.setDoctype("Lab"); deleted.setObservationdate(new Date());
+        deleted.setStatus('D');
+        when(documents.find(4)).thenReturn(deleted);
+        when(query.getResultList()).thenReturn(List.of(row("1"), row("4"), row("3")));
+        var result = read();
+        assertThat(result.items()).extracting(r -> r.segmentID).containsExactly("1", "3");
+        assertThat(result.omittedRows()).isZero();
+        assertThat(result.requireComplete()).hasSize(2);
+        assertThat(dao.populateDocumentResultsData("7", "42", "", "", "", "N",
+                true, 0, 20, false, null, null, null, null)).extracting(r -> r.segmentID).containsExactly("1", "3");
+    }
 }

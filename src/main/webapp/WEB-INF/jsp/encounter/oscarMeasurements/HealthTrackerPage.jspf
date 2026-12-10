@@ -87,8 +87,8 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
 <%@ page import="io.github.carlos_emr.carlos.log.LogAction" %>
 <%@ page import="io.github.carlos_emr.carlos.log.LogConst" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
@@ -118,67 +118,41 @@
     if (temp == null || temp.isBlank()) {
         temp = "tracker";
     }
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="r" reverse="<%=true%>">
-    <%
-        LogAction.addLog((String) session.getAttribute("user"), LogConst.NORIGHT + LogConst.READ,
-                LogConst.CON_FLOWSHEET, temp, request.getRemoteAddr(), demographic_no);
-        response.sendRedirect(request.getContextPath() + "/noRights.html");
-    %>
-</security:oscarSec>
-<%
-    // The taglib above audits and redirects an unauthorized request, but a
-    // `return` inside its body is unreachable code to Jasper, so the same check
-    // is repeated here to actually stop. Without it the page would go on running
-    // its queries and writing into an already-redirected response.
-    SecurityManager securityMgr = new SecurityManager();
-    if (!securityMgr.hasReadAccess("_flowsheet", roleName$)) {
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    String canonicalDemoNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(demographic_no);
+    if (canonicalDemoNo == null) {
+        request.setAttribute("errorMessage", "A valid demographic_no is required");
         return;
     }
-
     // The flowsheet named by ?template= is authorized on its own object, the way
     // the encounter nav entry (EctDisplayMeasurements2Action) gates the tracker on
     // _flowsheet.tracker. Without this a role denied one specific flowsheet could
-    // still read its measurements by asking this page for it by name. Privileges
-    // are default-open, so a deployment that defines no per-flowsheet rows is
-    // unaffected.
-    if (!securityMgr.hasReadAccess("_flowsheet." + temp, roleName$)) {
+    // still read its measurements by asking this page for it by name.
+    if (!OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            securityInfoManager, loggedInInfo, "_flowsheet", "_flowsheet." + temp, SecurityInfoManager.READ, canonicalDemoNo)) {
         LogAction.addLog((String) session.getAttribute("user"), LogConst.NORIGHT + LogConst.READ,
-                LogConst.CON_FLOWSHEET, temp, request.getRemoteAddr(), demographic_no);
+                LogConst.CON_FLOWSHEET, temp, request.getRemoteAddr(), canonicalDemoNo);
         response.sendRedirect(request.getContextPath() + "/noRights.html");
         return;
     }
 
     LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, LogConst.CON_FLOWSHEET,
-            temp, request.getRemoteAddr(), demographic_no);
+            temp, request.getRemoteAddr(), canonicalDemoNo);
 
-    int demographicNoInt;
-    try {
-        demographicNoInt = Integer.parseInt(demographic_no);
-    } catch (Exception e) {
-        request.setAttribute("errorMessage", "A valid demographic_no is required");
-        return;
-    }
-    if (demographicNoInt <= 0) {
-        request.setAttribute("errorMessage", "A valid demographic_no is required");
-        return;
-    }
+    int demographicNoInt = Integer.parseInt(canonicalDemoNo);
 
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-    // The checks above are chart-wide; the patient is named in the URL. Without
-    // this one a provider holding _eChart r and _flowsheet r could read any
-    // patient's measurements, preventions and eForms by editing demographic_no --
-    // including a chart their role is explicitly locked out of.
-    SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    // The flowsheet privileges above apply to the canonical patient ID. Also
+    // require access to the underlying patient record before reading its data.
     if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNoInt)) {
         LogAction.addLog((String) session.getAttribute("user"), LogConst.NORIGHT + LogConst.READ,
-                LogConst.CON_FLOWSHEET, temp, request.getRemoteAddr(), demographic_no);
+                LogConst.CON_FLOWSHEET, temp, request.getRemoteAddr(), canonicalDemoNo);
         response.sendRedirect(request.getContextPath() + "/noRights.html");
         return;
     }
 
-    boolean canWriteFlowsheet = securityMgr.hasWriteAccess("_flowsheet." + temp, roleName$);
+    boolean canWriteFlowsheet = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            securityInfoManager, loggedInInfo, "_flowsheet", "_flowsheet." + temp, SecurityInfoManager.WRITE, canonicalDemoNo);
 
     // Pre-encoded forms of the two values that end up in nearly every URL and
     // script literal on this page; computed once so no raw value can slip out.
@@ -398,7 +372,9 @@
         }
         // Same per-flowsheet privilege the gate above applies to ?template=: a
         // flowsheet the role cannot read is not offered as a link to it.
-        if (!securityMgr.hasReadAccess("_flowsheet." + candidate.getName(), roleName$)) {
+        if (!OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                securityInfoManager, loggedInInfo, "_flowsheet", "_flowsheet." + candidate.getName(),
+                SecurityInfoManager.READ, canonicalDemoNo)) {
             continue;
         }
 
@@ -918,7 +894,7 @@
                             <div class="col-lg-5 text-end DoNotPrint">
                                 <button type="button" class="btn btn-sm btn-secondary"
                                         onclick="fsPopup(465,635,'<%= SafeEncode.forJavaScriptAttribute(
-                                                request.getContextPath() + "/prevention/AddPrevention?prevention="
+                                                request.getContextPath() + "/prevention/ViewAddPreventionData?prevention="
                                                 + SafeEncode.forUriComponent(prevType) + "&demographic_no=" + safeDemoNoUri) %>','addPreventionData<%= Math.abs(prevType.hashCode()) %>')">
                                     <i class="fa-solid fa-plus"></i>
                                 </button>
@@ -939,7 +915,7 @@
                             <div class="prevention-value" role="button" tabindex="0"
                                  onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
                                  onclick="fsPopup(465,635,'<%= SafeEncode.forJavaScriptAttribute(
-                                         request.getContextPath() + "/prevention/AddPrevention?id="
+                                         request.getContextPath() + "/prevention/ViewAddPreventionData?id="
                                          + SafeEncode.forUriComponent(String.valueOf(hdata.get("id")))
                                          + "&demographic_no=" + safeDemoNoUri) %>','addPreventionData')"
                                  data-bs-toggle="popover" data-bs-html="true" data-bs-trigger="hover focus"
@@ -1016,7 +992,19 @@
                     </ul>
 <%
     String groupToView = temp.toLowerCase(Locale.ROOT);
-    String eformRoleName = session.getAttribute("userrole") + "," + session.getAttribute("user");
+    StringJoiner htRoleJoiner = new StringJoiner(",");
+    List<io.github.carlos_emr.carlos.model.security.Secuserrole> htRoles = securityInfoManager.getRoles(loggedInInfo);
+    if (htRoles != null) {
+        for (io.github.carlos_emr.carlos.model.security.Secuserrole r : htRoles) {
+            if (r != null && r.getRoleName() != null && !r.getRoleName().isBlank()) {
+                htRoleJoiner.add(r.getRoleName().trim());
+            }
+        }
+    }
+    String htProviderNo = loggedInInfo.getLoggedInProviderNo() != null ? loggedInInfo.getLoggedInProviderNo().trim() : "";
+    String eformRoleName = htRoleJoiner.length() > 0 && !htProviderNo.isEmpty()
+            ? htRoleJoiner + "," + htProviderNo
+            : (htRoleJoiner.length() > 0 ? htRoleJoiner.toString() : htProviderNo);
 %>
                     <div class="tab-content" style="max-height:260px; overflow-y:auto;">
                         <div id="completed" class="tab-pane fade show active" role="tabpanel">
@@ -1031,8 +1019,8 @@
                                 <tbody>
                                 <%
                                     List<HashMap<String, ? extends Object>> eFormsCompleted =
-                                            EFormUtil.listPatientEForms(EFormUtil.DATE, EFormUtil.CURRENT,
-                                                    demographic_no, groupToView, eformRoleName);
+                                            EFormUtil.listPatientEForms(loggedInInfo, EFormUtil.DATE, EFormUtil.CURRENT,
+                                                    canonicalDemoNo, groupToView);
                                     for (int i = 0; i < eFormsCompleted.size(); i++) {
                                         HashMap<String, ? extends Object> curForm = eFormsCompleted.get(i);
                                 %>

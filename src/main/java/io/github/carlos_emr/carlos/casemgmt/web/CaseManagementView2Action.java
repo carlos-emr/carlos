@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.*;
 import io.github.carlos_emr.carlos.casemgmt.service.*;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
-import io.github.carlos_emr.carlos.services.security.SecurityManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import org.apache.struts2.ActionSupport;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -554,8 +553,10 @@ public class CaseManagementView2Action extends ActionSupport {
         // UCF
         /* ISSUES */
         if (tab.equals("Current Issues")) {
-            if (useNewCaseMgmt) viewCurrentIssuesTab_newCme(demoNo, programId);
-            else viewCurrentIssuesTab_oldCme(demoNo, programId);
+            // view() has already refused a missing login (PatientRecordAccess.require), so hand on that login
+            // rather than reading the session again.
+            if (useNewCaseMgmt) viewCurrentIssuesTab_newCme(loggedInInfo, demoNo, programId);
+            else viewCurrentIssuesTab_oldCme(loggedInInfo, demoNo, programId);
         } // end Current Issues Tab
 
         logger.debug("Get CPP");
@@ -665,10 +666,10 @@ public class CaseManagementView2Action extends ActionSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void viewCurrentIssuesTab_oldCme(String demoNo, String programId) throws Exception {
+    // Package-private so a unit test can confirm view() hands it the login view() authorized.
+    void viewCurrentIssuesTab_oldCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
         long startTime = System.currentTimeMillis();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicNo = Integer.parseInt(demoNo);
@@ -896,8 +897,8 @@ public class CaseManagementView2Action extends ActionSupport {
             addGroupNotes(loggedInInfo, notesToDisplay, demographicId, null);
 
             // add eforms to notes list as single line items
-            String roleName = (String) request.getSession().getAttribute("userrole") + "," + (String) request.getSession().getAttribute("user");
-            ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEForms(EFormUtil.DATE, EFormUtil.CURRENT, demoNo, roleName);
+            ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEForms(
+                    loggedInInfo, EFormUtil.DATE, EFormUtil.CURRENT, demoNo, null);
 
             // add forms to notes list as single line items
             ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(demographicId);
@@ -927,8 +928,8 @@ public class CaseManagementView2Action extends ActionSupport {
     /**
      * New CME
      */
-    private void viewCurrentIssuesTab_newCme(String demoNo, String programId) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
+    // Package-private so a unit test can confirm view() hands it the login view() authorized.
+    void viewCurrentIssuesTab_newCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicId = Integer.parseInt(demoNo);
@@ -1143,6 +1144,8 @@ public class CaseManagementView2Action extends ActionSupport {
      * @throws SecurityException if patient, record or chart-program access is refused
      * @throws IOException if an invalid or missing note response cannot be written
      */
+    // FindSecBugs XSS_SERVLET: JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink")
     public String viewNote() throws IOException {
         String patient = requestPatientOrBadRequest();
         if (patient == null) return NONE;
@@ -1188,8 +1191,19 @@ public class CaseManagementView2Action extends ActionSupport {
                 List.of(note), programId).isEmpty()) {
             throw new SecurityException("Note access denied");
         }
-        request.setAttribute("noteStr", note.getNote());
         boolean raw = Boolean.parseBoolean(request.getParameter("raw"));
+        if (raw && "json".equals(request.getParameter("format"))) {
+            response.setContentType("application/json");
+            response.setCharacterEncoding("UTF-8");
+            response.setHeader("Cache-Control", "no-store");
+            ObjectNode editorNote = objectMapper.createObjectNode();
+            editorNote.put("noteId", note.getId().toString());
+            editorNote.put("patient", patient);
+            editorNote.put("text", Objects.toString(note.getNote(), ""));
+            response.getWriter().write(editorNote.toString());
+            return NONE;
+        }
+        request.setAttribute("noteStr", note.getNote());
         request.setAttribute("raw", raw);
         return "displayNote";
     }
@@ -1240,15 +1254,13 @@ public class CaseManagementView2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        String roleName = (String) request.getSession().getAttribute("userrole") + "," + (String) request.getSession().getAttribute("user");
-        SecurityManager securityManager = new SecurityManager();
         Set<String> checkedCodes = new HashSet<>();
         for (String code : codes) {
             if (StringUtils.isBlank(code)) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            if (checkedCodes.add(code) && !canReadIssueCode(code, roleName, securityManager)) {
+            if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
@@ -1268,7 +1280,7 @@ public class CaseManagementView2Action extends ActionSupport {
             // The issue lookup uses the database collation. Authorize the stored code as well
             // when its spelling differs from the request before using its ID to read any notes.
             String code = issue.getCode();
-            if (checkedCodes.add(code) && !canReadIssueCode(code, roleName, securityManager)) {
+            if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
@@ -1360,10 +1372,23 @@ public class CaseManagementView2Action extends ActionSupport {
         return "listNotes";
     }
 
-    private boolean canReadIssueCode(String code, String roleName, SecurityManager securityManager) {
-        String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(code.toLowerCase(Locale.ROOT));
-        return securityManager.hasReadAccess("_" + code, roleName)
-                && (sectionPrivilege == null || hasPrivilege(sectionPrivilege, roleName));
+    private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code) {
+        String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(OscarRoleObjectPrivilege.asciiLowerCase(code));
+        boolean issueAllowed = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                securityInfoManager(), loggedInInfo, "_casemgmt.notes", "_" + code,
+                SecurityInfoManager.READ, demoNo);
+        return issueAllowed && (sectionPrivilege == null
+                || securityInfoManager().hasPrivilege(loggedInInfo, sectionPrivilege, SecurityInfoManager.READ, demoNo));
+    }
+
+    private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {
+        StringJoiner joiner = new StringJoiner(",");
+        for (io.github.carlos_emr.carlos.model.security.Secuserrole role : securityInfoManager().getRoles(loggedInInfo)) {
+            if (StringUtils.isNotBlank(role.getRoleName())) {
+                joiner.add(role.getRoleName().trim());
+            }
+        }
+        return joiner.toString();
     }
 
     public String search() throws Exception {
@@ -1546,10 +1571,9 @@ public class CaseManagementView2Action extends ActionSupport {
         return view();
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public boolean hasPrivilege(String objectName, String roleName) {
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-        return OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1));
+        Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+        return OscarRoleObjectPrivilege.checkPrivilege(roleName, v, SecurityInfoManager.READ);
     }
 
     public static String getNoteColour(NoteDisplay noteDisplay) {
@@ -1780,8 +1804,8 @@ public class CaseManagementView2Action extends ActionSupport {
             criteria.setFirstResult(ConversionUtils.fromIntString(offset));
         }
         criteria.setDemographicId(ConversionUtils.fromIntString(demoNo));
-        criteria.setUserRole((String) request.getSession().getAttribute("userrole"));
-        criteria.setUserName((String) request.getSession().getAttribute("user"));
+        criteria.setUserRole(resolveLiveRoleCsv(loggedInInfo));
+        criteria.setUserName(loggedInInfo.getLoggedInProviderNo());
 
         // The editor's handoff is this patient's own: unkeyed, another chart's note list consumed
         // it (issue #4673). The filters applied here used to be copied into login-wide session

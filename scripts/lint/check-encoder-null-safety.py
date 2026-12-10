@@ -50,6 +50,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ALLOWLIST_FILE = REPO_ROOT / "scripts" / "lint" / "encode-null-safety-allowlist.txt"
+JS_EVENT_ATTR_ALLOWLIST_FILE = REPO_ROOT / "scripts" / "lint" / "encode-js-event-attr-allowlist.txt"
+FORM_PROPERTY_ALLOWLIST_FILE = REPO_ROOT / "scripts" / "lint" / "encode-form-property-allowlist.txt"
 JSP_ROOT = REPO_ROOT / "src" / "main" / "webapp"
 
 # JSP-family sources Jasper translates. .jspx and .tag/.tagf/.tagx accept the same
@@ -112,12 +114,55 @@ XMLNS_RE = re.compile(r"""\bxmlns:[\w.-]+\s*=\s*(["'])(?P<uri>.*?)\1""", re.DOTA
 OWASP_TAGLIB_URI_RE = re.compile(
     r"""owasp\.encoder\.jakarta|OWASP_Java_Encoder_Project""", re.IGNORECASE
 )
+# Class E — forJavaScript used inside a quoted HTML event attribute
+# (on*="..." or on*='...'). OWASP's forJavaScript hex-escapes quotes and '&', so
+# its output is not an injection in this position; the rule exists so every
+# event-handler value uses the one encoder named for that context,
+# forJavaScriptAttribute (EL/SafeEncode) or context="javaScriptAttribute", and a
+# reviewer never has to re-derive why another JavaScript encoder is also safe there.
+#
+# The attribute-body alternatives below are mutually exclusive (a scriptlet ends at
+# its FIRST %>, a <carlos:encode/> tag at its first >, and the plain-character
+# branch never starts with '<' when one of those could), so an unterminated
+# attribute is rejected in linear time instead of backtracking exponentially.
+HTML_EVENT_ATTR_NAMES = (
+    r"on(?:abort|afterprint|animationend|animationiteration|animationstart|auxclick|"
+    r"beforeprint|beforeunload|blur|canplay|canplaythrough|change|click|close|"
+    r"contextmenu|copy|cuechange|cut|dblclick|drag|dragend|dragenter|dragleave|"
+    r"dragover|dragstart|drop|durationchange|emptied|ended|error|focus|focusin|"
+    r"focusout|formdata|hashchange|input|invalid|keydown|keypress|keyup|load|"
+    r"loadeddata|loadedmetadata|loadstart|message|mousedown|mouseenter|mouseleave|"
+    r"mousemove|mouseout|mouseover|mouseup|mousewheel|offline|online|pagehide|"
+    r"pageshow|paste|pause|play|playing|pointercancel|pointerdown|pointerenter|"
+    r"pointerleave|pointermove|pointerout|pointerover|pointerup|popstate|progress|"
+    r"ratechange|reset|resize|scroll|search|seeked|seeking|select|show|stalled|"
+    r"storage|submit|suspend|timeupdate|toggle|touchcancel|touchend|touchmove|"
+    r"touchstart|transitionend|unload|volumechange|waiting|wheel)"
+)
+EVENT_ATTR_DOUBLE_QUOTED_RE = re.compile(
+    rf"""\b{HTML_EVENT_ATTR_NAMES}\s*=\s*"((?:<%(?:[^%]|%(?!>))*%>|<carlos:encode\b[^>]*/>|[^"<]|<(?!%|carlos:encode\b))*)" """,
+    re.IGNORECASE | re.DOTALL | re.VERBOSE,
+)
+EVENT_ATTR_SINGLE_QUOTED_RE = re.compile(
+    rf"""\b{HTML_EVENT_ATTR_NAMES}\s*=\s*'((?:<%(?:[^%]|%(?!>))*%>|<carlos:encode\b[^>]*/>|[^'<]|<(?!%|carlos:encode\b))*)' """,
+    re.IGNORECASE | re.DOTALL | re.VERBOSE,
+)
+JS_IN_EVENT_ATTR_RE = re.compile(
+    r"""carlos:forJavaScript\s*\(|SafeEncode\.forJavaScript\s*\(|<carlos:encode\b[^>]*\bcontext\s*=\s*["']javaScript["']"""
+)
+# Class F — raw <%= props.getProperty(...) %> output in clinical form JSPs
+# (src/main/webapp/WEB-INF/jsp/form/). Use FormPropertyEncoder.propHtml /
+# propAttr / propJs / propJsAttr / propChecked (or SafeEncode / <carlos:encode>).
+ENCODE_PROP_VALUE_RE = re.compile(
+    r"""<carlos:encode\b[^>]*\bvalue\s*=\s*["']\s*<%=\s*props\.getProperty\b"""
+)
+RAW_FORM_PROPERTY_RE = re.compile(r"""<%=\s*props\.getProperty\s*\(""")
 
 
-def load_allowlist() -> list[str]:
+def load_allowlist(path: Path = ALLOWLIST_FILE) -> list[str]:
     patterns: list[str] = []
-    if ALLOWLIST_FILE.exists():
-        for raw in ALLOWLIST_FILE.read_text().splitlines():
+    if path.exists():
+        for raw in path.read_text().splitlines():
             # strip comments and whitespace
             trimmed = raw.split("#", 1)[0].strip()
             if trimmed:
@@ -208,8 +253,69 @@ def count_html_context_tag_attr_misuse(text: str) -> int:
     return hits
 
 
+def strip_script_blocks(text: str) -> str:
+    """Remove <script ...>...</script> bodies in linear time without regex backtracking."""
+    lower = text.lower()
+    out: list[str] = []
+    pos = 0
+    length = len(text)
+    while pos < length:
+        start = lower.find("<script", pos)
+        if start < 0:
+            out.append(text[pos:])
+            break
+        after_name = start + 7
+        if after_name < length and (lower[after_name].isalnum() or lower[after_name] in "_-"):
+            out.append(text[pos:after_name])
+            pos = after_name
+            continue
+        out.append(text[pos:start])
+        # Scan past opening <script ...> tag (skipping <%...%> scriptlets)
+        tag_end = after_name
+        while tag_end < length:
+            if text[tag_end:tag_end + 2] == "<%":
+                jsp_end = text.find("%>", tag_end + 2)
+                if jsp_end < 0:
+                    return "".join(out)
+                tag_end = jsp_end + 2
+                continue
+            if text[tag_end] == ">":
+                tag_end += 1
+                break
+            tag_end += 1
+        # Scan to matching </script ...> end tag
+        close = lower.find("</script", tag_end)
+        if close < 0:
+            break
+        close_end = lower.find(">", close + 8)
+        if close_end < 0:
+            break
+        pos = close_end + 1
+    return "".join(out)
+
+
+def count_js_in_event_attr_misuse(text: str) -> int:
+    # Strip <script> bodies in linear time so JS assignments are not scanned as HTML attributes.
+    html_only = strip_script_blocks(text)
+    hits = 0
+    for match in EVENT_ATTR_DOUBLE_QUOTED_RE.finditer(html_only):
+        hits += len(JS_IN_EVENT_ATTR_RE.findall(match.group(1)))
+    for match in EVENT_ATTR_SINGLE_QUOTED_RE.finditer(html_only):
+        hits += len(JS_IN_EVENT_ATTR_RE.findall(match.group(1)))
+    return hits
+
+
+def count_raw_form_property_outputs(rel: str, text: str) -> int:
+    if not rel.startswith("src/main/webapp/WEB-INF/jsp/form/"):
+        return 0
+    cleaned = ENCODE_PROP_VALUE_RE.sub("<carlos:encode value=", text)
+    return len(RAW_FORM_PROPERTY_RE.findall(cleaned))
+
+
 def main() -> int:
-    allowlist = load_allowlist()
+    allowlist = load_allowlist(ALLOWLIST_FILE)
+    js_event_allowlist = load_allowlist(JS_EVENT_ATTR_ALLOWLIST_FILE)
+    form_prop_allowlist = load_allowlist(FORM_PROPERTY_ALLOWLIST_FILE)
     violations = 0
     classA_files = 0
     classB_tag_sites = 0
@@ -217,6 +323,8 @@ def main() -> int:
     classB_scriptlet_sites = 0
     classC_attr_sites = 0
     classD_files = 0
+    classE_event_sites = 0
+    classF_form_prop_sites = 0
 
     for path in sorted(JSP_ROOT.rglob("*")):
         if not path.is_file():
@@ -312,6 +420,34 @@ def main() -> int:
             classC_attr_sites += attr_hits
             violations += 1
 
+        # Class E: forJavaScript inside double-quoted HTML event attributes.
+        if not is_allowlisted(rel, js_event_allowlist):
+            event_hits = count_js_in_event_attr_misuse(text)
+            if event_hits:
+                print(
+                    f"ERROR [Class E — forJavaScript in HTML event attribute]: {rel} ({event_hits} site(s))"
+                )
+                print(
+                    "       Replace with ${carlos:forJavaScriptAttribute(...)}, SafeEncode.forJavaScriptAttribute(...),"
+                    " or <carlos:encode context=\"javaScriptAttribute\"/> inside double-quoted on*=\"...\" attributes."
+                )
+                classE_event_sites += event_hits
+                violations += 1
+
+        # Class F: raw <%= props.getProperty(...) %> output in clinical form JSPs.
+        if not is_allowlisted(rel, form_prop_allowlist):
+            form_prop_hits = count_raw_form_property_outputs(rel, text)
+            if form_prop_hits:
+                print(
+                    f"ERROR [Class F — raw clinical form props.getProperty output]: {rel} ({form_prop_hits} site(s))"
+                )
+                print(
+                    "       Use FormPropertyEncoder.propHtml / propAttr / propJs / propJsAttr / propChecked"
+                    " (or SafeEncode / <carlos:encode>)."
+                )
+                classF_form_prop_sites += form_prop_hits
+                violations += 1
+
     print()
     print("========================================")
     print("Encoder null-safety lint summary")
@@ -322,6 +458,8 @@ def main() -> int:
     print(f"Class B (unsafe encoder scriptlet)         : {classB_scriptlet_sites} site(s)")
     print(f"Class C (forHtmlContent in attr context)   : {classC_attr_sites} site(s)")
     print(f"Class D (OWASP encoder taglib declared)    : {classD_files} file(s)")
+    print(f"Class E (forJavaScript in event attr)      : {classE_event_sites} site(s)")
+    print(f"Class F (raw form props.getProperty)       : {classF_form_prop_sites} site(s)")
     print(f"Total violating files                      : {violations}")
     if violations == 0:
         print("Result: PASS")
