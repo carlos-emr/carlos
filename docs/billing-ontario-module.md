@@ -126,6 +126,8 @@ src/main/java/io/github/carlos_emr/carlos/billings/
 │       ├── BillingAmounts.java              top-level utility (legacy BigDecimal money bridges)
 │       ├── BillingDates.java                top-level utility (date parsing / formatting)
 │       ├── BillingMoney.java                top-level utility (BigDecimal money helpers)
+│       ├── FeeCodeSuffixExceptions.java     top-level SOB §4.11 list: fee codes whose B/C suffixes are flat
+│       │                                    fees of their own, priced from the fee schedule file (#7154 D2)
 │       ├── MohFileStore.java                top-level utility (stores MOH return files in DOCUMENT_DIR and the
 │       │                                    MOH inbox without overwriting; shared with DocumentUploadServlet)
 │       ├── OhipDateTokens.java              top-level OHIP date-token utility
@@ -595,6 +597,31 @@ them when changing the code around them.
   its fee code. A file line whose effective or termination date (or fee) cannot
   be read is named on the upload page by its file line number and reason, and
   nothing from that file is previewed or applied, "Force update" included.
+- **Schedule of Benefits §4.11 exception codes take their B and C fees from the
+  file** (#7154 D2). A B or C claim normally counts time units, so the import
+  proposes the operator's flat "Update assistant/anaesthetist fees" values for
+  B and C rows (R441B and R441C still do; the file's B/C columns for such a
+  code hold base units priced at the unit fee, e.g. R441 103.28 = 8 × $12.91
+  and 127.68 = 8 × $15.96). The codes §4.11 of the MOH technical specification
+  exempts from that rule (`FeeCodeSuffixExceptions`: every X code, J100-J399,
+  E450/E451, G176 B, P015 C and the rest of the list) bill B and C as flat
+  technical and professional fees, so their B row is priced from positions
+  32-42 of the Fee Schedule Master line and their C row from positions 65-75,
+  never from the flat values. Such rows are proposed even when the flat-fee
+  boxes are left unticked, and a code whose file amount for that suffix is zero
+  gets no row for it. The A row rule (first non-zero of the GP, specialist and
+  positions 32-42 fees) is unchanged. Basis: the published Fee Schedule Master
+  record layout could not be obtained, so the mapping is empirical. In the
+  2026-11-09 Fee Schedule Master text (lines effective 2026-04-01), positions
+  32-42 equal the Schedule of Facility Costs technical fee and positions 65-75
+  the Schedule of Benefits professional (P) fee for every exception code
+  sampled (J102 26.00/28.50, J103 51.00/38.05, X001 37.40/14.45, X091
+  27.40/11.70, J135 56.65/28.85, J894 80.10/49.90, E450 15.45/8.95; C998, a
+  special-visit premium, 96.80/60.00 as the Schedule of Benefits lists C998B
+  and C998C), from <https://www.ontario.ca/page/ohip-schedule-benefits-and-fees>:
+  the 2026-04-01 Schedule of Benefits and the 2026-08-14 Schedule of Facility
+  Costs PDFs. Positions 54-64 (anaesthetist) are empty for X codes, so they
+  cannot be the C source.
 
 ## 6 — Hibernate fetch policy
 

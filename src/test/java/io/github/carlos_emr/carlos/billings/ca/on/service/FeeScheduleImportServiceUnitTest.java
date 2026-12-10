@@ -41,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -48,7 +49,9 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -676,6 +679,109 @@ class FeeScheduleImportServiceUnitTest {
         });
     }
 
+    @Test
+    void shouldTakeTechnicalAndProfessionalFeesFromTheFile_forASuffixExceptionCode() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        FeeScheduleImportResult result = service.preview(
+                stream(feeLine("J102", "00000000000", "00000260000", "00000000000", "00000285000", "00000285000")),
+                new FeeScheduleImportRequest(true, false, false, new BigDecimal("5.00"), new BigDecimal("7.00")));
+
+        assertThat(result.validationErrors()).isEmpty();
+        assertThat(prices(result)).containsExactly(
+                Map.entry("J102A", "26.00"), Map.entry("J102B", "26.00"), Map.entry("J102C", "28.50"));
+    }
+
+    @Test
+    void shouldKeepTheOperatorsFlatValue_forAnOrdinaryAssistantCode() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        FeeScheduleImportResult result = service.preview(
+                stream(feeLine("R441", "00006811500", "00001032800", "00000000000", "00001276800", "00001276800")),
+                new FeeScheduleImportRequest(true, false, false, new BigDecimal("12.00"), new BigDecimal("15.00")));
+
+        assertThat(prices(result)).containsExactly(
+                Map.entry("R441A", "681.15"), Map.entry("R441B", "12.00"), Map.entry("R441C", "15.00"));
+    }
+
+    @Test
+    void shouldProposeNoTechnicalRow_whenTheFileHasNoAmountForAnExceptionCode() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        FeeScheduleImportResult result = service.preview(
+                stream(feeLine("J151", "00000000000", "00000000000", "00000000000", "00000000000", "00000300000")),
+                new FeeScheduleImportRequest(true, false, false, new BigDecimal("12.00"), null));
+
+        assertThat(prices(result)).containsExactly(Map.entry("J151C", "30.00"));
+    }
+
+    @Test
+    void shouldProposeOwnFeeRows_withoutTheFlatFeeBoxesTicked() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        FeeScheduleImportResult result = service.preview(
+                stream(feeLine("J102", "00000000000", "00000260000", "00000000000", "00000285000", "00000285000")),
+                new FeeScheduleImportRequest(true, false, false, null, null));
+
+        assertThat(prices(result)).containsExactly(
+                Map.entry("J102A", "26.00"), Map.entry("J102B", "26.00"), Map.entry("J102C", "28.50"));
+    }
+
+    @Test
+    void shouldTakeTheProfessionalFeeFromTheNonAnaesthetistColumn_forARadiologyCode() {
+        // X001 as the 2026-04-01 Fee Schedule Master lists it: the anaesthetist column is empty and
+        // the SOB professional fee (14.45) sits only in the non-anaesthetist column.
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        FeeScheduleImportResult result = service.preview(
+                stream(feeLine("X001", "00000000000", "00000374000", "00000000000", "00000000000", "00000144500")),
+                new FeeScheduleImportRequest(true, false, false, new BigDecimal("5.00"), new BigDecimal("7.00")));
+
+        assertThat(prices(result)).containsExactly(
+                Map.entry("X001A", "37.40"), Map.entry("X001B", "37.40"), Map.entry("X001C", "14.45"));
+    }
+
+    @Test
+    void shouldTakeOnlyTheListedSuffixFromTheFile_forACodeExemptForBOnly() {
+        // G176 is a section 4.11 exception for B only: its C claim still counts anaesthetist units.
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        FeeScheduleImportResult result = service.preview(
+                stream(feeLine("G176", "00003342500", "00001671300", "00000000000", "00000000000", "00000000000")),
+                new FeeScheduleImportRequest(true, false, false, new BigDecimal("12.00"), new BigDecimal("15.00")));
+
+        assertThat(prices(result)).containsExactly(
+                Map.entry("G176A", "334.25"), Map.entry("G176B", "167.13"), Map.entry("G176C", "15.00"));
+    }
+
+    @Test
+    void shouldProposeTheFilesFee_whenAnExceptionCodeWasStoredAtTheFlatValue() {
+        // A clinic that imported before #7154 D2 holds J102B at the operator's flat value; the
+        // next "changed fees" upload corrects it to the file's technical fee.
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("J102B"))
+                .thenReturn(List.of(row(7, "2026-04-01", "5.00", null)));
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        FeeScheduleImportResult result = service.preview(
+                stream(feeLine("J102", "00000000000", "00000260000", "00000000000", "00000285000", "00000285000")),
+                new FeeScheduleImportRequest(false, true, false, new BigDecimal("5.00"), null));
+
+        assertThat(result.changes()).singleElement().satisfies(change -> {
+            assertThat(change.feeCode()).isEqualTo("J102B");
+            assertThat(change.oldPrice()).isEqualByComparingTo("5.00");
+            assertThat(change.newPrice()).isEqualByComparingTo("26.00");
+            assertThat(change.diff()).isEqualByComparingTo("21.00");
+            assertThat(change.newCode()).isFalse();
+        });
+    }
+
     /** E409A as CARLOS seeds it: no price, a 50% rate. */
     private static BillingService percentagePremium() {
         BillingService premium = new BillingService();
@@ -713,6 +819,22 @@ class FeeScheduleImportServiceUnitTest {
         return code + effective + termination
                 + gpFee + "00000000000" + "00000000000"
                 + "00000000000" + "00000000000" + "\n";
+    }
+
+    /** One file line with every fee column given (11 digits, 4 implied decimals). */
+    private String feeLine(String code, String gp, String assistantComp, String specialist,
+                           String anaesthetist, String nonAnaesthetist) {
+        return code + "20260428" + "99999999"
+                + gp + assistantComp + specialist + anaesthetist + nonAnaesthetist + "\n";
+    }
+
+    /** The proposed rows as code to new price at two decimals, in preview order. */
+    private static Map<String, String> prices(FeeScheduleImportResult result) {
+        Map<String, String> prices = new LinkedHashMap<>();
+        for (FeeScheduleChange change : result.changes()) {
+            prices.put(change.feeCode(), change.newPrice().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+        }
+        return prices;
     }
 
     private String line(String code, String gpFee) {

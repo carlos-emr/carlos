@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
+import io.github.carlos_emr.carlos.billings.ca.on.FeeCodeSuffixExceptions;
 import io.github.carlos_emr.carlos.billings.ca.on.OhipScheduleDates;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleAppliedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
@@ -146,17 +147,37 @@ public class FeeScheduleImportService {
         BigDecimal newPrice = firstNonZero(line.gpFee(), line.specialistFee(), line.assistantCompFee());
         addChange(changes, compareBillingCode(line, "A", newPrice, morePrices, defaultDescription, request, errors));
 
-        if (BillingMoney.isNonZero(request.updateAssistantFeesValue())) {
-            addChange(changes, compareBillingCode(line, "B", request.updateAssistantFeesValue(), morePrices,
+        BigDecimal technicalFee = suffixFee(line.feeCode(), 'B', line.assistantCompFee(),
+                request.updateAssistantFeesValue());
+        if (BillingMoney.isNonZero(technicalFee)) {
+            addChange(changes, compareBillingCode(line, "B", technicalFee, morePrices,
                     defaultDescription, request, errors));
         }
 
-        if (BillingMoney.isNonZero(request.updateAnaesthetistFeesValue())) {
-            addChange(changes, compareBillingCode(line, "C", request.updateAnaesthetistFeesValue(), morePrices,
+        BigDecimal professionalFee = suffixFee(line.feeCode(), 'C', line.nonAnaesthetistFee(),
+                request.updateAnaesthetistFeesValue());
+        if (BillingMoney.isNonZero(professionalFee)) {
+            addChange(changes, compareBillingCode(line, "C", professionalFee, morePrices,
                     defaultDescription, request, errors));
         }
 
         return changes;
+    }
+
+    /**
+     * The fee a B or C row is proposed at (#7154 D2). A Schedule of Benefits section 4.11
+     * exception ({@link FeeCodeSuffixExceptions}) takes the file's own amount, even when the
+     * operator left the flat-fee box empty, and gets no row when the file gives none; the
+     * operator's flat value never stands in for it. Every other code takes the flat value, as
+     * before: its file columns hold base units priced at the unit fee, not one claim's fee.
+     *
+     * <p>The file amounts are positions 32-42 (B) and 65-75 (C). No published record layout was
+     * available; both columns equal the Schedule of Facility Costs technical fee and the Schedule
+     * of Benefits professional fee for every exception code sampled (see
+     * {@code docs/billing-ontario-module.md}).</p>
+     */
+    private static BigDecimal suffixFee(String feeCode, char suffix, BigDecimal fileFee, BigDecimal flatFee) {
+        return FeeCodeSuffixExceptions.hasOwnFee(feeCode, suffix) ? fileFee : flatFee;
     }
 
     private FeeScheduleChange compareBillingCode(FeeScheduleLine line, String feeType, BigDecimal fee,

@@ -151,6 +151,7 @@
                                                                                                   size="7" maxlength="8"
                                                                                                   style="margin-left:8px;"
                                                                                                   tabindex="8"/></span>
+                                <br/><small><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.ownFeeCodesNote"/></small>
                             </div>
                         </form>
                     </c:when>
