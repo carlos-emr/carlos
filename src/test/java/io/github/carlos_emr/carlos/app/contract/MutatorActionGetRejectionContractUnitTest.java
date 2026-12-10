@@ -327,6 +327,16 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCode2Action",
                         "_admin.billing",
                         "w"),
+                // Ontario INR Batch Billing (#7154 A8): both generate actions bill the selected rows,
+                // and refuse anything but POST before their submission token is claimed.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
+                        "_billing",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
+                        "_billing",
+                        "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
                 // it.
                 Arguments.of(
@@ -1347,6 +1357,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDoc2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCode2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCode2Action",
+                    // Ontario INR Batch Billing generate actions (#7154 A8), unconditional mutators above.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBC2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
@@ -2185,6 +2198,23 @@ class MutatorActionGetRejectionContractUnitTest {
             UserAdminTargetValidator targetValidator =
                     (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
             return new SecurityUpdate2Action(methodSecurity, securityRecords, targetValidator);
+        }
+        if (Set.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action")
+                .contains(actionClass.getName())) {
+            // Constructor-injected INR generate actions: every collaborator but the privilege gate
+            // is a tracked mock, so the transaction manager and every DAO must stay untouched.
+            var constructors = actionClass.getConstructors();
+            assertThat(constructors).as("one constructor for the INR generate action").hasSize(1);
+            Class<?>[] types = constructors[0].getParameterTypes();
+            Object[] arguments = new Object[types.length];
+            for (int index = 0; index < types.length; index++) {
+                arguments[index] = types[index].equals(SecurityInfoManager.class)
+                        ? securityInfoManager
+                        : autoMocks.computeIfAbsent(types[index], Mockito::mock);
+            }
+            return constructors[0].newInstance(arguments);
         }
         if (actionClass.equals(DemographicMergeRecord2Action.class)) {
             return new DemographicMergeRecord2Action(

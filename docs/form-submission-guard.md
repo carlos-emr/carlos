@@ -132,6 +132,22 @@ payment extension rows, so a payment recorded in the Payments window while the p
 not a conflict. A post with no `correctionVersion` (a page opened before the check existed) is
 saved unchecked. The legacy `BillingCorrectionSubmit` route is not covered.
 
+INR Batch Billing (`billing/CA/ON/ViewInrGenINRbilling` and `billing/CA/ON/ViewInrOnGenINRbilling`,
+#7154 A8) uses `INR_BATCH`, with no binding. `BillingInrReportViewModelAssembler` issues the token
+for every rendering of `reportINR.jsp`, including the one shown after a refusal. Both generate
+actions refuse `GET`/`HEAD` before they claim it, and refuse `ABSENT` as `STALE` (HTTP 409), since
+every rendering carries a token. A repeat of a billed rendering bills nothing and ends as the first
+post did: the legacy action closes the window, the Ontario claim action redirects to the report.
+The run is now one `TransactionTemplate` that calls `claim.storageStarted()` first; it used to
+commit each row on its own. Inside it the selected rows are locked (`BillingInrDao.findForUpdate`)
+in ascending id order, so two runs over the same rows queue rather than deadlock. If any locked row
+has status `A` and a Last Bill Date (`createdatetime`) on the posted service date, it was already
+billed for that date, and the whole batch is refused: nothing is written, the response is HTTP 409,
+and the page is shown again with a banner (`billing.inr.alreadyBilledRows`) that counts the rows.
+A post without a readable service date is refused the same way (`billing.inr.serviceDateMissing`).
+A refusal or a failure on any row rolls back every row and frees the token. A row last billed on an
+earlier date is billed again, as before.
+
 BC Save Bill (`billing/CA/BC/SaveBilling`, issue #7115) uses `BILLING_BC_SAVE`, bound to the
 bill's `BcBillStaging` key. The review page (`billingCreated.jsp`) issues the token. A repeat of a
 saved review ends where the first save ended, without writing: the saved page, the bill form for

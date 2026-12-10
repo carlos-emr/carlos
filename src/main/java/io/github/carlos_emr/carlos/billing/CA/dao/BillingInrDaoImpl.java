@@ -70,4 +70,17 @@ public class BillingInrDaoImpl extends AbstractDaoImpl<BillingInr> implements Bi
 
         return results;
     }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public BillingInr findForUpdate(Integer id) {
+        if (id == null) {
+            return null;
+        }
+        Query query = entityManager.createNativeQuery(
+                "SELECT * FROM billinginr WHERE billinginr_no = ?1 FOR UPDATE", BillingInr.class);
+        query.setParameter(1, id);
+        List<BillingInr> rows = query.getResultList();
+        return rows.isEmpty() ? null : rows.get(0);
+    }
 }

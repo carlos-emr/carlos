@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -69,13 +70,43 @@ public class BillingInrReportViewModelAssembler {
         this.clinicLocationDao = clinicLocationDao;
     }
 
+    /**
+     * Builds the report for the provider named by {@code provider_no}, with a fresh
+     * {@link FormSubmissionGuard.Scope#INR_BATCH} token for the generate form.
+     *
+     * @param request the report request
+     * @param loggedInInfo the signed-in user
+     * @return the page model
+     */
     public BillingInrReportViewModel assemble(HttpServletRequest request, LoggedInInfo loggedInInfo) {
+        String providerView = request.getParameter("provider_no");
+        return build(request, loggedInInfo, providerView == null ? "" : providerView, null);
+    }
+
+    /**
+     * Builds the report shown in place of a refused INR batch (#7154 A8): the same rows, a fresh
+     * token, and {@code refusalMessage} for the page's banner. The generate form posts
+     * {@code provider} (the jump menu's URL), not {@code provider_no}, so without a
+     * {@code provider_no} parameter every provider's rows are listed.
+     *
+     * @param request the refused generate request
+     * @param loggedInInfo the signed-in user
+     * @param refusalMessage why nothing was billed
+     * @return the page model
+     */
+    public BillingInrReportViewModel assembleAfterRefusal(HttpServletRequest request, LoggedInInfo loggedInInfo,
+                                                          String refusalMessage) {
+        String providerView = request.getParameter("provider_no");
+        if (providerView == null || providerView.isBlank()) {
+            providerView = "all";
+        }
+        return build(request, loggedInInfo, providerView, refusalMessage);
+    }
+
+    private BillingInrReportViewModel build(HttpServletRequest request, LoggedInInfo loggedInInfo,
+                                            String providerView, String refusalMessage) {
         String userNo = loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null
                 ? "" : loggedInInfo.getLoggedInProviderNo();
-        String providerView = request.getParameter("provider_no");
-        if (providerView == null) {
-            providerView = "";
-        }
 
         CarlosProperties props = CarlosProperties.getInstance();
         String clinicView = nullToEmpty(props.getProperty("clinic_view"));
@@ -116,6 +147,9 @@ public class BillingInrReportViewModelAssembler {
                 .providers(providers)
                 .clinicLocations(clinicLocations)
                 .billRows(billRows)
+                .formSubmissionToken(FormSubmissionGuard.issue(request.getSession(),
+                        FormSubmissionGuard.Scope.INR_BATCH, null))
+                .refusalMessage(refusalMessage)
                 .build();
     }
 
