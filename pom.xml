@@ -1890,6 +1890,15 @@
                 <filtering>false</filtering>
                 <includes><include>on.json</include><include>bc.json</include></includes>
             </resource>
+            <!-- The reviewed public-source phone corrections, read by the phone conversion. The reviewed
+                 copy stays beside the shared phone case file; this copies it to phone/ on the classpath.
+                 Not filtered: the file is data, not configuration. -->
+            <resource>
+                <directory>${basedir}/scripts/fixtures/phone</directory>
+                <targetPath>phone</targetPath>
+                <filtering>false</filtering>
+                <includes><include>public-source-corrections.json</include></includes>
+            </resource>
         </resources>
 
         <plugins>

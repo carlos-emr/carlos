@@ -9,6 +9,7 @@ import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.google.i18n.phonenumbers.PhoneNumberUtil.ValidationResult;
 import com.google.i18n.phonenumbers.Phonenumber;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,9 +34,10 @@ import java.util.regex.Pattern;
  *
  * <p>When the rules give no number, each typo fix the route and field allow ({@link
  * PhoneFix#allowedOn}) is tried alone on the value; one is used only when every fix that reads
- * the value gives the same number, and two fixes are never combined. Taking out what is not the
- * number (Task B4, beyond emptying a value with no number) is not applied yet: a value only it
- * would read is refused.
+ * the value gives the same number, and two fixes are never combined. {@link #read} stops there,
+ * as a form does. {@link #takeOut} goes on, for the routes that never refuse: the operator's area
+ * code for seven digits (step 7, the conversion only), then taking out what is not the number
+ * (step 8), which keeps one number that stands on its own and moves the rest as it was sent.
  */
 public final class PhoneNumberParser {
 
@@ -108,8 +110,15 @@ public final class PhoneNumberParser {
 
     /** Rule 5: what may remain around the digits. */
     private static final String NUMBER_PUNCTUATION = " +-.()/";
-    /** Characters that join digits into one run (take-out's "stands on its own"). */
-    private static final String JOINING = " -.";
+    /**
+     * Characters that join digits into one run (take-out's "stands on its own"): a space, {@code -},
+     * {@code .} and fix A's strays.
+     */
+    private static final String JOINING = " -." + STRAY;
+    /** A {@code ,} {@code ;} {@code /} or {@code -} at a moved note's edge only parted it from the number. */
+    private static final String NOTE_EDGE = " ,;/-";
+    /** An area code an operator may give: first digit 2-9, and not a service code (N11). */
+    private static final Pattern OPERATOR_AREA_CODE = Pattern.compile("[2-9](?!11)[0-9]{2}");
     /** Separators that are neither a note nor part of the number. */
     private static final String SEPARATORS = " ,;:/";
 
@@ -134,37 +143,62 @@ public final class PhoneNumberParser {
      * @return the folded text; empty for null
      */
     public static String fold(String raw) {
+        return foldWithPositions(raw).text();
+    }
+
+    /**
+     * Rule 1's result, with where in the value as sent each of its characters came from.
+     *
+     * @param text the folded value
+     * @param sentAt for each character of {@code text}, its index in the value as sent
+     * @param sent the value as sent
+     */
+    private record Folded(String text, int[] sentAt, String sent) {
+
+        /** The value as sent from the character folded to {@code start} to the one folded to {@code end - 1}. */
+        String sent(int start, int end) {
+            return start >= end ? "" : sent.substring(sentAt[start], sentAt[end - 1] + 1);
+        }
+    }
+
+    private static Folded foldWithPositions(String raw) {
         if (raw == null || raw.isEmpty()) {
-            return "";
+            return new Folded("", new int[0], "");
         }
         StringBuilder out = new StringBuilder(raw.length());
-        boolean pendingSpace = false;
+        int[] sentAt = new int[raw.length()];
+        int spaceAt = -1;
         for (int i = 0; i < raw.length(); i++) {
             char c = raw.charAt(i);
-            if (c >= '！' && c <= '～') {
+            if (c >= '\uFF01' && c <= '\uFF5E') {
                 c = (char) (c - 0xFEE0);
-            } else if ((c >= '‐' && c <= '―') || c == '−') {
+            } else if ((c >= '\u2010' && c <= '\u2015') || c == '\u2212') {
                 c = '-';
             } else if (isInvisible(c)) {
                 continue;
             }
             if (Character.getType(c) == Character.SPACE_SEPARATOR) {
-                pendingSpace = true;
+                if (spaceAt < 0) {
+                    spaceAt = i;
+                }
                 continue;
             }
-            if (pendingSpace && out.length() > 0) {
+            if (spaceAt >= 0 && out.length() > 0) {
+                sentAt[out.length()] = spaceAt;
                 out.append(' ');
             }
-            pendingSpace = false;
+            spaceAt = -1;
+            sentAt[out.length()] = i;
             out.append(c);
         }
         String folded = out.toString();
+        int skip = 0;
         // The URI scheme only: RFC 3966's global form is "tel:+...". "Tel: 604-..." is a label (fix G).
         if (folded.length() > 4 && (folded.charAt(0) | 0x20) == 't' && (folded.charAt(1) | 0x20) == 'e'
                 && (folded.charAt(2) | 0x20) == 'l' && folded.charAt(3) == ':' && folded.charAt(4) == '+') {
-            folded = folded.substring(4);
+            skip = 4;
         }
-        return folded;
+        return new Folded(folded.substring(skip), Arrays.copyOfRange(sentAt, skip, folded.length()), raw);
     }
 
     /**
@@ -172,7 +206,8 @@ public final class PhoneNumberParser {
      * number, not on {@link PhoneRoute#SETTER}), placeholder, then rules 4 to 13. A form uses this
      * answer as it is: a refused value is shown back with its reason. The typo fixes (step 6) are
      * tried only when the rules give no number, one at a time, and a fix is used only when all
-     * that read the value agree; an operator's area code (step 7) is take-out's, in Task B4.
+     * that read the value agree. The operator's area code (step 7) and taking out what is not the
+     * number (step 8) are {@link #takeOut}'s.
      *
      * @param raw the value; may be null
      * @param context the field's kind and the route; the kind may not be {@link PhoneFieldKind#EXTENSION}
@@ -267,21 +302,265 @@ public final class PhoneNumberParser {
 
     /**
      * Reads a value for a route that must not refuse (machine interfaces, the CDS import, the
-     * conversion): {@link #read}, then the design's step 8, taking out what is not the number.
-     * Never refused. Until Task B4 only the last of step 8's cases is applied: a value
-     * {@link #read} refuses is emptied and all of its text moves out.
+     * conversion): {@link #read}, then the design's steps 7 and 8. Never refused.
+     *
+     * <ul>
+     * <li>Step 7, on the conversion only and in a phone field only (never fax): with an area code
+     *     the operator gave, a value that is exactly seven digits grouped as a local number, once
+     *     rule 4 has taken off its extension or leftover, is completed. The exchange must not be a
+     *     service code, and the completed number must pass every rule. Never after a fix.</li>
+     * <li>Step 8: the first stretch from the left that the rules (steps 5 and 7, never a fix) read
+     *     as a number and that stands on its own is kept: directly before it no digit, no {@code +},
+     *     and no digit or {@code +} followed by one joining character; directly after it no digit,
+     *     and no joining character followed by a digit. A full number is preferred to seven digits
+     *     the operator's area code would complete. The rest moves out. With no such stretch the field
+     *     is emptied and all of the text moves out.</li>
+     * </ul>
+     *
+     * <p>{@link PhoneReading#movedText()} is the value as it was sent, not as rule 1 folded it: the
+     * parts before and after the kept number, each without the spaces, brackets and separators
+     * that only parted it from the number, joined by one space. A preference mark is never moved
+     * when a number is kept, and moves with the rest when none is.
      *
      * @param raw the value; may be null
-     * @param context the field's kind, the route and what the record says
-     * @return empty or a number; {@link PhoneReading#movedText()} holds what left the field
+     * @param context the field's kind, the route, what the record says and the operator's area code
+     * @return empty or a number; {@link PhoneReading#movedText()} holds what left the field, or null
      */
     public static PhoneReading takeOut(String raw, PhoneReadContext context) {
         PhoneReading reading = read(raw, context);
         if (reading.outcome() != PhoneReading.Outcome.REFUSED) {
             return reading;
         }
+        Folded folded = foldWithPositions(raw);
+        String s = folded.text();
+        if (s.length() > MAX_INPUT_LENGTH) {
+            return emptied(folded, 0, s.length(), reading.digitCount());
+        }
+        // Rule 2's mark, by position, so what moves can be cut from the value as sent.
+        int from = 0;
+        int to = s.length();
+        boolean marked = withoutMark(s, context).length() != s.length();
+        if (marked) {
+            if (s.charAt(0) == '*') {
+                from = 1;
+                while (from < to && Character.isWhitespace(s.charAt(from))) {
+                    from++;
+                }
+            } else {
+                to--;
+                while (to > from && Character.isWhitespace(s.charAt(to - 1))) {
+                    to--;
+                }
+            }
+        }
+        String body = s.substring(from, to);
+        String areaCode = completingAreaCode(context);
+        if (areaCode != null) {
+            Whole completed = completed(body, areaCode);                    // step 7
+            if (completed != null) {
+                return kept(completed, marked, true, null);
+            }
+        }
+        Stretch stretch = firstStandingNumber(body, null);                  // step 8, a full number
+        if (stretch == null && areaCode != null) {
+            stretch = firstStandingNumber(body, areaCode);                  // seven digits and a note
+        }
+        if (stretch == null) {
+            return emptied(folded, 0, s.length(), reading.digitCount());
+        }
+        List<String> pieces = new ArrayList<>(2);
+        addNote(pieces, folded, from, from + stretch.start());
+        addNote(pieces, folded, from + stretch.end(), to);
+        return kept(stretch.whole(), marked, stretch.completed(), pieces.isEmpty() ? null : String.join(" ", pieces));
+    }
+
+    /**
+     * A stretch of the value that reads as a number.
+     *
+     * @param start its first character, in the value without its mark
+     * @param end one past its last character
+     * @param whole what the rules made of it
+     * @param completed the operator's area code completed it
+     */
+    private record Stretch(int start, int end, Whole whole, boolean completed) {
+    }
+
+    /** The operator's area code, when step 7 may use it: the conversion, a phone field, a code shaped as one. */
+    private static String completingAreaCode(PhoneReadContext context) {
+        String areaCode = context.localAreaCode();
+        boolean phone = context.kind() == PhoneFieldKind.PHONE || context.kind() == PhoneFieldKind.PATIENT_PHONE;
+        return context.route() == PhoneRoute.CONVERSION && phone && areaCode != null
+                && OPERATOR_AREA_CODE.matcher(areaCode).matches() ? areaCode : null;
+    }
+
+    /**
+     * Step 7: seven digits grouped as a local number, once rule 4 has taken off an extension or a
+     * leftover, completed with the operator's area code; null when the value is not that or the
+     * exchange is a service code. A 310 number never gets here: rule 6 has already read it.
+     */
+    private static Whole completed(String text, String areaCode) {
+        Split split = split(text);
+        if (split.secondNumber() || !LOCAL_SEVEN.matcher(split.number()).matches()) {
+            return null;
+        }
+        String local = split.number();
+        if (local.charAt(1) == '1' && local.charAt(2) == '1') {
+            return null;                                                     // 211 to 911
+        }
+        String tail = split.tail().isEmpty() ? "" : " " + split.tail();
+        Whole w = whole(areaCode + "-" + local + tail, true);
+        return w.stored() != null && NANP_STORED.matcher(w.core().e164()).matches() ? w : null;
+    }
+
+    /**
+     * The first stretch of {@code body}, from the left, that stands on its own and reads as one whole
+     * number: by rules 4 to 13 when {@code areaCode} is null, else as seven digits step 7 completes.
+     * For each start the longest stretch is tried first, so an extension stays with its number. A
+     * stretch ends at a digit or a closing bracket, or at the value's end so that rule 4 drops a
+     * leftover label there, and its brackets pair up within it.
+     */
+    private static Stretch firstStandingNumber(String body, String areaCode) {
+        int n = body.length();
+        for (int start = 0; start < n; start++) {
+            char first = body.charAt(start);
+            if (!(isAsciiDigit(first) || first == '(' || first == '+') || !standsOnItsOwnBefore(body, start)) {
+                continue;
+            }
+            for (int end = Math.min(n, start + MAX_NUMBER_SIDE); end > start; end--) {
+                char last = body.charAt(end - 1);
+                if ((end != n && !isAsciiDigit(last) && last != ')') || !standsOnItsOwnAfter(body, end)) {
+                    continue;
+                }
+                String text = body.substring(start, end);
+                if (!bracketsBalance(text)) {
+                    continue;                                                // never half of a bracketed group
+                }
+                int digits = asciiDigits(text).length();
+                if (digits < 7 || digits > 18) {
+                    continue;
+                }
+                Whole w = areaCode == null ? whole(text, true) : completed(text, areaCode);
+                if (w != null && w.stored() != null) {
+                    return new Stretch(start, end, w, areaCode != null);
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * No digit or {@code +} directly before, and no digit or {@code +} followed by one joining
+     * character. An opening bracket directly before belongs to the stretch, so it is looked through:
+     * {@code 1 (778) 555-0153} has no {@code 778) 555-0153} of its own.
+     */
+    private static boolean standsOnItsOwnBefore(String s, int stretchStart) {
+        int start = stretchStart > 0 && s.charAt(stretchStart - 1) == '(' ? stretchStart - 1 : stretchStart;
+        if (start == 0) {
+            return true;
+        }
+        char before = s.charAt(start - 1);
+        if (isAsciiDigit(before) || before == '+') {
+            return false;
+        }
+        if (JOINING.indexOf(before) < 0 || start < 2) {
+            return true;
+        }
+        char joined = s.charAt(start - 2);
+        return !isAsciiDigit(joined) && joined != '+';
+    }
+
+    /**
+     * No digit directly after, and no joining character followed by a digit. A closing bracket
+     * directly after belongs to the stretch, so it is looked through: {@code (1 604 555 0123)-4}
+     * does not stand on its own.
+     */
+    private static boolean standsOnItsOwnAfter(String s, int stretchEnd) {
+        int end = stretchEnd < s.length() && s.charAt(stretchEnd) == ')' ? stretchEnd + 1 : stretchEnd;
+        if (end == s.length()) {
+            return true;
+        }
+        char after = s.charAt(end);
+        if (isAsciiDigit(after)) {
+            return false;
+        }
+        return JOINING.indexOf(after) < 0 || end + 1 == s.length() || !isAsciiDigit(s.charAt(end + 1));
+    }
+
+    /**
+     * Adds the text in {@code [start, end)} of the folded value, as it was sent, without what only
+     * parted it from the number: spaces and {@code , ; / -} at its edges (a {@code .} only at its
+     * start, so {@code Dr.} keeps its own), a bracket pair around all of it, and a bracket left
+     * unpaired at an edge. A {@code :} stays: {@code T:} and {@code Cell:} are notes.
+     */
+    private static void addNote(List<String> pieces, Folded folded, int start, int end) {
+        String s = folded.text();
+        int a = start;
+        int b = end;
+        boolean changed = true;
+        while (changed && a < b) {
+            changed = false;
+            while (a < b && (NOTE_EDGE.indexOf(s.charAt(a)) >= 0 || s.charAt(a) == '.')) {
+                a++;
+                changed = true;
+            }
+            while (b > a && NOTE_EDGE.indexOf(s.charAt(b - 1)) >= 0) {
+                b--;
+                changed = true;
+            }
+            if (b - a >= 2 && s.charAt(a) == '(' && s.charAt(b - 1) == ')' && closingBracket(s, a, b) == b - 1) {
+                a++;
+                b--;
+                changed = true;
+            } else if (a < b && (s.charAt(a) == ')' || (s.charAt(a) == '(' && closingBracket(s, a, b) < 0))) {
+                a++;
+                changed = true;
+            } else if (b > a && (s.charAt(b - 1) == '(' || (s.charAt(b - 1) == ')' && s.lastIndexOf('(', b - 2) < a))) {
+                b--;
+                changed = true;
+            }
+        }
+        if (a < b) {
+            pieces.add(folded.sent(a, b));
+        }
+    }
+
+    /** Whether every bracket in {@code text} is closed in it, and none closes before it opens. */
+    private static boolean bracketsBalance(String text) {
+        int depth = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '(') {
+                depth++;
+            } else if (c == ')' && --depth < 0) {
+                return false;
+            }
+        }
+        return depth == 0;
+    }
+
+    /** The index of the bracket that closes the one at {@code open}, before {@code end}; else -1. */
+    private static int closingBracket(String s, int open, int end) {
+        int depth = 0;
+        for (int i = open; i < end; i++) {
+            if (s.charAt(i) == '(') {
+                depth++;
+            } else if (s.charAt(i) == ')' && --depth == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static PhoneReading kept(Whole whole, boolean marked, boolean areaCodeAdded, String moved) {
+        return new PhoneReading(PhoneReading.Outcome.NUMBER, PhoneNumber.fromStored(whole.stored()), marked, null,
+                whole.split().leftover(), areaCodeAdded, whole.core().plainAmbiguous(),
+                whole.core().rangeRecognised(), false, moved, null, digitCount(whole.split().number()));
+    }
+
+    /** Step 8's last case: nothing stands on its own as a number, so all of the value moves, as sent. */
+    private static PhoneReading emptied(Folded folded, int start, int end, int digitCount) {
         return new PhoneReading(PhoneReading.Outcome.EMPTY, PhoneNumber.empty(), false, null, false, false, false,
-                false, false, fold(raw), null, reading.digitCount());
+                false, false, folded.sent(start, end), null, digitCount);
     }
 
     /**

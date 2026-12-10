@@ -22,8 +22,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Runs the shared phone number case file, {@code scripts/fixtures/phone/phone-number-cases.json}, which
- * the browser script's test also reads. A case with {@code since} needs a later task (a typo fix, or
- * taking out what is not the number): until then the reader alone must refuse it, so no case is skipped.
+ * the browser script's test also reads. A {@code takeOut} case runs {@link PhoneNumberParser#takeOut}; its
+ * {@code completed} says whether the operator's area code completed seven digits, and its
+ * {@code formRefusal} is read by {@code PhoneTakeOutUnitTest}.
  */
 @Tag("unit")
 @DisplayName("phone number case file")
@@ -41,9 +42,7 @@ class PhoneNumberCasesUnitTest {
         for (JsonNode c : cases) {
             String name = c.get("name").asText();
             softly.assertThat(names.add(name)).as("unique name: " + name).isTrue();
-            if (c.hasNonNull("since")) {
-                assertPendingCase(softly, c, name);
-            } else if ("extension".equals(operation(c))) {
+            if ("extension".equals(operation(c))) {
                 assertExtensionCase(softly, c, name);
             } else {
                 assertNumberCase(softly, c, name);
@@ -63,21 +62,8 @@ class PhoneNumberCasesUnitTest {
             }
             assertThat(c.get("outcome").asText()).isIn("number", "empty", "refused");
             assertThat(operation(c)).isIn("read", "takeOut", "extension");
-            if (c.hasNonNull("since")) {
-                assertThat(c.get("since").asText()).isIn("B3", "B4");
-            }
+            assertThat(c.has("since")).as(c.path("name").asText() + " waits for no later task").isFalse();
         }
-    }
-
-    private static void assertPendingCase(SoftAssertions softly, JsonNode c, String name) {
-        PhoneReadContext context = context(c);
-        String outcome;
-        if ("extension".equals(operation(c))) {
-            outcome = PhoneNumberParser.readExtension(c.get("value").asText(), context.route()).outcome().name();
-        } else {
-            outcome = PhoneNumberParser.read(c.get("value").asText(), context).outcome().name();
-        }
-        softly.assertThat(outcome).as(name + " (until " + c.get("since").asText() + ")").isEqualTo("REFUSED");
     }
 
     private static void assertExtensionCase(SoftAssertions softly, JsonNode c, String name) {
@@ -112,9 +98,12 @@ class PhoneNumberCasesUnitTest {
         softly.assertThat(fixName(r.fix())).as(name + ": fix").isEqualTo(text(c, "fix"));
         softly.assertThat(r.leftoverDropped()).as(name + ": leftover").isEqualTo(c.get("leftover").asBoolean());
         softly.assertThat(r.movedText()).as(name + ": moved").isEqualTo(text(c, "moved"));
+        if (c.has("completed")) {
+            softly.assertThat(r.areaCodeAdded()).as(name + ": completed").isEqualTo(c.get("completed").asBoolean());
+        }
     }
 
-    private static PhoneReadContext context(JsonNode c) {
+    static PhoneReadContext context(JsonNode c) {
         return new PhoneReadContext(
                 PhoneFieldKind.valueOf(upper(c.get("kind").asText())),
                 PhoneRoute.valueOf(upper(c.get("route").asText())),
