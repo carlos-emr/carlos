@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("ChartSpace stored layout persistence")
 class ChartSpaceStoredLayoutDaoIntegrationTest {
 
-    private static final Path MIGRATION = Path.of("database/mysql/migration/common/V1.0.83__chartspace_layout.sql");
+    private static final Path MIGRATION = Path.of("database/mysql/migration/common/V1.0.59.71__chartspace_layout.sql");
 
     private SessionFactory factory;
     private String url;
