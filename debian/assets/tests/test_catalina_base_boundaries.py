@@ -104,6 +104,9 @@ class TestServiceReadWritePaths(unittest.TestCase):
         # and not the document store; "-" because an install that never made
         # the directory must still start.
         "-/etc/carlos-emr/archive-keyring",
+        # The packaged ONE ID keystore directory, which the ONE ID administration
+        # page writes keystores into; "-" for the same reason.
+        "-/etc/carlos-emr/oneid-keystores",
     ]
 
     def test_protect_system_strict_and_narrowed_read_write_paths(self):

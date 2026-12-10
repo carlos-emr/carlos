@@ -101,13 +101,15 @@ TimeoutStopSec=120
 # The application handles PHI and parses untrusted input from the internet
 # (through the WAF). Everything below narrows what a successful code-execution
 # bug can reach. ReadWritePaths below limits runtime writes strictly to
-# Tomcat's work/temp/prefs/logs, heap dumps, the document store, /run, and the
-# one directory under /etc that holds the outbound email archive keyring (0700
-# carlos). The keyring is written there, not under /var/lib, so that a copy of
-# the document store alone never carries the key that decrypts it. The nightly
-# `files` snapshot holds both directories (the restic repository is itself
-# encrypted); README.Debian asks for a separate escrowed copy of the keyring as
-# well.
+# Tomcat's work/temp/prefs/logs, heap dumps, the document store, /run, and two
+# directories under /etc, both 0700 carlos: the outbound email archive keyring,
+# and the ONE ID keystore directory that the ONE ID administration page installs
+# signing, decryption and mTLS keystores into (set oneid.keystore.dir to it).
+# They are written there, not under /var/lib, so that a copy of the document
+# store alone never carries the keys. The nightly `files` snapshot holds these
+# directories (the restic repository is itself encrypted); README.Debian asks
+# for a separate escrowed copy of the keyring as well. Both carry "-" so a
+# system without the directory still starts.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
@@ -141,7 +143,7 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
-ReadWritePaths=/var/lib/carlos-emr/catalina/work /var/lib/carlos-emr/catalina/temp /var/lib/carlos-emr/catalina/prefs /var/lib/carlos-emr/heapdumps /var/lib/carlos-emr/CarlosDocument /var/log/carlos-emr/tomcat /run/carlos-emr -/etc/carlos-emr/archive-keyring
+ReadWritePaths=/var/lib/carlos-emr/catalina/work /var/lib/carlos-emr/catalina/temp /var/lib/carlos-emr/catalina/prefs /var/lib/carlos-emr/heapdumps /var/lib/carlos-emr/CarlosDocument /var/log/carlos-emr/tomcat /run/carlos-emr -/etc/carlos-emr/archive-keyring -/etc/carlos-emr/oneid-keystores
 
 # A large webapp with a 200-connection Tomcat pool and a JDBC pool opens a lot
 # of descriptors; the 1024 default is not enough and the failure looks like

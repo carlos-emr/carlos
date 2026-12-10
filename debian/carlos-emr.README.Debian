@@ -151,6 +151,8 @@ inputs, including how to skip the Maven compile with a prebuilt WAR).
   /etc/carlos-emr/tls/                   the served certificate and key
   /etc/carlos-emr/archive-keyring/       the keys that decrypt archived patient
                                          email (created on first start; see 7.)
+  /etc/carlos-emr/oneid-keystores/       ONE ID private keystores; set
+                                         oneid.keystore.dir to this directory
   /etc/nginx/sites-available/carlos-emr  the front door (conffile)
   /etc/nginx/conf.d/carlos-emr-*.conf    its rate limits and the declarations
                                          the site needs (conffiles)

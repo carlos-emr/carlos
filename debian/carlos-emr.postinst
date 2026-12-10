@@ -818,6 +818,8 @@ case "$1" in
             install -d -m 0750 -o root -g www-data "${CONF_DIR}/tls"
             # The outbound email archive keyring (mirrors the tmpfiles entry).
             install -d -m 0700 -o carlos -g carlos "${CONF_DIR}/archive-keyring"
+            # The ONE ID keystore directory (mirrors the tmpfiles entry).
+            install -d -m 0700 -o carlos -g carlos "${CONF_DIR}/oneid-keystores"
             install -d -m 0700 -o carlos-render -g carlos-render "${STATE}/renderer"
         fi
 
