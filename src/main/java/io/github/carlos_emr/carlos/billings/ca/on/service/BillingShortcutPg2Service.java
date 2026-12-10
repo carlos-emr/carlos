@@ -306,7 +306,7 @@ public class BillingShortcutPg2Service {
         String sliCode = splitOnPipeAfter(request.getParameter("xml_slicode"));
         String clinicNoTrim = io.github.carlos_emr.CarlosProperties.getInstance()
                 .getProperty("clinic_no", "").trim();
-        boolean sliNotApplicable = sliCode.startsWith(clinicNoTrim);
+        boolean sliNotApplicable = isSliNotApplicable(sliCode, clinicNoTrim);
         b.sliCode(sliCode).sliNotApplicable(sliNotApplicable);
 
         b.admissionDate(nullToEmpty(request.getParameter("xml_vdate")));
@@ -347,12 +347,23 @@ public class BillingShortcutPg2Service {
         b.requestParamEchoes(echoes);
     }
 
-    /** Returns the substring after the first {@code |} delimiter, or empty
-     *  string when the input is null or has no pipe. The legacy XML-attribute
-     *  pattern stored "key|label" pairs in many param values. */
-    private static String splitOnPipeAfter(String s) {
-        if (s == null || !s.contains("|")) return "";
-        return s.substring(s.indexOf('|') + 1);
+    /** Returns the substring after the first {@code |} delimiter, the whole
+     *  value when it has no pipe, or empty string when the input is null. The
+     *  legacy XML-attribute pattern stored "key|label" pairs in many param
+     *  values; OSCAR 19's {@code substring(indexOf("|")+1)} kept a pipe-less
+     *  value whole, and the SLI code option posts exactly that. */
+    static String splitOnPipeAfter(String s) {
+        if (s == null) return "";
+        int pipe = s.indexOf('|');
+        return pipe < 0 ? s : s.substring(pipe + 1);
+    }
+
+    /** True when the SLI code reads "Not Applicable": it is blank (the page-1
+     *  "N/A" option posts an empty value when clinic_no is unset), or it begins
+     *  with the configured clinic number. */
+    static boolean isSliNotApplicable(String sliCode, String clinicNo) {
+        if (sliCode == null || sliCode.isBlank()) return true;
+        return clinicNo != null && !clinicNo.isEmpty() && sliCode.startsWith(clinicNo);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
