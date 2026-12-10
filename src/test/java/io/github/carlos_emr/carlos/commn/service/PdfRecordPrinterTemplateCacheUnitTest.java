@@ -154,6 +154,8 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
         // A failure is never remembered as a result: the same broken file fails again, loudly.
         assertThatThrownBy(PdfRecordPrinter::billingInvoiceTemplate).isInstanceOf(JRException.class);
 
+        // Rewriting changes the length, so this half only shows the broken file did not stick; the
+        // second refusal above is what shows a failure is not stored as a (null) report.
         Files.writeString(template, defaultTemplateSource(), StandardCharsets.UTF_8);
         JasperReport report = PdfRecordPrinter.billingInvoiceTemplate();
 

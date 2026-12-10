@@ -47,6 +47,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -528,6 +530,79 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(printers.constructed()).hasSize(1);
             concatPdfMock.verifyNoInteractions();
+            verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "<html>FAKE Jasper error page</html>"})
+    void shouldRefuseWholeList_whenOneInvoiceRendersNoPdf(String secondInvoiceOutput) throws Exception {
+        // PdfRecordPrinter swallows Jasper fill/export and logo failures and leaves no PDF behind.
+        request.setParameter("invoiceAction", "1", "8");
+        byte[] notPdf = secondInvoiceOutput.getBytes(StandardCharsets.US_ASCII);
+
+        try (MockedConstruction<PdfRecordPrinter> printers = mockConstruction(PdfRecordPrinter.class, (mock, context) ->
+                doAnswer(invocation -> {
+                    ((OutputStream) context.arguments().get(0)).write(context.getCount() == 2 ? notPdf : PDF_BYTES);
+                    return null;
+                }).when(mock).printBillingInvoice(any(Integer.class), any(Locale.class)));
+             MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
+            String result = new BillingInvoice2Action().getListPrintPDF();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
+            assertThat(response.getContentType()).isNull();
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(printers.constructed()).hasSize(2);
+            concatPdfMock.verifyNoInteractions();
+            verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
+            // The first invoice's copy stays in INVOICE_DIR as before; the failed one leaves no empty copy.
+            assertThat(listInvoiceDir()).singleElement()
+                    .satisfies(copy -> assertThat(copy.getFileName().toString()).startsWith("BillingInvoice1_"));
+        }
+    }
+
+    @Test
+    void shouldRefuseWholeList_whenMergeLeavesOutAnInvoice() throws Exception {
+        request.setParameter("invoiceAction", "1", "8");
+
+        try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES);
+             MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
+            concatPdfMock.when(() -> ConcatPDF.concat(any(ArrayList.class), any(OutputStream.class)))
+                    .thenAnswer(invocation -> {
+                        // A damaged copy is skipped by the lenient merge, which still writes a PDF.
+                        ((OutputStream) invocation.getArgument(1)).write(PDF_BYTES);
+                        return 1;
+                    });
+
+            String result = new BillingInvoice2Action().getListPrintPDF();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
+            assertThat(response.getContentType()).isNull();
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(printers.constructed()).hasSize(2);
+            verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
+            assertThat(listInvoiceDir()).hasSize(2);
+        }
+    }
+
+    @Test
+    void shouldReturnNoResultWithHttpError_whenSingleInvoicePrinterWritesNonPdfBytes() throws Exception {
+        request.setParameter("invoiceNo", "1");
+
+        try (MockedConstruction<PdfRecordPrinter> printers =
+                     mockPdfPrinterWriting("<html>FAKE Jasper error page</html>".getBytes(StandardCharsets.US_ASCII))) {
+            String result = new BillingInvoice2Action().getPrintPDF();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
+            assertThat(response.getContentType()).isNull();
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(printers.constructed()).hasSize(1);
             verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
         }
     }

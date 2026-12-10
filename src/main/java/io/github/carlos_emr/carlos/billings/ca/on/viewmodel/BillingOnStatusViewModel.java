@@ -236,8 +236,6 @@ public final class BillingOnStatusViewModel {
 
     /** Coalesce null Strings to empty so EL doesn't render literal "null". */
 
-    /** Most invoices one list print accepts; the page checks the selection against it before posting. */
-    public int getMaxInvoicesPerListPrint() { return BillingInvoice2Action.MAX_INVOICES_PER_LIST_PRINT; }
     public boolean isTeamBillingOnly() { return teamBillingOnly; }
     public boolean isSiteAccessPrivacy() { return siteAccessPrivacy; }
     public boolean isMultisites() { return multisites; }
@@ -266,6 +264,9 @@ public final class BillingOnStatusViewModel {
     public String getEndDateMinus30() { return endDateMinus30; }
     public String getEndDateMinus60() { return endDateMinus60; }
     public String getEndDateMinus90() { return endDateMinus90; }
+
+    /** Most invoices one list print accepts; the page checks the selection against it before posting. */
+    public int getMaxInvoicesPerListPrint() { return BillingInvoice2Action.MAX_INVOICES_PER_LIST_PRINT; }
 
     public List<ProviderOption> getProviders() { return providers; }
     /** Aggregated multisite slice — primary internal storage. */

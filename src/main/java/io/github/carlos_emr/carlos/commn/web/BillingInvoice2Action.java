@@ -177,16 +177,24 @@ public class BillingInvoice2Action extends ActionSupport {
             for (String invoiceNoStr : invoiceNos) {
                 try {
                     Integer invoiceNo = Integer.parseInt(invoiceNoStr);
+                    // PdfRecordPrinter logs and swallows Jasper fill/export and logo failures, leaving
+                    // no bytes or no PDF. Render to memory and check it, as the single print does, so
+                    // such an invoice refuses the list instead of being merged away and still stamped
+                    // "Printed" (#7154 F6). A refused invoice leaves no empty copy in INVOICE_DIR.
+                    ByteArrayOutputStream invoicePdf = new ByteArrayOutputStream();
+                    renderPrintPDF(invoiceNo, request.getLocale(), invoicePdf);
+                    if (!isPdf(invoicePdf)) {
+                        return failPdfResponse("Billing invoice list PDF render produced no PDF output for invoiceNo " + invoiceNo, null);
+                    }
                     String filename = "BillingInvoice" + invoiceNo + "_" + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf";
                     String savePath = CarlosProperties.getInstance().getProperty("INVOICE_DIR") + "/" + filename;
                     // savePath combines configured INVOICE_DIR, a parsed integer invoice ID and a timestamp.
                     // nosemgrep: carlos.httpservlet-path-traversal
                     try (OutputStream fos = new FileOutputStream(PathValidationUtils.resolveTrustedPath(new File(savePath)))) {
-                        if (renderPrintPDF(invoiceNo, request.getLocale(), fos)) {
-                            fileList.add(savePath);
-                            renderedInvoiceNos.add(invoiceNo);
-                        }
+                        invoicePdf.writeTo(fos);
                     }
+                    fileList.add(savePath);
+                    renderedInvoiceNos.add(invoiceNo);
                 } catch (Exception e) {
                     // One invoice that cannot be rendered refuses the whole list: a merged PDF
                     // silently missing a selected bill reads as a complete print (#7154 F6).
@@ -199,7 +207,13 @@ public class BillingInvoice2Action extends ActionSupport {
                 // Merge to memory first for the same reason as the single-invoice path above:
                 // Struts result handling must only be bypassed after real PDF bytes exist.
                 ByteArrayOutputStream pdfBuffer = new ByteArrayOutputStream();
-                ConcatPDF.concat(fileList, pdfBuffer);
+                int skipped = ConcatPDF.concat(fileList, pdfBuffer);
+                if (skipped > 0) {
+                    // The lenient merge leaves out a copy it cannot read (one that starts "%PDF" but
+                    // is damaged); the list would then lack that bill but still stamp it "Printed".
+                    return failPdfResponse("Billing invoice list PDF merge left out " + skipped + " of "
+                            + renderedInvoiceNos.size() + " invoice(s)", null);
+                }
                 if (isPdf(pdfBuffer)) {
                     try {
                         response.setContentType("application/pdf"); // octet-stream
