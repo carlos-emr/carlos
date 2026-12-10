@@ -70,20 +70,24 @@ public class BillingOnItemPaymentDaoImpl extends AbstractDaoImpl<BillingOnItemPa
     }
 
     @Override
-    public BigDecimal getAmountPaidByItemId(int itemId) {
-        Query query = entityManager.createQuery("select sum(boip.paid) from BillingOnItemPayment boip where boip.billingOnItemId = ?1");
+    public BigDecimal getNetAmountPaidByItemId(int itemId) {
+        Query query = entityManager.createQuery(
+                "select sum(boip.paid), sum(boip.refund) from BillingOnItemPayment boip where boip.billingOnItemId = ?1");
         query.setParameter(1, itemId);
-        BigDecimal paid = null;
+        BigDecimal paid = BigDecimal.ZERO;
+        BigDecimal refund = BigDecimal.ZERO;
         try {
-            paid = (BigDecimal) query.getSingleResult();
+            Object[] sums = (Object[]) query.getSingleResult();
+            if (sums[0] != null) {
+                paid = (BigDecimal) sums[0];
+            }
+            if (sums[1] != null) {
+                refund = (BigDecimal) sums[1];
+            }
         } catch (NoResultException e) {
+            // no payment rows: both sums stay zero
         }
-
-        if (paid == null) {
-            paid = new BigDecimal("0.00");
-        }
-
-        return paid;
+        return paid.subtract(refund).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     @Override

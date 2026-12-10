@@ -256,7 +256,7 @@ public class BillingOnClaimLoader {
                 }
 
                 if ("PAT".equals(ch1Obj.payProgram())) {
-                    BigDecimal amountPaid = billOnItemPaymentDao.getAmountPaidByItemId(Integer.parseInt(b.billingOnItemId()));
+                    BigDecimal amountPaid = billOnItemPaymentDao.getNetAmountPaidByItemId(Integer.parseInt(b.billingOnItemId()));
                     ch1Obj = ch1Obj.withPaid(amountPaid.toString());
                 } else {
                     // Dedup ch1.paid across the bi×ch1 join: a 3-item claim
@@ -460,7 +460,7 @@ public class BillingOnClaimLoader {
                 ch1Obj = ch1Obj.withPayProgram(ch1.getPayProgram());
 
                 if ("PAT".equals(ch1.getPayProgram())) {
-                    BigDecimal amountPaid = billOnItemPaymentDao.getAmountPaidByItemId(bi.getId());
+                    BigDecimal amountPaid = billOnItemPaymentDao.getNetAmountPaidByItemId(bi.getId());
                     ch1Obj = ch1Obj.withPaid(amountPaid.toString());
                     ch1Obj = ch1Obj.withBillingOnItemId(bi.getId().toString());
                 } else {

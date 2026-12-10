@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingItemsNotLoadedException;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import org.junit.jupiter.api.BeforeEach;
@@ -177,6 +178,80 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
                 today, today, null, "1234", null, null);
 
         assertThat(found).extracting(BillingONCHeader1::getFaciltyNum).containsExactly("1234");
+    }
+
+    private void persistPayment(Integer billingNo, Date paymentDate) {
+        BillingONPayment payment = new BillingONPayment();
+        payment.setBillingNo(billingNo);
+        payment.setPaymentDate(paymentDate);
+        payment.setCreator("testuser");
+        payment.setPaymentTypeId(1);
+        entityManager.persist(payment);
+    }
+
+    private void persistRaDetail(Integer billingNo, String serviceCode, String claimNo) {
+        RaDetail rd = new RaDetail();
+        rd.setRaHeaderNo(1);
+        rd.setProviderOhipNo("FAKE-OHIP");
+        rd.setBillingNo(billingNo);
+        rd.setServiceCode(serviceCode);
+        rd.setServiceCount("1");
+        rd.setHin("0000000000");
+        rd.setAmountClaim("5000");
+        rd.setAmountPay("5000");
+        rd.setServiceDate("20260304");
+        rd.setErrorCode("");
+        rd.setBillType("");
+        rd.setClaimNo(claimNo);
+        entityManager.persist(rd);
+    }
+
+    @Test
+    @Tag("query")
+    void shouldReturnEachItemOnce_whenSeveralPaymentsAndRaRowsMatch() {
+        BillingONCHeader1 h = createAndPersist(DEMO_NO, PROVIDER_NO, "B", today);
+        BillingONItem item = createAndPersistItem(h.getId(), "A007A", "250", today);
+        persistPayment(h.getId(), today);
+        persistPayment(h.getId(), today);
+        for (int i = 0; i < 3; i++) {
+            persistRaDetail(h.getId(), "A007A", "FAKE-C1");
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Object[]> any = billingONCHeader1Dao.findByMagic2(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, DEMO_NO, null, null, null, null, today, today, "%");
+        assertThat(any).extracting(row -> ((BillingONItem) row[1]).getId()).containsExactly(item.getId());
+
+        List<Object[]> same = billingONCHeader1Dao.findByMagic2(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, DEMO_NO, null, null, null, null, today, today, "FAKE-C1");
+        assertThat(same).hasSize(1);
+
+        List<Object[]> other = billingONCHeader1Dao.findByMagic2(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, DEMO_NO, null, null, null, null, today, today, "FAKE-C2");
+        assertThat(other).isEmpty();
+
+        List<Object[]> outside = billingONCHeader1Dao.findByMagic2(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, DEMO_NO, null, null, null, null, lastWeek, yesterday, null);
+        assertThat(outside).isEmpty();
+    }
+
+    @Test
+    @Tag("query")
+    void shouldReturnEachHeaderOnce_whenBillHasSeveralPayments() {
+        BillingONCHeader1 h = createAndPersist(DEMO_NO, PROVIDER_NO, "B", today);
+        persistPayment(h.getId(), today);
+        persistPayment(h.getId(), today);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<BillingONCHeader1> found = billingONCHeader1Dao.findByMagic(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, null, null, today, today);
+        assertThat(found).extracting(BillingONCHeader1::getId).containsExactly(h.getId());
+
+        List<BillingONCHeader1> outside = billingONCHeader1Dao.findByMagic(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, null, null, lastWeek, yesterday);
+        assertThat(outside).isEmpty();
     }
 
     @Test

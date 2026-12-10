@@ -37,7 +37,13 @@ public interface BillingOnItemPaymentDao extends AbstractDao<BillingOnItemPaymen
 
     int deleteByPaymentId(int paymentId);
 
-    BigDecimal getAmountPaidByItemId(int itemId);
+    /**
+     * Sums what was paid on one claim item, net of refunds.
+     *
+     * @param itemId the {@code billing_on_item} id
+     * @return paid minus refund at scale 2; {@code 0.00} when the item has no payment rows
+     */
+    BigDecimal getNetAmountPaidByItemId(int itemId);
 
     List<BillingOnItemPayment> getItemPaymentByInvoiceNoItemId(Integer ch1_id, Integer item_id);
 

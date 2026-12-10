@@ -478,14 +478,15 @@ public class BillingOnStatusViewModelAssembler {
                 continue;
             }
 
-            patientCount++;
-
             // ra-code error filter (e.g. "33", "V07")
             if (filterByRaCode) {
                 if (!billingNosWithRaCode.contains(ch1Obj.getId())) {
                     continue;
                 }
             }
+
+            // counted only after the filters, so the count matches the rows shown
+            patientCount++;
 
             String ohipNo = ch1Obj.providerOhipNo();
             String raKey = BillingRaLookupService.RaDataRequest.key(ch1Obj.getId(), raServiceDate(ch1Obj), ohipNo);

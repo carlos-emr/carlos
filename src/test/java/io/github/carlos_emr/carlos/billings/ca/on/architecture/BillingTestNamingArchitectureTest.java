@@ -59,6 +59,7 @@ class BillingTestNamingArchitectureTest {
             "BillingONPaymentDaoImplUnitTest.java",
             "BillingONPaymentDaoIntegrationTest.java",
             "BillingOnItemPaymentDaoImplUnitTest.java",
+            "BillingOnItemPaymentDaoIntegrationTest.java",
             "BillingOnTransactionDaoImplUnitTest.java",
             "CtlBillingServiceDaoIntegrationTest.java",
             "DiagnosticCodeDaoIntegrationTest.java",
