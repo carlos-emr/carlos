@@ -33,6 +33,7 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import org.apache.commons.lang3.SerializationUtils;
 import org.springframework.web.util.WebUtils;
 
 /**
@@ -61,6 +62,13 @@ import org.springframework.web.util.WebUtils;
  * same bill is refused while the first runs, and a review rendered before the bill last changed
  * (another review of it, or one saved with "Another Bill") is refused rather than billing the
  * bill again.</p>
+ *
+ * <p>No request ever holds a staged bill object itself. Storing a bill stages a copy of it, and
+ * {@link #resume} and {@link #beginSave} hand each request a copy of its own, so a step changes the
+ * staged bill only by storing its copy again. A save therefore bills one fixed state of the bill:
+ * a Continue in another window (a duplicated tab, or Back, edit and Continue) that changes the
+ * same bill while it saves changes only that window's copy, instead of the header fields the save
+ * is still reading line by line.</p>
  *
  * @since 2026-10-16
  */
@@ -158,11 +166,13 @@ public final class BcBillStaging {
             return null;
         }
         HttpSession session = request.getSession(false);
-        BillingSessionBean bill = session == null ? null : bills(session).get(key);
-        if (bill != null) {
-            moveToNewest(session, key);
-            publish(request, key, bill);
+        BillingSessionBean staged = session == null ? null : bills(session).get(key);
+        if (staged == null) {
+            return null;
         }
+        BillingSessionBean bill = copyOf(staged);
+        moveToNewest(session, key);
+        publish(request, key, bill);
         return bill;
     }
 
@@ -260,7 +270,8 @@ public final class BcBillStaging {
                 return new SaveAttempt(SaveStart.STALE, null);
             }
             putSaveState(session, held, new SaveState(state.revision(), true));
-            BillingSessionBean bill = current.get(held);
+            // The save's own copy: a step storing the bill while it runs cannot change what it bills.
+            BillingSessionBean bill = copyOf(current.get(held));
             moveToNewest(session, held);
             publish(request, held, bill);
             return new SaveAttempt(SaveStart.STARTED, bill);
@@ -291,6 +302,14 @@ public final class BcBillStaging {
         }
     }
 
+    /**
+     * A deep copy of {@code bill}, so that the staged bill and the bill a request works on never
+     * share an object (the bill and its lines are {@link Serializable}, as session attributes must be).
+     */
+    private static BillingSessionBean copyOf(BillingSessionBean bill) {
+        return SerializationUtils.clone(bill);
+    }
+
     /** @return whether {@code key} has the shape of a bill key; says nothing about what is open */
     public static boolean isKey(String key) {
         return key != null && KEY.matcher(key).matches();
@@ -305,7 +324,7 @@ public final class BcBillStaging {
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, BillingSessionBean> next = new LinkedHashMap<>(bills(session));
             next.remove(key);
-            next.put(key, bill);
+            next.put(key, copyOf(bill));
             Iterator<String> oldest = next.keySet().iterator();
             while (next.size() > MAX_ENTRIES) {
                 oldest.next();

@@ -154,6 +154,61 @@ class BcBillStagingUnitTest {
     }
 
     @Test
+    void shouldChangeTheStagedBillOnlyWhenStored_whenAStepEditsItsCopy() {
+        BillingSessionBean opened = bill("101");
+        String key = open(opened);
+        MockHttpServletRequest step = request();
+        step.setParameter(BcBillStaging.KEY_PARAMETER, key);
+
+        BillingSessionBean edited = BcBillStaging.resume(step);
+        edited.setDx1("FAKE-dx");
+        opened.setDx2("FAKE-after-open");
+
+        // Neither the step's copy nor the object the bill was opened with is the staged bill.
+        assertThat(step.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isSameAs(edited);
+        assertThat(resume(key).getDx1()).isNull();
+        assertThat(resume(key).getDx2()).isNull();
+        BcBillStaging.save(step, edited);
+        assertThat(resume(key).getDx1()).isEqualTo("FAKE-dx");
+    }
+
+    @Test
+    void shouldSaveTheReviewedBill_whenAnotherWindowContinuesTheSameBillDuringTheSave() {
+        String key = open(bill("101"));
+        String shown = revisionShownFor(key);
+        BcBillStaging.SaveAttempt saving = BcBillStaging.beginSave(saveRequest(key, shown), shown);
+        assertThat(saving.outcome()).isEqualTo(BcBillStaging.SaveStart.STARTED);
+
+        // A duplicated tab (or Back, edit and Continue) changes the same bill while the save runs.
+        MockHttpServletRequest cont = request();
+        cont.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean continued = BcBillStaging.resume(cont);
+        continued.setPatientNo("FAKE-202");
+        continued.setDx1("FAKE-dx");
+        BcBillStaging.save(cont, continued);
+
+        // The save bills the bill as reviewed, never a mix of its own codes and the new header.
+        assertThat(saving.bill().getPatientNo()).isEqualTo("101");
+        assertThat(saving.bill().getDx1()).isNull();
+    }
+
+    @Test
+    void shouldSaveTheReviewedBill_whenAContinueEditsItsCopyAsTheSaveStarts() {
+        String key = open(bill("101"));
+        String shown = revisionShownFor(key);
+        // A Continue resumed the bill and is still changing it when the save starts.
+        MockHttpServletRequest cont = request();
+        cont.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean continued = BcBillStaging.resume(cont);
+
+        BcBillStaging.SaveAttempt saving = BcBillStaging.beginSave(saveRequest(key, shown), shown);
+        continued.setDx1("FAKE-dx");
+
+        assertThat(saving.outcome()).isEqualTo(BcBillStaging.SaveStart.STARTED);
+        assertThat(saving.bill().getDx1()).isNull();
+    }
+
+    @Test
     void shouldGiveTheBillANewRevision_eachTimeItIsStored() {
         String key = open(bill("101"));
         String opened = revisionShownFor(key);
@@ -176,8 +231,10 @@ class BcBillStagingUnitTest {
         BcBillStaging.SaveAttempt started = BcBillStaging.beginSave(first, revisionShownFor(key));
 
         assertThat(started.outcome()).isEqualTo(BcBillStaging.SaveStart.STARTED);
-        assertThat(started.bill()).isSameAs(bill);
-        assertThat(first.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isSameAs(bill);
+        // The save gets its own copy of the staged bill, and its page is handed the same copy.
+        assertThat(started.bill()).isNotSameAs(bill);
+        assertThat(started.bill().getPatientNo()).isEqualTo("101");
+        assertThat(first.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isSameAs(started.bill());
         // Another review of the same bill holds another token; it waits for this save.
         MockHttpServletRequest second = saveRequest(key, revisionShownFor(key));
         assertThat(BcBillStaging.beginSave(second, revisionShownFor(key)).outcome())

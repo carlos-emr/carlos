@@ -691,7 +691,9 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
             verify(billingmasterDAO).save(billingCaptor.capture());
         }
         assertThat(billingCaptor.getValue().getDemographicNo()).isEqualTo(22);
-        assertThat(request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isSameAs(windowA);
+        // The page is handed the save's copy of window A's bill.
+        assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getPatientNo())
+                .isEqualTo("22");
 
         // Saved, the bill is the first to go when other windows open bills, before window B's,
         // which is still being written.
@@ -701,7 +703,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
             BcBillStaging.open(opener, populatedBillingSessionBean("0"));
         }
         assertThat(resumeBill(windowAKey)).isNull();
-        assertThat(resumeBill(windowBKey)).isSameAs(windowB);
+        assertThat(resumeBill(windowBKey).getPatientNo()).isEqualTo("33");
     }
 
     private BillingSessionBean resumeBill(String key) {
