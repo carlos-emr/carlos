@@ -12,7 +12,7 @@
 		<notes></notes>
 	</heading>
 	<indicatorQuery>
-		<version>10-27-2016</version>
+		<version>12-10-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -61,7 +61,7 @@
 					IFNULL(PAP.id, 0) AS pap, 
 					IFNULL(PAP.refused, -1) AS refused,
 					IFNULL(TRACK.service_code,-1) AS bexclusion,
-					IFNULL(dxr.dxresearch_code, -1) AS dxexclusion
+					IF(dxr.dxresearch_code IS NULL, 0, 1) AS dxexclusion
 			
 				FROM demographic d
 				LEFT JOIN dxresearch dxr 
@@ -110,7 +110,7 @@
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>10-27-2016</version>
+		<version>12-10-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="exclusionCode" name="billing_exclusion_code" value="'Q140A'" />
@@ -152,7 +152,7 @@
 					WHEN IFNULL(PAP.refused, -1) = 1
 					THEN 'Refused'		
 					WHEN IFNULL(PAP.refused, -1) = 2 
-						OR IFNULL(dxr.dxresearch_code, -1) > 0 
+						OR dxr.dxresearch_code IS NOT NULL
 						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
 					THEN 'Ineligible'		
 					ELSE 'Overdue'
@@ -189,7 +189,7 @@
 					THEN 'Refused'
 		
 					WHEN IFNULL(PAP.refused, -1) = 2 
-						OR IFNULL(dxr.dxresearch_code, -1) > 0 
+						OR dxr.dxresearch_code IS NOT NULL
 						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
 					THEN 'Ineligible'
 		

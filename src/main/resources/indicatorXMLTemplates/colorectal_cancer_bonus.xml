@@ -12,7 +12,7 @@
 		<notes></notes>
 	</heading>
 	<indicatorQuery>
-		<version>10-27-2016</version>
+		<version>12-10-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -29,7 +29,9 @@
 			<parameter id="rosterstatus" name="Patient Roster Status" value="'%RO%'" />
 			<parameter id="loincfobt" name="FOBT LOINC" value="58453-2,14563-1,14564-9,14565-6" />
 			<parameter id="colonoscopy" name="Colonoscopy" value="'COLONOSCOPY'" />
-			<parameter id="dxexclusions" name="Exclude Dx Codes" value="556%,555%,V1005" />
+			<parameter id="dxexclusionCrohn" name="Exclude Dx Crohn" value="'555%'" />
+			<parameter id="dxexclusionColitis" name="Exclude Dx Colitis" value="'556%'" />
+			<parameter id="dxexclusionHistory" name="Exclude Dx History" value="'V1005'" />
 			<parameter id="preventionfobt" name="FOBT Prevention" value="'FOBT'" />	
 			
 			<parameter id="exclusionCode" name="billing_exclusion_code" value="'Q142A'" />
@@ -62,15 +64,14 @@
 					d.demographic_no AS patient,
 					IFNULL(COLO.refused, -1) AS refused,
 					IFNULL(TRACK.service_code,-1) AS bexclusion,
-					IFNULL(dxr.dxresearch_code,-1) AS dxexclusion,
+					IF(dxr.dxresearch_code IS NULL, 0, 1) AS dxexclusion,
 					IFNULL(COLO.id,0) AS colo,
 					IFNULL(FOBT.id,0) AS fobt,
 					IFNULL(FOBTM.dataField,0) AS fobtm
 			
 				FROM demographic d
 				LEFT JOIN dxresearch dxr 
-				ON ( d.demographic_no = dxr.demographic_no 
-					AND dxr.dxresearch_code IN ${dxexclusions} )
+				ON ( d.demographic_no = dxr.demographic_no AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} ) )
 			
 				-- LOOK FOR CURRENT COLONOSCOPY
 				LEFT JOIN ( 
@@ -158,14 +159,16 @@
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>10-27-2016</version>
+		<version>12-10-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="pstatus" name="Patient Status" value="'%AC%'" />
 			<parameter id="rosterstatus" name="Patient Roster Status" value="'%RO%'" />
 			<parameter id="loincfobt" name="FOBT LOINC" value="58453-2,14563-1,14564-9,14565-6" />
 			<parameter id="colonoscopy" name="Colonoscopy" value="'COLONOSCOPY'" />
-			<parameter id="dxexclusions" name="Exclude Dx Codes" value="556%,555%,V1005" />
+			<parameter id="dxexclusionCrohn" name="Exclude Dx Crohn" value="'555%'" />
+			<parameter id="dxexclusionColitis" name="Exclude Dx Colitis" value="'556%'" />
+			<parameter id="dxexclusionHistory" name="Exclude Dx History" value="'V1005'" />
 			<parameter id="preventionfobt" name="FOBT Prevention" value="'FOBT'" />	
 			
 			<parameter id="exclusionCode" name="billing_exclusion_code" value="'Q142A'" />
@@ -212,7 +215,7 @@
 				END" title="March 31" primary="false" />
 			<column id="sept30" name="CASE 
 					WHEN COLO.id IS NOT NULL
-					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ) MONTH ), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
+					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBT.id IS NOT NULL 
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(FOBT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBTM.id IS NOT NULL
@@ -244,7 +247,7 @@
 					WHEN IFNULL( COLO.refused, -1) = 1 OR IFNULL(FOBT.refused, -1) = 1
 					THEN 'Refused'		
 					WHEN IFNULL(COLO.refused, -1) = 2 OR IFNULL(FOBT.refused, -1) = 2 
-						OR IFNULL(dxr.dxresearch_code, -1) > 0 
+						OR dxr.dxresearch_code IS NOT NULL
 						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
 					THEN 'Ineligible'		
 					ELSE 'Overdue'
@@ -294,7 +297,7 @@
 		
 				CASE 
 					WHEN COLO.id IS NOT NULL
-					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ) MONTH ), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
+					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBT.id IS NOT NULL 
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(FOBT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBTM.id IS NOT NULL
@@ -332,7 +335,7 @@
 					THEN 'Refused'
 		
 					WHEN IFNULL(COLO.refused, -1) = 2 OR IFNULL(FOBT.refused, -1) = 2 
-						OR IFNULL(dxr.dxresearch_code, -1) > 0 
+						OR dxr.dxresearch_code IS NOT NULL
 						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
 					THEN 'Ineligible'
 		
@@ -344,8 +347,7 @@
 		
 			FROM demographic d
 			LEFT JOIN dxresearch dxr 
-			ON ( d.demographic_no = dxr.demographic_no 
-				AND dxr.dxresearch_code IN ${dxexclusions} )
+			ON ( d.demographic_no = dxr.demographic_no AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} ) )
 		
 			-- LOOK FOR CURRENT COLONOSCOPY
 			LEFT JOIN ( 
