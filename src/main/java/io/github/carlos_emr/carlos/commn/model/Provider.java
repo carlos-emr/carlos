@@ -186,7 +186,7 @@ public class Provider extends AbstractModel<String> implements Comparable<Provid
     public void setComments(String comments) {
         this.comments = comments;
     }
-    @jakarta.persistence.Column(name = "phone", length = 20)
+    @jakarta.persistence.Column(name = "phone", length = 32)
 
     public String getPhone() {
         return phone;

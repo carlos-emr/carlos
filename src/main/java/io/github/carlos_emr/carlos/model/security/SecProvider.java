@@ -186,7 +186,7 @@ public class SecProvider implements java.io.Serializable {
     public void setAddress(String address) {
         this.address = address;
     }
-    @jakarta.persistence.Column(name = "phone", length = 20)
+    @jakarta.persistence.Column(name = "phone", length = 32)
 
     public String getPhone() {
         return this.phone;

@@ -12,26 +12,6 @@
 #           entity mapping.
 
 [widths]
-demographicArchive.phone
-demographicArchive.phone2
-providerArchive.phone
-formBCINR.c_phone1
-formBCINR.c_phone2
-formBPMH.familyDrFax
-formBPMH.familyDrPhone
-formConsult.cl_fax
-formConsult.cl_phone
-formConsult.p_phone
-formConsult.t_fax
-formConsult.t_phone
-formCounseling.cl_fax
-formCounseling.cl_phone
-formCounseling.p_phone
-formIntakeInfo.phone
-formLabReq.phoneNumber
-formLabReq07.phoneNumber
-formLabReq10.phoneNumber
-formMentalHealth.c_homePhone
 
 [mapping]
 demographic.phone | io.github.carlos_emr.carlos.commn.model.Demographic

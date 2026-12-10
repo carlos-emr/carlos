@@ -429,8 +429,10 @@ class CdsCoreProjectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldMapUnambiguousPhoneTypesAndExtensions_withoutForcingOverflowIntoNativeColumns()
+    void shouldMapUnambiguousPhoneTypesAndExtensions_withSchemaMaximumNumberInNativeColumn()
             throws Exception {
+        // The CDS schema caps phoneNumber at 25 characters; since V1.0.59.71 the native
+        // columns hold 32, so the longest number a valid document can carry is stored.
         String phones =
                 "<PhoneNumber"
                         + " phoneNumberType='R'><cdsd:phoneNumber>613-555-0101</cdsd:phoneNumber><cdsd:extension>12</cdsd:extension></PhoneNumber><PhoneNumber"
@@ -441,10 +443,10 @@ class CdsCoreProjectionUnitTest extends CarlosUnitTestBase {
         assertThat(dto.home().number()).isEqualTo("613-555-0101");
         assertThat(dto.home().extension()).isEqualTo("12");
         assertThat(dto.work().number()).isEqualTo("613-555-0102");
-        assertThat(dto.cell()).isNull();
+        assertThat(dto.cell().number()).isEqualTo("1234567890123456789012345");
         assertThat(dto.diagnostics())
                 .extracting(CdsClinicalDiagnosticDto::code)
-                .contains("CDS_PHONE_NUMBER_SOURCE_ONLY");
+                .doesNotContain("CDS_PHONE_NUMBER_SOURCE_ONLY");
     }
 
     @Test

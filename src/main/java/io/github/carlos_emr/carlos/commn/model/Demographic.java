@@ -89,7 +89,7 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     public static final int RESIDENTIAL_PROVINCE_MAX_LENGTH = 20;
     public static final int RESIDENTIAL_POSTAL_MAX_LENGTH = 9;
     public static final int EMAIL_MAX_LENGTH = 100;
-    public static final int PHONE_MAX_LENGTH = 20;
+    public static final int PHONE_MAX_LENGTH = 32;
     public static final int HIN_MAX_LENGTH = 20;
     public static final int VER_MAX_LENGTH = 3;
     public static final int SEX_MAX_LENGTH = 1;
@@ -124,7 +124,7 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     // Persist raw legacy values directly. Friendly getters and hydration setters must
     // not turn a read into an UPDATE; explicit setters retain the existing write rules.
     @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
-    @jakarta.persistence.Column(name = "phone", length = 20)
+    @jakarta.persistence.Column(name = "phone", length = 32)
     private String phone = "";
     @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
     @jakarta.persistence.Column(name = "patient_status", length = 50)
@@ -167,7 +167,7 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     private String postal;
     private Date hcRenewDate;
     @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
-    @jakarta.persistence.Column(name = "phone2", length = 20)
+    @jakarta.persistence.Column(name = "phone2", length = 32)
     private String phone2 = "";
     private String pcnIndicator;
     private Date endDate;

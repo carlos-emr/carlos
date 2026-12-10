@@ -261,7 +261,7 @@ public record CdsDemographicNativeDto(
 
     public record Phone(String number, String extension) {
         public Phone {
-            bounded(number, 20);
+            bounded(number, io.github.carlos_emr.carlos.commn.model.Demographic.PHONE_MAX_LENGTH);
             bounded(extension, 5);
         }
 
