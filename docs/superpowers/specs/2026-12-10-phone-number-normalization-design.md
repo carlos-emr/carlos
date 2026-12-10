@@ -377,8 +377,8 @@ A Flyway migration or hook therefore cannot be the trigger: it misses imports, t
 devcontainer and Podman. The one thing every route ends with is the application starting.
 
 **Recommended (decision 3): the application converts.** Shortly after start, and once a day
-after that, a background task checks the contact fields. If any value could be converted and has not been, it runs the
-conversion. It takes a database lock (`GET_LOCK`, as `CdsImportMaintenanceService` does) so
+after that, a background task checks the contact fields. If any value could be converted and
+has not been, it runs the conversion. It takes a database lock (`GET_LOCK`, as `CdsImportMaintenanceService` does) so
 only one server works at a time, does not delay start-up, and is safe while staff work because
 each update applies only if the value is unchanged. When nothing is left it does nothing. It
 records each run's status and counts. A property, `carlos.phone.conversion = auto | off`,
@@ -449,6 +449,12 @@ Forward Flyway migrations only:
 - Placeholders are cleared, not listed. Each cleared value is archived like any other.
 - There is no rewrite-on-save safety net in the entities. It would change stored values
   without archiving them. The daily conversion run does that job instead.
+- Originals are archived for values that were already stored when the conversion reached
+  them. A value typed or sent afterwards is saved in the stored form as it arrives and its
+  typed spelling is not kept, as the Master Record's on-blur script and the CDS import already
+  behave today. The CDS import keeps its own record of source values, which this design does
+  not change. If validation also needs the as-sent spelling of new values from REST, SOAP or
+  HL7, the same archive can take a row at save; say so and it is added.
 - The preferred-number marker becomes a stored preference with a small Master Record control.
 - Reference-directory defects shipped in CARLOS's seed data are listed, not hand-corrected.
 - `fax_config.faxNumber` stays ten digits because SRFax and the inbound match require it.
@@ -480,7 +486,7 @@ reviewed in order:
 2. Field list and its build test. No behaviour change.
 3. Migrations, grant list, regenerated contract and manifests.
 4. The conversion and its tests. Not yet triggered.
-5. Saving: form checks, entity step, key/value writers, shared browser script.
+5. Saving: form checks, key/value writers, shared browser script.
 6. Using: fax, billing, CDS, search, SMS and portal on `develop`; old helpers removed.
 7. Preferred number.
 8. Review page, conversion status, banner.
@@ -554,8 +560,9 @@ other way, this PR becomes required and larger: see "When the conversion runs".
 ## Left to the builder
 
 Package and class names beyond `PhoneNumbers`; the exact API shape; batch size; where the
-run status is kept; the columns and keys of `phone_number_original`; the banner's wording; privilege for the review page (`_admin` read is the
-starting point); migration numbers for the target branch.
+run status is kept; the columns and keys of `phone_number_original`; the banner's wording;
+privilege for the review page (`_admin` read is the starting point); migration numbers for
+the target branch.
 
 To verify first, because the design rests on them: that no `import-o19` or `carlos-ctl check`
 flow compares copied data again after the application has started; that the import's
