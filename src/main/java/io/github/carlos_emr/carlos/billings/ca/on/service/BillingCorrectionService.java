@@ -26,12 +26,15 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -55,6 +58,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRefusedException.Reason;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 
@@ -98,6 +102,9 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 @org.springframework.stereotype.Service
 @org.springframework.transaction.annotation.Transactional
 public class BillingCorrectionService {
+
+    /** A posted service code that may be shown on the refusal page; anything else is not named. */
+    private static final Pattern REFUSABLE_CODE = Pattern.compile("[A-Za-z0-9_]{1,10}");
 
     private final BillingONPaymentDao bPaymentDao;
     private final BillingONCHeader1Dao bCh1Dao;
@@ -228,8 +235,9 @@ public class BillingCorrectionService {
      *       the throw, leaving the persistent state untouched. Returning a
      *       failure string would commit those partial mutations.</li>
      *   <li>throws {@link BillingCorrectionRefusedException} (rolled back the same way) when a
-     *       settle finds the payments already above the corrected total; the action shows it
-     *       on {@code billingCorrectionRefused.jsp}.</li>
+     *       settle finds the payments already above the corrected total, or when a line's amount
+     *       is not a number or is left blank for a code with no current fee in the schedule; the
+     *       action shows it on {@code billingCorrectionRefused.jsp}.</li>
      * </ul>
      */
     public String updateInvoice(LoggedInInfo loggedInInfo, HttpServletRequest request) {
@@ -288,6 +296,16 @@ public class BillingCorrectionService {
             if (current == null || current.compareTo(newTotal.get()) != 0) {
                 bCh1.setTotal(newTotal.get());
             }
+        }
+
+        // A deleted bill keeps its header total (set above from its lines) and takes every line
+        // with it, so no live line is left on a deleted bill.
+        if (BillingONCHeader1.DELETED.equals(bCh1.getStatus())) {
+            bCh1.getBillingItems().forEach(item -> {
+                if (item.isActive()) {
+                    item.markDeleted();
+                }
+            });
         }
 
         bCh1Dao.merge(bCh1);
@@ -394,7 +412,7 @@ public class BillingCorrectionService {
             payProgram = request.getParameter("payProgram");
 
         boolean nowMohPayProgram = ("HCP".equals(payProgram) || "RMB".equals(payProgram) || "WCB".equals(payProgram));
-        boolean was3rdPartyPayProgram = request.getParameter("oldStatus").equals("thirdParty");
+        boolean was3rdPartyPayProgram = "thirdParty".equals(request.getParameter("oldStatus"));
 
         if (hasInvoiceChanged(bCh1, request)) {
             // Parse input dates BEFORE writing the audit-trail row so a BVE
@@ -423,6 +441,15 @@ public class BillingCorrectionService {
                         + "] is not in a recognised format", e);
             }
 
+            // The OHIP and RMA numbers belong to the provider the bill is saved under. Looked up
+            // before the audit-trail row for the same reason as the dates above.
+            Provider billingProvider = providerDao.getProvider(request.getParameter("provider_no"));
+            if (billingProvider == null) {
+                throw new BillingValidationException(
+                        "Billing correction rejected: provider not found [provider_no="
+                                + LogSafe.sanitize(request.getParameter("provider_no")) + "]");
+            }
+
             // Audit-trail snapshot of the BEFORE state.
             billRepoDao.createBillingONCHeader1Entry(bCh1, locale);
 
@@ -430,8 +457,6 @@ public class BillingCorrectionService {
             if (request.getParameter("m_review") != null) {
                 manualReview = "Y";
             }
-
-            Provider provider = providerDao.getProvider(bCh1.getProviderNo());
 
             bCh1.setStatusStrict(status);
 
@@ -460,23 +485,12 @@ public class BillingCorrectionService {
             bCh1.setAdmissionDate(visitDate);
             bCh1.setProviderNo(request.getParameter("provider_no"));
             bCh1.setComment(request.getParameter("comment"));
-            bCh1.setProviderOhipNo(provider.getOhipNo());
-            bCh1.setProviderRmaNo(provider.getRmaNo());
+            bCh1.setProviderOhipNo(billingProvider.getOhipNo());
+            bCh1.setProviderRmaNo(billingProvider.getRmaNo());
             bCh1.setCreator(providerNo);
             bCh1.setClinic(request.getParameter("site"));
             bCh1.setProvince(request.getParameter("hc_type"));
             bCh1.setLocation(request.getParameter("xml_slicode"));
-
-            if (!provider.getProviderNo().equals(request.getParameter("provider_no"))) {
-                Provider newProvider = providerDao.getProvider(request.getParameter("provider_no"));
-                if (newProvider != null) {
-                    bCh1.setProviderOhipNo(newProvider.getOhipNo());
-                } else {
-                    throw new BillingValidationException(
-                            "Billing correction rejected: provider not found [provider_no="
-                                    + LogSafe.sanitize(request.getParameter("provider_no")) + "]");
-                }
-            }
         }
 
         if (was3rdPartyPayProgram && nowMohPayProgram) {
@@ -667,22 +681,32 @@ public class BillingCorrectionService {
                 BigDecimal unitAmt = new BigDecimal(unit);
 
                 String fee = request.getParameter("billingamount" + i);
+                fee = fee == null ? "" : fee.trim();
                 boolean pricedHere = false;
-                if (fee == null || fee.isEmpty() || fee.trim().isEmpty()) {
+                if (fee.isEmpty()) {
+                    // A blank amount is priced from the schedule. A code the schedule does not
+                    // know, or one that ended before the service date, has no fee to take, so the
+                    // correction is refused and the page names the code (#7154 A6).
                     BillingService bService = billingServiceDao.searchBillingCode(serviceCodeId, "ON", serviceDate);
                     if (bService == null) {
                         bService = billingServiceDao.searchPrivateBillingCode(serviceCodeId, serviceDate);
                     }
-                    if (bService != null) {
-                        if (bService.getTerminationDate().before(serviceDate)) {
-                            fee = BillingONItem.DEFUNCT_FEE;
-                        } else {
-                            fee = bService.getValue();
-                            BigDecimal feeAmt = new BigDecimal(fee);
-                            feeAmt = feeAmt.multiply(unitAmt).setScale(2, RoundingMode.HALF_UP);
-                            fee = feeAmt.toPlainString();
-                            pricedHere = true;
-                        }
+                    if (bService == null || bService.getTerminationDate().before(serviceDate)) {
+                        throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
+                                refusableCode(serviceCodeId));
+                    }
+                    fee = bService.getValue();
+                    BigDecimal feeAmt = new BigDecimal(fee);
+                    feeAmt = feeAmt.multiply(unitAmt).setScale(2, RoundingMode.HALF_UP);
+                    fee = feeAmt.toPlainString();
+                    pricedHere = true;
+                } else {
+                    // A typed amount is taken as given, but it must be a number.
+                    try {
+                        new BigDecimal(fee);
+                    } catch (NumberFormatException e) {
+                        throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
+                                refusableCode(serviceCodeId));
                     }
                 }
 
@@ -703,18 +727,50 @@ public class BillingCorrectionService {
             }
         }
 
-        // Snapshot the existing items into a fresh list. The getter returns
+        // Snapshot the active items into a fresh list. The getter returns
         // Collections.unmodifiableList(billingItems) over the live JPA-managed
         // collection; the loop below calls bCh1.addBillingItem(...) which
-        // mutates the same backing list, which would CME the unmodifiable
-        // view's iterator (or the contains/indexOf checks once the list grows).
-        List<BillingONItem> bItemsExisting = new ArrayList<>(bCh1.getBillingItems());
-        for (BillingONItem bItemCurrent : bItemsCurrent) {
-            if (bItemsExisting.contains(bItemCurrent)) {
-                // Update an existing billing item that is now modified.
-                int index = bItemsExisting.indexOf(bItemCurrent);
-                BillingONItem bItemExisting = bItemsExisting.get(index);
+        // mutates the same backing list, which would CME a view's iterator.
+        //
+        // Each posted row is matched to at most one active stored line, and each stored line to at
+        // most one row (#7154 A6). Deleted lines are never matched, so they stay deleted, and two
+        // lines with one code stay two lines. Rows match exactly first (code, units and amount),
+        // then by code alone, in stored-line order.
+        List<BillingONItem> active = bCh1.getBillingItems().stream()
+                .filter(BillingONItem::isActive)
+                .sorted(Comparator.comparing(BillingONItem::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+        Map<BillingONItem, BillingONItem> match = new IdentityHashMap<>(); // posted row -> stored line
+        Set<BillingONItem> taken = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (BillingONItem posted : bItemsCurrent) {
+            for (BillingONItem stored : active) {
+                if (!taken.contains(stored)
+                        && Objects.equals(stored.getServiceCode(), posted.getServiceCode())
+                        && Objects.equals(stored.getServiceCount(), posted.getServiceCount())
+                        && Objects.equals(stored.getFee(), posted.getFee())) {
+                    match.put(posted, stored);
+                    taken.add(stored);
+                    break;
+                }
+            }
+        }
+        for (BillingONItem posted : bItemsCurrent) {
+            if (match.containsKey(posted)) {
+                continue;
+            }
+            for (BillingONItem stored : active) {
+                if (!taken.contains(stored) && Objects.equals(stored.getServiceCode(), posted.getServiceCode())) {
+                    match.put(posted, stored);
+                    taken.add(stored);
+                    break;
+                }
+            }
+        }
 
+        for (BillingONItem bItemCurrent : bItemsCurrent) {
+            BillingONItem bItemExisting = match.get(bItemCurrent);
+            if (bItemExisting != null) {
+                // Update an existing billing item that is now modified.
                 // Status crossed the SETTLED boundary in either direction.
                 boolean statusChanged =
                         (!BillingONItem.SETTLED.equals(bItemExisting.getStatus()) && BillingONItem.SETTLED.equals(bItemCurrent.getStatus()))
@@ -731,7 +787,7 @@ public class BillingCorrectionService {
                     billRepoDao.createBillingONItemEntry(bItemExisting, request.getLocale());
                 }
 
-                if (!BillingONItem.DEFUNCT_FEE.equals(fee) && !pricedFromSchedule.contains(bItemCurrent)
+                if (!pricedFromSchedule.contains(bItemCurrent)
                         && !bItemExisting.getServiceCount().equals(unit)) {
                     fee = lineTotalForChangedUnits(bItemExisting.getFee(), bItemExisting.getServiceCount(), fee, unit);
                 }
@@ -747,13 +803,12 @@ public class BillingCorrectionService {
             }
         }
 
-        // Soft-delete every existing item that the operator's edited list
-        // no longer contains — these are the rows the user removed in the
-        // form. markDeleted() flips status, leaving the row in place for
-        // audit so a recovery rerun can resurrect it.
-        for (BillingONItem bItemExisting : bItemsExisting) {
-            if (!bItemsCurrent.contains(bItemExisting)) {
-                bItemExisting.markDeleted();
+        // Soft-delete every active line no posted row matched — these are the rows the user
+        // removed in the form. markDeleted() flips status, leaving the row in place for audit so
+        // a recovery rerun can resurrect it.
+        for (BillingONItem stored : active) {
+            if (!taken.contains(stored)) {
+                stored.markDeleted();
             }
         }
     }
@@ -824,19 +879,38 @@ public class BillingCorrectionService {
         String manualReview = request.getParameter("m_review") != null ? "Y" : "";
         String status = requireParam(request, "status").substring(0, 1);
 
-        return !bCh1.getStatus().equals(status)
-                || !bCh1.getPayProgram().equals(request.getParameter("payProgram"))
-                || !bCh1.getRefNum().equals(request.getParameter("rdohip"))
-                || !bCh1.getVisitType().equals(request.getParameter("visittype"))
-                || !admissionDateStr.equals(request.getParameter("xml_vdate"))
-                || !bCh1.getFaciltyNum().equals(request.getParameter("clinic_ref_code"))
-                || !bCh1.getManReview().equals(manualReview)
-                || !billingDateStr.equals(request.getParameter("xml_appointment_date"))
-                || !bCh1.getComment().equals(request.getParameter("comment"))
-                || !bCh1.getProviderNo().equals(request.getParameter("provider_no"))
-                || !bCh1.getLocation().equals(request.getParameter("xml_slicode"))
-                || !Objects.equals(bCh1.getClinic(), request.getParameter("site"))
-                || !bCh1.getProvince().equals(request.getParameter("hc_type"));
+        // Legacy rows can hold NULL where the page posts "": both read as blank.
+        return differs(bCh1.getStatus(), status)
+                || differs(bCh1.getPayProgram(), request.getParameter("payProgram"))
+                || differs(bCh1.getRefNum(), request.getParameter("rdohip"))
+                || differs(bCh1.getVisitType(), request.getParameter("visittype"))
+                || differs(admissionDateStr, request.getParameter("xml_vdate"))
+                || differs(bCh1.getFaciltyNum(), request.getParameter("clinic_ref_code"))
+                || differs(bCh1.getManReview(), manualReview)
+                || differs(billingDateStr, request.getParameter("xml_appointment_date"))
+                || differs(bCh1.getComment(), request.getParameter("comment"))
+                || differs(bCh1.getProviderNo(), request.getParameter("provider_no"))
+                || differs(bCh1.getLocation(), request.getParameter("xml_slicode"))
+                || differs(bCh1.getClinic(), request.getParameter("site"))
+                || differs(bCh1.getProvince(), request.getParameter("hc_type"));
+    }
+
+    private static boolean differs(String stored, String posted) {
+        return !Objects.equals(nullToEmpty(stored), nullToEmpty(posted));
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
+    /**
+     * The posted service code as the refusal page may show it: a plain code is named, anything
+     * else (markup, an over-long value) is not echoed back and the page names no code.
+     *
+     * @param code a posted, non-empty service code
+     */
+    private static String refusableCode(String code) {
+        return REFUSABLE_CODE.matcher(code).matches() ? code : null;
     }
 
     private static BillingValidationException newHeaderUpdateRejected(String rawBillingNo) {

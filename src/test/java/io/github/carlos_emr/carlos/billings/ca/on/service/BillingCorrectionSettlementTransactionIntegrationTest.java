@@ -206,6 +206,50 @@ class BillingCorrectionSettlementTransactionIntegrationTest extends CarlosTestBa
         }
     }
 
+    @Test
+    void shouldRollBackTheHeaderChange_whenALineHasNoFeeToTake() {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        int id = tx.execute(status -> createThirdPartyInvoiceWithItem());
+        try {
+            BillingCorrectionService service = transactionalService(payments);
+            // The header changes (status S, settle) before the lines are read; the new Z999Z line
+            // has a blank amount and no fee in the schedule, so the whole save is refused.
+            MockHttpServletRequest correction = request(id);
+            correction.setParameter("payProgram", "PAT");
+            correction.setParameter("oldStatus", "thirdParty");
+            correction.setParameter("comment", "corrected");
+            correction.setParameter("xml_diagnostic_detail", "250");
+            correction.setParameter("servicecode0", "A007A");
+            correction.setParameter("billingunit0", "1");
+            correction.setParameter("billingamount0", "100.00");
+            correction.setParameter("servicecode1", "Z999Z");
+            correction.setParameter("billingunit1", "1");
+            correction.setParameter("billingamount1", "");
+            var loggedInOperator = operator();
+
+            assertThatThrownBy(() -> service.updateInvoice(loggedInOperator, correction))
+                    .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refused -> {
+                        assertThat(refused.reason()).isEqualTo(Reason.ITEM_FEE_UNAVAILABLE);
+                        assertThat(refused.argument()).isEqualTo("Z999Z");
+                    });
+
+            tx.executeWithoutResult(status -> {
+                BillingONCHeader1 bill = headers.findWithItems(id);
+                assertThat(bill.getStatus()).isEqualTo("O");
+                assertThat(bill.getComment()).isNull();
+                assertThat(bill.getTotal()).isEqualByComparingTo("100.00");
+                assertThat(bill.getPaid()).isEqualByComparingTo(BigDecimal.ZERO);
+                assertThat(bill.getBillingItems()).singleElement().satisfies(item -> {
+                    assertThat(item.getServiceCode()).isEqualTo("A007A");
+                    assertThat(item.getStatus()).isEqualTo("O");
+                });
+                assertThat(payments.listPaymentsByBillingNo(id)).isEmpty();
+            });
+        } finally {
+            tx.executeWithoutResult(status -> deleteInvoice(id));
+        }
+    }
+
     private BillingCorrectionService transactionalService(BillingONPaymentDao paymentDao) {
         return transactionalService(paymentDao, extensions);
     }

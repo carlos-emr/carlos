@@ -366,6 +366,13 @@ public class BillingONItem extends AbstractModel<Integer> implements Serializabl
         this.ch1Id = ch1Id;
     }
 
+    /**
+     * Two items are equal when both have an id and the ids are equal. Otherwise they are equal
+     * when they share the natural key (ch1Id, serviceCode) <em>and</em> are both deleted or both
+     * not deleted, so a deleted (status D) line never matches a live line of the same code
+     * (#7154 A6). The deleted flag joins only this fallback; {@link #hashCode()} still hashes the
+     * natural key alone, which keeps equal items in one bucket.
+     */
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
@@ -381,7 +388,8 @@ public class BillingONItem extends AbstractModel<Integer> implements Serializabl
         // fields would NPE on any transient item with one of the two fields
         // unset (e.g., bItem.setCh1Id(parent.getId()) where parent is unsaved).
         return java.util.Objects.equals(ch1Id, item.getCh1Id())
-                && java.util.Objects.equals(serviceCode, item.getServiceCode());
+                && java.util.Objects.equals(serviceCode, item.getServiceCode())
+                && isDeleted() == item.isDeleted();
     }
 
     @Override

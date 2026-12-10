@@ -641,6 +641,152 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
                 .isEqualByComparingTo("150.00");
     }
 
+    @Test
+    void shouldAddANewLine_whenACodeIsPostedAgainAfterItsLineWasDeleted() {
+        BillingONItem deleted = persistItem("A007A", "1", "99.00", "D");
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        postRow(0, "A007A", "1", "30.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        // The deleted 99.00 line must not be matched and brought back.
+        assertThat(itemWithId(reloaded, deleted.getId())).satisfies(item -> {
+            assertThat(item.getStatus()).isEqualTo("D");
+            assertThat(item.getFee()).isEqualTo("99.00");
+        });
+        assertThat(reloaded.getBillingItems()).filteredOn(BillingONItem::isActive).singleElement()
+                .satisfies(item -> assertThat(item.getFee()).isEqualTo("30.00"));
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void shouldCorrectEachLine_whenTwoLinesShareACode() {
+        BillingONItem a = persistItem("A007A", "1", "30.00", "O");
+        BillingONItem b = persistItem("A007A", "2", "60.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        postRow(0, "A007A", "1", "30.00");
+        postRow(1, "A007A", "3", "60.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        assertThat(reloaded.getBillingItems()).hasSize(2).allSatisfy(item -> assertThat(item.isActive()).isTrue());
+        assertThat(itemWithId(reloaded, a.getId())).satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo("1");
+            assertThat(item.getFee()).isEqualTo("30.00");
+        });
+        // 2 units for 60.00 are 30.00 each, so 3 units are 90.00.
+        assertThat(itemWithId(reloaded, b.getId())).satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo("3");
+            assertThat(item.getFee()).isEqualTo("90.00");
+        });
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("120.00");
+    }
+
+    @Test
+    void shouldMatchTheExactLineFirst_whenTwoLinesShareACodeAndArePostedInAnotherOrder() {
+        BillingONItem a = persistItem("A007A", "1", "30.00", "O");
+        BillingONItem b = persistItem("A007A", "2", "60.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        // Line b first, unchanged; then line a with its amount corrected.
+        postRow(0, "A007A", "2", "60.00");
+        postRow(1, "A007A", "1", "35.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        assertThat(itemWithId(reloaded, b.getId())).satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo("2");
+            assertThat(item.getFee()).isEqualTo("60.00");
+        });
+        assertThat(itemWithId(reloaded, a.getId())).satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo("1");
+            assertThat(item.getFee()).isEqualTo("35.00");
+        });
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("95.00");
+    }
+
+    @Test
+    void shouldSoftDeleteTheLine_whenACorrectionRemovesIt() {
+        persistItem("A007A", "1", "30.00", "O");
+        BillingONItem removed = persistItem("K005A", "1", "50.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        postRow(0, "A007A", "1", "30.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        // The row stays, for audit, with status D.
+        assertThat(itemWithId(reloaded, removed.getId())).satisfies(item -> {
+            assertThat(item.getServiceCode()).isEqualTo("K005A");
+            assertThat(item.getStatus()).isEqualTo("D");
+        });
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void shouldMarkEveryLineDeleted_whenTheBillIsDeleted() {
+        persistedHeader.setTotal(new BigDecimal("30.00"));
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        request.setParameter("status", "D");
+        request.setParameter("xml_diagnostic_detail", "250");
+        postRow(0, "A007A", "1", "30.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        assertThat(reloaded.getStatus()).isEqualTo("D");
+        assertThat(reloaded.getBillingItems()).isNotEmpty().allSatisfy(item -> assertThat(item.getStatus()).isEqualTo("D"));
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void shouldKeepAnEarlierDeletedLine_whenTheBillIsDeleted() {
+        persistedHeader.setTotal(new BigDecimal("30.00"));
+        BillingONItem earlier = persistItem("K005A", "1", "50.00", "D");
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        request.setParameter("status", "D");
+        request.setParameter("xml_diagnostic_detail", "250");
+        postRow(0, "A007A", "1", "30.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        assertThat(reloaded.getBillingItems()).hasSize(2).allSatisfy(item -> assertThat(item.getStatus()).isEqualTo("D"));
+        assertThat(itemWithId(reloaded, earlier.getId()).getFee()).isEqualTo("50.00");
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void shouldAddANewLine_whenACorrectionAddsACode() {
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        postRow(0, "K005A", "1", "50.00");
+        postRow(1, "A007A", "1", "30.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        assertThat(reloaded.getBillingItems()).hasSize(2).allSatisfy(item -> assertThat(item.isActive()).isTrue());
+        assertThat(reloaded.getBillingItems()).extracting(BillingONItem::getServiceCode)
+                .containsExactlyInAnyOrder("A007A", "K005A");
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("80.00");
+    }
+
     /** Posts the one A007A line with the given units and amount, diagnostic 250. */
     private void postUnitCorrection(String units, String amount) {
         request.setParameter("xml_diagnostic_detail", "250");
@@ -650,15 +796,26 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     /**
-     * Gives the header one item, and the header fields a real claim always stores, so a save that
-     * keeps the status compares every header field (null ones would fail that comparison).
+     * Gives the header one active item, and the header fields a real claim always stores, so a
+     * save that keeps the status compares every header field.
      */
     private void persistItem(String serviceCode, String units, String fee) {
+        persistItem(serviceCode, units, fee, "O");
+    }
+
+    /**
+     * Gives the header one item with the given status. Callable more than once: each call merges
+     * the header back first, because the previous call cleared the persistence context.
+     *
+     * @return the persisted item, whose id identifies it after a reload
+     */
+    private BillingONItem persistItem(String serviceCode, String units, String fee, String status) {
         persistedHeader.setRefNum("");
         persistedHeader.setManReview("");
         persistedHeader.setComment("");
         persistedHeader.setLocation("P1");
         persistedHeader.setProvince("ON");
+        persistedHeader = entityManager.merge(persistedHeader);
         BillingONItem item = new BillingONItem();
         item.setCh1Id(persistedHeader.getId());
         item.setServiceCode(serviceCode);
@@ -666,10 +823,30 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         item.setFee(fee);
         item.setDx("250");
         item.setServiceDate(java.sql.Date.valueOf("2026-03-04"));
-        item.setStatus("O");
+        item.setStatus(status);
         persistedHeader.addBillingItem(item);
         entityManager.flush();
         entityManager.clear();
+        return item;
+    }
+
+    /** Posts one service row at the given index, as the correction page does. */
+    private void postRow(int index, String serviceCode, String units, String amount) {
+        request.setParameter("servicecode" + index, serviceCode);
+        request.setParameter("billingunit" + index, units);
+        request.setParameter("billingamount" + index, amount);
+    }
+
+    /** Reloads the bill with its items, deleted ones included. */
+    private BillingONCHeader1 reloadWithItems() {
+        entityManager.flush();
+        entityManager.clear();
+        return bCh1Dao.findWithItems(persistedHeader.getId());
+    }
+
+    private static BillingONItem itemWithId(BillingONCHeader1 bill, Integer id) {
+        return bill.getBillingItems().stream().filter(item -> id.equals(item.getId())).findFirst()
+                .orElseThrow(() -> new AssertionError("no item " + id));
     }
 
     private void prepareCorrection(String payProgram) {
