@@ -163,7 +163,9 @@ The lists are generated from `PhoneFields` (Task B6) by the manifest generator, 
 by hand. `carlos-ctl` treats the feature as present when the key exists with
 `"version": 1`, and as absent otherwise (also when the manifest directory is missing).
 A run's `id` is read from the table, never from the report, so a resumed import finds
-it: `SELECT MAX(id) FROM phone_number_original WHERE kind='run' AND route='import'`.
+it: `SELECT MIN(id) FROM phone_number_original WHERE kind='run' AND route='import'`. The first
+import run is the one that converted: a repeated launch after a crash records a run row of
+its own that changes nothing, and a database receives one import.
 
 **The archive table,** as Part A's verification reads it (Task B7 creates it):
 
@@ -449,7 +451,7 @@ returns the list of `(argv, env)` it saw.
 | `test_area_code_without_the_marker_refuses_before_anything_runs` | dies with `the installed CARLOS has no phone conversion`; `run_p0` not called |
 | `test_step_runs_after_props_and_before_verify` | call order recorded by fakes is `run_p4`, `run_p5`, `run_p6`, `run_phones`, `run_p7` |
 | `test_step_passes_route_area_code_prefix_and_stale_tables` | `host.phone_conversion("convert", "import", area_code="604", clinic_prefix="604-", stale_tables=[...copy-class contact tables only...])`; `property` (class `merge`) is not in the list |
-| `test_step_records_run_id_and_added_rows_from_the_database` | `run_id` is the result of the `MAX(id)` query in the contract, `appended["demographicExt"]` the result of `appended_row_count_sql("demographicExt", ...)`; neither is taken from the report |
+| `test_step_records_run_id_and_added_rows_from_the_database` | `run_id` is the result of the `MIN(id)` query in the contract, `appended["demographicExt"]` the result of `appended_row_count_sql("demographicExt", ...)`; neither is taken from the report |
 | `test_resumed_import_does_not_repeat_a_finished_step` | with `phases.phones.status == "done"`: no launch |
 | `test_resumed_import_repeats_an_unfinished_step_safely` | no `phones` entry but an import run row exists: the launch happens again and the ledger ends with the same `run_id` and `appended` |
 | `test_dry_run_reports_counts_from_the_staged_dump` | one `host.phone_conversion("dry-run", "import", schema="o19_import", clinic_prefix=..., area_code=...)`; the report gains a `Phone numbers (dry run)` section with counts by kind, by fix, `seven-digit phone numbers`, and `phoneprefix`; no value appears |
