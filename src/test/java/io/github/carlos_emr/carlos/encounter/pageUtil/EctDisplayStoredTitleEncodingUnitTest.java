@@ -5,6 +5,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
@@ -13,6 +14,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
@@ -32,6 +34,8 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
+import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
@@ -433,6 +437,37 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
             assertRendersAsText(item.getTitle(), isUnread ? "*" + label + "*" : label);
             assertThat(item.getLinkTitle()).isEqualTo(label + " ");
         }
+    }
+
+    /**
+     * The allergy title is HTML and must be encoded once; the tooltip is attribute-encoded by
+     * LeftNavBarDisplay.jsp, so the panel must hand it the plain text or it shows "&amp;" on hover.
+     */
+    @ParameterizedTest
+    @MethodSource("storedTexts")
+    void shouldEncodeAllergyTitle_andLeaveTheTooltipPlain(String description) {
+        // RxPatientData.Patient looks this up in a static field when it first loads; the stub below replaces it.
+        createAndRegisterMock(AllergyDao.class);
+        var allergy = new Allergy();
+        allergy.setDescription(description);
+        allergy.setEntryDate(new Date(1000));
+        allergy.setSeverityOfReaction("3");
+        var patient = mock(RxPatientData.Patient.class);
+        when(patient.getActiveAllergies()).thenReturn(new Allergy[] {allergy});
+        var action = spy(new EctDisplayAllergy2Action());
+        doReturn("Allergies").when(action).getText(anyString());
+        var panel = new NavBarDisplayDAO();
+
+        try (var rx = mockStatic(RxPatientData.class);
+             var preferences = mockConstruction(CppPreferencesUIBean.class)) {
+            rx.when(() -> RxPatientData.getPatient(user, 101)).thenReturn(patient);
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+        }
+
+        var item = panel.getItem(0);
+        assertRendersAsText(item.getTitle(), description);
+        assertThat(item.getLinkTitle()).isEqualTo(description);
+        assertThat(item.getColour()).isEqualTo("red");
     }
 
     /** An MDS result: its title comes from the stored label and it needs no source lookup. */
