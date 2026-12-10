@@ -632,7 +632,7 @@ public final class Login2Action extends ActionSupport {
                 json.put("error", lockedMessage);
                 response.setContentType("application/json");
                 response.getWriter().write(json.toString());
-                return null;
+                return NONE;
             }
 
             response.sendRedirect(newURL);
@@ -672,7 +672,7 @@ public final class Login2Action extends ActionSupport {
                 json.put("error", unableToProcessMessage);
                 response.setContentType("application/json");
                 response.getWriter().write(json.toString());
-                return null;
+                return NONE;
             }
 
             response.sendRedirect(newURL);
@@ -776,7 +776,7 @@ public final class Login2Action extends ActionSupport {
                 json.put("error", expiredMessage);
                 response.setContentType("application/json");
                 response.getWriter().write(json.toString());
-                return null;
+                return NONE;
             }
 
             response.sendRedirect(newURL);
@@ -796,7 +796,7 @@ public final class Login2Action extends ActionSupport {
                 response.setContentType("application/json");
                 json.put("error", message("login.errorInvalidCredentials"));
                 response.getWriter().write(json.toString());
-                return null;
+                return NONE;
             }
 
             String oneIdKey = request.getParameter("nameId");
@@ -1383,7 +1383,7 @@ public final class Login2Action extends ActionSupport {
      *
      * @param security authenticated security row
      * @param ajaxResponse whether the sign-in expects a JSON answer rather than a redirect
-     * @return null after the JSON answer, or {@link #NONE} after the redirect
+     * @return {@link #NONE}, after either answer has been written
      * @throws IOException if writing the answer or redirecting fails
      */
     // FindSecBugs XSS_SERVLET/UNVALIDATED_REDIRECT: the answer is Jackson-serialized JSON holding a
@@ -1400,7 +1400,7 @@ public final class Login2Action extends ActionSupport {
             json.put("error", inactiveMessage);
             response.setContentType("application/json");
             response.getWriter().write(json.toString());
-            return null;
+            return NONE;
         }
         response.sendRedirect(loginFailedRedirectUrl(inactiveMessage));
         return NONE;
@@ -1412,6 +1412,13 @@ public final class Login2Action extends ActionSupport {
         }
     }
 
+    /**
+     * Binds the request's OAuth request token to the provider who has just signed in.
+     *
+     * <p>{@code null} means the caller goes on to answer the sign-in. Any other value is the
+     * finished answer, already written for an AJAX sign-in, so it must never be {@code null}:
+     * the caller would answer a second time.</p>
+     */
     private String bindOauthTokenForAuthenticatedSession(Provider provider, boolean ajaxResponse,
                                                         String where, String providerNo, String ip,
                                                         Runnable deferredPinUpgrade)
@@ -1451,7 +1458,7 @@ public final class Login2Action extends ActionSupport {
             json.put("providerNo", provider.getProviderNo());
             response.setContentType("application/json");
             response.getWriter().write(json.toString());
-            return null;
+            return NONE;
         }
 
         logger.debug("rendering standard response : {}", where);

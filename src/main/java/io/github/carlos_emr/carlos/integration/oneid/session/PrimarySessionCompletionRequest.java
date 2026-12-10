@@ -54,6 +54,7 @@ public final class PrimarySessionCompletionRequest {
     private final OneIdPrimaryGrantCommitCallback oneIdGrantCommitCallback;
     private final Consumer<CommittedOneIdPrimaryGrant> oneIdPreActivationFailureCallback;
     private final BooleanSupplier revokedSinceAuthentication;
+    private final Runnable oneIdActivationAuditRecorder;
     private final Logger diagnosticLogger;
 
     private PrimarySessionCompletionRequest(Builder builder) {
@@ -73,6 +74,7 @@ public final class PrimarySessionCompletionRequest {
         this.oneIdGrantCommitCallback = builder.oneIdGrantCommitCallback;
         this.oneIdPreActivationFailureCallback = builder.oneIdPreActivationFailureCallback;
         this.revokedSinceAuthentication = builder.revokedSinceAuthentication;
+        this.oneIdActivationAuditRecorder = builder.oneIdActivationAuditRecorder;
         this.diagnosticLogger = builder.diagnosticLogger;
     }
 
@@ -152,6 +154,16 @@ public final class PrimarySessionCompletionRequest {
         return revokedSinceAuthentication;
     }
 
+    /**
+     * Returns the writer of the ONE ID sign-in audit, run only once a ONE ID grant has been
+     * committed and the revocation check has passed.
+     *
+     * @return Runnable the ONE ID sign-in audit writer, or null when the caller writes none
+     */
+    public Runnable getOneIdActivationAuditRecorder() {
+        return oneIdActivationAuditRecorder;
+    }
+
     public Logger getDiagnosticLogger() {
         return diagnosticLogger;
     }
@@ -172,6 +184,7 @@ public final class PrimarySessionCompletionRequest {
         private OneIdPrimaryGrantCommitCallback oneIdGrantCommitCallback;
         private Consumer<CommittedOneIdPrimaryGrant> oneIdPreActivationFailureCallback;
         private BooleanSupplier revokedSinceAuthentication;
+        private Runnable oneIdActivationAuditRecorder;
         private Logger diagnosticLogger;
 
         private Builder(
@@ -231,6 +244,20 @@ public final class PrimarySessionCompletionRequest {
          */
         public Builder revokedSinceAuthentication(BooleanSupplier check) {
             this.revokedSinceAuthentication = check;
+            return this;
+        }
+
+        /**
+         * Sets the writer of the ONE ID sign-in audit. The service runs it after the revocation
+         * check and beside the native sign-in audit, and only when a ONE ID grant was committed,
+         * so a sign-in unwound by a revocation leaves no sign-in row. A failure in it unwinds the
+         * activation like any other pre-activation failure.
+         *
+         * @param recorder Runnable the ONE ID sign-in audit writer, or null for none
+         * @return Builder this builder
+         */
+        public Builder oneIdActivationAuditRecorder(Runnable recorder) {
+            this.oneIdActivationAuditRecorder = recorder;
             return this;
         }
 

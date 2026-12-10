@@ -83,9 +83,10 @@ import java.util.function.BooleanSupplier;
  *   <li><strong>Pre-Load &amp; Facility Resolution Before Session Publication</strong>: loads
  *       {@link ProviderPreference}, CAISI properties, active {@link Provider}, landing target, and
  *       3-way facility assignment ({@code >1} pending, {@code 1} direct, {@code 0} first-active or
- *       explicit null guard) and commits durable Direct ONE ID grant + strict audit <em>before</em>
+ *       explicit null guard) and commits the durable Direct ONE ID grant <em>before</em>
  *       rotating {@code HttpSession}, publishing {@code "user"}, or registering in
- *       {@link UserSessionManager}.</li>
+ *       {@link UserSessionManager}. The sign-in audits, native and ONE ID, are written only after
+ *       registration and the revocation check.</li>
  *   <li><strong>Atomic Session Activation</strong>: rotates {@code HttpSession} while preserving
  *       only server-side OAuth 1 request-token authorization nonces, holds
  *       {@link SessionConstants#PENDING_PRIMARY_COMPLETION} across attribute population so any
@@ -289,7 +290,8 @@ public class PrimarySessionCompletionService {
                 }
             }
 
-            // Commit durable Direct ONE ID grant + strict audit BEFORE publishing session access.
+            // Commit the durable Direct ONE ID grant BEFORE publishing session access. Its sign-in
+            // audit waits for the revocation check below.
             if (completionRequest.getOneIdGrantCommitCallback() != null) {
                 committedGrant = completionRequest.getOneIdGrantCommitCallback()
                         .commitGrant(pendingFacilitySelection, resolvedFacilityId);
@@ -387,9 +389,15 @@ public class PrimarySessionCompletionService {
             if (completionRequest.getNativeAuditRecorder() != null) {
                 completionRequest.getNativeAuditRecorder().accept(auditFacilityData);
             }
+            // Direct ONE ID's strict sign-in audit, written only now so that a sign-in unwound by
+            // the revocation check above leaves no sign-in row. Should it fail, the cleanup below
+            // still unwinds the grant and the session.
+            if (committedGrant != null && completionRequest.getOneIdActivationAuditRecorder() != null) {
+                completionRequest.getOneIdActivationAuditRecorder().run();
+            }
 
             // Persist deferred fallback facility assignment only after grant commit, session setup,
-            // registration, and native audit all succeeded so a failed login never mutates provider_facility.
+            // registration, and the sign-in audits all succeeded so a failed login never mutates provider_facility.
             if (deferredFallbackFacilityId != null) {
                 providerDao.addProviderToFacility(providerNo, deferredFallbackFacilityId.intValue());
             }

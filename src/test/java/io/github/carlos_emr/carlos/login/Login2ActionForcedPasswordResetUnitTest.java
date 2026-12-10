@@ -1122,7 +1122,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             Login2Action action = newAction(null, null, null);
             submitMfaCode(action, "123456");
 
-            assertThat(action.execute()).isNull();
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).isNull();
             assertThat(response.getContentType()).startsWith("application/json");
             assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("success").asBoolean()).isTrue();
@@ -1227,7 +1227,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     void shouldAnswerInvalidCredentialsJson_whenExpiredAccountGetsWrongPassword() throws Exception {
         String result = submitLogin(expiredAccount(), WRONG_OLD_PASSWORD, true);
 
-        assertThat(result).isNull();
+        assertThat(result).isEqualTo(ActionSupport.NONE);
         var json = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(json.get("success").asBoolean()).isFalse();
         assertThat(json.get("error").asText())
@@ -1258,7 +1258,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = submitLogin(account, VALID_PASSWORD, true);
 
-        assertThat(result).isNull();
+        assertThat(result).isEqualTo(ActionSupport.NONE);
         var json = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(json.get("success").asBoolean()).isFalse();
         assertThat(json.get("error").asText()).isEqualTo(Login2Action.message(request, "login.errorAccountExpired"));
@@ -2223,11 +2223,44 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 String result = action.execute();
 
-                assertThat(result).isNull();
+                assertThat(result).isEqualTo(ActionSupport.NONE);
                 assertThat(response.getContentType()).isEqualTo("application/json");
                 assertThat(response.getContentAsString())
                         .contains("\"success\":true")
                         .contains("\"providerNo\":\"999998\"");
+            }
+        } finally {
+            restoreProperty("useProgramLocation", originalUseProgramLocation);
+        }
+    }
+
+    @Test
+    @DisplayName("should answer an AJAX sign-in once when its OAuth token is malformed")
+    void shouldAnswerAjaxSignInOnce_whenOauthTokenIsMalformed() throws Exception {
+        String originalUseProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        request.setParameter("ajaxResponse", "true");
+        request.setParameter("oauth_token", "bad token <script>");
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        try {
+            CarlosProperties.getInstance().setProperty("useProgramLocation", "true");
+            try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+                Login2Action action = newAction(null, null, null);
+                submitMfaCode(action, "123456");
+
+                String result = action.execute();
+
+                // The malformed token is answered by the OAuth step; a null from it used to send
+                // the caller on to write the same JSON a second time.
+                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(response.getContentAsString())
+                        .startsWith("{\"success\":true")
+                        .containsOnlyOnce("\"success\"");
+                verify(serviceRequestTokenDao, never()).findByTokenId(anyString());
             }
         } finally {
             restoreProperty("useProgramLocation", originalUseProgramLocation);
@@ -2656,7 +2689,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isNull();
+            assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getContentType()).isEqualTo("application/json");
             assertThat(response.getContentAsString())
                     .contains("\"success\":false")
@@ -2942,7 +2975,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 provider, true, "3rdpartyLogin");
 
         var json = new ObjectMapper().readTree(response.getContentAsByteArray());
-        assertThat(result).isNull();
+        assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(json.get("success").booleanValue()).isTrue();
         assertThat(json.get("providerNo").textValue()).isEqualTo("999998");
@@ -3467,7 +3500,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isNull();
+            assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).isNull();
             assertThat(response.getContentType()).startsWith("application/json");
             var json = new ObjectMapper().readTree(response.getContentAsString());

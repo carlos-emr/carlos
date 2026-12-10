@@ -62,6 +62,7 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -428,6 +429,82 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
         verify(providerDao, never()).addProviderToFacility(any(), anyInt());
         verify(userSessionManager).unregisterUserSession(101, registered.get());
         assertThat(((MockHttpSession) registered.get()).isInvalid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should write the ONE ID sign-in audit after registration and the revocation check, beside the native audit")
+    void shouldWriteOneIdSignInAudit_afterRegistrationAndRevocationCheck() {
+        Facility facility = new Facility();
+        facility.setId(10);
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
+        when(facilityDao.find(10)).thenReturn(facility);
+        AtomicReference<HttpSession> registered = new AtomicReference<>();
+        doAnswer(invocation -> {
+            registered.set(invocation.getArgument(1));
+            return null;
+        }).when(userSessionManager).registerUserSession(eq(101), any(HttpSession.class));
+        List<String> steps = new ArrayList<>();
+
+        PrimarySessionCompletionOutcome outcome = service.completePrimarySession(
+                PrimarySessionCompletionRequest.builder(request, response, security, STR_AUTH)
+                        .oneIdGrantCommitCallback((pending, fid) -> {
+                            steps.add("grant");
+                            return new CommittedOneIdPrimaryGrant("handle-audit", 77L, "deploy-on", 101);
+                        })
+                        .revokedSinceAuthentication(() -> {
+                            steps.add(registered.get() != null ? "revocation-check-after-registration" : "early");
+                            return false;
+                        })
+                        .nativeAuditRecorder(data -> steps.add("native-audit"))
+                        .oneIdActivationAuditRecorder(() -> steps.add("oneid-audit"))
+                        .build());
+
+        assertThat(outcome.getStatus()).isEqualTo(PrimarySessionCompletionOutcome.Status.COMPLETED);
+        assertThat(steps).containsExactly(
+                "grant", "revocation-check-after-registration", "native-audit", "oneid-audit");
+    }
+
+    @Test
+    @DisplayName("should write no ONE ID sign-in audit and clean up the grant when the sign-in is revoked during completion")
+    void shouldWriteNoOneIdSignInAudit_whenRevokedDuringCompletion() {
+        Facility facility = new Facility();
+        facility.setId(10);
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
+        when(facilityDao.find(10)).thenReturn(facility);
+        CommittedOneIdPrimaryGrant committed =
+                new CommittedOneIdPrimaryGrant("handle-revoked", 78L, "deploy-on", 101);
+        AtomicReference<CommittedOneIdPrimaryGrant> compensated = new AtomicReference<>();
+        AtomicBoolean audited = new AtomicBoolean(false);
+
+        PrimarySessionCompletionOutcome outcome = service.completePrimarySession(
+                PrimarySessionCompletionRequest.builder(request, response, security, STR_AUTH)
+                        .oneIdGrantCommitCallback((pending, fid) -> committed)
+                        .oneIdPreActivationFailureCallback(compensated::set)
+                        .revokedSinceAuthentication(() -> true)
+                        .oneIdActivationAuditRecorder(() -> audited.set(true))
+                        .build());
+
+        assertThat(outcome.getStatus()).isEqualTo(PrimarySessionCompletionOutcome.Status.REVOKED);
+        assertThat(audited).isFalse();
+        assertThat(compensated.get()).isEqualTo(committed);
+    }
+
+    @Test
+    @DisplayName("should run no ONE ID sign-in audit for a sign-in that committed no ONE ID grant")
+    void shouldSkipOneIdSignInAudit_whenNoGrantWasCommitted() {
+        Facility facility = new Facility();
+        facility.setId(10);
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
+        when(facilityDao.find(10)).thenReturn(facility);
+        AtomicBoolean audited = new AtomicBoolean(false);
+
+        PrimarySessionCompletionOutcome outcome = service.completePrimarySession(
+                PrimarySessionCompletionRequest.builder(request, response, security, STR_AUTH)
+                        .oneIdActivationAuditRecorder(() -> audited.set(true))
+                        .build());
+
+        assertThat(outcome.getStatus()).isEqualTo(PrimarySessionCompletionOutcome.Status.COMPLETED);
+        assertThat(audited).isFalse();
     }
 
     @Test

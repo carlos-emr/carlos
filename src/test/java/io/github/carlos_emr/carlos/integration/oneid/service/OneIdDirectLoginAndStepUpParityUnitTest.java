@@ -62,6 +62,7 @@ import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
+import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -83,6 +84,7 @@ import java.nio.ByteBuffer;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -117,6 +119,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
     private static final Instant NOW = Instant.parse("2026-12-05T06:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final String DEPLOY_ID = "carlos-on-clinic-1";
+    private static final String NEW_PASSWORD = "Cl1nic-Reset-2026";
 
     private OneIdEnvelopeCipher cipher;
     private OneIdAccountLinkDao linkDao;
@@ -821,6 +824,151 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         verify(completionService, never()).completePrimarySession(any());
     }
 
+    @Test
+    @DisplayName("should write the strict sign-in audit only through completion's activation recorder, never on a revoked sign-in")
+    void shouldWriteSignInAuditOnlyAfterRevocationCheck_whenDirectSignInActivates() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            when(grantDao.transitionStatusConditionally(905L, OneIdDirectLoginService.GRANT_STATUS_PENDING_LOCAL_PROOF,
+                    PrimarySessionCompletionService.GRANT_STATUS_ACTIVE, NOW)).thenReturn(1);
+            when(completionService.completePrimarySession(any()))
+                    .thenReturn(PrimarySessionCompletionOutcome.revoked());
+            List<String> strictRows = new ArrayList<>();
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService(
+                    (p, a, c, cid, ip, d) -> strictRows.add(String.join("|", p, a, c, cid, ip, d)))
+                    .submitLocalProof(preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config,
+                            sampleProfile(), passwordProof(), "127.0.0.1");
+
+            assertThat(outcome.reasonCode()).isEqualTo("REAUTH_REQUIRED");
+            assertThat(strictRows).isEmpty();
+            ArgumentCaptor<PrimarySessionCompletionRequest> sent =
+                    ArgumentCaptor.forClass(PrimarySessionCompletionRequest.class);
+            verify(completionService).completePrimarySession(sent.capture());
+            // Committing the grant writes no audit row; the activation recorder writes it.
+            sent.getValue().getOneIdGrantCommitCallback().commitGrant(false, 7);
+            assertThat(strictRows).isEmpty();
+            sent.getValue().getOneIdActivationAuditRecorder().run();
+            assertThat(strictRows).containsExactly(
+                    "999996|oneid_direct_login|oneid|905|127.0.0.1|grantId=905,facilityId=7");
+        }
+    }
+
+    @Test
+    @DisplayName("should save a forced reset through the revocation service and end the sign-in for a fresh one")
+    void shouldSaveForcedResetAndEndSignIn_whenEveryProofPasses() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            Security security = forcedResetSecurity();
+            String version = SecurityEditVersion.forPasswordReset(security);
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            when(securityManager.encodePassword(NEW_PASSWORD)).thenReturn("$2a$10$newhash");
+            when(revocationService.resetPasswordAndRevoke(404, version, "$2a$10$newhash")).thenReturn(true);
+            MockHttpServletRequest request = preAuthRequest("revoked-handle");
+            MockHttpSession preAuthSession = (MockHttpSession) request.getSession();
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+                    request, new MockHttpServletResponse(), config, sampleProfile(), resetProof(NEW_PASSWORD),
+                    "127.0.0.1");
+
+            assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.PASSWORD_UPDATED);
+            assertThat(outcome.reasonCode()).isEqualTo("PASSWORD_UPDATED");
+            verify(revocationService).resetPasswordAndRevoke(404, version, "$2a$10$newhash");
+            verify(securityDao).flush();
+            verify(securityDao, never()).merge(any());
+            // The service never changes the login copy itself; only the conditional reset writes.
+            assertThat(security.getPassword()).isEqualTo("$2a$10$encoded");
+            assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+            assertThat(preAuthSession.isInvalid()).isTrue();
+            verify(completionService, never()).completePrimarySession(any());
+            verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_DIRECT_PASSWORD_RESET"), eq("SUCCESS"),
+                    eq("PASSWORD_UPDATED"), eq(404), any(), eq(905L), eq("127.0.0.1"), any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("should save nothing and deny the sign-in when the login changed after its forced reset was checked")
+    void shouldDenyForcedReset_whenTheLoginChangedAfterItWasChecked() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            forcedResetSecurity();
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            when(securityManager.encodePassword(NEW_PASSWORD)).thenReturn("$2a$10$newhash");
+            when(revocationService.resetPasswordAndRevoke(any(), any(), any())).thenReturn(false);
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    resetProof(NEW_PASSWORD), "127.0.0.1");
+
+            assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+            assertThat(outcome.reasonCode()).isEqualTo("ACCOUNT_CHANGED");
+            assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+            verify(securityDao, never()).flush();
+            verify(completionService, never()).completePrimarySession(any());
+            verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_DIRECT_PASSWORD_RESET_STALE"), eq("DENIED"),
+                    eq("ACCOUNT_CHANGED"), eq(404), any(), eq(905L), eq("127.0.0.1"), any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("should not give a new password to a login revoked while its forced reset was checked")
+    void shouldRefuseForcedReset_whenTheLoginWasRevokedDuringTheProof() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            forcedResetSecurity();
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            when(revocationService.wasRevokedSince(404, "999996", 41L)).thenReturn(true);
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    resetProof(NEW_PASSWORD), "127.0.0.1");
+
+            assertThat(outcome.reasonCode()).isEqualTo("REAUTH_REQUIRED");
+            verify(revocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+            verify(completionService, never()).completePrimarySession(any());
+        }
+    }
+
+    @Test
+    @DisplayName("should keep the challenge open and save nothing when the new password is not confirmed")
+    void shouldKeepChallengeOpen_whenTheNewPasswordIsNotConfirmed() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            forcedResetSecurity();
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    new OneIdDirectLoginService.ChallengeSubmission(
+                            "GoodPass1!", NEW_PASSWORD, NEW_PASSWORD + "x", null, null, true, false, null),
+                    "127.0.0.1");
+
+            assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.RETRYABLE_PROOF_ERROR);
+            assertThat(outcome.reasonCode()).isEqualTo("PASSWORD_POLICY_VIOLATION");
+            assertThat(grant.getStatus()).isEqualTo(OneIdDirectLoginService.GRANT_STATUS_PENDING_LOCAL_PROOF);
+            verify(revocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+            verify(securityDao, never()).merge(any());
+        }
+    }
+
+    /** Marks the fixture login 404 for a forced password reset and returns it. */
+    private Security forcedResetSecurity() {
+        Security security = securityDao.find(404);
+        security.setForcePasswordReset(Boolean.TRUE);
+        return security;
+    }
+
+    private static OneIdDirectLoginService.ChallengeSubmission resetProof(String newPassword) {
+        return new OneIdDirectLoginService.ChallengeSubmission(
+                "GoodPass1!", newPassword, newPassword, null, null, true, false, null);
+    }
+
     /** MFA and the legacy PIN off, so a direct sign-in asks for the local password only. */
     private static MockedStatic<MfaManager> passwordOnlyMfaPolicy() {
         MockedStatic<MfaManager> mfaStatic = mockStatic(MfaManager.class);
@@ -869,11 +1017,15 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
     }
 
     private OneIdDirectLoginService revocationAwareService() {
+        return revocationAwareService((p, a, c, cid, ip, d) -> { });
+    }
+
+    private OneIdDirectLoginService revocationAwareService(OneIdDirectLoginService.StrictAuditWriter strictAuditWriter) {
         return new OneIdDirectLoginService(
                 linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService, new OneIdRateLimiter(),
                 auditService, securityDao, providerDao, secUserRoleDao, securityManager,
                 securityInfoManager, mfaManager, completionService, revocationService,
-                (p, a, c, cid, ip, d) -> { }, CLOCK);
+                strictAuditWriter, CLOCK);
     }
 
     private static MockHttpServletRequest preAuthRequest(String handle) {

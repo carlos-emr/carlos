@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PasswordPolicy;
+import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -67,11 +68,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
@@ -199,7 +200,12 @@ public class OneIdDirectLoginService {
         /** Retryable local proof error (wrong password/PIN/OTP or AUA unchecked); stay on challenge. */
         RETRYABLE_PROOF_ERROR,
         /** Terminal denial (unlinked, locked out, inactive, expired, 0 active UAOs, or 5 failed attempts). */
-        DENIED
+        DENIED,
+        /**
+         * Forced password reset saved; this sign-in ends and the clinician signs in again with the
+         * new password, as native sign-in asks after a reset it cannot continue.
+         */
+        PASSWORD_UPDATED
     }
 
     /**
@@ -627,6 +633,8 @@ public class OneIdDirectLoginService {
         }
 
         // 2. Forced password reset check (requires valid current password + compliant new password).
+        // Only checked here; the new password is saved once every other proof has passed (below).
+        String passwordResetVersion = null;
         if (reqs.forcedReset()) {
             if (!NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, submission.localPassword())) {
                 return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_LOCAL_PASSWORD");
@@ -638,10 +646,8 @@ public class OneIdDirectLoginService {
                             io.github.carlos_emr.CarlosProperties.getInstance()).messageKey() != null) {
                 return new DirectLoginOutcome(OutcomeStatus.RETRYABLE_PROOF_ERROR, null, "PASSWORD_POLICY_VIOLATION", null);
             }
-            security.setPassword(securityManager.encodePassword(submission.newPassword()));
-            security.setPasswordUpdateDate(Date.from(now));
-            security.setForcePasswordReset(Boolean.FALSE);
-            securityDao.merge(security);
+            // The login state and password hash the current password was just checked against.
+            passwordResetVersion = SecurityEditVersion.forPasswordReset(security);
         } else if (reqs.localPassword()) {
             // Shared/unclassified workstation local password verification when neither MFA nor PIN applies.
             if (!NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, submission.localPassword())) {
@@ -657,6 +663,7 @@ public class OneIdDirectLoginService {
         }
 
         // 4. Native MFA verification or in-flow QR enrollment (TotpWindow + MfaUsedCodeCache + 5-attempt lockout).
+        String enrolledMfaSecret = null;
         if (reqs.mfaCode()) {
             String secret = readMfaSecretFailClosed(security);
             if (!NativeLocalAuthBridge.verifyTotpWithReplayGuard(
@@ -676,12 +683,26 @@ public class OneIdDirectLoginService {
                     security.getSecurityNo(), pendingSecret, submission.mfaCode(), now)) {
                 return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_MFA_CODE");
             }
+            enrolledMfaSecret = pendingSecret;
+        }
+
+        // Every proof has passed. A forced reset is saved now, before an MFA enrollment, whose
+        // version check then sees the new password.
+        if (passwordResetVersion != null) {
+            DirectLoginOutcome refused = saveForcedPasswordReset(deploymentId, security, grant, preAuthSession,
+                    passwordResetVersion, submission.newPassword(), remoteIp, now, authStartEpoch);
+            if (refused != null) {
+                return refused;
+            }
+        }
+
+        if (enrolledMfaSecret != null) {
             Provider enrollProvider = providerDao.getProvider(security.getProviderNo());
             LoggedInInfo enrollInfo = new LoggedInInfo();
             enrollInfo.setLoggedInProvider(enrollProvider);
             enrollInfo.setLoggedInSecurity(security);
             try {
-                mfaManager.saveMfaSecret(enrollInfo, security, pendingSecret);
+                mfaManager.saveMfaSecret(enrollInfo, security, enrolledMfaSecret);
             } catch (Exception enrollFailure) {
                 revokePendingGrant(grant, preAuthSession, now);
                 String ref = auditService.record(deploymentId, "ONEID_DIRECT_MFA_ENROLLMENT_FAILED", "DENIED",
@@ -694,6 +715,17 @@ public class OneIdDirectLoginService {
 
         // Genuine local proof succeeded: clear local failure counters (never cleared on broker arrival).
         rateLimiter.clearLocalProofFailures(security.getSecurityNo());
+
+        if (passwordResetVersion != null) {
+            // The reset revokes this login's sessions and moves its revocation sequence on once this
+            // transaction commits, so a session activated here would be ended by its own reset.
+            // The sign-in stops here instead and the clinician signs in again with the new password.
+            revokePendingGrant(grant, preAuthSession, now);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_PASSWORD_RESET", "SUCCESS",
+                    "PASSWORD_UPDATED", security.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                    "forced password reset saved; Direct ONE ID sign-in ends for a fresh sign-in");
+            return new DirectLoginOutcome(OutcomeStatus.PASSWORD_UPDATED, null, "PASSWORD_UPDATED", ref);
+        }
 
         // 5. Resolve UAO BEFORE invoking PrimarySessionCompletionService so /select_facility never conflicts.
         if (grant.getSelectedUaoUpi() == null || grant.getSelectedUaoUpi().isBlank()) {
@@ -802,7 +834,8 @@ public class OneIdDirectLoginService {
             long authStartEpoch) {
         String deploymentId = config.getDeploymentIdAsString();
         // A revocation already recorded since the proof refuses before anything is activated, so no
-        // grant transition or sign-in audit row is written for it.
+        // grant transition is made for it. Neither path writes the strict sign-in audit row: it is
+        // written only once completion's own revocation check has passed.
         if (accountAccessRevocationService.wasRevokedSince(
                 security.getSecurityNo(), security.getProviderNo(), authStartEpoch)) {
             revokePendingGrant(grant, request.getSession(false), now);
@@ -832,6 +865,8 @@ public class OneIdDirectLoginService {
                 expiredDays
         };
 
+        // Filled when the grant is committed, written once completion's revocation check has passed.
+        AtomicReference<String> signInAuditData = new AtomicReference<>();
         PrimarySessionCompletionRequest completionRequest = PrimarySessionCompletionRequest
                 .builder(request, response, security, strAuth)
                 .remoteIp(remoteIp)
@@ -857,19 +892,19 @@ public class OneIdDirectLoginService {
                     if (grant.getId() == null) {
                         browserGrantDao.merge(grant);
                     }
-                    String auditData = resolvedFacilityId != null
+                    signInAuditData.set(resolvedFacilityId != null
                             ? "grantId=" + grant.getId() + ",facilityId=" + resolvedFacilityId
-                            : "grantId=" + grant.getId() + ",pendingFacility=" + pendingFacility;
-                    strictAuditWriter.writeStrict(
-                            provider.getProviderNo(),
-                            "oneid_direct_login",
-                            "oneid",
-                            String.valueOf(grant.getId()),
-                            remoteIp,
-                            auditData);
+                            : "grantId=" + grant.getId() + ",pendingFacility=" + pendingFacility);
                     return new CommittedOneIdPrimaryGrant(
                             rawHandle, grant.getId(), deploymentId, security.getSecurityNo());
                 })
+                .oneIdActivationAuditRecorder(() -> strictAuditWriter.writeStrict(
+                        provider.getProviderNo(),
+                        "oneid_direct_login",
+                        "oneid",
+                        String.valueOf(grant.getId()),
+                        remoteIp,
+                        signInAuditData.get()))
                 .oneIdPreActivationFailureCallback(committed -> {
                     // Compensating cleanup: mark staged grant REVOKED and queue token revocation.
                     grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
@@ -918,6 +953,48 @@ public class OneIdDirectLoginService {
                 ? OutcomeStatus.PENDING_FACILITY
                 : OutcomeStatus.COMPLETED;
         return new DirectLoginOutcome(status, outcome, null, ref);
+    }
+
+    /**
+     * Saves a forced password reset once every proof of the Direct ONE ID challenge has passed.
+     *
+     * <p>The reset goes through {@link AccountAccessRevocationService#resetPasswordAndRevoke}, as a
+     * native forced reset does: it is written only while the login row still matches the state the
+     * current password was checked against, and it removes the login's persisted grants and, once
+     * the transaction commits, ends its sessions.</p>
+     *
+     * @param passwordResetVersion String the {@link SecurityEditVersion#forPasswordReset} of the login
+     *                             the current password was checked against
+     * @return DirectLoginOutcome the refusal, or {@code null} when the new password was saved
+     */
+    private DirectLoginOutcome saveForcedPasswordReset(
+            String deploymentId,
+            Security security,
+            OneIdBrowserGrant grant,
+            HttpSession preAuthSession,
+            String passwordResetVersion,
+            String newPassword,
+            String remoteIp,
+            Instant now,
+            long authStartEpoch) {
+        // A login revoked while its proof was checked is not given a new password by this sign-in.
+        if (accountAccessRevocationService.wasRevokedSince(
+                security.getSecurityNo(), security.getProviderNo(), authStartEpoch)) {
+            revokePendingGrant(grant, preAuthSession, now);
+            return revokedDuringSignIn(deploymentId, security, grant, remoteIp, null);
+        }
+        if (!accountAccessRevocationService.resetPasswordAndRevoke(
+                security.getSecurityNo(), passwordResetVersion, securityManager.encodePassword(newPassword))) {
+            revokePendingGrant(grant, preAuthSession, now);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_PASSWORD_RESET_STALE", "DENIED",
+                    "ACCOUNT_CHANGED", security.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                    "login changed after its forced password reset was checked; nothing saved");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "ACCOUNT_CHANGED", ref);
+        }
+        // The reset changed the login row this transaction holds. Write it out now: an MFA
+        // enrollment reads the row again under lock, which would otherwise discard the change.
+        securityDao.flush();
+        return null;
     }
 
     /**

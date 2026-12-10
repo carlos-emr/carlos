@@ -131,7 +131,13 @@ public final class OneIdProviderChangeInterceptor extends AbstractInterceptor {
         }
     }
 
-    private static OneIdLifecycleInvalidationService lookupLifecycleService() {
+    /**
+     * Looks up ONE ID's lifecycle service where ONE ID can run: an Ontario billing region with the
+     * service wired. {@code ProviderPrivilege2Action} uses the same lookup.
+     *
+     * @return OneIdLifecycleInvalidationService the service, or {@code null} where ONE ID is off
+     */
+    static OneIdLifecycleInvalidationService lookupLifecycleService() {
         if (!new OneIdFeatureAvailability().isOntarioBillingRegion()
                 || SpringUtils.getBeanFactory() == null
                 || !SpringUtils.getBeanFactory().containsBean(LIFECYCLE_BEAN)) {
