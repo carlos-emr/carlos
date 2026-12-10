@@ -46,6 +46,8 @@ class BatchBillingSubmissionServiceUnitTest {
     @BeforeEach
     void setUp() {
         headerCreationService = mock(BillingOnHeaderCreationService.class);
+        // A patient record exists unless a test says otherwise; an unstubbed mock would answer false.
+        when(headerCreationService.isBillableDemographic(any())).thenReturn(true);
         batchBillingDAO = mock(BatchBillingDAO.class);
         billingOnItemDao = mock(BillingONItemDao.class);
         service = new BatchBillingSubmissionService(headerCreationService, batchBillingDAO, billingOnItemDao);
@@ -285,7 +287,7 @@ class BatchBillingSubmissionServiceUnitTest {
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(batchBillingDAO, headerCreationService, billingOnItemDao);
         order.verify(batchBillingDAO).findForUpdate(42, "A007A");
         order.verify(batchBillingDAO).findForUpdate(43, "K005A");
-        order.verify(headerCreationService).validateBillableDemographic(43);
+        order.verify(headerCreationService).isBillableDemographic(43);
         order.verify(billingOnItemDao).hasActiveBillForServiceDate(eq(43), eq("K005A"), any());
         order.verify(headerCreationService).createBill(eq("999999"), eq(43), eq("K005A"), any(), any(), any(), any());
     }
@@ -369,10 +371,8 @@ class BatchBillingSubmissionServiceUnitTest {
         second.setId(2);
         when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
         when(batchBillingDAO.findForUpdate(43, "K005A")).thenReturn(List.of(second));
-        org.mockito.Mockito.doNothing()
-                .when(headerCreationService).validateBillableDemographic(42);
-        org.mockito.Mockito.doThrow(new BillingValidationException("Missing demographic for demographicNo=43"))
-                .when(headerCreationService).validateBillableDemographic(43);
+        when(headerCreationService.isBillableDemographic(42)).thenReturn(true);
+        when(headerCreationService.isBillableDemographic(43)).thenReturn(false);
 
         BatchBillingSubmissionService.SubmitResult result = service.submitAll(List.of(
                 new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"),
@@ -382,7 +382,7 @@ class BatchBillingSubmissionServiceUnitTest {
         assertThat(result.submittedCount()).isZero();
         assertThat(result.failures()).hasSize(1);
         assertThat(result.failures().get(0).rowIndex()).isEqualTo(1);
-        assertThat(result.failures().get(0).message()).contains("demographicNo=43");
+        assertThat(result.failures().get(0).message()).isEqualTo("patient record not found");
         verify(headerCreationService, never()).createBill(any(), any(), any(), any(), any(), any(), any());
         verify(batchBillingDAO, never()).merge(any());
         assertThat(first.getLastBilledDate()).isNull();

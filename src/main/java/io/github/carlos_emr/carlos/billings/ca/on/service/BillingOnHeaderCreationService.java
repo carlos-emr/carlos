@@ -115,7 +115,7 @@ public class BillingOnHeaderCreationService {
                 .map(Integer::parseInt)
                 .toList();
         for (Integer demographicNo : parsedDemographicNos) {
-            validateBillableDemographic(demographicNo);
+            requireBillableDemographic(demographicNo);
         }
         String total = calcTotal(codes, serviceDate);
 
@@ -130,11 +130,17 @@ public class BillingOnHeaderCreationService {
     }
 
     /**
-     * Validate that a demographic can be billed before a batch starts writing
-     * any claim headers.
+     * Tells whether a demographic can be billed, before a batch starts writing any claim headers.
+     *
+     * <p>This asks and does not throw: a {@code BillingValidationException} thrown through this service's
+     * transactional proxy marks the caller's shared transaction rollback-only even when the caller catches
+     * it, and the caller's commit then fails with an unexpected rollback.
+     *
+     * @param demographicNo the patient number; may be null
+     * @return false when the number is null or no such patient record exists
      */
-    public void validateBillableDemographic(Integer demographicNo) {
-        requireBillableDemographic(demographicNo);
+    public boolean isBillableDemographic(Integer demographicNo) {
+        return demographicNo != null && demographicDao.getDemographicById(demographicNo) != null;
     }
 
     private String createBillInternal(String provider, Integer demographic,

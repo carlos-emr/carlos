@@ -241,10 +241,10 @@ public class BatchBillingSubmissionService {
         List<RowFailure> failures = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
-            try {
-                headerCreationService.validateBillableDemographic(row.demographicNo());
-            } catch (BillingValidationException e) {
-                failures.add(new RowFailure(i, row, e.getMessage()));
+            // Ask, do not catch: an exception thrown through the header service's proxy would leave the
+            // shared transaction rollback-only. The message names no patient; the action shows row positions.
+            if (!headerCreationService.isBillableDemographic(row.demographicNo())) {
+                failures.add(new RowFailure(i, row, "patient record not found"));
             }
         }
         return failures;
