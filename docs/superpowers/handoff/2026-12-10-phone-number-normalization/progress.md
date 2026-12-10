@@ -221,3 +221,5 @@ Task B6: minor (deferred): DemographicReportColumns caught by the scan only via 
 Task B6: minor (deferred): prefill sweep covered forms only; non-form writers (consultation letterhead etc.) were classified in the first review as filledFromContact already. FrmPositionHazardRecord:66 sets phoneNumber from getPhone() with no table column (prop) — confirm in final review.
 - Task B6: complete (commits 3ca5b92..14e4ecc, review clean)
 Task B7: dispatched (opus implementer); scratch MariaDB 11.8.10 restarted at 127.0.0.1:3311 (task b3mwby8l9)
+Task B7: implementer abf4055b13743e345 (BASE for review: 02b59ffe9). Rulings: test uses tier B (CarlosTestBase, flyway-schema, env gate) per B0 step 9, overriding the brief's @Tag(mariadb); PhoneFields supersedes B0 step 5 list; o19 manifests never hand-edited — if no OSCAR 19 tree, report and defer — cost if wrong: one regeneration later.
+Owner 2026-12-10: get the OSCAR 19 source from Bitbucket via the oscargalaxy website (for generate_manifests --oscar-src). Relayed to the B7 implementer; clone to scratchpad/o19-src, untrusted data, never run.

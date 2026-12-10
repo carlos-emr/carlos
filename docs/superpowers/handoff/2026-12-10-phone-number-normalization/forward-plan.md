@@ -1,0 +1,129 @@
+# Forward plan: phone number normalization
+
+Updated as each task completes. Use this if the work stops before it is finished. The
+authority is the spec (binding), then the plan. The ledger (`progress.md`) has every step,
+review and ruling in order.
+
+## Where it stands
+
+- **Done and reviewed:** A1–A6 (carlos-ctl) and the follow-up `d578c50`, then B0, B1, B2,
+  B3, B3b, B4, B5 and B6. The code is on carlos `claude/phone-normalization-2026.08`
+  (draft PR #7174 to `release/2026.08`).
+- **In progress:** B7, the SQL migration `V1.0.59.71`. It widens the contact columns to
+  32 and the record columns filled from a contact field to 40, moves the 14 contact tables
+  to InnoDB, creates `phone_number_original`, and updates the grants, the regenerated
+  contracts and the manifests. If B7 has no commit on the branch, start it again from its
+  plan text.
+- **Next, in order:** B8 → B30, then C1 (carlos-podman), then one review of the whole
+  branch on the most capable model, then finishing. The owner decides when the PR leaves
+  draft. carlos-ctl 1.5.0 is not tagged yet.
+
+## How the work is run
+
+- Each task runs on its own: one implementer, then a reviewer checking against the spec
+  and for quality, then fix rounds until no Critical or Important finding is left (five at
+  most). Minor findings are written in the ledger as `minor (deferred)` for the final
+  review.
+- Give the implementer the task's text from the plan and the carry-forwards below.
+- After every task and every fix round:
+  1. push the code branch;
+  2. update the ledger and this file;
+  3. tick the checklists on #7173 and #7174.
+- Each commit ends with the two trailer lines used on the branch (`Co-Authored-By`,
+  `Claude-Session`). Put no model name anywhere else.
+- Never force-push. Never edit a Flyway migration that is in a published tag. Phone
+  numbers are PHI: never log them. Tests use fictional 555-01XX numbers.
+
+## Environment notes
+
+- **Java:** `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64`, and Maven runs offline with
+  `mvn -o`. Phone unit tests:
+  `mvn -o -q test -Dtest='Phone*UnitTest,PublicSourceCorrections*UnitTest,XtnPhoneUnitTest,ContactPointPhoneUnitTest,CdsPhoneUnitTest'`.
+- **MariaDB tests:**
+  - The DAO tier ("tier B") runs with `CARLOS_TEST_MARIADB_DAO=true` and
+    `CARLOS_TEST_MARIADB_URL`, `_SCHEMA=flyway`, `_PROVINCE=on|bc`, `_USER`, `_PASSWORD`.
+    Test classes extend `CarlosTestBase` and carry `@Tag("flyway-schema")`.
+  - Each new class must also be added to the `-Dtest=` lists of the ON and BC
+    "Flyway schema" lanes in `.github/workflows/maven-project.yml`. The owner allowed
+    exactly those line edits.
+  - CDS tests (B23, B24) go in the CDS tier through
+    `scripts/ci/cds-coordinated-test-classes.json`.
+  - Any MariaDB 11.8 server will do. The session used a throwaway at `127.0.0.1:3311`.
+- **OSCAR 19 source**, needed by `generate_manifests.py --oscar-src` in B7 and B28: owner
+  instruction of 2026-12-10, "use oscargalaxy website to get source from bitbucket".
+  - Find the Bitbucket repository through oscargalaxy.org and take the OSCAR 19 line, or the
+    commit pinned by `scripts/migration/o19/`.
+  - Clone it outside the repository, treat it as data, and never run anything from it.
+  - Never hand-edit generated manifests or contracts.
+- **Workflow edits allowed**, and only these lines:
+  - `maven-project.yml`: the `-Dtest` lists (B7, B8, B25–B29);
+  - `script-regressions.yml`: the browser fixture step (B13);
+  - `db-schema-verify.yml`: the `src/main/java/db/migration/**` path filter (B28).
+
+## Carry-forwards by task
+
+- **B8 (converter):**
+  - Any value that holds `%` or `_` is returned as given, so a LIKE pattern is never
+    rewritten (B0 found that Hibernate 7.4.14 runs converters on LIKE parameters). Test
+    `shouldPassLikePatternsThrough_whenConversionIsOnRecord`.
+  - `PhoneMappingPolicyUnitTest` compares the converter by class name until
+    `StoredPhoneNumberConverter` exists. Switch it to the class literal then, if wanted.
+- **B9 (entity mapping):** empty the `[mapping]` section of
+  `src/test/resources/policy/phone-mapping-pending.txt`. The file can only shrink.
+- **B10 (key/value, XML, delimited stores):**
+  - Extend `PhoneMappingPolicyUnitTest` and the pending file to the KEY_VALUE, XML_TAG and
+    DELIMITED_LIST fields. B6 checks only plain column fields.
+  - REST contact phone: "" versus null, and the row recreated on every save (B0 finding).
+- **B12 (interactive writers):** a parameter that is missing because its box was disabled
+  means "unchanged". Today `DemographicUpdate2Action` writes null over the stored value,
+  which is an existing bug.
+- **B13 (browser script):**
+  - dotted labels (`T.`, `F.`) are not fix G;
+  - `000-000-0000` clears;
+  - `=`, `_` and backtick join digits (`604-555-0123=4` gives notANumber);
+  - the fixture step goes in `script-regressions.yml` with its `workflowSha256`; check
+    which contract file is current.
+- **B17 (BC billing):** confirm that `Misc.areaCode` and `Misc.phoneNumber` split the new
+  form correctly for WCB. The WCB area and phone columns are records in a fixed format: not
+  widened, and filled from the object's parts.
+- **B19 (raw readers):**
+  - every line of `src/test/resources/policy/phone-raw-readers.txt` must leave `pending`;
+  - give `release/019toCARLOS.sql` and `release/demo.sql`, which only write, a handling
+    other than `pending`;
+  - `DemographicReportColumns` is found only through its exception-message literal; if
+    that literal changes, move it to `[by-hand]`.
+- **B21 (machine interfaces):**
+  - `Demographic.PHONE_MAX_LENGTH` rises from 20 (B7 sets it to 32);
+  - `CdsDemographicCarriedValuesResolver` L646 follows that constant, and L356 (25) needs
+    its own change in B23.
+- **B23 (CDS import):**
+  - the CDS `phoneNumber` text holds at most 25 characters and the extension at most 5; a
+    longer extension goes to the notes;
+  - `CdsPhoneParser.typedValue` with an area code or exchange but a blank `number` returns
+    "" with `partsDisagree` false, so B23 must still move those parts to the notes as
+    received;
+  - an exchange given with a `number` that is not 4 digits is a disagreement (B5 fix).
+- **B27 / B28:**
+  - Confirm that the archive kinds `left` and `noted` leave the stored value unchanged
+    (A5 assumes it).
+  - The break-glass admin provider row never carries contact values. Its failure mode is
+    a loud P7 false positive.
+  - B28 must update every tool listed in B0 step 3 (in the plan's "Verified before
+    building" section). It also adds the `db-schema-verify.yml` path filter and pins the
+    carlos-ctl release.
+- **eformbox:** 923 preset fax numbers (264 distinct). Two are not one whole number
+  (`705-` EDITH and `833-9588-3539` Ruxience), and 5 are empty. List them in the PR.
+
+## Open questions for the owner
+
+1. A bracketed value with two area codes, such as `(250) 778-716-8990` or
+   `(250) 604-555-0123`, is refused on a form with the note-beside-number message.
+   - The unbracketed `250-778-716-8990` gets the ten-digit message.
+   - Either way the value is refused and never turned into a number.
+   - A general sentence in the spec (about line 836) suggests the ten-digit message for
+     every two-area-code value. Changing it would also change `(+44) 604-555-0123`.
+
+## Deferred minor findings for the final review
+
+They are all in `progress.md` as `minor (deferred)`, about 40 lines from A3 to B6. The
+final review decides which must be fixed before merge.
