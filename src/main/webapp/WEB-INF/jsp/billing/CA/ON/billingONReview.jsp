@@ -533,7 +533,7 @@
                                         <input type="checkbox" id="percentCode" name="percCode_${prow.rowIndex}" value="<carlos:encode value='${seg.percTotal}' context='htmlAttribute'/>"
                                                onclick="onCheckMaster();"/> <carlos:encode value="${seg.percTotal}" context="html"/>(<carlos:encode value="${seg.factor}" context="html"/>x<carlos:encode value="${prow.percFee}" context="html"/>x<carlos:encode value="${prow.codeUnit}" context="html"/>) |
                                     </c:forEach>
-                                    = <input type="text" name="percCodeSubtotal_${prow.rowIndex}" value="0.00"/>
+                                    = <input type="text" id="percCodeSubtotal_${prow.rowIndex}" name="percCodeSubtotal_${prow.rowIndex}" value="0.00" onBlur="calculateTotal();"/>
                                     <input type="hidden" name="xserviceCode_${prow.rowIndex}" value="<carlos:encode value='${prow.codeName}' context='htmlAttribute'/>"/>
                                     <input type="hidden" name="xserviceUnit_${prow.rowIndex}" value="<carlos:encode value='${prow.codeUnit}' context='htmlAttribute'/>"/>
                                 </td>
@@ -556,25 +556,23 @@
 
                                 function onCheckMaster() {
                                     <c:forEach var="ph" items="${reviewModel.percJsHandlers}">
-                                    var nSubtotal = 0.00;
                                     var nMin = ${carlos:forJavaScript(ph.min)};
                                     var nMax = ${carlos:forJavaScript(ph.max)};
+                                    var percValues = [];
                                     if (document.forms[0].percCode_${ph.iCheckNo}.length == undefined) {
                                         if (document.forms[0].percCode_${ph.iCheckNo}.checked) {
-                                            nSubtotal = nSubtotal + (Number(document.forms[0].percCode_${ph.iCheckNo}.value) * 100);
+                                            percValues.push(document.forms[0].percCode_${ph.iCheckNo}.value);
+                                        }
+                                    } else {
+                                        for (var n = 0; n < document.forms[0].percCode_${ph.iCheckNo}.length; n++) {
+                                            if (document.forms[0].percCode_${ph.iCheckNo}[n].checked) {
+                                                percValues.push(document.forms[0].percCode_${ph.iCheckNo}[n].value);
+                                            }
                                         }
                                     }
-                                    for (n = 0; n < document.forms[0].percCode_${ph.iCheckNo}.length; n++) {
-                                        if (document.forms[0].percCode_${ph.iCheckNo}[n].checked) {
-                                            nSubtotal = nSubtotal + (Number(document.forms[0].percCode_${ph.iCheckNo}[n].value) * 100);
-                                        }
-                                    }
-                                    nSubtotal = Math.round(nSubtotal);
-                                    ssubtotal = nSubtotal / 100 + "";
-                                    if (ssubtotal.indexOf(".") < 0) {
-                                        ssubtotal = ssubtotal + ".00";
-                                    } else if ((ssubtotal.length - ssubtotal.indexOf('.')) <= 2) {
-                                        ssubtotal = ssubtotal + "00".substring(0, (ssubtotal.length - ssubtotal.indexOf('.') - 1));
+                                    var ssubtotal = percentSubtotal(percValues);
+                                    if (ssubtotal === null) {
+                                        ssubtotal = "0.00";
                                     }
                                     document.forms[0].percCodeSubtotal_${ph.iCheckNo}.value = ssubtotal;
                                     if (nMin > document.forms[0].percCodeSubtotal_${ph.iCheckNo}.value) {
@@ -583,20 +581,7 @@
                                         document.forms[0].percCodeSubtotal_${ph.iCheckNo}.value = nMax;
                                     }
                                     </c:forEach>
-                                    nSubtotal = 0.00;
-                                    for (var i = 0; i < document.forms[0].elements.length; i++) {
-                                        if (document.forms[0].elements[i].name.indexOf("percCodeSubtotal") >= 0) {
-                                            nSubtotal = nSubtotal + document.forms[0].elements[i].value * 10 * 10;
-                                        }
-                                    }
-                                    stotal = nSubtotal / 100 + "";
-                                    if (stotal.indexOf(".") < 0) {
-                                        stotal = stotal + ".00";
-                                    } else if ((stotal.length - stotal.indexOf('.')) <= 2) {
-                                        stotal = stotal + "00".substring(0, (stotal.length - stotal.indexOf('.') - 1));
-                                    }
-                                    var num = new Number(stotal);
-                                    document.forms[0].total.value = num.toFixed(2);
+                                    calculateTotal();
                                 }
 
                                 var ntotal = 0.00;
@@ -799,6 +784,23 @@
 
         document.getElementById("discount").value = discount;
         document.getElementById("total_discount").value = discount;
+    }
+
+    // Sums percentage premium values in exact ten-thousandths and rounds half-up to cents, as the
+    // server's RoundingMode.HALF_UP does; binary floating point rounded "1.0050" down to 1.00.
+    // Returns a "0.00"-style string, or null when a value does not parse.
+    function percentSubtotal(values) {
+        var sum = 0;
+        for (var i = 0; i < values.length; i++) {
+            var m = /^(-?)(\d+)(?:\.(\d{1,4}))?$/.exec(String(values[i]).trim());
+            if (!m) {
+                return null;
+            }
+            var tenThousandths = Number(m[2]) * 10000 + Number((m[3] || "").padEnd(4, "0"));
+            sum += m[1] === "-" ? -tenThousandths : tenThousandths;
+        }
+        var cents = Math.sign(sum) * Math.floor((Math.abs(sum) + 50) / 100);
+        return (cents / 100).toFixed(2);
     }
 
     function calculateTotal() {

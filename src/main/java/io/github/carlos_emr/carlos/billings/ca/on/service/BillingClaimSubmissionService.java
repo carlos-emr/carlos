@@ -501,6 +501,11 @@ public class BillingClaimSubmissionService {
         return claim1Header;
     }
 
+    /**
+     * Builds the claim item lines from the posted service rows. The percentage line fee is the
+     * posted {@code percCodeSubtotal_i}. The review page rounds it half-up to cents
+     * ({@code percentSubtotal}), and it is stored as posted because the field is editable.
+     */
     private BillingClaimItemDto[] getItemObj(HttpServletRequest val) {
         int itemNum = parseRequiredIntParam(val, "totalItem");
         BillingClaimItemDto[] claimItem = new BillingClaimItemDto[itemNum];

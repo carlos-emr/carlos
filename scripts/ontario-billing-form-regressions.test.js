@@ -109,3 +109,42 @@ test('private totals remain synchronized when their fields are present', () => {
   context.calculateTotal();
   for (const field of Object.values(fields)) assert.equal(field.value, '12.34');
 });
+
+test('percentage premium subtotal rounds half-cents up like the server', () => {
+  const context = load(review, ['percentSubtotal'], {});
+  const cases = [
+    [['1.0050'], '1.01'], [['0.5025', '0.5025'], '1.01'], [['0.5750'], '0.58'], [['2.1350'], '2.14'],
+    [['1.0049'], '1.00'], [['1.0051'], '1.01'], [['12'], '12.00'], [['-1.0050'], '-1.01'], [['abc'], null],
+    [[], '0.00'], [['1.0050', 'x'], null], [['1.00501'], null],
+  ];
+  for (const [values, expected] of cases) {
+    assert.equal(context.percentSubtotal(values), expected, JSON.stringify(values));
+  }
+});
+
+test('percentage subtotal inputs are found by the total', () => {
+  assert.ok(review.includes('id="percCodeSubtotal_${prow.rowIndex}" name="percCodeSubtotal_${prow.rowIndex}"'));
+  assert.match(review, /id="percCodeSubtotal_\$\{prow\.rowIndex\}"[^>]*onBlur="calculateTotal\(\);"/);
+  const fields = { total: { value: '0.00' }, gstBilledTotal: { value: '' }, stotal: { value: '' } };
+  const context = load(review, ['updateElement', 'calculateTotal'], {
+    document: {
+      getElementById: id => fields[id],
+      querySelectorAll: selector => {
+        assert.equal(selector, "input[id^='percCodeSubtotal_']");
+        return [{ value: '30.00' }, { value: '15.01' }];
+      },
+    },
+  });
+  context.calculateTotal();
+  for (const field of Object.values(fields)) assert.equal(field.value, '45.01');
+});
+
+test('premium checkboxes total through calculateTotal', () => {
+  const start = review.indexOf('function onCheckMaster');
+  const end = review.indexOf('var ntotal', start);
+  assert.ok(start >= 0 && end > start);
+  const body = review.slice(start, end);
+  assert.ok(body.includes('percentSubtotal('));
+  assert.ok(body.includes('calculateTotal();'));
+  assert.ok(!body.includes('Math.round'));
+});
