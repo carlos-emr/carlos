@@ -44,6 +44,8 @@
     <%@page import="io.github.carlos_emr.carlos.casemgmt.common.Colour"%>
     <%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver"%>
     <%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences"%>
+    <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo"%>
+    <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils"%>
     <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>

@@ -91,7 +91,7 @@ class CdsHistoryExactNarrativeUnitTest {
         String expected = shown;
         int from = 0;
         for (String body : bodies) {
-            String written = CdsNativeExtensionContract.noteElementText(body);
+            String written = CdsNativeExtensionContract.xmlElementText(body);
             int at = expected.indexOf(written, from);
             assertThat(at).isGreaterThanOrEqualTo(0);
             expected = expected.substring(0, at) + body + expected.substring(at + written.length());
@@ -346,45 +346,6 @@ class CdsHistoryExactNarrativeUnitTest {
             assertThat(restored.substring(0, restored.lastIndexOf("[CARLOS source note details]")))
                     .doesNotContain("�");
         }
-    }
-
-    @Test
-    void shouldRestoreFormattedNotes_writtenWithoutTheirMarks() throws Exception {
-        // #4349: a body with Markdown marks is written as plain text (no U+FFFD anywhere) and
-        // carried exactly; one also holding a character XML cannot carry is restored as well.
-        String formatted = "FAKE called re **pain**\n## Plan\n- rest\n- fluids",
-                plain = "Plan unchanged.",
-                both = "Seen\u0007 for *cough*";
-        for (String[] bodies :
-                List.of(
-                        new String[] {formatted},
-                        new String[] {plain, formatted},
-                        new String[] {formatted, both, plain})) {
-            String shown = noteText(bodies);
-            String written = shown.substring(0, shown.lastIndexOf("[CARLOS source note details]"));
-            assertThat(written).doesNotContain("**", "## ", "*cough*").contains("FAKE called re pain");
-            var notices = new ArrayList<CdsClinicalDiagnosticDto>();
-
-            String restored = CdsHistoryPersister.exactNoteText(shown, LIMIT, notices::add);
-
-            assertThat(notices).isEmpty();
-            assertThat(restored).isEqualTo(expected(shown, bodies));
-            for (String body : bodies) assertThat(restored).contains(body);
-        }
-    }
-
-    @Test
-    void shouldReportAndChangeNothing_whenACarriedFormattedBodyDoesNotProveItself() throws Exception {
-        String shown = noteText("FAKE called re **pain**");
-        // The written text altered: it is no longer what the exporter writes from the carried body.
-        String altered = shown.replace("FAKE called re pain", "FAKE called re PAIN");
-        assertThat(altered).isNotEqualTo(shown);
-        var notices = new ArrayList<CdsClinicalDiagnosticDto>();
-
-        assertThat(CdsHistoryPersister.exactNoteText(altered, LIMIT, notices::add)).isEqualTo(altered);
-        assertThat(notices)
-                .extracting(CdsClinicalDiagnosticDto::code)
-                .containsExactly(CdsHistoryPersister.EXACT_NARRATIVE_NOT_APPLIED);
     }
 
     @Test

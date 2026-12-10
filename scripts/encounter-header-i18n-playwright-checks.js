@@ -185,7 +185,8 @@ const TEMPLATE_INPUT = '#enTemplate';
 function parseInitialHeader(html) {
   const document = new DOMParser().parseFromString(html, 'text/html');
   const header = document.getElementById('header-top-row');
-  const labels = [...document.querySelectorAll('#header #patient-label .label')];
+  // Runs inside the page, so the selector is spelled out here rather than read from IDENTITY_LABELS.
+  const labels = [...document.querySelectorAll('#header #header-top-row .label')];
   if (!header || !labels.length) return null;
   return {
     identityLabelsById: Object.fromEntries(labels.map(label => [label.parentElement.id, label.textContent.trim()])),

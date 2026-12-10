@@ -20,7 +20,6 @@
  * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.demographic.cds.contract;
-import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 
 /** Vendor residual fields with explicit semantics shared by the two transfer directions. */
 public final class CdsNativeExtensionContract {
@@ -212,29 +211,6 @@ public final class CdsNativeExtensionContract {
      * cannot carry) and {@code exact} is a value a CARLOS column can hold (every surrogate is
      * paired). The importer restores a carried value only when this holds for its element.
      */
-    /**
-     * Element text for an encounter note's stored body: without its formatting marks when it has
-     * any ({@link NoteMarkdown#toPlainText}: other EMRs show the text as it reads, not
-     * {@code **bold**}), and with each character XML 1.0 cannot carry as U+FFFD
-     * ({@link #xmlElementText}). A body without formatting is written exactly as before. When the
-     * result differs from the body, the exporter carries the body as {@code exactNarrative} and a
-     * CARLOS importer restores it once {@link #isNoteElementTextOf} proves it (#4349).
-     */
-    public static String noteElementText(String body) {
-        return xmlElementText(NoteMarkdown.hasFormatting(body) ? NoteMarkdown.toPlainText(body) : body);
-    }
-
-    /**
-     * Whether {@code element} is what the exporter writes for an encounter note body {@code exact}
-     * ({@link #noteElementText}), so the carried body may replace it.
-     */
-    public static boolean isNoteElementTextOf(String element, String exact) {
-        return element != null
-                && exact != null
-                && storable(exact)
-                && noteElementText(exact).equals(element);
-    }
-
     public static boolean isElementTextOf(String element, String exact) {
         return element != null
                 && exact != null

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { CALCULATOR_CONTROLS, CALCULATOR_TOGGLE, LANGUAGES, assertLanguage, parseInitialHeader, readInitialChartHeader,
+const { CALCULATOR_CONTROLS, CALCULATOR_TOGGLE, IDENTITY_LABELS, LANGUAGES, assertLanguage, parseInitialHeader, readInitialChartHeader,
   assertInitialHeader, readChartRequestLanguage } = require('./encounter-header-i18n-playwright-checks');
 
 function chartNavigation(overrides = {}) {
@@ -18,7 +18,7 @@ function snapshot(language = 'fr', { empty = false, parser = parseInitialHeader 
     // The initial document carries no calculators control (the drop-down is rendered into the
     // notes panel after load), so the parser may ask this document for the identity labels only.
     querySelectorAll: selector => {
-      assert.equal(selector, '#header #patient-label .label');
+      assert.equal(selector, IDENTITY_LABELS);
       return [{ parentElement: { id: 'patient-sex' }, textContent: language === 'fr' ? 'Sexe' : 'Sex' }];
     },
   };
