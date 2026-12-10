@@ -1328,8 +1328,7 @@ public final class Login2Action extends ActionSupport {
             return loginFailureResult(message("login.errorUnableToProcess"));
         }
         if (outcome.getStatus() == PrimarySessionCompletionOutcome.Status.REVOKED) {
-            rejectRevokedDuringLogin(security);
-            return NONE;
+            return rejectRevokedDuringLogin(security, ajaxResponse);
         }
 
         String where = outcome.getLandingTarget();
@@ -1379,18 +1378,32 @@ public final class Login2Action extends ActionSupport {
      * check, so a revocation after registration expires the session through that registry and one
      * that landed between the password check and registration is caught before the sign-in is
      * audited or a facility assigned (#6861). The service has already unregistered and invalidated
-     * the new session; the browser is sent to the login-failure page and no deferred credential
-     * upgrade runs.</p>
+     * the new session. An AJAX sign-in is answered with the same JSON error as the other login
+     * failures; a browser is sent to the login-failure page. No deferred credential upgrade runs.</p>
      *
      * @param security authenticated security row
-     * @throws IOException if redirecting fails
+     * @param ajaxResponse whether the sign-in expects a JSON answer rather than a redirect
+     * @return null after the JSON answer, or {@link #NONE} after the redirect
+     * @throws IOException if writing the answer or redirecting fails
      */
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path")
-    private void rejectRevokedDuringLogin(Security security) throws IOException {
+    // FindSecBugs XSS_SERVLET/UNVALIDATED_REDIRECT: the answer is Jackson-serialized JSON holding a
+    // message-bundle string, or a redirect to a same-origin application path; neither carries request input.
+    @SuppressFBWarnings(value = {"XSS_SERVLET", "UNVALIDATED_REDIRECT"},
+            justification = "response is Jackson JSON with a bundle message, or a redirect to a same-origin application path")
+    private String rejectRevokedDuringLogin(Security security, boolean ajaxResponse) throws IOException {
         logger.warn("Rejected in-flight login invalidated by concurrent revocation: securityId={}",
                 security != null ? security.getSecurityNo() : null);
-        response.sendRedirect(loginFailedRedirectUrl(message("login.errorAccountInactive")));
+        String inactiveMessage = message("login.errorAccountInactive");
+        if (ajaxResponse) {
+            ObjectNode json = objectMapper.createObjectNode();
+            json.put("success", false);
+            json.put("error", inactiveMessage);
+            response.setContentType("application/json");
+            response.getWriter().write(json.toString());
+            return null;
+        }
+        response.sendRedirect(loginFailedRedirectUrl(inactiveMessage));
+        return NONE;
     }
 
     private void runDeferredPinUpgrade(Runnable deferredPinUpgrade) {

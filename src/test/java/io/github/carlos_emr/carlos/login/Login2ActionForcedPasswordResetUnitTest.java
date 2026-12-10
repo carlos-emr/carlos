@@ -3445,6 +3445,39 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should answer an AJAX sign-in with a JSON error, not a redirect, when a concurrent revocation ran during login")
+    void shouldAnswerJsonError_whenConcurrentRevocationRanDuringAjaxLogin() throws Exception {
+        request.setRequestURI("/carlos/login");
+        request.removeParameter("forcedpasswordchange");
+        request.setParameter("ajaxResponse", "true");
+        stubSuccessfulProviderLogin();
+        Security user = forcedResetSecurity();
+        user.setForcePasswordReset(Boolean.FALSE);
+        user.setUsingMfa(false);
+        when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(user));
+        when(accountAccessRevocationService.currentRevocationEpoch()).thenReturn(5L);
+        when(accountAccessRevocationService.wasRevokedSince(12345, "999998", 5L)).thenReturn(true);
+
+        try (MockedConstruction<LoginCheckLogin> mockedLogin = mockConstruction(LoginCheckLogin.class,
+                (mock, ctx) -> when(mock.auth(anyString(), anyString(), any(), anyString())).thenReturn(STR_AUTH))) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            action.setPin("");
+
+            String result = action.execute();
+
+            assertThat(result).isNull();
+            assertThat(response.getRedirectedUrl()).isNull();
+            assertThat(response.getContentType()).startsWith("application/json");
+            var json = new ObjectMapper().readTree(response.getContentAsString());
+            assertThat(json.get("success").asBoolean()).isFalse();
+            assertThat(json.get("error").asText()).isNotBlank();
+            verify(userSessionManager).unregisterUserSession(eq(12345), any());
+        }
+    }
+
+    @Test
     @DisplayName("should skip staging and applying post-MFA upgrade when stored or target hash is null")
     void shouldSkipPostMfaUpgrade_whenStoredOrTargetHashIsNull() throws Exception {
         request.setRequestURI("/carlos/login");
