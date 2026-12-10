@@ -72,6 +72,7 @@
         io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException __dle =
                 (io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException) __bfwe;
         __phase = __dle.phase().name();
+        request.setAttribute("__dataLoadOnly", !__dle.duringClaimFileGeneration());
     }
     request.setAttribute("__phase", __phase);
 %>
@@ -80,12 +81,21 @@
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
-    <title>Billing — OHIP Claim File Failed</title>
+    <c:choose>
+        <c:when test="${__dataLoadOnly}"><title>Billing — Data Could Not Be Loaded</title></c:when>
+        <c:otherwise><title>Billing — OHIP Claim File Failed</title></c:otherwise>
+    </c:choose>
     <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body>
 <div class="container py-5">
     <div class="alert alert-danger" role="alert">
+        <c:choose>
+        <c:when test="${__dataLoadOnly}">
+        <h4 class="alert-heading">Billing data could not be loaded</h4>
+        <p>The billing records for this request could not be read, so it was stopped. Try again. If it keeps happening, contact your billing administrator and quote the incident reference.</p>
+        </c:when>
+        <c:otherwise>
         <h4 class="alert-heading">OHIP claim file generation failed</h4>
         <p>The OHIP claim file could not be written or the extraction failed
            partway through. Common causes:</p>
@@ -97,6 +107,8 @@
                 some headers may already have been flagged <code>billed</code>;
                 reconcile against the OHIP claim record before retrying.</li>
         </ul>
+        </c:otherwise>
+        </c:choose>
         <c:if test="${not empty __bfweMessage}">
             <p class="mt-3"><strong>Details:</strong>
                 <span><carlos:encode value="${__bfweMessage}" context="html"/></span>
@@ -107,8 +119,10 @@
                 <span><carlos:encode value="${__phase}" context="html"/></span>
             </p>
         </c:if>
+        <c:if test="${not __dataLoadOnly}">
         <p class="mb-0">Contact your billing administrator and quote the incident reference. The claim batch was <strong>not</strong>
            submitted.</p>
+        </c:if>
     </div>
     <c:if test="${not empty carlosIncidentId}">
         <p>Incident reference: <carlos:encode value="${carlosIncidentId}" context="html"/></p>

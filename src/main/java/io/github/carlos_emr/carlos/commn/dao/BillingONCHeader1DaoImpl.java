@@ -548,7 +548,7 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
         app.and("h.billingDate >= :startDate", "startDate", (new SimpleDateFormat("yyyy-MM-dd")).format(startDate));
         app.and("h.billingDate <= :endDate", "endDate", (new SimpleDateFormat("yyyy-MM-dd")).format(endDate));
         if (visitLocation != null) {
-            app.and("h.facilityNum = :facilityNum", "facilityNum", visitLocation);
+            app.and("h.faciltyNum = :facilityNum", "facilityNum", visitLocation);
         }
         if (demoNo != null) {
             app.and("h.demographicNo = :demographicNo", "demographicNo", demoNo);

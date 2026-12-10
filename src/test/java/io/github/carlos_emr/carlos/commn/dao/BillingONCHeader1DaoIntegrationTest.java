@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.commn.model.BillingItemsNotLoadedException;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
+import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import org.junit.jupiter.api.BeforeEach;
@@ -150,6 +151,32 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
         entityManager.persist(item);
         entityManager.flush();
         return item;
+    }
+
+    @Test
+    @DisplayName("should return only the bills of the visit location when findByMagic is given one")
+    void shouldReturnOnlyBillsOfTheLocation_whenFindByMagicGivenVisitLocation() {
+        BillingONCHeader1 first = createHeader(DEMO_NO, PROVIDER_NO, "B", today);
+        first.setFaciltyNum("1234");
+        entityManager.persist(first);
+        BillingONCHeader1 second = createHeader(DEMO_NO, PROVIDER_NO, "B", today);
+        second.setFaciltyNum("5678");
+        entityManager.persist(second);
+        entityManager.flush();
+        for (BillingONCHeader1 h : List.of(first, second)) {
+            BillingONPayment payment = new BillingONPayment();
+            payment.setBillingNo(h.getId());
+            payment.setPaymentDate(today);
+            payment.setCreator("testuser");
+            payment.setPaymentTypeId(1);
+            entityManager.persist(payment);
+        }
+        entityManager.flush();
+
+        List<BillingONCHeader1> found = billingONCHeader1Dao.findByMagic(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, null, "1234", null, null);
+
+        assertThat(found).extracting(BillingONCHeader1::getFaciltyNum).containsExactly("1234");
     }
 
     @Test
