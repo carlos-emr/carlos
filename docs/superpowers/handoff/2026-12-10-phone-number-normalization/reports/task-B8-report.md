@@ -236,3 +236,71 @@ Other notes:
   or unescaping, the same as the SQL side.
 - The loader computes the count only when a run is on record. With `NO_RUN_RECORD`,
   `waitingCount()` is 0, not the number of legacy values.
+
+---
+
+## Fix round 1
+
+Commit: `3df2b7f40 fix: anchor the stored-shape check at the absolute end; give extension columns their own converter`. It sits on top of the coordinator's `e2fd45523`. Not pushed; nothing amended or forced.
+
+### What changed
+
+1. **The end anchor.** Every pattern the SQL binds now goes through `PhoneStorageCheck.anchored(p)`, which gives `"^" + p + "\\z"`. In MariaDB's PCRE2, `\z` is the absolute end; `$` also matches before a final LF. This applies to the number shape, the extension shape and the blank test.
+   - New MariaDB cases are counted: `+16045551234` followed by LF, and by CR, in `demographic.phone` and in a `demographicExt` `demo_cell` row. `22` followed by LF in an `hPhoneExt` row is counted too.
+   - On the Java side, `matches()` already behaved this way. A unit test now pins it: `+16045551234\n` and `\r` are not stored, and `22\n` is not a stored extension.
+2. **`StoredPhoneExtensionConverter`** is new, an `AttributeConverter<String,String>` annotated `@Converter`. Its rule, in this order:
+   - null or `""` is returned as given;
+   - a value of the stored extension shape is returned as given (`PhoneNumber.isStoredExtensionShape`, new and package-private, built from the shared `STORED_EXTENSION_SHAPE`);
+   - a value holding `%` or `_` is returned as given;
+   - when passive, the value is returned as given;
+   - otherwise it is read with `readExtension(value, SETTER)`: a `NUMBER` gives its digits, anything else is returned as given.
+
+   `convertToEntityAttribute` returns its argument. The Javadoc explains why the number converter must never sit on an extension column. `PhoneMappingPolicyUnitTest` now requires the converter by kind through `converterFor(kind)`: EXTENSION fields need `StoredPhoneExtensionConverter`, and every other kind needs `StoredPhoneNumberConverter`. No entity was changed; that is B9.
+   - `StoredPhoneExtensionConverterUnitTest`, active:
+     - `13101234`, `22` and `6045551234` are returned as the same reference;
+     - `x22` and `ext. 22` give `22`;
+     - `ext`, `22 (desk)` and `%22%` are returned as given.
+   - Passive: everything passes through.
+   - `PhoneStorageCheck` now tests extension values through `PhoneNumber.isStoredExtensionShape`, so the Java side has one definition.
+3. **Skipped fields.** The `Check` seam in the loader now returns the whole `Result`.
+   - The status is `ACTIVE` only when `total() == 0` and `skipped` is empty. Otherwise, with a run on record, it is `VALUES_WAITING`.
+   - `waitingCount` is still the count of values; skipped fields are not values.
+   - The log line is `Phone number storage: {status}, {n} values not in the stored form, {m} fields not checked`, with counts only.
+   - New loader test `shouldWait_whenAFieldCouldNotBeChecked`: a run, total 0 and 2 skipped fields give `VALUES_WAITING`. The log says `2 fields not checked` and names no table or field.
+   - New MariaDB test `shouldCheckEveryContactField_onTheFlywaySchema`: `skipped` is empty on the real context schema. It passes on ON and on BC; all 14 contact tables come from the common baseline.
+4. **One definition of blank.** It is `PhoneStorageCheck.BLANK = [\t\n\x0B\f\r ]*`. Java compiles it, and the same string is bound anchored for SQL as `NOT (CAST(col AS BINARY) REGEXP ?)`, which replaces `TRIM(col) <> ''`.
+   - This is the ASCII whitespace set rather than Java's full `isBlank()`. A byte-level SQL test cannot express Unicode whitespace exactly, so the two paths would otherwise disagree.
+   - Unicode whitespace that `isBlank` accepts (for example U+3000) is therefore counted on both paths. That errs toward staying passive. The Javadoc says so.
+   - A tab-only value is not counted, in the column test (`demographic.phone`) and in an `hPhoneExt` row.
+5. **`runOnRecord` compares bytes.** It uses `CAST(kind AS BINARY) = CAST(? AS BINARY)`. The MariaDB test asserts that a `RUN` row is not a run record and that a `run` row is.
+
+### Commands and output
+
+Unit tests: the brief's command, plus the new converter test and the mapping policy test:
+```
+cd /home/user/carlos-release && JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 mvn -o test -Dtest='StoredPhoneNumberConverterUnitTest,StoredPhoneExtensionConverterUnitTest,PhoneColumnUnitTest,PhoneConversionStateLoaderUnitTest,Phone*UnitTest,PhoneMappingPolicyUnitTest'
+Tests run: 74, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+(PhoneColumn 7, PhoneStorageCheck 5, PhoneNumber 11, boundary 1, field list 8, StoredPhoneNumberConverter 5, take-out 3,
+ StoredPhoneExtensionConverter 4, PhoneConversionStateLoader 6, mapping policy 1, case file 2, raw reader policy 1,
+ parser 13, PhoneFix 7)
+```
+Log: `/tmp/claude-0/s/554167326118/scratchpad/b8-fix1-unit.log`.
+
+MariaDB 11.8.10 at 127.0.0.1:3311:
+```
+CARLOS_TEST_MARIADB_DAO=true CARLOS_TEST_MARIADB_URL='jdbc:mariadb://127.0.0.1:3311/' CARLOS_TEST_MARIADB_SCHEMA=flyway \
+CARLOS_TEST_MARIADB_PROVINCE=<on|bc> CARLOS_TEST_MARIADB_USER=root CARLOS_TEST_MARIADB_PASSWORD= \
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 mvn -o test -Dtest=PhoneStorageCheckMariaDbIntegrationTest \
+'-Dgroups=spring-context | mariadb-native' -Dtest.forkCount=1 [-Dcarlos.test.schema.expected=flyway  (ON)]
+on: Tests run: 5, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS
+bc: Tests run: 5, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS
+```
+Logs: `b8-fix1-mariadb-on.log` and `b8-fix1-mariadb-bc.log`. No scratch schema was left on 3311.
+
+Mutation check, ON: with the anchor put back to `$`, `shouldCountByBytes_notByCollation` fails. The check counted `demographic.phone` 3 instead of 4 and `demo_cell` 1 instead of 2, and missed `hPhoneExt` altogether. The file was then restored and checked identical with `cmp` (`b8-fix1-mutation.log`).
+
+### Left as ruled
+- `assign` keeps a `NUMBER` read with `leftoverDropped`.
+- The extension shape still accepts telephone-shaped digits; that is for the conversion task.
+- `PhoneMappingPolicyUnitTest`'s other per-column requirements (length ≥ 32, an `AsNumber()` accessor) still apply to the extension column. I changed only the converter requirement, as instructed. B9 may want to revisit `AsNumber` for an extension column.
