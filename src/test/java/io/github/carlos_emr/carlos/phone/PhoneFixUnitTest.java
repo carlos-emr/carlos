@@ -231,7 +231,8 @@ class PhoneFixUnitTest {
             case A, B, C, G, I, J -> sameDigits(typed, result);
             case D -> typed.startsWith("00") && typed.substring(2).equals(result);
             case E -> oneZeroRemoved(typed, result) || (typed.startsWith("011") && oneZeroRemoved(typed.substring(3), result));
-            case H, L -> typed.length() > 3 && sameDigits(typed.substring(3), result);
+            case H -> clinicPrefixDropped(typed, result);
+            case L -> sameProvinceAreaCodeDropped(typed, result);
             case K -> countryAdded(typed, result, region);
         };
     }
@@ -240,6 +241,22 @@ class PhoneFixUnitTest {
     private static boolean sameDigits(String typed, String result) {
         return result.equals(typed) || (result.startsWith("1") && result.substring(1).equals(typed))
                 || typed.equals("011" + result);
+    }
+
+    /** H: the digits dropped are the clinic prefix's own, and the rest are the number's. */
+    private static boolean clinicPrefixDropped(String typed, String result) {
+        String prefix = digits(PREFIX);
+        return typed.startsWith(prefix) && sameDigits(typed.substring(prefix.length()), result);
+    }
+
+    /** L: the dropped area code is Canadian and names the same province as the number's own. */
+    private static boolean sameProvinceAreaCodeDropped(String typed, String result) {
+        if (typed.length() <= 3 || !result.startsWith("1") || result.length() != 11) {
+            return false;
+        }
+        String dropped = CanadianAreaCodes.provinceOf(typed.substring(0, 3));
+        return dropped != null && dropped.equals(CanadianAreaCodes.provinceOf(result.substring(1, 4)))
+                && sameDigits(typed.substring(3), result);
     }
 
     private static boolean oneZeroRemoved(String typed, String result) {
@@ -359,7 +376,7 @@ class PhoneFixUnitTest {
             int after = 1 + cc.length();
             return text.startsWith("+" + cc + " ") ? text.substring(0, after + 1) + "0" + text.substring(after + 1) : null;
         }),
-        G((text, base, r) -> pick(r, "T: ", "Tel: ", "Ph: ", "Phone: ", "TEL: ", "ph. ") + text),
+        G((text, base, r) -> pick(r, "T: ", "Tel: ", "Ph: ", "Phone: ", "TEL: ", "ph: ", "PHONE:") + text),
         H((text, base, r) -> base.northAmerican() || text.startsWith("+") ? PREFIX + pick(r, "", " ") + text : null),
         I((text, base, r) -> {
             Matcher m = TOLL_FREE.matcher(text);

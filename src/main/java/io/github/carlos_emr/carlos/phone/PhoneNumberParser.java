@@ -92,8 +92,10 @@ public final class PhoneNumberParser {
     private static final Pattern LAST_GROUP = Pattern.compile("(.*[0-9])(?:-| ?[,;] ?| )([0-9]{2,6})");
     private static final Pattern NANP_STORED = Pattern.compile("\\+1[2-9][0-9]{2}[2-9][0-9]{6}");
     private static final Pattern DOUBLE_ZERO = Pattern.compile("00 ?(?=[1-9])");
-    private static final Pattern PHONE_LABEL = Pattern.compile("(?i)(?:phone|tel|ph|t)(?:\\.:?|:) ?");
-    private static final Pattern FAX_LABEL = Pattern.compile("(?i)(?:fax|f)(?:\\.:?|:) ?");
+    /** Fix G's labels, exactly the spec's: {@code T:}, {@code Tel:}, {@code Ph:}, {@code Phone:}; never {@code T.}. */
+    private static final Pattern PHONE_LABEL = Pattern.compile("(?i)(?:phone|tel|ph|t): ?");
+    /** Fix G's labels on a fax field: {@code F:} and {@code Fax:} only. */
+    private static final Pattern FAX_LABEL = Pattern.compile("(?i)(?:fax|f): ?");
     private static final Pattern TOLL_FREE_LETTERS = Pattern.compile("(?i)(?:(\\+?1)[ .-]?)?"
             + "(?:\\((8(?:00|33|44|55|66|77|88))\\)|(8(?:00|33|44|55|66|77|88)))[ .-]?([0-9a-z](?:[ .-]?[0-9a-z])*)");
     /** ITU-T E.161: the key of each letter A to Z. */
@@ -606,6 +608,8 @@ public final class PhoneNumberParser {
         }
         String area = m.group(2) != null ? m.group(2) : m.group(3);
         String written = m.group(4);
+        // Whole letter runs, not substrings: 555-CELL names the line, but MYCELL1 and PRESENT
+        // (which holds RES) are words to dial.
         for (String word : written.split("[^A-Za-z]+")) {
             if (I_LABEL_WORDS.contains(word.toUpperCase(Locale.ROOT))) {
                 return null;

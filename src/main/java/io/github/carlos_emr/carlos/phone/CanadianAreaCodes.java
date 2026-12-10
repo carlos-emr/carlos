@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 
 /**
@@ -48,19 +47,35 @@ public final class CanadianAreaCodes {
             if (in == null) {
                 throw new IllegalStateException(RESOURCE + " is missing from the class path");
             }
-            JsonNode provinces = new ObjectMapper().readTree(in).path("provinces");
-            Map<String, String> byCode = new HashMap<>();
-            for (Iterator<Map.Entry<String, JsonNode>> it = provinces.fields(); it.hasNext(); ) {
-                Map.Entry<String, JsonNode> province = it.next();
-                for (JsonNode code : province.getValue()) {
-                    if (byCode.put(code.asText(), province.getKey()) != null) {
-                        throw new IllegalStateException(RESOURCE + " names area code " + code.asText() + " twice");
-                    }
-                }
-            }
-            return Map.copyOf(byCode);
+            return parse(new ObjectMapper().readTree(in));
         } catch (IOException e) {
             throw new UncheckedIOException(RESOURCE + " cannot be read", e);
         }
+    }
+
+    /**
+     * Reads the list. A code named twice, under two provinces or under a province and as shared,
+     * stops the load: fix L must never compare a code whose province the list does not settle.
+     *
+     * @param file the list as the resource holds it
+     * @return each code under a single province, with its province
+     * @throws IllegalStateException when a code is named more than once
+     */
+    static Map<String, String> parse(JsonNode file) {
+        Map<String, String> byCode = new HashMap<>();
+        for (Map.Entry<String, JsonNode> province : file.path("provinces").properties()) {
+            for (JsonNode code : province.getValue()) {
+                if (byCode.put(code.asText(), province.getKey()) != null) {
+                    throw new IllegalStateException(RESOURCE + " names area code " + code.asText() + " twice");
+                }
+            }
+        }
+        for (Map.Entry<String, JsonNode> shared : file.path("shared").properties()) {
+            if (byCode.containsKey(shared.getKey())) {
+                throw new IllegalStateException(RESOURCE + " names area code " + shared.getKey()
+                        + " both as shared and under " + byCode.get(shared.getKey()));
+            }
+        }
+        return Map.copyOf(byCode);
     }
 }
