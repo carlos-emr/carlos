@@ -1,12 +1,13 @@
 # Design: One stored form for phone and fax numbers, backed by libphonenumber
 
 **Date:** 2026-12-10
-**Status:** Draft for review. Nothing is built. Five decisions are open (next section).
+**Status:** Draft for review. Nothing is built. Four decisions are open (next section);
+the target branch is settled.
 Revised the same day for an owner requirement: the original of every value the conversion
 changes is archived and kept (see "Originals"). Revised again after an independent reviewer
 read the first draft as its builder (see "How this was checked").
-**Target:** `develop` proposed (decision 2). The inventory below was taken on `main`
-(`2026.08.0-beta11`); `develop` has more phone code (SMS, patient-portal contact review).
+**Target:** `release/2026.08` (owner's decision, 2026-12-10). The forward merge to `develop`
+is not part of this work; checking it is tracked in #7153.
 
 ## Summary
 
@@ -38,7 +39,7 @@ the conversion's counts to the import report.
 | # | Decision | Recommended | Alternative | Why it matters |
 |---|---|---|---|---|
 | 1 | What is physically stored | `604-555-1234` (national style; E.164 derived on demand) | `+16045551234` (E.164 text in the column) | The database is read directly by 1,579 eForm templates, report templates and billing code. See "Approaches". |
-| 2 | Target branch | `develop` (2026.09) | `release/2026.08` with a release-fit exception | The conversion also runs on upgrade, so migration is not the only chance. `develop` already holds the SMS and portal code this must cover. |
+| 2 | Target branch | **Settled: `release/2026.08`** | — | The topic branch is cut from `release/2026.08` and the PR goes back to it. `develop` has SMS and patient-portal phone code that this work does not touch; #7153 tracks checking it after the forward merge. |
 | 3 | What starts the conversion | The application, in the background each time it starts, until nothing is left to convert. One PR, no operator step, every route covered | Operator-run only: a step in `carlos-ctl db-migrate` and `import-o19`, plus matching steps in `carlos-podman` and the devcontainer script. Three repositories, and a banner until someone runs it | `docs/database-schema-management.md` says production schema changes never happen on app boot. This is a data change with different risks, but it is your rule to extend or not. |
 | 4 | Text typed beside a patient's number, e.g. `604-555-1234 (mom)` | Convert the number and move the text to that patient's phone comment as `Home phone: (mom)` | Leave the value as it is and list it for review | Decides whether the review list is short or holds every annotated number. |
 | 5 | Seven-digit numbers, e.g. `555-1234` | Leave as they are and list them for review | Add the clinic's `phoneprefix` area code | Adding an area code is a guess; overlay regions make it wrong for some patients. |
@@ -94,7 +95,6 @@ require.
 | CDS | `CdsPhoneComponents.combine`, `CdsContactPersister.phoneWithExtension`, legacy `Util.onlyNum` | builds `AAA-EEE-NNNN`, appends ` ext ` |
 | Provider preferences | `ProEditPhoneNum2Action`, `providerPhone.jsp`, `providerFax.jsp` | two different patterns; a refused fax shows a database error (#7148) |
 | Browser | `formatPhoneNum` (two copies), `checkPhone`, `isFaxNumberCorrect`, appointment search, fax resend, pharmacy filter | six unrelated patterns |
-| `develop` only | `sms/support/SmsPhoneNumbers.normalizeToE164` | a third hand-written E.164 rule |
 
 **Reading.** Search is `LIKE '%typed%'` on the stored text, so `6045551234` does not find
 `604-555-1234`. Print surfaces, eForm variables, REST, SOAP, HL7 and FHIR output the stored
@@ -106,8 +106,8 @@ library silently drops the `*`.
 
 **Sibling repositories.** `eformbox`: 1,579 templates print stored phone and fax values into
 fixed-width boxes, and 687 preset fax numbers in mixed formats that the fax path receives as
-typed. `carlos-portal`: sends E.164 strings to CARLOS in contact reviews and receives no
-phone from it. `mycarlos`, `drugref2026`, `carlos-podman`: no dependency on the stored form.
+typed. `carlos-portal`: sends E.164 strings to CARLOS in contact reviews (received by code
+that is on `develop` only) and receives no phone from it. `mycarlos`, `drugref2026`, `carlos-podman`: no dependency on the stored form.
 
 ## What the library does to legacy values
 
@@ -179,13 +179,11 @@ Three kinds of place hold a number. Only the first is converted.
 `demographicArchive`, `demographicExtArchive`, `providerArchive`, `consultationRequestsArchive`;
 letterhead phone and fax on consultation requests and responses; `faxes`; every `form*` table,
 `formBCAR2020Data`, `wcb`, `formWCB`; received lab and HL7 tables (`labPatientPhysicianInfo`,
-`mdsPID`, `hl7_*`); `eform_values`; `billing_on_ext`; logs; CDS import ledgers; on `develop`,
-the SMS message tables.
+`mdsPID`, `hl7_*`); `eform_values`; `billing_on_ext`; logs; CDS import ledgers.
 
 **Protocol values** — a number in the exact form a provider's API requires. Checked with the
 shared class, stored as the provider requires. `fax_config.faxNumber` (ten digits, SRFax caller
-ID and the key matched against `faxes.faxline`); on `develop`, `sms_config.sender_number`
-(E.164).
+ID and the key matched against `faxes.faxline`).
 
 Settings in `carlos.properties` (`clinicPhone`, `clinicSatellitePhone`, `phoneprefix`, …) are
 not data and are not converted.
@@ -277,8 +275,8 @@ to legacy values" is in it.
 
 | Route | Behaviour |
 |---|---|
-| Interactive forms (patient, provider, preferences, clinic, site, pharmacy, specialist, contact, program, facility, institution, referral doctor, third-party address, fax and SMS settings) | A changed value must read as a number or as empty. If not, the form returns with the typed value kept and a message showing accepted examples. A placeholder is saved as empty, so the add-patient form's prefilled `905-` (`add-form-personal.jsp:703`) does not block a registration. On the patient form an inline extension goes to the extension box when that is empty or equal and is refused when it differs; a trailing `*` sets the preferred number; text beside a number is refused with a pointer to the phone comment box. An unchanged value is never checked, so a legacy value cannot block an unrelated edit. Fixes #7148. |
-| Machine interfaces (REST, SOAP, CDS import, HL7 patient create and update, portal contact review) | Never refuse on a phone value. A number is stored in the stored form and a placeholder as empty. For a patient value with an extension, marker or text beside the number, a route that can write the patient's extension rows applies the same split as the conversion; a route that cannot stores the value as sent, and the next conversion run splits it (text as decision 4 settles) and archives what was sent. Anything else is stored as sent and appears on the review page. The CDS import is stricter: see "CDS import and export". |
+| Interactive forms (patient, provider, preferences, clinic, site, pharmacy, specialist, contact, program, facility, institution, referral doctor, third-party address, fax settings) | A changed value must read as a number or as empty. If not, the form returns with the typed value kept and a message showing accepted examples. A placeholder is saved as empty, so the add-patient form's prefilled `905-` (`add-form-personal.jsp:703`) does not block a registration. On the patient form an inline extension goes to the extension box when that is empty or equal and is refused when it differs; a trailing `*` sets the preferred number; text beside a number is refused with a pointer to the phone comment box. An unchanged value is never checked, so a legacy value cannot block an unrelated edit. Fixes #7148. |
+| Machine interfaces (REST, SOAP, CDS import, HL7 patient create and update) | Never refuse on a phone value. A number is stored in the stored form and a placeholder as empty. For a patient value with an extension, marker or text beside the number, a route that can write the patient's extension rows applies the same split as the conversion; a route that cannot stores the value as sent, and the next conversion run splits it (text as decision 4 settles) and archives what was sent. Anything else is stored as sent and appears on the review page. The CDS import is stricter: see "CDS import and export". |
 | A write path that skips these checks | It stores what it was given. Nothing rewrites it on the way in. The conversion's next run converts it and archives what was stored, like any legacy value. Only the conversion ever rewrites a value that is already stored, so there is exactly one place where originals have to be archived. |
 | Key/value stores and `provider.comments` | Handled at their writers, which are few and listed in the sweep (`DemographicAddRecord2Action`, `DemographicEditVersion`, `CdsDemographicPersister`, `ProviderPropertyAction`, `ProEditPhoneNum2Action`, `ProEditFaxNum2Action`, `ProviderManager2`, `ProviderProperty2Action`, `UserPreference2Action`, the two provider admin JSPs). |
 
@@ -302,8 +300,6 @@ its output contract:
   with it. The import's own writers change too: see "CDS import and export".
 - **Search:** the typed term is reduced to digits and matched against the stored text with
   punctuation ignored, and also matched as typed so legacy values are still found.
-- **`develop`:** `SmsPhoneNumbers` and the portal contact-review consumer call the shared
-  class.
 
 Print surfaces, eForm variables, REST, SOAP, HL7 and FHIR output need no change: they already
 output the stored text.
@@ -557,7 +553,7 @@ Forward Flyway migrations only:
 **Issue.** Title: "Phone and fax numbers: one stored form, one library, one-time conversion of
 legacy data". Type: Feature. It carries this design's goals, the field table, the "what users
 will notice" list and the acceptance criteria below as its checklist. It closes #7148 and
-refers to #852 and #3153 as follow-ups. Defects found on the way that are not about format are
+refers to #852 and #3153 as follow-ups and to #7153 for the forward merge. Defects found on the way that are not about format are
 filed separately (see the end).
 
 **Pull request in `carlos`.** One PR, built as commits that each pass CI, so it can be
@@ -568,16 +564,21 @@ reviewed in order:
 3. Migrations, grant list, regenerated contract and manifests.
 4. The conversion and its tests. Not yet triggered.
 5. Saving: form checks, key/value writers, shared browser script.
-6. Using: fax, billing, CDS (import writers, contract documents, qualification), search, SMS
-   and portal on `develop`; old helpers removed.
+6. Using: fax, billing, CDS (import writers, contract documents, qualification), search; old
+   helpers removed.
 7. Preferred number.
 8. Review page, conversion status, banner, "Run now".
 9. The background task at start. This is the commit that turns it on.
 10. Documentation: a new `docs/phone-numbers.md`, a `CLAUDE.md` section, release notes, the
     import runbook, the CDS contract; browser checks.
 
-On `develop`, step 0 is repeating the code sweep there, because `main` lacks the SMS and
-portal code.
+The topic branch is cut from `release/2026.08`, as `docs/release-process.md` requires, and
+the PR goes back to that branch. Its migrations take the next free numbers in the release
+line's `V1.0.59.NN` sequence. Maintainers forward-merge the release branch into `develop`
+afterwards; `develop` has SMS and patient-portal phone code and columns that this work does
+not cover, and #7153 lists what to check there. The field-list and library-boundary tests
+will fail the build on `develop` until those are dealt with, so the gap cannot be merged
+unnoticed.
 
 Size: an estimate from the sweep lists is 150–200 files. That is large for one review. The
 order above and the build-failing tests are what make it reviewable; splitting it would mean
@@ -651,7 +652,7 @@ other way, this PR becomes required and larger: see "When the conversion runs".
 | Something goes wrong in the field | Property switch; every change can be undone from `phone_number_original`; the import also takes its own backup before any clinic data is loaded, and `carlos-ctl db-migrate` tells the operator to back up before an upgrade. |
 | A second copy of patient phone numbers exists | `phone_number_original` is restricted from the reporting account and holds nothing that the pre-conversion database did not. |
 | Conversion runs with no operator command | Decision 3. Background, locked to one server, repeatable, switchable off. |
-| `develop` differs from what was swept | Step 0 repeats the sweep there. |
+| The forward merge meets phone code this work never saw | #7153. The field-list test fails on `develop` until its extra phone columns are classified. |
 
 ## Left to the builder
 
