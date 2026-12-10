@@ -79,8 +79,8 @@ public class BillingPaymentDeletionService {
      * Throws (so the surrounding tx rolls back) if the payment id is unknown.
      *
      * @throws PaymentNotFoundException when no payment row exists for {@code paymentId}
-     * @throws BillingValidationException before any write when the payment's amount cannot be
-     *         confirmed, or when deleting it would leave the invoice's net paid below zero
+     * @throws BillingValidationException before any write when the bill is a Ministry or deleted bill,
+     *         when the payment's amount cannot be confirmed, or when deleting it would leave the invoice's net paid below zero
      */
     public void deletePayment(int paymentId) {
         Date now = new Date();
@@ -100,6 +100,11 @@ public class BillingPaymentDeletionService {
         if (ch1 == null) {
             throw new IllegalStateException("BillingONCHeader1 billingNo=" + billingNo
                     + " not found for paymentId=" + paymentId);
+        }
+        if (!ch1.acceptsThirdPartyPayments()) {
+            // A refund row left on a bill that moved back to the Ministry stays here until the
+            // bill is third-party again (#7154 F2).
+            throw new BillingValidationException("Payments on a Ministry or deleted bill cannot be deleted here.");
         }
 
         // Read the invoice's payments before the row goes, so a payment OSCAR 19's correction

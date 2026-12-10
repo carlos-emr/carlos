@@ -105,6 +105,7 @@ class BillingPaymentDeletionServiceUnitTest {
             throw new AssertionError("BillingONCHeader1.id field structure changed?", e);
         }
         ch1.setDemographicNo(demoNo);
+        ch1.setPayProgram("PAT");
         p.setBillingOnCheader1(ch1);
         p.setBillingNo(billingNo);
         return p;
@@ -384,6 +385,59 @@ class BillingPaymentDeletionServiceUnitTest {
         verify(extDao, never()).setExtItem(anyInt(), anyInt(), eq(BillingONExtDao.KEY_CREDIT), any(), any(), anyChar());
         verify(extDao, never()).getAccountVal(anyInt(), eq(BillingONExtDao.KEY_DISCOUNT));
         verify(extDao, never()).getAccountVal(anyInt(), eq(BillingONExtDao.KEY_CREDIT));
+    }
+
+    @Test
+    void shouldRefuseDelete_whenBillIsOhip() {
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.getBillingONCheader1().setPayProgram("HCP");
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+
+        assertThatThrownBy(() -> service.deletePayment(101))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("Ministry or deleted");
+
+        verifyNothingWritten();
+    }
+
+    @Test
+    void shouldRefuseDelete_whenBillIsDeleted() {
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.getBillingONCheader1().setStatus("D");
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+
+        assertThatThrownBy(() -> service.deletePayment(101))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("Ministry or deleted");
+
+        verifyNothingWritten();
+    }
+
+    @Test
+    void shouldDeleteRefundRow_afterBillMovedBackToThirdParty() {
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.setTotal_refund(new BigDecimal("30.00"));
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+        stubOtherPayments(payment, "50.00", "0.00");
+
+        service.deletePayment(101);
+
+        assertThat(payment.getBillingONCheader1().getPaid()).isEqualByComparingTo("50.00");
+        verify(extDao).setExtItem(eq(42), eq(7), eq(BillingONExtDao.KEY_REFUND), eq("0.00"),
+                any(Date.class), eq('1'));
+    }
+
+    private void verifyNothingWritten() {
+        verify(paymentDao, never()).remove(anyInt());
+        verify(itemPaymentDao, never()).deleteByPaymentId(anyInt());
+        verify(headerDao, never()).merge(any());
+        verify(extDao, never()).setExtItem(anyInt(), anyInt(), any(), any(), any(), anyChar());
     }
 
     @Test

@@ -465,6 +465,15 @@ public class BillingONCHeader1 extends AbstractModel<Integer> implements Seriali
     }
 
     /**
+     * Whether the payments window may record or delete payments on this claim: a third-party
+     * bill (not HCP, RMB or WCB) that is not deleted (#7154 F2).
+     */
+    public boolean acceptsThirdPartyPayments() {
+        return !"HCP".equals(this.payProgram) && !"RMB".equals(this.payProgram)
+                && !"WCB".equals(this.payProgram) && !isDeleted();
+    }
+
+    /**
      * @return {@code true} when this claim has been marked settled by the
      *         remittance-advice import flow ({@link #SETTLED}).
      */

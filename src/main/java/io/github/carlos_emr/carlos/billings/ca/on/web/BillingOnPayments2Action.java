@@ -662,7 +662,13 @@ public class BillingOnPayments2Action extends ActionSupport {
             // the status change. Delegate to the transactional service so the
             // parent invoice row is locked before the header aggregate changes.
             if (statusChanges) {
-                inTransaction(claim, () -> billingPaymentSaveService.updateStatusOnly(billNo, status));
+                try {
+                    inTransaction(claim, () -> billingPaymentSaveService.updateStatusOnly(billNo, status));
+                } catch (io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException e) {
+                    // Rolled back: the claim frees the token, and the window shows the reason.
+                    logger.warn("savePayment status refused: {}", e.getMessage());
+                    return writeRejectionJson(e.getMessage());
+                }
                 if (claim != null) claim.saved(String.valueOf(billNo));
                 ret.put("ret", 0);
             } else {

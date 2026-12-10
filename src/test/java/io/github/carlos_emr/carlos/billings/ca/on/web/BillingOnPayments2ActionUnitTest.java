@@ -494,6 +494,7 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         header.setTotal(new BigDecimal("100.00"));
         header.setPaid(new BigDecimal("50.00"));
         header.setDemographicNo(7);
+        header.setPayProgram("PAT");
         BillingONPayment paid = carlosPayment(101, "60.00");
         paid.setBillingOnCheader1(header);
         BillingONPayment refunded = new BillingONPayment();
@@ -797,6 +798,110 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
                 .contains("itemData.serviceCode")
                 .doesNotContain("itemData.ch1_id")
                 .doesNotContain("itemData.service_code");
+    }
+
+    @Test
+    void shouldWriteRejectionJson_whenStatusOnlySettleRefused() throws Exception {
+        BillingPaymentSaveService saveService = openInvoice4242();
+        String reason = "This bill cannot be settled from its current status; status not updated.";
+        doThrow(new BillingValidationException(reason)).when(saveService).updateStatusOnly(4242, "S");
+        MockHttpServletRequest request = windowSave("0.00", "4242");
+        request.setParameter("status", BillingONCHeader1.SETTLED);
+
+        MockHttpServletResponse response = send(request);
+
+        assertThat(response.getContentAsString()).contains("\"ret\":1").contains(reason);
+        assertThat(transactions.commits).isZero();
+    }
+
+    @Test
+    void shouldListPaymentsWithReason_whenDeletionOnMinistryBillRefused() throws Exception {
+        // The real deletion service on an OHIP bill: refused, nothing written, and the payments
+        // window lists the payments again with the reason.
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        request.setParameter("method", "deletePayment");
+        request.setParameter("id", "101");
+        request.setParameter("billingNo", "42");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("100.00"));
+        header.setPaid(new BigDecimal("50.00"));
+        header.setDemographicNo(7);
+        header.setPayProgram("HCP");
+        BillingONPayment paid = carlosPayment(101, "50.00");
+        paid.setBillingOnCheader1(header);
+        BillingONPaymentDao payments = mock(BillingONPaymentDao.class);
+        when(payments.find(101)).thenReturn(paid);
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(paid));
+        BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
+        when(headers.findForUpdate(42)).thenReturn(header);
+        when(headers.find((Object) Integer.valueOf(42))).thenReturn(header);
+        BillingONExtDao ext = mock(BillingONExtDao.class);
+        BillingOnItemPaymentDao itemPayments = mock(BillingOnItemPaymentDao.class);
+        registerMock(BillingONPaymentDao.class, payments);
+        registerMock(BillingONCHeader1Dao.class, headers);
+        registerMock(BillingONExtDao.class, ext);
+        registerMock(BillingOnItemPaymentDao.class, itemPayments);
+        registerMock(BillingPaymentDeletionService.class,
+                new BillingPaymentDeletionService(payments, headers, ext, itemPayments));
+
+        String result = new BillingOnPayments2Action().execute();
+
+        assertThat(result).isEqualTo("success");
+        BillingOnThirdPartyPaymentsViewModel model =
+                (BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel");
+        assertThat(model.getErrors()).containsExactly("Payments on a Ministry or deleted bill cannot be deleted here.");
+        verify(payments, never()).remove(anyInt());
+        verify(itemPayments, never()).deleteByPaymentId(anyInt());
+        verify(headers, never()).merge(any());
+        verify(ext, never()).setExtItem(anyInt(), anyInt(), any(), any(), any(), org.mockito.ArgumentMatchers.anyChar());
+        assertThat(header.getPaid()).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void shouldListPaymentsWithReason_whenDeletionOnDeletedBillRefused() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        request.setParameter("method", "deletePayment");
+        request.setParameter("id", "101");
+        request.setParameter("billingNo", "42");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("100.00"));
+        header.setPaid(new BigDecimal("50.00"));
+        header.setDemographicNo(7);
+        header.setPayProgram("PAT");
+        header.setStatus("D");
+        BillingONPayment paid = carlosPayment(101, "50.00");
+        paid.setBillingOnCheader1(header);
+        BillingONPaymentDao payments = mock(BillingONPaymentDao.class);
+        when(payments.find(101)).thenReturn(paid);
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(paid));
+        BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
+        when(headers.findForUpdate(42)).thenReturn(header);
+        when(headers.find((Object) Integer.valueOf(42))).thenReturn(header);
+        BillingONExtDao ext = mock(BillingONExtDao.class);
+        BillingOnItemPaymentDao itemPayments = mock(BillingOnItemPaymentDao.class);
+        registerMock(BillingONPaymentDao.class, payments);
+        registerMock(BillingONCHeader1Dao.class, headers);
+        registerMock(BillingONExtDao.class, ext);
+        registerMock(BillingOnItemPaymentDao.class, itemPayments);
+        registerMock(BillingPaymentDeletionService.class,
+                new BillingPaymentDeletionService(payments, headers, ext, itemPayments));
+
+        String result = new BillingOnPayments2Action().execute();
+
+        assertThat(result).isEqualTo("success");
+        BillingOnThirdPartyPaymentsViewModel model =
+                (BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel");
+        assertThat(model.getErrors()).containsExactly("Payments on a Ministry or deleted bill cannot be deleted here.");
+        verify(payments, never()).remove(anyInt());
+        verify(headers, never()).merge(any());
     }
 
     // -- One payment per rendering of the payments window (issue #4225) --------
