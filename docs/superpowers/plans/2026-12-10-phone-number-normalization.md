@@ -44,8 +44,13 @@ the end, under "Calls made in this plan".
   the agents doing it, to create and edit files under `database/`. Tasks B7 and B28 do,
   and touch only the files they name. `.claude/settings.json` still lists
   `Write(database/**)` as denied and is not edited by this work; where the Write tool is
-  refused for that reason, the file is written through the shell. `Write(.github/**)`
-  stays denied: a task that turns out to need a workflow change stops and reports.
+  refused for that reason, the file is written through the shell. The owner also gave
+  permission on 2026-12-10 to edit three workflows under `.github/workflows/`:
+  `maven-project.yml` (Tasks B7, B8 and B25 to B29 add their MariaDB test classes to the
+  `-Dtest=` lists), `script-regressions.yml` (Task B13 adds its browser fixture step) and
+  `db-schema-verify.yml` (Task B28 adds `src/main/java/db/migration/**` to its path filter).
+  Each task changes only those lines, written through the shell where the Write tool is
+  refused. Any other workflow change stops and reports.
 - **Never edit a Flyway migration present in a published tag.** New migrations only:
   `V1.0.59.71` (SQL) and `V1.0.59.72` (Java). `V1.0.59.68` is reserved by PR #6291 and
   `V1.0.59.66` stays an unused gap.
@@ -782,8 +787,8 @@ the plan's own wording was wrong (1a) is already corrected in Task B8.
   the MariaDB test harnesses use `classpath:` and run `.72`. Affects Task B28: change each tool
   in the first group, add the class to the CDS identity, manifest and migration guards, and
   accept the `filesystem:` and SQL-client paths that skip `.72`. The path filter of
-  `.github/workflows/db-schema-verify.yml` lacks `src/main/java/db/migration/**`. `.github/**`
-  is write-denied for this work, so the owner decides how that change is made.
+  `.github/workflows/db-schema-verify.yml` lacks `src/main/java/db/migration/**`. Task B28
+  adds it (owner permission, 2026-12-10).
 - **4. `jspc` profile on the untouched branch.** Profile `jspc` (`pom.xml` ~L2693,
   `jspc-maven-plugin` 5.0.0 on Tomcat 11.0.29 Jasper, executions `jspc` and
   `jspc-dispatched-fragments`), run as `make jspc` and CI do it: from the release root,
@@ -930,7 +935,7 @@ the plan's own wording was wrong (1a) is already corrected in Task B8.
 
   Affects Task B7 (`PhoneSchemaMariaDbIntegrationTest`) and the physical tests of Tasks B8 and
   B25 to B29: use tier B, and each new class name must be added to those `-Dtest=` lists.
-  `.github/**` is write-denied for this work, so the owner decides how that is done. Only the
+  The task that writes each class adds it to both lists (owner permission, 2026-12-10). Only the
   CDS tests of Tasks B23/B24 go in tier A. Task B28 also makes that tier's
   `CdsImportMariaDbBootstrap` run `.72` (item 3).
 - **10. Static browser fixtures** (`scripts/ci/run-ci-browser-fixtures.py`, contract
@@ -953,9 +958,8 @@ the plan's own wording was wrong (1a) is already corrected in Task B8.
 
   `scripts/*.test.js` is discovered without registration. Affects Task B13: write
   `scripts/carlos-phone-input.test.js` plus `scripts/phone-input-browser-check.js` with
-  `scripts/fixtures/phone/phone-input-fixture.html`. The `script-regressions.yml` step is under
-  `.github/**`, which is write-denied for this work: the owner decides how it is added, and
-  `workflowSha256` is computed after that edit. Check which contract file is current on the
+  `scripts/fixtures/phone/phone-input-fixture.html`. Task B13 adds the `script-regressions.yml`
+  step itself (owner permission, 2026-12-10) and computes `workflowSha256` after that edit. Check which contract file is current on the
   target branch first.
 
 ## Commit 1: the phone package
@@ -1487,6 +1491,7 @@ public final class PhoneStorageCheck {
 | `shouldPassEveryValueThrough_whenNoConversionIsOnRecord` | passive: `(604) 555-1234`, `n/a`, `+16045551234`, `null`, `""` are returned as given |
 | `shouldStoreReadableNumber_whenConversionIsOnRecord` | active: `(604) 555-1234 x22` and `604-555-1234 ext. 22` give `+16045551234;ext=22` |
 | `shouldPassLikePatternsThrough_whenConversionIsOnRecord` | active: `%6045551234%`, `%604-555%`, `604555%`, `604_555_1234` and `+1604555%` are returned as given |
+| `shouldStoreTheNumber_whenFormCheckReadsOtherSeparators` | `_`, `=` and `` ` `` between digits are separators (fix A) and `.` is one on every route (rule 6), owner 2026-12-10: the form check (`PhoneReadContext.of(PHONE, FORM)`) reads `604_555_1234`, `604=555-1234` and `604.555.1234` as `+16045551234` (fix A named for the first two, none for the dots), and `assign` of what the browser then posts (`604-555-1234`) stores `+16045551234`. `assign(null, "604.555.1234", PHONE)` stores `+16045551234` directly. `assign(null, "604_555_1234", PHONE)` keeps the text as given, because route `SETTER` applies no fix: a fix is made where it is shown or logged, never in a setter |
 | `shouldNeverClearOrDrop_whenConversionIsOnRecord` | active: `n/a`, `905-`, `604-555-1234 ext`, `604-555-1234*`, `604=555-1234`, `604-555-1234 (mom)` are returned as given |
 | `shouldKeepCurrent_whenTypedIsWhatWasShown` (`PhoneColumnUnitTest`) | `assign("+16045551234;ext=22", "604-555-1234 ext. 22", PHONE)` and `assign(…, "(604) 555-1234 x22", PHONE)` return the same reference |
 | `shouldKeepUnreadableText_whenBrowserChangedOnlyItsSpaces` | current `604-555  1234 (mom)`, typed `" 604-555 1234 (mom)\r\n"`: the same reference |
