@@ -400,37 +400,38 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSurfaceMissingRow_whenRemovalRowMissingExceptionThrows() throws Exception {
-        // Round-7 contract: when BatchBillingRemovalService throws
-        // RemovalRowMissingException, the action must (1) NOT fall through
-        // to the generic RuntimeException catch (which rethrows as 500),
-        // (2) addActionError, (3) set "removeRowMissing" request attr with
-        // the offending Row, and (4) return ERROR. Without these the
-        // operator sees the same opaque 500 the typed exception was
-        // designed to replace.
-        BatchBillingRemovalService.Row missing =
-                new BatchBillingRemovalService.Row(
-                        9999, "Z999Z");
-        doThrow(
-                new BatchBillingRemovalService.RemovalRowMissingException(missing))
-                .when(batchBillingRemovalService).removeAll(org.mockito.ArgumentMatchers.anyList());
+    void shouldShowBatchAgainWithMessage_whenRemovedRowIsNoLongerInBatch() throws Exception {
+        // A row that left the batch since the page was drawn: nothing is removed, the batch is shown again with
+        // the explanation and the user's other ticks kept, not a blank error page.
+        stubRemovalRowMissing();
+        BatchBillingViewModel shown = BatchBillingViewModel.builder().build();
+        when(batchBillingAssembler.assembleAfterRefusal(any(), any())).thenReturn(shown);
 
+        String result = action().execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat((String) request.getAttribute("error")).startsWith("A selected row is no longer in the batch list");
+        assertThat(request.getAttribute("batchModel")).isSameAs(shown);
+        assertThat(refusalShown().selected()).containsExactly("Z999Z;100;9999;999998");
+    }
+
+    @Test
+    void shouldShowMessageOnErrorPage_whenBatchCannotBeShownAgain() throws Exception {
+        stubRemovalRowMissing();
+        when(batchBillingAssembler.assembleAfterRefusal(any(), any()))
+                .thenThrow(new IllegalStateException("DB outage simulation"));
+
+        assertThat(action().execute()).isEqualTo("error");
+        assertThat((String) request.getAttribute("error")).startsWith("A selected row is no longer in the batch list");
+    }
+
+    private void stubRemovalRowMissing() {
+        doThrow(new BatchBillingRemovalService.RemovalRowMissingException(
+                new BatchBillingRemovalService.Row(9999, "Z999Z")))
+                .when(batchBillingRemovalService).removeAll(org.mockito.ArgumentMatchers.anyList());
         request.setMethod("POST");
         request.setParameter("method", "remove");
         request.setParameter("bill", "Z999Z;100;9999;999998");
-
-        // Spy + stub getText: ActionSupport.getText needs a Struts
-        // Container that isn't wired in unit context.
-        BatchBill2Action action = org.mockito.Mockito.spy(
-                action());
-        org.mockito.Mockito.doReturn("Row not found: 9999/Z999Z")
-                .when(action).getText(org.mockito.ArgumentMatchers.anyString(),
-                        org.mockito.ArgumentMatchers.any(String[].class));
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
-        assertThat(action.getActionErrors()).isNotEmpty();
-        assertThat(request.getAttribute("removeRowMissing")).isEqualTo(missing);
     }
 
     @Test

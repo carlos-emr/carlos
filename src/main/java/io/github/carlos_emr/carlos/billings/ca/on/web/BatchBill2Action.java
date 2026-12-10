@@ -286,21 +286,16 @@ public class BatchBill2Action extends ActionSupport {
             try {
                 batchBillingRemovalService.removeAll(rows);
             } catch (BatchBillingRemovalService.RemovalRowMissingException missing) {
-                // The typed exception's whole point is its .row() field —
-                // without surfacing it the operator gets only an opaque
-                // 500 with no row identifier. Render the row id on the
-                // action result so the JSP can banner "Row not found:
-                // demographicNo=N serviceCode=C".
+                // A row ticked on a stale page: nothing was removed (the removal is atomic). Show the batch
+                // again with the explanation and the other ticks kept, not a blank error page.
                 MiscUtils.getLogger().error(
                         "BatchBilling remove rolled back; row not found: demographicNo={} serviceCode={}",
                         LogSafe.sanitize(String.valueOf(missing.row().demographicNo())),
                         LogSafe.sanitize(missing.row().serviceCode()),
                         missing);
-                addActionError(getText("batchbill.removeRowMissing",
-                        new String[] {String.valueOf(missing.row().demographicNo()),
-                                missing.row().serviceCode()}));
-                request.setAttribute("removeRowMissing", missing.row());
-                return ERROR;
+                ResourceBundle oscarResource = ResourceBundle.getBundle("oscarResources", request.getLocale());
+                return showRefusedBatch(oscarResource.getString("billing.batchbilling.rowNotInBatch"),
+                        billingInfo, Set.of(), null);
             } catch (RuntimeException e) {
                 MiscUtils.getLogger().error("BatchBilling remove rolled back; queue unchanged", e);
                 throw e;
@@ -448,7 +443,7 @@ public class BatchBill2Action extends ActionSupport {
             request.setAttribute("batchModel", batchModel);
             return SUCCESS;
         } catch (RuntimeException e) {
-            MiscUtils.getLogger().warn("BatchBill doBatchBill: could not show the batch again: {}",
+            MiscUtils.getLogger().warn("BatchBill: could not show the batch again: {}",
                     LogSafe.exceptionTrace(e));
             return "error";
         }
