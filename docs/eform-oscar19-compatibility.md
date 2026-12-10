@@ -116,7 +116,10 @@ answered, so a "not installed" notice there means the record is saved. Its
 `<tickler>` template never fires: the assignee is set only by `frms_ready()`, which
 nothing in the form calls.
 
-A growth chart button posts the whole form to `efmPrintPDF.do` in a new tab. It also
+A growth chart button posts the whole form to `efmPrintPDF.do` in a new tab. The packaged
+WAF treats that post like the save: exclusion 1099 lists both print routes beside
+`eform/addEForm`, so prose split across two fields is not read as a smuggled request line
+(`scripts/waf/check-clinical-policy.py`, `SAME_FORM_ROUTES`). It also
 leaves the form pointed at that route and the hidden weights converted to kilograms.
 The form's own buttons put both back before they save. The toolbar cannot, so after a
 chart its Save, and Download, Fax and Email, which save first, say "The form could

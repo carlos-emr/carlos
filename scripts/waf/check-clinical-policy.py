@@ -123,6 +123,11 @@ SMUGGLING_SHAPES = (
     ("head-line", "Fall last week. Order head CT\nReturn if worse"),
     ("copy-line", "Letter dictated, copy sent\nto family doctor"),
 )
+# Routes of exclusion 1099 that carry an eForm's own author-named fields and no exempt prose
+# argument: the Rourke Baby Record 2014 growth-graph buttons post the whole form there, the same
+# fields the save (eform/addEForm) posts. Every argument stays fully inspected, 921110 included;
+# only a match that spans two fields of the raw body is skipped, as on the save.
+SAME_FORM_ROUTES = ("eform/efmPrintPDF", "eform/efmPrintPDF.do")
 # Ordinary text that the 2026.08.0 second-pass sweep found refused on fields with no
 # exclusion: a line, or a clause after ";" or "&", beginning with an everyday word CRS also
 # knows as a command (932110/932115), and a value beginning with a lower-case "head" or
@@ -243,13 +248,20 @@ def body_smuggling_targets(repo):
 
     The route list is read from the rule itself, so a route added there without a
     prose argument here (or the reverse) stops the run instead of passing untested.
+    SAME_FORM_ROUTES have no excluded argument; they must be listed and are tested
+    on their own.
     """
     before = (repo / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
     rule = re.search(r'SecRule REQUEST_URI "@rx \^/carlos/\(\?:([^()"]+)\)\(\?:\[;\?\]\|\$\)" \\\n'
                      r'\s+"id:1099,phase:1,pass,nolog,chain"', before)
     if not rule:
         raise ValueError("exclusion 1099 is missing or changed shape")
-    routes = rule[1].split("|")
+    # The rule escapes the dot of an OSCAR 19 ".do" alias.
+    routes = [route.replace("\\.", ".") for route in rule[1].split("|")]
+    missing = [route for route in SAME_FORM_ROUTES if route not in routes]
+    if missing:
+        raise ValueError(f"exclusion 1099 no longer lists {', '.join(missing)}")
+    routes = [route for route in routes if route not in SAME_FORM_ROUTES]
     # The routes whose prose argument is selected by another argument, or whose prose
     # names carry a row number, so no route rule names them literally.
     special = {
@@ -531,6 +543,35 @@ def build_cases(phrases, corpus, repo=ROOT):
                                       SMUGGLING_SHAPES[1][1], "GET", extra=extra, **smuggling))
         cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
                                   extra=extra, **smuggling))
+
+    # The growth-graph print posts the eForm's own fields, none of them exempt. A field whose last
+    # line is a method word and a token, followed by a field that starts a new line, is a request
+    # line only in the raw body: the save accepts it and so must the print. The whole line inside
+    # one field, the same fields on a look-alike route or on PUT, and a request line as an argument
+    # name are still refused by 921110.
+    smuggling = {"expect": "inbound", "signatures": ("921110",)}
+    post_line, next_line = SMUGGLING_SHAPES[1][1].split("\n", 1)
+    cases.append(request_case("body-smuggling-eform-addEForm-across-fields", 6910, "/carlos/eform/addEForm",
+                              "notes2", "\n" + next_line, extra=(("notes", post_line),)))
+    for route in SAME_FORM_ROUTES:
+        slug = route.replace("/", "-").replace(".", "-")
+        target = f"/carlos/{route}?submit=graph"
+        for shape, value in SMUGGLING_SHAPES:
+            last_line, next_line = value.split("\n", 1)
+            across = (("notes", last_line),)
+            cases.append(request_case(f"body-smuggling-{slug}-{shape}-across-fields", 6910, target, "notes2",
+                                      "\n" + next_line, extra=across))
+        across = (("notes", post_line),)
+        next_value = "\n" + next_line
+        cases.append(request_case(f"body-smuggling-{slug}-one-field", 6910, target, "notes",
+                                  SMUGGLING_SHAPES[1][1], **smuggling))
+        cases.append(request_case(f"body-smuggling-{slug}-route-Evil", 6910,
+                                  f"/carlos/{route}Evil?submit=graph", "notes2", next_value,
+                                  extra=across, **smuggling))
+        cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, "notes2", next_value,
+                                  "PUT", extra=across, **smuggling))
+        cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
+                                  **smuggling))
 
     # Messenger: Reply, Reply All, Forward and Delete post the message page's form to
     # HandleMessages, which reads the message from the database and has no exclusion. The page
