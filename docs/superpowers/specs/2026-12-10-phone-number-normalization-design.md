@@ -1648,7 +1648,9 @@ are never edited.
   `property`), so it cannot be more open than they are.
 - **Size.** One row per non-empty legacy value. A clinic with 100,000 patients should expect
   a few hundred thousand rows.
-- **CDS imports** do not use it: the CDS import already keeps every source value.
+- **CDS imports** write a row only for a value they changed beyond formatting (a typo
+  fixed, text moved, a field emptied), with the value as sent, so it is listed on the
+  review page like any other. Every other source value is already in the import's ledger.
 
 There is no undo. See "Calls made".
 
