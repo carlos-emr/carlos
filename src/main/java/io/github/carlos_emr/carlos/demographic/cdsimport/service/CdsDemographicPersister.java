@@ -741,6 +741,21 @@ public class CdsDemographicPersister {
                             path));
     }
 
+    /**
+     * The number as the native phone column can hold it, or null with a source-only notice when it
+     * is longer than {@link Demographic#PHONE_MAX_LENGTH}. The schema caps phoneNumber at 25
+     * characters and combined components are shorter, so a valid document never reaches the
+     * notice; the check keeps an overlong value out of the column if either limit changes.
+     */
+    static String nativePhoneNumber(String number, Consumer<CdsClinicalDiagnosticDto> notice) {
+        if (number != null
+                && number.codePointCount(0, number.length()) > Demographic.PHONE_MAX_LENGTH) {
+            notice.accept(new CdsClinicalDiagnosticDto("CDS_PHONE_NUMBER_SOURCE_ONLY", "PhoneNumber"));
+            return null;
+        }
+        return number;
+    }
+
     private void finish(
             Projection p,
             Candidate<Address> mailing,
@@ -798,13 +813,7 @@ public class CdsDemographicPersister {
                                 "PhoneNumber"));
             }
             if (p.numberComponentUnavailable) number = null;
-            if (number != null
-                    && number.codePointCount(0, number.length()) > Demographic.PHONE_MAX_LENGTH) {
-                number = null;
-                notice.accept(
-                        new CdsClinicalDiagnosticDto(
-                                "CDS_PHONE_NUMBER_SOURCE_ONLY", "PhoneNumber"));
-            }
+            number = nativePhoneNumber(number, notice);
             Phone value = number == null ? null : new Phone(number, p.values.get("extension"));
             if ("R".equals(p.kind)) offer(home, value, digest, "PhoneNumber", notice);
             else if ("W".equals(p.kind)) offer(work, value, digest, "PhoneNumber", notice);

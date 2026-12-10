@@ -4295,7 +4295,8 @@
     "An inherited unit that differs from the recorded dose unit reports the unconfirmed-origin diagnostic and requires reconciliation. The export can confirm an inherited unit against its retained receipt after writing the source occurrence.",
     "PR #6769 adds two timeline queries for editors and issues on the authorized page. The CDS clinical-note and history readers use the existing note accessors. Their destinations, ordering, precision and retained-source mappings keep their reviewed behavior.",
     "PR #6769 fetches note providers and extensions with the selected note bodies and groups eager issue reads by the body query. The clinical-note author and observation readers and six history body categories use the existing stored fields and accessors. The history observation and extension readers retain the same issue links, authors and ordering.",
-    "PR #6769 loads eager issue links in batches for the notes returned by limited queries. The clinical-note and history readers retain the same issue links and ordering. A cold-session test checks the returned notes, their distinct issue codes and the number of loaded issue entities."
+    "PR #6769 loads eager issue links in batches for the notes returned by limited queries. The clinical-note and history readers retain the same issue links and ordering. A cold-session test checks the returned notes, their distinct issue codes and the number of loaded issue entities.",
+    "Phone widths (#7148): V1.0.59.71 widens demographic.phone/phone2 and pharmacyInfo.phone1/phone2/fax to 32. Demographic.PHONE_MAX_LENGTH and PharmacyInfo.PHONE_MAX_LENGTH follow, and the importer's native bounds use them (CdsDemographicNativeDto.Phone, the pharmacy bounds of CdsDemographicRelationsDto and CdsDemographicRelationsService, and the persister guard, now CdsDemographicPersister.nativePhoneNumber). A schema-valid phoneNumber (at most 25 characters) is now stored in its native column instead of being kept source-only; a pharmacy number with its extension past 32 characters stays source-only. Every field's disposition and the schema pins are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4312,7 +4313,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": "3c46ec32a90d9a2ee2b3ec8d674dd9148a8330329b5fa7571dc7bfe5233a0264",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java": "d5f4136f10342873ab4a36513e67c22d10e2e449d4c4ab68bc2d0fea69bf26d5",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": "379620d134ded823ab309bd2809904145a348de2cf3ec75ae63b0b637d66f57f",
-    "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java": "de6f091818d30531a93ec6d08e97c84dab5860619c45c10d6986db9440f16bc5",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java": "dc55cd3b30054bc57a6444d4deb2ff2ac9f01f533259a353d5398ec096680895",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/ProfessionalContact.java": "f20b8173073ba12f3da1b9dc2bc63708d5a2a9c2d45adf71c04396b85de8c5f1",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsAppointmentSourceContract.java": "ae72ee89e45114234a1ac7e5ee7a71f9af745b7eba75692794fef0f73c84c1ae",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsCppExtensionProjection.java": "d285d7639b3b0f35ce3f9157e349b990abd3e604fc857d36e960bb110fd196e4",
@@ -4369,8 +4370,8 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactPersister.java": "12b526423e04e30076ba7699162838a99921e032f7c2e5a26ad3419ad94357a0",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarriedValuesResolver.java": "85986ce7931376e9f22527682ba356043a399a09bf3014e1c828c536aa3feb15",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicDetailsService.java": "f791842cefbe39bcfdcb371205d57f64808cf920c7af452c7289521b79468a6e",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicPersister.java": "28de8396fcab31832b01b5a330ca302d0104c10ca564366031b495f683283bc2",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsService.java": "5fce17474d7ff58cc44dbc2a61c67cafa052c79e607a5c0e0faa73457260a18c",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicPersister.java": "a1b02d5e4971a6f79f944b1e80aba2182efde83c20e73d66af6f6b5e8b1d61c7",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsService.java": "8f4a9d25f908ac6a07245774c6e9b7f07352443a5f29ac3d2805a5343fb2ef5f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDocumentPublicationService.java": "6c625e70068e8bdb8c77793af16c98f63a8e81b7815c2ff37465c07cca72e8e2",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistoryEncounterReader.java": "c4ac7720e18cd1de6d8818d80a6f8edf82bb55a3ec3d7bde5d154c3a6639f55f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistoryExtensionChildren.java": "1ec78ac791af830daae434ac17c88314e4610398307438734ce8219b5002cc41",

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.dto;
 
+import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import java.util.List;
 
 /**
@@ -51,9 +52,9 @@ public record CdsDemographicRelationsDto(
                     java.util.Map.entry("city", 255),
                     java.util.Map.entry("province", 255),
                     java.util.Map.entry("postalCode", 20),
-                    java.util.Map.entry("phone1", 20),
-                    java.util.Map.entry("phone2", 20),
-                    java.util.Map.entry("fax", 20),
+                    java.util.Map.entry("phone1", PharmacyInfo.PHONE_MAX_LENGTH),
+                    java.util.Map.entry("phone2", PharmacyInfo.PHONE_MAX_LENGTH),
+                    java.util.Map.entry("fax", PharmacyInfo.PHONE_MAX_LENGTH),
                     java.util.Map.entry("email", 100),
                     java.util.Map.entry("notes", 16_777_215),
                     java.util.Map.entry("status", 1),
@@ -125,8 +126,8 @@ public record CdsDemographicRelationsDto(
             bounded(city, 60);
             bounded(province, 255);
             bounded(postal, 20);
-            bounded(phone, 20);
-            bounded(fax, 20);
+            bounded(phone, PharmacyInfo.PHONE_MAX_LENGTH);
+            bounded(fax, PharmacyInfo.PHONE_MAX_LENGTH);
             bounded(email, 100);
         }
 

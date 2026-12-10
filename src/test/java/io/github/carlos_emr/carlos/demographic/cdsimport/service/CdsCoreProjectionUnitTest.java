@@ -450,6 +450,21 @@ class CdsCoreProjectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepAnOverlongNumberSourceOnly_whenItExceedsTheNativeColumn() {
+        // A schema-valid document cannot reach this guard (phoneNumber is at most 25 characters),
+        // so it is pinned directly: one character past the column is never stored.
+        var notices = new java.util.ArrayList<CdsClinicalDiagnosticDto>();
+        String fits = "1".repeat(Demographic.PHONE_MAX_LENGTH);
+        assertThat(CdsDemographicPersister.nativePhoneNumber(fits, notices::add)).isEqualTo(fits);
+        assertThat(CdsDemographicPersister.nativePhoneNumber(null, notices::add)).isNull();
+        assertThat(notices).isEmpty();
+        assertThat(CdsDemographicPersister.nativePhoneNumber(fits + "2", notices::add)).isNull();
+        assertThat(notices)
+                .extracting(CdsClinicalDiagnosticDto::code, CdsClinicalDiagnosticDto::field)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("CDS_PHONE_NUMBER_SOURCE_ONLY", "PhoneNumber"));
+    }
+
+    @Test
     void shouldCarryExactProviderResolution_withoutUsingImportActorAsAuthor() throws Exception {
         when(providers.resolve(any(), any(), any(), any(), anyBoolean()))
                 .thenReturn(

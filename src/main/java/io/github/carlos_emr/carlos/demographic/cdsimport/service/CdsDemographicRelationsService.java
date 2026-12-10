@@ -324,7 +324,7 @@ public class CdsDemographicRelationsService {
         if (number == null) return null;
         String combined =
                 number + (extension == null || extension.isEmpty() ? "" : " ext " + extension);
-        if (combined.codePointCount(0, combined.length()) > 20) {
+        if (combined.codePointCount(0, combined.length()) > PharmacyInfo.PHONE_MAX_LENGTH) {
             notice(notices, "CDS_CONTEXT_PHONE_SOURCE_ONLY", path);
             return null;
         }

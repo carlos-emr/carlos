@@ -190,8 +190,10 @@ class CdsDemographicRelationsServiceUnitTest {
                                                 "PreferredPharmacy/PhoneNumber/exchange", "555",
                                                 "PreferredPharmacy/PhoneNumber/number",
                                                         "5559999999",
+                                                // 25 + " ext " + 5 = 35, past the 32-wide fax column.
                                                 "PreferredPharmacy/FaxNumber/phoneNumber",
-                                                        "123456789012345678901")),
+                                                        "1234567890123456789012345",
+                                                "PreferredPharmacy/FaxNumber/extension", "12345")),
                                 command());
         assertThat(dto.preferredPharmacy().address()).isNull();
         assertThat(dto.preferredPharmacy().city()).isNull();
@@ -203,6 +205,33 @@ class CdsDemographicRelationsServiceUnitTest {
                         "PreferredPharmacy/Address/Formatted",
                                 "PreferredPharmacy/Address/Structured/City",
                         "PreferredPharmacy/PhoneNumber", "PreferredPharmacy/FaxNumber");
+    }
+
+    @Test
+    void shouldKeepPharmacyNumbers_upToTheWidenedColumnWidth() throws Exception {
+        // The CDS schema allows a 25-character number; pharmacyInfo.phone1 and fax hold 32.
+        String longest = "1234567890123456789012345";
+        var dto =
+                service(new CdsFieldParser())
+                        .prepare(
+                                CdsClinicalFixture.record(
+                                        directory,
+                                        "Demographics",
+                                        Map.of(
+                                                "PreferredPharmacy/Name", "Pharmacy",
+                                                "PreferredPharmacy/PhoneNumber/phoneNumber", longest,
+                                                "PreferredPharmacy/FaxNumber/phoneNumber", "613-555-0104",
+                                                "PreferredPharmacy/FaxNumber/extension", "12345")),
+                                command());
+        assertThat(dto.preferredPharmacy().phone()).isEqualTo(longest);
+        assertThat(dto.preferredPharmacy().fax()).isEqualTo("613-555-0104 ext 12345");
+        assertThat(dto.diagnostics())
+                .extracting(d -> d.code())
+                .doesNotContain("CDS_CONTEXT_PHONE_SOURCE_ONLY");
+        assertThat(CdsDemographicRelationsDto.PHARMACY_COLUMNS)
+                .containsEntry("phone1", PharmacyInfo.PHONE_MAX_LENGTH)
+                .containsEntry("phone2", PharmacyInfo.PHONE_MAX_LENGTH)
+                .containsEntry("fax", PharmacyInfo.PHONE_MAX_LENGTH);
     }
 
     @Test

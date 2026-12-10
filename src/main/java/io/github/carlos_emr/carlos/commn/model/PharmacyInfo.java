@@ -48,6 +48,8 @@ public class PharmacyInfo extends AbstractModel<Integer> implements Comparable<P
 
     public static final Character ACTIVE = '1';
     public static final Character DELETED = '0';
+    /** Width of {@code phone1}, {@code phone2} and {@code fax}, varchar(32) since V1.0.59.71. */
+    public static final int PHONE_MAX_LENGTH = 32;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

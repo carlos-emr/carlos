@@ -209,6 +209,25 @@ class PhoneFieldsContractUnitTest {
     }
 
     @Test
+    @DisplayName("the Java length constants equal the widened columns they guard, in both contracts")
+    void shouldMatchPhoneLengthConstants_toTheContractWidths() throws IOException {
+        Map<String, Integer> constants = Map.of(
+                "demographic.phone", io.github.carlos_emr.carlos.commn.model.Demographic.PHONE_MAX_LENGTH,
+                "demographic.phone2", io.github.carlos_emr.carlos.commn.model.Demographic.PHONE_MAX_LENGTH,
+                "pharmacyInfo.phone1", io.github.carlos_emr.carlos.commn.model.PharmacyInfo.PHONE_MAX_LENGTH,
+                "pharmacyInfo.phone2", io.github.carlos_emr.carlos.commn.model.PharmacyInfo.PHONE_MAX_LENGTH,
+                "pharmacyInfo.fax", io.github.carlos_emr.carlos.commn.model.PharmacyInfo.PHONE_MAX_LENGTH);
+        for (String province : PhonePolicySupport.PROVINCES) {
+            for (Map.Entry<String, Integer> constant : constants.entrySet()) {
+                String[] column = constant.getKey().split("\\.");
+                assertThat(PhonePolicySupport.columnType(province, column[0], column[1]))
+                        .as("%s in %s", constant.getKey(), province).get()
+                        .extracting(PhonePolicySupport::width).isEqualTo(constant.getValue());
+            }
+        }
+    }
+
+    @Test
     @DisplayName("find and isContactKey answer for columns, keys and XML tags")
     void shouldFindFields_byColumnKeyOrTag() {
         assertThat(PhoneFields.find("demographic", "phone2")).get()
