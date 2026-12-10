@@ -699,6 +699,7 @@ test('the initial chart opens the timeline, starts its sidebars and applies pref
   const calls = [];
   vm.runInNewContext(paneStartup[0], {
     document,
+    chartSpaceNotesOnly: false,
     jQuery(target) {
       assert.equal(target, document);
       return {ready(callback) { callbacks.push(callback); }};
@@ -711,6 +712,24 @@ test('the initial chart opens the timeline, starts its sidebars and applies pref
   assert.equal(callbacks.length, 1);
   callbacks[0]();
   assert.deepEqual(calls, [['chart', false], ['sidebars'], ['preferences']]);
+});
+
+test('ChartSpace\'s notes-only frame opens the timeline without sidebars or preference boxes', () => {
+  // The flag is a plain boolean rendered once before the handler (#4349).
+  assert.match(chartLayout, /var chartSpaceNotesOnly = <%= chartSpaceNotesOnly %>;/);
+  const document = {};
+  const callbacks = [];
+  const calls = [];
+  vm.runInNewContext(paneStartup[0], {
+    document,
+    chartSpaceNotesOnly: true,
+    jQuery() { return {ready(callback) { callbacks.push(callback); }}; },
+    viewFullChart(quick) { calls.push(['chart', quick]); },
+    navBarLoader: class { load() { calls.push(['sidebars']); } },
+    getPreferenceBasedEChart() { calls.push(['preferences']); },
+  });
+  callbacks[0]();
+  assert.deepEqual(calls, [['chart', false]]);
 });
 
 test('saved and maximized window sizes apply before the native chart starts', () => {
@@ -727,7 +746,7 @@ test('saved and maximized window sizes apply before the native chart starts', ()
     const expected = savedSize ? [900, 700] : [1920, 1080];
     const code = callback[0].replace('<%=width%>', '900').replace('<%=height%>', '700');
     vm.runInNewContext(code + '\n' + paneStartup[0], {
-      document, screen: {width: 1920, height: 1080},
+      document, screen: {width: 1920, height: 1080}, chartSpaceNotesOnly: false,
       window: {resizeTo(width, height) { calls.push([width, height]); }},
       jQuery(target) {
         assert.equal(target, document);
