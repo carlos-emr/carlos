@@ -115,7 +115,9 @@ class BillingOnReviewDiagPersisterUnitTest extends CarlosUnitTestBase {
     private void assertRefused() {
         assertThatThrownBy(() -> persister.persistIfRequested(request, "999998"))
                 .isInstanceOf(BillingValidationException.class)
-                .hasMessageContaining("not offered for the disease registry");
+                .hasMessageContaining("disease registry")
+                .satisfies(e -> assertThat(((BillingValidationException) e).publicReason())
+                        .isEqualTo(BillingValidationException.PublicReason.REGISTRY_CODE_NOT_OFFERED));
         verify(dxresearchDAO, never()).save(any());
         assertThat(logCapture.messages()).containsExactly("addToPatientDx refused: code not offered for the registry");
     }
@@ -233,6 +235,40 @@ class BillingOnReviewDiagPersisterUnitTest extends CarlosUnitTestBase {
         verify(dxresearchDAO, times(1)).save(captor.capture());
         assertThat(captor.getValue().getDxresearchCode()).isEqualTo("4011");
         assertThat(captor.getValue().getCodingSystem()).isEqualTo("icd9");
+    }
+
+    @Test
+    void shouldSaveCodeItself_whenMatchEntryHasEmptyMatchAndNoMatchPosted() {
+        stubAddProperty("250");
+        stubMatchProperty("401:");
+        requestRegistryAdd("401", null);
+
+        persister.persistIfRequested(request, "999998");
+
+        ArgumentCaptor<Dxresearch> captor = ArgumentCaptor.forClass(Dxresearch.class);
+        verify(dxresearchDAO, times(1)).save(captor.capture());
+        assertThat(captor.getValue().getDxresearchCode()).isEqualTo("401");
+    }
+
+    @Test
+    void shouldRefuseRegistryWrite_whenEmptyMatchEntryIsForAnotherCode() {
+        stubAddProperty("250");
+        stubMatchProperty("999:");
+        requestRegistryAdd("401", null);
+        assertRefused();
+    }
+
+    @Test
+    void shouldUseLaterMatchPair_whenSameCodeIsListedTwice() {
+        stubMatchProperty("401:4011,401:4012");
+        when(icd9Dao.findByCode("4012")).thenReturn(new Icd9("4012", "Hypertensive heart disease"));
+        requestRegistryAdd("401", "4012");
+
+        persister.persistIfRequested(request, "999998");
+
+        ArgumentCaptor<Dxresearch> captor = ArgumentCaptor.forClass(Dxresearch.class);
+        verify(dxresearchDAO, times(1)).save(captor.capture());
+        assertThat(captor.getValue().getDxresearchCode()).isEqualTo("4012");
     }
 
     @Test

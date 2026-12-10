@@ -21,9 +21,9 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Date;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -120,8 +120,7 @@ public class BillingOnReviewDiagPersister {
             // No code and no demographic in the log line (PHI-correlating).
             MiscUtils.getLogger().error("addToPatientDx refused: code not offered for the registry");
             throw new BillingValidationException(
-                    "Add-to-patient-dx refused: the diagnostic code is not offered for the disease "
-                    + "registry or is not an ICD-9 code \u2014 no record was saved.");
+                    BillingValidationException.PublicReason.REGISTRY_CODE_NOT_OFFERED);
         }
         Date now = new Date();
         Dxresearch dx = new Dxresearch(
@@ -179,15 +178,20 @@ public class BillingOnReviewDiagPersister {
      * than the page (it trims only the whole value).
      */
     private boolean isOfferedRegistryCode(String dxCode, String dxCodeMatch) {
-        if (!dxCodeMatch.isEmpty()) {
-            Map<String, String> matches = new HashMap<>();
-            for (String entry : propertyValue(UserProperty.CODE_TO_MATCH_PATIENTDX).split(",")) {
-                String[] parts = entry.split(":");
-                if (parts.length >= 2) {
-                    matches.put(parts[0].trim(), parts[1].trim());
-                }
+        Map<String, String> matches = new HashMap<>();
+        for (String entry : propertyValue(UserProperty.CODE_TO_MATCH_PATIENTDX).split(",")) {
+            // Limit -1 keeps "401:" as an entry with an empty match, as the page's split(":") does.
+            String[] parts = entry.split(":", -1);
+            if (parts.length >= 2) {
+                matches.put(parts[0].trim(), parts[1].trim());
             }
+        }
+        if (!dxCodeMatch.isEmpty()) {
             return dxCodeMatch.equals(matches.get(dxCode));
+        }
+        // The page offers a code with an empty match ("401:") and then posts no match, so it is saved as itself.
+        if ("".equals(matches.get(dxCode))) {
+            return true;
         }
         for (String item : propertyValue(UserProperty.CODE_TO_ADD_PATIENTDX).split(",")) {
             if (item.trim().equals(dxCode)) {
