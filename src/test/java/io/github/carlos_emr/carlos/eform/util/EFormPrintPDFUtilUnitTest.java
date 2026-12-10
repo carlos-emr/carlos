@@ -208,6 +208,35 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should ask for a date of birth when the record holds the no-date placeholders or a date that does not exist")
+    void shouldRefuseGraph_whenBirthDateIsAPlaceholderOrNoRealDate() {
+        // DemographicEdit2Action stores 0000-00-00 for a record saved without a date of birth; the
+        // calendar would roll it into a date in the year before year 1 rather than refuse it.
+        List<String[]> birthDates = List.of(
+                new String[] {"0000", "00", "00"},
+                new String[] {"2026", "00", "15"},
+                new String[] {"2026", "01", "00"},
+                new String[] {"2026", "13", "01"},
+                new String[] {"2026", "02", "30"});
+
+        for (String[] parts : birthDates) {
+            Demographic patient = new Demographic();
+            patient.setYearOfBirth(parts[0]);
+            patient.setMonthOfBirth(parts[1]);
+            patient.setDateOfBirth(parts[2]);
+            when(demographicManager.getDemographic(actor, Integer.valueOf(PATIENT))).thenReturn(patient);
+
+            assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest()))
+                    .as("birth date %s-%s-%s", (Object[]) parts)
+                    .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
+                        assertThat(refusal.getStatus()).isEqualTo(409);
+                        assertThat(refusal.getMessageKey()).isEqualTo("eform.growthChart.noBirthDate");
+                    });
+        }
+        verifyNoInteractions(growthDao);
+    }
+
+    @Test
     @DisplayName("should explain that there is no chart when the form could not choose boys or girls")
     void shouldRefuseGraph_whenFormCouldNotChooseBoysOrGirlsChart() {
         // rbr2014.js builds the name from getBoyGirl(), which returns nothing unless the patient's

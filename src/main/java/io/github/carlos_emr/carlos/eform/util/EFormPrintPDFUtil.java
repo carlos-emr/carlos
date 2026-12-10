@@ -33,6 +33,8 @@
 package io.github.carlos_emr.carlos.eform.util;
 
 import java.sql.SQLException;
+import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Enumeration;
@@ -152,15 +154,32 @@ public final class EFormPrintPDFUtil {
     /**
      * The date of birth on a patient's record, or {@code null} when the record holds no complete
      * one. Legacy and imported records can carry a blank or non-numeric year, month or day, which
-     * {@link Demographic#getBirthDay()} reports as a {@code NumberFormatException}.
+     * {@link Demographic#getBirthDay()} reports as a {@code NumberFormatException}. A record saved
+     * without a date of birth holds the placeholders {@code 0000}, {@code 00} and {@code 00}
+     * ({@code DemographicEdit2Action}), which that method would instead roll into a real date in the
+     * year before year 1, as it would roll a 31st of a 30-day month into the 1st of the next: the
+     * chart would plot every measurement at an age the patient never had. So the year, month and day
+     * are checked as written, before the calendar sees them.
      */
     private static Date birthDate(Demographic demographic) {
-        try {
-            Calendar birthDay = demographic.getBirthDay();
-            return birthDay == null ? null : birthDay.getTime();
-        } catch (NumberFormatException incomplete) {
+        String year = demographic.getYearOfBirth();
+        String month = demographic.getMonthOfBirth();
+        String day = demographic.getDateOfBirth();
+        if (year == null || month == null || day == null) {
             return null;
         }
+        try {
+            int y = Integer.parseInt(year);
+            if (y < 1) {
+                return null;
+            }
+            // Refuses month 00 or 13 and day 00, 32 or 30 February instead of normalising them.
+            LocalDate.of(y, Integer.parseInt(month), Integer.parseInt(day));
+        } catch (NumberFormatException | DateTimeException incomplete) {
+            return null;
+        }
+        Calendar birthDay = demographic.getBirthDay();
+        return birthDay == null ? null : birthDay.getTime();
     }
 
     private static void addMeasurementsGroupHtWt(Properties props, Date dob, Integer demographicNo, String graphType) {
