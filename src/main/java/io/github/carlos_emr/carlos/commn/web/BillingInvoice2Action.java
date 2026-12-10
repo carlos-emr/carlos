@@ -295,7 +295,8 @@ public class BillingInvoice2Action extends ActionSupport {
     }
 
     private boolean isPost() {
-        return "POST".equalsIgnoreCase(request.getMethod());
+        // HTTP methods are case-sensitive (RFC 9110): exact match, like the other POST-only actions.
+        return "POST".equals(request.getMethod());
     }
 
     /**
