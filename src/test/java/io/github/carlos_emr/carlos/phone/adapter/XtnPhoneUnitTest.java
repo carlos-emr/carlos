@@ -85,4 +85,19 @@ class XtnPhoneUnitTest {
         assertThat(XtnPhoneParser.typedValue("", "", "", "", "", "")).isEmpty();
         assertThat(XtnPhoneParser.typedValue(null, null, null, null, null, null)).isEmpty();
     }
+
+    @Test
+    void shouldUseComponentTwelve_whenOnlyCountryCodeIsGiven() {
+        assertThat(XtnPhoneParser.typedValue("", "1", "", "", "", "604-555-0123")).isEqualTo("604-555-0123");
+    }
+
+    @Test
+    void shouldUseComponentTwelve_whenOnlyExtensionIsGiven() {
+        assertThat(XtnPhoneParser.typedValue("", "", "", "", "22", "604-555-0123")).isEqualTo("604-555-0123");
+    }
+
+    @Test
+    void shouldReturnEmpty_whenOnlyCountryCodeIsGiven() {
+        assertThat(XtnPhoneParser.typedValue("", "1", "", "", "", "")).isEmpty();
+    }
 }

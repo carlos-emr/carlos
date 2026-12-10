@@ -92,4 +92,18 @@ class CdsPhoneUnitTest {
         assertThat(typed.value()).isEmpty();
         assertThat(typed.partsDisagree()).isFalse();
     }
+
+    @Test
+    void shouldKeepNothingAndFlag_whenExchangeComesWithLongNumber() {
+        CdsPhoneParser.CdsTyped typed = CdsPhoneParser.typedValue("", "604", "5550142", "555");
+        assertThat(typed.value()).isEmpty();
+        assertThat(typed.partsDisagree()).isTrue();
+    }
+
+    @Test
+    void shouldJoinParts_whenExchangeComesWithFourDigitNumber() {
+        CdsPhoneParser.CdsTyped typed = CdsPhoneParser.typedValue("", "604", "0142", "555");
+        assertThat(typed.value()).isEqualTo("604-555-0142");
+        assertThat(typed.partsDisagree()).isFalse();
+    }
 }

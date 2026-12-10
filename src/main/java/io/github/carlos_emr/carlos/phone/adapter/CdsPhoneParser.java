@@ -23,8 +23,9 @@ public final class CdsPhoneParser {
      * The outcome of {@link #typedValue}.
      *
      * @param value the raw text to read through the intake (not a stored form); empty when nothing is kept
-     * @param partsDisagree true when the area code and a number with its own, different area code
-     *     were sent: nothing is kept and the caller puts both parts, as received, in the notes
+     * @param partsDisagree true when the parts do not fit together: the area code and a number with its
+     *     own, different area code, or an exchange with a number that is not four digits. Nothing is
+     *     kept and the caller puts the parts, as received, in the notes
      */
     public record CdsTyped(String value, boolean partsDisagree) {
     }
@@ -33,7 +34,9 @@ public final class CdsPhoneParser {
      * One text is the value. Otherwise, when {@code number} reads alone as a whole number, it is the
      * value if its own area code equals {@code areaCode} (the area code was sent twice) and nothing
      * is kept if it differs (two area codes are never fixed). Otherwise the parts are joined as
-     * written ({@code area-exchange-number}).
+     * written ({@code area-exchange-number}); an exchange needs a four-digit {@code number}
+     * (the CDS schema's shape, as in {@code CdsPhoneComponents.combine}), and any other number with
+     * an exchange makes the parts disagree.
      *
      * @param phoneNumberText the CDS {@code phoneNumber} text; may be null
      * @param areaCode the {@code areaCode} part; may be null
@@ -54,6 +57,9 @@ public final class CdsPhoneParser {
             if (area.isEmpty() || area.equals(alone.number().areaCode())) {
                 return new CdsTyped(number, false);
             }
+            return new CdsTyped("", true);
+        }
+        if (!blank(exchange) && !number.replaceAll("[^0-9]", "").matches("[0-9]{4}")) {
             return new CdsTyped("", true);
         }
         StringBuilder joined = new StringBuilder(area);

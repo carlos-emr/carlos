@@ -16,7 +16,7 @@ public final class XtnPhoneParser {
     /**
      * The raw text to read: component 1 when present, as before; else the country code, area code,
      * local number and extension of components 5 to 8 written as {@code +<cc> <area> <local> x<ext>}
-     * (a missing part is left out, the {@code +} only when there is a country code); else
+     * (a missing part is left out, the {@code +} only when there is a country code); components 5 to 8 count only when the area code or the local number is present; else
      * component 12; else empty. The result is read by the parser like any typed value.
      *
      * @param component1 the formatted number (XTN-1)
@@ -38,10 +38,12 @@ public final class XtnPhoneParser {
         }
         append(parts, areaCode);
         append(parts, localNumber);
-        if (parts.length() > 0 && !blank(extension)) {
-            parts.append(" x").append(extension.strip());
-        }
-        if (parts.length() > 0) {
+        // A country code or an extension alone is not a number put together from components 5 to 8:
+        // it would read as refused and hide a real number in component 12.
+        if (!blank(areaCode) || !blank(localNumber)) {
+            if (!blank(extension)) {
+                parts.append(" x").append(extension.strip());
+            }
             return parts.toString();
         }
         return blank(unformatted) ? "" : unformatted;
