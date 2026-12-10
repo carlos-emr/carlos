@@ -289,7 +289,7 @@ class ChartSpaceLayoutServiceUnitTest {
 
         @Test
         @DisplayName("should store a known preset id and a blank for the clinic default")
-        void shouldStoreKnownIdOrBlank() {
+        void shouldStoreKnownIdOrBlank_forLayoutChoice() {
             assertThat(service.saveProviderChoice("999998", "eyeCare")).isTrue();
             verify(userProperties).saveProp("999998", ChartSpaceLayoutService.PROVIDER_PROPERTY, "eyeCare");
 
@@ -330,7 +330,7 @@ class ChartSpaceLayoutServiceUnitTest {
 
         @Test
         @DisplayName("should ignore an unknown id and an absent field rather than store them")
-        void shouldIgnoreUnknownOrAbsentChoice() {
+        void shouldIgnoreChoice_whenUnknownOrAbsent() {
             assertThat(service.saveProviderChoice("999998", "<script>")).isFalse();
             assertThat(service.saveProviderChoice("999998", null)).isFalse();
             verify(userProperties, never()).saveProp(anyString(), anyString(), anyString());

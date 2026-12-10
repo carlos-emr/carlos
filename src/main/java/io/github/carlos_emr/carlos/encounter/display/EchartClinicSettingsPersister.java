@@ -42,7 +42,9 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
  *
  * <p>Choosing a different default layout also removes the clinic's customised layout (saved from
  * the ChartSpace page), which would otherwise go on hiding the new choice. Saving the page with the
- * same choice, for example to change only the Ocean switch, keeps it.</p>
+ * same choice, for example to change only the Ocean switch, keeps it. The choice compared is the one
+ * in effect: a clinic that never saved one, or saved an id no longer offered, has
+ * {@link ChartSpacePreset#DEFAULT}, so saving the page as first shown keeps its customised layout.</p>
  *
  * @since 2026-11-30
  */
@@ -63,18 +65,24 @@ public class EchartClinicSettingsPersister {
 
     /**
      * @param displayOcean   whether the clinic allows the Ocean toolbar
-     * @param defaultLayout  the clinic's default ChartSpace layout, already validated
+     * @param defaultLayout  the clinic's default ChartSpace layout, already validated; {@code null}
+     *                       leaves the stored choice, and the clinic's customised layout, as they are
      * @param providerNo     the administrator saving, for the Ocean audit columns
      */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public void save(boolean displayOcean, ChartSpacePreset defaultLayout, String providerNo) {
         oceanSettingDao.saveDisplayPreference(displayOcean, providerNo);
+        if (defaultLayout == null) {
+            return;
+        }
         SystemPreferences previous = systemPreferencesDao.findPreferenceByName(
                 SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout);
-        String previousId = previous == null || previous.getValue() == null ? "" : previous.getValue().trim();
+        // The layout in effect before this save, as ChartSpace resolves it: unset or unknown is the default.
+        ChartSpacePreset previousLayout = ChartSpacePreset.fromId(previous == null ? null : previous.getValue())
+                .orElse(ChartSpacePreset.DEFAULT);
         systemPreferencesDao.upsertPreference(SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout,
                 defaultLayout.id());
-        if (!previousId.equals(defaultLayout.id())) {
+        if (previousLayout != defaultLayout) {
             storedLayouts.deleteClinic();
         }
     }

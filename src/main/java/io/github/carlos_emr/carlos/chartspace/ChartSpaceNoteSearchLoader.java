@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,6 +43,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -55,9 +57,10 @@ import java.util.regex.Pattern;
  * in the notes frame, not a permission, and are not applied.
  *
  * <p>Typing runs one search per pause, so the searchable form of the notes is kept for
- * {@link #CACHE_SECONDS} seconds, per provider, patient, role names, program and email access, so
- * the same filters always decide what is kept. A note saved meanwhile is found once that passes, or
- * at once after {@link #forget}.</p>
+ * {@link #CACHE_SECONDS} seconds, per provider, patient, role names, program, email access and note
+ * formatting, so the same filters always decide what is kept; at most {@link #CACHE_CHARACTERS}
+ * characters of it in all. A note saved meanwhile is found once that passes, or at once after
+ * {@link #forget}.</p>
  *
  * <p>Two kinds of note never match: a locked note (its text is not offered to search at all) and an
  * email note when the provider may not read email, which the legacy page does not show either. The
@@ -81,29 +84,47 @@ public class ChartSpaceNoteSearchLoader {
     private static final int ALL_NOTES = Integer.MAX_VALUE;
     /** How long the searchable notes of one chart are kept for the next search. */
     public static final int CACHE_SECONDS = 30;
-    // Charts kept at once; each is one provider's view of one patient.
-    private static final int CACHE_CHARTS = 200;
+    // Characters of note text kept at once, across every chart in the cache: a chart is one
+    // provider's view of one patient, and its weight is the length of what is kept for it, so a
+    // few long charts cannot hold more memory than many short ones (about 32 MB of text).
+    static final long CACHE_CHARACTERS = 16_000_000L;
     // Anything that is not a letter or a digit separates words.
     private static final Pattern NOT_WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
 
     private final NoteService noteService;
     private final EmailComposeManager emailComposeManager;
+    private final EchartDisplayPreferenceResolver displayPreferences;
     private final Cache<String, List<Searchable>> charts;
 
     @Autowired
-    public ChartSpaceNoteSearchLoader(NoteService noteService, EmailComposeManager emailComposeManager) {
-        this(noteService, emailComposeManager, Duration.ofSeconds(CACHE_SECONDS));
+    public ChartSpaceNoteSearchLoader(NoteService noteService, EmailComposeManager emailComposeManager,
+                                      EchartDisplayPreferenceResolver displayPreferences) {
+        this(noteService, emailComposeManager, displayPreferences, Duration.ofSeconds(CACHE_SECONDS));
     }
 
     /** Test seam: {@code keep} replaces the cache lifetime. */
-    ChartSpaceNoteSearchLoader(NoteService noteService, EmailComposeManager emailComposeManager, Duration keep) {
+    ChartSpaceNoteSearchLoader(NoteService noteService, EmailComposeManager emailComposeManager,
+                               EchartDisplayPreferenceResolver displayPreferences, Duration keep) {
         this.noteService = noteService;
         this.emailComposeManager = emailComposeManager;
-        this.charts = Caffeine.newBuilder().expireAfterWrite(keep).maximumSize(CACHE_CHARTS).build();
+        this.displayPreferences = displayPreferences;
+        this.charts = Caffeine.newBuilder().expireAfterWrite(keep)
+                .maximumWeight(CACHE_CHARACTERS)
+                .weigher((String key, List<Searchable> notes) -> weight(notes))
+                .build();
+    }
+
+    /** The characters kept for one chart, at least 1 so an empty chart still counts. */
+    static int weight(List<Searchable> notes) {
+        long characters = 1;
+        for (Searchable note : notes) {
+            characters += note.text().length() + note.words().length();
+        }
+        return (int) Math.min(Integer.MAX_VALUE, characters);
     }
 
     /** One note the provider may search, already in searchable form. */
-    private record Searchable(String anchor, Date date, String provider, String text, String words) {
+    record Searchable(String anchor, Date date, String provider, String text, String words) {
     }
 
     /**
@@ -156,10 +177,15 @@ public class ChartSpaceNoteSearchLoader {
                          String query) {
         String program = programId != null && !programId.isBlank() && !"0".equals(programId) ? programId : null;
         boolean mayReadEmail = emailComposeManager.hasEmailPrivilege(loggedIn, SecurityInfoManager.READ);
-        // Everything that decides which notes are offered is in the key.
+        // A note shows formatted only where formatting is on for this provider (OSCAR 19's opt-in,
+        // NoteMarkdown); elsewhere its snippet is the text as typed, marks included, as the chart shows it.
+        boolean formatted = displayPreferences.isNoteFormattingShown(loggedIn.getLoggedInProviderNo());
+        // Everything that decides which notes are offered, and how their text reads, is in the key.
         String key = String.join("|", String.valueOf(loggedIn.getLoggedInProviderNo()), String.valueOf(patient),
-                String.valueOf(userRole), String.valueOf(userName), String.valueOf(program), String.valueOf(mayReadEmail));
-        List<Searchable> notes = charts.get(key, k -> load(loggedIn, patient, userRole, userName, program, mayReadEmail));
+                String.valueOf(userRole), String.valueOf(userName), String.valueOf(program), String.valueOf(mayReadEmail),
+                String.valueOf(formatted));
+        List<Searchable> notes = charts.get(key,
+                k -> load(loggedIn, patient, userRole, userName, program, mayReadEmail, formatted));
 
         List<String> words = words(query);
         List<Searchable> matches = new ArrayList<>();
@@ -187,7 +213,7 @@ public class ChartSpaceNoteSearchLoader {
     }
 
     private List<Searchable> load(LoggedInInfo loggedIn, int patient, String userRole, String userName,
-                                  String program, boolean mayReadEmail) {
+                                  String program, boolean mayReadEmail, boolean formatted) {
         NoteSelectionCriteria criteria = new NoteSelectionCriteria();
         criteria.setDemographicId(patient);
         criteria.setUserRole(userRole);
@@ -202,8 +228,11 @@ public class ChartSpaceNoteSearchLoader {
             if (note == null || note.isLocked() || (note.isEmailNote() && !mayReadEmail)) {
                 continue;
             }
-            // Shown without its formatting marks (NoteMarkdown): the snippet is plain text.
-            String text = NoteMarkdown.toPlainText(note.getNote());
+            // A formatted note's snippet is its text without the marks (NoteMarkdown), as the chart
+            // shows it; any other note's is its text as stored.
+            String text = formatted && note.isTypedEncounterNote()
+                    ? NoteMarkdown.toPlainText(note.getNote())
+                    : Objects.toString(note.getNote(), "");
             String provider = note.getProviderName() == null ? "" : note.getProviderName();
             StringBuilder all = new StringBuilder(text).append('\n').append(provider);
             if (note.getEditorNames() != null) {
@@ -241,11 +270,10 @@ public class ChartSpaceNoteSearchLoader {
     /** Plain text around the first word found, with an ellipsis where the note goes on. */
     static String snippet(String text, List<String> words) {
         String flat = text.replaceAll("\\s+", " ").strip();
-        String lower = flat.toLowerCase(Locale.ROOT);
         int at = -1;
         int length = 0;
         for (String word : words) {
-            int found = lower.indexOf(word);
+            int found = indexIgnoringCase(flat, word);
             if (found >= 0 && (at < 0 || found < at)) {
                 at = found;
                 length = word.length();
@@ -257,5 +285,19 @@ public class ChartSpaceNoteSearchLoader {
         int from = Math.max(0, at - BEFORE);
         int to = Math.min(flat.length(), at + length + AFTER);
         return (from > 0 ? "…" : "") + flat.substring(from, to) + (to < flat.length() ? "…" : "");
+    }
+
+    /**
+     * Where {@code word} first occurs in {@code text}, ignoring case one character at a time. The
+     * index is into {@code text} itself: lower-casing the whole text first can change its length
+     * ("İ" becomes two characters), which would move the snippet off the match.
+     */
+    static int indexIgnoringCase(String text, String word) {
+        for (int i = 0, last = text.length() - word.length(); i <= last; i++) {
+            if (text.regionMatches(true, i, word, 0, word.length())) {
+                return i;
+            }
+        }
+        return -1;
     }
 }

@@ -349,7 +349,7 @@ class ChartSpaceLayoutValidatorUnitTest {
 
         @Test
         @DisplayName("should keep known items once, a spacer once per row, and at most three rows")
-        void shouldCleanHeaderRows() {
+        void shouldCleanHeaderRows_forDuplicatesAndExtraRows() {
             ChartSpaceLayout layout = parse("{\"version\":2,\"header\":[[\"name\",\"bogus\",\"name\",\"spacer\",\"spacer\","
                     + "\"search\",7],[\"spacer\"],[\"hin\",\"editLayout\",\"dob\",\"spacer\"],[\"city\"],[\"email\"]]}");
 

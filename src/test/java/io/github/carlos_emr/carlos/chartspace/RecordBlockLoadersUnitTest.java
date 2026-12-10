@@ -133,7 +133,7 @@ class RecordBlockLoadersUnitTest {
     class Messenger {
 
         @Test
-        @DisplayName("should list linked messages newest first, each opening the message")
+        @DisplayName("should list linked messages newest first, each opening the message for this chart's patient")
         void shouldListMessages_newestFirst() {
             MessagingManager messaging = mock(MessagingManager.class);
             when(security.hasPrivilege(info, "_msg", "r", null)).thenReturn(true);
@@ -143,7 +143,9 @@ class RecordBlockLoadersUnitTest {
             RowBlockDto dto = new MessengerBlockLoader(security, messaging).load(info, 2);
 
             assertThat(titles(dto)).containsExactly("Newer", "Older");
-            assertThat(dto.items().get(0).path()).isEqualTo("/messenger/ViewMessage?from=encounter&boxType=0&messageID=2");
+            // The chart's patient goes with it, as the legacy box sends it (#6934).
+            assertThat(dto.items().get(0).path())
+                    .isEqualTo("/messenger/ViewMessage?from=encounter&boxType=0&messageID=2&demographic_no=2");
             assertThat(dto.items().get(0).date()).matches("\\d{4}-\\d{2}-\\d{2}");
         }
 
@@ -335,6 +337,33 @@ class RecordBlockLoadersUnitTest {
             assertThat(dto.items().get(0).flags()).containsExactly(RowFlag.UNREAD);
             assertThat(dto.items().get(1).flags()).isEmpty();
             assertThat(dto.items().get(0).path()).isEqualTo("/hospitalReportManager/Display?id=9&segmentID=9&demographicNo=2");
+        }
+
+        @Test
+        @DisplayName("should send a report's earlier versions with it, as the legacy box does, and nothing malformed")
+        void shouldSendEarlierVersions_withTheReport() {
+            when(security.hasPrivilege(info, "_hrm", "r", null)).thenReturn(true);
+            Map<String, Object> revised = report("9", "Revised report", "2025-02-01");
+            revised.put("duplicateLabIds", "4,7");
+            Map<String, Object> malformed = report("8", "Odd report", "2024-02-01");
+            malformed.put("duplicateLabIds", "4,&x=1");
+            HrmBlockLoader loader = new HrmBlockLoader(security, new HrmBlockLoader.HrmReads() {
+                @Override
+                public List<? extends Map<String, ?>> reports(LoggedInInfo who, String patient) {
+                    return List.of(revised, malformed);
+                }
+
+                @Override
+                public java.util.Set<String> readReports(String providerNo, java.util.Collection<String> reportIds) {
+                    return java.util.Set.of();
+                }
+            });
+
+            RowBlockDto dto = loader.load(info, 2);
+
+            assertThat(dto.items()).extracting(RowBlockDto.Row::path).containsExactly(
+                    "/hospitalReportManager/Display?id=9&segmentID=9&demographicNo=2&duplicateLabIds=4,7",
+                    "/hospitalReportManager/Display?id=8&segmentID=8&demographicNo=2");
         }
 
         @Test

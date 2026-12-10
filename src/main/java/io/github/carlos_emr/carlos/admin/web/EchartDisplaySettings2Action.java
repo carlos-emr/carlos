@@ -125,14 +125,17 @@ public class EchartDisplaySettings2Action extends ActionSupport {
         String selectedLayout = clinicDefault.chosen() ? clinicDefault.preset().id() : "";
         if (saveRequested) {
             displayOcean = "true".equals(request.getParameter(key.name()));
-            Optional<ChartSpacePreset> layout = ChartSpacePreset.fromId(request.getParameter(LAYOUT_FIELD));
-            if (layout.isEmpty()) {
+            String submittedLayout = request.getParameter(LAYOUT_FIELD);
+            Optional<ChartSpacePreset> layout = ChartSpacePreset.fromId(submittedLayout);
+            if (submittedLayout != null && layout.isEmpty()) {
                 // Nothing is written, and the submitted value is not echoed back.
                 layoutInvalid = true;
             } else {
-                persister.save(displayOcean, layout.get(), loggedInInfo.getLoggedInProviderNo());
+                // A form rendered before the layout choice existed (a tab left open across an
+                // upgrade) sends no layout field: its save keeps the clinic's choice as it is.
+                persister.save(displayOcean, layout.orElse(null), loggedInInfo.getLoggedInProviderNo());
                 saved = true;
-                selectedLayout = layout.get().id();
+                selectedLayout = layout.map(ChartSpacePreset::id).orElse(selectedLayout);
             }
         } else {
             var preference = systemPreferencesDao.findPreferenceByName(key);

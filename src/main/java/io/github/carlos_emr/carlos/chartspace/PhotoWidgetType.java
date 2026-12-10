@@ -111,6 +111,12 @@ public class PhotoWidgetType implements ChartSpaceWidgetType {
      * date the document's date, and its path the document display that draws the image. No row when
      * the widget has filed none.
      */
+    /** The patient's records it shows are the Documents box's: that box's legacy gate applies too. */
+    @Override
+    public Optional<String> recordBlockId() {
+        return Optional.of(DocumentBlockLoader.BLOCK_ID);
+    }
+
     @Override
     public RowBlockDto load(ChartSpaceBlockContext context, Map<String, Object> settings) {
         LoggedInInfo info = context.loggedInInfo();

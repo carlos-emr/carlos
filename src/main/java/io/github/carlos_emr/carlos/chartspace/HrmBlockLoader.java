@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayHRM2Action;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -101,8 +102,11 @@ public class HrmBlockLoader implements ChartSpaceBlockLoader {
             Object stored = report.get("report_date");
             String date = stored != null && DAY.matcher(String.valueOf(stored)).matches() ? String.valueOf(stored).substring(0, 10) : "";
             List<RowFlag> flags = read.contains(id) ? List.of() : List.of(RowFlag.UNREAD);
+            // The report's earlier versions go with it, as the legacy box sends them, so the report
+            // page can show and compare them.
             rows.add(new RowBlockDto.Row(name, "", date, name, "/hospitalReportManager/Display?id=" + id + "&segmentID=" + id
-                    + "&demographicNo=" + demographicNo, flags));
+                    + "&demographicNo=" + demographicNo
+                    + EctDisplayHRM2Action.earlierVersionsParameter(report.get("duplicateLabIds")), flags));
         }
         // Newest report first, undated first (the legacy box's order).
         rows.sort(Comparator.comparing((RowBlockDto.Row row) -> row.date().isEmpty() ? null : row.date(),

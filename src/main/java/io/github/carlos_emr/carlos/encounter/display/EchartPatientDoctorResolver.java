@@ -96,7 +96,7 @@ public class EchartPatientDoctorResolver {
         if (!fromContacts.isEmpty()) {
             return fromContacts;
         }
-        return StringUtils.trimToEmpty(SxmlMisc.getXmlContent(demographic.getFamilyDoctor(), "family_doc"));
+        return masterRecordName(demographic, "family_doc");
     }
 
     /**
@@ -108,11 +108,21 @@ public class EchartPatientDoctorResolver {
         if (demographic == null) {
             return "";
         }
-        String fromMasterRecord = StringUtils.trimToEmpty(SxmlMisc.getXmlContent(demographic.getFamilyDoctor(), "rd"));
+        String fromMasterRecord = masterRecordName(demographic, "rd");
         if (!fromMasterRecord.isEmpty()) {
             return fromMasterRecord;
         }
         return contactName(loggedInInfo, demographic, REFERRING_DOCTOR_ROLES);
+    }
+
+    /**
+     * A doctor's name from the master record's {@code family_doctor} XML. The add and update
+     * actions write the request parameter into it as text, so a form that did not send the field
+     * stored the word {@code null}; that is no name, as {@code DemographicEdit2Action} reads it.
+     */
+    private static String masterRecordName(Demographic demographic, String element) {
+        String name = StringUtils.trimToEmpty(SxmlMisc.getXmlContent(demographic.getFamilyDoctor(), element));
+        return "null".equals(name) ? "" : name;
     }
 
     private String contactName(LoggedInInfo loggedInInfo, Demographic demographic, Set<String> roles) {

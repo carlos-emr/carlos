@@ -550,6 +550,41 @@ test('a legacy popup opened from ChartSpace reloads a box through opener.reloadN
   assert.equal(shell.calls(), 2);
 });
 
+test('a box whose row link opened a new window reloads once when the chart has the focus again', async () => {
+  const win = refreshWindow();
+  const listeners = {};
+  win.props.addEventListener = (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); };
+  const answers = [];
+  let calls = 0;
+  const shell = await startShell(null, {
+    load() {
+      calls++;
+      return calls === 1 ? Promise.resolve(OK_JSON) : new Promise((resolve) => answers.push(resolve));
+    },
+    render(body) {
+      make(body.ownerDocument, body, 'a', { id: 'cs-test-row-link', target: '_blank' });
+    }
+  }, undefined, win.props);
+  const focus = () => (listeners.focus || []).forEach((fn) => fn({ type: 'focus' }));
+  const link = shell.$('cs-test-row-link');
+  assert.ok(link, 'the block drew its row link');
+  focus();
+  win.flush();
+  await settleAll();
+  assert.equal(calls, 1, 'focus alone reloads nothing');
+  shell.doc.dispatch('click', { target: link });
+  shell.doc.dispatch('click', { target: link });
+  shell.doc.dispatch('click', { target: shell.card });
+  focus();
+  win.flush();
+  await settleAll();
+  assert.equal(calls, 2, 'the box reloads once for both clicks');
+  focus();
+  win.flush();
+  await settleAll();
+  assert.equal(calls, 2, 'a later focus with no link followed reloads nothing');
+});
+
 test('a More boxes chip is draggable only while the layout editor is on', async () => {
   const layout = { version: 2, right: ['allergies'], boxes: { allergies: { mode: 'tuck' } } };
   const editing = await startShell(OK_JSON, undefined, { layout, canEdit: true }, undefined,

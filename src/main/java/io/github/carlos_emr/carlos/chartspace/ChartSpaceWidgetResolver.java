@@ -24,7 +24,9 @@ package io.github.carlos_emr.carlos.chartspace;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Finds a widget of the signed-in provider's layout for the block endpoint (#4349). The widget and
@@ -61,13 +63,35 @@ public class ChartSpaceWidgetResolver {
      * @return the widget of that id in the provider's layout, or empty
      */
     public Optional<Found> find(String providerNo, String widgetId) {
-        if (widgetId == null || !ChartSpaceLayoutValidator.WIDGET_ID.matcher(widgetId).matches()) {
-            return Optional.empty();
-        }
-        ChartSpaceWidget widget = layouts.resolve(providerNo).layout().widgets().get(widgetId);
-        if (widget == null) {
-            return Optional.empty();
-        }
-        return validator.widgetType(widget.type()).map(type -> new Found(widget, type));
+        return finder(providerNo).apply(widgetId);
+    }
+
+    /**
+     * Looks up several widgets of one provider's layout, as a batch block request does: the layout
+     * is resolved, and so validated with its lookups, at most once, when the first well-formed id
+     * is asked for, rather than once per widget.
+     *
+     * @param providerNo the signed-in provider
+     * @return a lookup of widget id (as sent; may be {@code null}) to the widget, or empty
+     */
+    public Function<String, Optional<Found>> finder(String providerNo) {
+        return new Function<>() {
+            private Map<String, ChartSpaceWidget> held;
+
+            @Override
+            public Optional<Found> apply(String widgetId) {
+                if (widgetId == null || !ChartSpaceLayoutValidator.WIDGET_ID.matcher(widgetId).matches()) {
+                    return Optional.empty();
+                }
+                if (held == null) {
+                    held = layouts.resolve(providerNo).layout().widgets();
+                }
+                ChartSpaceWidget widget = held.get(widgetId);
+                if (widget == null) {
+                    return Optional.empty();
+                }
+                return validator.widgetType(widget.type()).map(type -> new Found(widget, type));
+            }
+        };
     }
 }

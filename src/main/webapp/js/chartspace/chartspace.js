@@ -1456,6 +1456,31 @@
       root.reloadNav = refreshLegacy;
     }
 
+    // A row's link opens its record in a new window (target=_blank, rel=noopener), which has no
+    // opener to tell. The box the link was in reloads when this window has the focus again, so a
+    // change made there shows here without reloading the page. A box is reloaded once however
+    // many of its links were followed.
+    var followedFrom = {};
+    doc.addEventListener('click', function (event) {
+      var link = null;
+      for (var n = event.target; n && n !== doc.body; n = n.parentNode) {
+        if (!link && n.tagName === 'A' && n.getAttribute('target') === '_blank') {
+          link = n;
+        }
+        if (link && n.getAttribute && n.getAttribute('data-block') && own(cards, n.getAttribute('data-block'))) {
+          followedFrom[n.getAttribute('data-block')] = true;
+          return;
+        }
+      }
+    }, true);
+    if (typeof root.addEventListener === 'function') {
+      root.addEventListener('focus', function () {
+        var followed = Object.keys(followedFrom);
+        followedFrom = {};
+        followed.forEach(refresh);
+      });
+    }
+
     var patient = String(options.demographicNo || '');
     if (patient) {
       listen(CHART_CHANNEL + patient, function (data) {

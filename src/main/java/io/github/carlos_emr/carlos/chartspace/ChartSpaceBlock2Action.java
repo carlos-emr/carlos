@@ -38,6 +38,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Read-only JSON endpoint shared by every ChartSpace block
@@ -74,6 +75,8 @@ public class ChartSpaceBlock2Action extends ActionSupport {
     private final transient ChartSpaceBlockResolver blocks;
     private final transient ChartSpaceWidgetResolver widgets;
     private final transient ChartSpaceRoleChecks roles;
+    // The provider's layout widgets, resolved once for this request (the action is prototype-scoped).
+    private transient Function<String, Optional<ChartSpaceWidgetResolver.Found>> widgetFinder;
 
     public ChartSpaceBlock2Action() {
         this(SpringUtils.getBean(ChartSpaceRequestValidator.class),
@@ -160,11 +163,21 @@ public class ChartSpaceBlock2Action extends ActionSupport {
                                                String id) {
         Optional<ChartSpaceBlockLoader> loader = blocks.find(id);
         if (loader.isEmpty()) {
-            // A widget of the provider's own layout (w1, w2...): its settings come from that layout.
-            Optional<ChartSpaceWidgetResolver.Found> widget = widgets.find(
-                    validated.loggedInInfo().getLoggedInProviderNo(), id);
+            // A widget of the provider's own layout (w1, w2...): its settings come from that layout,
+            // resolved once however many widgets the request asks for.
+            if (widgetFinder == null) {
+                widgetFinder = widgets.finder(validated.loggedInInfo().getLoggedInProviderNo());
+            }
+            Optional<ChartSpaceWidgetResolver.Found> widget = widgetFinder.apply(id);
             if (widget.isEmpty()) {
                 return Optional.empty();
+            }
+            // The legacy gate of the box whose records the widget shows: a role denied that box
+            // reads nothing through a widget either.
+            Optional<String> widgetGate = widget.get().type().recordBlockId().flatMap(LegacyNavbarCommands::gateObject);
+            if (widgetGate.isPresent() && !roles.canReadNavbarModule(validated.loggedInInfo(), widgetGate.get(),
+                    validated.demographicNo())) {
+                return Optional.of(new RowBlockDto(BlockStatus.NO_ACCESS, List.of()));
             }
             String program = widget.get().type().needsProgram()
                     ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;

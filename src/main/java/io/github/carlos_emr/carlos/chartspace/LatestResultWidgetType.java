@@ -81,6 +81,12 @@ public class LatestResultWidgetType implements ChartSpaceWidgetType {
         return measurements.typeName(code).orElse(code);
     }
 
+    /** The patient's records it shows are the Measurements box's: that box's legacy gate applies too. */
+    @Override
+    public Optional<String> recordBlockId() {
+        return Optional.of(MeasurementBlockLoader.BLOCK_ID);
+    }
+
     @Override
     public RowBlockDto load(ChartSpaceBlockContext context, Map<String, Object> settings) {
         int patient = context.demographicNo();

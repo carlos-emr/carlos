@@ -291,6 +291,39 @@ class ChartSpaceWidgetTypesUnitTest {
         }
 
         @Test
+        @DisplayName("should resolve the layout once for every widget a finder looks up, and not for a malformed id")
+        void shouldResolveLayoutOnce_forEveryWidgetOfAFinder() {
+            ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
+            ChartSpaceWidget ecg = new ChartSpaceWidget(LatestResultWidgetType.TYPE_ID, "ECG", Map.of("mtype", "ECG"));
+            ChartSpaceLayout layout = new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, "familyPractice", List.of(),
+                    List.of(), List.of("w1"), Map.of(), Map.of("w1", ecg));
+            when(layouts.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(layout,
+                    ChartSpaceLayoutService.Source.PROVIDER, true));
+            LatestResultWidgetType type = new LatestResultWidgetType(security, measurements);
+            var finder = new ChartSpaceWidgetResolver(layouts,
+                    new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), List.of(type))).finder("999998");
+
+            assertThat(finder.apply("labs")).isEmpty();
+            org.mockito.Mockito.verifyNoInteractions(layouts);
+            assertThat(finder.apply("w1")).isPresent();
+            assertThat(finder.apply("w2")).isEmpty();
+            assertThat(finder.apply("w1")).isPresent();
+            org.mockito.Mockito.verify(layouts, org.mockito.Mockito.times(1)).resolve("999998");
+        }
+
+        @Test
+        @DisplayName("should name the box whose records each widget shows, so that box's legacy gate applies")
+        void shouldNameRecordBox_forEachWidgetType() {
+            assertThat(new LatestResultWidgetType(security, measurements).recordBlockId())
+                    .contains(MeasurementBlockLoader.BLOCK_ID);
+            assertThat(new FindingsWidgetType(security, measurements).recordBlockId())
+                    .contains(MeasurementBlockLoader.BLOCK_ID);
+            assertThat(LegacyNavbarCommands.gateObject(MeasurementBlockLoader.BLOCK_ID)).contains("_measurements");
+            assertThat(LegacyNavbarCommands.gateObject(EFormBlockLoader.BLOCK_ID)).contains("_eforms");
+            assertThat(LegacyNavbarCommands.gateObject(DocumentBlockLoader.BLOCK_ID)).contains("_docs");
+        }
+
+        @Test
         @DisplayName("should read back a stored widget through the real types")
         void shouldRoundTrip_forStoredWidget() {
             ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),

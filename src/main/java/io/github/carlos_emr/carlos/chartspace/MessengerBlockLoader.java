@@ -72,8 +72,12 @@ public class MessengerBlockLoader implements ChartSpaceBlockLoader {
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (MessageTbl message : messages) {
             String subject = message.getSubject() == null ? "" : message.getSubject();
+            // The chart's patient goes with the message, as the legacy box sends it: a provider who is
+            // neither sender nor recipient may read a message linked to a chart they can open, and
+            // ViewMessage checks that link against the patient named here (#6934).
             String path = message.getId() == null ? ""
-                    : "/messenger/ViewMessage?from=encounter&boxType=0&messageID=" + message.getId();
+                    : "/messenger/ViewMessage?from=encounter&boxType=0&messageID=" + message.getId()
+                    + "&demographic_no=" + demographicNo;
             rows.add(new RowBlockDto.Row(subject, "", RowBlockDto.isoDay(message.getDate()), subject, path, List.of()));
         }
         return RowBlockDto.of(rows);

@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
+import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -95,6 +96,14 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
         return BLOCK_ID;
     }
 
+    /** Joins the rows of a retired prevention code to those of the code that replaced it. */
+    static Map<String, List<Map<String, Object>>> byCurrentCode(Map<String, List<Map<String, Object>>> byStoredType) {
+        Map<String, List<Map<String, Object>>> byCurrent = new java.util.HashMap<>();
+        byStoredType.forEach((type, rows) ->
+                byCurrent.computeIfAbsent(PreventionTypeAliases.current(type), key -> new ArrayList<>()).addAll(rows));
+        return byCurrent;
+    }
+
     @Override
     public PreventionBlockDto load(LoggedInInfo info, int demographicNo) {
         if (!securityInfoManager.hasPrivilege(info, "_prevention", "r", String.valueOf(demographicNo))) {
@@ -109,7 +118,9 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
             Demographic patient = reads.patient(info, demographicNo);
             // The patient's records of every type in one read, not one read per configured type
             // (about 77): each of those looked the patient up again and ran its own query.
-            Map<String, List<Map<String, Object>>> recordsByType = reads.recordsByType(info, demographicNo);
+            // Keyed by each type's current code, so a type also lists the rows stored under the codes
+            // it retired, as the legacy box's per-type read does (PreventionTypeAliases, #6987).
+            Map<String, List<Map<String, Object>>> recordsByType = byCurrentCode(reads.recordsByType(info, demographicNo));
             // The clinic's hidden prevention types, read once, not once per type.
             java.util.function.Predicate<String> hidden = reads.hiddenTypes();
 
@@ -117,7 +128,7 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
             List<Dated> others = new ArrayList<>();
             for (Map<String, String> configured : reads.configuredPreventions()) {
                 String name = configured.get("name");
-                List<Map<String, Object>> records = recordsByType.getOrDefault(name, List.of());
+                List<Map<String, Object>> records = recordsByType.getOrDefault(PreventionTypeAliases.current(name), List.of());
                 if (!reads.applies(configured, patient, records.size(), hidden)) {
                     continue;
                 }

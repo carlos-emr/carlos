@@ -112,7 +112,7 @@ class DocumentBlockLoaderUnitTest {
 
     @Test
     @DisplayName("should carry the urgent and abnormal flags")
-    void shouldCarryUrgentAndAbnormalFlags() {
+    void shouldCarryFlags_forUrgentAndAbnormalDocuments() {
         EDoc abnormal = document("10", "FAKE abnormal", "lab", "2025-01-01", "application/pdf");
         abnormal.setAbnormal("true");
         stored.add(abnormal);
@@ -126,7 +126,7 @@ class DocumentBlockLoaderUnitTest {
 
     @Test
     @DisplayName("should open a PDF in the PDF viewer and anything else in the document display, ids encoded")
-    void shouldBuildLegacyViewerPaths() {
+    void shouldBuildLegacyViewerPaths_byContentType() {
         assertThat(DocumentBlockLoader.viewerPath(document("10", "d", "", "", "application/pdf"), "999998"))
                 .isEqualTo("/documentManager/ViewShowDocument?inWindow=true&segmentID=10");
         assertThat(DocumentBlockLoader.viewerPath(document("1&x=2", "d", "", "", "text/html"), "999998"))

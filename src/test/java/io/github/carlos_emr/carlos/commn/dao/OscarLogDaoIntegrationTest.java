@@ -353,7 +353,7 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
         @Test
         @Tag("query")
         @DisplayName("should answer nothing for no ids, and cover a list longer than one query's batch")
-        void shouldHandleEmptyAndLongLists() throws Exception {
+        void shouldAnswerEveryId_forEmptyAndLongLists() throws Exception {
             assertThat(dao.findReadContentIds("100", "lab", java.util.List.of())).isEmpty();
             assertThat(dao.findReadContentIds("100", "lab", null)).isEmpty();
             createOscarLog(null, "100", "read", "lab", "1203");

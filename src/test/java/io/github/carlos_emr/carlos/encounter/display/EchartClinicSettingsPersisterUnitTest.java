@@ -24,6 +24,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -82,7 +83,7 @@ class EchartClinicSettingsPersisterUnitTest {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"familyPractice", "unknown"})
-    @DisplayName("should remove the clinic's customised layout when a different default layout is chosen")
+    @DisplayName("should remove the clinic's customised layout when a layout other than the one in effect is chosen")
     void shouldRemoveCustomisedLayout_whenChoiceChanges(String previous) {
         clinicHad(previous);
 
@@ -92,11 +93,34 @@ class EchartClinicSettingsPersisterUnitTest {
     }
 
     @Test
+    @DisplayName("should save only the Ocean switch when no layout is given")
+    void shouldSaveOnlyOcean_whenNoLayoutGiven() {
+        persister.save(true, null, "999998");
+
+        verify(ocean).saveDisplayPreference(true, "999998");
+        verifyNoInteractions(preferences, storedLayouts);
+    }
+
+    @Test
     @DisplayName("should keep the clinic's customised layout when the page is saved with the same choice")
     void shouldKeepCustomisedLayout_whenChoiceUnchanged() {
         clinicHad("eyeCare");
 
         persister.save(true, ChartSpacePreset.EYE_CARE, "999998");
+
+        verify(storedLayouts, never()).deleteClinic();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"unknown"})
+    @DisplayName("should keep the customised layout when a clinic that never chose saves the default it already had")
+    void shouldKeepCustomisedLayout_whenUnsetChoiceSavedAsDefault(String previous) {
+        // Family practice is in effect when nothing (or nothing known) is stored: saving the page as
+        // first shown, for example to change only the Ocean switch, changes no layout.
+        clinicHad(previous);
+
+        persister.save(false, ChartSpacePreset.DEFAULT, "999998");
 
         verify(storedLayouts, never()).deleteClinic();
     }

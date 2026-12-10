@@ -259,8 +259,7 @@ class ChartSpaceBlock2ActionUnitTest {
     void shouldServeAWidget_withTheSettingsOfTheProvidersOwnLayout() throws Exception {
         ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
         java.util.Map<String, Object> settings = java.util.Map.of("mtype", "ECG");
-        when(widgets.find("999998", "w3")).thenReturn(java.util.Optional.of(
-                new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "ECG", settings), type)));
+        widgetsOfLayout("w3", new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "ECG", settings), type));
         when(type.load(any(), any())).thenReturn(new RowBlockDto(BlockStatus.OK,
                 List.of(new RowBlockDto.Row("Sinus rhythm", "", "2026-11-14", "", "", List.of()))));
         request.setParameter("demographicNo", "2");
@@ -274,6 +273,52 @@ class ChartSpaceBlock2ActionUnitTest {
         verify(type).load(new ChartSpaceBlockContext(info, 2, null), settings);
         assertThat(JSON.readTree(response.getContentAsString()).get("items").get(0).get("title").asText())
                 .isEqualTo("Sinus rhythm");
+    }
+
+    /** The provider's layout holds {@code found} under {@code id}; any other widget id finds nothing. */
+    private void widgetsOfLayout(String id, ChartSpaceWidgetResolver.Found found) {
+        when(widgets.finder("999998")).thenReturn(requested -> id.equals(requested)
+                ? java.util.Optional.of(found) : java.util.Optional.empty());
+    }
+
+    @Test
+    void shouldAnswerNoAccessWithoutLoading_whenTheRoleIsDeniedTheBoxTheWidgetReadsFrom() throws Exception {
+        // A Latest result widget shows measurements: a role the clinic denied the Measurements box
+        // reads none through the widget either.
+        ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
+        when(type.recordBlockId()).thenReturn(java.util.Optional.of(MeasurementBlockLoader.BLOCK_ID));
+        widgetsOfLayout("w3", new ChartSpaceWidgetResolver.Found(
+                new ChartSpaceWidget("latestResult", "BP", java.util.Map.of("mtype", "BP")), type));
+        when(roles.canReadNavbarModule(info, "_measurements", 2)).thenReturn(false);
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "w3");
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(type, never()).load(any(), any());
+        assertThat(JSON.readTree(response.getContentAsString()).get("status").asText()).isEqualTo("NO_ACCESS");
+    }
+
+    @Test
+    void shouldResolveTheLayoutOnce_forEveryWidgetOfABatch() throws Exception {
+        ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
+        when(type.load(any(), any())).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
+        java.util.Map<String, ChartSpaceWidgetResolver.Found> layout = java.util.Map.of(
+                "w1", new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "A", java.util.Map.of()), type),
+                "w2", new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "B", java.util.Map.of()), type));
+        when(widgets.finder("999998")).thenReturn(id -> java.util.Optional.ofNullable(layout.get(id)));
+        request.setParameter("demographicNo", "2");
+        request.removeParameter("id");
+        request.setParameter("ids", "w1,w2,w9");
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(widgets, org.mockito.Mockito.times(1)).finder("999998");
+        verify(widgets, never()).find(anyString(), anyString());
+        assertThat(JSON.readTree(response.getContentAsString()).get("blocks").fieldNames())
+                .toIterable().containsExactly("w1", "w2");
     }
 
     @Test

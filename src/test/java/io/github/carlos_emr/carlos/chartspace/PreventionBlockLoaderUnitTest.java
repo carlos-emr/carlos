@@ -185,6 +185,24 @@ class PreventionBlockLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should list a type with the rows stored under the code it retired, as the legacy box does")
+    void shouldJoinRetiredCodeRows_toTheirCurrentType() {
+        // Flu is the retired code of Inf (#6987): a clinic configured either way sees both rows.
+        reads.configure("Inf", "HPV");
+        reads.records.put("Inf", List.of(record("1", 2024, 10, 1)));
+        reads.records.put("Flu", List.of(record("2", 2025, 10, 21)));
+        reads.records.put("HPV Vaccine", List.of(record("3", 2020, 1, 1)));
+
+        PreventionBlockDto dto = loader.load(info, 2);
+
+        assertThat(dto.items()).extracting(PreventionBlockDto.Item::name, PreventionBlockDto.Item::date)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("Inf", "2025-10-21"),
+                        org.assertj.core.groups.Tuple.tuple("HPV", "2020-01-01"));
+        assertThat(PreventionBlockLoader.byCurrentCode(reads.records).get("Inf")).hasSize(2);
+    }
+
+    @Test
     @DisplayName("should answer EMPTY when no configured prevention applies to the patient")
     void shouldReturnEmpty_whenNothingApplies() {
         reads.configure("Flu", "HPV");

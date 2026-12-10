@@ -99,6 +99,12 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
         return "Links";
     }
 
+    /** The patient's records it shows are the eForms box's: that box's legacy gate applies too. */
+    @Override
+    public Optional<String> recordBlockId() {
+        return Optional.of(EFormBlockLoader.BLOCK_ID);
+    }
+
     @Override
     public RowBlockDto load(ChartSpaceBlockContext context, Map<String, Object> settings) {
         int patient = context.demographicNo();

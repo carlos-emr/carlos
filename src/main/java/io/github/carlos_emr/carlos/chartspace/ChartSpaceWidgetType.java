@@ -88,4 +88,15 @@ public interface ChartSpaceWidgetType {
     default boolean needsProgram() {
         return false;
     }
+
+    /**
+     * The block whose records this widget shows. The legacy navbar gate of that block's box
+     * ({@link LegacyNavbarCommands#gateObject}) applies to the widget too, so a role the clinic
+     * denied the Measurements box, say, does not read the same measurements through a widget.
+     *
+     * @return the block id, or empty for a widget that shows no patient records
+     */
+    default Optional<String> recordBlockId() {
+        return Optional.empty();
+    }
 }

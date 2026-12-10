@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -54,6 +55,7 @@ class ChartSpaceNoteSearchLoaderUnitTest {
 
     private NoteService noteService;
     private EmailComposeManager email;
+    private EchartDisplayPreferenceResolver displayPreferences;
     private LoggedInInfo info;
     private ChartSpaceNoteSearchLoader loader;
     private NoteSelectionResult result;
@@ -62,11 +64,12 @@ class ChartSpaceNoteSearchLoaderUnitTest {
     void setUp() {
         noteService = mock(NoteService.class);
         email = mock(EmailComposeManager.class);
+        displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         info = mock(LoggedInInfo.class);
         result = new NoteSelectionResult();
         when(noteService.findNotes(eq(info), any(NoteSelectionCriteria.class))).thenReturn(result);
         when(email.hasEmailPrivilege(info, SecurityInfoManager.READ)).thenReturn(false);
-        loader = new ChartSpaceNoteSearchLoader(noteService, email);
+        loader = new ChartSpaceNoteSearchLoader(noteService, email, displayPreferences);
     }
 
     private static Date day(int year, int month, int date) {
@@ -100,7 +103,7 @@ class ChartSpaceNoteSearchLoaderUnitTest {
 
     @Test
     @DisplayName("should also search the author, editors, encounter type and issues")
-    void shouldSearchAuthorTypeAndIssues() {
+    void shouldMatchNote_byAuthorTypeAndIssues() {
         NoteDisplay note = note(51, "FAKE plain text", day(2025, 2, 2));
         when(note.getEncounterType()).thenReturn("telephone encounter weekdays 8am-6pm");
         when(note.getIssueDescriptions()).thenReturn(new java.util.ArrayList<>(List.of("FAKE Hypertension")));
@@ -246,5 +249,57 @@ class ChartSpaceNoteSearchLoaderUnitTest {
         assertThat(ChartSpaceNoteSearchLoader.snippet("FAKE only text", List.of("doctor")))
                 .as("a match outside the text starts the snippet at the beginning").isEqualTo("FAKE only text");
         assertThat(snippet.length()).isLessThan(text.length());
+    }
+
+    @Test
+    @DisplayName("should keep the snippet on the match when lower-casing the text would change its length")
+    void shouldKeepSnippetOnMatch_whenLowerCaseChangesLength() {
+        // "İ" lower-cases to two characters; an index into the lower-cased text would land early.
+        String text = "İ".repeat(60) + " FAKE chest pain " + "B".repeat(200);
+
+        String snippet = ChartSpaceNoteSearchLoader.snippet(text, List.of("chest"));
+
+        // "chest" is at 66 in the text: the snippet keeps the 50 characters before it.
+        assertThat(snippet).startsWith("…" + "İ".repeat(44) + " FAKE chest pain B");
+        assertThat(ChartSpaceNoteSearchLoader.indexIgnoringCase("FAKE CHEST", "chest")).isEqualTo(5);
+        assertThat(ChartSpaceNoteSearchLoader.indexIgnoringCase("FAKE", "chest")).isEqualTo(-1);
+    }
+
+    @Test
+    @DisplayName("should show a note's text as typed, marks included, when formatting is off for the provider")
+    void shouldKeepMarksInSnippet_whenFormattingOff() {
+        NoteDisplay typed = note(51, "FAKE take 2*5mg*bid for **pain**", day(2025, 2, 1));
+        when(typed.isTypedEncounterNote()).thenReturn(true);
+        result.getNotes().add(typed);
+
+        assertThat(loader.search(info, 2, "doctor", "carlosdoc", null, "pain").hits())
+                .extracting(ChartSpaceNoteSearchLoader.Hit::snippet)
+                .containsExactly("FAKE take 2*5mg*bid for **pain**");
+    }
+
+    @Test
+    @DisplayName("should take the marks out of a typed note only, when formatting is on for the provider")
+    void shouldTakeMarksOutOfTypedNotes_whenFormattingOn() {
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        when(displayPreferences.isNoteFormattingShown("999998")).thenReturn(true);
+        NoteDisplay typed = note(52, "FAKE seen for **pain**", day(2025, 2, 2));
+        when(typed.isTypedEncounterNote()).thenReturn(true);
+        NoteDisplay document = note(53, "FAKE scanned **pain** report", day(2025, 2, 1));
+        when(document.isDocument()).thenReturn(true);
+        result.getNotes().addAll(List.of(typed, document));
+
+        assertThat(loader.search(info, 2, "doctor", "carlosdoc", null, "pain").hits())
+                .extracting(ChartSpaceNoteSearchLoader.Hit::snippet)
+                .containsExactly("FAKE seen for pain", "FAKE scanned **pain** report");
+    }
+
+    @Test
+    @DisplayName("should weigh a chart's kept notes by their characters")
+    void shouldWeighKeptNotes_byCharacters() {
+        var short1 = new ChartSpaceNoteSearchLoader.Searchable("1", null, "", "abc", " abc ");
+        var long1 = new ChartSpaceNoteSearchLoader.Searchable("2", null, "", "x".repeat(1000), " x ");
+
+        assertThat(ChartSpaceNoteSearchLoader.weight(List.of())).isEqualTo(1);
+        assertThat(ChartSpaceNoteSearchLoader.weight(List.of(short1, long1))).isEqualTo(1 + 3 + 5 + 1000 + 3);
     }
 }

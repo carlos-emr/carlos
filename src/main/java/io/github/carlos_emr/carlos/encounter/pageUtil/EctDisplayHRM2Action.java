@@ -143,7 +143,7 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
      * @param earlierVersions the report's {@code duplicateLabIds} entry from HRMUtil
      * @return the URL parameter, or an empty string when there is no well-formed id list
      */
-    static String earlierVersionsParameter(Object earlierVersions) {
+    public static String earlierVersionsParameter(Object earlierVersions) {
         // Possessive quantifiers: a long id list is matched without backtracking.
         if (earlierVersions instanceof String ids && ids.matches("\\d++(?:,\\d++)*+")) {
             return "&duplicateLabIds=" + ids;

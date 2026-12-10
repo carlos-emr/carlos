@@ -103,6 +103,19 @@ class EchartPatientDoctorResolverUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should read a stored literal null as no Referral Doctor and fall back to the contacts")
+        void shouldFallBackToContact_whenReferralDoctorStoredAsNull() {
+            ProfessionalSpecialist specialist = new ProfessionalSpecialist();
+            specialist.setLastName("FAKE-Spec");
+            specialist.setFirstName("FAKE-Sam");
+            when(professionalSpecialistDao.find(Integer.valueOf(7))).thenReturn(specialist);
+            contacts(contact("Referring Doctor", DemographicContact.TYPE_PROFESSIONALSPECIALIST, "7", true));
+
+            assertThat(resolver.referringDoctorName(loggedInInfo, patient("<rdohip>null</rdohip><rd>null</rd>")))
+                    .isEqualTo("FAKE-Spec, FAKE-Sam");
+        }
+
+        @Test
         @DisplayName("should return empty when nothing is recorded")
         void shouldReturnEmpty_whenNothingRecorded() {
             contacts();
@@ -141,7 +154,7 @@ class EchartPatientDoctorResolverUnitTest extends CarlosUnitTestBase {
 
         @Test
         @DisplayName("should skip personal contacts, other roles, and contacts whose row is gone")
-        void shouldSkipPersonalOtherRoleAndMissingContacts() {
+        void shouldSkipContact_whenPersonalOtherRoleOrMissing() {
             DemographicContact personal = contact("Family Doctor", DemographicContact.TYPE_CONTACT, "9", true);
             personal.setCategory(DemographicContact.CATEGORY_PERSONAL);
             Contact named = new Contact();
@@ -180,6 +193,15 @@ class EchartPatientDoctorResolverUnitTest extends CarlosUnitTestBase {
             Demographic demographic = patient("<rdohip></rdohip><rd></rd><family_doc>FAKE-Legacy, FAKE-Lee</family_doc>");
 
             assertThat(resolver.familyDoctorName(loggedInInfo, demographic)).isEqualTo("FAKE-Legacy, FAKE-Lee");
+        }
+
+        @Test
+        @DisplayName("should read a stored literal null in the family_doc element as no family doctor")
+        void shouldReturnEmpty_whenFamilyDocStoredAsNull() {
+            contacts();
+
+            assertThat(resolver.familyDoctorName(loggedInInfo, patient("<rd>null</rd><family_doc>null</family_doc>")))
+                    .isEmpty();
         }
     }
 

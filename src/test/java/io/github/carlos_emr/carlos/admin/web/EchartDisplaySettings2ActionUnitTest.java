@@ -154,6 +154,28 @@ class EchartDisplaySettings2ActionUnitTest {
     }
 
     @Test
+    void shouldSaveOceanAndKeepTheLayout_whenTheFormPredatesTheLayoutChoice() {
+        // A tab left open across the upgrade: no layout field, so the clinic's choice stays as it is.
+        request.setMethod("POST");
+        request.setParameter("dboperation", "Save");
+        request.setParameter("echart_show_ocean", "true");
+        request.setParameter("calculatorSwitches", "shown");
+        request.setParameter("calculator", "SIMPLE");
+        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("1001");
+        when(layouts.clinicDefault()).thenReturn(
+                new ChartSpaceLayoutService.ClinicDefault(ChartSpacePreset.EYE_CARE, true, false));
+
+        assertThat(new EchartDisplaySettings2Action().execute()).isEqualTo("success");
+
+        verify(persister).save(true, null, "1001");
+        verify(preferences).upsertPreferences(any());
+        assertThat(request.getAttribute("saved")).isEqualTo(true);
+        assertThat(request.getAttribute("csLayoutInvalid")).isEqualTo(false);
+        assertThat(request.getAttribute("csDefaultLayout")).isEqualTo(ChartSpacePreset.EYE_CARE.id());
+    }
+
+    @Test
     void shouldShowTheClinicDefault_andFlagAnUnrecognizedStoredOne() {
         when(security.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
         when(layouts.clinicDefault()).thenReturn(

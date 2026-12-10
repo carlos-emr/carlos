@@ -112,7 +112,7 @@ class ChartSpaceHeaderViewModelAssemblerUnitTest {
 
     @Test
     @DisplayName("should leave out a detail the record does not have, and the age without a year of birth")
-    void shouldLeaveOutMissingDetails() {
+    void shouldLeaveOutDetail_whenRecordLacksIt() {
         patient.setYearOfBirth(null);
 
         Map<String, ChartSpaceHeaderViewModelAssembler.Value> values = assembler.assemble("999998", patient,
