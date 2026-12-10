@@ -217,6 +217,26 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAnswer409WithTheStaleRefusal_whenTheSameFormIsPostedTwice() {
+        // A second click of Save posts the same rendering again; the service finds the bill
+        // changed by the first save (#7154 A18).
+        mockRequest.setParameter("xml_billing_no", "42");
+        mockRequest.setParameter("correctionVersion", "0".repeat(64));
+        when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenReturn("submitClose")
+                .thenThrow(new BillingCorrectionRefusedException(Reason.STALE, null));
+
+        assertThat(newAction().execute()).isEqualTo("submitClose");
+        String second = newAction().execute();
+
+        assertThat(second).isEqualTo("correctionRefused");
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(mockRequest.getAttribute("correctionRefusalKey"))
+                .isEqualTo("billing.billingCorrection.refused.stale");
+        assertThat(mockRequest.getAttribute("correctionRefusalArgument")).isNull();
+    }
+
+    @Test
     void shouldLeaveOtherValidationFailuresToTheGlobalMapping_whenTheServiceRejectsTheCorrection() {
         mockRequest.setParameter("xml_billing_no", "42");
         when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))

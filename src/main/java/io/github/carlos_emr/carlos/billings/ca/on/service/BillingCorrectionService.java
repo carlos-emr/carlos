@@ -234,7 +234,9 @@ public class BillingCorrectionService {
      *       rolls back any dirty-flushed mutations the method made before
      *       the throw, leaving the persistent state untouched. Returning a
      *       failure string would commit those partial mutations.</li>
-     *   <li>throws {@link BillingCorrectionRefusedException} (rolled back the same way) when a
+     *   <li>throws {@link BillingCorrectionRefusedException} (rolled back the same way) when the
+     *       posted {@code correctionVersion} is not the bill's current
+     *       {@link BillingOnCorrectionVersion} (the bill changed after the page was rendered), when a
      *       settle finds the payments already above the corrected total, or when a line's amount
      *       is not a number or is left blank for a code with no current fee in the schedule; the
      *       action shows it on {@code billingCorrectionRefused.jsp}.</li>
@@ -268,6 +270,17 @@ public class BillingCorrectionService {
             throw new BillingValidationException(
                     "Bill change rejected: bill ("
                     + LogSafe.sanitizeForDisplay(rawBillingNo) + ") not found");
+        }
+        // Refuse a form rendered from an older version of the bill before anything reads the rows
+        // or writes (#7154 A18): saving it would overwrite whatever changed the bill since. The
+        // check runs under the row lock taken above, so two saves of one rendering cannot both
+        // pass. A post without a version (a page opened before this check existed) is saved as
+        // before. The digest is derived from billing data and is never logged.
+        String postedVersion = request.getParameter("correctionVersion");
+        if (postedVersion != null && !postedVersion.isBlank()
+                && !postedVersion.equals(BillingOnCorrectionVersion.of(bCh1, billExtDao.getBillTo(bCh1),
+                        billExtDao.getDueDate(bCh1), billExtDao.getUseBillTo(bCh1)))) {
+            throw new BillingCorrectionRefusedException(Reason.STALE, null);
         }
 
         String oldStatus = bCh1.getStatus();

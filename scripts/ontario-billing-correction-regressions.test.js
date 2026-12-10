@@ -78,3 +78,12 @@ test('every rendered fee row is validated', () => {
   elements.billingamount7.value = '12.34';
   assert.equal(context.validateAllItems(), true);
 });
+
+test('the correction form posts the version of the bill it was rendered from', () => {
+  // UpdateBillingOnCorrection2Action refuses the save as stale when the bill changed since (#7154 A18).
+  const start = correction.indexOf('/billing/CA/ON/UpdateBillingONCorrection" method="post">');
+  assert.ok(start >= 0, 'Missing the correction form');
+  const form = correction.slice(start, correction.indexOf('</form>', start));
+  assert.ok(form.includes('<input type="hidden" name="correctionVersion" '
+    + 'value="${carlos:forHtmlAttribute(correctionModel.correctionVersion)}"/>'));
+});

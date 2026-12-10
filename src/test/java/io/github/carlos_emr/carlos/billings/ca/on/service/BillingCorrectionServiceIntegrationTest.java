@@ -1022,6 +1022,135 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(reloaded.getTotal()).isEqualByComparingTo("80.00");
     }
 
+    @Test
+    void shouldRefuseTheCorrection_whenTheBillChangedAfterThePageWasRendered() {
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        String rendered = currentVersion();
+        // Another window saves a comment after this page was opened.
+        BillingONCHeader1 elsewhere = entityManager.find(BillingONCHeader1.class, persistedHeader.getId());
+        elsewhere.setComment("other");
+        entityManager.flush();
+        entityManager.clear();
+        postVersionedCorrection(rendered);
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.STALE));
+
+        assertThat(reloadWithItems().getComment()).isEqualTo("other");
+        Mockito.verify(billRepoDao, Mockito.never()).createBillingONCHeader1Entry(Mockito.any(), Mockito.any());
+        Mockito.verify(billRepoDao, Mockito.never()).createBillingONItemEntry(Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    void shouldRefuseAsStaleNotAsAMismatchedRow_whenAStaleFormsRowsAreAlsoOutOfDate() {
+        BillingONItem line = persistItem("A007A", "1", "30.00", "O");
+        prepareCorrection("HCP");
+        String rendered = currentVersion();
+        // Another window reprices the line, so the posted row matches no stored line either.
+        BillingONItem elsewhere = entityManager.find(BillingONItem.class, line.getId());
+        elsewhere.setFee("35.00");
+        entityManager.flush();
+        entityManager.clear();
+        postVersionedCorrection(rendered);
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.STALE));
+
+        assertThat(itemWithId(reloadWithItems(), line.getId()).getFee()).isEqualTo("35.00");
+        Mockito.verify(billRepoDao, Mockito.never()).createBillingONCHeader1Entry(Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    void shouldSaveTheCorrection_whenTheVersionMatches() {
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        postVersionedCorrection(currentVersion());
+        request.setParameter("comment", "fixed");
+
+        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+
+        assertThat(reloadWithItems().getComment()).isEqualTo("fixed");
+    }
+
+    @Test
+    void shouldSaveTheCorrection_whenNoVersionIsPosted() {
+        // A page opened before the version check existed posts none; it is saved as before.
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        postVersionedCorrection(null);
+        request.setParameter("comment", "fixed");
+
+        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+
+        assertThat(reloadWithItems().getComment()).isEqualTo("fixed");
+    }
+
+    @Test
+    void shouldSaveTheCorrection_whenTheVersionIsBlank() {
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        postVersionedCorrection(" ");
+        request.setParameter("comment", "fixed");
+
+        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+
+        assertThat(reloadWithItems().getComment()).isEqualTo("fixed");
+    }
+
+    @Test
+    void shouldSaveTheCorrection_whenAPaymentWasAddedAfterThePageWasRendered() {
+        // The user records a payment in the Payments window while the page is open: paid, the
+        // payment row and the payment extension rows change, and none of them is a conflict.
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        String rendered = currentVersion();
+        MockHttpServletRequest payment = new MockHttpServletRequest();
+        payment.setPreferredLocales(List.of(Locale.CANADA));
+        payment.setParameter("billing_no", String.valueOf(persistedHeader.getId()));
+        payment.setParameter("amtPaid", "10.00");
+        payment.setParameter("payMethod", String.valueOf(persistedPaymentType.getId()));
+        payment.setParameter("payType", "P");
+        service.addThirdPartyPayment(loggedInInfo, payment);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(currentVersion()).isEqualTo(rendered);
+        postVersionedCorrection(rendered);
+        request.setParameter("comment", "fixed");
+
+        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+
+        BillingONCHeader1 reloaded = reloadWithItems();
+        assertThat(reloaded.getComment()).isEqualTo("fixed");
+        assertThat(reloaded.getPaid()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void shouldRefuseTheSecondPost_whenTheSameCorrectionFormIsPostedTwice() {
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        postVersionedCorrection(currentVersion());
+        request.setParameter("comment", "first");
+        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+        entityManager.flush();
+        entityManager.clear();
+
+        // The second click of Save posts the same rendering again.
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.STALE));
+
+        BillingONCHeader1 reloaded = reloadWithItems();
+        assertThat(reloaded.getComment()).isEqualTo("first");
+        Mockito.verify(billRepoDao, Mockito.times(1)).createBillingONCHeader1Entry(Mockito.any(), Mockito.any());
+        assertThat(reloaded.getBillingItems()).filteredOn(BillingONItem::isActive)
+                .extracting(BillingONItem::getServiceCode, BillingONItem::getFee)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("A007A", "30.00"));
+        assertNoPaymentRowsForHeader();
+    }
+
     /**
      * Posts the one A007A line, rendered as stored (2 units, 100.00), with the given units and
      * amount, diagnostic 250.
@@ -1086,6 +1215,31 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         request.setParameter("servicecode" + index, serviceCode);
         request.setParameter("billingunit" + index, units);
         request.setParameter("billingamount" + index, amount);
+    }
+
+    /**
+     * The version the correction page renders for the stored bill: the bill reloaded with its
+     * items and its three extension rows, as {@code BillingOnCorrectionRenderComposer} reads them.
+     */
+    private String currentVersion() {
+        entityManager.flush();
+        entityManager.clear();
+        BillingONCHeader1 h = bCh1Dao.findWithItems(persistedHeader.getId());
+        return BillingOnCorrectionVersion.of(h, billExtDao.getBillTo(h), billExtDao.getDueDate(h),
+                billExtDao.getUseBillTo(h));
+    }
+
+    /**
+     * Posts the one stored A007A line unchanged (1 unit, 30.00, diagnostic 250) with status O and
+     * the given {@code correctionVersion}; {@code null} posts none.
+     */
+    private void postVersionedCorrection(String version) {
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "30.00");
+        if (version != null) {
+            request.setParameter("correctionVersion", version);
+        }
     }
 
     /** Reloads the bill with its items, deleted ones included. */

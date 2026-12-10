@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnCorrectionVersion;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyRecordService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -175,6 +176,22 @@ public class BillingOnCorrectionRenderComposer {
         }
 
         b.errorReportEntries(loadErrorReportEntries(bCh1));
+        b.correctionVersion(correctionVersion(bCh1));
+    }
+
+    /**
+     * The version of the bill as this page renders it, posted back as {@code correctionVersion}
+     * so the save can refuse the form once the bill has changed (#7154 A18).
+     *
+     * @param bCh1 the bill loaded with its items, or {@code null} when no bill is loaded
+     * @return the {@link BillingOnCorrectionVersion} of the bill, or {@code ""} with no bill
+     */
+    String correctionVersion(BillingONCHeader1 bCh1) {
+        if (bCh1 == null) {
+            return "";
+        }
+        return BillingOnCorrectionVersion.of(bCh1, bExtDao.getBillTo(bCh1), bExtDao.getDueDate(bCh1),
+                bExtDao.getUseBillTo(bCh1));
     }
 
     private List<BillingOnCorrectionViewModel.ClinicLocationEntry> loadClinicLocations() {

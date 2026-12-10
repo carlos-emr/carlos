@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnCorrectionVersion;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingONEAReportDao;
@@ -32,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.dao.RaDetailDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -136,6 +138,8 @@ class BillingOnCorrectionRenderComposerUnitTest {
         verifyNoInteractions(billingONEAReportDao, billingONErrorCodeDao, raDetailDao);
         // Clinic-location dropdown is loaded regardless of bill state.
         verify(clinicLocationDao).findByClinicNo(1);
+        // No bill → no version to post back (#7154 A18).
+        assertThat(vm.getCorrectionVersion()).isEmpty();
     }
 
     @Test
@@ -180,6 +184,44 @@ class BillingOnCorrectionRenderComposerUnitTest {
                 .containsExactly("30.00", "60.00");
         assertThat(rows).extracting(BillingOnCorrectionViewModel.BillItemEntry::status)
                 .containsExactly("checked", "");
+    }
+
+    @Test
+    void shouldComputeTheCorrectionVersion_fromTheBillAndItsExtensions() {
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        ReflectionTestUtils.setField(bill, "id", 42);
+        bill.addBillingItem(item(7, "A007A", "1", "30.00", "O"));
+        BillingONExt billTo = new BillingONExt();
+        billTo.setValue("Acme");
+        billTo.setStatus('1');
+        when(bExtDao.getBillTo(bill)).thenReturn(billTo);
+
+        String version = composer.correctionVersion(bill);
+
+        assertThat(version).isEqualTo(BillingOnCorrectionVersion.of(bill, billTo, null, null))
+                .matches("[0-9a-f]{64}");
+        verify(bExtDao).getDueDate(bill);
+        verify(bExtDao).getUseBillTo(bill);
+    }
+
+    @Test
+    void shouldLeaveTheCorrectionVersionEmpty_whenNoBillIsLoaded() {
+        assertThat(composer.correctionVersion(null)).isEmpty();
+        verifyNoInteractions(bExtDao);
+    }
+
+    @Test
+    void shouldRenderTheCorrectionVersion_whenABillIsComposed() {
+        when(clinicLocationDao.findByClinicNo(1)).thenReturn(List.<ClinicLocation>of());
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        ReflectionTestUtils.setField(bill, "id", 42);
+        bill.addBillingItem(item(7, "A007A", "1", "30.00", "O"));
+
+        BillingOnCorrectionViewModel.Builder b = BillingOnCorrectionViewModel.builder();
+        composer.compose(b, request, loggedInInfo, bill, "42", true, "HCP");
+
+        assertThat(b.build().getCorrectionVersion())
+                .isEqualTo(BillingOnCorrectionVersion.of(bill, null, null, null));
     }
 
     private static BillingONItem item(int id, String code, String units, String fee, String status) {

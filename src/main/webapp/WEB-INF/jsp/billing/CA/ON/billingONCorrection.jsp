@@ -401,6 +401,8 @@
              string-switch dispatch on the action class. --%>
         <form action="${pageContext.request.contextPath}/billing/CA/ON/UpdateBillingONCorrection" method="post">
             <input type="hidden" name="xml_billing_no" value="${carlos:forHtmlAttribute(correctionModel.billingNo)}"/>
+            <%-- The bill as rendered: the save refuses this form if the bill changed since (#7154 A18). --%>
+            <input type="hidden" name="correctionVersion" value="${carlos:forHtmlAttribute(correctionModel.correctionVersion)}"/>
             <input type="hidden" name="update_date" value="${carlos:forHtmlAttribute(correctionModel.createTimestamp)}"/>
             <input type="hidden" name="payDate" value=""/>
             <input type="hidden" name="demoNo" value="${carlos:forHtmlAttribute(correctionModel.demoNo)}"/>
