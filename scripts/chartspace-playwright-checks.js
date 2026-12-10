@@ -62,7 +62,10 @@ const WIDTHS = [
   { width: 1460, height: 900 },
   { width: 390, height: 844 },
 ];
-const CARD = '[data-block="allergies"]';
+// The Allergies box itself. The class is needed: a box tucked into "More boxes" also gets a chip
+// in #cs-drawer-chips carrying the same data-block (chartspace.js), and the chip, which comes
+// first in the page and never has a data-state, would otherwise stand in for the box.
+const CARD = '.cs-block[data-block="allergies"]';
 // A request on the shared block endpoint that carries Allergies: alone (id=allergies, a refresh) or
 // in the first load's batch (ids=a,b,c, chartspace-block-fetch.js fetchBlocks). A predicate, as the
 // ids are query values.
