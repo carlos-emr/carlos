@@ -185,3 +185,6 @@ Execution: subagent-driven, chosen by owner 2026-12-10.
 - Task B4: fix round 2/5 (3 addressed, 0 open — run of joiners joins; no completion beside a bracketed digit group; Javadoc narrowed; cases; commits 02a2f82..5be80e2)
 - Task B4: complete (commits 63f7cc7..5be80e2, review clean)
 Task B3b: dispatched (BASE b1a804079, opus implementer)
+Task B3b: implementer agent a5baecc9931d10e33 (BASE for review: b5aaa07dc; b1a804079..b5aaa07dc is docs mirror only)
+Task B3b: DONE_WITH_CONCERNS (201304e5a). Ruling: bracketed two-area-code forms `(250) 778-716-8990`, `(250) 604-555-0123` refuse with noteBesideNumber, not digitCount — spec's message table names only unbracketed shapes, B4's classifier already reads a bracketed group in front as a note (`(+44) 604-555-0123`), and either way the value is refused and never fixed — cost if wrong: one form message for a rare shape, a case-file edit. Concern 2 (fixH grep hits prefixLength etc.) is a false match, no action.
+Task B3b: pushed 201304e5a; reviewer dispatched (sonnet), package review-b5aaa07dc..201304e5a.diff
