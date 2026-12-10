@@ -274,7 +274,9 @@ public class DxresearchReport2Action extends ActionSupport {
         }
         request.setAttribute(LIST_VIEW, rows);
         request.setAttribute("radiovaluestatus", statusValue);
-        request.getSession().removeAttribute(LIST_VIEW);
+        // getSession() never answers null here: only OneIdProtocolBoundaryFilter wraps a request in
+        // SessionCreationForbiddenRequestWrapper, and only for the ONE ID protocol endpoints.
+        request.getSession().removeAttribute(LIST_VIEW); // NOSONAR javabugs:S2259 — session wrapper applies only to ONE ID protocol endpoints
         request.getSession().setAttribute("Counter", rows.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
         request.getSession().setAttribute("radiovaluestatus", statusValue); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal
         if (!rows.isEmpty()) {
