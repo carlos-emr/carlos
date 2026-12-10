@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleAppliedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleSelectedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.service.FeeScheduleImportService;
@@ -36,13 +37,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -196,6 +201,84 @@ class ScheduleOfBenefitsUpdate2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+        verify(mockImportService, never()).applyAll(anyList());
+        verify(mockImportService, never()).applySelected(anyList());
+    }
+
+    @Test
+    void shouldExposeTheTerminationDate_whenAnAppliedChangeEndsACode() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockImportService.applySelected(anyList())).thenReturn(new FeeScheduleApplyResult(
+                List.of(new FeeScheduleAppliedChange("A765A", new BigDecimal("16.55"), "2026-04-01")), List.of()));
+        mockRequest.setParameter("change", "A765A|16.55|20250601|20260400|Desc");
+
+        ScheduleOfBenefitsUpdate2Action action =
+                new ScheduleOfBenefitsUpdate2Action(mockSecurityInfoManager, mockImportService);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> changes = (List<Map<String, Object>>) mockRequest.getAttribute("changes");
+        assertThat(changes).singleElement()
+                .satisfies(change -> assertThat(change).containsEntry("terminationDate", "2026-04-01"));
+    }
+
+    @Test
+    void shouldLeaveTheTerminationDateEmpty_whenAnAppliedChangeIsOpenEnded() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockImportService.applySelected(anyList())).thenReturn(new FeeScheduleApplyResult(
+                List.of(new FeeScheduleAppliedChange("A001A", new BigDecimal("33.70"))), List.of()));
+        mockRequest.setParameter("change", "A001A|33.70|20260428|99999999|Minor assessment");
+
+        ScheduleOfBenefitsUpdate2Action action =
+                new ScheduleOfBenefitsUpdate2Action(mockSecurityInfoManager, mockImportService);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> changes = (List<Map<String, Object>>) mockRequest.getAttribute("changes");
+        assertThat(changes).singleElement().satisfies(change -> {
+            assertThat(change).containsEntry("value", "33.70");
+            assertThat(change).containsEntry("terminationDate", null);
+        });
+        assertThat(mockRequest.getAttribute("invalidChangeRows")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "A765A|16.55|20250601|20261301|Desc",
+            "A765A|16.55|20250601|2026-04-01|Desc",
+            "A765A|16.55|20250601||Desc",
+            "A765A|16.55|2025060x|99999999|Desc"})
+    void shouldRefuseTheApplyVisibly_whenASelectedDateIsNotAnOhipDate(String posted) throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("change", "A001A|33.70|20260428|99999999|Minor assessment", posted);
+
+        ScheduleOfBenefitsUpdate2Action action =
+                new ScheduleOfBenefitsUpdate2Action(mockSecurityInfoManager, mockImportService);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(mockRequest.getAttribute("changes")).isEqualTo(List.of());
+        assertThat(mockRequest.getAttribute("validationErrors"))
+                .isEqualTo(List.of("Invalid selected fee schedule change at row 2"));
+        assertThat(mockRequest.getAttribute("invalidChangeRows")).isEqualTo(List.of(2));
+        verify(mockImportService, never()).applySelected(anyList());
+        verify(mockImportService, never()).applyAll(anyList());
+    }
+
+    @Test
+    void shouldReturn405_whenHead() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        mockRequest.setMethod("HEAD");
+        mockRequest.setParameter("change", "A765A|16.55|20250601|20260400|Desc");
+
+        ScheduleOfBenefitsUpdate2Action action =
+                new ScheduleOfBenefitsUpdate2Action(mockSecurityInfoManager, mockImportService);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockImportService, never()).applyAll(anyList());
         verify(mockImportService, never()).applySelected(anyList());
     }

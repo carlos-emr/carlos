@@ -580,6 +580,18 @@ them when changing the code around them.
   settings forward. Percentage premiums (fee `.00` or blank, and a rate in the
   percentage column, such as E409A and E410A) are never priced from the file,
   which lists them at a $0.01 placeholder (`FeeScheduleImportService.isPercentageCode`).
+- **A fee schedule import keeps one row per code and effective date, and writes
+  terminations** (#7154 D3). A file line is compared with the row already stored
+  for its effective date when there is one (the newest by id if older imports
+  left two), so re-uploading the same file, or a future-dated file, proposes
+  nothing. A same-date fee correction, or a different end date on that row,
+  updates that row in place. A Ministry termination with an unchanged fee (for
+  example A765 ended `20260400`) is listed under "Show new codes", "Show codes
+  with changed fees" and "Force update" alike, and applying it writes the end
+  date onto the stored row instead of adding a row; the result line says
+  "terminates on". A changed fee on a new date still inserts a new row.
+  Selected rows posted back with a date that is not a `yyyyMMdd` date are
+  refused before anything is applied, and the page names each refused row.
 
 ## 6 — Hibernate fetch policy
 

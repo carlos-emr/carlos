@@ -89,6 +89,7 @@ public class ScheduleOfBenefitsUpdate2Action extends ActionSupport {
             if (changes != null) {
                 List<FeeScheduleSelectedChange> selectedChanges = new ArrayList<>();
                 List<String> parseErrors = new ArrayList<>();
+                List<Integer> invalidRows = new ArrayList<>();
                 MiscUtils.getLogger().debug("changes #" + changes.length);
 
                 for (int i = 0; i < changes.length; i++) {
@@ -97,12 +98,17 @@ public class ScheduleOfBenefitsUpdate2Action extends ActionSupport {
                     } catch (IllegalArgumentException e) {
                         String error = "Invalid selected fee schedule change at row " + (i + 1);
                         parseErrors.add(error);
+                        invalidRows.add(i + 1);
                         MiscUtils.getLogger().warn(error, e);
                     }
                 }
                 if (!parseErrors.isEmpty()) {
+                    // Nothing is applied when any selected row cannot be read (malformed price,
+                    // effective date or termination date). The page names each refused row
+                    // from invalidChangeRows, so the refusal is never a blank result.
                     request.setAttribute("changes", List.of());
                     request.setAttribute("validationErrors", parseErrors);
+                    request.setAttribute("invalidChangeRows", invalidRows);
                     return SUCCESS;
                 }
                 FeeScheduleApplyResult result = feeScheduleImportService.applySelected(selectedChanges);

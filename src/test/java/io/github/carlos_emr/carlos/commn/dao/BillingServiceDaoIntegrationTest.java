@@ -734,6 +734,25 @@ public class BillingServiceDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(result).isNotNull();
         }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should find the row with a future effective date, and only that row")
+        void shouldFindTheRow_byServiceCodeAndAFutureDate() throws Exception {
+            // The fee schedule import (#7154 D3) looks a future-dated row up this way, so a
+            // re-uploaded future file updates that row instead of adding a second one.
+            BillingService future = createBillingService("A765A", "20270401");
+            BillingService current = createBillingService("A765A", "20260401");
+            dao.persist(future);
+            dao.persist(current);
+            // BillingServiceDao is a JPA DAO, so its writes are flushed through the EntityManager.
+            entityManager.flush();
+
+            List<BillingService> result =
+                    dao.findByServiceCodeAndDate("A765A", new Date(dfm.parse("20270401").getTime()));
+
+            assertThat(result).extracting(BillingService::getId).containsExactly(future.getId());
+        }
     }
 
     @Nested

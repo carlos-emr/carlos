@@ -21,7 +21,9 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportResult;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleSelectedChange;
@@ -31,6 +33,8 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,14 +45,18 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -259,6 +267,394 @@ class FeeScheduleImportServiceUnitTest {
         assertThat(persisted.getAnaesthesia()).isEqualTo("00");
     }
 
+    // --- #7154 D3: same-date corrections, terminations and future-dated re-uploads ---
+
+    @Test
+    void shouldProposeNoChange_whenTheSameFileIsUploadedAgain() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService stored = row(1, "2026-04-28", "1.01", "9999-12-31");
+        when(billingServiceDao.findMostRecentByServiceCode("A001A")).thenReturn(List.of(stored));
+        when(billingServiceDao.findByServiceCodeAndDate("A001A", BillingDates.serviceDate("2026-04-28")))
+                .thenReturn(List.of(stored));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A001", "20260428", "99999999", "00000010050")),
+                new FeeScheduleImportRequest(true, true, true, null, null));
+
+        assertThat(result.validationErrors()).isEmpty();
+        assertThat(result.changes()).isEmpty();
+    }
+
+    @Test
+    void shouldNotProposeASecondRow_whenAFutureDatedFileIsUploadedAgain() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("A001A"))
+                .thenReturn(List.of(row(1, "2026-04-01", "1.01", null)));
+        when(billingServiceDao.findByServiceCodeAndDate("A001A", BillingDates.serviceDate("2027-04-01")))
+                .thenReturn(List.of(row(2, "2027-04-01", "2.00", null)));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A001", "20270401", "99999999", "00000020000")),
+                new FeeScheduleImportRequest(true, true, false, null, null));
+
+        assertThat(result.validationErrors()).isEmpty();
+        assertThat(result.changes()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveOutAnUnchangedFee_whenShowingOnlyChangedFees() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("A001A"))
+                .thenReturn(List.of(row(1, "2026-04-01", "1.01", null)));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A001", "20260428", "99999999", "00000010050")),
+                new FeeScheduleImportRequest(false, true, false, null, null));
+
+        assertThat(result.changes()).isEmpty();
+    }
+
+    @Test
+    void shouldProposeAForcedRewrite_whenOnlyForceIsChosen() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("A001A"))
+                .thenReturn(List.of(row(1, "2026-04-01", "1.01", null)));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A001", "20260428", "99999999", "00000010050")),
+                new FeeScheduleImportRequest(false, false, true, null, null));
+
+        assertThat(result.changes()).singleElement().satisfies(change -> {
+            assertThat(change.oldPrice()).isEqualByComparingTo("1.01");
+            assertThat(change.newPrice()).isEqualByComparingTo("1.01");
+            assertThat(change.diff()).isEqualByComparingTo("0.00");
+        });
+    }
+
+    static Stream<FeeScheduleImportRequest> everySingleOption() {
+        return Stream.of(
+                new FeeScheduleImportRequest(true, false, false, null, null),
+                new FeeScheduleImportRequest(false, true, false, null, null),
+                new FeeScheduleImportRequest(false, false, true, null, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("everySingleOption")
+    void shouldProposeTermination_whenTheFileEndsACodeWithTheSameEffectiveDate(FeeScheduleImportRequest request) {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService stored = row(1, "2025-06-01", "16.55", null);
+        when(billingServiceDao.findMostRecentByServiceCode("A765A")).thenReturn(List.of(stored));
+        when(billingServiceDao.findByServiceCodeAndDate("A765A", BillingDates.serviceDate("2025-06-01")))
+                .thenReturn(List.of(stored));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A765", "20250601", "20260400", "00000165500")), request);
+
+        assertThat(result.validationErrors()).isEmpty();
+        assertThat(result.changes()).singleElement().satisfies(change -> {
+            assertThat(change.feeCode()).isEqualTo("A765A");
+            assertThat(change.terminationDate()).isEqualTo("20260400");
+            assertThat(change.oldPrice()).isEqualByComparingTo("16.55");
+            assertThat(change.diff()).isEqualByComparingTo("0.00");
+        });
+    }
+
+    @Test
+    void shouldLeaveOutATermination_whenNoOptionIsChosen() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("A765A"))
+                .thenReturn(List.of(row(1, "2025-06-01", "16.55", null)));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A765", "20250601", "20260400", "00000165500")),
+                new FeeScheduleImportRequest(false, false, false, null, null));
+
+        assertThat(result.changes()).isEmpty();
+    }
+
+    @Test
+    void shouldProposeTermination_whenTheCurrentRowHasAnEarlierDate() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("A765A"))
+                .thenReturn(List.of(row(1, "2024-04-01", "16.55", null)));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A765", "20250601", "20260400", "00000165500")),
+                new FeeScheduleImportRequest(false, true, false, null, null));
+
+        assertThat(result.changes()).singleElement().satisfies(change -> {
+            assertThat(change.diff()).isEqualByComparingTo("0.00");
+            assertThat(change.terminationDate()).isEqualTo("20260400");
+        });
+    }
+
+    @Test
+    void shouldLeaveOutALaterTermination_whenTheStoredRowAlreadyEndsEarlier() {
+        // A file that ends the code later than the current row already does is not a new
+        // termination; the stored end date stands.
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("A765A"))
+                .thenReturn(List.of(row(1, "2024-04-01", "16.55", "2026-01-01")));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A765", "20250601", "20260400", "00000165500")),
+                new FeeScheduleImportRequest(true, true, false, null, null));
+
+        assertThat(result.changes()).isEmpty();
+    }
+
+    @Test
+    void shouldProposeCorrection_whenTheSameEffectiveDateCarriesANewFee() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService stored = row(1, "2026-04-28", "1.01", null);
+        when(billingServiceDao.findMostRecentByServiceCode("A001A")).thenReturn(List.of(stored));
+        when(billingServiceDao.findByServiceCodeAndDate("A001A", BillingDates.serviceDate("2026-04-28")))
+                .thenReturn(List.of(stored));
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        FeeScheduleImportResult changed = service.preview(
+                stream(datedLine("A001", "20260428", "99999999", "00000020000")),
+                new FeeScheduleImportRequest(false, true, false, null, null));
+        FeeScheduleImportResult newOnly = service.preview(
+                stream(datedLine("A001", "20260428", "99999999", "00000020000")),
+                new FeeScheduleImportRequest(true, false, false, null, null));
+
+        assertThat(changed.changes()).singleElement().satisfies(change -> {
+            assertThat(change.oldPrice()).isEqualByComparingTo("1.01");
+            assertThat(change.newPrice()).isEqualByComparingTo("2.00");
+            assertThat(change.diff()).isEqualByComparingTo("0.99");
+            assertThat(change.newCode()).isFalse();
+        });
+        assertThat(newOnly.changes()).isEmpty();
+    }
+
+    @Test
+    void shouldFindTheSameDateRow_throughTheCurrentRowWhenTheDateLookupIsEmpty() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("A001A"))
+                .thenReturn(List.of(row(1, "2026-04-28", "1.01", null)));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A001", "20260428", "99999999", "00000010050")),
+                new FeeScheduleImportRequest(false, false, true, null, null));
+
+        assertThat(result.changes()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveOutAPercentagePremium_whenOnlyItsSameDateRowIsAPremium() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService premium = percentagePremium();
+        premium.setBillingserviceDate(BillingDates.serviceDate("2027-04-01"));
+        when(billingServiceDao.findMostRecentByServiceCode("E409A")).thenReturn(Collections.emptyList());
+        when(billingServiceDao.findByServiceCodeAndDate("E409A", BillingDates.serviceDate("2027-04-01")))
+                .thenReturn(List.of(premium));
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("E409", "20270401", "99999999", "00000000001")),
+                new FeeScheduleImportRequest(true, true, true, null, null));
+
+        assertThat(result.changes()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveOutANewCode_whenOnlyChangedFeesAreShown() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A001", "20260428", "99999999", "00000010050")),
+                new FeeScheduleImportRequest(false, true, false, null, null));
+
+        assertThat(result.validationErrors()).isEmpty();
+        assertThat(result.changes()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveOutANewCode_whenTheFileGivesItNoFee() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A001", "20260428", "99999999", "00000000000")),
+                new FeeScheduleImportRequest(true, false, true, null, null));
+
+        assertThat(result.validationErrors()).isEmpty();
+        assertThat(result.changes()).isEmpty();
+    }
+
+    @Test
+    void shouldReportALineError_whenTheTerminationDateIsNotADate() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A001", "20260428", "20261301", "00000010050")),
+                new FeeScheduleImportRequest(true, true, true, null, null));
+
+        assertThat(result.changes()).isEmpty();
+        assertThat(result.validationErrors()).singleElement().satisfies(error -> {
+            assertThat(error.lineNumber()).isEqualTo(1);
+            assertThat(error.field()).isEqualTo("line");
+        });
+    }
+
+    @Test
+    void shouldUpdateTheStoredRowInPlace_whenTheAppliedChangeHasTheSameEffectiveDate() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService stored = row(4, "2025-06-01", "16.55", null);
+        stored.setDescription("Stored description");
+        when(billingServiceDao.findByServiceCodeAndDate("A765A", BillingDates.serviceDate("2025-06-01")))
+                .thenReturn(List.of(stored));
+
+        FeeScheduleApplyResult result = newService(billingServiceDao).applySelected(List.of(
+                FeeScheduleSelectedChange.fromSubmittedValue("A765A|16.55|20250601|20260400|Desc")));
+
+        verify(billingServiceDao).merge(stored);
+        verify(billingServiceDao, never()).persist(any(BillingService.class));
+        assertThat(BillingDates.formatIsoDate(stored.getTerminationDate())).isEqualTo("2026-04-01");
+        assertThat(stored.getValue()).isEqualTo("16.55");
+        assertThat(stored.getDescription()).isEqualTo("Stored description");
+        assertThat(result.changes()).singleElement()
+                .satisfies(change -> assertThat(change.toViewMap()).containsEntry("terminationDate", "2026-04-01"));
+    }
+
+    @Test
+    void shouldUpdateTheNewestRow_whenTwoRowsShareTheEffectiveDate() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService older = row(5, "2026-04-28", "1.01", null);
+        BillingService newer = row(9, "2026-04-28", "1.01", null);
+        BillingService middle = row(7, "2026-04-28", "1.01", null);
+        // The newest row sits neither first nor last, so neither end of the list passes by chance.
+        when(billingServiceDao.findByServiceCodeAndDate("A001A", BillingDates.serviceDate("2026-04-28")))
+                .thenReturn(List.of(older, newer, middle));
+
+        FeeScheduleApplyResult result = newService(billingServiceDao).applySelected(List.of(
+                FeeScheduleSelectedChange.fromSubmittedValue("A001A|2.00|20260428|99999999|Minor")));
+
+        verify(billingServiceDao).merge(newer);
+        verify(billingServiceDao, never()).merge(older);
+        verify(billingServiceDao, never()).merge(middle);
+        verify(billingServiceDao, never()).persist(any(BillingService.class));
+        assertThat(newer.getValue()).isEqualTo("2.00");
+        assertThat(older.getValue()).isEqualTo("1.01");
+        assertThat(result.changes()).singleElement()
+                .satisfies(change -> assertThat(change.toViewMap()).containsEntry("terminationDate", null));
+    }
+
+    @Test
+    void shouldWriteTerminationOntoCurrentRow_whenOnlyTheTerminationChanges() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService current = row(3, "2024-04-01", "16.55", null);
+        when(billingServiceDao.findMostRecentByServiceCode("A765A")).thenReturn(List.of(current));
+
+        newService(billingServiceDao).applySelected(List.of(
+                FeeScheduleSelectedChange.fromSubmittedValue("A765A|16.55|20250601|20260400|Desc")));
+
+        verify(billingServiceDao).merge(current);
+        verify(billingServiceDao, never()).persist(any(BillingService.class));
+        assertThat(BillingDates.formatIsoDate(current.getTerminationDate())).isEqualTo("2026-04-01");
+        assertThat(BillingDates.formatIsoDate(current.getBillingserviceDate())).isEqualTo("2024-04-01");
+    }
+
+    @Test
+    void shouldInsertANewRow_whenTheSamePriceStartsWithoutATermination() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService current = row(3, "2024-04-01", "16.55", null);
+        when(billingServiceDao.findMostRecentByServiceCode("A765A")).thenReturn(List.of(current));
+
+        newService(billingServiceDao).applySelected(List.of(
+                FeeScheduleSelectedChange.fromSubmittedValue("A765A|16.55|20250601|99999999|Desc")));
+
+        verify(billingServiceDao).persist(any(BillingService.class));
+        verify(billingServiceDao, never()).merge(any(BillingService.class));
+    }
+
+    @Test
+    void shouldInsertANewRow_whenTheNewPriceAlsoCarriesATermination() {
+        // A price change is a new dated row even when the file also ends the code.
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService current = row(3, "2024-04-01", "16.55", null);
+        when(billingServiceDao.findMostRecentByServiceCode("A765A")).thenReturn(List.of(current));
+
+        FeeScheduleApplyResult result = newService(billingServiceDao).applySelected(List.of(
+                FeeScheduleSelectedChange.fromSubmittedValue("A765A|17.00|20250601|20260400|Desc")));
+
+        ArgumentCaptor<BillingService> captor = ArgumentCaptor.forClass(BillingService.class);
+        verify(billingServiceDao).persist(captor.capture());
+        verify(billingServiceDao, never()).merge(any(BillingService.class));
+        assertThat(BillingDates.formatIsoDate(captor.getValue().getTerminationDate())).isEqualTo("2026-04-01");
+        assertThat(current.getTerminationDate()).isNull();
+        assertThat(result.changes()).singleElement()
+                .satisfies(change -> assertThat(change.toViewMap()).containsEntry("terminationDate", "2026-04-01"));
+    }
+
+    @Test
+    void shouldWriteNoRowForAPercentagePremium_whenOnlyItsSameDateRowIsAPremium() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService premium = percentagePremium();
+        premium.setBillingserviceDate(BillingDates.serviceDate("2026-04-28"));
+        when(billingServiceDao.findByServiceCodeAndDate("E409A", BillingDates.serviceDate("2026-04-28")))
+                .thenReturn(List.of(premium));
+
+        FeeScheduleApplyResult result = newService(billingServiceDao).applySelected(List.of(
+                FeeScheduleSelectedChange.fromSubmittedValue("E409A|0.01|20260428|99999999|Evening premium")));
+
+        assertThat(result.changes()).isEmpty();
+        assertThat(premium.getValue()).isEqualTo(".00");
+        verify(billingServiceDao, never()).persist(any(BillingService.class));
+        verify(billingServiceDao, never()).merge(any(BillingService.class));
+    }
+
+    @Test
+    void shouldWriteOneRow_whenTheSameAppliedChangeIsPostedTwice() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("A765A"))
+                .thenReturn(List.of(row(3, "2024-04-01", "16.55", null)));
+        ArgumentCaptor<BillingService> captor = ArgumentCaptor.forClass(BillingService.class);
+        doAnswer(invocation -> {
+            ((BillingService) invocation.getArgument(0)).setBillingserviceNo(10);
+            return null;
+        }).when(billingServiceDao).persist(captor.capture());
+        FeeScheduleImportService service = newService(billingServiceDao);
+        String posted = "A765A|17.00|20250601|99999999|Desc";
+
+        service.applySelected(List.of(FeeScheduleSelectedChange.fromSubmittedValue(posted)));
+        BillingService inserted = captor.getValue();
+        when(billingServiceDao.findByServiceCodeAndDate("A765A", BillingDates.serviceDate("2025-06-01")))
+                .thenReturn(List.of(inserted));
+        FeeScheduleApplyResult second = service.applySelected(
+                List.of(FeeScheduleSelectedChange.fromSubmittedValue(posted)));
+
+        verify(billingServiceDao, times(1)).persist(any(BillingService.class));
+        verify(billingServiceDao).merge(inserted);
+        assertThat(inserted.getId()).isEqualTo(10);
+        assertThat(inserted.getValue()).isEqualTo("17.00");
+        assertThat(second.changes()).hasSize(1);
+    }
+
+    @Test
+    void shouldReturnEveryAppliedRow_whenApplyingAllPreviewedChanges() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        BillingService stored = row(4, "2025-06-01", "16.55", null);
+        when(billingServiceDao.findMostRecentByServiceCode("A765A")).thenReturn(List.of(stored));
+        when(billingServiceDao.findByServiceCodeAndDate("A765A", BillingDates.serviceDate("2025-06-01")))
+                .thenReturn(List.of(stored));
+        when(billingServiceDao.findMostRecentByServiceCode("E409A")).thenReturn(List.of(percentagePremium()));
+        FeeScheduleImportService service = newService(billingServiceDao);
+        FeeScheduleImportResult preview = service.preview(
+                stream(datedLine("A765", "20250601", "20260400", "00000165500")),
+                new FeeScheduleImportRequest(false, false, true, null, null));
+        List<FeeScheduleChange> changes = new ArrayList<>(preview.changes());
+        changes.add(new FeeScheduleChange("E409A", null,
+                new BigDecimal("0.01"), null, "", "20260428", "99999999", "Evening premium", 1, false));
+
+        FeeScheduleApplyResult result = service.applyAll(changes);
+
+        verify(billingServiceDao).merge(stored);
+        assertThat(result.changes()).singleElement().satisfies(change -> {
+            assertThat(change.code()).isEqualTo("A765A");
+            assertThat(change.terminationDate()).isEqualTo("2026-04-01");
+        });
+    }
+
     /** E409A as CARLOS seeds it: no price, a 50% rate. */
     private static BillingService percentagePremium() {
         BillingService premium = new BillingService();
@@ -277,6 +673,25 @@ class FeeScheduleImportServiceUnitTest {
 
     private ByteArrayInputStream stream(String contents) {
         return new ByteArrayInputStream(contents.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A stored {@code billingservice} row; {@code termination} null leaves the column empty. */
+    private static BillingService row(int id, String date, String value, String termination) {
+        BillingService row = new BillingService();
+        row.setBillingserviceNo(id);
+        row.setValue(value);
+        row.setDescription("Stored description");
+        row.setBillingserviceDate(BillingDates.serviceDate(date));
+        if (termination != null) {
+            row.setTerminationDate(BillingDates.serviceDate(termination));
+        }
+        return row;
+    }
+
+    private String datedLine(String code, String effective, String termination, String gpFee) {
+        return code + effective + termination
+                + gpFee + "00000000000" + "00000000000"
+                + "00000000000" + "00000000000" + "\n";
     }
 
     private String line(String code, String gpFee) {

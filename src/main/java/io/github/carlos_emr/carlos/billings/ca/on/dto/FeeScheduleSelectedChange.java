@@ -21,9 +21,12 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.dto;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
+import io.github.carlos_emr.carlos.billings.ca.on.OhipScheduleDates;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * Subset of previewed fee-schedule rows the operator chose to apply.
@@ -48,12 +51,26 @@ public record FeeScheduleSelectedChange(
         newPrice = BillingMoney.amount(newPrice.toPlainString());
     }
 
-    /** Parse one selected preview row posted back from the legacy review form. */
+    /**
+     * Parse one selected preview row posted back from the legacy review form.
+     *
+     * <p>The posted text comes from the browser, so both dates are checked here, before any row
+     * is applied: the apply step compares and stores them (#7154 D3), and a date that is not an
+     * OHIP {@code yyyyMMdd} date must be refused as an invalid row the page names, not fail
+     * inside the apply transaction. A blank effective date keeps its legacy meaning (today).</p>
+     *
+     * @throws IllegalArgumentException when the text does not have five fields, the price is
+     *         not an amount, or either date is malformed
+     */
     public static FeeScheduleSelectedChange fromSubmittedValue(String submittedValue) {
         String[] fields = submittedValue == null ? new String[0] : submittedValue.split("\\|", 5);
         if (fields.length != 5) {
             throw new IllegalArgumentException("Expected selected fee schedule change with 5 fields");
         }
+        // Validation only: the fallback date is never used for a non-blank value, and the apply
+        // step resolves a blank one against its own clock.
+        BillingDates.ohipEffectiveDate(fields[2], LocalDate.EPOCH);
+        OhipScheduleDates.terminationDate(fields[3]);
         return new FeeScheduleSelectedChange(
                 fields[0],
                 BillingMoney.amount(fields[1]),

@@ -223,10 +223,20 @@
             </c:if>
 
 
+            <c:if test="${not empty invalidChangeRows}">
+                <div class="alert alert-danger" role="alert">
+                    <ul class="mb-0">
+                        <c:forEach var="row" items="${invalidChangeRows}">
+                            <li><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.invalidSelectedChange"><fmt:param value="${row}"/></fmt:message></li>
+                        </c:forEach>
+                    </ul>
+                </div>
+            </c:if>
+
             <c:if test="${not empty changes}">
                 <ul>
                     <c:forEach var="h" items="${changes}">
-                        <li><carlos:encode value='${h.code}' context='html'/> <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.valueUpdatedTo"/> <carlos:encode value='${h.value}' context='html'/></li>
+                        <li><carlos:encode value='${h.code}' context='html'/> <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.valueUpdatedTo"/> <carlos:encode value='${h.value}' context='html'/><c:if test="${not empty h.terminationDate}"> <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.terminatesOn"/> <carlos:encode value='${h.terminationDate}' context='html'/></c:if></li>
                     </c:forEach>
                 </ul>
             </c:if>

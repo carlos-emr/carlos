@@ -343,6 +343,12 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdate2Action",
                         "_admin.billing",
                         "w"),
+                // Ontario fee schedule apply (#7154 D3): merges or inserts billingservice rows,
+                // and refuses anything but POST after its privilege check.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action",
+                        "_admin.billing",
+                        "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
                 // it.
                 Arguments.of(
@@ -1372,6 +1378,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpload2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2Action",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrug2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequest2Action",
@@ -2208,12 +2215,14 @@ class MutatorActionGetRejectionContractUnitTest {
         }
         if (Set.of(
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action")
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action")
                 .contains(actionClass.getName())) {
-            // Constructor-injected INR generate actions: every collaborator but the privilege gate
-            // is a tracked mock, so the transaction manager and every DAO must stay untouched.
+            // Constructor-injected Ontario billing actions (INR generate, fee schedule apply):
+            // every collaborator but the privilege gate is a tracked mock, so the transaction
+            // manager, the import service and every DAO must stay untouched.
             var constructors = actionClass.getConstructors();
-            assertThat(constructors).as("one constructor for the INR generate action").hasSize(1);
+            assertThat(constructors).as("one constructor for the Ontario billing action").hasSize(1);
             Class<?>[] types = constructors[0].getParameterTypes();
             Object[] arguments = new Object[types.length];
             for (int index = 0; index < types.length; index++) {
