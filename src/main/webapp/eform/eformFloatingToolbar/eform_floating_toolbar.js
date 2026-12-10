@@ -109,9 +109,27 @@ function getEForm() {
         return form instanceof HTMLFormElement && !!form.querySelector('input[name="carlosEformSubmission"]');
     }
 
+    // Only a submission that replaces this page is guarded. One aimed at another window (the
+    // OSCAR 19 Rourke form's growth charts post the whole form to target="_blank") leaves this page
+    // in place, so no navigation ever releases the guard: marking it locked the form until a reload,
+    // and the next chart, the form's own Save Draft and the toolbar's Save did nothing. Repeated
+    // saves are still refused by the server's single-use carlosEformSubmission token.
+    //
+    // The form's target is read as the ATTRIBUTE, through the prototype: a template control named
+    // "target" (OSCAR-era forms use the name for a target date or value) replaces the form's target
+    // property with that element, which read as some other window's name and dropped the guard. A
+    // submitter's formTarget is the button's own property, which no form control can shadow.
+    function replacesThisPage(form, submitter) {
+        const formTarget = HTMLFormElement.prototype.getAttribute.call(form, "target");
+        const target = String((submitter && submitter.formTarget) || formTarget || "").trim();
+        const keyword = target.toLowerCase();
+        if (target === "" || keyword === "_self" || keyword === "_parent" || keyword === "_top") return true;
+        return keyword !== "_blank" && target === window.name;
+    }
+
     const eformNativeSubmit = HTMLFormElement.prototype.submit;
     HTMLFormElement.prototype.submit = function () {
-        if (!isGuardedEForm(this)) return eformNativeSubmit.apply(this, arguments);
+        if (!isGuardedEForm(this) || !replacesThisPage(this, null)) return eformNativeSubmit.apply(this, arguments);
         if (submittingEForms.has(this)) {
             const pending = pendingEFormSubmits.get(this);
             if (!pending) return;
@@ -131,7 +149,7 @@ function getEForm() {
 
     window.addEventListener("submit", function (event) {
         const form = event.target;
-        if (!isGuardedEForm(form)) return;
+        if (!isGuardedEForm(form) || !replacesThisPage(form, event.submitter)) return;
         if (submittingEForms.has(form)) {
             event.preventDefault();
             return;
@@ -553,6 +571,13 @@ const eformDataUriCarrier = (function () {
 function submitEForm() {
 	const ef = getEForm();
 	if (!ef) {
+		// Nothing will be submitted. This happens when a template's own script points the form
+		// elsewhere, as the Rourke form's growth chart buttons do until its Save Draft or Sign & Save
+		// puts the form back. The abandoned action's flag must go, or the form's own Save Draft
+		// would carry it into the download, fax or email workflow; and the locked spinner Download
+		// and Fax raise must come down, or it covers the form until a reload loses what was entered.
+		clearWorkflowFlags();
+		HideSpin();
 		showErrorAlert();
 		return false;
 	}
@@ -850,40 +875,57 @@ function eformDialogHost() {
 }
 
 /**
+ * The jQuery the toolbar's attachment dialog runs on: the copy CARLOS loaded with jQuery UI, kept by
+ * eform_page_jquery.js before the form's own scripts ran. A form that loads its own jQuery (the
+ * OSCAR 19 Rourke Baby Record, FIB-4, the Rich Text Letter) replaces window.jQuery with a copy that
+ * has no .dialog(). Falls back to window.jQuery on a page that did not load that script.
+ */
+function eformToolbarJQuery() {
+    return window.__carlosEformJQuery || window.jQuery;
+}
+
+/**
  * Triggers the eForm attach function
  */
-jQuery(document).on('click', '*[data-poload]', function () {
+eformToolbarJQuery()(document).on('click', '*[data-poload]', function () {
+    const jq = eformToolbarJQuery();
+    if (typeof jq.fn.dialog !== "function") {
+        // No jQuery UI on this page. Say so here: failing inside .dialog() would leave the toolbar
+        // disabled by the picker's load callback, with no dialog to close and re-enable it.
+        showError("The attachment picker could not be opened on this form. Save your work and reload the page.");
+        return;
+    }
     const demographicNo = document.getElementById("demographicNo").value;
     const fdid = document.getElementById("fdid").value;
     const context = document.getElementById("context").value;
-    let trigger = jQuery(this);
+    let trigger = jq(this);
     trigger.data('poload', context + '/previewDocs?method=fetchEFormDocuments&demographicNo=' + demographicNo + '&fdid=' + fdid);
     trigger.off('click');
     let title = trigger.attr("title");
     let pickerLoaded = false;
-    jQuery("#attachDocumentDisplay").load(trigger.data('poload'), function (response, status, xhr) {
-        if (status === "success" && jQuery('#attachDocumentsForm').length) {
+    jq("#attachDocumentDisplay").load(trigger.data('poload'), function (response, status, xhr) {
+        if (status === "success" && jq('#attachDocumentsForm').length) {
             pickerLoaded = true;
             // Disable the floating toolbar when the attachment window opens
             const eformFloatingToolbar = document.getElementById("eform_floating_toolbar");
             eformFloatingToolbar.classList.add("disabled-toolbar");
 
-            jQuery('#attachDocumentList').find(".delegateAttachment").each(function (index, data) {
+            jq('#attachDocumentList').find(".delegateAttachment").each(function (index, data) {
                 let delegate = "#" + this.id.split("_")[1];
-                let element = jQuery('#attachDocumentsForm').find(delegate);
+                let element = jq('#attachDocumentsForm').find(delegate);
                 if (element.length === 0) {
                     if (this.name === 'formNo' && document.getElementById('entry_formNo' + this.value)) {
                         element = addFormIfNotFound(data, demographicNo, delegate);
                     } else {
                         // Unlisted/restricted attachments cannot disappear merely because the
                         // picker does not offer them. Show an explicit removal choice instead.
-                        element = jQuery('<input>', {
+                        element = jq('<input>', {
                             type: 'checkbox', name: this.name, value: this.value,
                             id: this.id.substring('delegate_'.length), class: 'unlisted_attachment_check'
                         });
-                        const label = jQuery('<label>').append(element).append(
+                        const label = jq('<label>').append(element).append(
                             document.createTextNode(' Existing attachment unavailable in this list; uncheck to remove.'));
-                        jQuery('#attachDocumentsForm').append(jQuery('<div>').append(label));
+                        jq('#attachDocumentsForm').append(jq('<div>').append(label));
                     }
                 }
                 element.attr("checked", true);
@@ -903,12 +945,12 @@ jQuery(document).on('click', '*[data-poload]', function () {
         width: 'auto',
         resizable: true,
         open: function (event, ui) {
-            jQuery(this).parent().css({
+            jq(this).parent().css({
                 top: 0,
                 left: 0
             });
 
-            let closeBtn = jQuery(this).parent().find(".ui-dialog-titlebar-close");
+            let closeBtn = jq(this).parent().find(".ui-dialog-titlebar-close");
             closeBtn.removeClass("ui-button-icon-only");
             closeBtn.addClass("save-and-close-button");
             closeBtn.html("Save and Close");
@@ -919,9 +961,9 @@ jQuery(document).on('click', '*[data-poload]', function () {
             // before the dialog is closed:
 
             // check if list exists, if yes then empty it otherwise create new
-            if (jQuery('#attachDocumentList').length === 0) {
-                const attachDocumentList = jQuery('<div>', {'id': 'attachDocumentList'});
-                jQuery('form:first').append(attachDocumentList);
+            if (jq('#attachDocumentList').length === 0) {
+                const attachDocumentList = jq('<div>', {'id': 'attachDocumentList'});
+                jq('form:first').append(attachDocumentList);
             }
             // Build and validate every delegate before touching the stored list: a selection
             // that eformAttachmentSubmissionValue refuses (a lab checkbox without a valid
@@ -929,10 +971,10 @@ jQuery(document).on('click', '*[data-poload]', function () {
             // silently drop the attachments the form already had.
             let inputs;
             try {
-                inputs = jQuery('#attachDocumentsForm').find(".document_check:checked:not(input[disabled='disabled']), .lab_check:checked:not(input[disabled='disabled']), .form_check:checked:not(input[disabled='disabled']), .eForm_check:checked:not(input[disabled='disabled']), .hrm_check:checked:not(input[disabled='disabled']), .unlisted_attachment_check:checked"
+                inputs = jq('#attachDocumentsForm').find(".document_check:checked:not(input[disabled='disabled']), .lab_check:checked:not(input[disabled='disabled']), .form_check:checked:not(input[disabled='disabled']), .eForm_check:checked:not(input[disabled='disabled']), .hrm_check:checked:not(input[disabled='disabled']), .unlisted_attachment_check:checked"
                 ).map(function () {
-                    const element = jQuery(this);
-                    return jQuery("<input />", {
+                    const element = jq(this);
+                    return jq("<input />", {
                         type: 'hidden',
                         name: element.attr('name'),
                         value: eformAttachmentSubmissionValue(element),
@@ -946,10 +988,10 @@ jQuery(document).on('click', '*[data-poload]', function () {
             }
 
             // pass the checked documents to the eForm document list(attachDocumentList)
-            jQuery('#attachDocumentList').empty().append(inputs);
+            jq('#attachDocumentList').empty().append(inputs);
 
             // show total attachments
-            jQuery('#remoteTotalAttachments').empty().append(jQuery('.delegateAttachment').length);
+            jq('#remoteTotalAttachments').empty().append(jq('.delegateAttachment').length);
 
             // Enable the floating toolbar when the attachment window closes
             const eformFloatingToolbar = document.getElementById("eform_floating_toolbar");
@@ -1482,7 +1524,9 @@ function openToolbar() {
 /**
  * Many eforms will already have various buttons for printing, submitting, etc.
  * These buttons should not necessarily be removed because remotesave() and remoteprint() may rely on these buttons
- * To avoid user confusion as to which button to click, this function hides these buttons
+ * To avoid user confusion as to which button to click, this function hides these buttons.
+ * The one exception is a script-only SubmitButton the toolbar's Save cannot press: see
+ * isScriptOnlySubmitButton().
  */
 function hideElements() {
     const idsOfButtonsToHide = ["SubmitButton", "ResetButton", "PrintButton", "PrintSubmitButton",
@@ -1494,6 +1538,11 @@ function hideElements() {
             el = document.getElementsByName(idsOfButtonsToHide[i]);
         }
 
+        if (idsOfButtonsToHide[i] === "SubmitButton" && isScriptOnlySubmitButton(el)) {
+            prepareSaveBeforeScriptOnlySubmit(el);
+            continue;
+        }
+
         if (el && el.constructor === NodeList && el.length > 0) {
             for (let i = 0; i < el.length; i++) {
                 el[i].style.display = "none";
@@ -1502,6 +1551,62 @@ function hideElements() {
             el.style.display = "none";
         }
     }
+}
+
+/**
+ * True when the form's own SubmitButton is one the toolbar's Save cannot stand in for, so
+ * hideElements() must leave it for the clinician.
+ *
+ * <p>hideElements() hides the form's submit button because remoteSave() presses it, and
+ * remoteSave() finds that button by NAME only. A control that has the id but not the name is never
+ * pressed: Save falls through to a plain HTMLFormElement.submit(). For a native submit control
+ * that is the same request. For a script button (type="button") it is not, because the button's
+ * own handler is the only thing that runs the form's logic. The OSCAR 19 Rourke Baby Record's
+ * "Sign & Save" is such a button: its handler marks the record signed, sends the risk factors and
+ * family history to the chart and opens the next screening form. Hidden, none of that could be
+ * done from the page.</p>
+ *
+ * <p>The manager preview stays as it was: it has no patient to save into, so nothing that saves
+ * is offered there.</p>
+ */
+function isScriptOnlySubmitButton(el) {
+    if (!el || el.constructor === NodeList || isAdminPreview()) {
+        return false;
+    }
+    if (document.getElementsByName("SubmitButton").length > 0) {
+        return false;
+    }
+    return String(el.getAttribute("type") || "").toLowerCase() === "button";
+}
+
+/**
+ * Runs the toolbar Save's own steps before a script-only SubmitButton's handler does the form's save
+ * (see isScriptOnlySubmitButton): the subject check, then the image placeholders and the toolbar's
+ * subject copied into the form. Without them that button saved what the toolbar's Save would not:
+ * a subject the clinician typed in the toolbar never reached the form, and a form whose subject
+ * check fails was saved anyway.
+ *
+ * <p>A capture listener on the document runs before every listener on the button, its inline
+ * onclick included, so a failed check stops the click before the form's handler sees it. The form's
+ * handler may still overwrite the subject afterwards (the Rourke form's Sign &amp; Save writes its
+ * own "Submitted ..." subject); the toolbar only supplies what Save would have.</p>
+ *
+ * @param {HTMLElement} button the form's visible script-only SubmitButton
+ */
+function prepareSaveBeforeScriptOnlySubmit(button) {
+    document.addEventListener("click", function (event) {
+        const target = event.target;
+        if (target !== button && !(typeof button.contains === "function" && button.contains(target))) {
+            return;
+        }
+        if (eFormValidationBlocked()) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
+        appendImageInputs();
+        moveSubject();
+    }, true);
 }
 
 /**

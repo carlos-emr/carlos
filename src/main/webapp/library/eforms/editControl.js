@@ -354,8 +354,9 @@ function Select(selectname) {
 
 function existsTemplate(template) {
     var exists = false;
-    $("#template option").each(function () {
-        if ($(this).val() == template) {
+    // jQuery by name: a legacy eForm that also loads Prototype.js has $ taken over by it.
+    jQuery("#template option").each(function () {
+        if (jQuery(this).val() == template) {
             exists = true;
         }
     })

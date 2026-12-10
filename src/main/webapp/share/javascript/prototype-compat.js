@@ -24,9 +24,14 @@
  * CARLOS EMR - Prototype.js Compatibility Shim
  *
  * Provides drop-in replacements for the most common Prototype.js APIs using
- * vanilla JS. This shim is ONLY for the encounter/case management module
- * (Phase 4) where 42KB+ of JS makes full rewrite impractical in one pass.
- * All other modules (Phases 1-3) are fully rewritten to vanilla JS directly.
+ * vanilla JS. Within CARLOS's own code it serves only the encounter/case
+ * management module (Phase 4), where 42KB+ of JS makes full rewrite impractical
+ * in one pass; all other modules (Phases 1-3) are rewritten to vanilla JS directly.
+ *
+ * It is also served to legacy clinic eForms in place of the Prototype.js they
+ * load (../share/javascript/prototype.js), which CARLOS no longer ships: see
+ * EForm.LEGACY_PROTOTYPE_PATHS. Stored eForms cannot be rewritten, so additions
+ * here must stay Prototype-compatible.
  *
  * This shim lets us swap prototype.js -> prototype-compat.js in the encounter
  * module without changing the calling code, then progressively remove shim
@@ -38,19 +43,27 @@
 /* global carlosExtractAndExecScripts */
 
 // ---- $() — Element lookup by ID ----
-// Only define if Prototype's $ is not loaded
-if (typeof window.$ === 'undefined' && !window.Prototype) {
-    // Multi-argument form: $(id1, id2, ...) returns Array of elements
-    // Single-argument form: $(id) returns single element
-    window.$ = function () {
-        if (arguments.length > 1) {
-            return Array.from(arguments).map(function (id) {
-                return typeof id === 'string' ? document.getElementById(id) : id;
-            });
-        }
-        var arg = arguments[0];
-        return typeof arg === 'string' ? document.getElementById(arg) : arg;
-    };
+// Multi-argument form: $(id1, id2, ...) returns Array of elements
+// Single-argument form: $(id) returns single element
+function carlosPrototypeDollar() {
+    if (arguments.length > 1) {
+        return Array.from(arguments).map(function (id) {
+            return typeof id === 'string' ? document.getElementById(id) : id;
+        });
+    }
+    var arg = arguments[0];
+    return typeof arg === 'string' ? document.getElementById(arg) : arg;
+}
+// Within CARLOS's own pages, $ is only defined when nothing else (jQuery, real Prototype) holds it.
+// A legacy eForm that loads prototype.js is different: real Prototype.js always took over $, and
+// by the time the form's scripts run CARLOS's eForm pages have already put jQuery in $ (their
+// head scripts are inserted ahead of the form's). The eForm alias (EForm.LEGACY_PROTOTYPE_PATHS)
+// therefore loads this file with ?legacyEform=1, and that copy takes over $ as Prototype would.
+// CARLOS's own eForm-page scripts call jQuery(...) or close over their own $, so they are unaffected.
+var carlosLegacyEformPrototype = !!(document.currentScript
+        && /[?&]legacyEform=1(?:&|$)/.test(document.currentScript.src));
+if (carlosLegacyEformPrototype || (typeof window.$ === 'undefined' && !window.Prototype)) {
+    window.$ = carlosPrototypeDollar;
 }
 
 // ---- $F() — Form field value access ----
@@ -69,8 +82,24 @@ window.$A = function (iterable) {
 };
 
 // ---- $$() — CSS selector, returns Array (not NodeList) ----
+// Prototype's selector engine (Sizzle) accepted class names that start with a digit, such as
+// ".1w" or ".nutrition.2y", which legacy eForms use (OSCAR 19 Rourke Baby Record: one class per
+// visit period). querySelectorAll rejects those as invalid CSS, so on a SyntaxError the selector is
+// retried with each digit-leading class token escaped; any other invalid selector still throws.
+function carlosEscapeDigitClassTokens(selector) {
+    return selector.replace(/\.(-?\d[\w-]*)/g, function (match, token) {
+        return '.' + CSS.escape(token);
+    });
+}
 window.$$ = function (selector) {
-    return Array.from(document.querySelectorAll(selector));
+    try {
+        return Array.from(document.querySelectorAll(selector));
+    } catch (e) {
+        if (e instanceof DOMException && e.name === 'SyntaxError') {
+            return Array.from(document.querySelectorAll(carlosEscapeDigitClassTokens(selector)));
+        }
+        throw e;
+    }
 };
 
 // ---- Array.prototype.invoke() — Batch method invocation ----
@@ -215,6 +244,36 @@ if (!HTMLElement.prototype.up) {
 if (!HTMLElement.prototype.down) {
     HTMLElement.prototype.down = function (selector) {
         return selector ? this.querySelector(selector) : this.firstElementChild;
+    };
+}
+
+// .next(selector, index) / .previous(selector, index) — following/preceding ELEMENT siblings
+// (text nodes skipped, as in Prototype), optionally the index-th one matching selector.
+// Legacy eForms chain them to reach a label, e.g. checkbox.next().next().innerHTML.
+// Prototype also accepts the index alone, next(1): a number in the selector position is the index.
+function carlosSiblingElement(el, property, selector, index) {
+    if (typeof selector === 'number') {
+        index = selector;
+        selector = null;
+    }
+    var sibling = el[property], count = 0;
+    while (sibling) {
+        if (!selector || (sibling.matches && sibling.matches(selector))) {
+            if (count === (index || 0)) return sibling;
+            count++;
+        }
+        sibling = sibling[property];
+    }
+    return undefined;
+}
+if (!HTMLElement.prototype.next) {
+    HTMLElement.prototype.next = function (selector, index) {
+        return carlosSiblingElement(this, 'nextElementSibling', selector, index);
+    };
+}
+if (!HTMLElement.prototype.previous) {
+    HTMLElement.prototype.previous = function (selector, index) {
+        return carlosSiblingElement(this, 'previousElementSibling', selector, index);
     };
 }
 

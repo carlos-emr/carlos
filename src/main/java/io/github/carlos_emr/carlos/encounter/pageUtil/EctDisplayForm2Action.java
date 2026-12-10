@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.DateFormat;
@@ -164,7 +165,7 @@ public class EctDisplayForm2Action extends EctDisplayAction {
                             Dao.addAutoCompleteItem(key, url.toString(), BGCOLOUR);
 
                             // set item href text
-                            item.setTitle(strTitle.toString());
+                            item.setTitle(SafeEncode.forHtmlContent(strTitle.toString()));
                             // set item link
                             url.append("return false;");
                             item.setURL(url.toString());

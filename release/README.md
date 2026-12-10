@@ -70,7 +70,8 @@ unprivileged account behind an nginx/ModSecurity front door.
   `.devcontainer/db/scripts/development.sql`.
 - eForm bundles and their assets (`ndss.zip`/`ndss.sql`, `rbr2014.zip`,
   `RourkeEform*.sql`, `Document/`, `OPR-2017*.png`, `4422-84v9-1.png`,
-  `labDecisionSupport.js`, `editControl2.js`).
+  `labDecisionSupport.js`, `editControl2.js`). Installing the Rourke Baby
+  Record from these is described in `docs/eform-oscar19-compatibility.md`.
 - Operational helpers that are clinical rather than packaging concerns:
   two Excelleris lab-pull options, either of which a site may run:
   `ExcellerisDownload.sh` (shell script that hands files to a Mule /

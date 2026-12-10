@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.ParseException;
@@ -171,7 +172,8 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
                 hash = hash < 0 ? hash * -1 : hash;
                 func.append(hash + "','" + url + "'); return false;");
 
-                item.setTitle(labRead + labDisplayName + labRead);
+                // The navbar prints titles as HTML; the discipline and label come from the lab message (#7107).
+                item.setTitle(labRead + SafeEncode.forHtmlContent(labDisplayName) + labRead);
                 item.setURL(func.toString());
                 item.setDate(date);
                 if (result.isAbnormal()) {

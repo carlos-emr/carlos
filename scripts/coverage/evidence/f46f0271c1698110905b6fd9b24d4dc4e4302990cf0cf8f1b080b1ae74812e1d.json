@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7ab2abe177ba9cca7bbf34ecc23f2785410c157c",
+  "comparisonSha256": "fc8de236cb460c86294577ccdf2c0a60f505eb9bc4df40ccdc4b6aa70def2981",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "d1e3f606f00c89d45d3d4ec83843f689e5f9fbbc",
+  "baselineSourceTree": "7ab2abe177ba9cca7bbf34ecc23f2785410c157c",
+  "baselineReportSha256": "add1fa514c7a8350629f9db4662d2bed307358f3fe7783e797a457012533bd8e",
+  "baselineLane": "Focused run, not a complete release lane: the two Java sources that f59d636b0e changes on PR #7138 (MessageUploader and MrpRoutingService: an uploaded lab is still routed to a matched provider whose own record is inactive when their HL7 forwarding rules lead, directly or through a chain, to an active provider; #7112). The freshness check on the PR reported both bound to other source blobs. Measured on commit d1e3f606f00c89d45d3d4ec83843f689e5f9fbbc (the merge of release/2026.08 at 87cc584476 into the PR branch after f59d636b0e), run locally and not in CI. Production and test classes were compiled from that commit (Temurin JDK 25.0.5.1, release 25, Maven 3.9.11). Then: mvn -B test jacoco:report with jacoco-maven-plugin 0.8.16 and -Dtest naming the 27 test classes that name either source (H2): 362 cases in the Surefire reports, with no failures, errors or skips. Only these two sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 362,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "12755ca9868604d118cce66f6a4c5484f1916643c4579a5869ec618e534e81d2",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "d1e3f606f00c89d45d3d4ec83843f689e5f9fbbc",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/MessageUploader.java": {
+      "lines": 100.0,
+      "instructions": 96.24573378839591,
+      "branches": 88.0952380952381,
+      "sourceBlob": "b15a4d97b55685a578ddc591ce35d09df2126a9d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/MrpRoutingService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "30de6d7781e8b71d18fa8cd6c33e8eae79894d3e"
+    }
+  }
+}

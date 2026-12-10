@@ -515,7 +515,7 @@
             List<Integer> seenBefore = new LinkedList<Integer>();
             for (HRMDocument relationshipDocument : allDocumentsWithRelationship) {
                 if (!seenBefore.contains(relationshipDocument.getId().intValue())) { %>
-			<span class="documentLink_status<%=relationshipDocument.getReportStatus() %>"
+			<span class="documentLink_status<%= SafeEncode.forHtmlAttribute(relationshipDocument.getReportStatus()) %>"
                   title="<%=relationshipDocument.getReportDate().toString() %>">
 			<% if (relationshipDocument.getId().intValue() != hrmReportId.intValue()) { %><a
                     href="<%=request.getContextPath() %>/hospitalReportManager/Display?id=<%=relationshipDocument.getId() %>&amp;segmentId=<%=relationshipDocument.getId() %><%=hrmInInboxWindow ? "&amp;inWindow=true" : "" %>"><% } %>[<%=relationshipDocument.getId() %>]<% if (relationshipDocument.getId().intValue() != hrmReportId.intValue()) { %></a><% } %>
@@ -600,7 +600,7 @@
 
                 <tr>
                     <th>Report Class:</th>
-                    <td><%=hrmReport.getFirstReportClass() %>
+                    <td><%= SafeEncode.forHtmlContent(hrmReport.getFirstReportClass()) %>
                     </td>
                 </tr>
                 <% if (hrmReport.getFirstReportClass().equalsIgnoreCase("Diagnostic Imaging Report") || hrmReport.getFirstReportClass().equalsIgnoreCase("Cardio Respiratory Report")) { %>
@@ -615,8 +615,8 @@
                         %>
                         <i>From the Report</i><br/>
                         <% for (List<Object> subClass : subClassListFromReport) { %>
-                        <abbr title="Type: <%=(String) subClass.get(0) %>; Date of Observation: <%=((Date) subClass.get(3)).toString() %>">(<%=(String) subClass.get(1) %>
-                            ) <%=(String) subClass.get(2) %>
+                        <abbr title="Type: <%= SafeEncode.forHtmlAttribute((String) subClass.get(0)) %>; Date of Observation: <%=((Date) subClass.get(3)).toString() %>">(<%= SafeEncode.forHtmlContent((String) subClass.get(1)) %>
+                            ) <%= SafeEncode.forHtmlContent((String) subClass.get(2)) %>
                         </abbr><br/>
                         <% }
                         } %><br/>
@@ -625,8 +625,8 @@
                         <i>Stored in Database</i><br/>
                         <div id="subclassstatus<%=hrmReportId %>"></div>
                         <% for (HRMDocumentSubClass subClass : subClassListFromDb) { %>
-                        <abbr title="Type: <%=subClass.getSubClass() %>; Date of Observation: <%=subClass.getSubClassDateTime().toString() %>">(<%=subClass.getSubClassMnemonic() %>
-                            ) <%=subClass.getSubClassDescription() %>
+                        <abbr title="Type: <%= SafeEncode.forHtmlAttribute(subClass.getSubClass()) %>; Date of Observation: <%=subClass.getSubClassDateTime().toString() %>">(<%= SafeEncode.forHtmlContent(subClass.getSubClassMnemonic()) %>
+                            ) <%= SafeEncode.forHtmlContent(subClass.getSubClassDescription()) %>
                         </abbr>
                         <% if (!subClass.isActive()) { %> (<a href="#"
                                                               onclick="makeActiveSubClass('<%=hrmReportId %>', '<%=subClass.getId() %>')">make
@@ -643,10 +643,10 @@
                             String[] subClassFromReport = hrmReport.getFirstReportSubClass().split("\\^");
                             if (subClassFromReport.length == 2) {
                         %>
-                        <abbr title="<%=subClassFromReport[0] %>"><%=subClassFromReport[1] %>
+                        <abbr title="<%= SafeEncode.forHtmlAttribute(subClassFromReport[0]) %>"><%= SafeEncode.forHtmlContent(subClassFromReport[1]) %>
                         </abbr>
                         <% } else {%>
-                        <abbr><%=subClassFromReport[0] %>
+                        <abbr><%= SafeEncode.forHtmlContent(subClassFromReport[0]) %>
                         </abbr>
                         <% } %>
                     </td>
@@ -659,7 +659,7 @@
                     <%
                         for (String author : hrmReport.getFirstReportAuthorPhysician()) {
                     %>
-                    <%=author %>&nbsp;
+                    <%= SafeEncode.forHtmlContent(author) %>&nbsp;
                     <%} %>
 
                 </td>
@@ -734,7 +734,7 @@
                 </tr>
                 <tr>
                     <th>Report Class:</th>
-                    <td><%=hrmReport.getFirstReportClass() %>
+                    <td><%= SafeEncode.forHtmlContent(hrmReport.getFirstReportClass()) %>
                     </td>
                 </tr>
                 <% if (hrmReport.getFirstReportClass().equalsIgnoreCase("Diagnostic Imaging Report") || hrmReport.getFirstReportClass().equalsIgnoreCase("Cardio Respiratory Report")) { %>
@@ -749,8 +749,8 @@
                         %>
                         <i>From the Report</i><br/>
                         <% for (List<Object> subClass : subClassListFromReport) { %>
-                        <abbr title="Date of Observation: <%=((String)subClass.get(4)) %>">(<%=(String) subClass.get(0) %>
-                            : <%=(String) subClass.get(1) %>) <%=(String) subClass.get(2) %>
+                        <abbr title="Date of Observation: <%= SafeEncode.forHtmlAttribute((String) subClass.get(4)) %>">(<%= SafeEncode.forHtmlContent((String) subClass.get(0)) %>
+                            : <%= SafeEncode.forHtmlContent((String) subClass.get(1)) %>) <%= SafeEncode.forHtmlContent((String) subClass.get(2)) %>
                         </abbr><br/>
                         <% }
                         } %><br/>
@@ -759,8 +759,8 @@
                         <i>Stored in Database</i><br/>
                         <div id="subclassstatus<%=hrmReportId %>"></div>
                         <% for (HRMDocumentSubClass subClass : subClassListFromDb) { %>
-                        <abbr title="Date of Observation: <%=subClass.getSubClassDateTime().toString() %>">(<%=subClass.getSubClass() %>
-                            : <%=subClass.getSubClassMnemonic() %>) <%=subClass.getSubClassDescription() %>
+                        <abbr title="Date of Observation: <%=subClass.getSubClassDateTime().toString() %>">(<%= SafeEncode.forHtmlContent(subClass.getSubClass()) %>
+                            : <%= SafeEncode.forHtmlContent(subClass.getSubClassMnemonic()) %>) <%= SafeEncode.forHtmlContent(subClass.getSubClassDescription()) %>
                         </abbr>
                         <% if (!subClass.isActive()) { %> (<a href="#"
                                                               onclick="makeActiveSubClass('<%=hrmReportId %>', '<%=subClass.getId() %>')">make
@@ -777,7 +777,7 @@
                             String[] subClassFromReport = hrmReport.getFirstReportSubClass().split("\\^");
                             if (subClassFromReport.length == 2) {
                         %>
-                        <abbr title="Subclass: <%=subClassFromReport[0] %>"><%=subClassFromReport[1] %>
+                        <abbr title="Subclass: <%= SafeEncode.forHtmlAttribute(subClassFromReport[0]) %>"><%= SafeEncode.forHtmlContent(subClassFromReport[1]) %>
                         </abbr>
                         <% } %>
                     </td>
@@ -790,7 +790,7 @@
                       style="display:none">
 					<select id="selectedCategory_<%=hrmReportId%>">
 						<% for (HRMCategory hrmCategory : hrmCategories) { %>
-						<option value="<%=hrmCategory.getId()%>" <%=(category != null && category.getId().equals(hrmCategory.getId())) ? "selected" : ""%>><%=hrmCategory.getCategoryName()%></option>
+						<option value="<%=hrmCategory.getId()%>" <%=(category != null && category.getId().equals(hrmCategory.getId())) ? "selected" : ""%>><%= SafeEncode.forHtmlContent(hrmCategory.getCategoryName()) %></option>
 						<%}%>
 					</select>
 				</span>
@@ -936,34 +936,34 @@
             <tr>
 
                 <th>Media</th>
-                <td><%=hrmReport.getMediaType()%>
+                <td><%= SafeEncode.forHtmlContent(hrmReport.getMediaType()) %>
                 </td>
             </tr>
             <tr>
                 <th>Message Unique ID</th>
-                <td><%=hrmReport.getMessageUniqueId() %>
+                <td><%= SafeEncode.forHtmlContent(hrmReport.getMessageUniqueId()) %>
                 </td>
             </tr>
             <tr>
                 <th>Sending Author</th>
-                <td><%=hrmReport.getSendingAuthor()%>
+                <td><%= SafeEncode.forHtmlContent(hrmReport.getSendingAuthor()) %>
                 </td>
             </tr>
             <tr>
                 <th>Sending Facility ID</th>
 
-                <td><%=hrmReport.getSendingFacilityId() %>
+                <td><%= SafeEncode.forHtmlContent(hrmReport.getSendingFacilityId()) %>
                 </td>
             </tr>
             <tr>
                 <th>Sending Facility Report No.</th>
-                <td><%=hrmReport.getSendingFacilityReportNo() %>
+                <td><%= SafeEncode.forHtmlContent(hrmReport.getSendingFacilityReportNo()) %>
                 </td>
             </tr>
             <tr>
 
                 <th>Date and Time of Report</th>
-                <td><%=HRMReportParser.getAppropriateDateStringFromReport(hrmReport) %>
+                <td><%= SafeEncode.forHtmlContent(HRMReportParser.getAppropriateDateStringFromReport(hrmReport)) %>
                 </td>
 
             </tr>

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import java.io.Serializable;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Collections;
@@ -48,11 +49,18 @@ import org.springframework.web.util.WebUtils;
  * <p>The steps hand the bill to their JSP as the request attribute {@value #BEAN_ATTRIBUTE},
  * the name the pages have always looked up, together with the key as {@value #KEY_ATTRIBUTE}.
  * The session holds at most {@value #MAX_ENTRIES} bills; opening another drops the one that has
- * gone longest unused. Every step that finds a bill counts as use, and a saved bill
- * ({@link #release}) is the first to go, so the bills dropped are the ones finished with or left
- * idle longest. A window whose bill was dropped is told its billing session expired. As in
+ * gone longest unused. Every step that finds a bill counts as use, and a saved bill is closed
+ * ({@link #finish}), so the bills dropped are the ones left idle longest. A window whose bill was
+ * dropped or saved is told its billing session expired. As in
  * {@code EmailAttachmentStaging}, the map in the session is replaced, never changed in place, and
  * every change happens under the session mutex.</p>
+ *
+ * <p>Each open bill also has a revision, advanced every time the bill is stored, and the review
+ * page posts the revision it shows ({@value #REVISION_PARAMETER}). A save starts only through
+ * {@link #beginSave}, which takes the bill for that one request (issue #7115): a second save of the
+ * same bill is refused while the first runs, and a review rendered before the bill last changed
+ * (another review of it, or one saved with "Another Bill") is refused rather than billing the
+ * bill again.</p>
  *
  * @since 2026-10-16
  */
@@ -67,10 +75,41 @@ public final class BcBillStaging {
     /** Request attribute under which the pages find the bill. */
     public static final String BEAN_ATTRIBUTE = "billingSessionBean";
 
+    /** Form parameter carrying the revision of the bill a review page shows. */
+    public static final String REVISION_PARAMETER = "billRevision";
+
     /** Open bills per session; opening another drops the one unused longest. */
     public static final int MAX_ENTRIES = 8;
 
     private static final String ATTRIBUTE = BcBillStaging.class.getName() + ".bills";
+
+    /** Each open bill's {@link SaveState}, by key; kept beside the bills so their map keeps its shape. */
+    private static final String STATE_ATTRIBUTE = BcBillStaging.class.getName() + ".saveStates";
+
+    private static final SaveState NEVER_STORED = new SaveState(0, false);
+
+    /** A bill's revision, advanced each time it is stored, and whether a save of it is running. */
+    private record SaveState(long revision, boolean saving) implements Serializable { }
+
+    /** How {@link #beginSave} answered. */
+    public enum SaveStart {
+        /** The bill is this request's to save; end with {@link #endSave}. */
+        STARTED,
+        /** The request names no open bill: it was saved and closed, dropped, or never staged. */
+        EXPIRED,
+        /** Another request is saving this bill now. */
+        BUSY,
+        /** The review shows an older revision of the bill than the one open now. */
+        STALE
+    }
+
+    /**
+     * The answer of {@link #beginSave}.
+     *
+     * @param outcome whether the save may go ahead
+     * @param bill for {@link SaveStart#STARTED}, the bill to save; otherwise null
+     */
+    public record SaveAttempt(SaveStart outcome, BillingSessionBean bill) { }
 
     /** 16 random bytes, URL-safe Base64 without padding. */
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_-]{22}");
@@ -149,12 +188,13 @@ public final class BcBillStaging {
     }
 
     /**
-     * Marks the bill this request carries as saved. It stays open, so a repeated submit of the
-     * same review still finds it, but it becomes the first to be dropped when another bill needs
-     * room, ahead of bills still open in other windows. Does nothing when the request carries no
-     * open bill's key.
+     * Closes the bill this request carries, once it is saved and finished with (issue #7115). A
+     * repeat of the same review is answered by its {@code FormSubmissionGuard} token; anything else
+     * that names the bill afterwards (Back to the bill form and Continue, a review rendered before the
+     * save) finds no bill and is told the billing session expired, instead of billing it again. Does
+     * nothing when the request carries no open bill's key.
      */
-    public static void release(HttpServletRequest request) {
+    public static void finish(HttpServletRequest request) {
         Object key = request.getAttribute(KEY_ATTRIBUTE);
         HttpSession session = request.getSession(false);
         if (session == null || !(key instanceof String k) || !isKey(k)) {
@@ -166,10 +206,88 @@ public final class BcBillStaging {
             if (held == null) {
                 return;
             }
-            LinkedHashMap<String, BillingSessionBean> next = new LinkedHashMap<>();
-            next.put(held, current.get(held));
-            current.forEach(next::putIfAbsent);
+            LinkedHashMap<String, BillingSessionBean> next = new LinkedHashMap<>(current);
+            next.remove(held);
             session.setAttribute(ATTRIBUTE, Collections.unmodifiableMap(next));
+            keepSaveStatesOf(session, next);
+        }
+    }
+
+    /**
+     * The revision of the bill handed to this request's page, for its review form to post back as
+     * {@value #REVISION_PARAMETER}.
+     *
+     * @return the revision, or an empty string when the request carries no open bill
+     */
+    public static String revision(HttpServletRequest request) {
+        Object key = request.getAttribute(KEY_ATTRIBUTE);
+        HttpSession session = request.getSession(false);
+        if (session == null || !(key instanceof String k) || !isKey(k)) {
+            return "";
+        }
+        synchronized (WebUtils.getSessionMutex(session)) {
+            String held = heldKey(bills(session), k);
+            return held == null ? "" : Long.toString(saveStates(session).getOrDefault(held, NEVER_STORED).revision());
+        }
+    }
+
+    /**
+     * Takes the bill this request names for saving, so that no other request saves it until
+     * {@link #endSave} (issue #7115). Two reviews of one bill carry different submission tokens, so
+     * the token alone cannot stop both from billing it. On {@link SaveStart#STARTED} the bill is
+     * also handed to this request's page, as {@link #resume} does.
+     *
+     * @param revision the revision the review page showed ({@value #REVISION_PARAMETER})
+     * @return the bill to save, or why there is none
+     */
+    public static SaveAttempt beginSave(HttpServletRequest request, String revision) {
+        String key = request.getParameter(KEY_PARAMETER);
+        HttpSession session = request.getSession(false);
+        if (session == null || !isKey(key)) {
+            return new SaveAttempt(SaveStart.EXPIRED, null);
+        }
+        synchronized (WebUtils.getSessionMutex(session)) {
+            Map<String, BillingSessionBean> current = bills(session);
+            String held = heldKey(current, key);
+            if (held == null) {
+                return new SaveAttempt(SaveStart.EXPIRED, null);
+            }
+            SaveState state = saveStates(session).getOrDefault(held, NEVER_STORED);
+            if (state.saving()) {
+                return new SaveAttempt(SaveStart.BUSY, null);
+            }
+            if (!Long.toString(state.revision()).equals(revision)) {
+                return new SaveAttempt(SaveStart.STALE, null);
+            }
+            putSaveState(session, held, new SaveState(state.revision(), true));
+            BillingSessionBean bill = current.get(held);
+            moveToNewest(session, held);
+            publish(request, held, bill);
+            return new SaveAttempt(SaveStart.STARTED, bill);
+        }
+    }
+
+    /**
+     * Ends the save {@link #beginSave} started for this request, whatever its outcome, so the bill
+     * can be saved again if it is still open. Call it in a {@code finally} block. Does nothing when
+     * the bill was closed meanwhile.
+     */
+    public static void endSave(HttpServletRequest request) {
+        Object key = request.getAttribute(KEY_ATTRIBUTE);
+        HttpSession session = request.getSession(false);
+        if (session == null || !(key instanceof String k) || !isKey(k)) {
+            return;
+        }
+        try {
+            synchronized (WebUtils.getSessionMutex(session)) {
+                String held = heldKey(bills(session), k);
+                SaveState state = held == null ? null : saveStates(session).get(held);
+                if (state != null && state.saving()) {
+                    putSaveState(session, held, new SaveState(state.revision(), false));
+                }
+            }
+        } catch (IllegalStateException invalidated) {
+            // The session ended while the bill was saved (a logout in another tab); its bills went with it.
         }
     }
 
@@ -194,6 +312,10 @@ public final class BcBillStaging {
                 oldest.remove();
             }
             session.setAttribute(ATTRIBUTE, Collections.unmodifiableMap(next));
+            // A new revision: a review rendered before this change can no longer save the bill.
+            SaveState state = saveStates(session).getOrDefault(key, NEVER_STORED);
+            putSaveState(session, key, new SaveState(state.revision() + 1, state.saving()));
+            keepSaveStatesOf(session, next);
         }
     }
 
@@ -227,6 +349,29 @@ public final class BcBillStaging {
             }
         }
         return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, SaveState> saveStates(HttpSession session) {
+        Object value = session.getAttribute(STATE_ATTRIBUTE);
+        return value instanceof Map<?, ?> map ? (Map<String, SaveState>) map : Map.of();
+    }
+
+    private static void putSaveState(HttpSession session, String key, SaveState state) {
+        LinkedHashMap<String, SaveState> next = new LinkedHashMap<>(saveStates(session));
+        next.put(key, state);
+        session.setAttribute(STATE_ATTRIBUTE, Collections.unmodifiableMap(next));
+    }
+
+    /** Forgets the save state of every bill no longer open. */
+    private static void keepSaveStatesOf(HttpSession session, Map<String, BillingSessionBean> open) {
+        Map<String, SaveState> current = saveStates(session);
+        if (open.keySet().containsAll(current.keySet())) {
+            return;
+        }
+        LinkedHashMap<String, SaveState> next = new LinkedHashMap<>(current);
+        next.keySet().retainAll(open.keySet());
+        session.setAttribute(STATE_ATTRIBUTE, Collections.unmodifiableMap(next));
     }
 
     @SuppressWarnings("unchecked")
