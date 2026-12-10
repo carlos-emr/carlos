@@ -76,10 +76,12 @@ class PhoneNumberParserUnitTest {
                 continue;
             }
             accepted++;
-            String typed = asciiDigits(PhoneNumberParser.fold(value));
+            String folded = PhoneNumberParser.fold(value);
             String extension = r.number().extension();
-            boolean ok = typed.endsWith(extension) && digitsAllowed(
-                    typed.substring(0, typed.length() - extension.length()), r.number().e164().substring(1));
+            String result = r.number().e164().substring(1);
+            boolean ok = digitsAllowed(asciiDigits(folded), extension, result)
+                    || (folded.contains("(0)")
+                        && digitsAllowed(asciiDigits(folded.replaceFirst("\\(0\\)", "")), extension, result));
             if (!ok) {
                 failures.add(value + " -> " + r.number().stored());
             }
@@ -226,25 +228,20 @@ class PhoneNumberParserUnitTest {
         assertThat(PhoneRefusal.TWO_PREFERRED.messageKey()).isEqualTo("phone.error.twoPreferred");
     }
 
-    /** Rule 8's allowances: a leading 1; 011 before another country; a (0) after its country code. */
-    private static boolean digitsAllowed(String typed, String result) {
-        if (typed.equals(result)) {
-            return true;
+    /**
+     * Rule 8's allowances: a leading 1 for North America; 011 before another country. The third,
+     * a {@code (0)} after the country code, is tried by the caller only where {@code (0)} is typed,
+     * so a bare trunk 0 (fix E) dropped without a fix would fail here.
+     */
+    private static boolean digitsAllowed(String typed, String extension, String result) {
+        if (!typed.endsWith(extension)) {
+            return false;
         }
+        String number = typed.substring(0, typed.length() - extension.length());
         if (result.startsWith("1")) {
-            return typed.equals(result.substring(1));
+            return number.equals(result) || number.equals(result.substring(1));
         }
-        String withoutIdd = typed.startsWith("011") ? typed.substring(3) : typed;
-        if (withoutIdd.equals(result)) {
-            return true;
-        }
-        for (int cc = 1; cc <= 3 && cc < withoutIdd.length(); cc++) {
-            if (withoutIdd.charAt(cc) == '0'
-                    && (withoutIdd.substring(0, cc) + withoutIdd.substring(cc + 1)).equals(result)) {
-                return true;
-            }
-        }
-        return false;
+        return number.equals(result) || number.equals("011" + result);
     }
 
     private static String structured(Random random) {

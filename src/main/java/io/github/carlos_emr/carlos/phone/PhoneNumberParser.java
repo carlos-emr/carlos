@@ -43,8 +43,12 @@ public final class PhoneNumberParser {
 
     private static final Pattern PLACEHOLDER_WORD = Pattern.compile(
             "(?i)n/a|na|none|nil|unknown|no phone|not applicable|not available|-|--|\\.");
-    /** {@code 905-}, {@code (604)}, {@code (604)-}: an area code and nothing else. */
-    private static final Pattern AREA_CODE_ONLY = Pattern.compile("\\(([2-9][0-9]{2})\\) ?-?|([2-9][0-9]{2}) ?-");
+    /**
+     * Exactly rule 3's shapes: {@code 905-}, {@code 905 -}, {@code (604)}, {@code (604)-},
+     * {@code (604) -}. One optional space before the dash (rule 1 has already made any run of
+     * spaces one) and nothing else: no other shape is a placeholder.
+     */
+    private static final Pattern AREA_CODE_ONLY = Pattern.compile("\\(([2-9][0-9]{2})\\)(?: ?-)?|([2-9][0-9]{2}) ?-");
 
     /** The labels rule 4 reads, the spellings the library reads plus the French one. */
     private static final String LABEL = "(?:extension|extn|ext|xtn|xt|poste|x|#)";
@@ -84,9 +88,12 @@ public final class PhoneNumberParser {
 
     /**
      * Rule 1. Full-width ASCII forms become plain ASCII; the dashes U+2010 to U+2015 and the minus
-     * sign become {@code -}; Unicode spaces and ASCII whitespace become a space; zero-width and
-     * direction marks are removed; runs of spaces become one; the ends are trimmed; a leading
-     * {@code tel:} is removed. Nothing else changes, so other digits and dashes stay to be refused.
+     * sign become {@code -}; the space and the other Unicode spaces (category Zs, no-break spaces
+     * included) become a space; zero-width and direction marks are removed; runs of spaces become
+     * one; the ends are trimmed; a leading RFC 3966 scheme {@code tel:} directly before a {@code +}
+     * is removed. Nothing else changes: other digits, dashes and control characters (a tab, HL7
+     * framing) stay to be refused, and a {@code Tel:} label beside a national number is left for
+     * fix G, which records what it dropped.
      *
      * @param raw any text; may be null
      * @return the folded text; empty for null
@@ -106,7 +113,7 @@ public final class PhoneNumberParser {
             } else if (isInvisible(c)) {
                 continue;
             }
-            if (c == ' ' || Character.isWhitespace(c) || Character.isSpaceChar(c)) {
+            if (Character.getType(c) == Character.SPACE_SEPARATOR) {
                 pendingSpace = true;
                 continue;
             }
@@ -117,9 +124,10 @@ public final class PhoneNumberParser {
             out.append(c);
         }
         String folded = out.toString();
-        if (folded.length() >= 4 && (folded.charAt(0) | 0x20) == 't' && (folded.charAt(1) | 0x20) == 'e'
-                && (folded.charAt(2) | 0x20) == 'l' && folded.charAt(3) == ':') {
-            folded = folded.substring(4).strip();
+        // The URI scheme only: RFC 3966's global form is "tel:+...". "Tel: 604-..." is a label (fix G).
+        if (folded.length() > 4 && (folded.charAt(0) | 0x20) == 't' && (folded.charAt(1) | 0x20) == 'e'
+                && (folded.charAt(2) | 0x20) == 'l' && folded.charAt(3) == ':' && folded.charAt(4) == '+') {
+            folded = folded.substring(4);
         }
         return folded;
     }
