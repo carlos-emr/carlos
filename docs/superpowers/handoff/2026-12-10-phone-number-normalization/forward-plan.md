@@ -34,9 +34,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
    - push the branch;
    - append to progress.md;
    - update forward-plan.md;
-   - tick the checklists in #7173 and #7174 and refresh the forward-plan section between
-     the <!-- forward-plan:start --> and <!-- forward-plan:end --> markers in both
-     descriptions.
+   - tick the checklists in #7173 and #7174 and refresh the "Forward plan" section of both
+     descriptions from forward-plan.md (it sits between two HTML comment markers named
+     forward-plan start and end).
 5. Rules:
    - The owner decisions in #7173 and progress.md are binding.
    - Never force-push, and never edit a Flyway migration that is in a published tag.
