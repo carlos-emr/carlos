@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f888e092beaecbebe18a9182521821cefcaf2016",
+  "comparisonSha256": "cdd12d5abde5dbcb73b07d29fc49e972eb463bccbdd6f153692e3923f729d5d8",
+  "baselineCommit": "eabf95c57d630c5d304e32342723b3306f25a5ee",
+  "baselineSourceTree": "f888e092beaecbebe18a9182521821cefcaf2016",
+  "baselineReportSha256": "f6b3468038baa8df88d0886790115c334c709a797e55e06c6e4dbedbf4aab8ff",
+  "baselineLane": "Local JaCoCo run of this branch at eabf95c57d (OpenJDK 25, Maven 3.9.11): mvn test jacoco:report -Dtest='io.github.carlos_emr.carlos.sec.SessionEndedDuringRequestUnitTest,io.github.carlos_emr.carlos.web.ErrorPageHttpStatusRegressionTest,io.github.carlos_emr.carlos.provider.ScheduleSessionEndedRegressionTest,io.github.carlos_emr.carlos.provider.SchedulePageStatusUpdateRegressionTest,io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolverUnitTest,io.github.carlos_emr.carlos.utility.ErrorPageLoggerUnitTest,io.github.carlos_emr.carlos.utility.RefusalNoticeUnitTest,io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentRefusalIntegrationTest,io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest' -Dtest.forkCount=1 -Dsurefire.failIfNoSpecifiedTests=false, 93 tests run, 0 failures, 0 errors, 0 skipped. The run's working tree held this commit's src/ tree exactly. Re-measures SessionEndedDuringRequest.java after it stopped reading the requested session id (it now asks whether the id came from a cookie or the URL); no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 93,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentRefusalIntegrationTest",
+    "io.github.carlos_emr.carlos.provider.SchedulePageStatusUpdateRegressionTest",
+    "io.github.carlos_emr.carlos.provider.ScheduleSessionEndedRegressionTest",
+    "io.github.carlos_emr.carlos.sec.SessionEndedDuringRequestUnitTest",
+    "io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolverUnitTest",
+    "io.github.carlos_emr.carlos.utility.ErrorPageLoggerUnitTest",
+    "io.github.carlos_emr.carlos.utility.RefusalNoticeUnitTest",
+    "io.github.carlos_emr.carlos.web.ErrorPageHttpStatusRegressionTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "baselineTestReportsSha256": "b933c45cb2400725785a33a4b4cde84ae02308fcb525a4cd17ef0e3f0b41e8a0",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/sec/SessionEndedDuringRequest.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "01d55696aef0c9f07701161e2f3325468e195d78"
+    }
+  }
+}
