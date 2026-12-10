@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "35643ef0b0aa55205de304e3db8c770baa30f96f620dd718a31ffb390bce4eee"
+      "physicalContractSha256": "ea4245143358bdb13f2cf1c6ecf604310bfe8a2cffce06a2955b09fba6f34b49"
     },
     "bc": {
-      "physicalContractSha256": "cf10a5c0bcf205c6794490ff1ae64d4ebdb581b6234b127e323e95ca5f88991a"
+      "physicalContractSha256": "1ef4a05d0e5bc964b4390ca67114715ffe646cc9a846a4e29be67070daa154fb"
     }
   },
   "tables": {
@@ -409,6 +409,15 @@
     "messagetbl": "DOCUMENT",
     "messengerMembershipLock": "OPERATIONAL",
     "msgDemoMap": "DOCUMENT",
+    "mycarlos_accepted_device": "OPERATIONAL",
+    "mycarlos_delivery_checkpoint": "OPERATIONAL",
+    "mycarlos_delivery_event": "OPERATIONAL",
+    "mycarlos_delivery_event_page": "OPERATIONAL",
+    "mycarlos_delivery_original": "OPERATIONAL",
+    "mycarlos_delivery_outbox": "REQUIRE_EMPTY",
+    "mycarlos_device_approval_challenge": "OPERATIONAL",
+    "mycarlos_device_approval_outbox": "OPERATIONAL",
+    "mycarlos_patient_binding": "OPERATIONAL",
     "mygroup": "REFERENCE",
     "oscarKeys": "OPERATIONAL",
     "oscar_msg_type": "REFERENCE",
@@ -1147,6 +1156,9 @@
     "msgDemoMap": [
       "demographic_no"
     ],
+    "mycarlos_delivery_outbox": [
+      "demographic_no"
+    ],
     "outboundEmailArchive": [
       "demographicNo"
     ],
@@ -1495,6 +1507,15 @@
     "mdsZLB": "Removed feature: populated patient rows are listed by table and row count in the encrypted ReadMe and never exported or held. Segment CARLOS never stores or shows; list if populated. The chart is the patientLabRouting row of type MDS whose lab_no is the segmentID, as the chart lab list reads it (mdsMSH.demographic_no is a copy the chart never reads).",
     "messagetbl": "Exported as a CARLOS data-summary Report (message (data summary)): every column of each patient row is rendered with its exact value. Messages attached to the patient (msgDemoMap) go to the data summary with their attachments; provider-only mail is not patient data and is not exported. Needs an indirect scope via msgDemoMap (today any row blocks every patient).",
     "msgDemoMap": "Exported as a CARLOS data-summary Report (message (data summary)): every column of each patient row is rendered with its exact value. The link that makes a message patient data.",
+    "mycarlos_accepted_device": "myCarlos device approval state: the approved device keys, the approval proofs and the staff approver. It names no patient (a row reaches a patient only through its binding) and holds no clinical content.",
+    "mycarlos_delivery_checkpoint": "myCarlos delivery feed cursor: counters and a single-writer lease for the clinic. No patient, no clinical content.",
+    "mycarlos_delivery_event": "myCarlos delivery feed events: sequence numbers and event kinds the portal reported. No patient identifier and no clinical content.",
+    "mycarlos_delivery_event_page": "myCarlos delivery feed pages as received, encrypted, with their hashes and failure codes. Transport data; no patient identifier and nothing readable.",
+    "mycarlos_delivery_original": "Ruled by Ben 20 Nov 2026: the encrypted copy of a chart document that was sent to myCarlos. It is a transport duplicate of a document the document tables already export, it names no patient itself, and the record that it was sent is held through mycarlos_delivery_outbox.",
+    "mycarlos_delivery_outbox": "Ruled by Ben 20 Nov 2026: the per-patient record of each document sent to myCarlos (state, encrypted snapshot and receipt). Held like the other patient-linked send records (outboundEmailArchive, sms_transaction): hold exports containing these records until faithful capture is qualified; never silently omit the source or call it operational.",
+    "mycarlos_device_approval_challenge": "myCarlos device approval challenges: candidate device keys, intent, expiry and consumption. Access workflow state for a patient, like the portal invitation lifecycle, not clinical content.",
+    "mycarlos_device_approval_outbox": "myCarlos device approval messages waiting to be sent to the portal: the exact body, its hash and retry state. Transport data, not clinical content.",
+    "mycarlos_patient_binding": "The link between a chart and its myCarlos recipient at the portal (identifiers, portal address, device key). Access workflow state; the patient message and documents stay in their own tables.",
     "pmm_log": "Removed feature: populated patient rows are listed by table and row count in the encrypted ReadMe and never exported or held. Retired audit log; OPERATIONAL would also be acceptable.",
     "prescribe": "Removed feature: populated patient rows are listed by table and row count in the encrypted ReadMe and never exported or held. Pre-Rx legacy prescription text; list if populated.",
     "program_client_restriction": "Exported as a CARLOS data-summary Report (data summary): every column of each patient row is rendered with its exact value. Patient-specific restriction with comments; no CDS element.",

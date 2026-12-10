@@ -1086,6 +1086,7 @@
     "test:appointment-settings-playwright": "node scripts/appointment-settings-playwright-checks.js",
     "test:appointment-location-booking-playwright": "node scripts/appointment-location-booking-playwright-checks.js",
     "test:portal-booking-playwright": "node scripts/portal-booking-prompt-playwright-checks.js",
+    "test:mycarlos-devices-expired-playwright": "node scripts/mycarlos-devices-expired-playwright-checks.js",
     "test:dhdr-playwright": "node scripts/dhdr-playwright-checks.js",
     "test:eform-rtl-side-panel-playwright": "node scripts/eform-rtl-side-panel-playwright-checks.js",
     "test:echart-issue-mutation-identity-playwright": "node scripts/echart-issue-mutation-identity-playwright-checks.js",
