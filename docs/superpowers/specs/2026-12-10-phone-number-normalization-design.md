@@ -127,7 +127,7 @@ number's "Preferred" box, and `carlos-ctl demo-data` runs the conversion once af
 load.
 
 The other calls I made are under "Calls made in this design". You can still overrule any
-of them. Three are larger than the rest and are marked.
+of them. The larger ones are in bold.
 
 ## Text or E.164
 
@@ -270,9 +270,19 @@ history; what still carries over is listed at the end of this section.
 - **The order of operations was run against the prototype** over the BC directory, with
   and without an area code: the same result for all 41,036 values. No value there, and
   none of 200,000 generated entries, was read by two fixes. The prototype is more lenient
-  than this text in one way: it would follow a fix with an area code or with dropping a
-  cut-off label (`555=1234`, `604=555-1234 loc`). The text decides; no directory value is
-  affected.
+  than this text in one way: it would follow a fix with an area code (`555=1234`). The
+  text decides; no directory value is affected.
+- **Two more independent reviews** (2026-12-10), after the fax decision. A read for
+  contradictions made 13 findings. A check of the forms section against the release tree
+  made 11, the largest being that few pages save through a plain submit, that most
+  writers do not draw their form again on a refusal, and that a pharmacy's fax is
+  required on add as well as on edit. I checked the pharmacy page's code and the
+  prototype's answers myself before changing the text; the rest of the forms findings
+  rest on the reviewer's reading of the code. What changed is under "Typing a number on
+  a form", "Saving" and "Calls made".
+- **Dropping a leftover at the end in the reader,** on every route, was run over the
+  directory: 219 values end in a label with no digits or a stray comma, and none of them
+  changes its result.
 - **A final read for contradictions** (2026-12-10), by a fresh reader, found 22 places
   where this document disagreed with itself after the day's additions. Each is settled in
   the text. Those that changed a rule are under "Calls made" and marked "final review".
@@ -679,7 +689,9 @@ made in exactly two ways:
   random values of the right shape, the reader would refuse 70%. Such a value can only
   arrive past the reader (legacy data such as `+2505551234`, or a write past the
   entities). It counts as a number for storage and comparison, **is shown exactly as
-  stored**, and is listed on the review page.
+  stored**, and is listed on the review page. The same goes for a North American number
+  whose extension is shaped like a telephone number (`+16045551234;ext=7785550000`),
+  which rule 4 refuses.
 - **From something typed, sent or imported**, through the reader below, for a field of a
   given kind (phone, fax, patient phone, extension). The answer is one of: empty; a number;
   or refused, with a reason.
@@ -688,10 +700,10 @@ Thin adapters keep the core free of other libraries: one fills an HL7 `XTN`, one
 FHIR `ContactPoint`, one reads and writes the CDS phone elements.
 
 **`toString()` cannot fail.** For a North American number our code assembles the readable
-form, and the grammar guarantees that it reads back. For any other number the object
-returns the library's international form only when that form reads back as the same stored
-value, and the stored text otherwise. So the round trip below holds for every stored value
-by construction, not only for the numbers that were tested.
+form; for any other number the library gives its international form. Either is returned
+only when it reads back as the same stored value, and the stored text is returned
+otherwise. So the round trip below holds for every stored value by construction, not only
+for the numbers that were tested.
 
 **The reader's rules for a number, in order:**
 
@@ -714,10 +726,17 @@ by construction, not only for the numbers that were tested.
 4. **Extension.** A label at the end (see "Standards"), in any letter case, with or without
    one comma or semicolon before it, with or without a `.` or `:` after it and with or
    without spaces around it, not the tail of a longer word, followed by 1 to 10 digits, is
-   the extension. A label with no digits after it is dropped. Digits shaped like a
-   telephone number (seven digits starting 2–9, or ten shaped as a North American number)
-   are a second number, and the value is refused: `604-555-1234 x 7785550000`. A fax
-   number is read the same way and keeps its extension.
+   the extension. Digits shaped like a telephone number (seven digits starting 2–9, or
+   ten shaped as a North American number) are a second number, and the value is refused:
+   `604-555-1234 x 7785550000`. A fax number is read the same way and keeps its
+   extension.
+   **Leftovers at the end are dropped,** on every route: a label with no digits after it,
+   whole or cut off (any label above, `ex`, `loc`, `local`, or the first letters of
+   `extension`), with or without an opening bracket or a `.` after it
+   (`604-555-1234 ext`, `604-877-6000, ex`, `604 325-4116 loc`, `604-555-1234 (ex`); and
+   a `,`, `;` or `:` left at the end by itself (`604-770-2208 ,`). The reader reports a
+   dropped label to its caller, and the conversion lists the value under "Worth a look",
+   because digits were probably cut off long ago.
 5. **Characters.** What remains may hold only digits, spaces and `+ - . ( ) /`. Anything
    else is refused. This is what stops letters being read as digits; fix I below is the
    one narrow exception.
@@ -744,7 +763,8 @@ by construction, not only for the numbers that were tested.
 
 For an extension field: the same fold; empty and the placeholder words read as empty; 1 to
 10 digits, with or without a label in front, read as those digits, unless they are shaped
-like a telephone number; anything else is refused.
+like a telephone number; anything else is refused. Fix B below is used in an extension
+field too, on every route: `ex 22`, `loc 22` and `(x22)` become `22`.
 
 **Fixing clear typos** (owner, 2026-12-10). When the rules above do not give one whole
 number, a short list of fixes is tried. How they are used, which the tests hold:
@@ -752,25 +772,31 @@ number, a short list of fixes is tried. How they are used, which the tests hold:
 - **One at a time, never two.** Each fix is tried by itself on the value as rule 1 folded
   it, with the preference mark taken off. Two fixes are never combined
   (`604=555-1234 ex 22` and `T: 604=555-1234` are not fixed), and a fix is never followed
-  by adding an area code (`555=1234` and `T: 555-1234` are not completed) or by dropping
-  a cut-off label (`604=555-1234 loc` is not fixed).
-- **The result must be one whole number** by rules 4 to 8 and 10 to 13. Fix K is the one
-  exception to rule 9: the record's own country stands in for the `+`.
+  by adding an area code (`555=1234` and `T: 555-1234` are not completed). A leftover
+  that rule 4 drops is part of reading, not a second fix: `604=555-1234 loc` is fixed by
+  A.
+- **The result must be one whole number** by rules 4 to 13. Fix K is the one exception,
+  and only to rule 9: the record's own country stands in for the `+`.
 - **If two fixes would give different numbers, neither is used.** Where two give the same
-  number (`905-416-555-1234` in a home phone with prefix `905-` is both H and L), the one
-  higher in the table is the one named.
+  number (`905-416-555-1234` in a home phone with prefix `905-` is both H and L), the
+  earlier letter is the one named: H.
 - **Each fix may add or remove only what the second table below allows.** No fix changes
   any other digit of the number.
 - **Each fix used on stored or received data is logged:** an archive row of kind "typo
   fixed" naming the fix, a line on the review page under "Typos fixed" with the original
   and the result, and a count per fix in the run's report. The application log names the
-  table, field and fix, never the value. A fix made on a form is shown to the person who
-  typed the value and is not archived: nothing was stored before it.
+  table, field and fix, never the value.
+- **A fix made on a form is shown or logged, never silent.** The browser shows the fixed
+  number and what it changed, and what the person then posts is already that number, so
+  the server has nothing to fix and nothing is archived. Where the server itself fixes a
+  posted value (the script did not run, or the fix is D or E on a number from another
+  country, which the browser leaves to the server), it is logged as above, with route
+  "form" and the value as posted, because nobody was shown the change.
 
 | Fix | What it reads | Example |
 |---|---|---|
 | A | `=`, `_` or `` ` `` between digits, which are the keys beside or above `-`: read as a separator, or removed when it sits inside a group | `604=875-8223`, `250-782_6360`, `(604) 469-3`123` |
-| B | Extension spellings the library does not read: `ex`, `loc` or `local` followed by digits; an extension in brackets; a label followed by `#` | `604-684-5794 ex 2`, `(250) 727-4212 loc 15107`, `604-875-4111 (ext. 63978)`, `604-549-4102 Ext #1` |
+| B | Extension spellings the library does not read: `ex`, `loc` or `local` followed by digits; an extension in brackets with its label; a label followed by `#` | `604-684-5794 ex 2`, `(250) 727-4212 loc 15107`, `604-875-4111 (ext. 63978)`, `604-549-4102 Ext #1` |
 | C | After a whole North American number grouped 3-3-4, one more group of 2 to 6 digits, separated by `-`, `,`, `;` or a space: an extension | `604-875-2345-7346`, `250-737-2030, 44367` |
 | J | As C, for a whole North American number written as ten digits with no breaks (with or without a leading `1`), followed by a separator and a group of 2 to 6 digits. Digits run on with no separator (`604875411168227`) are not read: an extension cannot be told from a typo | `6049883131-4500`, `6046697153 212226` |
 | K | A number outside North America written in its country's national style, or with its country code and no `+` or `011`, on a record whose own address is in that country. The record must state the country: `billingreferral.country`, the country at the end of a specialist's address, the country of a CDS address's subdivision code. The library must call the result a valid number of that country, and the digits must be the country code (if written) and the national number, with or without the country's trunk `0`. A record with no country, or in Canada or the United States, never gets this fix | South Africa: `021-913-6660` becomes `+27219136660`, `0862107947` becomes `+27862107947`. United Kingdom: `44-1249 782204` becomes `+441249782204`. Australia: `61 8  8258 3748`. Israel: `972-9-8948941`. Hong Kong: `85294678801`, and `-28775216`, whose leading `-` is where a separate country code was dropped |
@@ -778,7 +804,7 @@ number, a short list of fixes is tried. How they are used, which the tests hold:
 | D | The international prefix `00` read as `+` | `0016044654911`, `001 250 5985158` |
 | E | A trunk `0` written after a country code without brackets, for a country whose numbers drop it | `+41 0768125976` |
 | G | A label that only repeats the field's kind, before the number: `T:`, `Tel:`, `Ph:`, `Phone:` in a phone field, `F:`, `Fax:` in a fax field | `T: 604-560-0143` |
-| H | The clinic's area code left in front of a whole number. OSCAR 19's add-patient form fills the home phone box with the clinic's `phoneprefix` (stock `905-`), and staff who typed a whole number after it left the prefix in front. Used only in a patient's home phone, only when the leading digits are the clinic's own `phoneprefix`, and only when what follows is a whole North American number with its own area code, grouped 3-3-4, with or without an extension | From OSCAR 19's form, not from the BC directory, which never went through it: `905-416-555-1234` and `905-905-555-1234` with prefix `905-`; `604604-555-1234` with prefix `604` |
+| H | The clinic's area code left in front of a whole number. OSCAR 19's add-patient form fills the home phone box with the clinic's `phoneprefix` (stock `905-`), and staff who typed a whole number after it left the prefix in front. Used only in a patient's home phone, only when the leading digits are the clinic's own `phoneprefix`, and only when what follows is by itself a number the reader accepts: a whole North American number with its own area code, with or without an extension, or a number written with `+` or `011` | From OSCAR 19's form, not from the BC directory, which never went through it: `905-416-555-1234` and `905-905-555-1234` with prefix `905-`; `604604-555-1234` with prefix `604` |
 | I | Letters for digits in a toll-free number (owner, 2026-12-10), read by the telephone keypad (ITU-T E.161: ABC is 2, and so on). Only when: the area code is toll-free (800, 833, 844, 855, 866, 877, 888) and written in digits; the letters are within the last seven characters of the number, which come to exactly seven digits and letters; an extension written after it is allowed; no word in the letters is a label (`CELL`, `HOME`, `WORK`, `FAX`, `OFFICE`, `MOBILE`, `PAGER`, `PAGE`, `MAIN`, `DESK`, `PHONE`, `TEL`, `EXT`, `LOC`, `LOCAL`, `POSTE`, `RES`, `BUS`, `MOM`, `DAD`); phone fields only | `1 888 80-AROGA` becomes `+18888027642`; `1-800-FLOWERS` becomes `+18003569377` |
 
 There is no fix F. A value made only of zeros or `x` is a placeholder (rule 3) on every
@@ -813,7 +839,8 @@ letters in the area code (`1-8OO-555-1234`), more than seven letters and digits 
 the area code (`1-800-MICROSOFT`), and a letter number in a fax field. A label that says
 something about the number (`Cell:` in a home phone field) is not dropped; it moves out as
 a note. A single trailing digit after a number (`604-555-1234 5`) is not read as an
-extension. An area code in front of a number from another province (`604-416-555-1234`) is
+extension. Digits in brackets with no label (`604-555-1234 (22)`) are a note, not an
+extension: the number is kept and `22` moves out. An area code in front of a number from another province (`604-416-555-1234`) is
 not dropped by fix L; fix H drops it only in a patient's home phone and only when it is the
 clinic's own `phoneprefix` (`905-604-555-1234` with prefix `905-`).
 
@@ -895,11 +922,20 @@ stored digits.
    7 only, never by a fix.
 
 A form stops after step 6. A person is there, so the value is refused with the reason
-instead of being taken apart, and no area code is added for them.
+instead of being taken apart, and no area code is added for them. Leftovers at the end
+are dropped by rule 4, so they are dropped on a form as everywhere else.
 
 **Taking out what is not the number** (decision 3). When the rules and the fixes do not give
 one whole number, a second operation decides what the field keeps. It never invents digits and never joins
-digits that were written apart. In order:
+digits that were written apart.
+
+One condition governs every case below: **a number is kept only when it stands on its
+own,** not cut out of a longer run of digits. That means: directly before it there is no
+digit, and no digit followed by a space, `-` or `.`; directly after it there is no digit,
+and no space, `-` or `.` followed by a digit. A `+`, `011` or `00` written in front of its
+digits belongs to the number and is never left off to make one.
+
+In order:
 
 1. **One number and a note.** The value is one stretch the rules accept as a number, plus
    text before or after it, separated by a space, a bracket or punctuation, and reading
@@ -907,17 +943,10 @@ digits that were written apart. In order:
    the text moves out.
 2. **Seven digits and a note,** in a phone field when the operator gave an area code: as
    above, with the number completed (decision 4).
-3. **A cut-off extension label.** If the text is only an extension label, whole or cut off,
-   with no digits (`ex`, `(ex`, `loc`, `ext.`), it is dropped, as a bare `ext` is, and the
-   value is listed under "Worth a look". The original is in the archive.
-4. **More than one number, or a number inside other text.** The first stretch, from the
-   left, that the rules accept as a full number on its own, and that is not cut out of a
-   longer run of digits, is kept. "Not cut out" means: directly before it there is no
-   digit, and no digit followed by a space, `-` or `.`; directly after it there is no
-   digit, and no space, `-` or `.` followed by a digit. A `+`, `011` or `00` written in
-   front of its digits belongs to the stretch and is never left off to make a number.
+3. **More than one number, or a number inside other text.** The first stretch, from the
+   left, that the rules accept as a full number and that stands on its own is kept.
    Everything else moves out, the other numbers included.
-5. **No number at all.** The field is emptied and all of the text moves out. This covers
+4. **No number at all.** The field is emptied and all of the text moves out. This covers
    `unlisted`, `604`, `911`, `604-555-123`, `6040-870-3277`, `604-555 CELL`, and seven
    digits with no area code given.
 
@@ -926,7 +955,8 @@ number"), into the archive always, and onto the review page. Examples: `604-555-
 (mom)` keeps the number and moves `mom`; `Dr Smith 604-555-1234 x22` keeps the number with
 its extension and moves `Dr Smith`; `604-555-1234 or 778-555-0000` keeps the first and
 moves `or 778-555-0000`; `250-519-7700 x1-2789` keeps `+12505197700` and moves
-`x1-2789`; `021-913-6660` on a record that states no country keeps nothing, because no full number
+`x1-2789`; `604-555-1234 (22)` keeps the number and moves `22`;
+`021-913-6660` on a record that states no country keeps nothing, because no full number
 stands on its own in it (`913-6660` is joined to `021`), and moves all of it (on a South
 African record fix K has already read it); `604-555-1234 5` and
 `604-555-1234 7785550000` keep nothing, because the number is directly followed by more
@@ -953,10 +983,12 @@ A shared case file, `scripts/fixtures/phone/phone-number-cases.json`, lists inpu
 expected answer. An input is the value with its context: the field kind, the route, and
 where they matter the record's country, the clinic's prefix and the area code given.
 The Java test and the browser-script test both run from it, as
-`data-uri-carrier-cases.json` does for eForm signatures. Every value in "What the library
-does to legacy values", every standard's written form, and every adversarial case from the
-reviews is in it. Where this text and the case file could be read differently, the case file
-decides.
+`data-uri-carrier-cases.json` does for eForm signatures. The file does not exist yet: the
+builder writes it from this document, in the first commit, where it is reviewed. Every
+example in this text is a case with the answer this text gives, and so is every value in
+"What the library does to legacy values", every standard's written form, and every
+adversarial case from the reviews. Once it is reviewed, the case file decides wherever
+this text could be read two ways.
 
 ### Where stored becomes shown
 
@@ -1068,6 +1100,20 @@ being archived first. A number a user types is still saved in the stored form. T
 page shows everything else and says at the top that no conversion is on record, or how
 many values are waiting for `carlos-ctl phone-convert`. That failure is loud, not silent.
 
+**What each use does with unreadable text.** This decides how CARLOS behaves on a database
+that was never converted, and for any one unreadable value in a converted one:
+
+| Use | Unreadable text |
+|---|---|
+| Screens, REST, SOAP, HL7 and FHIR output | the text as stored |
+| CDS export | as today: the text with its whitespace collapsed, carried in the native record when it does not fit |
+| Fax dial digits | stripped to digits, as today |
+| Comparing (sender account, fax log, identical fax rows) | by its digits, with a leading `1` in front of ten digits ignored. An empty value equals nothing |
+| BC billing | today's rule: the first three digits are the area code |
+| Search, and the equality lookup | by its digits |
+| The preferred number | with no preference row, a patient's number whose text starts or ends with `*` is the preferred one, which is today's rule. After a conversion no such text exists |
+| A number joined with its extension field | the text, then the extension field, as today |
+
 ### Saving
 
 One rule comes first and applies to every route:
@@ -1108,17 +1154,26 @@ For a value that has changed:
 | Route | Behaviour |
 |---|---|
 | Interactive forms | It must read as a number or as empty, after the fixes a form may use (see "Fixing clear typos"). The server does this by itself, whether or not the browser script ran. A placeholder is saved as empty. A label with no digits after it, whole or cut off, is dropped. A `*` at the start or end of a patient's number ticks that number's "Preferred" box and is not saved in the number. Where a field has its own extension box, an extension typed inside the number goes to the box when the box is empty or holds the same digits, and is refused when it holds other digits. Anything else is refused: nothing in the request is saved, and the user gets a message naming the field and the reason, with the typed values still in the form. A note typed beside a number is refused with a pointer to the record's notes box, where it has one; the person moves it, because they are there to see where it goes. Fixes #7148 and lets a fax be cleared. |
-| Machine interfaces (REST, HL7 patient and staff updates, the `DemographicExtService` AJAX endpoint that clinic eForms post to) | Never refuse because of format. A value that reads as a number is stored in the stored form; a placeholder is stored as empty; anything else goes through "Taking out what is not the number": the field keeps the number or is emptied, and the rest moves to the record's notes field after any notes value the same request sets, is archived with the value as sent, and appears on the review page at once (see "Whatever is not the number"). One `*` at the start or end of a patient's number is taken off and sets the preference; "Preferred number" says what happens with more than one. An extension sent inside a patient's number stays with the number; the extension field is set only by its own value. Existing length limits stay. |
+| Machine interfaces (REST, HL7 patient and staff updates, the `DemographicExtService` AJAX endpoint that clinic eForms post to) | Never refuse because of format. A value that reads as a number is stored in the stored form; a placeholder is stored as empty; a clear typo is fixed, archived and listed (see "Fixing clear typos"); anything else goes through "Taking out what is not the number": the field keeps the number or is emptied, and the rest moves to the record's notes field after any notes value the same request sets, is archived with the value as sent, and appears on the review page at once (see "Whatever is not the number"). One `*` at the start or end of a patient's number is taken off and sets the preference; "Preferred number" says what happens with more than one. An extension sent inside a patient's number stays with the number; the extension field is set only by its own value. Existing length limits stay. |
 | CDS import | The same as a machine interface, with an import notice for each value it took something out of. See "CDS import and export". |
 | A write that goes past the entities (SQL by hand, a restore of single tables) | Stored as given. It appears on the review page if it is not in the stored form. If it reads as a number with nothing dropped, it is put in the stored form the next time its row is saved, while a conversion is on record (see "If the conversion did not run"); anything else stays until someone corrects it. No archive row is written for it, because it is not legacy data (see "Calls made"). |
 
 All contact values in a request are checked before the first write, so a refusal never
 leaves half a save. (`UserPreference2Action`, `providerupdatepreference.jsp`,
-`providerupdate.jsp` and the add-patient action write in several steps today.) Five writers
-answer with a result page or JSON instead of re-rendering the form (`providerupdate.jsp`,
-`provideraddarecord.jsp`, `providerupdatepreference.jsp`, the BC third-party address page,
-`RxManagePharmacy2Action`); for those the refusal is the message on that page or in the JSON
-answer, and a browser check proves the typed values are still there when the user returns.
+`providerupdate.jsp` and the add-patient action write in several steps today.)
+
+**The typed values survive a refusal.** Most writers do not draw their form again today.
+Some answer with a result page or JSON: `providerupdate.jsp`, `provideraddarecord.jsp`,
+`providerupdatepreference.jsp`, the BC third-party address page, `RxManagePharmacy2Action`,
+patient add and edit (an error page with a back link), and the Rx fax page
+(`providerFaxErr.jsp`). Others draw the form again from the stored row (the Rx phone
+page, the BC referral doctor page), show only a status line (the appointment-card page),
+or have no error path at all (the clinic page). One rule covers all of them: **a refusal
+never shows the form filled from the stored row.** Either the form is drawn again with
+the posted values and the message beside the field, or the answer is a page or JSON
+carrying the message, from which the browser's Back returns to the form as it was typed.
+A writer with no error path gets one. A browser check on each page posts a bad value
+with the script blocked and proves the typed values are still there.
 
 Where an extension written inside a patient's home or work number goes depends on who
 is there to see it:
@@ -1126,7 +1181,7 @@ is there to see it:
 | Route | The extension |
 |---|---|
 | A form | to the Ext box, when the box is empty or holds the same digits; refused when it holds other digits |
-| The CDS import | to the patient's extension field, where the chart's own `extension` element goes |
+| The CDS import | to the patient's extension field, where the chart's own `extension` element goes. If that element holds a different extension, the one in the number stays with the number, the element's goes to the field, and the patient is listed |
 | REST, HL7, the eForm endpoint | stays with the number as sent (`;ext=22`), so reading a record and writing it back changes nothing |
 | The conversion | stays with the number, as legacy data had it (see "Calls made") |
 
@@ -1163,7 +1218,7 @@ All of it goes.
 |---|---|
 | `providerPhone.jsp`, `providerFax.jsp` (`validate()`) | only `604-555-1234` is accepted: no brackets, spaces, dots, leading `1`, `+` or extension |
 | `ProEditPhoneNum2Action`, `ProEditFaxNum2Action` | `ext. 22` is refused (only `x` is allowed), and a blank fax is refused (#7148) |
-| `ManagePharmacy2.jsp` (`isFaxNumberCorrect`) | brackets, spaces, dots, `+` and extensions are refused, and so is a blank fax, so a pharmacy with no fax cannot be edited. The save is AJAX and shows one generic alert |
+| `ManagePharmacy2.jsp` (`isFaxNumberCorrect`) | counts the characters left after taking out `-` only, so brackets, spaces, dots, `+` and extensions are refused. A blank fax is refused when a pharmacy is added and when it is edited; that rule stays (see "Fields that are required today"). Both saves are AJAX and answer a failure with a generic alert |
 | `formatPhoneNum` (two copies) | rewrites any ten digits wherever they came from: `555-1234 x123` becomes `555-123-4123`. On the add form it runs again on submit |
 | `ConsultationFormRequest.jsp` (`checkPhone`) | counts every digit, so a long extension is refused and a short one is dialled as part of the fax number |
 | `FaxManagerImpl.validateFaxNumber` | a fax typed on the cover page with dots or an extension throws |
@@ -1171,7 +1226,8 @@ All of it goes.
 | `provideraddarecordhtm.jsp`, the program page | `maxlength` 20 on the provider's phone and work phone (the edit page allows 50 for the work phone), and 25 on the program's phone and fax, whose columns hold 255 |
 | The add-patient form's prefill | `905-` left in the box is saved as the phone, and a whole number typed after it keeps the prefix in front |
 | Narrow columns under the packaged `sql_mode` | a value longer than its column is cut with no message: `604-555-1234 ext. 22` is 20 characters, and `billing_on_3rdPartyAddress` holds 15 behind an input that allows 50 |
-| `addappointment.jsp`, `editappointment.jsp` (`rePhone`) | a search term counts as a phone only when typed `604-555-1234` |
+| `addappointment.jsp`, `editappointment.jsp` (`rePhone`) | a search term counts as a phone only in a few ten-digit styles (`604-555-1234`, or with spaces or dots) |
+| `admin/manageFaxes.jsp` (the resend prompt), the consultation form's added-recipient box (jQuery Validate) | each has its own pattern or minimum length for a fax number typed at send time |
 
 No input has a `pattern`, a key filter or a mask today, and none is added.
 
@@ -1186,15 +1242,54 @@ it has them:
 ```
 
 Kinds: `phone`, `fax`, `patient` (takes a `*`), `ext`, and `phone-list` and `fax-list` for
-the clinic's `|`-separated boxes, where each entry is treated by itself. The script
-listens on the document, so it also covers boxes put on the page after it loads (the
-Administration panel, the pharmacy form filled by AJAX). Code that writes a number into a
-marked box (the CPSO search on the specialist page, the prefill from a lab's patient
-search) calls the script's own function, so the box shows the same form as a typed one.
+the clinic's `|`-separated boxes, where each entry is treated by itself.
 
-**It acts when the user leaves a field they changed,** and once more when the form is
-submitted. A value the user did not change is never rewritten and never flagged, which is
+**How it gets onto a page.** A page includes one shared fragment
+(`/WEB-INF/jspf/carlos-phone-input.jspf`). The fragment writes the script tag and one
+hidden element that carries the messages from the message bundle as `data-` attributes,
+because a static script cannot read the bundle. It has no inline script, so it works
+under a page's own script policy. The script installs itself once per window, however
+often it is included, and listens on the document, so it covers boxes put on the page
+after it loads: the pharmacy form filled by AJAX, and the one Administration page that
+is loaded into the shell (the BC referral doctor page; the shell includes the fragment
+for it). The other Administration pages are frames and include it themselves. The eForm
+toolbar is fetched at run time and adds its scripts through `addHeadJavascript`; the
+phone script and its messages are added the same way.
+
+**It only acts on what a person did.** It leaves read-only and disabled boxes alone, and
+it ignores events made by script (`isTrusted` false): several pages fire a `change` from
+script after they fill a box (the fax recipient autocomplete, the consultation form's
+autocomplete). Code that writes a number into a marked box (those autocompletes, the
+CPSO search on the specialist page) calls the script's own function, so the box shows
+the same form as a typed one. A value the server writes into a box as the page is drawn
+(the add-patient form opened from a lab's patient search, which takes the phone from the
+request) is passed through the reader on the server, so it arrives in the readable form
+with no script.
+
+**It acts when the user leaves a field they changed,** and once more before the page
+saves. A value the user did not change is never rewritten and never flagged, which is
 the first rule of "Saving" seen from the browser.
+
+Few of these pages save through a plain submit button, so "before the page saves" is
+three things:
+
+- **A `submit` listener on the document, in the capture phase.** It stops the event when
+  a field is flagged, so it runs before the page's own handler, its `confirm()` or
+  `prompt()`, and its spinner.
+- **`HTMLFormElement.prototype.submit`, wrapped once per window.** A form submitted from
+  script fires no event; the professional contact page, the program tabs, the
+  consultation form and the eForm toolbar save that way. The patched CSRFGuard client
+  wraps the same method, so the two must work together in either load order, and a
+  browser check proves the token still arrives.
+- **A call to the script's check from each save that never submits a form:** the pharmacy
+  page's `$.post`, the "add recipient" buttons on the cover page, the consultation form
+  and the eForm toolbar, and the fax resend prompt.
+
+A submit that is not a save skips the check: a button with `formnovalidate` or the
+script's skip attribute (Cancel, Search, a tab switch). The script reads a form's
+attributes with `getAttribute` and calls its methods through the prototype, because a
+control named `method`, `action` or `submit` hides the form's own. A save the script
+misses is not a hole: the server refuses the same value with the same message.
 
 | Typed | Shown on leaving the field |
 |---|---|
@@ -1202,21 +1297,25 @@ the first rule of "Saving" seen from the browser.
 | `604-555-1234 x22`, `ext 22` or `#22`, where the field has an Ext box | `604-555-1234`, and `22` in the Ext box. If the box already holds other digits: a message, and nothing is moved |
 | The same, where there is no Ext box, in a phone or a fax box | `604-555-1234 ext. 22` |
 | `604-555-1234*` on a patient's number | `604-555-1234`, with "Preferred" ticked for it and cleared on the other two |
-| `n/a`, `none`, `000-000-0000`, an area code by itself | empty |
+| `n/a`, `none`, `000-000-0000`, `905-`, `(604)` | empty |
 | `604-555-1234 ext`, `604-555-1234 loc`, `604-555-1234 ,` | `604-555-1234` |
 | A clear slip: `604=555-1234`, `604-555-1234 ex 22`, `T: 604-555-1234`, `604-555-1234-22`, `6045551234-22`, `1-800-FLOWERS` | the fixed number, and under the field until it is edited again: "Changed from 604=555-1234" |
 | `310-1234` | `310-1234` |
-| A number from another country, typed with `+`, `011` or `00` | left as typed when it has 8 to 15 digits and only number punctuation. The server shows it in its country's form after the save. The library that knows each country's plan stays on the server |
+| A number from another country, typed with `+`, `011` or `00` | left as typed when it has 7 to 15 digits after the prefix and only number punctuation. The server shows it in its country's form after the save. The library that knows each country's plan stays on the server |
 | `x22` or `ext 22` in an Ext box | `22` |
 
 | Typed | Message under the field |
 |---|---|
 | `555-1234` | the area code is needed |
-| `604-555-123`, `6040-555-1234`, `9-604-555-1234` | a number here has ten digits, and how many this one has |
-| `604-555-1234 (mom)`, `604-555 CELL` | only the number goes here; the rest goes in the notes box, named. On a record with no notes box: the number alone |
+| `604`, `604-555-123`, `6040-555-1234`, `9-604-555-1234` | a number here has ten digits, and how many this one has |
+| `604-555-1234 (mom)`, `604-555-1234 (22)`, `604-555 CELL` | only the number goes here; the rest goes in the notes box, named. On a record with no notes box: the number alone |
 | `604-555-1234 or 778-555-0000`, `604-555-1234 7785550000` | one number per box |
 | `after 5pm`, or a whole number, in an Ext box | digits only, up to ten |
-| A `*` on a second number in the same save | only one number can be preferred |
+
+A `*` never brings a message in the browser: a second one moves the tick, as ticking
+another box does. The server refuses a post that names two different preferred numbers
+(two `*`, or a `*` on one number and the tick on another), which only a post made
+without the script can carry.
 
 A flagged field keeps what was typed. The message is tied to the field for screen readers
 (`aria-invalid`, `aria-describedby`, announced as an alert), comes from the message
@@ -1228,8 +1327,8 @@ server refuses.
 **The add-patient prefill.** The home phone box still starts with the clinic's
 `phoneprefix`, and the input says so (`data-carlos-phone-prefill`). Left as it is, it is
 saved as empty, as "Saving" says. Seven digits typed after it make a whole number, as
-today. A whole number typed after it (`905-416-555-1234`), or one starting with `+`,
-loses the prefix as the user leaves the field. That is fix H made where the prefix is
+today. A whole number typed after it (`905-416-555-1234`), or one starting with `+` or
+`011`, loses the prefix as the user leaves the field. That is fix H made where the prefix is
 put, so data entered from now on never needs it.
 
 **The server does the same by itself.** The form check behind every writer reads a
@@ -1247,7 +1346,9 @@ typed. The two are held together by tests:
   properties are stated over it: the script never shows a number the server reads
   differently, and never flags a value the server accepts on a form.
 - A browser check on each page below types each style, leaves the field, saves and
-  reloads, and repeats the save with the script blocked.
+  reloads, and repeats the save with the script blocked. It also proves that a flagged
+  value stops the save before any request is sent, whichever way the page saves, and
+  that a good save still carries its CSRF token.
 
 **Every box that takes a number.** The marker goes on each of these. The field list (see
 "Guards") names the form controls for each contact field, and the build fails for a
@@ -1257,28 +1358,50 @@ control without the marker.
 |---|---|
 | Patient add and edit | home, work and cell (`patient`), and the two Ext boxes |
 | Provider add and edit | phone, work phone, pager, cell, second phone, fax |
-| Provider Rx phone and Rx fax, preferences, appointment-card settings, `UserPreferences.jsp` | each phone and fax |
+| Provider Rx phone and Rx fax, preferences, appointment-card settings, `UserPreferences.jsp` | each phone and fax. The boxes on `UserPreferences.jsp` are written by `UserPreference2Action.getTextData`, which adds the marker |
 | Contact and professional contact | residence, cell, work with its Ext box, fax |
-| Specialist, institution | phone, fax, private, cell, pager |
+| Specialist | phone, fax, private, cell, pager |
+| Institution | phone, fax |
 | Pharmacy | phone 1, phone 2, fax |
 | Clinic | phone, fax, and the two `\|`-separated lists |
-| Site, facility, program | phone, fax |
+| Site, program | phone, fax |
+| Facility | contact phone |
 | Referral doctor (BC), third-party address (ON and BC) | phone, fax |
-| A fax number typed when sending: the consultation form's "copy to" fax, the cover page's recipient boxes, the eForm toolbar's fax box | `fax`. The value is not stored as a contact field. The script tidies and flags it the same way, and the send path reads it through the object. Sending is still never stricter than today on the server. Where the number has an extension, the page says the fax goes to the number and the extension is not dialled |
+| A fax number typed when sending: the consultation form's "copy to" and added-recipient boxes, the cover page's recipient boxes, the "other fax" boxes of the eForm toolbar and of the eForm library (`faxControl.js`), and the resend prompt on the fax administration page | `fax`. The value is not stored as a contact field, and most of these boxes are not form fields: a button's handler reads them, and that handler calls the script's check. The resend prompt is the browser's own prompt, so its answer goes through the script's function before it is posted. The server reads each of these values like any typed number and refuses what is not one whole number, so the browser and the server agree. Where the number has an extension, the page says the fax goes to the number and the extension is not dialled |
 
 Not marked: the fax account number (`configureFax.jsp`, a protocol value with its own
 ten-digit rule), the WCB area-code and number boxes (a record in a fixed format), search
-boxes, and boxes on clinical forms that hold a record's copy of a number.
+boxes, boxes on clinical forms that hold a record's copy of a number, and read-only boxes
+that only show a number (`viewContact.jsp`, the consultation form's specialist phone and
+fax).
 
 **Limits on the boxes.** No marked box has a `maxlength` under 40 (10 for an Ext box), a
-`pattern`, or a type other than text. The two `maxlength` values in the first table are
-raised. A clinical form's box that CARLOS fills from a contact field follows its widened
+`pattern`, or a type other than `text` or `tel`. The two `maxlength` values in the first
+table are raised. A patient's home and work boxes get their limit as the page runs, from
+the column's width (`demographic-field-length-limits.jspf`, fed by
+`Demographic.PHONE_MAX_LENGTH`); the box's limit becomes 40 by itself, apart from the
+column's 32, because a readable form can be longer than its stored form. A scan of the
+JSPs cannot see a limit set that way, so the browser check reads it. Taking a page's
+formatter out takes its calls out too: the patient edit page calls `formatPhoneNum` from
+its body's `onLoad`, ahead of `checkRosterStatus2()`, which would never run if the call
+were left behind. A clinical form's box that CARLOS fills from a contact field follows its widened
 column: four shipped forms limit such boxes to between 15 and 30 characters today, and
 `604-555-1234 ext. 22` is 20. Hints that state a required format (`(XXX-XXX-XXXX)`,
 `xxx-xxx-xxxx`) are reworded as an example.
 
-**A pharmacy's fax is optional on edit,** as it already is when a pharmacy is added. Today
-the edit page refuses a blank fax and the add page does not.
+**Fields that are required today stay required.** A pharmacy cannot be saved without a
+fax number, when it is added or when it is edited, and a professional contact cannot be
+saved without a work phone. Those rules are about what a record needs, not about how a
+number is written, and this design leaves them alone; only the format rules go. Three
+things follow:
+
+- The message asks for a fax number. It no longer lists formats.
+- The rule that an unchanged value is never refused is about format. A required box left
+  empty is still refused, as today.
+- A pharmacy whose fax the conversion emptied, because it held no number, asks for one
+  the next time it is edited, as a pharmacy with a blank fax does today.
+
+Whether a pharmacy should need a fax at all is a separate question (see "Calls made").
 
 ### Using a number
 
@@ -1341,10 +1464,13 @@ these are the ones that change.
   phone number" is replaced too. `DemographicDaoImpl.getDemographicByNamePhoneEmail`, the
   one query that compares a patient's phone for equality, compares the same way. So
   finding a record by number never depends on the mapping being active.
-- **A fax number typed when sending** (the cover page, the consultation form's "copy to"
-  box, the eForm toolbar) is read through the object, in place of
-  `FaxManagerImpl.validateFaxNumber`, `checkPhone` and the cover page's length rule. A
-  value that sends today still sends, with the same digits.
+- **A fax number typed when sending** (the boxes listed under "Typing a number on a
+  form") is read like any typed number, in the browser and on the server, in place of
+  `FaxManagerImpl.validateFaxNumber`, `checkPhone`, the resend prompt's pattern and the
+  cover page's length rule. One whole number, in any usual style, is sent with the
+  digits it is sent with today. Anything else is refused with the reason. That is
+  stricter than today in one place: the cover page passes any seven characters. A number
+  taken from a stored record, not typed, is sent as today.
 - **Projections and JDBC readers in Java.** Each wraps the column value in the object
   before it is shown: `BillingmasterDAO`, `OscarAppointmentDaoImpl` with `ScheduleService`,
   `CdsExportPrintedFormReadDao`, `DemographicReportColumns` (the demographic report tool),
@@ -1407,7 +1533,8 @@ value `home`, `work` or `cell`. The key is already in the code
 (`DemographicExtKey.PHONE_PREFERENCE`) and nothing reads or writes it today. No row means
 no preference.
 
-**On the Master Record.** A "Preferred" check box beside each of the three numbers:
+**On the Master Record and the add-patient form.** A "Preferred" check box beside each of
+the three numbers:
 
 ```
 Home phone  [ 604-555-1234     ]  Ext [     ]   [ ] Preferred
@@ -1422,8 +1549,10 @@ stale-edit check, as the numbers are.
 
 **A typed `*`.** Staff who are used to typing `*` after a number can go on doing it. The
 `*` ticks that number's box, which clears the other two as ticking it by hand does, and
-is not saved. Two starred numbers in one save are refused
-with a message. This part is my call (see "Calls made"); without it a typed `*` is refused
+is not saved. In the browser a second `*` moves the tick. A post that names two
+different preferred numbers (two `*`, or a `*` on one number and the tick on another),
+which only a post made without the script can carry, is refused with a message. This
+part is my call (see "Calls made"); without it a typed `*` is refused
 like any other character.
 
 **What reads it.**
@@ -1604,8 +1733,11 @@ What changes:
 
 - **The import writes numbers through the reader.** Both input shapes give the same stored
   form. An extension goes where the record keeps it: the patient's extension fields, a
-  contact's work-extension field, or `;ext=` in the column. A value that is not one clean
-  number first gets the typo fixes ("Fixing clear typos"), and then, if it still is not,
+  contact's work-extension field, or `;ext=` in the column. When the number's text
+  carries an extension and the `extension` element holds a different one, neither is
+  dropped: the element's goes to the extension field, the one in the text stays with
+  the number, and the patient is listed under "Worth a look", as for legacy data. A
+  value that is not one clean number first gets the typo fixes ("Fixing clear typos"), and then, if it still is not,
   goes through "Taking out what is not the number". Each gets an import notice, as today's
   competing-value cases do, naming the field and what was done (typo fixed, text moved,
   field emptied), never the value. The value as sent is still in the import's ledger.
@@ -1827,8 +1959,12 @@ before verification:
   mode that changes nothing. The dry run and the report say how many there are per table
   without a second copy of the rules. They also show the clinic's `phoneprefix`, so the
   operator can decide about the area code before the real run.
-- The step is switched on by the manifest that ships with CARLOS, so a newer `carlos-ctl`
-  beside an older CARLOS does nothing new.
+- **Everything new in `carlos-ctl` waits for CARLOS to ask.** One marker ships with
+  CARLOS: the manifest section. Beside a CARLOS without it, a newer `carlos-ctl` skips
+  the import step, the conversion at the end of `demo-data`, the check at the end of
+  `db-migrate` and the counts in `db-baseline --dry-run`, without a word, and
+  `phone-convert` and `--local-area-code` refuse and say that the installed CARLOS has
+  no phone conversion.
 - An import cannot straddle the package update. The import applies the packaged migrations
   itself before the copy, checks the schema against the package at every start, and
   refuses to continue if the package's schema changed once the copy has begun ("restore
@@ -1946,8 +2082,9 @@ was not in the stored form: the table; the field or key; the row; the value befo
 the text); the value after; what was done and, where the value was not changed, why; which
 route ran (migration, import, demo data, developer build, container image or operator
 command); and when. Rows are also written outside a conversion run, by a machine interface
-or the CDS import that changes a value beyond formatting: those name their route (REST,
-HL7, eForm endpoint, CDS import) and no run, one row per column value per request.
+or the CDS import that changes a value beyond formatting, and by the server when it fixes
+a typo in a posted form value: those name their route (REST, HL7, eForm endpoint, CDS
+import, form) and no run, one row per column value per request.
 **Within a run there is exactly one row per column value**, which is what lets the import's
 value check pair them. A later run adds a row for a value an earlier run met only when it
 finds that value out of the stored form again (legacy data loaded over a converted
@@ -2007,16 +2144,18 @@ Administration → "Phone numbers to review". Read-only. Fixing is done on the r
 form.
 
 - **To review.** Contact values that are not empty and not in the stored form, read live
-  from the tables, so a value fixed a minute ago is gone from the list and a value a
-  machine interface stored a minute ago is on it. The list also holds the few values that
-  have the stored shape and that the reader does not accept (possible only for a number
-  outside North America); those are checked in Java as the page loads. Each line: where
+  from the tables, so a value fixed a minute ago is gone from the list and a value
+  written past the entities a minute ago is on it. The list also holds the few values
+  that have the stored shape and that the reader does not accept (a number outside North
+  America that no country's plan holds, or an extension shaped like a telephone number);
+  those are checked in Java as the page loads. Each line: where
   it is, the value, the reason, and a link to the record. It can be grouped by value. Rows marked deleted are
   left out unless "Include deleted records" is ticked.
 - **Corrected from a public source.** Every value the conversion replaced from the
   public-source list: the record, the original, the correction and the source link.
 - **Typos fixed.** Every value a typo fix was used on, by the conversion, a machine
-  interface or the CDS import: the original, the result and the fix, from the archive.
+  interface, the CDS import, or the server on a posted form value: the original, the
+  result and the fix, from the archive.
 - **Area code added.** Values a conversion run completed (decision 4), from the archive,
   each with its original, where the live value is still what the run wrote.
 - **Notes moved.** Everything the conversion, a machine interface or the CDS import moved
@@ -2091,8 +2230,9 @@ Forward Flyway migrations only, in the release line's sequence, from `V1.0.59.71
 ### Guards against omission
 
 - **Field list.** One Java list names every phone-like column and key and its kind: contact
-  field (phone, fax, patient phone, extension), record, free text, protocol value, or not a
-  phone. A test reads the physical schema contract and fails the build when a column whose
+  field (phone, fax, patient phone, extension), record, free text (the notes fields
+  among them), setting (`phone_preference`, which holds `home`, `work` or `cell` and is
+  neither read as a number nor counted by the check), protocol value, or not a phone. A test reads the physical schema contract and fails the build when a column whose
   name looks like a phone is not on the list. The pattern is wide (`phone`, `fax`, `tel`,
   `cell`, `pager`, `mobile`, `number`, `area`), and the columns it cannot catch by name are
   listed by hand. The conversion, the mapping test, the review page and the import manifest
@@ -2122,13 +2262,17 @@ Forward Flyway migrations only, in the release line's sequence, from `V1.0.59.71
   both sides run (see "Typing a number on a form").
 - **Form controls.** The field list names the form controls bound to each contact field.
   A test scans the JSPs and fails the build when one lacks the script's marker, has a
-  `maxlength` under 40 (10 for an Ext box) or a `pattern`, or when a page defines its own
-  phone formatter or validator: `formatPhoneNum`, `checkPhone`, `isFaxNumberCorrect`,
-  `rePhone`, and the `###-###-####` patterns of the two `validate()` copies.
+  `maxlength` under 40 (10 for an Ext box), a `pattern` or a type other than `text` or
+  `tel`, or when a page defines or calls its own phone formatter or validator:
+  `formatPhoneNum`, `checkPhone`, `isFaxNumberCorrect`, `rePhone`, the `###-###-####`
+  patterns of the two `validate()` copies, the resend prompt's pattern in
+  `manageFaxes.jsp`, and a jQuery Validate length rule on a marked box. A read-only box
+  is exempt. The same test covers the server: the patterns in `ProEditPhoneNum2Action`
+  and `ProEditFaxNum2Action` and `FaxManagerImpl.validateFaxNumber` are gone.
 
 ## Calls made in this design
 
-The first three are larger than the rest.
+The ones in bold are larger than the rest.
 
 - **There is no undo.** Revisions 1 to 8 could undo a run from the review page. With the
   entity normalising on save, a value restored to its legacy style would be rewritten the
@@ -2174,12 +2318,29 @@ The first three are larger than the rest.
   "cleared" and not as a typo fix (final review). There is no fix F.
 - Two fixes are never combined, a fix is never followed by adding an area code, and a
   value that two fixes read as different numbers is not fixed (final review).
+- Unreadable text has one stated answer for every use (see "If the conversion did not
+  run"), so a database that was never converted behaves as it does today.
+- Everything new in `carlos-ctl` stays off beside a CARLOS that does not carry the
+  manifest section; the two new commands that need it refuse and say why.
 - One value out of the stored form at start makes the mapping passive until it is
   corrected (final review). No threshold decides how many are too many. Finding a record
   by number does not depend on the mapping.
 - A value in an extension field that is not an extension is moved out like any other text
   (final review).
-- A pharmacy's fax is optional on edit, as it already is on add (final review).
+- **A pharmacy still needs a fax number, and a professional contact a work phone,** as
+  today, on add and on edit. Only the format rules go. An earlier revision of this
+  document said a pharmacy could be added without a fax; that was wrong. Making a
+  pharmacy's fax optional is a separate change: say so and it goes in.
+- A fix the server makes on a posted form value is archived and listed, because nobody
+  was shown it (final review). A fix the browser showed is not.
+- A leftover at the end of a number (a label with no digits, a stray comma) is dropped by
+  the reader on every route, a form included, and is not a second fix (final review).
+  So `604=555-1234 loc` is fixed by A.
+- Digits in brackets with no label (`604-555-1234 (22)`) are a note, not an extension.
+- In the browser a typed `*` only moves the tick. A post that names two different
+  preferred numbers is refused (final review).
+- A value CARLOS itself writes into a number box is never treated as typed: the script
+  ignores read-only boxes and events made by script (final review).
 - A CDS phone whose area code element and number name different provinces keeps nothing
   (final review).
 - Fix L is used in fax fields too: the number kept is one the record's author wrote in
@@ -2195,7 +2356,9 @@ The first three are larger than the rest.
 - An extension label cut off with no digits (`ex`, `loc`) is dropped and listed, as a bare
   `ext` is. It is not moved as a note.
 - A `*` moves to the stored preference, which you settled.
-- Sending is never stricter than today; only saving is.
+- Sending to a stored number is never stricter than today. A fax number typed at send
+  time is checked like any typed number, in the browser and on the server (final
+  review). Today the cover page passes any seven characters.
 - The mapping never clears a value and never drops anything from one, and it changes
   nothing until a conversion is on record. After that, a readable value written past the
   entities is put in the stored form the next time its row is saved, with no archive row:
@@ -2315,7 +2478,10 @@ The first three are larger than the rest.
     what it was. A seven-digit number typed on a form is flagged: the area code is needed.
 14. Administrators have a page listing the values that are not numbers.
 15. A provider's Rx phone and fax, and a pharmacy's numbers, take any usual style. A
-    pharmacy with no fax can be edited.
+    pharmacy still needs a fax number, as today.
+16. A fax number typed when sending is checked as it is typed. Something that is not a
+    whole number is flagged before the fax is queued; today the cover page passes any
+    seven characters.
 
 ## What outside systems will notice
 
@@ -2350,7 +2516,7 @@ The first three are larger than the rest.
 ## One issue, three pull requests
 
 **Issue.** Title: "Phone and fax numbers: stored as E.164, read through one object,
-converted once at import". Type: Feature. It carries this design's goals, the field table,
+converted once". Type: Feature. It carries this design's goals, the field table,
 the two "will notice" lists and the acceptance criteria below as its checklist. It closes
 #7148 and refers to #852 and #3153 as follow-ups and to #7153 for the forward merge. Defects
 found on the way that are not about format are filed separately (see the end).
@@ -2389,8 +2555,8 @@ check of archived originals, covering the notes fields too, the count of added p
 and phone-comment rows, and the check for the merged `property` table); the report lines;
 reading `phoneprefix` from the bundle's properties for fix H; running the class at the end
 of `demo-data`; the `phone-convert` verb; the check at the end of `db-migrate`, and its
-`--local-area-code`; and the dry-run counts and closing line of `db-baseline`. Merged and released first; it does nothing until a CARLOS manifest asks for
-it.
+`--local-area-code`; and the dry-run counts and closing line of `db-baseline`. Merged and released first. Every new step, check, command and option stays off
+until the marker that ships with CARLOS is there (see "Where it runs").
 
 **Pull request in `carlos-podman`** (small): running the conversion class from its image
 after its SQL migrations.
@@ -2434,7 +2600,8 @@ Rules and lists
 - [ ] No class outside the phone package imports libphonenumber; the hand-written phone
       helpers are gone or reduced to a call, except the fax strip for unreadable text.
 - [ ] Every case in the shared case file passes in Java, and every case marked as typed on
-      a form passes in the browser-script test.
+      a form passes in the browser-script test. Every example in this document is in the
+      file, with the answer this document gives.
 - [ ] For every example number the library has, in every region, that the stored form can
       hold, the readable form reads back as the same stored value, with and without an
       extension; and reading a stored value gives the same stored value. The examples the
@@ -2443,7 +2610,10 @@ Rules and lists
       completed with an area code.
 - [ ] No accepted input produces a result whose digits differ from the digits typed, beyond
       the stated allowances; tested by generated inputs as well as the case file.
-- [ ] The Java reader gives the same answer as the prototype on the whole case file.
+- [ ] Run over the BC directory, the Java conversion gives the counts under "How this was
+      checked", by outcome and by fix, with area code 604 and with none.
+- [ ] A stored value whose readable form does not read back (`+2505551234`,
+      `+16045551234;ext=7785550000`) is shown as stored and is on the review page.
 - [ ] Digits after an extension label that are shaped like a telephone number are refused,
       in a number and in an extension field. `, ext 22` and `; x22` are read.
 - [ ] For every value of the stored shape, generated as well as listed, the getter does not
@@ -2510,23 +2680,54 @@ Typing on a form
       differently from what was typed, and never flags a value the Java reader accepts on
       a form. The file equals its tool's output.
 - [ ] No marked box has a `maxlength` under 40 (10 for an Ext box) or a `pattern`; every
-      form control bound to a contact field carries the marker; no page defines its own
-      phone formatter or validator. The build fails otherwise.
-- [ ] A pharmacy with no fax can be edited and saved, and a refusal on that page shows the
-      server's message. A provider's Rx phone and Rx fax accept every usual style and can
-      be cleared (#7148).
+      form control bound to a contact field carries the marker; no page defines or calls
+      its own phone formatter or validator. The build fails otherwise. The patient's home
+      and work boxes, whose limit is set as the page runs, take 40 characters in the
+      browser check.
+- [ ] A pharmacy's phone and fax accept every usual style, and its fax an extension. A
+      blank fax is refused on add and on edit, as today, with a message that asks for a
+      fax number, and a refusal on that page shows the server's message. A professional
+      contact still needs a work phone. A provider's Rx phone and Rx fax accept every
+      usual style and can be cleared (#7148).
+- [ ] On each page, a flagged value stops the save before any request is sent, whichever
+      way the page saves (a submit button, a submit from script, AJAX); Cancel, Search
+      and tab buttons still work with a flagged field on the page; the page's own
+      confirmation is not shown for a save that is stopped; and a good save carries its
+      CSRF token.
+- [ ] A value written into a box by script (an autocomplete, the CPSO search) or by the
+      server (the add-patient form opened from a lab's patient search) is shown in the
+      readable form and is never flagged as if the user had typed it. A read-only box is
+      never touched.
+- [ ] A refusal by the server, on each listed writer with the script blocked, leaves the
+      typed values in the form, or on the form the browser's Back returns to. No refusal
+      shows the form filled from the stored row.
+- [ ] A fix the server makes on a posted form value (`604=555-1234` with the script
+      blocked; `0016045551234` with it) is archived with route "form" and is on the
+      "Typos fixed" list. A fix the browser made adds no archive row.
+- [ ] With the script blocked, a post with two `*`, or with a `*` on one number and
+      "Preferred" ticked on another, is refused.
+- [ ] The messages under a field come from the message bundle, on every page, the eForm
+      toolbar and the Administration shell included.
 - [ ] On the add-patient form: the prefill left alone saves an empty phone; seven digits
       typed after it save as a whole number; a whole number, or a number starting with
       `+`, typed after it loses the prefix on leaving the field, and on the server with
       the script blocked.
-- [ ] A fax number typed on the cover page, in the consultation form's "copy to" box and in
-      the eForm toolbar is tidied and flagged like a stored fax field, and every value
-      that sends today still sends with the same digits.
+- [ ] A fax number typed in each send-time box (the consultation form's "copy to" and
+      added-recipient boxes, the cover page, the eForm toolbar and library boxes, the
+      resend prompt) is tidied and flagged like a fax field, in the browser, and refused
+      by the server with the script blocked. One whole number in each usual style sends
+      with the digits it sends with today. Every preset fax number in `eformbox` reads as
+      one whole number, or is listed in the PR.
 - [ ] An Ext box value that is not 1 to 10 digits is refused on a form. The same value in
       legacy data, or from a machine interface, empties the field and moves to the notes.
 - [ ] `604=555-1234 ex 22` and `T: 604=555-1234` are not fixed on any route.
+      `604=555-1234 loc` is fixed by A. `604-555-1234 ext`, `604-555-1234 loc` and
+      `604-770-2208 ,` read as the number on every route, a form included.
+- [ ] In an Ext box, `x22`, `ext. 22`, `ex 22`, `loc 22` and `(x22)` become `22` on every
+      route.
 - [ ] A typed number on a page that sets its own script policy (the eForm toolbar's fax
-      box) is tidied, and the console logs no policy violation.
+      box) is tidied, and the console logs no enforced policy violation (Struts' own
+      policy header is report-only).
 - [ ] A box on a shipped clinical form that CARLOS fills from a contact field shows the
       whole readable form of a number with a ten-digit extension.
 
@@ -2572,8 +2773,9 @@ Using
       component 12, and component 1 empty stores that number. With component 1 present it
       behaves as today. With all of them empty it clears the number as today.
 - [ ] The Master Record's "Preferred" check boxes save and show the preference, and at most
-      one is ticked. A typed `*` ticks the box and is not stored in the number; two starred
-      numbers are refused. Emptying the preferred number removes the preference.
+      one is ticked, on the Master Record and on the add-patient form. A typed `*` ticks
+      the box and is not stored in the number. Emptying the preferred number removes the
+      preference.
 - [ ] A REST update and an HL7 patient update that send one number with a `*` store the
       number without it and set the preference. With two, both numbers are stored without
       the `*`, no preference is set, and the patient is listed.
@@ -2587,8 +2789,9 @@ Conversion and archive
       migration, no contact value remains that the conversion could convert; applying the
       migrations again changes nothing.
 - [ ] Every changed value has its original in `phone_number_original`, written in the same
-      transaction; every value it took something out of has one row for the number column
-      and one for the notes field; the counts in the report agree with the table.
+      transaction; every value it took something out of has its own row, and each notes
+      field that received text has one "note added" row for the run; the counts in the
+      report agree with the table.
 - [ ] After the conversion, every contact value in the database is empty or in the stored
       form, except values of the stored shape that the reader does not accept.
 - [ ] A run interrupted part way leaves no converted value without its original, and
@@ -2612,10 +2815,18 @@ Conversion and archive
       "Notes moved" list.
 - [ ] A REST or HL7 update that moves text out of a number field writes an archive row
       with the value as sent; the application log for it names the table and field only.
+- [ ] A REST and an HL7 update that send `604=875-8223` store `+16048758223`, write an
+      archive row of kind "typo fixed" with the value as sent, and are on the "Typos
+      fixed" list.
+- [ ] A patient's home phone sent as `604-555-1234 x22`: by REST and HL7 it is stored as
+      `+16045551234;ext=22` and the extension field is untouched; by a CDS chart with no
+      `extension` element it is stored as `+16045551234` with `22` in the extension
+      field; by a CDS chart whose `extension` element is `201`, both are kept where they
+      were sent and the patient is listed.
 - [ ] Every example under "Taking out what is not the number" gives the stated result in
       Java, including two numbers, text with no number, a seven-digit number with a note,
-      and a cut-off label. Typed on a form, each is flagged and not taken apart, except
-      the cut-off label, which is dropped.
+      and digits in brackets with no label. Typed on a form, each is flagged and not
+      taken apart.
 - [ ] A REST and an HL7 patient update that send a number with a note store the number and
       add the note to the phone comment, after any comment the same request sets.
 - [ ] The import's verification passes with notes moved: the notes fields are checked, not
@@ -2647,8 +2858,7 @@ Conversion and archive
       `+16049883131;ext=4500` and `+16046697153;ext=212226`; `604875411168227` and
       `6045551234 5` are not fixed. In a fax field, `604-555-1234-22` (fix C) and
       `6045551234-4500` (fix J) become `+16045551234;ext=22` and `+16045551234;ext=4500`.
-      `555=1234` and `T: 555-1234` with an area code given, and `604=555-1234 loc`, are
-      not fixed. `No phone`, `Not applicable` and `Not available` are cleared as placeholders.
+      `555=1234` and `T: 555-1234` with an area code given are not fixed. `No phone`, `Not applicable` and `Not available` are cleared as placeholders.
       Over the BC directory these change exactly six values: the two fix J numbers and
       the four placeholder phrases.
 - [ ] Each entry in "Corrections from public sources" is applied on a fresh BC install:
@@ -2704,7 +2914,9 @@ Routes
       menu give the count. After `carlos-ctl phone-convert` the check finds nothing, the
       data is converted with its originals archived, and the warning is gone.
 - [ ] `carlos-ctl phone-convert` refuses while the service runs or a migration is pending;
-      its dry run changes nothing; run a second time, it changes nothing.
+      its dry run changes nothing; run a second time, it changes nothing. With
+      `--local-area-code 604` it completes seven-digit phone values, archives each as
+      "completed" and lists them.
 - [ ] The same OSCAR 19 fixture dump, with the same area code, ends with the same contact
       values, notes moves, "as received" lines and preference rows whether it came in by
       `import-o19` or by in-place adoption.
@@ -2716,14 +2928,19 @@ Routes
       and per archive kind, and no value appears in their output.
 - [ ] The import's dry run reports the count of seven-digit numbers and the clinic's
       `phoneprefix`. The count comes from the conversion class and changes nothing.
-- [ ] A newer `carlos-ctl` with a CARLOS release that lacks the manifest section runs the
-      import exactly as before.
+- [ ] A newer `carlos-ctl` with a CARLOS release that lacks the manifest section runs
+      `import-o19`, `db-migrate`, `db-baseline` and `demo-data` exactly as before, and
+      `phone-convert` and `--local-area-code` refuse with a message that says why.
 - [ ] The devcontainer ends its build with converted demo data, and a developer reset
       leaves no stale archive row.
 - [ ] A `carlos-podman` database that has had the SQL migrations applied and the conversion
       run from its image ends with converted data and archived originals.
 - [ ] On a database that was never converted the application starts and serves, numbers
-      show as stored, and the review page says no conversion is on record.
+      show as stored, and the review page says no conversion is on record. A fax to a
+      stored number is dialled with today's digits; the sender account is chosen as today
+      or better; WCB and Teleplan output is byte-identical; `preferredPhone` and the REST
+      contact converter return the starred number; the CDS export writes the stored
+      text.
 - [ ] The review page lists exactly the contact values that are not empty and not in the
       stored form, live; a value corrected since is not shown.
 - [ ] Each "Worth a look" list holds the fixture values made for it: an unrecognised
@@ -2737,8 +2954,9 @@ Routes
 - [ ] Query by Example and Report by Template cannot read `phone_number_original`.
 - [ ] After the browser and API checks have run, every contact value in the database is
       empty, in the stored form, or one a test entered as unreadable text on purpose.
-- [ ] The conversion's run time and the review page's load time are measured on a synthetic
-      250,000-patient database and recorded in the PR.
+- [ ] The conversion's run time, the review page's load time and the time the check takes
+      when the application starts are measured on a synthetic 250,000-patient database
+      and recorded in the PR.
 
 CDS
 
@@ -2794,6 +3012,8 @@ CDS
 | The browser shows one number and the server stores another | The script only writes the readable form of a number it has read, which reads back as the same stored value. The generated entry file is run on both sides in the build. The server reads every posted value again. |
 | The script flags a number the server would take | Tested over the same file. A flag only ever stops a field the user changed. |
 | A page is missed and keeps its own rule, or its own limit | The build fails for a contact control without the marker, for a `maxlength` under 40, and for a removed formatter or validator that reappears. |
+| A page saves in a way the script does not catch | The server refuses the same value with the same message, and the typed values survive the refusal. The browser check on each page proves the save is stopped before a request is sent. |
+| The script's wrap of the form's submit method breaks the CSRF token | The patched CSRFGuard client wraps the same method. The browser check proves a good save still carries its token, in either load order. |
 | One stray value makes the mapping passive | Deliberate, and visible: the count is on the review page, in the Administration menu and in the log. Typed numbers, display, search and lookups do not depend on the mapping. Correcting the value ends it. |
 | Someone takes a fax number's extension to mean the fax reaches that extension | Only the number is dialled, because SRFax has no way to dial an extension. The sending page says so. Today the same value is dialled as a wrong number. |
 | A fax that sends today stops sending | Accepted with decision 3: a fax value that is not a full number, even after the typo fixes, is emptied. In the BC directory the fixes turn the two fax values that looked like real numbers (`604=875-8223`, `250-782_6360`) into numbers; fix K turns four more into numbers (two in South Africa, one in Hong Kong, one in the United Kingdom); 9 fax values are still emptied, and none of them is a number that sends today: too short, too long, seven digits, or an email address. Each is on the review page marked "emptied", with its text, and in the archive. Every value that is a full number sends with the same digits as today, tested over the directory and the preset fax numbers. |
@@ -2822,7 +3042,12 @@ another control that does the same); which provider the conversion's preference 
 attributed to; where the run record is kept and how the application learns at start that
 one exists; how `apconfig.xml` marks a column and returns a list; the browser script's file and
 attribute names, its messages' wording, and how the pharmacy page's AJAX save shows the
-server's message; and the generator for the entry file.
+server's message; the generator for the entry file; and the case file itself, written
+from this document's examples.
+
+The prototype scripts that produced the counts in this document are throwaway and are not
+in the repository. Keeping them as a reference for the case file is a separate decision
+for the owner.
 
 To verify first, because the design rests on them or they could not be checked here:
 
@@ -2844,13 +3069,25 @@ To verify first, because the design rests on them or they could not be checked h
   a plain URL was strict. The conversion is written to depend on neither;
 - that every JSP reading a contact value still translates (none was compiled);
 - that the shared script loads and runs on the eForm page under its script policy
-  (`EFormContentSecurityPolicy.RENDERED_FORM`), where the toolbar's fax box is;
+  (`EFormContentSecurityPolicy.RENDERED_FORM`), where the toolbar's fax box is. The
+  policy allows scripts from CARLOS's own origin (read, not run);
 - which boxes on shipped clinical forms CARLOS fills from a contact field. Four forms limit
   such boxes to 15 to 30 characters (`formbchppg1.jsp`, `formMentalHealthForm1.jsp`,
   `formDischargeSummary.jsp`, `formbcinr.jsp`); the clinical forms were scanned, not read
   one by one;
 - that the browser rules agree with the Java reader on the Ext boxes, the zeros
   placeholder and a cut-off label, which the throwaway script did not cover;
+- three rules that are in this text and not in the prototype: fix B's spellings in an
+  extension field (`ex 22`, `(x22)`); the log of a fix the server makes on a form post;
+  and `555-1234 loc` with an area code given, which the text completes (the leftover is
+  dropped first) where the prototype moved `loc` out as a note;
+- that the script's wrap of `HTMLFormElement.prototype.submit` works together with the
+  patched CSRFGuard client's, in either load order, and that the capture-phase listener
+  runs ahead of each page's own submit handler;
+- every save that never submits a form, so each can call the script's check. The sweep
+  found the pharmacy page, the "add recipient" buttons and the resend prompt; it was a
+  sweep, not a proof;
+- that every preset fax number in `eformbox` reads as one whole number;
 - how the CDS import writes the phone comment today (it was not found among the import's
   writers), and how the export treats it, so the added "as received" lines are carried in
   the prepared values and are not reported as edits;
@@ -2903,7 +3140,9 @@ Fixed here because this work rewrites the code:
 - `checkPhone` has an extension branch that can never match, and lets a short extension
   through into the digits that are dialled.
 - `formatPhoneNum` rewrites any ten digits: `555-1234 x123` becomes `555-123-4123`.
-- A pharmacy with no fax cannot be edited, though it can be added.
+- The cover page passes any seven characters as a fax number.
+- The pharmacy page's fax check counts characters after taking out `-` only, so a fax
+  typed with brackets or spaces is refused.
 - The provider add page limits the work phone to 20 characters; the edit page allows 50.
 - The add-patient form saves its `905-` prefill as the phone when nothing is typed.
 - #7148, and a provider fax that cannot be cleared (three separate causes).
