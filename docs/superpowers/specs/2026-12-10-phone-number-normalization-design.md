@@ -3,8 +3,8 @@
 **Date:** 2026-12-10
 **Status:** Every decision is settled by the owner (2026-12-10; see "Decisions"), including
 the latest: adopted databases are told to run a conversion, OSCAR 19 numbers get the
-fixes learned from the BC data, letters are read in toll-free numbers, and fix J and
-fixes C and J for fax fields are added. Nothing is built. Waiting for the owner's approval of this document, after which the next step is
+fixes learned from the BC data, letters are read in toll-free numbers, fixes J to L and
+fax use of C and J are added, and the CDS import uses what the BC data taught. Nothing is built. Waiting for the owner's approval of this document, after which the next step is
 the implementation plan.
 **Target:** `release/2026.08` (owner's decision, 2026-12-10). The forward merge to `develop`
 is not part of this work; checking it is tracked in #7153.
@@ -89,6 +89,7 @@ one new table and wider number columns.
 | The conversion is part of the import and automatic on the package update to beta 11 | See "The one-time conversion" and "Where it runs". |
 | An adopted database that still holds numbers not in the stored form is told to run a conversion (2026-12-10) | `carlos-ctl db-migrate` and the application check for them and name `carlos-ctl phone-convert`; until it runs, the application rewrites no stored number. See "Where it runs", part 4. |
 | Letters for digits are read in toll-free numbers, in the last seven characters only (2026-12-10) | Fix I under "Fixing clear typos"; `604-555 CELL` stays refused. |
+| The patterns in the BC directory's remaining malformed values are used for fixing and for notes in the CDS import, with no lookups of specific people (2026-12-10) | Fixes K and L, and the CDS changes under "CDS import and export". |
 | An extension after an unbroken ten-digit number is read (fix J), `no phone`, `not applicable` and `not available` are placeholders, and fixes C and J apply to fax fields as well (2026-12-10) | In a fax field the number is kept and the extension moves out. See "Fixing clear typos". |
 | OSCAR 19 phone numbers are handled and fixed as learned from the BC data (2026-12-10) | The import and in-place adoption apply the same rules and fixes, plus fix H from OSCAR 19's own form; the dry runs report what each rule would do. See "OSCAR 19 data". |
 | The preferred number is a stored setting with a check box on the Master Record. Not a `*` in the number, and not a line in the phone comment (this was decision 5) | The `*` is never stored. See "Preferred number". |
@@ -701,6 +702,8 @@ the run's report. The application log names the table, field and fix, never the 
 | B | Extension spellings the library does not read: `ex`, `loc` or `local` followed by digits; an extension in brackets; a label followed by `#` | `604-684-5794 ex 2`, `(250) 727-4212 loc 15107`, `604-875-4111 (ext. 63978)`, `604-549-4102 Ext #1` |
 | C | After a whole North American number grouped 3-3-4, one more group of 2 to 6 digits, separated by `-`, `,`, `;` or a space: an extension. In a fax field, which cannot hold an extension, the number is kept and the extension moves out, as for a fax typed with an extension | `604-875-2345-7346`, `250-737-2030, 44367` |
 | J | As C, for a whole North American number written as ten digits with no breaks (with or without a leading `1`), followed by a separator and a group of 2 to 6 digits. Fax fields as under C. Digits run on with no separator (`604875411168227`) are not read: an extension cannot be told from a typo | `6049883131-4500`, `6046697153 212226` |
+| K | A number outside North America written in its country's national style, or with its country code and no `+` or `011`, on a record whose own address is in that country. The record must state the country: `billingreferral.country`, the country at the end of a specialist's address, the country of a CDS address's subdivision code. The library must call the result a valid number of that country, and the digits must be the country code (if written) and the national number, with or without the country's trunk `0`. A record with no country, or in Canada or the United States, never gets this fix | South Africa: `021-913-6660` becomes `+27219136660`, `0862107947` becomes `+27862107947`. United Kingdom: `44-1249 782204` becomes `+441249782204`. Australia: `61 8  8258 3748`. Israel: `972-9-8948941`. Hong Kong: `85294678801`, and `-28775216`, whose leading `-` is where a separate country code was dropped |
+| L | A Canadian area code in front of a whole number, grouped 3-3-4, whose own area code is in the same province or territory: the leading area code is dropped. The provinces come from a list of Canadian area codes kept in the phone package with its source (the Canadian Numbering Administrator) | `250-778-716-8990` becomes `+17787168990` (both British Columbia); `905-416-555-1234` becomes `+14165551234` (both Ontario) |
 | D | The international prefix `00` read as `+` | `0016044654911`, `001 250 5985158` |
 | E | A trunk `0` written after a country code without brackets, for a country whose numbers drop it | `+41 0768125976` |
 | F | A value made only of zeros or `x`: a placeholder | `000-000-0000`, `xxx-xxx-xxxx`, `0` |
@@ -710,24 +713,28 @@ the run's report. The application log names the table, field and fix, never the 
 
 Not fixed, because which digit is wrong cannot be known: an extra or missing digit
 (`6040-870-3277`, `604-534-411`), digits grouped wrongly (`250-3700-8000`), a country code
-without `+` (`44-1249 782204`), letters in a number that is not toll-free (`604-555 CELL`
+without `+` on a record that does not say it is in that country (`012369897961` on a
+Vancouver specialist), letters in a number that is not toll-free (`604-555 CELL`
 would read as the valid `+16045552355`, `604-555-HOME` as `+16045554663`), letters in a
 toll-free number that spell a label (`1-800-555-HOME`, and so a real `1-877-WORK-NOW` too),
 letters in the area code (`1-8OO-555-1234`), more than seven letters and digits after
 the area code (`1-800-MICROSOFT`), and a letter number in a fax field. A label that says
 something about the number (`Cell:` in a home phone field) is not dropped; it moves out as
 a note. A single trailing digit after a number (`604-555-1234 5`) is not read as an
-extension. A prefix that is not the clinic's own (`905-416-555-1234` where `phoneprefix` is
-`604-`), or one in front of a work or cell number, is not dropped: the value moves out.
+extension. An area code in front of a number from another province (`604-416-555-1234`) is
+not dropped by fix L; fix H drops it only in a patient's home phone and only when it is the
+clinic's own `phoneprefix` (`905-604-555-1234` with prefix `905-`).
 
-Fixes A to G were each read off values in the BC directory. Fix H was read off OSCAR 19's
+Fixes A to G, J, K and L were each read off values in the BC directory; K and L came from
+the 53 values that no earlier rule could keep, and fix 11 of them. Fix H was read off OSCAR 19's
 code; no OSCAR 19 clinic data is available to this work, and the demonstration dataset is
 synthetic (all 2,988 of its patients have `555-555-5555`). The prefix comes from the
 `phoneprefix` in the clinic's `oscar.properties` in the import bundle, which the import
 already reads; on the migration path, from the deployed properties; `905-` when unset.
 
 The same fixes are used by the conversion, by machine interfaces and by the CDS import
-(fix H only by the conversion, because only OSCAR 19 data went through that form).
+(fix H only by the conversion, because only OSCAR 19 data went through that form; fix K
+wherever the record states its country).
 
 Fix I keeps what was written: the letters are in the archive row, and for a patient's own
 number in the "as received" line of the phone comment (`Home phone as received: 1 888
@@ -1285,6 +1292,28 @@ What changes:
   sent, apart from formatting, adds a `Home phone as received: …` line to the phone
   comment (see "Whatever is not the number"). Contacts' and pharmacies' numbers keep the rule for their own records: moved
   text goes to the contact's or pharmacy's notes field.
+- **What the BC directory taught, applied to CDS.** The 53 directory values that no rule
+  could keep showed four things a CDS chart can carry too, and the import handles each:
+  - *The parts do not join.* Today a `PhoneNumber` sent as `areaCode` and `number` that
+    `CdsPhoneComponents.combine` cannot join is dropped from the record and kept only in
+    the ledger, with a notice. Under this design no phone is dropped: when `number` is
+    already a whole number with its own area code, it is read alone (the area code was
+    sent twice; if the two differ but are in the same province, that is fix L); otherwise
+    the parts are joined as written and read like any other value, so the typo fixes and
+    "Taking out what is not the number" apply, and what cannot be kept lands in the notes
+    below.
+  - *A foreign number without `+`.* The patient's address carries an ISO 3166-2
+    subdivision code; its country part is the record's country for fix K. A contact has no
+    address in CDS, so fix K is not used for contacts.
+  - *A stray area code in front* (fix L), and *an extension run onto an unbroken number*
+    (fix J).
+  - *Missing or extra digits* cannot be fixed. They are kept as notes, not dropped.
+- **Notes from the CDS import.** For the patient's own numbers, an "as received" line in the
+  phone comment, naming the CDS type (`R` home, `W` work, `C` cell): `Cell phone as
+  received: 604-555-123`. For a contact, moved text goes to the contact's notes after the
+  `Note` the chart sends for that contact. For a preferred pharmacy, to its notes. The
+  import notice for each names the field and the fix or outcome (for example "typo fixed,
+  K" or "text moved"), never the value; the value as sent stays in the ledger as today.
 - **The prepared values hold the stored form**, and the prepared phone comment holds the
   added lines, so "what the import prepared", "what the import wrote" and "what is there
   now" are the same bytes for an untouched chart, and the export's comparison keeps its
@@ -1817,10 +1846,16 @@ The first three are larger than the rest.
   `xt`, `xtn`, `x`, `#`) plus `poste`. `ex`, `local` and `loc` with digits after them, a
   bracketed extension and `Ext #` are read as typo fixes and logged; with no digits they
   are a cut-off label and are dropped.
-- The ten typo fixes are the whole list. A to G and J were each taken from values in the
-  BC directory, H from OSCAR 19's add-patient form, I from the keypad standard for
+- The twelve typo fixes are the whole list. A to G and J to L were each taken from values
+  in the BC directory, H from OSCAR 19's add-patient form, I from the keypad standard for
   toll-free numbers at your request; none changes a digit of the number. Adding one later
   is a change to the case file and this list, not a judgement made at run time.
+- **Fix K trusts the record's own country and the library's numbering plan together.**
+  Neither alone is enough: `012369897961` is not read on a Canadian record, and a foreign
+  record's value is read only as a valid number of that country. Fix L uses a short list
+  of Canadian area codes by province, not the library's geocoding data, whose names are
+  not consistent enough to compare (`Ontario` for one 416 number, `Etobicoke, ON` for
+  another).
 - **Fix I is held to phone fields and refuses label words.** A wrong fax is a privacy
   breach, and a letter fax number is rare. The word list costs a real vanity number that
   spells a label (`1-877-WORK-NOW`): it moves out and is listed, which is the safe side.
@@ -2159,6 +2194,20 @@ Conversion and archive
       field. `No phone`, `Not applicable` and `Not available` are cleared as placeholders.
       Over the BC directory these change exactly six values: the two fix J numbers and
       the four placeholder phrases.
+- [ ] Fix K: each example in the table gives the stated number when the record states that
+      country, and is not fixed on a record with no country or a Canadian one.
+      `012369897961` on a Vancouver record is not fixed. Fix L: `250-778-716-8990` and
+      `905-416-555-1234` give the stated numbers; `604-416-555-1234` is not fixed. Over the
+      BC directory K and L fix exactly the 11 values named in the table.
+- [ ] CDS import: a `PhoneNumber` sent as `areaCode` 416 and `number` `416-555-1234` stores
+      `+14165551234`; `areaCode` 905 and `number` `416-555-1234` stores `+14165551234`
+      (fix L); `areaCode` 604 and `number` `555-123` keeps nothing in the field, and the
+      text sent goes to the patient's phone comment as an "as received" line, or to the
+      contact's notes after the note the chart sent. No phone sent in a chart is left only
+      in the import's ledger.
+- [ ] CDS import: a patient whose address subdivision code is `GB-WIL` and whose home
+      phone is sent as `44-1249 782204` stores `+441249782204` and gets an "as received"
+      line; the import notice names fix K and not the value.
 - [ ] Every example under "Taking out what is not the number" gives the stated result:
       `604-555-1234 or 778-555-0000` keeps the first; `021-913-6660` and `6040-870-3277`
       empty the field; no kept number is cut out of a longer run of digits or completed
@@ -2195,9 +2244,10 @@ Routes
 - [ ] The same OSCAR 19 fixture dump, with the same area code, ends with the same contact
       values, notes moves, "as received" lines and preference rows whether it came in by
       `import-o19` or by in-place adoption.
-- [ ] Fix H: with `phoneprefix` `905-`, `905-416-555-1234` in a patient's home phone
-      becomes `+14165551234`, archived as "typo fixed" and listed; the same value in a
-      work phone, or with `phoneprefix` `604-`, is not fixed and moves out.
+- [ ] Fix H: with `phoneprefix` `905-`, `905-604-555-1234` in a patient's home phone
+      becomes `+16045551234`, archived as "typo fixed" and listed; the same value in a
+      work phone, or with `phoneprefix` `604-`, is not fixed (fix L does not apply across
+      provinces) and moves out.
 - [ ] The dry runs of `import-o19`, `db-baseline` and `phone-convert` report counts per fix
       and per outcome, and no value appears in their output.
 - [ ] The import's dry run reports the count of seven-digit numbers and the clinic's
@@ -2276,8 +2326,8 @@ CDS
 | A long conversion delays the update | Measured on 250,000 patients before release. It runs once. |
 | The migration fails part way | Its changes roll back, the service stays stopped, and the operator is told what to run: `carlos-ctl db-repair`, then `carlos-ctl db-migrate`. Run on MariaDB 10.11. The post-install hint names only `db-migrate` today; it is extended. |
 | The CDS change disturbs a qualified import or export | It is in the PR with its re-review and its qualification on the native tier and the packaged WAR. No CDS-imported chart exists to protect. |
-| A typo fix reads the wrong number | Ten fixes only, each tied to a pattern seen in the data, in OSCAR 19's form (H) or in the keypad standard for toll-free numbers (I); none changes a digit of the number; the result must pass every rule; every use is archived and listed under "Typos fixed". |
-| A fax that sends today stops sending | Accepted with decision 3: a fax value that is not a full number, even after the typo fixes, is emptied. In the BC directory the fixes turn the two fax values that looked like real numbers (`604=875-8223`, `250-782_6360`) into numbers; 13 fax values are still emptied, and none of them is a number that sends today: too short, too long, ten digits starting `0`, a foreign number written without `+`, seven digits, or an email address. Each is on the review page marked "emptied", with its text, and in the archive. Every value that is a full number sends with the same digits as today, tested over the directory and the preset fax numbers. |
+| A typo fix reads the wrong number | Twelve fixes only, each tied to a pattern seen in the data, in OSCAR 19's form (H) or in the keypad standard for toll-free numbers (I); none changes a digit of the number; the result must pass every rule; every use is archived and listed under "Typos fixed". |
+| A fax that sends today stops sending | Accepted with decision 3: a fax value that is not a full number, even after the typo fixes, is emptied. In the BC directory the fixes turn the two fax values that looked like real numbers (`604=875-8223`, `250-782_6360`) into numbers; fix K turns four more into numbers (two in South Africa, one in Hong Kong, one in the United Kingdom); 9 fax values are still emptied, and none of them is a number that sends today: too short, too long, seven digits, or an email address. Each is on the review page marked "emptied", with its text, and in the archive. Every value that is a full number sends with the same digits as today, tested over the directory and the preset fax numbers. |
 | A number someone needs is no longer in the field | A seven-digit number with no area code, a second number, or a number typed with a stray character moves to the notes field (or the archive) and is listed. It is not dialled or faxed from there. |
 | A clinic's own report or eForm SQL silently returns nothing | Found by the conversion and listed on the review page. |
 | Library data goes stale | Range recognition never refuses. The stored form does not depend on the library's formatter. Raising the version is a named chore. |
