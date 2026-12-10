@@ -609,6 +609,50 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
                 });
     }
 
+    /**
+     * Two H4 claims, the second with two H5 items: the importer counts each H4 as a record and
+     * each H5 as a claim, so the header stores records "2" and claims "3".
+     */
+    private Path twoClaimsThreeItemsFile() throws Exception {
+        Path file = tempDir.resolve("PA0001.001-2");
+        Files.write(file, List.of(h1("20261115", "000012345", "0"),
+                h4("00000001"), h5(),
+                h4("00000002"), h5(), h5()));
+        return file;
+    }
+
+    @Test
+    void shouldRefuseTheFile_whenRecordsAndClaimsEachMatchTheirOwnField() throws Exception {
+        stubStatefulRaDaos();
+        RaHeader stored = storedHeader(1000, "PA0001.001", "20261115", "123.45");
+        stored.setRecords("2");
+        stored.setClaims("3");
+        stubCurrentByPaymentDate(stored);
+        Path file = twoClaimsThreeItemsFile();
+
+        assertThatThrownBy(() -> service.importRAFile(file.toString()))
+                .isInstanceOf(RaAlreadyImportedException.class);
+        assertThat(persistedHeaders).singleElement().satisfies(header -> {
+            assertThat(header.getRecords()).isEqualTo("2");
+            assertThat(header.getClaims()).isEqualTo("3");
+        });
+    }
+
+    @Test
+    void shouldImportNormally_whenTheStoredRecordsAndClaimsAreSwapped() throws Exception {
+        stubStatefulRaDaos();
+        RaHeader stored = storedHeader(1000, "PA0001.001", "20261115", "123.45");
+        stored.setRecords("3");
+        stored.setClaims("2");
+        stubCurrentByPaymentDate(stored);
+        Path file = twoClaimsThreeItemsFile();
+
+        assertThat(service.importRAFile(file.toString())).isTrue();
+
+        assertThat(persistedHeaders).hasSize(1);
+        assertThat(persistedDetails).hasSize(3);
+    }
+
     @Test
     void shouldRefuseTheFile_whenTheStoredTotalIsWrittenWithAThousandsSeparator() throws Exception {
         stubStatefulRaDaos();

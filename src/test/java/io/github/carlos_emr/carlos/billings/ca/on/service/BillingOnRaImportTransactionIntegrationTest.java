@@ -30,11 +30,6 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.nio.file.Files;
-import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.ResultSet;
-import java.sql.Statement;
-import javax.sql.DataSource;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -78,7 +73,6 @@ class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase {
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private RaHeaderDao raHeaderDao;
     @Autowired private RaDetailDao raDetailDao;
-    @Autowired private DataSource dataSource;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
     @TempDir Path documentDir;
@@ -86,42 +80,14 @@ class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase {
     private BillingOnRaService service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toAbsolutePath().toString());
         var factory = new ProxyFactory(new BillingOnRaService(raDetailDao, raHeaderDao, mock(BillingONCHeader1Dao.class)));
         factory.setProxyTargetClass(true);
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         service = (BillingOnRaService) factory.getProxy();
-        widenContentColumnToProductionText();
         deleteRows();
-    }
-
-    /**
-     * {@code raheader.content} is {@code text} in the Flyway schema, but the schema the tests
-     * generate from the entity makes it {@code varchar(255)}, which cannot hold the summary the
-     * import merges into every header. Widen it (once; a wider column changes nothing else) so
-     * the import runs here as it does in production.
-     */
-    private void widenContentColumnToProductionText() throws Exception {
-        try (Connection connection = dataSource.getConnection()) {
-            DatabaseMetaData metaData = connection.getMetaData();
-            int size = Integer.MAX_VALUE;
-            try (ResultSet column = metaData.getColumns(null, null, "raheader", "content")) {
-                if (column.next()) {
-                    size = column.getInt("COLUMN_SIZE");
-                }
-            }
-            if (size >= 65535) {
-                return;
-            }
-            String widen = metaData.getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("h2")
-                    ? "ALTER TABLE raheader ALTER COLUMN content SET DATA TYPE VARCHAR(65535)"
-                    : "ALTER TABLE raheader MODIFY content TEXT";
-            try (Statement statement = connection.createStatement()) {
-                statement.execute(widen);
-            }
-        }
     }
 
     @AfterEach
