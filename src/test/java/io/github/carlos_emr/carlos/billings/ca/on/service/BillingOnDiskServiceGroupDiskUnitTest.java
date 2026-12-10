@@ -743,6 +743,21 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldDescribeLeftOutClaims_whenClaimFileHasClaimLevelErrors() {
+        OhipClaimFileService writer = mock(OhipClaimFileService.class);
+        when(writer.getErrorMsg()).thenReturn("The billing no:77 is a WCB claim for a patient whose health card is not from Ontario; WCB claims need an Ontario health number. It was left out of this file.<br>");
+        MockHttpServletRequest request = allProvidersRequest();
+
+        BillingOnDiskService.requireValidClaimFile(writer, "101", request);
+
+        @SuppressWarnings("unchecked")
+        List<String> warnings = (List<String>) request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE);
+        assertThat(warnings).singleElement().asString()
+                .contains("The billing no:77 is a WCB claim")
+                .contains("Claims named as left out were not sent and keep their status");
+    }
+
+    @Test
     void shouldNotWriteGroupFile_whenMemberClaimFileCannotBeBuilt() {
         OhipClaimFileService broken = memberWriter("broken", BigDecimal.TEN, 2);
         when(broken.getErrorFatalMsg()).thenReturn("Item: non-ASCII character! - 5<br>");

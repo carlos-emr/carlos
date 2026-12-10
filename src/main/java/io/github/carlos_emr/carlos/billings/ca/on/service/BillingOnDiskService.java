@@ -525,7 +525,7 @@ public class BillingOnDiskService {
         String claimLevel = plainText(writer.getErrorMsg());
         if (!claimLevel.isEmpty()) {
             addGenerationWarning(request, "Provider " + providerNo + ": " + claimLevel
-                    + " The file was written; the ministry is likely to reject these claims.");
+                    + " The file was written. Claims named as left out were not sent and keep their status; the ministry is likely to reject the others.");
         }
     }
 

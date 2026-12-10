@@ -459,6 +459,11 @@ them when changing the code around them.
   `OhipClaimFileService` leaves such a claim (every item deleted or settled)
   out of the file, reports it, and leaves it unbilled. The per-provider file
   (real run and simulation) and the site-grouped file follow the same rule.
+- **A WCB claim for an out-of-province card, or an RMB claim whose health-card
+  type is not two letters, stays out of the claim file.** Sent as it is, the WCB
+  claim would go out as RMB, and the RMB claim would write a Header 2 of the
+  wrong length, which is fatal for the whole provider file. The claim is named
+  on the generation report and keeps its status; the rest of the file is written.
 - **A site that no longer exists does not stop the site-grouped file.** A
   claim stores its site by name, and a site can be renamed afterwards. The
   site-grouped file colours each claim's row from its site; a claim whose site

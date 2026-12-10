@@ -385,13 +385,43 @@ public class OhipClaimFileService {
                 "fee for OHIP export item " + item.getId()));
     }
 
+    private static final String LEFT_OUT_WCB_OUT_OF_PROVINCE =
+            " is a WCB claim for a patient whose health card is not from Ontario; WCB claims need an Ontario health number. It was left out of this file. Bill WSIB directly or correct the claim.";
+
+    private static final String LEFT_OUT_PROVINCE_NOT_TWO_LETTERS =
+            " has a health card type that is not a two-letter province code, so it cannot be sent as a reciprocal (RMB) claim. It was left out of this file. Correct the patient's health card type or the claim's pay program.";
+
+    /**
+     * Refreshes the claim's patient fields from the chart, then decides whether the claim can be
+     * sent. A WCB claim for an out-of-province card would otherwise go out as RMB, and an RMB
+     * claim whose health-card type is not two letters would write a Header 2 of the wrong length,
+     * which is fatal for the whole provider file. Such a claim is left out instead.
+     *
+     * @return null when the claim can be written, otherwise the reason it is left out
+     */
+    private String refreshPatientAndCheckSendable(LoggedInInfo loggedInInfo) {
+        // Decided from the claim as stored, before updateDemoData replaces its patient fields.
+        currentClaimWithoutPatient = isBilledWithoutPatient(currentClaimHeader);
+        updateDemoData(loggedInInfo, currentClaimHeader);
+        String province = currentClaimHeader.getProvince();
+        if ("WCB".equals(currentClaimHeader.payProgram()) && isOtherProvince(province)) {
+            return LEFT_OUT_WCB_OUT_OF_PROVINCE;
+        }
+        if (isRMB() && (province == null || !province.matches("[A-Za-z]{2}"))) {
+            return LEFT_OUT_PROVINCE_NOT_TWO_LETTERS;
+        }
+        return null;
+    }
+
+    /** True for a real non-Ontario health-card type; null and blank are treated as Ontario. */
+    private static boolean isOtherProvince(String province) {
+        return province != null && !province.isBlank() && !"ON".equals(province);
+    }
+
     private String buildHeader1(LoggedInInfo loggedInInfo) {
         String ret = "";
         String header1 = null;
         String header2 = "";
-        // Decided from the claim as stored, before updateDemoData replaces its patient fields.
-        currentClaimWithoutPatient = isBilledWithoutPatient(currentClaimHeader);
-        updateDemoData(loggedInInfo, currentClaimHeader);
         String str1Hin = isRMB() ? space(10) : leftJustify(" ", 10, currentClaimHeader.getHin());
         String ver = isRMB() ? space(2) : leftJustify(" ", 2, upperAscii(currentClaimHeader.getVer()));
         String dob = leftJustify(" ", 8, compactDob(currentClaimHeader.getDob()));
@@ -849,8 +879,18 @@ public class OhipClaimFileService {
                     continue;
                 }
 
-                patientCount++;
                 currentClaimHeader = buildClaimHeaderDto(h, bNo, false);
+                String notSendable = refreshPatientAndCheckSendable(loggedInInfo);
+                if (notSendable != null) {
+                    reportClaimLeftOut(h.getId(), notSendable);
+                    if (!simulation) {
+                        htmlContentBuilder.append(printErrorPartMsg());
+                    } else {
+                        errorPartMsg = "";
+                    }
+                    continue;
+                }
+                patientCount++;
                 ohipNo = currentClaimHeader.providerOhipNo();
 
                 valueBuilder.append(buildHeader1(loggedInInfo));
@@ -1014,8 +1054,14 @@ public class OhipClaimFileService {
                     continue;
                 }
 
-                patientCount++;
                 currentClaimHeader = buildClaimHeaderDto(b, bNo, true);
+                String notSendable = refreshPatientAndCheckSendable(loggedInInfo);
+                if (notSendable != null) {
+                    reportClaimLeftOut(b.getId(), notSendable);
+                    htmlContentBuilder.append(printSiteErrorPartMsg());
+                    continue;
+                }
+                patientCount++;
                 String clinic = currentClaimHeader.getClinic();
                 if (clinic == null || clinic.isBlank() || clinic.equalsIgnoreCase("null")) {
                     currentClaimHeader = currentClaimHeader.withClinic("");
@@ -1280,7 +1326,7 @@ public class OhipClaimFileService {
         // card; only a real other-province code makes the claim RMB. Treating null
         // as RMB blanked the HIN and wrote "null" into the HER province field.
         String province = currentClaimHeader.getProvince();
-        if (province != null && !province.isBlank() && !"ON".equals(province)) currentClaimHeader = currentClaimHeader.withPayProgram("RMB");
+        if ("HCP".equals(currentClaimHeader.payProgram()) && isOtherProvince(province)) currentClaimHeader = currentClaimHeader.withPayProgram("RMB");
     }
 
     /**

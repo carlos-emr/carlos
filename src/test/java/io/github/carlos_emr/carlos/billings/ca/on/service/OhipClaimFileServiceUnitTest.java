@@ -1164,6 +1164,107 @@ class OhipClaimFileServiceUnitTest {
         assertThat(OhipClaimFileService.class.getAnnotation(Transactional.class)).isNull();
     }
 
+    /** Runs the simulated per-provider file for one HCP-header claim whose chart ends with the given province. */
+    private LoggedInInfo runClaimWithChart(BillingONCHeader1 header, List<String> chart) {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        stubPatient123(loggedInInfo, chart);
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(header));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+        service.setEFlag("1");
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"O"}, true, "P", false);
+        return loggedInInfo;
+    }
+
+    private static List<String> chartWithProvince(String province) {
+        return java.util.Arrays.asList("DOE", "JANE", "19800101", "1234567890", "AB", province, "F");
+    }
+
+    @Test
+    void shouldLeaveWcbClaimOutAndUnbilled_whenPatientHealthCardIsNotOntario() throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("WCB");
+        runClaimWithChart(header, chartWithProvince("BC"));
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorMsg()).contains("12345678 is a WCB claim");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+
+        when(headerDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader());
+        service.finalizeGeneratedDisk();
+        verify(cheaderDao, never()).find(12345678);
+        assertThat(header.getStatus()).isEqualTo("O");
+    }
+
+    @Test
+    void shouldKeepWcbPayProgram_whenPatientHealthCardIsOntario() throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("WCB");
+        runClaimWithChart(header, chartWithProvince("ON"));
+
+        assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678WCBP");
+        assertThat(service.getErrorMsg()).isEmpty();
+    }
+
+    @Test
+    void shouldSendHcpClaimAsRmb_whenPatientHealthCardIsAnotherProvince() throws Exception {
+        runClaimWithChart(hcpHeader(), chartWithProvince("BC"));
+
+        assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678RMBP");
+        // Header 2 is "\nHER...\r": 81 characters with its line markers.
+        String value = service.getValue();
+        int start = value.indexOf("\nHER");
+        String her = value.substring(start, value.indexOf('\r', start) + 1);
+        assertThat(her).hasSize(81).endsWith("BC" + " ".repeat(47) + "\r");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveRmbClaimOut_whenHealthCardTypeIsLongerThanTwoLetters() throws Exception {
+        runClaimWithChart(hcpHeader(), chartWithProvince("US-AK"));
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorMsg()).contains("not a two-letter province code");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    void shouldLeaveRmbClaimOutWithoutError_whenProvinceIsMissing(String hcType) throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("RMB");
+        header.setProvince(null);
+
+        org.assertj.core.api.Assertions.assertThatCode(() -> runClaimWithChart(header, chartWithProvince(hcType)))
+                .doesNotThrowAnyException();
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorMsg()).contains("not a two-letter province code");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveWcbClaimOutOfTheSiteFile_whenPatientHealthCardIsNotOntario() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("WCB");
+        stubPatient123(loggedInInfo, chartWithProvince("BC"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(header));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='9'><font color='red'>The billing no:12345678 is a WCB claim");
+    }
+
     private static BillingONCHeader1 hcpHeader() throws Exception {
         BillingONCHeader1 header = new BillingONCHeader1();
         setEntityId(header, 12345678);
