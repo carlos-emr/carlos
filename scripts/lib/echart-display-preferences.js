@@ -78,4 +78,39 @@ function providerEchartDisplayRows(sql, provider, names = ECHART_DISPLAY_SETTING
   };
 }
 
-module.exports = { ECHART_DISPLAY_SETTINGS, providerEchartDisplayRows };
+/**
+ * Snapshot-and-restore of every `property` row one provider owns, ids included.
+ *
+ * "Save All Preferences" posts the whole Preferences form, so it writes a row for every field on it
+ * (Rx address, schedule, consultation and prevention settings, the appointment card...), not only
+ * the eChart section. A check that presses it on the shared test login must put all of those back,
+ * or each run leaves about 35 rows behind for the suite's residue audit to report. Values are read
+ * and written as hex, so a multi-line or non-ASCII value comes back byte for byte.
+ *
+ * @param {object} sql   the harness SQL runner
+ * @param {string} provider the provider_no whose rows are touched
+ * @returns {{ snapshot: Array, restore: Function }}
+ */
+function providerPropertyRows(sql, provider) {
+  const owner = h.sqlString(provider);
+  const rowsQuery = `SELECT id, name, HEX(\`value\`), IF(\`value\` IS NULL,1,0) FROM property
+    WHERE provider_no=${owner} ORDER BY id`;
+  const snapshot = sql.rows(rowsQuery);
+  return {
+    snapshot,
+    /** Puts back exactly the rows that existed when this helper was created, and removes any others. */
+    restore() {
+      const statements = [`DELETE FROM property WHERE provider_no=${owner}`];
+      for (const [id, name, hex, valueIsNull] of snapshot) {
+        h.assert(/^[1-9]\d*$/.test(id) && /^[0-9A-F]*$/i.test(hex), 'Invalid property snapshot row');
+        statements.push(`INSERT INTO property (id, name, \`value\`, provider_no) VALUES (${id}, ${h.sqlString(name)},
+          ${valueIsNull === '1' ? 'NULL' : `UNHEX('${hex}')`}, ${owner})`);
+      }
+      sql.execute(statements.join(';\n'));
+      h.assert(JSON.stringify(sql.rows(rowsQuery)) === JSON.stringify(snapshot),
+        'The provider\'s preference rows were not restored');
+    },
+  };
+}
+
+module.exports = { ECHART_DISPLAY_SETTINGS, providerEchartDisplayRows, providerPropertyRows };

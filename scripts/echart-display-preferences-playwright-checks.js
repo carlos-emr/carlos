@@ -28,9 +28,10 @@
  *
  * OWNED STATE. The FAKE-PW patient (runWorkflow) gets a HIN, phones, an email, a Referral Doctor, a
  * Family Doctor contact and two documents of different types; all are removed with it. The test
- * login's own eChart display rows are snapshotted first and restored exactly (ids included) in
- * cleanup, so a run leaves the provider's choices as it found them. Because those rows belong to the
- * shared test login, the check must not run beside another chart check.
+ * login's preference rows are snapshotted first and restored exactly (ids included) in cleanup:
+ * Save All writes every field of the Preferences form, not only the eChart section, so all of the
+ * login's rows are restored, and a run leaves the provider's choices as it found them. Because those
+ * rows belong to the shared test login, the check must not run beside another chart check.
  *
  * NO PATIENT DATA IN THE OUTPUT: the patient is synthetic and messages quote only fixture values.
  *
@@ -44,7 +45,7 @@ const ui = require('./lib/playwright-ui');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
-const { ECHART_DISPLAY_SETTINGS, providerEchartDisplayRows } = require('./lib/echart-display-preferences');
+const { ECHART_DISPLAY_SETTINGS, providerEchartDisplayRows, providerPropertyRows } = require('./lib/echart-display-preferences');
 
 const TIMEOUT = 30000;
 const PATIENT = Object.freeze({
@@ -118,6 +119,10 @@ async function workflow(s) {
   const { sql, patient, provider, recorder } = s;
   const owner = h.sqlString(provider);
 
+  // Save All writes every field of the Preferences form, not only the eChart section, so every
+  // preference row of the shared login is put back as well (lib/echart-display-preferences.js).
+  const allRows = providerPropertyRows(sql, provider);
+  s.cleanup(() => allRows.restore());
   const rows = providerEchartDisplayRows(sql, provider);
   s.cleanup(() => rows.restore());
 
