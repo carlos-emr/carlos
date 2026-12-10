@@ -21,13 +21,18 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Date;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 /**
@@ -50,13 +55,18 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 public class BillingOnReviewDiagPersister {
 
     private final DxresearchDAO dxresearchDAO;
+    private final Icd9Dao icd9Dao;
+    private final UserPropertyDAO userPropertyDAO;
 
     /**
      * Constructor-injection ctor used by Spring. Public so Struts2's
      * {@code SpringObjectFactory} can also instantiate the bean directly.
      */
-    public BillingOnReviewDiagPersister(DxresearchDAO dxresearchDAO) {
+    public BillingOnReviewDiagPersister(DxresearchDAO dxresearchDAO, Icd9Dao icd9Dao,
+                                        UserPropertyDAO userPropertyDAO) {
         this.dxresearchDAO = dxresearchDAO;
+        this.icd9Dao = icd9Dao;
+        this.userPropertyDAO = userPropertyDAO;
     }
 
     /**
@@ -106,6 +116,13 @@ public class BillingOnReviewDiagPersister {
                     "addToPatientDx requested with non-numeric demographic_no: "
                     + LogSafe.sanitizeForDisplay(demoNo), nfe);
         }
+        if (!isOfferedRegistryCode(dxCode, dxCodeMatch) || icd9Dao.findByCode(dxCodeAdd) == null) {
+            // No code and no demographic in the log line (PHI-correlating).
+            MiscUtils.getLogger().error("addToPatientDx refused: code not offered for the registry");
+            throw new BillingValidationException(
+                    "Add-to-patient-dx refused: the diagnostic code is not offered for the disease "
+                    + "registry or is not an ICD-9 code \u2014 no record was saved.");
+        }
         Date now = new Date();
         Dxresearch dx = new Dxresearch(
                 demoNoInt,
@@ -149,6 +166,40 @@ public class BillingOnReviewDiagPersister {
                     "Could not save dx (" + LogSafe.sanitizeForDisplay(dxCodeAdd)
                     + ") for the patient — please retry, then contact support if the problem persists.", rtEx);
         }
+    }
+
+    /**
+     * Mirrors the review page's {@code onNext()} offer logic in
+     * {@code billingON.jsp}: both properties are the clinic-level values read
+     * with {@code UserPropertyDAO.getProp(String)} (as
+     * {@code BillingOnFormViewModelAssembler} does), the add list is split on
+     * commas, and the match list is {@code code:match} pairs where a later pair
+     * for the same code replaces an earlier one and an entry without a colon
+     * offers nothing. Items are trimmed here, which is slightly more lenient
+     * than the page (it trims only the whole value).
+     */
+    private boolean isOfferedRegistryCode(String dxCode, String dxCodeMatch) {
+        if (!dxCodeMatch.isEmpty()) {
+            Map<String, String> matches = new HashMap<>();
+            for (String entry : propertyValue(UserProperty.CODE_TO_MATCH_PATIENTDX).split(",")) {
+                String[] parts = entry.split(":");
+                if (parts.length >= 2) {
+                    matches.put(parts[0].trim(), parts[1].trim());
+                }
+            }
+            return dxCodeMatch.equals(matches.get(dxCode));
+        }
+        for (String item : propertyValue(UserProperty.CODE_TO_ADD_PATIENTDX).split(",")) {
+            if (item.trim().equals(dxCode)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String propertyValue(String name) {
+        UserProperty prop = userPropertyDAO.getProp(name);
+        return prop == null ? "" : nullToEmpty(prop.getValue());
     }
 
     private static String nullToEmpty(String s) {

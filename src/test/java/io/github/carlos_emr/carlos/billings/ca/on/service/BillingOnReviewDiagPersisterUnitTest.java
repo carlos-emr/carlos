@@ -23,7 +23,11 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
+import io.github.carlos_emr.carlos.commn.model.Icd9;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -45,6 +49,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link BillingOnReviewDiagPersister}, the optional
@@ -60,6 +65,10 @@ class BillingOnReviewDiagPersisterUnitTest extends CarlosUnitTestBase {
 
     @Mock
     private DxresearchDAO dxresearchDAO;
+    @Mock
+    private Icd9Dao icd9Dao;
+    @Mock
+    private UserPropertyDAO userPropertyDAO;
 
     private BillingOnReviewDiagPersister persister;
     private MockHttpServletRequest request;
@@ -69,10 +78,46 @@ class BillingOnReviewDiagPersisterUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
-        persister = new BillingOnReviewDiagPersister(dxresearchDAO);
+        persister = new BillingOnReviewDiagPersister(dxresearchDAO, icd9Dao, userPropertyDAO);
+        stubAddProperty("401");
+        when(icd9Dao.findByCode("401")).thenReturn(new Icd9("401", "Essential hypertension"));
         request = new MockHttpServletRequest();
 
         logCapture = LogCapture.forLogger(BillingOnReviewDiagPersister.class);
+    }
+
+    private void stubAddProperty(String value) {
+        when(userPropertyDAO.getProp(UserProperty.CODE_TO_ADD_PATIENTDX)).thenReturn(property(value));
+    }
+
+    private void stubMatchProperty(String value) {
+        when(userPropertyDAO.getProp(UserProperty.CODE_TO_MATCH_PATIENTDX)).thenReturn(property(value));
+    }
+
+    private static UserProperty property(String value) {
+        if (value == null) {
+            return null;
+        }
+        UserProperty p = new UserProperty();
+        p.setValue(value);
+        return p;
+    }
+
+    private void requestRegistryAdd(String dxCode, String match) {
+        request.setParameter("addToPatientDx", "yes");
+        request.setParameter("dxCode", dxCode);
+        if (match != null) {
+            request.setParameter("codeMatchToPatientDx", match);
+        }
+        request.setParameter("demographic_no", "1");
+    }
+
+    private void assertRefused() {
+        assertThatThrownBy(() -> persister.persistIfRequested(request, "999998"))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("not offered for the disease registry");
+        verify(dxresearchDAO, never()).save(any());
+        assertThat(logCapture.messages()).containsExactly("addToPatientDx refused: code not offered for the registry");
     }
 
     @AfterEach
@@ -127,14 +172,79 @@ class BillingOnReviewDiagPersisterUnitTest extends CarlosUnitTestBase {
     void shouldPreferCodeMatchToPatientDx_whenBothFieldsProvided() {
         request.setParameter("addToPatientDx", "yes");
         request.setParameter("dxCode", "401");
-        request.setParameter("codeMatchToPatientDx", "401.1");
+        request.setParameter("codeMatchToPatientDx", "4011");
         request.setParameter("demographic_no", "1");
+        stubMatchProperty("401:4011");
+        when(icd9Dao.findByCode("4011")).thenReturn(new Icd9("4011", "Benign hypertension"));
 
         persister.persistIfRequested(request, "999998");
 
         ArgumentCaptor<Dxresearch> captor = ArgumentCaptor.forClass(Dxresearch.class);
         verify(dxresearchDAO, times(1)).save(captor.capture());
-        assertThat(captor.getValue().getDxresearchCode()).isEqualTo("401.1");
+        assertThat(captor.getValue().getDxresearchCode()).isEqualTo("4011");
+    }
+
+    @Test
+    void shouldRefuseRegistryWrite_whenCodeIsNotConfiguredForAdding() {
+        stubAddProperty("250");
+        requestRegistryAdd("401", null);
+        assertRefused();
+    }
+
+    @Test
+    void shouldRefuseRegistryWrite_whenNoPropertyIsConfigured() {
+        when(userPropertyDAO.getProp(UserProperty.CODE_TO_ADD_PATIENTDX)).thenReturn(null);
+        when(userPropertyDAO.getProp(UserProperty.CODE_TO_MATCH_PATIENTDX)).thenReturn(null);
+        requestRegistryAdd("401", null);
+        assertRefused();
+    }
+
+    @Test
+    void shouldRefuseRegistryWrite_whenCodeIsNotInIcd9Table() {
+        when(icd9Dao.findByCode("401")).thenReturn(null);
+        requestRegistryAdd("401", null);
+        assertRefused();
+    }
+
+    @Test
+    void shouldRefuseRegistryWrite_whenPostedMatchDiffersFromConfiguredMatch() {
+        stubMatchProperty("401:4011");
+        when(icd9Dao.findByCode("250")).thenReturn(new Icd9("250", "Diabetes"));
+        requestRegistryAdd("401", "250");
+        assertRefused();
+    }
+
+    @Test
+    void shouldRefuseRegistryWrite_whenMatchPostedButNoMatchPropertyConfigured() {
+        when(userPropertyDAO.getProp(UserProperty.CODE_TO_MATCH_PATIENTDX)).thenReturn(null);
+        requestRegistryAdd("401", "4011");
+        assertRefused();
+    }
+
+    @Test
+    void shouldSaveConfiguredMatch_whenMatchIsConfiguredAndKnown() {
+        stubMatchProperty("250, 401 : 4011");
+        when(icd9Dao.findByCode("4011")).thenReturn(new Icd9("4011", "Benign hypertension"));
+        requestRegistryAdd("401", "4011");
+
+        persister.persistIfRequested(request, "999998");
+
+        ArgumentCaptor<Dxresearch> captor = ArgumentCaptor.forClass(Dxresearch.class);
+        verify(dxresearchDAO, times(1)).save(captor.capture());
+        assertThat(captor.getValue().getDxresearchCode()).isEqualTo("4011");
+        assertThat(captor.getValue().getCodingSystem()).isEqualTo("icd9");
+    }
+
+    @Test
+    void shouldSave_whenAddListHasSpacesAroundCode() {
+        stubAddProperty(" 250 , 401 ");
+        requestRegistryAdd("401", null);
+
+        persister.persistIfRequested(request, "999998");
+
+        ArgumentCaptor<Dxresearch> captor = ArgumentCaptor.forClass(Dxresearch.class);
+        verify(dxresearchDAO, times(1)).save(captor.capture());
+        assertThat(captor.getValue().getDxresearchCode()).isEqualTo("401");
     }
 
     @Test
@@ -297,9 +407,9 @@ class BillingOnReviewDiagPersisterUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldExposePublicConstructor_forSpringInstantiation() throws Exception {
         java.lang.reflect.Constructor<BillingOnReviewDiagPersister> ctor =
-                BillingOnReviewDiagPersister.class.getDeclaredConstructor(DxresearchDAO.class);
+                BillingOnReviewDiagPersister.class.getDeclaredConstructor(DxresearchDAO.class, Icd9Dao.class, UserPropertyDAO.class);
         assertThat(java.lang.reflect.Modifier.isPublic(ctor.getModifiers()))
-                .as("DxresearchDAO-arg ctor must be public for Spring DI (#1921)")
+                .as("Three-argument ctor must be public for Spring DI (#1921)")
                 .isTrue();
     }
 }
