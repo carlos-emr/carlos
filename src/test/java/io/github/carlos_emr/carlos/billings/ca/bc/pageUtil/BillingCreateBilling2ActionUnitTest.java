@@ -54,9 +54,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -108,6 +111,56 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThatCode(() -> validate.invoke(action, items, errors)).doesNotThrowAnyException();
         assertThat(errors).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MSP", "ICBC", "WCB"})
+    void shouldRefuseAnUnknownDiagnosticCode_whenTheChosenBillTypeIsAnInsurer(String billingType) throws Exception {
+        BillingCreateBilling2Action action = dxCheckingAction();
+
+        List<String> errors = validateDiagnosticCodes(action, billingType);
+
+        assertThat(errors).containsExactly("oscar.billing.CA.BC.billingBC.error.invaliddxcode");
+        assertThat(action.getActionErrors()).containsExactly("Diagnostic code: ZZZZ doesn't exist in database");
+    }
+
+    @Test
+    void shouldNotCheckDiagnosticCodes_whenTheChosenBillTypeIsPrivate() throws Exception {
+        BillingCreateBilling2Action action = dxCheckingAction();
+
+        assertThat(validateDiagnosticCodes(action, "Pri")).isEmpty();
+        assertThat(action.getActionErrors()).isEmpty();
+    }
+
+    /** An action whose message lookup needs no Struts context. */
+    private static BillingCreateBilling2Action dxCheckingAction() {
+        BillingCreateBilling2Action action = spy(new BillingCreateBilling2Action());
+        doReturn("Diagnostic code: ZZZZ doesn't exist in database").when(action)
+                .getText(eq("oscar.billing.CA.BC.billingBC.error.invaliddxcode"), any(String[].class));
+        return action;
+    }
+
+    /**
+     * Checks a bill with one known and one unknown code. Its bill type holds the form's "Pri" default, as
+     * billingBC.jsp leaves it; the type the clinician chose is the billing type Continue stores.
+     */
+    private static List<String> validateDiagnosticCodes(BillingCreateBilling2Action action, String billingType)
+            throws Exception {
+        BillingSessionBean bill = new BillingSessionBean();
+        bill.setBillType("Pri");
+        bill.setBillingType(billingType);
+        bill.setDx1("250");
+        bill.setDx2("ZZZZ");
+        bill.setDx3("");
+        List<String> errors = new ArrayList<>();
+        Method validate = BillingCreateBilling2Action.class
+                .getDeclaredMethod("validateDxCodeList", BillingSessionBean.class, List.class);
+        validate.setAccessible(true);
+        try (var codes = mockConstruction(BillingAssociationPersistence.class,
+                (lookup, context) -> when(lookup.dxcodeExists("250")).thenReturn(true))) {
+            validate.invoke(action, bill, errors);
+        }
+        return errors;
     }
 
     @Test

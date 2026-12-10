@@ -416,7 +416,9 @@ public class BillingCreateBilling2Action extends ActionSupport {
         String[] dxcodes = {bean.getDx1(), bean.getDx2(), bean.getDx3()};
 
         // this code only applies to the special MSP Dx code table when billing MSP.
-        String billType = bean.getBillType();
+        // The bill type the clinician chose is stored with setBillingType above. getBillType() holds only
+        // the form's "Pri" default (billingBC.jsp), so reading it skipped this check for every bill.
+        String billType = bean.getBillingType();
         for (int i = 0; i < dxcodes.length; i++) {
             String code = dxcodes[i];
             if (("MSP".equalsIgnoreCase(billType) || "ICBC".equalsIgnoreCase(billType) || "WCB".equalsIgnoreCase(billType))
