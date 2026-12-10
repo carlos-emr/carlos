@@ -111,7 +111,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-    <title><%=lab.pLastName%>, <%=lab.pFirstName%> <fmt:message key="oscarMDS.segmentDisplay.title"/></title>
+    <title><%= SafeEncode.forHtmlContent(lab.pLastName) %>, <%= SafeEncode.forHtmlContent(lab.pFirstName) %> <fmt:message key="oscarMDS.segmentDisplay.title"/></title>
     <script language="javascript" type="text/javascript"
             src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
     <link rel="stylesheet" type="text/css"
@@ -294,13 +294,13 @@
                                                                 </div>
                                                             </td>
                                                             <td colspan="2" nowrap>
-                                                                <div class="FieldData" nowrap="nowrap"><%=lab.pDOB%>
+                                                                <div class="FieldData" nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.pDOB) %>
                                                                 </div>
                                                             </td>
                                                         </tr>
                                                         <tr>
                                                             <td colspan="2" nowrap>
-                                                                <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formAge"/>: </strong><%=lab.getAge()%> <%
+                                                                <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formAge"/>: </strong><%= SafeEncode.forHtmlContent(lab.getAge()) %> <%
                                                                     try {
                                                                         lab.getAge();
                                                                     } catch (Exception e) {
@@ -311,7 +311,7 @@
                                                                 </div>
                                                             </td>
                                                             <td colspan="2" nowrap>
-                                                                <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formSex"/>: </strong><%=lab.pSex%>
+                                                                <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formSex"/>: </strong><%= SafeEncode.forHtmlContent(lab.pSex) %>
                                                                 </div>
                                                             </td>
                                                         </tr>
@@ -325,7 +325,7 @@
                                                             </td>
                                                             <td colspan="2" nowrap>
                                                                 <div class="FieldData"
-                                                                     nowrap="nowrap"><%=lab.pHealthNum%>
+                                                                     nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.pHealthNum) %>
                                                                 </div>
                                                             </td>
                                                         </tr>
@@ -342,7 +342,7 @@
                                                             </td>
                                                             <td nowrap>
                                                                 <div align="left" class="FieldData"
-                                                                     nowrap="nowrap"><%=lab.pPhone%>
+                                                                     nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.pPhone) %>
                                                                 </div>
                                                             </td>
                                                         </tr>
@@ -395,7 +395,7 @@
                                         <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formDateService"/>:</strong></div>
                                     </td>
                                     <td>
-                                        <div class="FieldData" nowrap="nowrap"><%= lab.serviceDate %>
+                                        <div class="FieldData" nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.serviceDate) %>
                                         </div>
                                     </td>
                                 </tr>
@@ -417,7 +417,7 @@
                                         <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formClientRefer"/>:</strong></div>
                                     </td>
                                     <td nowrap>
-                                        <div class="FieldData" nowrap="nowrap"><%= lab.docNum%>
+                                        <div class="FieldData" nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.docNum) %>
                                         </div>
                                     </td>
                                 </tr>
@@ -426,7 +426,7 @@
                                         <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formAccession"/>:</strong></div>
                                     </td>
                                     <td>
-                                        <div class="FieldData" nowrap="nowrap"><%= lab.accessionNum%>
+                                        <div class="FieldData" nowrap="nowrap"><%= SafeEncode.forHtmlContent(lab.accessionNum) %>
                                         </div>
                                     </td>
                                 </tr>
@@ -447,7 +447,7 @@
                                    bordercolor="#CCCCCC">
                                 <tr>
                                     <td bgcolor="white">
-                                        <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formRequestingClient"/>: </strong> <%= lab.docName%>
+                                        <div class="FieldData"><strong><fmt:message key="oscarMDS.segmentDisplay.formRequestingClient"/>: </strong> <%= SafeEncode.forHtmlContent(lab.docName) %>
                                         </div>
                                     </td>
                                     <td bgcolor="white">
@@ -491,12 +491,12 @@
                                         <div class="FieldData">
                                             <!--center--> <% for (int i = 0; i < statusArray.size(); i++) {
                                             ReportStatus report = (ReportStatus) statusArray.get(i); %>
-                                            <%= report.getProviderName() %> : <font
-                                                color="red"><%= report.getStatus() %>
-                                        </font>
-                                            <% if (report.getStatus().equals("Acknowledged")) { %> <%= report.getTimestamp() %>
+                                            <%= SafeEncode.forHtmlContent(report.getProviderName()) %> : <span
+                                                style="color:red"><%= SafeEncode.forHtmlContent(report.getStatus()) %>
+                                        </span>
+                                            <% if (report.getStatus().equals("Acknowledged")) { %> <%= SafeEncode.forHtmlContent(report.getTimestamp()) %>
                                             ,
-                                            <%= (report.getComment().equals("") ? "no comment" : "comment : " + report.getComment()) %>
+                                            <%= SafeEncode.forHtmlContent((report.getComment().equals("") ? "no comment" : "comment : " + report.getComment())) %>
                                             <% } %> <br>
                                             <% }
                                                 if (statusArray.size() == 0) {
@@ -536,7 +536,7 @@
                     </tr>
                     <tr>
                         <td bgcolor="#FFCC00" width="200" height="22" valign="bottom">
-                            <div class="Title2"><%=gResults.groupName%>
+                            <div class="Title2"><%= SafeEncode.forHtmlContent(gResults.groupName) %>
                             </div>
                         </td>
                         <td align="right" bgcolor="#FFCC00" width="100">&nbsp;</td>
@@ -575,19 +575,19 @@
                     <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>"
                         class="<%=lineClass%>">
                         <td valign="top" align="left"><a
-                                href="<%= request.getContextPath() %>/lab/CA/ON/ViewLabValues?testName=<%=SafeEncode.forUriComponent(thisResult.testName)%>&demo=<%=lab.getDemographicNo()%>&labType=CML"><%=thisResult.testName %>
+                                href="<%= request.getContextPath() %>/lab/CA/ON/ViewLabValues?testName=<%=SafeEncode.forUriComponent(thisResult.testName)%>&demo=<%=lab.getDemographicNo()%>&labType=CML"><%= SafeEncode.forHtmlContent(thisResult.testName) %>
                         </a></td>
-                        <td align="center"><%=thisResult.result %>
+                        <td align="center"><%= SafeEncode.forHtmlContent(thisResult.result) %>
                         </td>
-                        <td align="center"><%=thisResult.abn %>
+                        <td align="center"><%= SafeEncode.forHtmlContent(thisResult.abn) %>
                         </td>
-                        <td align="center"><%=thisResult.getReferenceRange()%>
+                        <td align="center"><%= SafeEncode.forHtmlContent(thisResult.getReferenceRange()) %>
                         </td>
-                        <td align="center"><%=thisResult.units %>
+                        <td align="center"><%= SafeEncode.forHtmlContent(thisResult.units) %>
                         </td>
-                        <td align="center"><%=lab.collectionDate%>
+                        <td align="center"><%= SafeEncode.forHtmlContent(lab.collectionDate) %>
                         </td>
-                        <td align="center"><%=thisResult.locationId %>
+                        <td align="center"><%= SafeEncode.forHtmlContent(thisResult.locationId) %>
                         </td>
                         <td align="center"><%=""/*thisResult.resultStatus*/ %>
                         </td>
@@ -596,7 +596,7 @@
                     <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>"
                         class="<%=lineClass%>">
                         <td valign="top" align="left" colspan="8"><pre
-                                style="margin-left: 100px;"><%=thisResult.description %></pre>
+                                style="margin-left: 100px;"><%= SafeEncode.forHtmlContent(thisResult.description) %></pre>
                         </td>
 
                     </tr>

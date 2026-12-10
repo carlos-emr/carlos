@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2a851f2a5c31deffc14fec6e9026aa452be19d57",
+  "comparisonSha256": "e9920772b776e2827141f64546d854af9ea062640a5f8f3052704771279ee438",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "f9d23b8f60054f4d18d7c0268bdd64dcf4f0de67",
+  "baselineSourceTree": "2a851f2a5c31deffc14fec6e9026aa452be19d57",
+  "baselineReportSha256": "3904f54b870e5e8ef3eb0aab1a11978d6e141a84df88393de3dc74435dacc5c0",
+  "baselineLane": "Local JaCoCo run of this branch at f9d23b8f60 (OpenJDK 25.0.5.1, Maven 3.9.11 offline, JaCoCo 0.8.16): mvn test jacoco:report -Dtest='io.github.carlos_emr.carlos.app.CanonicalContextDestinationUnitTest,io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentRefusalIntegrationTest,io.github.carlos_emr.carlos.provider.SchedulePageStatusUpdateRegressionTest,io.github.carlos_emr.carlos.provider.ScheduleSessionEndedRegressionTest,io.github.carlos_emr.carlos.sec.LoginFilterUnitTest,io.github.carlos_emr.carlos.sec.SessionEndedDuringRequestUnitTest,io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolverUnitTest,io.github.carlos_emr.carlos.utility.ErrorPageLoggerUnitTest,io.github.carlos_emr.carlos.utility.RefusalNoticeUnitTest,io.github.carlos_emr.carlos.web.ErrorPageHttpStatusRegressionTest,io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest' -Dtest.forkCount=1 -Dsurefire.runOrder=alphabetical -Dsurefire.failIfNoSpecifiedTests=false. The classes are every test class that names SessionEndedDuringRequest or UnauthenticatedRejectionResolver, plus the nine classes of the lane that set SessionEndedDuringRequest's earlier floor; 304 tests run, 0 failures, 0 errors, 0 skipped. The run's working tree held this commit's src/ tree exactly. Re-measures both sources after a page whose session ended mid-request is sent to the sign-in page (rejectEndedSessionRequest) instead of /logoutPage, whose logout POST could end a newer sign-in (CodeRabbit security architecture review on #7151). shouldRedirectToSignInPage_whenSessionEndedDuringBrowserPageRequest, shouldWriteTextStatusResponse_whenSessionEndedDuringAjaxRequest and shouldWriteJsonStatusResponse_whenSessionEndedDuringDownloadAcceptingJson drive the new method; SessionEndedDuringRequestUnitTest drives the changed call. Every changed line of both sources executes; UnauthenticatedRejectionResolver keeps the partly taken branches on lines 263-266 it had before, and its floor rises from 100/91.66/50 to 100/94.12/50. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 304,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "0d84fd613cd0770d48159064e12ea5eba9374c66dc9115732b38dbfd6a8dcf77",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "f9d23b8f60054f4d18d7c0268bdd64dcf4f0de67",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/sec/SessionEndedDuringRequest.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "484666aed5d731364f7e04af8c174177697aece2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/UnauthenticatedRejectionResolver.java": {
+      "lines": 100.0,
+      "instructions": 94.11764705882354,
+      "branches": 50.0,
+      "sourceBlob": "c00a351bae088e5b98ec72d16d3395e9de2c4006"
+    }
+  }
+}

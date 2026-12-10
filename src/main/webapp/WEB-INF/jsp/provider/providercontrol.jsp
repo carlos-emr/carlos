@@ -45,6 +45,7 @@
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.gate.ProviderAppointmentReadGate" %>
+<%@ page import="io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="java.util.*, io.github.carlos_emr.carlos.util.*"
@@ -66,8 +67,17 @@
     LoggedInInfo providerControlLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     if (session.getAttribute("userrole") == null || providerControlLoggedInInfo == null
             || providerControlLoggedInInfo.getLoggedInProviderNo() == null) {
-        MiscUtils.getLogger().error("userrole is null? logging user out");
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        if (SessionEndedDuringRequest.sessionEnded(request)) {
+            // A logout (another tab, a teardown) ended the session after LoginFilter let this
+            // request in, so the page was handed a new, empty one: an ordinary sign-out, not a fault.
+            // Straight to the sign-in page, not /logoutPage: its logout POST would act on whatever
+            // session the browser holds by then and end a sign-in made since in another tab.
+            MiscUtils.getLogger().info("Session ended before the schedule rendered; sending the user to log in again");
+            response.sendRedirect(request.getContextPath() + "/index");
+        } else {
+            MiscUtils.getLogger().error("userrole is null? logging user out");
+            response.sendRedirect(request.getContextPath() + "/logoutPage");
+        }
         return;
     }
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");

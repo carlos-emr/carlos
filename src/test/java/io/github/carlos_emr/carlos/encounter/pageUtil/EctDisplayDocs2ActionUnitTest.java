@@ -77,6 +77,7 @@ class EctDisplayDocs2ActionUnitTest {
             assertThat(dao.getItem(0).getTitle()).isEqualTo("Newest");
             assertThat(dao.getItem(1).getTitle()).isEqualTo("Older");
             assertThat(dao.getItem(2).getTitle()).isEqualTo("Undated");
+            assertThat(dao.getItem(2).getLinkTitle()).isEqualTo("Undated");
             assertThat(dao.getItem(0).getFolder()).isEqualTo(grouped ? "lab" : "");
             assertThat(dao.getItem(1).getFolder()).isEqualTo(grouped ? "consult" : "");
             assertThat(dao.getItem(2).getFolder()).isEqualTo(grouped ? "encounter.LeftNavBar.docs.otherFolder" : "");
@@ -99,6 +100,48 @@ class EctDisplayDocs2ActionUnitTest {
         EctDisplayDocs2Action.sortByDate(documents);
 
         assertThat(documents).containsExactly(newest, sameDay, older, missing, invalid, blank, trailingText);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<img src=x onerror=alert(1)>", "Élodie & O'Neil"})
+    void shouldEncodeDescription_whenDocumentIsFlaggedUrgent(String description) {
+        // EDocUtil.getDocUrgentFlag always answers false today; the urgent branch used to replace the
+        // encoded title with the raw description, so it is pinned here in case the flag returns (#7107).
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        UserPropertyDAO preferences = mock(UserPropertyDAO.class);
+        LoggedInInfo viewer = mock(LoggedInInfo.class);
+        when(viewer.getLoggedInProviderNo()).thenReturn("viewer");
+        when(security.hasPrivilege(viewer, "_edoc", "r", null)).thenReturn(true);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", viewer);
+        EctSessionBean bean = new EctSessionBean();
+        bean.demographicNo = "1";
+        bean.providerNo = "appointment-provider";
+        ArrayList<EDoc> documents = new ArrayList<>(List.of(document("1", description, "lab", "2026-10-26")));
+
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
+             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class);
+             MockedStatic<EDocUtil> docs = mockStatic(EDocUtil.class)) {
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(preferences);
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
+                    EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
+            docs.when(() -> EDocUtil.getDocUrgentFlag("1")).thenReturn(true);
+            EctDisplayDocs2Action action = spy(new EctDisplayDocs2Action());
+            doAnswer(call -> call.getArgument(0)).when(action).getText(anyString());
+            NavBarDisplayDAO dao = new NavBarDisplayDAO();
+
+            assertThat(action.getInfo(bean, request, dao)).isTrue();
+
+            var rendered = org.jsoup.Jsoup.parseBodyFragment(dao.getItem(0).getTitle());
+            assertThat(rendered.select("img")).isEmpty();
+            assertThat(rendered.body().text()).isEqualTo("!" + description);
+            // The navbar attribute-encodes the link title when it prints it, so it stays raw here;
+            // the encoded title would show its entities in the tooltip.
+            assertThat(dao.getItem(0).getLinkTitle()).startsWith("!" + description);
+        }
     }
 
     private static EDoc document(String id, String description, String type, String date) {

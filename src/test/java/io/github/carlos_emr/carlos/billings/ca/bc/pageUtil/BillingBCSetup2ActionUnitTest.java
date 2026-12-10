@@ -177,7 +177,8 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         // The forward keeps this request: no parameters, the key in its attributes.
         assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        assertThat(request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isSameAs(fromEncounter);
+        assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getPatientNo())
+                .isEqualTo("303");
         assertThat(session.getAttribute("billingSessionBean")).isNull();
     }
 
@@ -188,6 +189,8 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         BillingSessionBean bill = (BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE);
         bill.holdRefusal(List.of("Service code: FAKE1 doesn't exist in database"),
                 List.of("oscar.billing.CA.BC.billingBC.wcb.error.enterfee"));
+        // As BillingCreateBilling2Action#refuse does: the request's copy reaches the stage only when stored.
+        BcBillStaging.save(request, bill);
 
         newRequest();
         request.setParameter(BcBillStaging.KEY_PARAMETER, key);

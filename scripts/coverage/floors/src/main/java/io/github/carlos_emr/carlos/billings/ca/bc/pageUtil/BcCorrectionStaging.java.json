@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCorrectionStaging.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 94.44444444444444,
+    "sourceBlob": "25f9028fd7a311b9f3aeb767cbcfc33e83eda78a"
+  },
+  "evidenceSha256": "87bb2d70ed51622e923dc14441748f49ffce87f8b0c5dc19852365275073b203"
+}

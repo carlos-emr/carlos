@@ -137,11 +137,11 @@ public class EctDisplayDocs2Action extends EctDisplayAction {
                 else if (dispStatus.equals("H")) dispStatus = "html";
 
                 String dispDocNo = curDoc.getDocId();
-                title = StringUtils.maxLenString(curDoc.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                title = SafeEncode.forHtml(title);
-
-                if (EDocUtil.getDocUrgentFlag(dispDocNo))
-                    title = StringUtils.maxLenString("!" + curDoc.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
+                // The navbar prints titles as HTML, so the stored description is encoded after the
+                // urgent marker is added; the urgent branch used to replace the encoded title with the
+                // raw description (#7107).
+                String rawTitle = EDocUtil.getDocUrgentFlag(dispDocNo) ? "!" + curDoc.getDescription() : curDoc.getDescription();
+                title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));
 
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 date = observationDate(curDoc.getObservationDate());
@@ -162,7 +162,9 @@ public class EctDisplayDocs2Action extends EctDisplayAction {
                     url = "popupPage(700,800,'" + hash + "', '" + request.getContextPath() + "/documentManager/ManageDocument?method=display&doc_no=" + SafeEncode.forJavaScript(dispDocNo) + "&providerNo=" + SafeEncode.forJavaScript(user) + "'); return false;";
                 }
 
-                item.setLinkTitle(title + serviceDateStr);
+                // LeftNavBarDisplay.jsp attribute-encodes the link title itself, so it gets the raw
+                // description: the HTML-encoded title would show as "&amp;" in the tooltip.
+                item.setLinkTitle(rawTitle + serviceDateStr);
                 item.setTitle(title);
                 key = StringUtils.maxLenString(curDoc.getDescription(), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES) + "(" + serviceDateStr + ")";
                 if (inboxflag) {

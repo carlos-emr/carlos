@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.admin.web.SecurityUpdate2Action;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmitService;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValid2Action;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -308,6 +310,16 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCode2Action",
+                        "_billing",
+                        "w"),
+                // BC billing correction (#7114): the submit applies a staged correction to its
+                // invoice, and the validation step stages one; both refuse anything but POST first.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmit2Action",
+                        "_billing",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValid2Action",
                         "_billing",
                         "w"),
                 // BC private code delete: refuses anything but POST before its privilege check.
@@ -858,6 +870,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
+                    // Provider fax number and colour editors (#7110): a bare GET renders the editor;
+                    // faxNumber / colour saves and requires POST. Covered by ProEditFaxNum2ActionUnitTest
+                    // and ProEditColour2ActionUnitTest.
+                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
+                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
                     // DashboardManager2ActionUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
@@ -1264,6 +1281,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
+                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
+                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2Action",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
@@ -1715,6 +1734,10 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_lab", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
                             new String[] {"_pref", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
+                            new String[] {"_pref", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
+                            new String[] {"_pref", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.UpdateDemographicProvider2Action",
                             new String[] {"_admin.misc", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialists2Action",
@@ -2082,6 +2105,12 @@ class MutatorActionGetRejectionContractUnitTest {
                 arguments[index] = autoMocks.computeIfAbsent(types[index], Mockito::mock);
             }
             return constructors[0].newInstance(arguments);
+        }
+        if (actionClass.equals(ViewBillingCorrectionValid2Action.class)) {
+            return new ViewBillingCorrectionValid2Action(
+                    securityInfoManager,
+                    (BillingCorrectionSubmitService) autoMocks.computeIfAbsent(
+                            BillingCorrectionSubmitService.class, Mockito::mock));
         }
         if (actionClass.equals(DelEForm2Action.class)) {
             return new DelEForm2Action(securityInfoManager);

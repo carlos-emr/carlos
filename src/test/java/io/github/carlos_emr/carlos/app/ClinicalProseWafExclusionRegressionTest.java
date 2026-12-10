@@ -394,7 +394,8 @@ class ClinicalProseWafExclusionRegressionTest {
         // the raw body as well as on each argument, so "day 3 post op" or "Order head CT" at the
         // end of a line refuses a note whose argument is excluded. Rule 1099 removes it from
         // REQUEST_BODY only (never from ARGS), on POST only, on the routes that carry prose: the
-        // chart note (1010), the eForm save (1030), the pregnancy form (1098), every POST survey
+        // chart note (1010), the eForm save (1030) and the growth-graph print that posts the same
+        // form, the pregnancy form (1098), every POST survey
         // row, every generated encounter-form route and the per-row prose routes. A new prose
         // route that is not added here keeps the refusal, so the two lists must move together.
         String rule = readExclusionRule("1099");
@@ -412,13 +413,21 @@ class ClinicalProseWafExclusionRegressionTest {
         Matcher uri = Pattern.compile("SecRule REQUEST_URI \"@rx \\^/carlos/\\(\\?:([^()\"]+)\\)\\(\\?:\\[;\\?\\]\\|\\$\\)\"")
                 .matcher(rule);
         assertThat(uri.find()).as("1099 is anchored on /carlos/ and a whole route: %s", rule).isTrue();
-        List<String> routeList = List.of(uri.group(1).split("\\|"));
+        // A route with a dot (the OSCAR 19 ".do" alias) must escape it, or the dot matches any character.
+        String listed = uri.group(1);
+        assertThat(listed).as("1099 escapes every dot it matches").doesNotContainPattern("[^\\\\]\\.");
+        List<String> routeList = Stream.of(listed.split("\\|"))
+                .map(route -> route.replace("\\.", "."))
+                .toList();
         Set<String> routes = new HashSet<>(routeList);
         assertThat(routes).as("1099 lists each route once").hasSameSizeAs(routeList);
 
         Set<String> expected = new HashSet<>();
         expected.add("CaseManagementEntry");
         expected.add("eform/addEForm");
+        // The Rourke Baby Record 2014 eForm posts the same form to the growth-graph print as to the save.
+        expected.add("eform/efmPrintPDF");
+        expected.add("eform/efmPrintPDF.do");
         expected.add("Pregnancy");
         exemptedProseRoutes()
                 .map(Arguments::get)

@@ -50,6 +50,7 @@ import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 /**
  * @author apavel
@@ -113,7 +114,7 @@ public class EctDisplayDecisionSupportAlerts2Action extends EctDisplayAction {
                         Dao.addAutoCompleteItem(key, url, BGCOLOUR);
                         item.setURL(url);
                         String strTitle = StringUtils.maxLenString(dsGuideline.getTitle(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                        item.setTitle(strTitle);
+                        item.setTitle(SafeEncode.forHtmlContent(strTitle));
                         if (dsConsequence.getConsequenceStrength() == DSConsequence.ConsequenceStrength.warning) {
                             item.setColour("#ff5409;");
                         }
