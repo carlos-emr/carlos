@@ -108,11 +108,12 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
     @Override
     public String getPayMethodDesc(BillingONExt bExt) {
         BillingPaymentTypeDao payMethod = SpringUtils.getBean(BillingPaymentTypeDao.class);
-        BillingPaymentType payMethodDesc = null;
+        BillingPaymentType payMethodDesc;
         try {
             payMethodDesc = payMethod.find(Integer.parseInt(bExt.getValue()));
         } catch (NumberFormatException e) {
-            // fall through: a non-numeric value names no type
+            MiscUtils.getLogger().warn("payMethod is not a payment type id: {}", LogSafe.sanitize(bExt.getValue()));
+            return null;
         }
         if (payMethodDesc == null) {
             MiscUtils.getLogger().warn("payMethod names no payment type: {}", LogSafe.sanitize(bExt.getValue()));

@@ -41,8 +41,8 @@ import org.apache.struts2.ServletActionContext;
 /**
  * Removes a {@link io.github.carlos_emr.carlos.commn.model.BillingPaymentType}
  * by id, refusing the delete when the type is still referenced by an existing
- * payment row. Returns {@code application/json}: {@code {ret: 0}} on success
- * or {@code {ret: 1, reason: ...}} on parse failure / in-use guard.
+ * payment row or recorded as a bill's {@code payMethod} ext row. Returns
+ * {@code application/json}: {@code {ret: 0}} on success or {@code {ret: 1, reason: ...}} on parse failure / in-use guard.
  * Returns {@code NONE} from execute() so Struts skips result rendering.
  *
  * <p>Split out of the legacy {@code PaymentType2Action#removeType} multi-method
