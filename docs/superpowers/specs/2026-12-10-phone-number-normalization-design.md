@@ -968,8 +968,10 @@ digit, and no joining character followed by a digit. The joining characters are 
 `T: 604=555-1234`, with or without an area code given: `555-1234` is joined to `604`. A `+`, `011` or `00` written in front of its
 digits belongs to the number and is never left off to make one, however many joining
 characters stand between them. A group in brackets (round or square) that holds a digit or
-a `+` joins like a digit: a number directly beside it, or one joining character away, does
-not stand on its own. So nothing is kept from `9-(250) 555-0123` or `(+44) 604-555-0123`,
+a `+` joins like a digit before a number: a number directly after such a group, or one
+joining character after it, does not stand on its own. After a number a bracketed group is
+a note, as in `604-555-1234 (22)` below. A bracketed note with a digit in it before a number
+(`(after 5pm) 604-555-0123`) therefore keeps nothing: all of it moves out. So nothing is kept from `9-(250) 555-0123` or `(+44) 604-555-0123`,
 and an operator's area code never replaces one that was typed in brackets (owner's rule,
 2026-12-10: what cannot be read for certain is blanked, moved out and logged).
 
