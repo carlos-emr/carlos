@@ -657,6 +657,36 @@ public class RaDetailDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
+    @DisplayName("should match the full OB and colposcopy code lists in one query")
+    void shouldMatchTheFullObAndColposcopyLists_whenFindingByServiceCodes() throws Exception {
+        List<String> codes = Arrays.asList("P006A", "P020A", "P022A", "P028A", "P023A", "P007A", "P009A", "P011A",
+                "P008B", "P018B", "E502A", "C989A", "E409A", "E410A", "E411A", "H001A",
+                "A004A", "A005A", "Z731A", "Z666A", "Z730A", "Z720A");
+        int billingNo = 200;
+        for (String code : codes) {
+            RaDetail d = new RaDetail();
+            EntityDataGenerator.generateTestDataForModelClass(d);
+            d.setRaHeaderNo(101);
+            d.setServiceCode(code);
+            d.setBillingNo(billingNo++);
+            dao.persist(d);
+        }
+        RaDetail other = new RaDetail();
+        EntityDataGenerator.generateTestDataForModelClass(other);
+        other.setRaHeaderNo(101);
+        other.setServiceCode("A001A");
+        other.setBillingNo(999);
+        dao.persist(other);
+        hibernateTemplate.flush();
+
+        List<RaDetail> result = dao.findByRaHeaderNoAndServiceCodes(101, codes);
+
+        assertThat(result).hasSize(codes.size()).extracting(RaDetail::getServiceCode)
+                .containsExactlyInAnyOrderElementsOf(codes);
+    }
+
+    @Test
+    @Tag("read")
     @DisplayName("should return non-null result when finding by raHeaderNo and providerOhipNo")
     void shouldReturnNonNullResult_byRaHeaderNoAndProviderOhipNo() throws Exception {
         List<RaDetail> result = dao.findByRaHeaderNoAndProviderOhipNo(100, "10");
