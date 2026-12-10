@@ -121,7 +121,7 @@ Comprehensive billing management for various Canadian provinces.
 | billing/CA/ON/ViewBenefitScheduleUpload | io.github.carlos_emr.carlos.billings.ca.on.web.ViewBenefitScheduleUpload2Action | Displays the OHIP benefit-schedule upload form |
 | billing/CA/ON/ViewBillingOB2 | io.github.carlos_emr.carlos.billings.ca.on.web.BillingOB2View2Action | Displays the Ontario obstetrics billing view |
 | billing/CA/ON/ViewBillingONReview | io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnReview2Action | Reviews Ontario billing submissions |
-| BillingInvoice | io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action | Generates billing invoices |
+| BillingInvoice | io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action | Generates billing invoices (POST only; list print at most 100) |
 | billing | io.github.carlos_emr.carlos.billings.ca.pageUtil.Billing2Action | Cross-province billing entry router (BC → billing/CA/BC/billingSetup; ON → billing/CA/ON/billingView) |
 | billing/CA/BC/billingSetup | io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBCSetup2Action | BC-only billing entry setup (BillingSessionBean + BillingGuidelines DS) |
 

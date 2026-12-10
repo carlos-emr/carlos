@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConcatPDF;
@@ -60,6 +61,13 @@ import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 public class BillingInvoice2Action extends ActionSupport {
+    /**
+     * Most invoices one list print renders (#7154 F6). Each one is rendered, staged in
+     * {@code INVOICE_DIR} and merged in memory, so an unbounded selection could tie the server up
+     * with thousands; a larger selection is refused before anything is written.
+     */
+    public static final int MAX_INVOICES_PER_LIST_PRINT = 100;
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -85,7 +93,9 @@ public class BillingInvoice2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-
+        if (!isPost()) {
+            return refuseNonPost();
+        }
 
         if (invoiceNo != null) {
             // Sanitize invoiceNo to prevent HTTP Response Splitting
@@ -149,8 +159,17 @@ public class BillingInvoice2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
+        if (!isPost()) {
+            return refuseNonPost();
+        }
 
         String[] invoiceNos = request.getParameterValues("invoiceAction");
+        if (invoiceNos != null && invoiceNos.length > MAX_INVOICES_PER_LIST_PRINT) {
+            // The status page checks the count before it posts; this answers a page that did not.
+            RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
+                    "error.refusal.billingInvoiceListTooLarge", "Too many invoices selected for one print");
+            return NONE;
+        }
 
         ArrayList<Object> fileList = new ArrayList<Object>();
         ArrayList<Integer> renderedInvoiceNos = new ArrayList<Integer>();
@@ -169,7 +188,9 @@ public class BillingInvoice2Action extends ActionSupport {
                         }
                     }
                 } catch (Exception e) {
-                    MiscUtils.getLogger().error("Error", e);
+                    // One invoice that cannot be rendered refuses the whole list: a merged PDF
+                    // silently missing a selected bill reads as a complete print (#7154 F6).
+                    return failPdfResponse("Billing invoice list PDF render failed", e);
                 }
             }
         }
@@ -257,6 +278,20 @@ public class BillingInvoice2Action extends ActionSupport {
         // }
 
         // return mapping.findForward(actionResult);
+    }
+
+    private boolean isPost() {
+        return "POST".equalsIgnoreCase(request.getMethod());
+    }
+
+    /**
+     * Refuses a GET or HEAD print. Every print stamps a "Printed" comment on the bill, so a link,
+     * prefetch or crawler must not reach it (#7154 F8).
+     */
+    private String refuseNonPost() throws IOException {
+        response.setHeader("Allow", "POST");
+        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        return NONE;
     }
 
     private boolean renderPrintPDF(Integer invoiceNo, Locale locale, OutputStream os) {

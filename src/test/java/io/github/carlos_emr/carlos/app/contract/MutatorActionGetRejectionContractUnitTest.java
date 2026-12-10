@@ -163,6 +163,11 @@ class MutatorActionGetRejectionContractUnitTest {
     static Stream<Arguments> unconditionalMutators() {
         return Stream.of(
             Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
+                // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
+                // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoice2Action's gate.
+                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action", "_billing", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action", "_billing", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrint2Action", "_billing", "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUpload2Action",
                         "_demographic",
@@ -1302,6 +1307,10 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> IN_SCOPE_EXPLICIT_CLASSES =
             Set.of(
+                    // Ontario invoice print routes (#7154 F8), registered in unconditionalMutators().
+                    "io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action",
+                    "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action",
+                    "io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrint2Action",
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",

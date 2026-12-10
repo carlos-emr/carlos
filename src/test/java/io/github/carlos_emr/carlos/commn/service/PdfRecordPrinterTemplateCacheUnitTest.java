@@ -1,0 +1,205 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.commn.service;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Locale;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+
+import net.sf.jasperreports.engine.JRException;
+import net.sf.jasperreports.engine.JRParameter;
+import net.sf.jasperreports.engine.JasperReport;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+/**
+ * Pins the one-entry compiled invoice template cache behind {@link PdfRecordPrinter#printBillingInvoice}.
+ *
+ * <p>A list print rendered each invoice by compiling the Jasper template again (#7154 F6). The
+ * cache keeps the last good compile, keyed by the template's source and, for a clinic template
+ * file, its modification time and length, so an edited file is compiled again and a failed compile
+ * is never kept.</p>
+ *
+ * @since 2026-12-10
+ */
+@DisplayName("PdfRecordPrinter billing invoice template cache")
+@Tag("unit")
+@Tag("billing")
+class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
+
+    private static final String DEFAULT_TEMPLATE = "org/oscarehr/common/web/BillingInvoiceTemplate.jrxml";
+    private static final String TEMPLATE_PROPERTY = "billing_template_file";
+
+    @TempDir
+    Path tempDir;
+
+    private String previousTemplateFile;
+    private BillingONCHeader1Dao billingONCHeader1Dao;
+
+    @BeforeEach
+    void registerPrinterDependencies() {
+        billingONCHeader1Dao = mock(BillingONCHeader1Dao.class);
+        registerMock(BillingONCHeader1Dao.class, billingONCHeader1Dao);
+        registerMock(BillingONExtDao.class, mock(BillingONExtDao.class));
+        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        registerMock(ClinicDAO.class, mock(ClinicDAO.class));
+        previousTemplateFile = CarlosProperties.getInstance().getProperty(TEMPLATE_PROPERTY);
+    }
+
+    @AfterEach
+    void restoreTemplateProperty() {
+        if (previousTemplateFile == null) {
+            CarlosProperties.getInstance().remove(TEMPLATE_PROPERTY);
+        } else {
+            CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, previousTemplateFile);
+        }
+    }
+
+    @Test
+    void shouldReuseCompiledDefaultTemplate_whenCalledTwice() throws Exception {
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, "");
+
+        JasperReport first = PdfRecordPrinter.billingInvoiceTemplate();
+        JasperReport second = PdfRecordPrinter.billingInvoiceTemplate();
+
+        assertThat(first).isNotNull();
+        assertThat(first.getName()).isEqualTo("billingInvoice");
+        assertThat(second).isSameAs(first);
+    }
+
+    @Test
+    void shouldReuseCompiledFileTemplate_whenFileIsUnchanged() throws Exception {
+        Path template = writeDefaultTemplate();
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
+
+        JasperReport first = PdfRecordPrinter.billingInvoiceTemplate();
+        JasperReport second = PdfRecordPrinter.billingInvoiceTemplate();
+
+        assertThat(second).isSameAs(first);
+    }
+
+    @Test
+    void shouldRecompile_whenTemplateFileChanges() throws Exception {
+        Path template = writeDefaultTemplate();
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
+        JasperReport first = PdfRecordPrinter.billingInvoiceTemplate();
+        long firstModified = template.toFile().lastModified();
+
+        String edited = Files.readString(template, StandardCharsets.UTF_8).replaceFirst(
+                "<parameter name=\"invoice_no\"",
+                "<parameter name=\"fake_extra\" class=\"java.lang.String\" />\n\t<parameter name=\"invoice_no\"");
+        Files.writeString(template, edited, StandardCharsets.UTF_8);
+        assertThat(template.toFile().setLastModified(firstModified + 2000)).isTrue();
+
+        JasperReport second = PdfRecordPrinter.billingInvoiceTemplate();
+
+        assertThat(second).isNotSameAs(first);
+        assertThat(parameterNames(first)).doesNotContain("fake_extra");
+        assertThat(parameterNames(second)).contains("fake_extra");
+    }
+
+    @Test
+    void shouldRecompile_whenTemplateSettingMovesBetweenFileAndDefault() throws Exception {
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, "");
+        JasperReport defaultReport = PdfRecordPrinter.billingInvoiceTemplate();
+        Path template = writeDefaultTemplate();
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
+
+        JasperReport fileReport = PdfRecordPrinter.billingInvoiceTemplate();
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, "");
+        JasperReport defaultAgain = PdfRecordPrinter.billingInvoiceTemplate();
+
+        assertThat(fileReport).isNotSameAs(defaultReport);
+        assertThat(defaultAgain).isNotSameAs(fileReport);
+    }
+
+    @Test
+    void shouldNotCacheFailedCompile_whenTemplateIsInvalid() throws Exception {
+        Path template = tempDir.resolve("invoice.jrxml");
+        Files.writeString(template, "not xml", StandardCharsets.UTF_8);
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
+
+        assertThatThrownBy(PdfRecordPrinter::billingInvoiceTemplate).isInstanceOf(JRException.class);
+        // A failure is never remembered as a result: the same broken file fails again, loudly.
+        assertThatThrownBy(PdfRecordPrinter::billingInvoiceTemplate).isInstanceOf(JRException.class);
+
+        Files.writeString(template, defaultTemplateSource(), StandardCharsets.UTF_8);
+        JasperReport report = PdfRecordPrinter.billingInvoiceTemplate();
+
+        assertThat(report).isNotNull();
+        assertThat(report.getName()).isEqualTo("billingInvoice");
+    }
+
+    @Test
+    void shouldWriteNothing_whenTemplateFileIsMissing() {
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, tempDir.resolve("missing.jrxml").toString());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        new PdfRecordPrinter(out).printBillingInvoice(1, Locale.CANADA);
+
+        assertThat(out.toByteArray()).isEmpty();
+        verifyNoInteractions(billingONCHeader1Dao);
+    }
+
+    @Test
+    void shouldWriteNothing_whenTemplateDoesNotCompile() throws Exception {
+        Path template = tempDir.resolve("invoice.jrxml");
+        Files.writeString(template, "not xml", StandardCharsets.UTF_8);
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        new PdfRecordPrinter(out).printBillingInvoice(1, Locale.CANADA);
+
+        assertThat(out.toByteArray()).isEmpty();
+        verifyNoInteractions(billingONCHeader1Dao);
+    }
+
+    private Path writeDefaultTemplate() throws Exception {
+        Path template = tempDir.resolve("invoice.jrxml");
+        Files.writeString(template, defaultTemplateSource(), StandardCharsets.UTF_8);
+        return template;
+    }
+
+    private static String defaultTemplateSource() throws Exception {
+        try (InputStream in = PdfRecordPrinterTemplateCacheUnitTest.class.getClassLoader()
+                .getResourceAsStream(DEFAULT_TEMPLATE)) {
+            assertThat(in).isNotNull();
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static String[] parameterNames(JasperReport report) {
+        return Arrays.stream(report.getParameters()).map(JRParameter::getName).toArray(String[]::new);
+    }
+}

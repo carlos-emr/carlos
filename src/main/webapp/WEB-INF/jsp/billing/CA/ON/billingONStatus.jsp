@@ -77,8 +77,16 @@
                 //     document.invoiceForm.method.value="sendListEmail";
                 // } else
 
-                // PDF download uses a dedicated direct-response Struts action.
-                document.invoiceForm.submit();
+                // PDF download uses a dedicated direct-response Struts action. It is POST-only, since
+                // each print stamps a "Printed" note on the bill (#7154 F8), and takes at most
+                // data-max-invoices invoices; the server refuses a longer list too (F6).
+                var form = document.invoiceForm;
+                var selected = form.querySelectorAll('input[name="invoiceAction"]:checked').length;
+                if (selected > Number(form.dataset.maxInvoices)) {
+                    alert(form.dataset.tooManyMessage);
+                    return;
+                }
+                form.submit();
             }
 
             function fillEndDate(d) {
@@ -540,7 +548,10 @@
             </div>
             <!-- end card card-body bg-body-tertiary -->
         </form>
-        <form name="invoiceForm" action="${pageContext.request.contextPath}/BillingInvoiceListPrint">
+        <fmt:message key="error.refusal.billingInvoiceListTooLarge" var="tooManyInvoicesMessage"/>
+        <form name="invoiceForm" action="${pageContext.request.contextPath}/BillingInvoiceListPrint" method="post"
+              data-max-invoices="${statusModel.maxInvoicesPerListPrint}"
+              data-too-many-message="<carlos:encode value='${tooManyInvoicesMessage}' context='htmlAttribute'/>">
             <c:choose>
                 <c:when test="${statusModel.statusType eq '_'}">
                     <table class="table" id="rejectTbl">

@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
 
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
+import io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action;
 
 
 import java.util.Collections;
@@ -235,6 +236,8 @@ public final class BillingOnStatusViewModel {
 
     /** Coalesce null Strings to empty so EL doesn't render literal "null". */
 
+    /** Most invoices one list print accepts; the page checks the selection against it before posting. */
+    public int getMaxInvoicesPerListPrint() { return BillingInvoice2Action.MAX_INVOICES_PER_LIST_PRINT; }
     public boolean isTeamBillingOnly() { return teamBillingOnly; }
     public boolean isSiteAccessPrivacy() { return siteAccessPrivacy; }
     public boolean isMultisites() { return multisites; }

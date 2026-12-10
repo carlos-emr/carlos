@@ -19,7 +19,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,6 +35,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -58,6 +62,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doAnswer;
@@ -85,6 +90,8 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void registerActionDependencies() {
         request = new MockHttpServletRequest();
+        // The print routes are POST-only (#7154 F8): every print stamps a "Printed" comment.
+        request.setMethod("POST");
         response = new MockHttpServletResponse();
         request.addPreferredLocale(Locale.CANADA);
 
@@ -380,6 +387,159 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
             verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
         }
         assertThat(firstStage).doesNotExist();
+    }
+
+    @Test
+    void shouldRejectGet_beforePrintingSingleInvoice() throws Exception {
+        request.setMethod("GET");
+        request.setParameter("invoiceNo", "1");
+
+        try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES)) {
+            String result = new BillingInvoice2Action().getPrintPDF();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(printers.constructed()).isEmpty();
+            verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
+        }
+    }
+
+    @Test
+    void shouldRejectHead_beforePrintingInvoiceList() throws Exception {
+        request.setMethod("HEAD");
+        request.setParameter("invoiceAction", "1");
+
+        try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES);
+             MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
+            String result = new BillingInvoice2Action().getListPrintPDF();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            assertThat(printers.constructed()).isEmpty();
+            assertThat(listInvoiceDir()).isEmpty();
+            concatPdfMock.verifyNoInteractions();
+            verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
+        }
+    }
+
+    @Test
+    void shouldRejectGet_whenDedicatedListPrintRouteIsOpenedByLink() throws Exception {
+        request.setMethod("GET");
+        request.setParameter("invoiceAction", "1");
+
+        try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES)) {
+            String result = new BillingInvoiceListPrint2Action().execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            assertThat(printers.constructed()).isEmpty();
+            verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
+        }
+    }
+
+    @Test
+    void shouldPrintList_whenExactlyLimitInvoicesSelected() throws Exception {
+        request.setParameter("invoiceAction", invoiceNumbers(BillingInvoice2Action.MAX_INVOICES_PER_LIST_PRINT));
+
+        try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES);
+             MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
+            concatPdfMock.when(() -> ConcatPDF.concat(any(ArrayList.class), any(OutputStream.class)))
+                    .thenAnswer(invocation -> {
+                        ((OutputStream) invocation.getArgument(1)).write(PDF_BYTES);
+                        return null;
+                    });
+
+            String result = new BillingInvoice2Action().getListPrintPDF();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentType()).isEqualTo("application/pdf");
+            assertThat(printers.constructed()).hasSize(100);
+            verify(billingManager, times(100)).addPrintedBillingComment(any(Integer.class), eq(Locale.CANADA));
+            verify(billingManager).addPrintedBillingComment(eq(100), eq(Locale.CANADA));
+        }
+    }
+
+    @Test
+    void shouldRefuseListPrint_whenMoreThanLimitInvoicesSelected() throws Exception {
+        request.setParameter("invoiceAction", invoiceNumbers(BillingInvoice2Action.MAX_INVOICES_PER_LIST_PRINT + 1));
+
+        try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES);
+             MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
+            String result = new BillingInvoice2Action().getListPrintPDF();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                    .isEqualTo("error.refusal.billingInvoiceListTooLarge");
+            assertThat(response.getContentType()).isNull();
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(printers.constructed()).isEmpty();
+            assertThat(listInvoiceDir()).isEmpty();
+            concatPdfMock.verifyNoInteractions();
+            verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
+        }
+    }
+
+    @Test
+    void shouldRefuseWholeList_whenOneInvoiceFailsToRender() throws Exception {
+        request.setParameter("invoiceAction", "1", "8");
+
+        try (MockedConstruction<PdfRecordPrinter> printers = mockConstruction(PdfRecordPrinter.class, (mock, context) -> {
+                if (context.getCount() == 2) {
+                    doThrow(new IllegalStateException("FAKE render failure"))
+                            .when(mock).printBillingInvoice(any(Integer.class), any(Locale.class));
+                } else {
+                    doAnswer(invocation -> {
+                        ((OutputStream) context.arguments().get(0)).write(PDF_BYTES);
+                        return null;
+                    }).when(mock).printBillingInvoice(any(Integer.class), any(Locale.class));
+                }
+            });
+             MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
+            String result = new BillingInvoice2Action().getListPrintPDF();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
+            assertThat(response.getContentType()).isNull();
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(printers.constructed()).hasSize(2);
+            concatPdfMock.verifyNoInteractions();
+            verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
+        }
+    }
+
+    @Test
+    void shouldRefuseWholeList_whenOneInvoiceNumberIsNotANumber() throws Exception {
+        request.setParameter("invoiceAction", "1", "FAKE");
+
+        try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES);
+             MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
+            String result = new BillingInvoice2Action().getListPrintPDF();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(printers.constructed()).hasSize(1);
+            concatPdfMock.verifyNoInteractions();
+            verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
+        }
+    }
+
+    private static String[] invoiceNumbers(int count) {
+        return IntStream.rangeClosed(1, count).mapToObj(String::valueOf).toArray(String[]::new);
+    }
+
+    private List<Path> listInvoiceDir() throws IOException {
+        try (Stream<Path> files = Files.list(tempDir)) {
+            return files.toList();
+        }
     }
 
     private MockedConstruction<PdfRecordPrinter> mockPdfPrinterWriting(byte[] bytes) {

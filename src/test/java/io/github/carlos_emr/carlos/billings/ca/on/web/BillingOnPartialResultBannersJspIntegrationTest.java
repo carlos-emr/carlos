@@ -188,6 +188,22 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     }
 
     @Test
+    void shouldPostInvoiceListPrint_whenStatusPageRenders() throws Exception {
+        var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", status(0)))
+                .assertOk().document();
+        var form = html.select("form[name=invoiceForm]");
+
+        // A GET list print stamped a "Printed" comment on every bill (#7154 F8): the form posts,
+        // and carries the per-print limit and the refusal text for its own client-side check (F6).
+        assertThat(form).hasSize(1);
+        assertThat(form.attr("method")).isEqualTo("post");
+        assertThat(form.attr("action")).isEqualTo("/carlos/BillingInvoiceListPrint");
+        assertThat(form.attr("data-max-invoices")).isEqualTo("100");
+        // fmt:message renders ???key??? when no bundle defines the key.
+        assertThat(form.attr("data-too-many-message")).isNotBlank().doesNotContain("???");
+    }
+
+    @Test
     void shouldShowTheAlreadyImportedBanner_withTheStoredFileNameEncoded() throws Exception {
         JspRenderServer.RenderedPage page = server.render(PAGES + "onGenRA.jsp", request -> {
             request.setAttribute("onGenRAModel", OnRaViewModel.builder().build());

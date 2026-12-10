@@ -107,6 +107,12 @@ class BillingOnStatusViewModelUnitTest {
     }
 
     @Test
+    void shouldExposeListPrintLimit_forStatusPage() {
+        BillingOnStatusViewModel m = BillingOnStatusViewModel.builder().build();
+        assertThat(m.getMaxInvoicesPerListPrint()).isEqualTo(100);
+    }
+
+    @Test
     void shouldDefaultBillTypesToEmpty_whenNotSet() {
         BillingOnStatusViewModel m = BillingOnStatusViewModel.builder().build();
         assertThat(m.getBillTypes()).isEmpty();
