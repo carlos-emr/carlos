@@ -4,6 +4,53 @@ Updated as each task completes. Use this if the work stops before it is finished
 authority is the spec (binding), then the plan. The ledger (`progress.md`) has every step,
 review and ruling in order.
 
+## Prompt for an agent taking over
+
+Paste this into a new Claude Code session that has access to `carlos-emr/carlos` and `carlos-emr/carlos-ctl`:
+
+```text
+You are taking over unfinished work on CARLOS EMR: normalizing phone and fax number
+storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174).
+
+1. Check out carlos branch `claude/phone-normalization-2026.08` (it targets `release/2026.08`).
+   Read, in this order:
+   - docs/superpowers/handoff/2026-12-10-phone-number-normalization/forward-plan.md
+   - docs/superpowers/handoff/2026-12-10-phone-number-normalization/README.md ("Taking over")
+   - docs/superpowers/handoff/2026-12-10-phone-number-normalization/progress.md, from the bottom
+     up to the last "complete" line
+   - the spec docs/superpowers/specs/2026-12-10-phone-number-normalization-design.md (binding)
+     and the plan docs/superpowers/plans/2026-12-10-phone-number-normalization.md
+   - CLAUDE.md
+2. Check `git status` and `git log` on that branch. Uncommitted or unreviewed work belongs
+   to the task the ledger shows as in progress. Review it against that task's plan text,
+   or discard it and run the task again.
+3. Continue the plan from the next unfinished task, using
+   superpowers:subagent-driven-development:
+   - one implementer per task, then a review against the spec and for quality;
+   - fix rounds until no Critical or Important finding is left (five at most);
+   - minor findings go in the ledger as "minor (deferred)".
+   Apply each task's carry-forwards from forward-plan.md.
+4. After every task and every fix round:
+   - push the branch;
+   - append to progress.md;
+   - update forward-plan.md;
+   - tick the checklists in #7173 and #7174 and refresh the forward-plan section between
+     the <!-- forward-plan:start --> and <!-- forward-plan:end --> markers in both
+     descriptions.
+5. Rules:
+   - The owner decisions in #7173 and progress.md are binding.
+   - Never force-push, and never edit a Flyway migration that is in a published tag.
+   - Phone numbers are PHI: never log them; tests use 555-01XX numbers.
+   - Edit only the three workflows the plan names, and only the lines it names.
+   - Never hand-edit generated contracts or manifests. Get the OSCAR 19 source for
+     `generate_manifests.py --oscar-src` from Bitbucket via oscargalaxy.org, clone it
+     outside the repository, and never run anything from it.
+   - Do not mark the PR ready for review: the owner decides.
+6. When B30 and C1 (carlos-podman) are done, run one review of the whole branch on the
+   most capable model, fix what it finds, and report to the owner. Report any open owner
+   question listed in forward-plan.md.
+```
+
 ## Where it stands
 
 - **Done and reviewed:** A1–A6 (carlos-ctl) and the follow-up `d578c50`, then B0, B1, B2,
