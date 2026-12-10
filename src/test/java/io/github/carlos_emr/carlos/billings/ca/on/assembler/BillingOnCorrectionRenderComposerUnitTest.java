@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.dao.RaDetailDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
+import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -47,7 +48,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -222,6 +225,40 @@ class BillingOnCorrectionRenderComposerUnitTest {
 
         assertThat(b.build().getCorrectionVersion())
                 .isEqualTo(BillingOnCorrectionVersion.of(bill, null, null, null));
+    }
+
+    @Test
+    void shouldShowNetPaymentAndBalance_whenThirdPartyBillHasRefund() throws Exception {
+        // 100.00 billed, 60.00 paid with 5.00 written off, then 10.00 refunded: the page shows
+        // 50.00 received and 45.00 owing (#7154 C1).
+        when(clinicLocationDao.findByClinicNo(1)).thenReturn(List.<ClinicLocation>of());
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        ReflectionTestUtils.setField(bill, "id", 42);
+        bill.setTotal(new BigDecimal("100.00"));
+        bill.setPayProgram("PAT");
+        bill.setBillingDate(new java.text.SimpleDateFormat("yyyy-MM-dd").parse("2026-03-04"));
+        when(thirdPartyRecordService.get3rdPartBillProp("42")).thenReturn(new Properties());
+        BillingONPayment paid = new BillingONPayment();
+        paid.setId(1);
+        paid.setBillingNo(42);
+        paid.setTotal_payment(new BigDecimal("60.00"));
+        paid.setTotal_discount(new BigDecimal("5.0"));
+        BillingONPayment refunded = new BillingONPayment();
+        refunded.setId(2);
+        refunded.setBillingNo(42);
+        refunded.setTotal_refund(new BigDecimal("10"));
+        when(billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(paid, refunded));
+
+        BillingOnCorrectionViewModel.Builder b = BillingOnCorrectionViewModel.builder();
+        composer.compose(b, request, loggedInInfo, bill, "42", true, "PAT");
+        BillingOnCorrectionViewModel vm = b.build();
+
+        assertThat(vm.isThirdParty()).isTrue();
+        assertThat(vm.getPaymentBlock().payment()).isEqualTo("$50.00");
+        assertThat(vm.getPaymentBlock().balance()).isEqualTo("$45.00");
+        // Payments never feed the version the save checks: recording one does not refuse an
+        // open correction form.
+        assertThat(vm.getCorrectionVersion()).isEqualTo(BillingOnCorrectionVersion.of(bill, null, null, null));
     }
 
     private static BillingONItem item(int id, String code, String units, String fee, String status) {

@@ -206,6 +206,24 @@ public final class BillingPaymentLedger {
     }
 
     /**
+     * What is still owed on the invoice: {@code total - netPaid() - discounts() + credits()},
+     * rounded to cents. This is the one balance rule for a third-party invoice: the payments
+     * window, the correction page, Billing History and the PDF {@code balance_owing} all use it,
+     * so a refunded payment counts as owed again everywhere. It uses {@link #netPaid()}, so it is
+     * right when {@link #amountsConfirmed()} is false too.
+     *
+     * @param total the invoice total; {@code null} counts as zero
+     * @return the balance, scale 2; negative when the invoice is overpaid
+     */
+    public BigDecimal balance(BigDecimal total) {
+        return (total == null ? BigDecimal.ZERO : total)
+                .subtract(netPaid)
+                .subtract(discounts())
+                .add(credits())
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
      * False when the invoice holds OSCAR 19 payments whose amounts could not be confirmed: those
      * entries then carry no amount, while {@link #netPaid()}, {@link #paid()} and
      * {@link #refunds()} still count what they add up to.

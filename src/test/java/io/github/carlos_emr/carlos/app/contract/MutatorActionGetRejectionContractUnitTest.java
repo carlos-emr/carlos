@@ -1017,6 +1017,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    // Ontario third-party payments window (#7154 C1): listing and viewing payments
+                    // permit GET; method=savePayment and method=deletePayment write and need POST,
+                    // refused before any DAO call. Covered by conditionalMethodMutators() and
+                    // BillingOnPayments2ActionUnitTest.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
                     // BC Teleplan: default page view permits GET; method dispatches are POST-only.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplan2Action",
                     // Generate Teleplan File (#4439 D3): opening the page (menu, year archive)
@@ -1377,6 +1382,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    // Ontario payments window (#7154 C1), conditional mutator above.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpload2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2Action",
@@ -1685,6 +1692,11 @@ class MutatorActionGetRejectionContractUnitTest {
 
     static Stream<Arguments> conditionalMethodMutators() {
         return Stream.of(
+                // Ontario payments window (#7154 C1): the two write dispatches.
+                Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
+                        "_billing", "w", "savePayment"),
+                Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
+                        "_billing", "w", "deletePayment"),
                 Arguments.of("io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugref2Action",
                         "_admin", "w", "updateDB"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdmin2Action", "_admin", "w", "save"),

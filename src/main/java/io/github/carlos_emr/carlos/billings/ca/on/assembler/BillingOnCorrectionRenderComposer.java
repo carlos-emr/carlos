@@ -254,23 +254,14 @@ public class BillingOnCorrectionRenderComposer {
         Integer billingNo = Integer.valueOf(billNo.trim());
         BillingPaymentLedger ledger = BillingPaymentLedger.of(bCh1,
                 billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
-        BigDecimal payment = ledger.paid();
-        BigDecimal refund = ledger.refunds();
-        BigDecimal discount = ledger.discounts();
-        BigDecimal credit = ledger.credits();
-
-        BigDecimal total = bCh1.getTotal() == null ? BigDecimal.ZERO : bCh1.getTotal();
-        BigDecimal balance = total.subtract(payment).subtract(discount).add(credit);
-        payment = payment.subtract(credit);
+        // Both figures are net of refunds (#7154 C1), as the payments window shows them. Payments
+        // stay out of correctionVersion: recording one must not refuse an open correction form.
+        BigDecimal balance = ledger.balance(bCh1.getTotal());
+        BigDecimal payment = ledger.netPaid().subtract(ledger.credits());
 
         // Currency.US matches the legacy formatter — invoices render in
         // CAD-as-USD format throughout the ON billing module.
         NumberFormat currency = NumberFormat.getCurrencyInstance(Locale.US);
-        // refund is computed for parity with the legacy code; the third-party
-        // display block doesn't surface it inline (it appears in the payments-list popup).
-        if (refund.signum() != 0) {
-            // no-op — preserved for legacy parity; refund tally surfaced via payments list link
-        }
         b.paymentBlock(new BillingOnCorrectionViewModel.PaymentBlock(
                 false, true, formatCurrency(currency, payment), "", "", "",
                 formatCurrency(currency, balance), true));

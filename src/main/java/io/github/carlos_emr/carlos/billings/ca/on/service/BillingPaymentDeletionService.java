@@ -74,10 +74,13 @@ public class BillingPaymentDeletionService {
 
     /**
      * Atomically delete a third-party payment and rebalance the header /
-     * ext-keys. Throws (so the surrounding tx rolls back) if the payment id
-     * is unknown.
+     * ext-keys: the invoice's {@code payment} and {@code refund}, and its
+     * {@code discount} and {@code credit} less what this payment carried.
+     * Throws (so the surrounding tx rolls back) if the payment id is unknown.
      *
      * @throws PaymentNotFoundException when no payment row exists for {@code paymentId}
+     * @throws BillingValidationException before any write when the payment's amount cannot be
+     *         confirmed, or when deleting it would leave the invoice's net paid below zero
      */
     public void deletePayment(int paymentId) {
         Date now = new Date();
@@ -113,12 +116,19 @@ public class BillingPaymentDeletionService {
                     + " its stored records, so it cannot be deleted. Record a refund for it instead.");
         }
 
-        billingOnItemPaymentDao.deleteByPaymentId(paymentId);
-        billingONPaymentDao.remove(paymentId);
-
         BigDecimal removedNet = removed == null ? BigDecimal.ZERO : removed.net();
         BigDecimal removedRefund = removed == null ? BigDecimal.ZERO : removed.refund();
         BigDecimal netPaid = ledger.netPaid().subtract(removedNet).setScale(2, RoundingMode.HALF_UP);
+        if (netPaid.signum() < 0) {
+            // Deleting a payment that later refunds were taken from would leave the invoice with
+            // less than nothing received. getAccountVal refuses a negative stored payment, so
+            // writing one would break every later read of the invoice (#7154 C1).
+            throw new BillingValidationException("Delete the refunds recorded after this payment first.");
+        }
+
+        billingOnItemPaymentDao.deleteByPaymentId(paymentId);
+        billingONPaymentDao.remove(paymentId);
+
         // With unconfirmed OSCAR 19 amounts the ledger cannot say which refunds they hold, so the
         // invoice's own refund value keeps them and only this payment's refund comes off it.
         BigDecimal refundBefore = ledger.amountsConfirmed()
@@ -146,6 +156,26 @@ public class BillingPaymentDeletionService {
                 BillingONExtDao.KEY_REFUND,
                 refund.toPlainString(),
                 now, '1');
+        // The payment's discount and credit go with it, or the invoice keeps them and its
+        // balance_owing stays low (#7154 C1).
+        if (removed != null) {
+            reduceAccountVal(billingNo, ch1.getDemographicNo(), BillingONExtDao.KEY_DISCOUNT, removed.discount(), now);
+            reduceAccountVal(billingNo, ch1.getDemographicNo(), BillingONExtDao.KEY_CREDIT, removed.credit(), now);
+        }
+    }
+
+    /**
+     * Takes {@code removed} off the invoice's {@code key} value, never below zero (as for the
+     * refund above: {@code getAccountVal} refuses a negative stored amount). Writes nothing when
+     * the deleted payment carried none of it.
+     */
+    private void reduceAccountVal(int billingNo, Integer demographicNo, String key, BigDecimal removed, Date now) {
+        if (removed.signum() == 0) {
+            return;
+        }
+        BigDecimal remaining = billingONExtDao.getAccountVal(billingNo, key).subtract(removed)
+                .max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        billingONExtDao.setExtItem(billingNo, demographicNo, key, remaining.toPlainString(), now, '1');
     }
 
     /**

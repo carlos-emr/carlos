@@ -457,9 +457,16 @@ Calculations that need data beyond a single entity live in a service:
 ```java
 // service/BillingOnInvoiceTotalsService
 public BigDecimal calculateBalanceOwing(Integer invoiceNo);
-//   total - paidTotal + refundTotal, where paid/refund come from
-//   BillingONPaymentDao.find3rdPartyPayRecordsByBill(header).
+//   total - netPaid - discounts + credits (BillingPaymentLedger.balance), with the
+//   ledger read from BillingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems.
 ```
+
+`BillingPaymentLedger.balance(total)` is the one balance rule for a third-party
+invoice: total - netPaid - discounts + credits, rounded to cents, with a missing
+total counted as zero. Net paid is payments less refunds, so a refunded payment is
+owed again. The payments window (its page balance, running rows and item rows), the
+correction page, Billing History and the PDF `balance_owing` all use it (#7154 C1).
+The third-party invoice page shows the header's `paid`, which is already net.
 
 This stays in a service because it joins two aggregates (claim + payments).
 The single-aggregate sum-of-items recompute lives on the entity as
@@ -525,7 +532,12 @@ them when changing the code around them.
     what those payments add up to, so balances stay right. Deleting such a payment
     is then refused, since its amount is unknown; deleting another payment keeps
     the invoice's own `refund` value less that payment's refund, never below zero
-    (`getAccountVal` refuses a negative value). The payment report
+    (`getAccountVal` refuses a negative value). Any deletion also takes the
+    payment's discount and credit off the invoice's `discount` and `credit` rows
+    (never below zero, and only when it carried one), and is refused, before
+    anything is written, when it would leave the invoice's net paid below zero
+    ("Delete the refunds recorded after this payment first.", listed on the payments
+    window). The payment report
     lists payments by date, so it cannot show those amounts; it reads every invoice
     that needs the whole ledger in one query
     (`find3rdPartyPaymentsByBillingNosWithExtItems`).
@@ -1231,9 +1243,6 @@ Things this module would benefit from but which are not yet done:
   that also carries another billing system's claims, or in the first months
   after switching from another EMR, an accounting number can name a different
   CARLOS claim. This is OSCAR 19 behaviour, kept until that issue is investigated.
-- **Payments window balance.** `BillingOnPayments2Action` works out the balance
-  without refunds, while `BillingOnInvoiceTotalsService.calculateBalanceOwing`
-  adds them back. Make the window use the service.
 
 ## 13 — Cross-references
 

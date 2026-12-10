@@ -261,11 +261,11 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         BillingPaymentLedger ledger = BillingPaymentLedger.of(header, List.of(
                 oscar19Payment(1, "70.00"), oscar19Payment(2, "70.00"), carlosPayment(3, "20.00")));
         assertThat(ledger.amountsConfirmed()).isFalse();
-        BigDecimal unlisted = BillingOnPayments2Action.unlistedPaid(ledger);
+        BigDecimal unlisted = BillingOnPayments2Action.unlistedNet(ledger);
         assertThat(unlisted).isEqualByComparingTo("70.00");
 
         BigDecimal total = new BigDecimal("100.00");
-        BigDecimal pageBalance = total.subtract(ledger.paid());
+        BigDecimal pageBalance = ledger.balance(total);
         BillingOnThirdPartyPaymentsViewModel model = new BillingOnPayments2Action()
                 .buildPaymentsViewModel(42, List.of(), ledger.entries(), unlisted, total, pageBalance, List.of());
 
@@ -287,11 +287,69 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(ledger.amountsConfirmed()).isTrue();
 
         BillingOnThirdPartyPaymentsViewModel model = new BillingOnPayments2Action()
-                .buildPaymentsViewModel(42, List.of(), ledger.entries(), BillingOnPayments2Action.unlistedPaid(ledger),
+                .buildPaymentsViewModel(42, List.of(), ledger.entries(), BillingOnPayments2Action.unlistedNet(ledger),
                         new BigDecimal("100.00"), new BigDecimal("30.00"), List.of());
 
         assertThat(model.isAmountsUnconfirmed()).isFalse();
         assertThat(model.getPayments().get(1).balanceDisplay()).isEqualTo(model.getBalanceDisplay());
+    }
+
+    @Test
+    void shouldShowRefundInPageBalance_whenPaymentWasRefunded() throws Exception {
+        // 100.00 billed, 60.00 paid with 5.00 written off, then 10.00 refunded: 45.00 is owed,
+        // not the 35.00 a balance without the refund shows (#7154 C1).
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        request.setParameter("billingNo", "42");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("100"));
+        when(headers.find((Object) Integer.valueOf(42))).thenReturn(header);
+        registerMock(BillingONCHeader1Dao.class, headers);
+        BillingONPayment paid = carlosPayment(1, "60.00");
+        paid.setTotal_discount(new BigDecimal("5.0"));
+        BillingONPayment refunded = new BillingONPayment();
+        refunded.setId(2);
+        refunded.setBillingNo(42);
+        refunded.setTotal_refund(new BigDecimal("10"));
+        BillingONPaymentDao payments = mock(BillingONPaymentDao.class);
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(paid, refunded));
+        registerMock(BillingONPaymentDao.class, payments);
+
+        String result = new BillingOnPayments2Action().listPayments();
+
+        assertThat(result).isEqualTo("success");
+        assertThat(request.getAttribute("balance")).isEqualTo(new BigDecimal("45.00"));
+        java.text.NumberFormat currency = java.text.NumberFormat.getCurrencyInstance();
+        BillingOnThirdPartyPaymentsViewModel model =
+                (BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel");
+        assertThat(model.getBalanceDisplay()).isEqualTo(currency.format(new BigDecimal("45.00")));
+        assertThat(model.getPayments()).extracting(BillingOnThirdPartyPaymentsViewModel.PaymentRow::balanceDisplay)
+                .containsExactly(currency.format(new BigDecimal("35.00")),
+                        currency.format(new BigDecimal("45.00")));
+    }
+
+    @Test
+    void shouldAddItemRefund_toItemBalance() {
+        BillingClaimItemDto item = new BillingClaimItemDto();
+        item = item.withId("1");
+        item = item.withServiceCode("A001A");
+        item = item.withFee("100");
+        item = item.withPaid("60.00");
+        item = item.withRefund("10");
+        item = item.withDiscount("5.0");
+        item = item.withCredit("0");
+
+        BillingOnThirdPartyPaymentsViewModel model = new BillingOnPayments2Action()
+                .buildPaymentsViewModel(42, List.of(item), List.of(),
+                        new BigDecimal("100"), new BigDecimal("45.00"), List.of());
+
+        assertThat(model.getItems()).singleElement()
+                .extracting(BillingOnThirdPartyPaymentsViewModel.ItemSummary::balanceDisplay)
+                .isEqualTo(java.text.NumberFormat.getCurrencyInstance().format(new BigDecimal("45.00")));
     }
 
     private static BillingONPayment oscar19Payment(int id, String amount) {
@@ -417,6 +475,58 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         BillingOnThirdPartyPaymentsViewModel model =
                 (BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel");
         assertThat(model.getErrors()).singleElement().asString().contains("cannot be confirmed");
+    }
+
+    @Test
+    void shouldListPaymentsWithRefundReason_whenDeletionWouldLeaveNetPaidBelowZero() throws Exception {
+        // The real deletion service: 60.00 paid, then 10.00 refunded on another row. Deleting the
+        // 60.00 payment would leave -10.00 received, so it is refused, the payments window is
+        // listed again with the reason, and nothing is written (#7154 C1).
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        request.setParameter("method", "deletePayment");
+        request.setParameter("id", "101");
+        request.setParameter("billingNo", "42");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("100.00"));
+        header.setPaid(new BigDecimal("50.00"));
+        header.setDemographicNo(7);
+        BillingONPayment paid = carlosPayment(101, "60.00");
+        paid.setBillingOnCheader1(header);
+        BillingONPayment refunded = new BillingONPayment();
+        refunded.setId(102);
+        refunded.setBillingNo(42);
+        refunded.setTotal_refund(new BigDecimal("10.00"));
+        BillingONPaymentDao payments = mock(BillingONPaymentDao.class);
+        when(payments.find(101)).thenReturn(paid);
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(paid, refunded));
+        BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
+        when(headers.findForUpdate(42)).thenReturn(header);
+        when(headers.find((Object) Integer.valueOf(42))).thenReturn(header);
+        BillingONExtDao ext = mock(BillingONExtDao.class);
+        BillingOnItemPaymentDao itemPayments = mock(BillingOnItemPaymentDao.class);
+        registerMock(BillingONPaymentDao.class, payments);
+        registerMock(BillingONCHeader1Dao.class, headers);
+        registerMock(BillingONExtDao.class, ext);
+        registerMock(BillingOnItemPaymentDao.class, itemPayments);
+        registerMock(BillingPaymentDeletionService.class,
+                new BillingPaymentDeletionService(payments, headers, ext, itemPayments));
+
+        String result = new BillingOnPayments2Action().execute();
+
+        assertThat(result).isEqualTo("success");
+        BillingOnThirdPartyPaymentsViewModel model =
+                (BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel");
+        assertThat(model.getErrors()).containsExactly("Delete the refunds recorded after this payment first.");
+        assertThat(model.getPayments()).hasSize(2);
+        verify(payments, never()).remove(anyInt());
+        verify(itemPayments, never()).deleteByPaymentId(anyInt());
+        verify(headers, never()).merge(any());
+        verify(ext, never()).setExtItem(anyInt(), anyInt(), any(), any(), any(), org.mockito.ArgumentMatchers.anyChar());
+        assertThat(header.getPaid()).isEqualByComparingTo("50.00");
     }
 
     private MockHttpServletResponse executeSavePayment(MockHttpServletRequest request) throws Exception {

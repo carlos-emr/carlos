@@ -314,6 +314,120 @@ class BillingPaymentDeletionServiceUnitTest {
     }
 
     @Test
+    void shouldReduceDiscountExt_whenDiscountedPaymentDeleted() {
+        // The deleted payment wrote 5.00 off; the invoice's discount comes down with it, so the
+        // PDF balance_owing does not keep a discount for a payment that is gone (#7154 C1).
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.setTotal_payment(new BigDecimal("40.00"));
+        payment.setTotal_discount(new BigDecimal("5.00"));
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+        stubOtherPayments(payment, "20.00", "0.00");
+        when(extDao.getAccountVal(42, BillingONExtDao.KEY_DISCOUNT)).thenReturn(new BigDecimal("5.00"));
+
+        service.deletePayment(101);
+
+        assertThat(payment.getBillingONCheader1().getPaid()).isEqualByComparingTo("20.00");
+        verify(extDao).setExtItem(eq(42), eq(7), eq(BillingONExtDao.KEY_DISCOUNT), eq("0.00"),
+                any(Date.class), eq('1'));
+        verify(extDao, never()).setExtItem(anyInt(), anyInt(), eq(BillingONExtDao.KEY_CREDIT), any(), any(), anyChar());
+    }
+
+    @Test
+    void shouldReduceCreditExt_whenCreditedPaymentDeleted() {
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.setTotal_payment(new BigDecimal("40.00"));
+        payment.setTotal_credit(new BigDecimal("2.00"));
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+        stubOtherPayments(payment, "20.00", "0.00");
+        when(extDao.getAccountVal(42, BillingONExtDao.KEY_CREDIT)).thenReturn(new BigDecimal("3.00"));
+
+        service.deletePayment(101);
+
+        verify(extDao).setExtItem(eq(42), eq(7), eq(BillingONExtDao.KEY_CREDIT), eq("1.00"),
+                any(Date.class), eq('1'));
+        verify(extDao, never()).setExtItem(anyInt(), anyInt(), eq(BillingONExtDao.KEY_DISCOUNT), any(), any(), anyChar());
+    }
+
+    @Test
+    void shouldNotWriteNegativeDiscount_whenStoredDiscountIsBelowDeletedPaymentsDiscount() {
+        // The stored value already disagrees with the payment rows: it floors at zero, because
+        // getAccountVal refuses a negative stored amount.
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.setTotal_payment(new BigDecimal("40.00"));
+        payment.setTotal_discount(new BigDecimal("5.00"));
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+        stubOtherPayments(payment, "20.00", "0.00");
+        when(extDao.getAccountVal(42, BillingONExtDao.KEY_DISCOUNT)).thenReturn(new BigDecimal("1.00"));
+
+        service.deletePayment(101);
+
+        verify(extDao).setExtItem(eq(42), eq(7), eq(BillingONExtDao.KEY_DISCOUNT), eq("0.00"),
+                any(Date.class), eq('1'));
+    }
+
+    @Test
+    void shouldLeaveDiscountAndCreditExt_whenDeletedPaymentHasNone() {
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+        stubOtherPayments(payment, "80.00", "10.00");
+
+        service.deletePayment(101);
+
+        verify(extDao, never()).setExtItem(anyInt(), anyInt(), eq(BillingONExtDao.KEY_DISCOUNT), any(), any(), anyChar());
+        verify(extDao, never()).setExtItem(anyInt(), anyInt(), eq(BillingONExtDao.KEY_CREDIT), any(), any(), anyChar());
+        verify(extDao, never()).getAccountVal(anyInt(), eq(BillingONExtDao.KEY_DISCOUNT));
+        verify(extDao, never()).getAccountVal(anyInt(), eq(BillingONExtDao.KEY_CREDIT));
+    }
+
+    @Test
+    void shouldRefuseDelete_whenNetPaidWouldFallBelowZero() {
+        // 60.00 paid, then 10.00 refunded on another row: deleting the payment would leave -10.00
+        // received, which getAccountVal could never read back.
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.setTotal_payment(new BigDecimal("60.00"));
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+        stubOtherPayments(payment, "0.00", "10.00");
+
+        assertThatThrownBy(() -> service.deletePayment(101))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessage("Delete the refunds recorded after this payment first.");
+
+        verify(paymentDao, never()).remove(anyInt());
+        verify(itemPaymentDao, never()).deleteByPaymentId(anyInt());
+        verify(headerDao, never()).merge(any());
+        verify(extDao, never()).setExtItem(anyInt(), anyInt(), any(), any(), any(), anyChar());
+        assertThat(payment.getBillingONCheader1().getPaid()).isNull();
+    }
+
+    @Test
+    void shouldDeletePayment_whenNetPaidWouldBeExactlyZero() {
+        // The boundary: another row paid 10.00 and refunded 10.00, so deleting this 10.00 payment
+        // leaves 0.00 received, which is allowed.
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        payment.setTotal_payment(new BigDecimal("10.00"));
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+        stubOtherPayments(payment, "10.00", "10.00");
+
+        service.deletePayment(101);
+
+        verify(paymentDao).remove(101);
+        assertThat(payment.getBillingONCheader1().getPaid()).isEqualByComparingTo("0.00");
+        verify(extDao).setExtItem(eq(42), eq(7), eq(BillingONExtDao.KEY_PAYMENT), eq("0.00"),
+                any(Date.class), eq('1'));
+    }
+
+    @Test
     void shouldThrowPaymentNotFoundException_andNotWriteWhenPaymentMissing() {
         when(paymentDao.find(99)).thenReturn(null);
 
