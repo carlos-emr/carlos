@@ -38,8 +38,11 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -62,10 +65,12 @@ class ProviderPropertyActionFullFormUnitTest {
     private SecurityInfoManager security;
     private LoggedInInfo viewer;
     private MockHttpServletRequest request;
+    private ChartSpaceStoredLayoutDao storedLayouts;
 
     @BeforeEach
     void setUp() {
         dao = mock(UserPropertyDAO.class);
+        storedLayouts = mock(ChartSpaceStoredLayoutDao.class);
         security = mock(SecurityInfoManager.class);
         viewer = mock(LoggedInInfo.class);
         when(viewer.getLoggedInProviderNo()).thenReturn("999998");
@@ -178,6 +183,32 @@ class ProviderPropertyActionFullFormUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("Save keeps a layout chosen in the template editor after the page was drawn")
+    void shouldKeepLayoutChosenElsewhere_whenSelectUnchanged() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(ChartSpaceLayoutService.PROVIDER_PROPERTY, "");
+        request.setParameter(ProviderPropertyAction.CHARTSPACE_LAYOUT_SHOWN, "");
+
+        save();
+
+        verify(dao, never()).saveProp(eq("999998"), eq(ChartSpaceLayoutService.PROVIDER_PROPERTY), anyString());
+        verifyNoInteractions(storedLayouts);
+    }
+
+    @Test
+    @DisplayName("Save changes the layout, dropping the customised one, when the provider chose another here")
+    void shouldSaveLayoutChoice_whenSelectChanged() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(ChartSpaceLayoutService.PROVIDER_PROPERTY, "eyeCare");
+        request.setParameter(ProviderPropertyAction.CHARTSPACE_LAYOUT_SHOWN, "");
+
+        save();
+
+        verify(dao).saveProp("999998", ChartSpaceLayoutService.PROVIDER_PROPERTY, "eyeCare");
+        verify(storedLayouts).deleteProvider("999998");
+    }
+
     private void save() {
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
@@ -187,7 +218,7 @@ class ProviderPropertyActionFullFormUnitTest {
                     .thenReturn(new EchartDisplayPreferencePersister(dao));
             spring.when(() -> SpringUtils.getBean(ChartSpaceLayoutService.class))
                     .thenReturn(new ChartSpaceLayoutService(dao, mock(SystemPreferencesDao.class),
-                            mock(ChartSpaceStoredLayoutDao.class), mock(ChartSpaceLayoutValidator.class)));
+                            storedLayouts, mock(ChartSpaceLayoutValidator.class)));
             ProviderPropertyAction.updateOrCreateProviderProperties(request);
         }
     }

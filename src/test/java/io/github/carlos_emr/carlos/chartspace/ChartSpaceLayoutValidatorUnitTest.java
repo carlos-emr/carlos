@@ -21,10 +21,14 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import com.fasterxml.jackson.databind.JsonNode;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -399,6 +403,26 @@ class ChartSpaceLayoutValidatorUnitTest {
                     + "\"widgets\":{\"w1\":{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}}}");
 
             assertThat(parse(ChartSpaceLayoutValidator.toJson(layout))).isEqualTo(layout);
+        }
+
+        @Test
+        @DisplayName("should refuse a saved layout whose stored form would not fit its column")
+        void shouldRefuseSave_whenStoredFormWouldNotFit() {
+            // A widget type that keeps a free-text setting, so the layout's size is the test's to choose.
+            ChartSpaceWidgetType bulky = org.mockito.Mockito.mock(ChartSpaceWidgetType.class);
+            org.mockito.Mockito.when(bulky.typeId()).thenReturn("bulky");
+            org.mockito.Mockito.when(bulky.cleanSettings(org.mockito.ArgumentMatchers.any())).thenAnswer(call ->
+                    Optional.of(Map.<String, Object>of("text", ((JsonNode) call.getArgument(0)).get("text").textValue())));
+            org.mockito.Mockito.when(bulky.defaultTitle(org.mockito.ArgumentMatchers.any())).thenReturn("Bulky");
+            ChartSpaceLayoutValidator sized = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), List.of(bulky));
+            String layout = "{\"version\":2,\"right\":[\"w1\"],\"widgets\":{\"w1\":{\"type\":\"bulky\",\"settings\":{\"text\":\"%s\"}}}}";
+
+            assertThat(sized.parseSubmitted(layout.formatted("\u20ac".repeat(1_000)))).isPresent();
+            // Under the character limit, but three UTF-8 bytes each: more than the TEXT column holds.
+            String euros = "\u20ac".repeat(ChartSpaceLayoutValidator.MAX_STORED_BYTES / 3 + 1);
+            assertThat(layout.formatted(euros).length()).isLessThan(ChartSpaceLayoutValidator.MAX_JSON_LENGTH);
+            assertThat(sized.parse(layout.formatted(euros))).as("readable").isPresent();
+            assertThat(sized.parseSubmitted(layout.formatted(euros))).as("but not storable").isEmpty();
         }
 
         @Test

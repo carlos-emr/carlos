@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.BuildInfo;
 import jakarta.servlet.ServletContext;
 
@@ -29,6 +30,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * The version token ChartSpace appends to its own scripts and stylesheet ({@code ?v=...}, #4349),
@@ -36,8 +39,10 @@ import java.util.HexFormat;
  * against the new page. Without it a provider could keep stale JavaScript until a forced reload.
  *
  * <p>The token is a short hash of the build stamp ({@link BuildInfo}: a new deploy is a new build)
- * and of the newest change time of the ChartSpace files where the WAR is unpacked, which also
- * covers files replaced without a rebuild (the devcontainer's hot reload). The hash keeps the build
+ * and of the change time of every ChartSpace file where the WAR is unpacked, which also covers
+ * files replaced without a rebuild (the devcontainer's hot reload). Every file counts, not only the
+ * newest: a replaced script whose new time is still older than the stylesheet's must change the
+ * token too. The hash keeps the build
  * version itself out of URLs. The paths read are fixed constants, never request data.</p>
  *
  * @since 2026-12-04
@@ -58,7 +63,7 @@ public final class ChartSpaceAssetVersion {
      * @return the token: ten lower-case hex characters, safe in a URL as-is
      */
     public static String of(ServletContext context, BuildInfo build) {
-        String seed = build.getBuildTag() + '|' + build.getBuildDate() + '|' + newestChange(context);
+        String seed = build.getBuildTag() + '|' + build.getBuildDate() + '|' + changes(context);
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(seed.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hash).substring(0, TOKEN_LENGTH);
@@ -68,23 +73,34 @@ public final class ChartSpaceAssetVersion {
         }
     }
 
-    /** @return the newest change time of the ChartSpace files, or 0 when they are not on disk (a packed WAR) */
-    static long newestChange(ServletContext context) {
+    /**
+     * @return each ChartSpace file's name and change time, in name order, or {@code ""} when they are
+     *         not on disk (a packed WAR)
+     */
+    // FindSecBugs PATH_TRAVERSAL_IN: both paths are the servlet container's real paths of this class's own
+    // constants (STYLESHEET, SCRIPT_DIR); nothing from a request reaches them.
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "paths are ServletContext.getRealPath of fixed application constants, not user-controllable input")
+    static String changes(ServletContext context) {
         if (context == null) {
-            return 0L;
+            return "";
         }
-        long newest = 0L;
+        Map<String, Long> times = new TreeMap<>();
         String stylesheet = context.getRealPath(STYLESHEET);
         if (stylesheet != null) {
-            newest = Math.max(newest, new File(stylesheet).lastModified());
+            File file = new File(stylesheet);
+            if (file.isFile()) {
+                times.put(STYLESHEET, file.lastModified());
+            }
         }
         String scripts = context.getRealPath(SCRIPT_DIR);
         File[] files = scripts == null ? null : new File(scripts).listFiles((dir, name) -> name.endsWith(".js"));
         if (files != null) {
             for (File file : files) {
-                newest = Math.max(newest, file.lastModified());
+                times.put(SCRIPT_DIR + '/' + file.getName(), file.lastModified());
             }
         }
-        return newest;
+        StringBuilder changes = new StringBuilder();
+        times.forEach((name, time) -> changes.append(name).append('=').append(time).append(';'));
+        return changes.toString();
     }
 }

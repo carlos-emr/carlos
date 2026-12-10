@@ -46,9 +46,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -428,7 +426,7 @@ class ViewChartSpace2ActionUnitTest {
         request.setParameter("demographicNo", "2");
 
         assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
-        verify(demographicManager, never()).getDemographic(any(), any(Integer.class));
+        verifyNoInteractions(demographicManager);
     }
 
     @Test

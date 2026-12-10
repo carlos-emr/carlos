@@ -29,6 +29,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,9 @@ public class FindingsWidgetType implements ChartSpaceWidgetType {
     /** Most measurement types one widget may list. */
     static final int MAX_TYPES = 20;
 
+    /** The most measurement-type lookups one settings check makes. */
+    static final int MAX_LOOKUPS = MAX_TYPES * 2;
+
     private final SecurityInfoManager securityInfoManager;
     private final MeasurementReadingLoader measurements;
 
@@ -75,12 +79,21 @@ public class FindingsWidgetType implements ChartSpaceWidgetType {
             return Optional.empty();
         }
         Set<String> kept = new LinkedHashSet<>();
+        Set<String> seen = new HashSet<>();
+        // Each code still to keep is one lookup of the clinic's measurement types, and settings are
+        // cleaned on every layout read: repeats and malformed entries are skipped before any lookup,
+        // and the lookups stop at MAX_LOOKUPS however many unknown codes were saved.
+        int lookups = 0;
         for (JsonNode code : codes) {
-            if (kept.size() >= MAX_TYPES) {
+            if (kept.size() >= MAX_TYPES || lookups >= MAX_LOOKUPS) {
                 break;
             }
-            if (code.isTextual() && code.textValue().length() <= LatestResultWidgetType.MAX_CODE_LENGTH
-                    && measurements.typeName(code.textValue()).isPresent()) {
+            if (!code.isTextual() || code.textValue().length() > LatestResultWidgetType.MAX_CODE_LENGTH
+                    || !seen.add(code.textValue())) {
+                continue;
+            }
+            lookups++;
+            if (measurements.typeName(code.textValue()).isPresent()) {
                 kept.add(code.textValue());
             }
         }

@@ -117,6 +117,16 @@ class CppNoteBlockLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should cap a very long first line, without splitting a character")
+    void shouldCapRowText_whenFirstLineLong() {
+        assertThat(CppNoteBlockLoader.firstLine("x".repeat(5000)))
+                .isEqualTo("x".repeat(CppNoteBlockLoader.MAX_ROW_LENGTH) + " …");
+        String emoji = "x".repeat(CppNoteBlockLoader.MAX_ROW_LENGTH - 1) + "\uD83D\uDE00" + "y";
+        assertThat(CppNoteBlockLoader.firstLine(emoji)).isEqualTo("x".repeat(CppNoteBlockLoader.MAX_ROW_LENGTH - 1) + " …");
+        assertThat(CppNoteBlockLoader.firstLine("short")).isEqualTo("short");
+    }
+
+    @Test
     @DisplayName("should filter by the chart's program when there is one")
     void shouldFilterByProgram_whenThereIsOne() {
         List<CaseManagementNote> all = List.of(note("kept"), note("filtered out"));

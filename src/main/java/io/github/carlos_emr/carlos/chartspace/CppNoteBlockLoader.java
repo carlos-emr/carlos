@@ -124,12 +124,20 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
         return RowBlockDto.of(rows);
     }
 
-    /** The note's first line, with "…" when more lines follow. */
+    /** Longest row text, in characters: the box shows one line, and the whole note is the row's hint. */
+    static final int MAX_ROW_LENGTH = 200;
+
+    /** The note's first line, at most {@link #MAX_ROW_LENGTH} characters, with "…" when more follows. */
     static String firstLine(String text) {
         int end = text.indexOf('\n');
-        if (end < 0) {
-            return text;
+        String line = end < 0 ? text : text.substring(0, end).strip();
+        boolean more = end >= 0;
+        if (line.length() > MAX_ROW_LENGTH) {
+            // Never cut between the two halves of a character outside the BMP.
+            int cut = Character.isHighSurrogate(line.charAt(MAX_ROW_LENGTH - 1)) ? MAX_ROW_LENGTH - 1 : MAX_ROW_LENGTH;
+            line = line.substring(0, cut).strip();
+            more = true;
         }
-        return text.substring(0, end).strip() + " …";
+        return more ? line + " …" : line;
     }
 }

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import com.google.common.base.Ascii;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -28,7 +29,6 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -113,7 +113,7 @@ public class TicklerBlockLoader implements ChartSpaceBlockLoader {
         if (service != null && (now - service.getTime()) / DAY_MILLIS > 0) {
             flags.add(RowFlag.OVERDUE);
         }
-        if ("HIGH".equals(priority.toUpperCase(Locale.ROOT))) {
+        if (Ascii.equalsIgnoreCase("HIGH", priority)) {
             flags.add(RowFlag.HIGH_PRIORITY);
         }
         String path = tickler.getId() == null ? ""

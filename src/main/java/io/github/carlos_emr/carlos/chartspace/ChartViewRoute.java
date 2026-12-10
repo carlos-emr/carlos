@@ -61,10 +61,16 @@ public final class ChartViewRoute {
     /**
      * The legacy entry point's encounter-context parameters, carried to ChartSpace and back.
      * The legacy action refuses values over 255 characters; longer ones are dropped here.
+     * The chart's program travels too ({@code programId} or {@code case_program_id} from a program
+     * queue, or the window's signed {@code chartContext}): the redirect to ChartSpace happens before
+     * the legacy chart records it, and the legacy link and the notes frame would otherwise open under
+     * the provider's default program. {@code ChartProgramContext} checks membership and the
+     * signature again when either is followed.
      */
     static final List<String> CONTEXT_PARAMETERS = List.of(
             "providerNo", "curProviderNo", "appointmentNo", "reason", "reasonCode", "encType",
-            "curDate", "appointmentDate", "startTime", "status", "date", "apptProvider_no", "providerview");
+            "curDate", "appointmentDate", "startTime", "status", "date", "apptProvider_no", "providerview",
+            "programId", "case_program_id", "chartContext");
 
     private static final int MAX_CONTEXT_VALUE_LENGTH = 255;
 

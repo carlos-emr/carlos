@@ -70,12 +70,12 @@ public class ConsultationBlockLoader implements ChartSpaceBlockLoader {
     public ConsultationBlockLoader(SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDao) {
         this(securityInfoManager, userPropertyDao, (info, demographicNo) -> {
             EctViewConsultationRequestsUtil util = new EctViewConsultationRequestsUtil();
-            util.estConsultationVecByDemographic(info, String.valueOf(demographicNo));
-            return util;
+            // false only when the read failed (loadFailed): the box says so rather than show none.
+            return util.estConsultationVecByDemographic(info, String.valueOf(demographicNo)) ? util : null;
         });
     }
 
-    /** Test seam: {@code requests} replaces the consultation read. */
+    /** Test seam: {@code requests} replaces the consultation read; it answers {@code null} when the read failed. */
     ConsultationBlockLoader(SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDao,
                             BiFunction<LoggedInInfo, Integer, EctViewConsultationRequestsUtil> requests) {
         this.securityInfoManager = securityInfoManager;
@@ -94,9 +94,12 @@ public class ConsultationBlockLoader implements ChartSpaceBlockLoader {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
         EctViewConsultationRequestsUtil found = requests.apply(info, demographicNo);
+        if (found == null) {
+            return new RowBlockDto(BlockStatus.ERROR, List.of());
+        }
         Date cutoff = cutoff(info.getLoggedInProviderNo());
         List<RowBlockDto.Row> rows = new ArrayList<>();
-        int count = found == null || found.ids == null ? 0 : found.ids.size();
+        int count = found.ids == null ? 0 : found.ids.size();
         // The legacy box lists the requests from the last one read to the first.
         for (int idx = count - 1; idx >= 0; --idx) {
             String status = at(found.status, idx);

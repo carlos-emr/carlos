@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import com.google.common.base.Ascii;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -180,7 +182,7 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
             return PreventionBlockDto.State.INELIGIBLE;
         }
         String result = extras == null ? null : extras.get("result");
-        if (result != null && "pending".equals(result.toLowerCase(java.util.Locale.ROOT))) {
+        if (result != null && Ascii.equalsIgnoreCase("pending", result)) {
             return PreventionBlockDto.State.PENDING;
         }
         return PreventionBlockDto.State.UP_TO_DATE;

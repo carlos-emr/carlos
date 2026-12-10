@@ -40,7 +40,6 @@
 
 
 
-<%@page import="io.github.carlos_emr.carlos.commn.model.*" %>
 
 
 
@@ -62,7 +61,6 @@
 
 
 
-<%@page import="io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao" %>
 
 <%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>

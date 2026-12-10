@@ -30,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,9 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
 
     /** Most eForms one widget may list. */
     static final int MAX_FORMS = 40;
+
+    /** The most eForm lookups one settings check makes. */
+    static final int MAX_LOOKUPS = MAX_FORMS * 2;
 
     private final SecurityInfoManager securityInfoManager;
     private final EFormDao eForms;
@@ -83,11 +87,20 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
             return Optional.empty();
         }
         Set<Integer> kept = new LinkedHashSet<>();
+        Set<Integer> seen = new HashSet<>();
+        // Each form id still to keep is one eForm lookup, and settings are cleaned on every layout
+        // read: repeats and malformed ids are skipped before any lookup, and the lookups stop at
+        // MAX_LOOKUPS however many deleted or unknown forms were saved.
+        int lookups = 0;
         for (JsonNode id : ids) {
-            if (kept.size() >= MAX_FORMS) {
+            if (kept.size() >= MAX_FORMS || lookups >= MAX_LOOKUPS) {
                 break;
             }
-            if (id.isInt() && id.intValue() > 0 && active(id.intValue()) != null) {
+            if (!id.isInt() || id.intValue() <= 0 || !seen.add(id.intValue())) {
+                continue;
+            }
+            lookups++;
+            if (active(id.intValue()) != null) {
                 kept.add(id.intValue());
             }
         }

@@ -1208,6 +1208,9 @@
                             <option value="<carlos:encode value="${preset.id()}" context="htmlAttribute"/>"${preset.id() == csLayoutChoice ? ' selected' : ''}><carlos:encode value="${csPresetLabel}"/></option>
                         </c:forEach>
                     </select>
+                    <%-- What the select was drawn with: Save changes the layout only when the provider
+                         changed it here, so one chosen meanwhile in the template editor is kept. --%>
+                    <input type="hidden" name="chartspace_layout_shown" value="<carlos:encode value="${csLayoutChoice}" context="htmlAttribute"/>">
                 </div>
             </div>
             <%-- The ChartSpace template editor (#4349): the provider's layout on a made-up patient, in a

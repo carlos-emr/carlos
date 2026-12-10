@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
@@ -77,7 +78,7 @@ public class HealthCareTeamBlockLoader implements ChartSpaceBlockLoader {
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
         // The legacy box switches its links on this flag (default on): the health care team editor.
-        boolean careTeam = !"false".equalsIgnoreCase(
+        boolean careTeam = !Ascii.equalsIgnoreCase("false",
                 CarlosProperties.getInstance().getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM", "true").trim());
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (DemographicContact contact : demographicContacts.findActiveByDemographicNo(demographicNo)) {

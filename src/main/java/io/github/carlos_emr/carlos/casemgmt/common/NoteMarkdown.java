@@ -22,11 +22,7 @@
 package io.github.carlos_emr.carlos.casemgmt.common;
 
 import org.commonmark.node.AbstractVisitor;
-import org.commonmark.node.BulletList;
 import org.commonmark.node.Code;
-import org.commonmark.node.Emphasis;
-import org.commonmark.node.OrderedList;
-import org.commonmark.node.StrongEmphasis;
 import org.commonmark.node.Heading;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
@@ -111,6 +107,11 @@ public final class NoteMarkdown {
     private static final Pattern LIST_ITEM = Pattern.compile("\\s{0,3}(?:[-*+]|\\d{1,9}[.)])(?:\\s|$)");
     // A line indented under an item, which Markdown keeps in that item on purpose.
     private static final Pattern CONTINUATION = Pattern.compile("\\s{2,}\\S");
+    // A line (or list item) starting "[label]:", which Markdown reads as a link reference
+    // definition and then shows nothing of: "[dose]: 5mg" would vanish from the note. Its bracket
+    // is escaped for parsing, so the line shows as typed. Notes have no use for reference links.
+    private static final Pattern REFERENCE_DEFINITION =
+            Pattern.compile("(?m)^([ \\t]*(?:(?:[-*+]|\\d{1,9}[.)])[ \\t]+)?)\\[(?=[^\\]\n]+\\]:)");
 
     /**
      * The clinic property that turns note formatting on, under OSCAR 19's name: {@code true},
@@ -135,7 +136,7 @@ public final class NoteMarkdown {
      * @return the note as HTML, every text escaped
      */
     public static String toHtml(String note) {
-        return note == null || note.isEmpty() ? "" : HTML.render(PARSER.parse(endListsAtPlainLines(note)));
+        return note == null || note.isEmpty() ? "" : HTML.render(PARSER.parse(prepare(note)));
     }
 
     /**
@@ -143,7 +144,12 @@ public final class NoteMarkdown {
      * @return the note without its marks: plain text, line breaks kept, a link as "text (address)"
      */
     public static String toPlainText(String note) {
-        return note == null || note.isEmpty() ? "" : TEXT.render(PARSER.parse(endListsAtPlainLines(note))).strip();
+        return note == null || note.isEmpty() ? "" : TEXT.render(PARSER.parse(prepare(note))).strip();
+    }
+
+    /** The note as it is parsed; the stored note is not changed. */
+    private static String prepare(String note) {
+        return REFERENCE_DEFINITION.matcher(endListsAtPlainLines(note)).replaceAll("$1\\\\[");
     }
 
     /**
@@ -176,60 +182,6 @@ public final class NoteMarkdown {
         return out.toString();
     }
 
-    /**
-     * @param note a note's stored text; {@code null} is empty
-     * @return whether the note uses any formatting (bold, italic, a heading, a list, inline code, a
-     *         link or an image), so that its plain text differs in more than spacing
-     */
-    public static boolean hasFormatting(String note) {
-        if (note == null || note.isEmpty()) {
-            return false;
-        }
-        boolean[] found = {false};
-        PARSER.parse(endListsAtPlainLines(note)).accept(new AbstractVisitor() {
-            @Override
-            public void visit(Emphasis node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(StrongEmphasis node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(Heading node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(BulletList node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(OrderedList node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(Code node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(Link node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(Image node) {
-                found[0] = true;
-            }
-        });
-        return found[0];
-    }
-
     /** Keeps an http, https or mailto address; any other becomes empty, so the link goes nowhere. */
     static String safeUrl(String url) {
         String lower = url == null ? "" : url.strip().toLowerCase(Locale.ROOT);
@@ -244,6 +196,12 @@ public final class NoteMarkdown {
             @Override
             public void visit(Text text) {
                 out.append(text.getLiteral());
+            }
+
+            @Override
+            public void visit(Code code) {
+                // Inline code inside a link's words or an image's description ("[take `5 mg`](...)").
+                out.append(code.getLiteral());
             }
 
             @Override

@@ -72,7 +72,8 @@ class EchartDisplayPreferencePersisterUnitTest extends CarlosUnitTestBase {
         assertThat(saved).isEqualTo(EchartDisplayPreference.values().length);
         verify(userPropertyDao).saveProp(PROVIDER_NO, "echart_show_timer", "false");
         verify(userPropertyDao).saveProp(PROVIDER_NO, "echart_show_ref_doc_widget", "true");
-        verify(userPropertyDao).saveProp(PROVIDER_NO, "echart_show_ocean", "true");
+        verify(userPropertyDao).saveProp(PROVIDER_NO, "echart_show_ocean", "false");
+        verify(userPropertyDao).saveProp(PROVIDER_NO, "markdown", "false");
     }
 
     @Test

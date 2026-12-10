@@ -1418,9 +1418,11 @@ public class CaseManagementView2Action extends ActionSupport {
     }
 
     /**
-     * The login's live active role names, trimmed and joined by commas, as the note list filters by
-     * them ({@code NoteSelectionCriteria.setUserRole}). ChartSpace's note search (#4349) filters by
-     * the same names, so it finds only notes this list would show.
+     * The login's live active role names, trimmed and joined by commas, set on the note list's
+     * criteria as the legacy list sets them ({@code NoteSelectionCriteria.setUserRole}). No note
+     * selection reads them: notes are chosen by program and by the role each note was written under.
+     * ChartSpace's note search (#4349) passes the same names, which there only separate its cache
+     * entries.
      *
      * @param securityInfoManager SecurityInfoManager resolving live active roles
      * @param loggedInInfo        LoggedInInfo the signed-in user

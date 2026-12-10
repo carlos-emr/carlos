@@ -107,6 +107,7 @@ public class EchartHeaderViewModelAssembler {
 
         String hin = preferences.showHin() ? StringUtils.trimToEmpty(demographic.getHin()) : "";
         String email = preferences.showEmail() ? StringUtils.trimToEmpty(demographic.getEmail()) : "";
+        String dateOfBirth = dateOfBirth(demographic);
 
         return new EchartHeaderViewModel(
                 background,
@@ -119,8 +120,8 @@ public class EchartHeaderViewModelAssembler {
                 StringUtils.trimToEmpty(demographic.getGender()),
                 StringUtils.trimToEmpty(demographic.getPronoun()),
                 preferences.showDob(),
-                StringUtils.trimToEmpty(demographic.getBirthDayAsString()),
-                StringUtils.trimToEmpty(demographic.getAgeAsOf(new Date(), locale)),
+                dateOfBirth,
+                age(demographic, locale),
                 hin,
                 hin.isEmpty() ? "" : StringUtils.trimToEmpty(demographic.getVer()),
                 selectPhones(demographic.getCellPhone(), demographic.getPhone(), demographic.getPhone2(),
@@ -129,6 +130,48 @@ public class EchartHeaderViewModelAssembler {
                 email,
                 !email.isEmpty() && Boolean.TRUE.equals(demographic.getConsentToUseEmailForCare()),
                 StringUtils.trimToEmpty(demographic.getNextAppointment()));
+    }
+
+    /**
+     * The patient's date of birth as the header shows it ({@code yyyy-mm-dd}), or blank when the
+     * record lacks any part of it. {@link Demographic#getBirthDayAsString} joins the three stored
+     * parts as they are, so a record with only a year would show {@code 1979-null-null}.
+     *
+     * @param demographic the patient
+     * @return the date of birth, or {@code ""}
+     */
+    public static String dateOfBirth(Demographic demographic) {
+        String[] parts = {demographic.getYearOfBirth(), demographic.getMonthOfBirth(), demographic.getDateOfBirth()};
+        for (String part : parts) {
+            if (StringUtils.isBlank(part) || "null".equals(part.trim())) {
+                return "";
+            }
+        }
+        return StringUtils.trimToEmpty(demographic.getBirthDayAsString());
+    }
+
+    /**
+     * The patient's age as the header shows it, or blank when it cannot be worked out.
+     * {@link Demographic#getAgeAsOf} takes a missing year as 1900, which would show an age of about
+     * 126 years, so no age is given without a year. A missing month or day is taken as the first,
+     * as the chart has always done. A stored part that is not a number (some imported records hold
+     * the text {@code null}) makes {@code getAgeAsOf} throw; that leaves the age blank rather than
+     * failing the whole chart header.
+     *
+     * @param demographic the patient
+     * @param locale the locale for the age's units
+     * @return the age, or {@code ""}
+     */
+    public static String age(Demographic demographic, Locale locale) {
+        String yearOfBirth = demographic.getYearOfBirth();
+        if (StringUtils.isBlank(yearOfBirth)) {
+            return "";
+        }
+        try {
+            return StringUtils.trimToEmpty(demographic.getAgeAsOf(new Date(), locale));
+        } catch (NumberFormatException malformedPart) {
+            return "";
+        }
     }
 
     /**

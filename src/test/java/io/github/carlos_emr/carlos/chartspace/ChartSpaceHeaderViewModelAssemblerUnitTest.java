@@ -122,6 +122,18 @@ class ChartSpaceHeaderViewModelAssemblerUnitTest {
     }
 
     @Test
+    @DisplayName("should show the date of birth only when the record has all of it")
+    void shouldShowDateOfBirth_onlyWhenRecordHasAllOfIt() {
+        List<List<String>> header = List.of(List.of("name", "dob"));
+        assertThat(assembler.assemble("999998", patient, telLinks(false), Locale.CANADA, header).get("dob").text())
+                .isEqualTo("1985-01-02");
+
+        patient.setMonthOfBirth(null);
+        assertThat(assembler.assemble("999998", patient, telLinks(false), Locale.CANADA, header))
+                .as("a year alone is not shown as 1985-null-02").containsOnlyKeys("name");
+    }
+
+    @Test
     @DisplayName("should not build the legacy header when the header places no patient detail")
     void shouldSkipLegacyHeader_whenNoPatientDetails() {
         assertThat(assembler.assemble("999998", patient, telLinks(false), Locale.CANADA,

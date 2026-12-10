@@ -28,6 +28,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -77,6 +78,8 @@ public class ChartSpaceLayoutValidator {
     public static final int TOP_MAX = 12;
     /** Longest layout document accepted, in characters. A full layout is a few kilobytes. */
     public static final int MAX_JSON_LENGTH = 32_768;
+    /** The most UTF-8 bytes a stored layout may take: {@code chartspace_layout.layout_json} is a TEXT column. */
+    static final int MAX_STORED_BYTES = 65_535;
     /** Longest widget title, in characters. */
     public static final int MAX_TITLE_LENGTH = 40;
     /** Most widgets one layout may hold. */
@@ -244,6 +247,14 @@ public class ChartSpaceLayoutValidator {
             }
         } catch (JsonProcessingException e) {
             return Optional.empty(); // parse() already read it, so this does not happen
+        }
+        // What is stored is the canonical form, which can be longer than what was sent (every
+        // registered box is placed) and, in UTF-8, take more bytes than characters. A layout that
+        // could not be read back, or would not fit its column, is refused now rather than saved
+        // and then silently ignored on every read.
+        String stored = toJson(layout.get());
+        if (stored.length() > MAX_JSON_LENGTH || stored.getBytes(StandardCharsets.UTF_8).length > MAX_STORED_BYTES) {
+            return Optional.empty();
         }
         return layout;
     }

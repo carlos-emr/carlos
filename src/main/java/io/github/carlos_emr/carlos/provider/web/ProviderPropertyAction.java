@@ -77,6 +77,9 @@ public class ProviderPropertyAction {
      */
     public static final String FULL_FORM_PARAMETER = "fullPreferenceForm";
 
+    /** The ChartSpace layout choice the Preferences page was drawn with, posted beside the select. */
+    static final String CHARTSPACE_LAYOUT_SHOWN = "chartspace_layout_shown";
+
     /**
      * A field only the full Preferences form posts, and always posts (a select). A Preferences page
      * opened before the upgrade that added {@link #FULL_FORM_PARAMETER} has no marker but carries
@@ -185,9 +188,16 @@ public class ProviderPropertyAction {
         // leaves it as stored rather than clearing it.
         SpringUtils.getBean(EchartDisplayPreferencePersister.class).persist(providerNo, request::getParameter);
         // ChartSpace layout (#4349): a preset id, or blank for the clinic default; an unknown id is ignored.
-        SpringUtils.getBean(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.class)
-                .saveProviderChoice(providerNo, request.getParameter(
-                        io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.PROVIDER_PROPERTY));
+        // Saved only when the provider changed the choice on this page: a different choice deletes their
+        // customised layout, and the template editor (another window) may have chosen and customised a
+        // layout since this page was drawn. A page from before this field saves as it always did.
+        String chosenLayout = request.getParameter(
+                io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.PROVIDER_PROPERTY);
+        String shownLayout = request.getParameter(CHARTSPACE_LAYOUT_SHOWN);
+        if (shownLayout == null || !shownLayout.equals(chosenLayout)) {
+            SpringUtils.getBean(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.class)
+                    .saveProviderChoice(providerNo, chosenLayout);
+        }
 
         // Contact info (use saveAllowEmpty so users can clear previously set values)
         saveAllowEmpty(request, propertyDAO, providerNo, "rxAddress", "rxAddress");

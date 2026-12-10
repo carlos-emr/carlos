@@ -90,6 +90,8 @@ class ChartSpaceBlock2ActionUnitTest {
         securityInfoManager = mock(SecurityInfoManager.class);
         roles = mock(ChartSpaceRoleChecks.class);
         widgets = mock(ChartSpaceWidgetResolver.class);
+        // No widget in the provider's layout unless a test places one (widgetsOfLayout).
+        when(widgets.finder(anyString())).thenReturn(id -> java.util.Optional.empty());
         when(roles.canReadNavbarModule(any(), anyString(), anyInt())).thenReturn(true);
         caseManagementManager = mock(CaseManagementManager.class);
         // Everything the validator checks after _eChart r is granted here; each test still grants _eChart itself.

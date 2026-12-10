@@ -56,9 +56,13 @@ public class DiseaseRegistryBlockLoader implements ChartSpaceBlockLoader {
 
     @Autowired
     public DiseaseRegistryBlockLoader(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, demographicNo -> new dxResearchBeanHandler(demographicNo).getDxResearchBeanVector().stream()
-                .map(bean -> new Entry(bean.getDescription(), bean.getStart_date(), bean.getEnd_date(), bean.getStatus()))
-                .toList());
+        this(securityInfoManager, demographicNo -> {
+            dxResearchBeanHandler handler = new dxResearchBeanHandler(demographicNo);
+            // A read that failed part way holds only some entries; the box says it could not load.
+            return handler.isLoaded() ? handler.getDxResearchBeanVector().stream()
+                    .map(bean -> new Entry(bean.getDescription(), bean.getStart_date(), bean.getEnd_date(), bean.getStatus()))
+                    .toList() : null;
+        });
     }
 
     /** Test seam: {@code reads} replaces the registry read. */
@@ -77,8 +81,12 @@ public class DiseaseRegistryBlockLoader implements ChartSpaceBlockLoader {
         if (!securityInfoManager.hasPrivilege(info, "_dxresearch", "r", null)) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
+        List<Entry> entries = reads.entries(String.valueOf(demographicNo));
+        if (entries == null) {
+            return new RowBlockDto(BlockStatus.ERROR, List.of());
+        }
         List<Entry> active = new ArrayList<>();
-        for (Entry entry : reads.entries(String.valueOf(demographicNo))) {
+        for (Entry entry : entries) {
             if ("A".equals(entry.status())) {
                 active.add(entry);
             }
@@ -124,6 +132,7 @@ public class DiseaseRegistryBlockLoader implements ChartSpaceBlockLoader {
 
     /** The registry read, so a unit test can supply it without the legacy bean. */
     interface RegistryReads {
+        /** @return the patient's registry entries, or {@code null} when the read failed */
         List<Entry> entries(String demographicNo);
     }
 }

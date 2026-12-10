@@ -51,6 +51,23 @@ class ChartViewRouteUnitTest {
     }
 
     @Test
+    @DisplayName("should carry the chart's program, so the legacy chart and the notes frame open under it")
+    void shouldCarryProgramContext_toChartSpaceAndBack() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/encounter/IncomingEncounter");
+        request.setParameter("programId", "10016");
+        request.setParameter("case_program_id", "10016");
+        request.setParameter("chartContext", "AbC_1-2." + "x".repeat(43));
+
+        String carried = "&programId=10016&case_program_id=10016&chartContext=AbC_1-2." + "x".repeat(43);
+        assertThat(ChartViewRoute.chartSpaceUrl("/carlos", 7, request))
+                .isEqualTo("/carlos/encounter/chartspace?demographicNo=7" + carried);
+        assertThat(ChartViewRoute.legacyUrl("", 7, request))
+                .isEqualTo("/encounter/IncomingEncounter?demographicNo=7&chartView=legacy" + carried);
+        assertThat(ChartViewRoute.notesUrl("", 7, request))
+                .isEqualTo("/encounter/IncomingEncounter?demographicNo=7&chartView=legacy" + carried + "&chartspaceNotes=true");
+    }
+
+    @Test
     @DisplayName("should mark the legacy link so the legacy entry point does not redirect it")
     void shouldMarkLegacyLink_withChartViewLegacy() {
         MockHttpServletRequest request = new MockHttpServletRequest();

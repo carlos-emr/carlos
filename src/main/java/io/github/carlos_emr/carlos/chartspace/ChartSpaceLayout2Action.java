@@ -97,7 +97,8 @@ public class ChartSpaceLayout2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
 
         // A write: refuse every other method before any other work, GET and HEAD included.
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+        // HTTP method names are case-sensitive tokens (RFC 9110), so an exact match is the right test.
+        if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;

@@ -92,17 +92,30 @@ class ChartSpaceAssetVersionUnitTest {
 
         Files.setLastModifiedTime(webapp.resolve("js/chartspace/chartspace-rows.js"), FileTime.fromMillis(2_000_000L));
 
-        assertThat(ChartSpaceAssetVersion.newestChange(context)).isEqualTo(2_000_000L);
+        assertThat(ChartSpaceAssetVersion.changes(context)).contains("/js/chartspace/chartspace-rows.js=2000000;");
+        assertThat(ChartSpaceAssetVersion.of(context, build)).isNotEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("should change when a replaced script is still older than another ChartSpace file")
+    void shouldChangeToken_whenReplacedFileIsNotNewest() throws IOException {
+        MockServletContext context = unpacked();
+        BuildInfo build = build("2026.12.0-FAKE", "2026-12-04 10:00 AM");
+        Files.setLastModifiedTime(webapp.resolve("css/chartspace.css"), FileTime.fromMillis(3_000_000L));
+        String before = ChartSpaceAssetVersion.of(context, build);
+
+        Files.setLastModifiedTime(webapp.resolve("js/chartspace/chartspace.js"), FileTime.fromMillis(2_000_000L));
+
         assertThat(ChartSpaceAssetVersion.of(context, build)).isNotEqualTo(before);
     }
 
     @Test
     @DisplayName("should read the stylesheet's change time too")
-    void shouldReadStylesheetTime_forNewestChange() throws IOException {
+    void shouldReadStylesheetTime_forChanges() throws IOException {
         MockServletContext context = unpacked();
         Files.setLastModifiedTime(webapp.resolve("css/chartspace.css"), FileTime.fromMillis(3_000_000L));
 
-        assertThat(ChartSpaceAssetVersion.newestChange(context)).isEqualTo(3_000_000L);
+        assertThat(ChartSpaceAssetVersion.changes(context)).startsWith("/css/chartspace.css=3000000;");
     }
 
     @Test
@@ -110,7 +123,7 @@ class ChartSpaceAssetVersionUnitTest {
     void shouldUseBuildOnly_whenFilesNotOnDisk() {
         MockServletContext packed = new MockServletContext("file:" + webapp.resolve("missing").toAbsolutePath());
 
-        assertThat(ChartSpaceAssetVersion.newestChange(packed)).isZero();
-        assertThat(ChartSpaceAssetVersion.newestChange(null)).isZero();
+        assertThat(ChartSpaceAssetVersion.changes(packed)).isEmpty();
+        assertThat(ChartSpaceAssetVersion.changes(null)).isEmpty();
     }
 }

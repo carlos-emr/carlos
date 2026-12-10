@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.casemgmt.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -111,14 +110,20 @@ class NoteMarkdownUnitTest {
     }
 
     @Test
-    @DisplayName("should say whether a note uses any formatting")
-    void shouldDetectFormatting_forEachMark() {
-        for (String formatted : List.of("**b**", "*i*", "## H", "- a", "1. a", "`c`", "[a](https://x.org)", "![p](x)")) {
-            assertThat(NoteMarkdown.hasFormatting("FAKE\n" + formatted)).as(formatted).isTrue();
-        }
-        for (String plain : List.of("FAKE plain note", "[10-Jun-2024 .: Tel-Progress Note]\nBP 120/80 - stable", "a_b_c", "")) {
-            assertThat(NoteMarkdown.hasFormatting(plain)).as(plain).isFalse();
-        }
-        assertThat(NoteMarkdown.hasFormatting(null)).isFalse();
+    @DisplayName("should show a line that looks like a link reference definition as typed")
+    void shouldShowLine_whenItLooksLikeReferenceDefinition() {
+        String note = "[dose]: 5mg bid\nPlan unchanged\n- [INR]: 2.4";
+
+        assertThat(NoteMarkdown.toPlainText(note)).isEqualTo("[dose]: 5mg bid\nPlan unchanged\n\n- [INR]: 2.4");
+        assertThat(NoteMarkdown.toHtml(note)).contains("[dose]: 5mg bid").contains("[INR]: 2.4");
+        assertThat(NoteMarkdown.toHtml("[guide](https://example.org)")).as("a link still links")
+                .contains("href=\"https://example.org\"");
+    }
+
+    @Test
+    @DisplayName("should keep inline code in a link's words and an image's description")
+    void shouldKeepInlineCode_inLinkAndImageText() {
+        assertThat(NoteMarkdown.toPlainText("[take `5 mg`](https://example.org)")).isEqualTo("take 5 mg (https://example.org)");
+        assertThat(NoteMarkdown.toHtml("![dose `5 mg`](x)")).contains("dose 5 mg").doesNotContain("<img");
     }
 }

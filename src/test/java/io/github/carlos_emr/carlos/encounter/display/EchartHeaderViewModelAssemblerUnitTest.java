@@ -85,6 +85,24 @@ class EchartHeaderViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should show no date of birth when the record has only part of it")
+        void shouldShowNoDateOfBirth_whenRecordHasOnlyPartOfIt() {
+            Demographic yearOnly = patient();
+            yearOnly.setMonthOfBirth(null);
+            yearOnly.setDateOfBirth(null);
+            Demographic textNull = patient();
+            textNull.setDateOfBirth("null");
+
+            EchartHeaderViewModel yearOnlyHeader = assembler.assemble(VIEWER, yearOnly, EchartDisplayPreferences.defaults(), Locale.CANADA);
+            EchartHeaderViewModel textNullHeader = assembler.assemble(VIEWER, textNull, EchartDisplayPreferences.defaults(), Locale.CANADA);
+
+            assertThat(yearOnlyHeader.dateOfBirth()).isEmpty();
+            assertThat(yearOnlyHeader.age()).as("a year alone still gives an age").isNotBlank();
+            assertThat(textNullHeader.dateOfBirth()).isEmpty();
+            assertThat(textNullHeader.age()).as("a part that is not a number leaves the age blank").isEmpty();
+        }
+
+        @Test
         @DisplayName("should show the name, sex, HIN with version, email, and next appointment")
         void shouldShowIdentityItems_withDefaultSettings() {
             EchartHeaderViewModel header = assembler.assemble(VIEWER, patient(), EchartDisplayPreferences.defaults(), Locale.CANADA);

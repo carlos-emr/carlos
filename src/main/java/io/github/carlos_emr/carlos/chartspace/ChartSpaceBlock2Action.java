@@ -151,7 +151,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         byte[] body = JSON.writeValueAsBytes(java.util.Map.of("blocks", answer));
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
-        response.getOutputStream().write(body);
+        response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json body serialized by Jackson
         return NONE;
     }
 
@@ -207,7 +207,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         byte[] body = JSON.writeValueAsBytes(data);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
-        response.getOutputStream().write(body);
+        response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json body serialized by Jackson
         return NONE;
     }
 }

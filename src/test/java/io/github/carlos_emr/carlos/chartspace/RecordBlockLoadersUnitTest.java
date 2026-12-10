@@ -191,6 +191,15 @@ class RecordBlockLoadersUnitTest {
         }
 
         @Test
+        @DisplayName("should answer ERROR, not an empty registry, when the read failed")
+        void shouldAnswerError_whenRegistryReadFailed() {
+            when(security.hasPrivilege(info, "_dxresearch", "r", null)).thenReturn(true);
+
+            assertThat(new DiseaseRegistryBlockLoader(security, patient -> null).load(info, 2).status())
+                    .isEqualTo(BlockStatus.ERROR);
+        }
+
+        @Test
         @DisplayName("should answer no access without _dxresearch")
         void shouldAnswerNoAccess_withoutDxResearch() {
             assertThat(new DiseaseRegistryBlockLoader(security, patient -> List.of()).load(info, 2).status())

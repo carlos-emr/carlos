@@ -85,7 +85,8 @@ class ChartSpaceWidgetTypesUnitTest {
         }
         when(types.findByType("BOGUS")).thenReturn(List.of());
         readings = new HashMap<>();
-        measurements = new MeasurementReadingLoader(types, (patient, code) -> readings.getOrDefault(code, List.of()));
+        // Readings are filed per patient ("2:ECG"), so a widget that read another patient's would show it.
+        measurements = new MeasurementReadingLoader(types, (patient, code) -> readings.getOrDefault(patient + ":" + code, List.of()));
     }
 
     private static MeasurementType type(String code, String name) {
@@ -138,8 +139,9 @@ class ChartSpaceWidgetTypesUnitTest {
         @Test
         @DisplayName("should show the newest reading one finding per row, dated once, comments last, each opening the history")
         void shouldShowNewestReading_oneFindingPerRow() {
-            readings.put("ECG", List.of(reading("ECG", "Sinus rhythm, rate 88\r\n\nLVH by voltage", "Compare with 2024", new Date(1_700_000_000_000L)),
+            readings.put("2:ECG", List.of(reading("ECG", "Sinus rhythm, rate 88\r\n\nLVH by voltage", "Compare with 2024", new Date(1_700_000_000_000L)),
                     reading("ECG", "Old reading", "", new Date(1_600_000_000_000L))));
+            readings.put("3:ECG", List.of(reading("ECG", "FAKE other patient's ECG", "", new Date(1_800_000_000_000L))));
 
             RowBlockDto dto = widget.load(context(), Map.of("mtype", "ECG"));
 
@@ -185,10 +187,25 @@ class ChartSpaceWidgetTypesUnitTest {
         }
 
         @Test
+        @DisplayName("should stop looking types up after its limit, however many unknown codes were saved")
+        void shouldBoundTypeLookups_forManyUnknownCodes() throws Exception {
+            StringBuilder unknown = new StringBuilder("[");
+            for (int i = 0; i < FindingsWidgetType.MAX_LOOKUPS + 10; i++) {
+                unknown.append("\"U").append(i).append("\",");
+            }
+            unknown.append("\"HOLT\"]");
+
+            assertThat(widget.cleanSettings(json("{\"mtypes\":" + unknown + "}"))).isEmpty();
+            org.mockito.Mockito.verify(types, org.mockito.Mockito.times(FindingsWidgetType.MAX_LOOKUPS))
+                    .findByType(org.mockito.ArgumentMatchers.anyString());
+        }
+
+        @Test
         @DisplayName("should show one row per type with a reading, newest first, the whole reading as the tooltip")
         void shouldShowOneRowPerType_newestFirst() {
-            readings.put("CAC", List.of(reading("Calcium score", "112\n68th percentile", "", new Date(1_600_000_000_000L))));
-            readings.put("HOLT", List.of(reading("Holter monitor", "Frequent PACs", "48 h", new Date(1_700_000_000_000L))));
+            readings.put("2:CAC", List.of(reading("Calcium score", "112\n68th percentile", "", new Date(1_600_000_000_000L))));
+            readings.put("2:HOLT", List.of(reading("Holter monitor", "Frequent PACs", "48 h", new Date(1_700_000_000_000L))));
+            readings.put("3:ECG", List.of(reading("Electrocardiogram", "FAKE other patient's ECG", "", new Date(1_800_000_000_000L))));
 
             RowBlockDto dto = widget.load(context(), Map.of("mtypes", List.of("CAC", "ECG", "HOLT")));
 
@@ -234,6 +251,20 @@ class ChartSpaceWidgetTypesUnitTest {
         @DisplayName("should refuse anything but active eForms of the clinic")
         void shouldRefuseEForms_whenInactiveOrUnknown(String settings) throws Exception {
             assertThat(widget.cleanSettings(json(settings))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should look each eForm up once, and stop after its limit")
+        void shouldBoundEFormLookups_forRepeatsAndUnknownForms() throws Exception {
+            StringBuilder ids = new StringBuilder("[3,3,3,");
+            for (int i = 0; i < LinksWidgetType.MAX_LOOKUPS + 10; i++) {
+                ids.append(1000 + i).append(',');
+            }
+            ids.append("5]");
+
+            assertThat(widget.cleanSettings(json("{\"eforms\":" + ids + "}"))).contains(Map.of("eforms", List.of(3)));
+            org.mockito.Mockito.verify(eForms, org.mockito.Mockito.times(1)).findById(3);
+            org.mockito.Mockito.verify(eForms, org.mockito.Mockito.never()).findById(5);
         }
 
         @Test

@@ -445,6 +445,8 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
             preferences = createAndRegisterMock(EchartDisplayPreferenceResolver.class);
             issueNotes = createAndRegisterMock(CaseManagementIssueNotesDao.class);
             when(issueNotes.getNoteIssues(51)).thenReturn(List.of());
+            // A typed note is told apart by its links (isDocumentNote, isEformData...); this one has none.
+            createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class);
             request.setParameter("raw", "false");
         }
 

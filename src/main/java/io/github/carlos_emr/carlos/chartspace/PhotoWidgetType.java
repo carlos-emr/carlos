@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import com.google.common.base.Ascii;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -33,7 +34,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -143,7 +143,7 @@ public class PhotoWidgetType implements ChartSpaceWidgetType {
         String type = document.getContentType();
         return ChartSpacePhotoPersister.DOCTYPE.equals(document.getType())
                 && ChartSpacePhotoPersister.SOURCE.equals(document.getSource())
-                && type != null && IMAGE_TYPES.contains(type.toLowerCase(Locale.ROOT));
+                && type != null && IMAGE_TYPES.contains(Ascii.toLowerCase(type));
     }
 
     private static long number(EDoc document) {

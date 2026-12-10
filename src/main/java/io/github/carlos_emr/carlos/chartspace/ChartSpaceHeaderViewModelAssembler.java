@@ -32,7 +32,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
-import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -103,7 +102,7 @@ public class ChartSpaceHeaderViewModelAssembler {
             Value value = switch (item) {
                 case NAME -> text(patient.getFullName());
                 case AGE -> text(age(patient, locale));
-                case DATE_OF_BIRTH -> text(patient.getBirthDayAsString());
+                case DATE_OF_BIRTH -> text(EchartHeaderViewModelAssembler.dateOfBirth(patient));
                 case SEX -> text(patient.getSex());
                 case GENDER -> text(patient.getGender());
                 case PRONOUN -> text(patient.getPronoun());
@@ -134,13 +133,11 @@ public class ChartSpaceHeaderViewModelAssembler {
     }
 
     /**
-     * The patient's age, as the ChartSpace page has always shown it. {@code getAgeAsOf} takes an empty
-     * year of birth as 1900, which would show an age of about 126 years, so an age is only given when
-     * a year of birth is recorded.
+     * The patient's age, worked out as the eChart header does: see
+     * {@link EchartHeaderViewModelAssembler#age(Demographic, Locale)}.
      */
     static String age(Demographic patient, Locale locale) {
-        String yearOfBirth = patient.getYearOfBirth();
-        return yearOfBirth == null || yearOfBirth.isBlank() ? "" : patient.getAgeAsOf(new Date(), locale);
+        return EchartHeaderViewModelAssembler.age(patient, locale);
     }
 
     private static Value text(String text) {

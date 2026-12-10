@@ -26,11 +26,13 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
+import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import com.github.benmanes.caffeine.cache.Cache;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -57,8 +59,9 @@ import java.util.regex.Pattern;
  * in the notes frame, not a permission, and are not applied.
  *
  * <p>Typing runs one search per pause, so the searchable form of the notes is kept for
- * {@link #CACHE_SECONDS} seconds, per provider, patient, role names, program, email access and note
- * formatting, so the same filters always decide what is kept; at most {@link #CACHE_CHARACTERS}
+ * {@link #CACHE_SECONDS} seconds, per provider, patient, role names, program, email access, note
+ * formatting and facility (which decides whether group notes are listed), so the same filters always
+ * decide what is kept; at most {@link #CACHE_CHARACTERS}
  * characters of it in all. A note saved meanwhile is found once that passes, or at once after
  * {@link #forget}.</p>
  *
@@ -147,6 +150,9 @@ public class ChartSpaceNoteSearchLoader {
     }
 
     /** @return the query to search for, lower case, or empty when it is too short, too long or has no word */
+    // FindSecBugs IMPROPER_UNICODE: a full Unicode case fold on purpose: clinicians search notes in any
+    // language, so "é" must find "É"; the result only picks which of the provider's own notes match.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Unicode case fold for matching search words in notes the provider may already read; not a security or authorization decision")
     public static Optional<String> normalize(String raw) {
         String query = raw == null ? "" : raw.strip().toLowerCase(Locale.ROOT);
         return query.length() >= MIN_QUERY && query.length() <= MAX_QUERY && !words(query).isEmpty()
@@ -154,11 +160,17 @@ public class ChartSpaceNoteSearchLoader {
     }
 
     /** @return the query's words: lower case, split at anything that is not a letter or a digit */
+    // FindSecBugs IMPROPER_UNICODE: a full Unicode case fold on purpose: clinicians search notes in any
+    // language, so "é" must find "É"; the result only picks which of the provider's own notes match.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Unicode case fold for matching search words in notes the provider may already read; not a security or authorization decision")
     static List<String> words(String query) {
         return Arrays.stream(NOT_WORD.split(query.toLowerCase(Locale.ROOT))).filter(w -> !w.isEmpty()).distinct().toList();
     }
 
     /** Lower case, every run of non-word characters one space, padded so a word can be found whole. */
+    // FindSecBugs IMPROPER_UNICODE: a full Unicode case fold on purpose: clinicians search notes in any
+    // language, so "é" must find "É"; the result only picks which of the provider's own notes match.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Unicode case fold for matching search words in notes the provider may already read; not a security or authorization decision")
     static String searchable(String text) {
         return " " + NOT_WORD.matcher(text == null ? "" : text.toLowerCase(Locale.ROOT)).replaceAll(" ").strip() + " ";
     }
@@ -166,8 +178,11 @@ public class ChartSpaceNoteSearchLoader {
     /**
      * @param loggedIn  the signed-in provider
      * @param patient   the patient's demographic number
-     * @param userRole  the login's live active role names, comma-separated, as the legacy note list
-     *                  passes them ({@code CaseManagementView2Action.resolveLiveRoleCsv})
+     * @param userRole  the login's live active role names, comma-separated
+     *                  ({@code CaseManagementView2Action.resolveLiveRoleCsv}). They are set on the
+     *                  criteria as the legacy note list sets them, but the note selection does not read
+     *                  them (it filters by program and by the role of each note), so here they only
+     *                  separate cache entries.
      * @param userName  the login's provider number
      * @param programId the chart's program, or {@code null}
      * @param query     a query from {@link #normalize}
@@ -180,10 +195,14 @@ public class ChartSpaceNoteSearchLoader {
         // A note shows formatted only where formatting is on for this provider (OSCAR 19's opt-in,
         // NoteMarkdown); elsewhere its snippet is the text as typed, marks included, as the chart shows it.
         boolean formatted = displayPreferences.isNoteFormattingShown(loggedIn.getLoggedInProviderNo());
-        // Everything that decides which notes are offered, and how their text reads, is in the key.
+        // Everything that decides which notes are offered, and how their text reads, is in the key,
+        // including the facility: whether it lists group notes is decided per facility
+        // (DefaultNoteService.getGroupNoteIds).
+        Facility facility = loggedIn.getCurrentFacility();
         String key = String.join("|", String.valueOf(loggedIn.getLoggedInProviderNo()), String.valueOf(patient),
                 String.valueOf(userRole), String.valueOf(userName), String.valueOf(program), String.valueOf(mayReadEmail),
-                String.valueOf(formatted));
+                String.valueOf(formatted),
+                facility == null ? "-" : facility.getId() + ":" + facility.isEnableGroupNotes());
         List<Searchable> notes = charts.get(key,
                 k -> load(loggedIn, patient, userRole, userName, program, mayReadEmail, formatted));
 

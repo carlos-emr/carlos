@@ -135,7 +135,7 @@ public class ChartSpaceNoteSearch2Action extends ActionSupport {
         byte[] body = JSON.writeValueAsBytes(result);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
-        response.getOutputStream().write(body);
+        response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json body serialized by Jackson
         return NONE;
     }
 }

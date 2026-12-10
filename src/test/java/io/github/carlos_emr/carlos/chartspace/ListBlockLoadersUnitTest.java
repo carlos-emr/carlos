@@ -261,6 +261,15 @@ class ListBlockLoadersUnitTest {
         }
 
         @Test
+        @DisplayName("should answer ERROR, not an empty list, when the request read failed")
+        void shouldAnswerError_whenRequestReadFailed() {
+            allow("_con");
+            ConsultationBlockLoader loader = new ConsultationBlockLoader(security, userProperties, (who, demo) -> null);
+
+            assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.ERROR);
+        }
+
+        @Test
         @DisplayName("should list in the legacy order and flag an old request overdue unless completed")
         void shouldFlagOverdue_unlessCompleted() {
             allow("_con");
